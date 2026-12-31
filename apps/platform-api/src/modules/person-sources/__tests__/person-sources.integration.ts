@@ -433,6 +433,20 @@ describe('an administrator chooses', () => {
     expect((await call('GET', '/person-sources', undefined, P.admin)).status).toBe(200)
   })
 
+  test('a guest of the organisation gets nothing of it, not even that it is there', async () => {
+    const ws = await shared(MCP())
+    const id = await choose(ws, 'tickets')
+    const guest = await w.signIn(`gina-${Date.now()}@guests.test`)
+    await w.t.admin`insert into org_guests (id, org_id, user_id, email_domain) values (gen_random_uuid(), ${A}, ${guest.userId}, 'guests.test')`
+    for (const [method, path, body] of [['GET', '/person-sources'], ['GET', at(ws, 'tickets')], ['GET', `/person-sources/${id}/people`], ['DELETE', `/person-sources/${id}/people`], ['PUT', at(ws, 'tickets'), { mode: 'all', version: 1 }]] as const) {
+      expect([method, path, (await call(method, path, body, guest)).status]).toEqual([method, path, 404])
+    }
+    expect(await mine(guest)).toEqual([])
+    expect((await me(guest, 'POST', `/${A}/${id}`, {})).status).toBe(404)
+    // and nobody works for them there
+    expect(await whyNot(new Talk(ws.session, id, person(guest)).use('who_am_i'))).toBe('nobody')
+  })
+
   test('two at once: one of them is told, and sees what the other one chose', async () => {
     const ws = await shared(MCP())
     const put = (mode: string, version: number | null) => call('PUT', at(ws, 'tickets'), { mode, version }, P.owner)
