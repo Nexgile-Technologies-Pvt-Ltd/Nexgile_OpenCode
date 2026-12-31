@@ -16,6 +16,7 @@ import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../components/parts'
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
+import { useBeforePaint } from '../editor/under-title'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { phaseWords, TYPE_KEYS } from '../phase'
 import type { SpecsProblem } from '../specs-errors'
@@ -269,7 +270,8 @@ export function ContentsTable({ folders, items, rows, orgSlug, projectKey, mayEd
   const lastChosen = useRef<string | null>(null)
   const stop = focusKey !== null && rows.some((r) => r.key === focusKey) ? focusKey : (rows[0]?.key ?? null)
 
-  useEffect(() => {
+  // Before the page is painted: a later effect of an older drawing would take a key that was pressed just after it for its own
+  useBeforePaint(() => {
     if (!wantFocus.current || stop === null) return
     wantFocus.current = false
     elements.current.get(stop)?.focus()

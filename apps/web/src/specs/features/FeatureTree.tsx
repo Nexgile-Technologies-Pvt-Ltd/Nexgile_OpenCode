@@ -28,6 +28,7 @@ import { navigateShell } from '../../shell/router'
 import { useListInPage } from '../components/long-list'
 import { ShellLink } from '../components/parts'
 import { SuggestionsMark } from '../components/SuggestionsMark'
+import { useBeforePaint } from '../editor/under-title'
 import { featurePath, specPath } from '../paths'
 import { RetireMark } from '../retirement/RetiredFeatures'
 import { useVersionTimes } from '../versions/parts'
@@ -201,7 +202,8 @@ export function FeatureTree(props: FeatureTreeProps) {
   useEffect(() => {
     if (shownKey !== focusKey) setFocusKey(shownKey)
   }, [shownKey, focusKey])
-  useEffect(() => {
+  // Before the page is painted: a later effect of an older drawing would take a key that was pressed just after it for its own
+  useBeforePaint(() => {
     if (!wantFocus.current || shownKey === null) return
     wantFocus.current = false
     const row = drawnRow(Math.max(0, focusAt))

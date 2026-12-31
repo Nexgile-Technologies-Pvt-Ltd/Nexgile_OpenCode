@@ -220,8 +220,10 @@ test('in a chat: a word with what it is good for and what it costs, the names un
     await page.emulateMedia({ colorScheme })
     for (const width of [1440, 1280, 640, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
-      await now.click()
+      // as long as a hand presses: the sheet has come under the mouse by then, and letting go there is no choice
+      await now.click({ delay: 120 })
       await expect(menu(page)).toBeVisible()
+      await expect(now).toHaveAttribute('data-model-word-choice', 'recommended')
       expect(await sideways(page), `${width} px, ${colorScheme}`).toBeLessThanOrEqual(0)
       await expect(async () => {
         const at = (await menu(page).boundingBox())!

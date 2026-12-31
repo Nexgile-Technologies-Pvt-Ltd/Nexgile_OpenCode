@@ -283,6 +283,55 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
   const names = (page: Page) => page.locator('[data-bar-entry]').allInnerTexts()
   const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).innerText || document.activeElement?.tagName)
 
+  test('in a narrow window the sheet opens under the mouse: letting go chooses nothing, a press in the sheet does', async () => {
+    await open(async page => {
+      await page.addStyleTag({ content: '#box { margin-top: 220px }' })
+      await show(page, { width: 600, many: 5 })
+      const dots = (await page.locator('[data-page-bar-menu]').boundingBox())!
+      const [x, y] = [dots.x + dots.width / 2, dots.y + dots.height / 2]
+      const menu = page.locator('[data-page-bar-entries]')
+      const under = () => page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest<HTMLElement>('[data-bar-entry]')?.dataset.barEntry, [x, y])
+      for (const held of [0, 400]) {
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await menu.waitFor()
+        await page.waitForTimeout(held)
+        // an entry has come under the mouse
+        if (held > 0) expect(await under()).toBeTruthy()
+        await page.mouse.up()
+        await isOpen(page)
+        expect(await ran(page)).toEqual([])
+        // dragged out of the sheet and let go there: nothing is chosen, and the next opening is no choice either
+        await page.mouse.down()
+        await page.mouse.move(x, 10)
+        await page.mouse.up()
+        expect(await ran(page)).toEqual([])
+        await page.keyboard.press('Escape')
+        await menu.waitFor({ state: 'detached' })
+      }
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.up()
+      await isOpen(page)
+      const entry = (await under())!
+      await page.mouse.down()
+      await page.mouse.up()
+      await menu.waitFor({ state: 'detached' })
+      expect(await ran(page)).toEqual([entry])
+    }, { width: 600, height: 400 })
+  }, 60_000)
+  test('in a wide window an entry can still be chosen with one press: hold, move to it, let go', async () => {
+    await open(async page => {
+      await show(page, { width: 900 })
+      await page.locator('[data-page-bar-menu]').hover()
+      await page.mouse.down()
+      await isOpen(page)
+      await page.locator('[data-bar-entry="link"]').hover()
+      await page.mouse.up()
+      await page.locator('[data-page-bar-entries]').waitFor({ state: 'detached' })
+      expect(await ran(page)).toEqual(['link'])
+    })
+  }, 60_000)
   test('with more than twelve entries there is a field over them: letters go into it from everywhere, Enter takes the first', async () => {
     await open(async page => {
       await show(page, { many: 8 })
