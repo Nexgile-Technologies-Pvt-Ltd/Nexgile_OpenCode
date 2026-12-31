@@ -51,6 +51,11 @@ export const OTHER_ROUTES: Record<string, string> = {
   'health.live': PUBLIC, 'health.ready': PUBLIC, 'openapi.get': PUBLIC, 'keys.jwks': PUBLIC, 'waitlist.join': PUBLIC,
   'legal.subprocessors.subscribe': PUBLIC, 'legal.subprocessors.confirm': PUBLIC, 'legal.subprocessors.unsubscribe': PUBLIC, 'notifications.unsubscribe': SIGNED, 'notifications.unsubscribe.describe': SIGNED,
   'machines.release': PUBLIC, 'machines.program': PUBLIC, 'machines.line': PUBLIC,
+  // a published creation: for a person of the organisation the service asks as everywhere, and a stranger with the link is asked too (`requireStranger`)
+  'publications.open': ASKS, 'publications.page': ASKS, 'publications.rows': ASKS, 'publications.write': ASKS, 'publications.ask': ASKS,
+  'publications.linkOpen': ASKS, 'publications.linkPage': ASKS, 'publications.linkRows': ASKS, 'publications.linkWrite': ASKS,
+  // what a customer's cloud reads to check a token of the platform: public keys and where they are
+  'identity.configuration': PUBLIC, 'identity.keys': PUBLIC,
   // the feedback of the organisation's own customers, who are nowhere near it; the pictures of a film that a Git host shows in a pull request, by an address nobody can guess
   'specs.feedback.send': PUBLIC, 'specs.feedback.sendFile': PUBLIC, 'specs.feedback.alarm': SIGNED, 'specs.feedback.publicForm': PUBLIC, 'specs.feedback.publicSubmit': PUBLIC, 'specs.cloudRuns.publicPicture': SIGNED,
   // programs
