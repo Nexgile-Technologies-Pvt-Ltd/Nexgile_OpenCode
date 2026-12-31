@@ -901,6 +901,11 @@ export const CODES = codes({
     says: 'The texts that an agent always reads have more than 60,000 characters together.',
     why: 'Each call of the model would read all of them again. That costs money every time, and what the agent has to do is lost between them.',
   },
+  NO_TOOL_CALLS: {
+    group: 'rights', severity: 'warning',
+    says: 'An agent has tools or skills, and may call no tool.',
+    why: 'With `max_tool_calls: 0` every call is refused. So the agent never opens its skills and never looks anything up, and answers without them. A skill that it always reads needs a call too when it has files or programs.',
+  },
   ALWAYS_READ_LONG: {
     group: 'always', severity: 'warning',
     says: 'The texts that an agent always reads have more than half of the characters that are possible.',

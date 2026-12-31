@@ -65,7 +65,7 @@ function Different({ client, params, orgSlug, details: { release, before, needs 
   return (
     <Part title={t('studio.releases.different.title')} name="different">
       {release.againOf !== undefined && <p data-same-files="">{t('studio.releases.again.sameFiles')}</p>}
-      {(before || release.againOf === undefined) && <p>{before ? of === null ? t('studio.releases.different.since', { version: before.version }) : t('studio.branches.release.since', { version: before.version, branch: before.branch!.name }) : t('studio.releases.different.first')}</p>}
+      {(before || release.againOf === undefined) && <p>{before ? of === null ? t('studio.releases.different.since', { version: before.version }) : t('studio.branches.release.since', { version: before.version, branch: before.branch!.name }) : release.branch ? t('studio.branches.release.first', { branch: release.branch.name }) : t('studio.releases.different.first')}</p>}
       {elsewhere !== null && <Notice tone="info"><span dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</span></Notice>}
       <ShellLink href={pathOf({})} className={`${LINK} w-fit`} data-open-comparison="">{t('studio.releases.different.link')}</ShellLink>
       {error !== null && <Problem error={error} onRetry={again} />}

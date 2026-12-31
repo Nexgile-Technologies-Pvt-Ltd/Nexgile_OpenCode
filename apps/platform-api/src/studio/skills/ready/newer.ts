@@ -97,7 +97,8 @@ const newerVersion = (base: number, currentVersion: number) => conflict('newer_v
 /** What stands in the newest version of the project. */
 async function ofProject(tx: OrgTx, projectId: string, name: string): Promise<Standing> {
   const project = await openProject(tx, projectId)
-  const mine = await db.folderOf(tx, projectId, name)
+  // of the version that the answer names: somebody can save another one at this moment
+  const mine = await db.folderOf(tx, projectId, name, project.version)
   if (!mine.has(SKILL_TEXT)) throw new ApiError('not_found', 'This project has no such skill.', { details: { reason: 'no_skill' } })
   return { title: project.title, base: project.version, name, mine, isKept: (await db.copiesOfProject(tx, projectId)).some((copy) => copy.name === name && copy.isKept) }
 }

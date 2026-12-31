@@ -211570,6 +211570,9 @@
                           },
                           "sources": {
                             "type": "boolean"
+                          },
+                          "callsTools": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -211579,7 +211582,8 @@
                           "whenNeeded",
                           "writes",
                           "tables",
-                          "sources"
+                          "sources",
+                          "callsTools"
                         ],
                         "additionalProperties": false
                       }
@@ -211615,7 +211619,8 @@
                         "docx"
                       ],
                       "tables": false,
-                      "sources": false
+                      "sources": false,
+                      "callsTools": false
                     }
                   ],
                   "mayChange": false

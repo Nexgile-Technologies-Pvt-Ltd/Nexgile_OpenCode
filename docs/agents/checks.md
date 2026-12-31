@@ -426,6 +426,22 @@ A read that is used, or the object that it gives, is not approved. The Runtime r
 - **The check says:** The read "search-invoices" is a draft that nobody has approved. It is used in agents/reader.yaml.
 - **Repair:** Let its owner (role:finance-head) approve it in Studio, or name an approved read in agents/reader.yaml instead ("find-invoices", "get-invoice" or "get-letter"). Never write "state: approved" by hand: that is the decision of a person.
 
+### NO_TOOL_CALLS
+
+**A warning.** An agent has tools or skills, and may call no tool. With `max_tool_calls: 0` every call is refused. So the agent never opens its skills and never looks anything up, and answers without them. A skill that it always reads needs a call too when it has files or programs.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 8
+-max_tool_calls: 0
++max_tool_calls: 5
+ timeout: 5m
+```
+
+- **The check says:** The agent "letter-reader" may call no tool in a step, and it needs a call for "refund-letters" and "read:get-invoice". So it works without them.
+- **Repair:** Write "max_tool_calls: 5" in line 35 of agents/letter-reader.yaml, or as many calls as its work needs.
+
 <!-- end -->
 
 ## The order of the steps

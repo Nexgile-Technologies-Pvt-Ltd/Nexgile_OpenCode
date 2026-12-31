@@ -90,13 +90,14 @@ export async function takeIntoProject(env: StudioEnv, tx: OrgTx, by: Writer, pro
   const missing = [...always, ...whenNeeded].find((id) => !now.has(pathOf(id)))
   if (missing !== undefined) throw new ApiError('validation_failed', `This project has no agent "${missing}".`, { details: { reason: 'no_agent' } })
   const of = (ids: readonly string[]) => ids.map((id): [string, string] => [pathOf(id), now.get(pathOf(id))!])
-  const [first, others] = [await packageReading().letRead({ files: of(always), skill: name, always: true }), await packageReading().letRead({ files: of(whenNeeded), skill: name })]
+  const copy: ReadyCopy = { id: readyId, version, language }
+  const own = [...(await filesOfReady(copy, name))]
+  const [first, others] = [await packageReading().letRead({ files: of(always), skill: name, always: true, hasFiles: own.length > 1 }), await packageReading().letRead({ files: of(whenNeeded), skill: name })]
   refuseFull([first, others])
   const broken = [...first.broken, ...others.broken][0]
   if (broken !== undefined) throw conflict('broken_agent', 'Nobody can read what is written in the file of this agent. Repair it first.', { file: broken })
 
-  const copy: ReadyCopy = { id: readyId, version, language }
-  const files = [...[...(await filesOfReady(copy, name))].map(([path, content]) => ({ path: `${folder}${path}`, content })), ...[...first.files, ...others.files].map(([path, content]) => ({ path, content }))]
+  const files = [...own.map(([path, content]) => ({ path: `${folder}${path}`, content })), ...[...first.files, ...others.files].map(([path, content]) => ({ path, content }))]
   // a skill of the library had this name here once: this one is no version of that
   await db.forgetUse(tx, projectId, name)
   const saved = await saveVersion(env, tx, by, projectId, { base, message, files, deleted: [] })

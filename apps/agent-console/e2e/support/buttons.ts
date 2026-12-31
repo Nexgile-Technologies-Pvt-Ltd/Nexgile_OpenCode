@@ -3253,7 +3253,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'more of a limit, for this month': {
     route: 'budgets.give',
-    hears: /^USD\s50\.00 more is there, only for this month\./,
+    hears: /^You gave USD\s50\.00 more, only for this month\./,
     async open(bench, context) {
       const { page, budgets, id, rows } = await budgetsOf(bench, context, 'made')
       await budgets.getByRole('button', { name: /^Give more: / }).click()
