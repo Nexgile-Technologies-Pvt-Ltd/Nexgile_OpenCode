@@ -53,6 +53,8 @@ describe('what a webhook tells', () => {
     expect((await told(() => there.linear.change(key, { title: 'Two', text: 'More' }))).map((n) => n.kind)).toEqual(['text'])
     expect((await told(() => there.linear.remove(key))).map((n) => n.kind)).toEqual(['status'])
     expect(await told(() => there.linear.change(key, { priority: 2 }))).toEqual([])
+    // in another team, in the archive or in the trash: it may be no ticket of this team any more
+    for (const field of ['teamId', 'trashed', 'archivedAt']) expect([field, linearNews({ type: 'Issue', action: 'update', data: { id: app, updatedAt: '2026-12-01T10:00:00Z' }, updatedFrom: { [field]: null } }, '1').map((n) => n.kind)]).toEqual([field, ['status']])
   })
   test('an issue that is made with an agent, and one whose agent and assignee change at once', async () => {
     const [made] = await told(() => delegated())
@@ -158,6 +160,47 @@ describe('an app that can be given issues', () => {
     expect(after.status).toBe('complete')
     expect(after.activities.filter((a) => a.type === 'response')).toHaveLength(1)
     expect(said(key).filter((s) => s === 'thought: I work on this.')).toHaveLength(1)
+  })
+
+  test('a new round has the session that waits; a question has the one with the way to the work, whatever else is open', async () => {
+    const key = delegated()
+    await talk().write('1', says(), 'row')
+    await talk().write('1', says({ kind: 'report', says: 'It is there.', ends: 'done' }), 'report')
+    there.now += 60_000
+    there.linear.comment(key, '@acme-agents and guests?', { by: 'eddie' })
+    await talk().write('1', says({ says: 'I look at the guests.' }), 'row-2')
+    const [first, second, ...more] = there.linear.sessions(key)
+    expect(more).toEqual([])
+    expect([first!.status, second!.status, second!.activities.map((a) => a.body)]).toEqual(['complete', 'active', ['I look at the guests.']])
+
+    const other = there.linear.add('SHOP', { title: 'Two', agent: 'acme-agents', person: 'mia' })
+    await talk().write('2', says(), 'row-3')
+    there.now += 60_000
+    there.linear.comment(other, '@acme-agents and tests?', { by: 'eddie' })
+    await talk().write('2', says({ kind: 'question', says: 'Which ones?', asks: true }), 'question')
+    expect(there.linear.sessions(other).map((one) => [one.status, one.activities.length])).toEqual([['awaitingInput', 2], ['pending', 0]])
+  })
+
+  test('while it waits for an answer its plan changes, and nothing says that it works', async () => {
+    const key = delegated()
+    const { id } = (await talk().write('1', says(), 'row')) as { id: string }
+    await talk().write('1', says({ kind: 'question', says: 'Which ones?', asks: true }), 'question')
+    await talk().change('1', id, says({ says: 'Step 1 of 1: a', waits: true, plan: [{ text: 'a', state: 'now' }] }), false)
+    expect([session(key).status, session(key).plan, said(key)]).toEqual(['awaitingInput', [{ content: 'a', status: 'inProgress' }], ['thought: I work on this.', 'elicitation: Which ones?']])
+  })
+
+  test('the session of another agent, and one from which it was sent away, are not its own', async () => {
+    const key = there.linear.add('SHOP', { title: 'One' })
+    there.linear.comment(key, '@sums what is the total?', { by: 'eddie' })
+    await talk().write('1', says(), 'row')
+    expect(there.linear.sessions(key).map((one) => [one.agent, one.status, one.activities.length])).toEqual([['sums', 'pending', 0], ['acme-agents', 'active', 1]])
+    expect((await talk().comments('1'))!.map((c) => c.calls?.account === app)).not.toContain(true)
+
+    const away = there.linear.add('SHOP', { title: 'Two', agent: 'acme-agents', person: 'mia' })
+    await talk().write('2', says(), 'row-2')
+    there.linear.dismiss(away, 'mia')
+    await talk().write('2', says({ kind: 'question', says: 'Which ones?', asks: true }), 'question')
+    expect(said(away)).toEqual(['thought: I work on this.'])
   })
 
   test('that the text changed is said once, whatever else changes', async () => {
@@ -281,6 +324,12 @@ describe('who gave it to whom', () => {
     expect(await changes(given)).toEqual([['assignee', 'Eddie Editor', 'the agent']])
     there.linear.comment(named, 'https://linear.app/acme/profiles/acme-agents do it', { by: 'mia' })
     expect(await changes(named)).toEqual([])
+    // somebody else named it in the thread of a program: that is another session, and gave it nothing
+    there.now += 60_000
+    const program = there.linear.comment(given, 'The sum is 12.', { by: 'acme-agents' })
+    there.linear.comment(given, 'https://linear.app/acme/profiles/acme-agents is that right?', { by: 'mia', parent: program })
+    expect(there.linear.sessions(given)).toHaveLength(2)
+    expect(await changes(given)).toEqual([['assignee', 'Eddie Editor', 'the agent']])
     there.linear.remove(named)
     expect(await talk().changes(named.split('-')[1]!)).toBeNull()
   })

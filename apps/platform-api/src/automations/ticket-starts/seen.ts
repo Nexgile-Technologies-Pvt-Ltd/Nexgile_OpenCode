@@ -46,7 +46,7 @@ export async function noteRead(tx: OrgTx, tracker: OfTracker, tickets: readonly 
     const run = runs.get(t.externalId)
     const [works, isOurs] = [run?.state === 'working', isOwn(accounts, t.assigneeId) || isOwn(accounts, t.agentId)]
     if (works && ((run!.how === 'assigned' && !isOurs) || t.category === 'done')) find.ended.push(t.externalId)
-    if (!works && settings?.assigned === true && isOurs && t.category !== 'done' && t.changedAt.getTime() >= from) find.given.push(t.externalId)
+    if (!works && settings?.assigned === true && isOurs && t.category !== 'done') find.given.push(t.externalId)
     if (works && run!.textDigest !== textDigest(t)) find.texts.push({ id: t.externalId, digest: textDigest(t) })
     const since = isRecent(run, now) ? Math.max(run!.roundAt.getTime(), now.getTime() - TOO_LATE_MS) : settings?.mentioned ? from : Infinity
     const names = (body: string) => accounts.some((a) => body.includes(a.name) || (a.handle !== null && body.includes(a.handle)))

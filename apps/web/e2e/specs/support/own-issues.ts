@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { stack } from '../../support/stack.ts'
 import { clientOf, expect, type SpecsTeam } from './specs-fixtures.ts'
 
-async function order<T = Record<string, unknown>>(command: 'github' | 'githubissue' | 'gitlab' | 'gitlabissue' | 'linear' | 'linearissue', body: Record<string, unknown>): Promise<T> {
+export async function order<T = Record<string, unknown>>(command: 'github' | 'githubissue' | 'gitlab' | 'gitlabissue' | 'linear' | 'linearissue', body: Record<string, unknown>): Promise<T> {
   const answer = await fetch(`${stack.fakeDocuments}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
   if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
   return (await answer.json()) as T
@@ -125,7 +125,20 @@ export async function ownGitlab(): Promise<Issues> {
   }
 }
 
-/** The keys are of people of its one workspace; the app in `entered` is of the workspace and shared by all tests, which therefore never let it write. */
+/** What the agent does inside an issue of Linear: its session there. */
+export interface LinearSession {
+  status: string
+  comment: string
+  plan: Array<{ content: string; status: string }> | null
+  links: Array<{ label: string; url: string }>
+  activities: Array<{ by: string; type: string; body?: string; ephemeral: boolean; signal: string | null; signalMetadata: unknown }>
+}
+export const sessionsOf = async (issue: string): Promise<LinearSession[]> => (await order<{ sessions: LinearSession[] }>('linearissue', { issue })).sessions
+
+/**
+ * The keys are of people of its one workspace. The app in `entered` is of the workspace, and all tests share it: a test that lets it only
+ * read takes the rights to write from the others until they sign in again, as in Linear.
+ */
 export async function ownLinear(): Promise<Issues> {
   const tag = randomUUID().slice(0, 6).toUpperCase()
   const [team, name] = [`S${tag}`, `Shop ${tag}`]

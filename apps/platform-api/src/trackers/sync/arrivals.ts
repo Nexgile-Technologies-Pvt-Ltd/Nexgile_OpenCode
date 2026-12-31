@@ -10,7 +10,7 @@
  *   from an import or by hand, keeps it.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORK_ITEM_TICKET_FIELDS, type TrackerOwners } from '@nexgile/platform-client'
+import { ticketKindOf, ticketRef, WORK_ITEM_TICKET_FIELDS, type TrackerOwners } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { blockedThere, createWorkItem, labelIds, linkTicket, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import { ticketAddress } from '../client.ts'
@@ -51,6 +51,7 @@ export async function makeItem(tx: OrgTx, c: WorkItemsContext, tracker: TrackerR
   }
   const { purpose, status: _, assigneeId, dueDate, phaseId, ...fields } = change
   const by = { source: 'tracker', userId: null } as const
+  const ref = ticketRef(ticketKindOf(tracker.kind), ticket.key)
   const item = await createWorkItem(
     tx,
     c,
@@ -68,9 +69,9 @@ export async function makeItem(tx: OrgTx, c: WorkItemsContext, tracker: TrackerR
       // also without a text: the project's own template says nothing of this ticket
       description: { purpose: purpose ?? '' },
     },
-    { sourceRef: ticket.key },
+    { sourceRef: ref },
   )
-  const link = await linkTicket(tx, c, item, url, ticket.key)
+  const link = await linkTicket(tx, c, item, url, ref)
   await addPairs(tx, tracker, link ? [{ id: link.id, itemId: item.id, key: ticket.key.toUpperCase() }] : [], now)
   const pair = await pairOf(tx, tracker.id, item.id, arrival.externalId)
   const sets = new Set(setsOf(sync.owners))

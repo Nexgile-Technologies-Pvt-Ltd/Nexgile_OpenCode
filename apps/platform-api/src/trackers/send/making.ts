@@ -7,6 +7,7 @@
  *   else by its title, among the tickets that were made since and that no item has.
  */
 import type { OrgTx } from '@nexgile/db'
+import { ticketKindOf, ticketRef } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
 import { readItem } from '../../specs/work-items/records.ts'
 import { linkTicket, type WorkItemsContext } from '../../specs/work-items/service.ts'
@@ -86,7 +87,7 @@ export async function finishMade(tx: OrgTx, c: WorkItemsContext, tracker: Tracke
       continue
     }
     const item = await readItem(tx, itemId, { forUpdate: true })
-    const link = item && item.status !== 'canceled' ? await linkTicket(tx, c, item, ticketAddress(tracker.address, ticket.key), ticket.key) : null
+    const link = item && item.status !== 'canceled' ? await linkTicket(tx, c, item, ticketAddress(tracker.address, ticket.key), ticketRef(ticketKindOf(tracker.kind), ticket.key)) : null
     if (link) {
       await addPairs(tx, tracker, [{ id: link.id, itemId, key: ticket.key.toUpperCase() }], new Date(c.now()))
       const rows = await tx.named('trackers.making.starts')`

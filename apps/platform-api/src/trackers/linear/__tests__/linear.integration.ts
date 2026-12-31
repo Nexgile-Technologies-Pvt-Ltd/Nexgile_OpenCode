@@ -260,6 +260,9 @@ describe('the copy', () => {
   })
 })
 
+/** Which tickets an item's history names. */
+const refs = async (key: string) => [...new Set((await history(key, 'tracker')).map((line) => /\(([^()]*)\)$/.exec(line)?.[1]))]
+
 describe('from Linear to a work item', () => {
   /** A team whose webhook a person made in Linear, with the address of Nexgile, and whose secret they brought here. */
   async function hooked() {
@@ -325,6 +328,24 @@ describe('from Linear to a work item', () => {
     linear.restore(s.keys[1]!)
     expect(await deliver()).toBe(1)
     expect((await items(s.id)).map((i) => i.state)).toEqual(['here', 'here'])
+  })
+
+  test('new issues of the chosen types and labels become work items, once, with everything they say', async () => {
+    const s = await hooked()
+    const { types } = await settings(s.id)
+    await set(s.id, { newTickets: { on: true, types: [types.find((t) => t.name === 'Bug')!.id], labels: ['Checkout'] } })
+    await minutes(s.id, 2)
+    linear.add('SHOP', { title: 'Voucher is empty', labels: ['Bug', 'Checkout'], state: 'In Progress', priority: 2, due: '2027-02-01', text: 'It says 0.' })
+    linear.add('SHOP', { title: 'No label', labels: ['Bug'] })
+    linear.add('SHOP', { title: 'Another type', labels: ['Checkout'] })
+    linear.add('SHOP', { title: 'Finished already', labels: ['Bug', 'Checkout'], state: 'Done' })
+    await deliver()
+    await minutes(s.id, 6)
+    const now = await w.t.admin`select p.key || '-' || i.number as key, i.title from work_items i join spec_projects p on p.id = i.project_id where i.org_id = ${A} order by i.created_at, i.number`
+    expect(now.map((i: { title: string }) => i.title)).toEqual(['One', 'Two', 'Voucher is empty'])
+    const { key } = now[2] as { key: string }
+    expect(await read(key)).toMatchObject({ type: 'bug', status: 'in_progress', priority: 'high', dueDate: '2027-02-01', description: { purpose: 'It says 0.' }, ticket: { kind: 'linear', key: 'SHOP-3', there: true } })
+    expect(await refs(key)).toEqual(['linear:SHOP-3'])
   })
 
   test('what an hour without messages told nobody is read by itself, five minutes later at most', async () => {
@@ -477,6 +498,8 @@ describe('from a work item to Linear', () => {
     await minutes(s.id, 7)
     expect(linear.view('SHOP-1')).toMatchObject({ state: 'In Progress', comments: [{ body: expect.stringContaining('Nexgile sets these fields of the ticket'), by: linear.app.name }] })
     expect((await read(s.items[0]!)).status).toBe('in_progress')
+    // the key alone would name Jira: the history says whose ticket did it
+    expect(await refs(s.items[0]!)).toEqual(['linear:SHOP-1'])
   })
 
   test('a value that Linear does not take stands at the field, with its words, and the others get there', async () => {
