@@ -14,7 +14,7 @@ import type { ExprType } from './types.ts'
 import type { ExprCode, ExprProblem } from './problem.ts'
 import { isMissing, isSame, normal, order } from './values.ts'
 import type { Value } from './values.ts'
-import type { Expr } from './tree.ts'
+import type { Expr, Reference } from './tree.ts'
 
 export interface CheckedArg {
   expr: Expr
@@ -418,6 +418,22 @@ export function whyNotOpened(expr: Expr): ExprProblem | null {
     if (functionOf(name)?.opens) return { code: 'wrong_arguments', from, to, message: `${name}(…) opens a text, and nobody has looked at what is in it. Open it in a step of the kind "data", where the area checks it, and use its result here.` }
   }
   return null
+}
+
+/** Everything that an expression takes from elsewhere. */
+export function* referencesOf(expr: Expr): Generator<Reference, void> {
+  switch (expr.kind) {
+    case 'literal': return
+    case 'reference': return yield expr.reference
+    case 'not':
+    case 'minus': return yield* referencesOf(expr.of)
+    case 'call':
+      for (const arg of expr.args) yield* referencesOf(arg)
+      return
+    default:
+      yield* referencesOf(expr.left)
+      yield* referencesOf(expr.right)
+  }
 }
 
 /** Whether something comes out of an expression that nobody has looked at. */

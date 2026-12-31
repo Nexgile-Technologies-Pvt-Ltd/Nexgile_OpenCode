@@ -103,7 +103,7 @@ export async function askModel(key: string, { role, instructions, text, before, 
       who: { agentIds: [], workflowId },
       request,
       check: (one, signal) => checkForModel(content, scope, one, allowed, signal, about),
-      clean: (answer, signal) => cleanAnswer(content, scope, answer, signal, about),
+      clean: (answer, signal, opened) => cleanAnswer(content, scope, answer, signal, about, opened),
       ask: async (callKey, note) => {
         const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agent: null, step: of.title, note, until })
         if (isAllowed) allowed.push(...kindsWith(note, 'ask'))

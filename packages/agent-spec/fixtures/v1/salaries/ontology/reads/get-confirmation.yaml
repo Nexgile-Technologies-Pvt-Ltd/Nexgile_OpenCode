@@ -1,0 +1,19 @@
+id: get-confirmation
+title: Read the confirmation of a month
+object: salary-month
+connection: provider
+call: { method: GET, path: "/confirmations/{month}" }
+input:
+  type: object
+  properties:
+    month: { type: string, minLength: 7, maxLength: 7 }
+  required: [month]
+output:
+  type: object
+  properties:
+    status: { type: string }
+  required: [status]
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:payroll-lead
+valid: { from: 2027-01-01, until: null }

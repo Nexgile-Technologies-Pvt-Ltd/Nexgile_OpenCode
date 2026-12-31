@@ -8,9 +8,10 @@ import { checkOf, judgedText, type JudgeCheckSpec, type Judged, type JudgeEntry 
 import { isKept, type Kept } from './kept.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import { otherAnswerOf, type OtherAnswerSpec } from './others.ts'
+import type { ProtectedInTest } from './protected.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'variants', 'talk', 'answers', 'events', 'faults', 'recorded', 'others', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'protect', 'variants', 'talk', 'answers', 'events', 'faults', 'recorded', 'others', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles', 'name', 'email'],
   memory: ['agent', 'about', 'text'],
@@ -28,6 +29,7 @@ export const TEST_PARTS = {
   judge: ['judge', 'check', 'of', 'known', 'goodFrom'],
   otherChange: ['connection', 'place', 'reason'],
   madeFrom: ['digest', 'test'],
+  protect: ['at', 'do', 'of', 'way', 'key', 'moreKeys', 'signWith', 'fields', 'layout', 'boundTo'],
   variants: ['in', 'but'],
   inVariant: ['state', 'output'],
 } as const
@@ -112,6 +114,11 @@ interface TestBase<I extends Shape> {
   memory?: readonly { agent: Ref<AgentEntry>; about?: string; text: string }[]
   /** What the workflow has kept from earlier runs when the test begins: `is` with a value, or `has` with entries of a list. Without it, this is the first run. */
   kept?: readonly (OfKept & ({ is: Fixed; has?: undefined } | { has: readonly KeptEntry[]; is?: undefined }))[]
+  /**
+   * What of the input somebody outside has encrypted or signed before the case begins, one after the other, with keys that are made up for the test:
+   * `[{ at: 'file', do: 'encrypt', way: 'openpgp', key: 'salary-pgp', signWith: 'provider-pgp' }]`. So everybody can read what stands in the test.
+   */
+  protect?: readonly ProtectedInTest[]
   /** What people answer. */
   answers?: readonly {
     /** The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. */
@@ -298,6 +305,11 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       }),
       kept: spec.kept?.map((one, index) => keptIn(compiler, one, `kept[${index}]`, TEST_PARTS.kept)),
       input: passedOn(spec.input ?? {}, 'input'),
+      protect: spec.protect?.map((one, index) => {
+        only(one, `protect[${index}]`, TEST_PARTS.protect)
+        const { at, do: does, of, way, key, moreKeys, signWith, fields, layout, boundTo } = one
+        return said({ at, do: does, of, way, key, more_keys: moreKeys, sign_with: signWith, fields, layout, bound_to: boundTo })
+      }),
       variants:
         variants &&
         said({
