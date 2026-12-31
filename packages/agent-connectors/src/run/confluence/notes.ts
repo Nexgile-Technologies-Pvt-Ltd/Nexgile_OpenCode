@@ -10,7 +10,7 @@ import type { Json, JsonObject } from '../../json.ts'
 import { NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { commented, writeCloudComment, writeOwnComment } from './comments.ts'
-import { type Asks, checkedKind, commentIn, type CommentV2, commentOwn, contentOf, get, isSettled, lacks, OF_COMMENT, openPage, pageIn, some, TEXT, type Way } from './shared.ts'
+import { type Asks, checkedKind, commentIn, type CommentV2, commentOwn, contentOf, get, isSettled, OF_COMMENT, openPage, pageIn, some, TEXT, type Way } from './shared.ts'
 
 // ── Notes at the words of a page ───────────────────────────────────────────────
 

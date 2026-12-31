@@ -8,12 +8,12 @@
 import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { isText, NOTHING_BEGUN } from '../common.ts'
+import { beforeIn, isText, NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { asOptions, checkColumn, choicesFor, choicesIn, type ColumnParts, columnAt, columnsIn, configOf, described, FILLED, heldBy, type Kind, kindOf, KINDS, nameIn, optionsThere, type Wanted } from './columns.ts'
 import {
-  type Asks, asTitle, beforeIn, checkChoices, checkedMore, databaseIn, databaseOf, Everybody, get, hasChoice, idOf, idsIn, inDatabase, isAs, isLike, isNothing, linked, list, named, newOnes, numberIn, one, ourselves, pageIn, pagesOf, partOf, peopleBy, post,
+  type Asks, asTitle, checkChoices, checkedMore, databaseIn, databaseOf, Everybody, get, hasChoice, idOf, idsIn, inDatabase, isAs, isLike, isNothing, linked, list, named, newOnes, numberIn, one, ourselves, pageIn, pagesOf, partOf, peopleBy, post,
   propertiesFor, propOf, rowsOf, sinceAttempt, sourceAt, msOf, titleIn, titleOf, valueOf, wholeOf,
 } from './shared.ts'
 

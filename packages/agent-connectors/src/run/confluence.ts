@@ -12,7 +12,7 @@
  */
 import { BadInput } from '../calls/fill.ts'
 import type { JsonObject } from '../json.ts'
-import { allOrMore, isFileNamed, isInTime, minutesSince, numberIn, oneOrMore, ownQuestion, plainWords, quoted, textsIn } from './atlassian.ts'
+import { allOrMore, isFileNamed, isInTime, minutesSince, oneOrMore, ownQuestion, plainWords, quoted, textsIn } from './atlassian.ts'
 import { type ChoicesOf, MOST_CHOICES } from './choices.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText, squeezed } from './common.ts'
 import { beforeChange, markOf, nextVersion, ourVersions } from './confluence/changes.ts'

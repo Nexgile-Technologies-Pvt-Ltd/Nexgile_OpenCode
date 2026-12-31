@@ -41,7 +41,7 @@ export const TWENTY: ReadonlyArray<readonly Trouble[]> = [
   ['database', 'program'], ['changeover', 'boxes'],
 ]
 
-/** Whoever has asked a model that says nothing is told after 30 seconds at the latest: "The model did not answer. Your message is kept. Try again." */
+/** At the least so long a model says nothing. Where it is asked again after 8 seconds and twice at most, people are told within it: "The model did not answer. Your message is kept. Try again." */
 const TOLD_MS = 35_000
 /** Breaks one thing. The answer comes when it is there again, or at once for what the Runtime has to get over by itself. */
 async function happens(monday: Monday, trouble: Trouble, awayMs: number): Promise<{ since: number }> {
@@ -73,7 +73,6 @@ async function happens(monday: Monday, trouble: Trouble, awayMs: number): Promis
     case 'model':
     case 'model-silent':
       await installation.set({ modelAway: trouble === 'model' ? 'refuses' : 'silent' })
-      // so long that people hear of it, and have to try again
       await Bun.sleep(trouble === 'model' ? awayMs : Math.max(awayMs, TOLD_MS))
       await installation.set({ modelAway: 'no' })
       return now()

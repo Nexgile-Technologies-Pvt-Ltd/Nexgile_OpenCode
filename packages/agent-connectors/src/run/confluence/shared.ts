@@ -8,7 +8,7 @@ import { BadInput, NotDone } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { ADF, numberIn, PAGE_ADF, PAGE_STORAGE, quoted, STORAGE, type TextWay } from '../atlassian.ts'
 import { isText, squeezed } from '../common.ts'
-import type { AskedAnswer, AskHow, FunctionParts, PrepareParts } from '../index.ts'
+import type { AskedAnswer, AskHow, PrepareParts } from '../index.ts'
 
 export type Asks = Pick<PrepareParts, 'ask'>
 export interface Person { id: string; name: string | null }

@@ -1,6 +1,5 @@
 /** What the functions for Microsoft 365 share: how Microsoft Graph is asked (https://learn.microsoft.com/en-us/graph/overview). */
-import { NotYet } from '../../calls/fill.ts'
-import type { Json, JsonObject } from '../../json.ts'
+import type { JsonObject } from '../../json.ts'
 import { type Asks, instant, jsonIn, type Query, valuesFor } from '../asking.ts'
 import { isText } from '../common.ts'
 import { inParts } from '../files.ts'

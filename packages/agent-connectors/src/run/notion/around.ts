@@ -7,12 +7,12 @@
  */
 import { BadInput, NotYet } from '../../calls/fill.ts'
 import type { JsonObject } from '../../json.ts'
-import { isText, NOTHING_BEGUN } from '../common.ts'
+import { beforeIn, isText, NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { richFrom } from '../texts/notion.ts'
 import { treeOf } from '../texts/there.ts'
 import {
-  type Asks, asTitle, beforeIn, dashed, databaseIn, Everybody, get, idOf, inDatabase, lettersIn, linked, maybe, msOf, namedBy, newOnes, one, ourselves, pageAt, pageIn, pagesOf, pageTitle, partOf, personFrom, post, sinceAttempt, sourceAt, sourceOf, textAt, titleIn, titleOf, underPage, UUID,
+  type Asks, asTitle, dashed, databaseIn, Everybody, get, idOf, inDatabase, lettersIn, linked, maybe, msOf, namedBy, newOnes, one, ourselves, pageAt, pageIn, pagesOf, pageTitle, partOf, personFrom, post, sinceAttempt, sourceAt, sourceOf, textAt, titleIn, titleOf, underPage, UUID,
 } from './shared.ts'
 
 // ── A copy ────────────────────────────────────────────────────────────────────

@@ -11,6 +11,8 @@ export const DISCORD_SERVER = '1100000000000000000'
 const SERVER = DISCORD_SERVER
 /** The channels that there are. The bot does not see `board`, and may read in `rules` without writing there. */
 export const DISCORD_CHANNELS = { general: '1100000000000000001', gates: '1100000000000000002', rules: '1100000000000000003', board: '1100000000000000004' } as const
+/** A category: channels stand under it, and nobody can write in it. */
+export const DISCORD_CATEGORY = '1100000000000000005'
 type ChannelName = keyof typeof DISCORD_CHANNELS
 /** https://docs.discord.com/developers/topics/permissions#permissions-bitwise-permission-flags */
 const BITS = { kick: 1n << 1n, ban: 1n << 2n, administrator: 1n << 3n, channels: 1n << 4n, server: 1n << 5n, see: 1n << 10n, write: 1n << 11n, files: 1n << 15n, history: 1n << 16n, messages: 1n << 13n, roles: 1n << 28n, threads: 1n << 34n } as const
@@ -89,6 +91,8 @@ export function createDiscord({ now, limits }: Around): AppService {
     const name = (Object.keys(DISCORD_CHANNELS) as ChannelName[]).find(key => DISCORD_CHANNELS[key] === id)
     if (isOut) throw new No(403, 50001, 'Missing Access')
     if (!name && made.some(one => one.id === id)) return id
+    if (id === DISCORD_CATEGORY && !writes) return id
+    if (id === DISCORD_CATEGORY) throw new No(400, 50024, 'Cannot execute action on this channel type')
     if (!name) throw new No(404, 10003, 'Unknown Channel')
     if (name === 'board') throw new No(403, 50001, 'Missing Access')
     if (writes && name === 'rules') throw new No(403, 50013, 'Missing Permissions')
@@ -100,8 +104,10 @@ export function createDiscord({ now, limits }: Around): AppService {
     ...(one.type === 0 ? { topic: one.topic, position: 10, permission_overwrites: one.overwrites, nsfw: false, rate_limit_per_user: 0 } : { owner_id: one.owner, message_count: 0, member_count: 1, thread_metadata: { archived: false, auto_archive_duration: one.minutes, locked: false } }),
   })
   const still = (name: ChannelName, position: number) => ({ id: DISCORD_CHANNELS[name], type: 0, guild_id: SERVER, name, parent_id: null, flags: 0, last_message_id: null, topic: name === 'gates' ? 'Which gate is open' : null, position, permission_overwrites: name === 'rules' ? [{ id: SERVER, type: 0, allow: '0', deny: String(BITS.write) }] : [], nsfw: false, rate_limit_per_user: 0 })
+  const category = { id: DISCORD_CATEGORY, type: 4, guild_id: SERVER, name: 'Cases', parent_id: null, flags: 0, position: 5, permission_overwrites: [], nsfw: false }
   const oneChannel = (id: string) => {
     channelOf(id, false)
+    if (id === DISCORD_CATEGORY) return category
     const at = (Object.keys(DISCORD_CHANNELS) as ChannelName[]).findIndex(key => DISCORD_CHANNELS[key] === id)
     return at === -1 ? channelShown(made.find(one => one.id === id)!) : still((Object.keys(DISCORD_CHANNELS) as ChannelName[])[at]!, at)
   }
@@ -114,11 +120,11 @@ export function createDiscord({ now, limits }: Around): AppService {
     if (!isRecord(body)) throw new No(400, 50109, 'The request body contains invalid JSON.')
     const [name, topic, parent] = [nameIn(body.name), body.topic ?? null, body.parent_id ?? null]
     if (topic !== null && (typeof topic !== 'string' || topic.length > 1024)) throw badForm('topic', 'BASE_TYPE_MAX_LENGTH', 'Must be 1024 or fewer in length.')
-    if (parent !== null) throw badForm('parent_id', 'CHANNEL_PARENT_INVALID', 'Category does not exist')
+    if (parent !== null && parent !== DISCORD_CATEGORY) throw badForm('parent_id', 'CHANNEL_PARENT_INVALID', 'Category does not exist')
     const overwrites = Array.isArray(body.permission_overwrites) ? body.permission_overwrites : []
     for (const one of overwrites) if (!isRecord(one) || (one.type === 0 ? !roles.some(({ id }) => id === one.id) : !memberIds().includes(String(one.id)))) throw badForm('permission_overwrites', 'INVALID_OVERWRITE', 'Unknown role or member')
     // Not documented, and everybody sees it: a text channel has small letters and "-" in place of a space
-    const channel: Made = { id: newId(), type: 0, name: name.toLowerCase().replace(/\s+/g, '-'), topic: topic as string | null, parent: null, owner: DEV_DISCORD_BOT.id, overwrites: overwrites.map(one => ({ allow: '0', deny: '0', ...(one as object) })), minutes: 0 }
+    const channel: Made = { id: newId(), type: 0, name: name.toLowerCase().replace(/\s+/g, '-'), topic: topic as string | null, parent, owner: DEV_DISCORD_BOT.id, overwrites: overwrites.map(one => ({ allow: '0', deny: '0', ...(one as object) })), minutes: 0 }
     made.push(channel)
     return channel
   }
@@ -168,7 +174,7 @@ export function createDiscord({ now, limits }: Around): AppService {
     if (what === '' && isRead) return { status: 200, body: { id: SERVER, name: 'Acme Community', icon: null, description: 'Everybody who builds with us', owner_id: discordUser(PEOPLE[0]!), roles, emojis: [], features: ['COMMUNITY'], premium_tier: level, premium_subscription_count: level * 7, preferred_locale: 'en-US', nsfw_level: 0, ...(call.query.get('with_counts') === 'true' ? { approximate_member_count: memberIds().length, approximate_presence_count: 3 } : {}) } }
     if (what === 'roles' && isRead) return { status: 200, body: roles }
     // "Does not include threads", and "omits any channel your bot doesn't have permission to view"
-    if (what === 'channels' && isRead) return { status: 200, body: [...(Object.keys(DISCORD_CHANNELS) as ChannelName[]).filter(name => name !== 'board').map(still), ...made.filter(({ type }) => type === 0).map(channelShown)] }
+    if (what === 'channels' && isRead) return { status: 200, body: [...(Object.keys(DISCORD_CHANNELS) as ChannelName[]).filter(name => name !== 'board').map(still), category, ...made.filter(({ type }) => type === 0).map(channelShown)] }
     if (what === 'channels' && call.method === 'POST') return { status: 201, body: channelShown(makeChannel(jsonOf(call.body))) }
     if (what === 'threads/active' && isRead) return { status: 200, body: { threads: made.filter(({ type }) => type !== 0).map(channelShown).reverse(), members: [] } }
     if (what === 'members' && isRead) {

@@ -7,7 +7,7 @@
 import { BadInput, KeptClosed, NotAllowed } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { numberIn } from '../messages/index.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isText, squeezed } from './common.ts'
+import { attemptAt, beforeIn, CLOCKS_MS, isNotThere, isText, squeezed } from './common.ts'
 import type { AppFunction, AppFunctions, AppPrepares, FunctionParts, PlaceReader, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import { piecesOf } from './texts/cut.ts'
@@ -268,7 +268,10 @@ const listChannels: AppFunction = async ({ input, limit, ask }) => {
 
 /** Discord writes the names of its channels in small letters, with "-" in place of a space. */
 const asNamed = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, '-')
-const makeChannel: AppFunction = async ({ input, ask, me }) => {
+/** What has this name there and was made about now: by this attempt, or for another case a moment before it. */
+const channelsNamed = async (input: JsonObject, server: string, run: Run, ask: Ask): Promise<Channel[]> => as<Channel[]>((await ask({ method: 'GET', path: '/guilds/{server}/channels' }, { server })).value)
+  .filter((one) => one.type === 0 && asNamed(one.name) === asNamed(String(input.name)) && (one.parent_id ?? null) === (input.under ?? null) && isOfAttempt(run, one.id))
+const makeChannel: AppFunction = async ({ input, run, writeDown, ask, me }) => {
   const server = serverIn(input)
   const [roles, people] = [((input.onlyForRoles ?? []) as string[]).map(roleIn), ((input.onlyForPeople ?? []) as string[]).map(personIn)]
   const opens = async (): Promise<JsonObject[]> => [
@@ -277,34 +280,39 @@ const makeChannel: AppFunction = async ({ input, ask, me }) => {
   ]
   const values = { server, name: String(input.name).trim(), ...(isText(input.topic) && { topic: input.topic }), ...(isText(input.under) && { under: channelIn({ channel: input.under }) }), ...(roles.length + people.length > 0 && { opens: await opens() }) }
   const body = { name: '${input.name}', type: 0, topic: '${input.topic}', parent_id: '${input.under}', permission_overwrites: '${input.opens}' }
+  await writeDown({ before: (await channelsNamed(input, server, run, ask)).map(({ id }) => id) })
   return channelAs(server, as((await ask({ method: 'POST', path: '/guilds/{server}/channels', body }, values)).value))
 }
-const channelMade: AppFunction = async ({ input, run, ask }) => {
-  const server = serverIn(input)
-  const all = as<Channel[]>((await ask({ method: 'GET', path: '/guilds/{server}/channels' }, { server })).value)
-  return { found: all.filter((one) => one.type === 0 && asNamed(one.name) === asNamed(String(input.name)) && (one.parent_id ?? null) === (input.under ?? null) && isOfAttempt(run, one.id)).map((one) => channelAs(server, one)) }
+const channelMade: AppFunction = async ({ input, known, run, ask }) => {
+  const [server, before] = [serverIn(input), beforeIn(known)]
+  return { found: (await channelsNamed(input, server, run, ask)).filter(({ id }) => !before.has(id)).map((one) => channelAs(server, one)) }
 }
 
 /** https://docs.discord.com/developers/resources/channel#start-thread-from-message */
 const QUIET_MINUTES: Readonly<Record<string, number>> = { hour: 60, day: 1_440, three_days: 4_320, week: 10_080 }
 const threadAs = ({ id, name, parent_id: under }: Channel): JsonObject => ({ thread: id, name, channel: under ?? null })
-const makeThread: AppFunction = async ({ input, ask }) => {
+const threadsNamed = async (input: JsonObject, channel: string, run: Run, ask: Ask, me: () => Promise<string>): Promise<Channel[]> => {
+  const { guild_id: server } = as<Channel>((await ask({ method: 'GET', path: '/channels/{channel}' }, { channel })).value)
+  const [{ threads }, own] = [as<{ threads: Channel[] }>((await ask({ method: 'GET', path: '/guilds/{server}/threads/active' }, { server: server! })).value), await me()]
+  return threads.filter((one) => one.parent_id === channel && one.owner_id === own && one.name === String(input.name).trim() && isOfAttempt(run, one.id))
+}
+const makeThread: AppFunction = async ({ input, run, writeDown, ask, me }) => {
   const [channel, isOfMessage] = [channelIn(input), isText(input.message)]
   if (isOfMessage && input.isClosed === true) throw new BadInput('A thread that belongs to a message is open to everybody who sees the channel. Leave out "message" for a closed one.')
   const values = { channel, name: String(input.name).trim(), minutes: QUIET_MINUTES[String(input.quietFor ?? 'three_days')]!, ...(isOfMessage && { message: messageIn(input.message) }), ...(!isOfMessage && { type: input.isClosed === true ? 12 : 11 }) }
   const body = { name: '${input.name}', auto_archive_duration: '${input.minutes}', type: '${input.type}' }
+  if (!isOfMessage) await writeDown({ before: (await threadsNamed(input, channel, run, ask, me)).map(({ id }) => id) })
   return threadAs(as((await ask({ method: 'POST', path: isOfMessage ? `${ONE}/threads` : '/channels/{channel}/threads', body }, values)).value))
 }
-const threadMade: AppFunction = async ({ input, run, ask, me }) => {
+const threadMade: AppFunction = async ({ input, known, run, ask, me }) => {
   const channel = channelIn(input)
   if (isText(input.message)) {
     // "The id of the created thread will be the same as the id of the source message"
     const there = await ask({ method: 'GET', path: '/channels/{thread}' }, { thread: messageIn(input.message) }, { takes: [404] })
     return { found: there.status === 404 ? [] : [threadAs(as(there.value))] }
   }
-  const { guild_id: server } = as<Channel>((await ask({ method: 'GET', path: '/channels/{channel}' }, { channel })).value)
-  const [{ threads }, own] = [as<{ threads: Channel[] }>((await ask({ method: 'GET', path: '/guilds/{server}/threads/active' }, { server: server! })).value), await me()]
-  return { found: threads.filter((one) => one.parent_id === channel && one.owner_id === own && one.name === String(input.name).trim() && isOfAttempt(run, one.id)).map(threadAs) }
+  const before = beforeIn(known)
+  return { found: (await threadsNamed(input, channel, run, ask, me)).filter(({ id }) => !before.has(id)).map(threadAs) }
 }
 const removeChannel: AppFunction = async ({ input, known, writeDown, ask }) => {
   const channel = channelIn(input)
@@ -377,7 +385,9 @@ export const PLACES: Readonly<Record<string, PlaceReader>> = {
   above: async (value, { ask }) => {
     const above: string[] = []
     for (let id: string | null | undefined = value; id && ID.test(id) && above.length < 2; ) {
-      id = as<Channel>((await ask({ method: 'GET', path: '/channels/{channel}' }, { channel: id })).value).parent_id
+      // one that is not there, or that the bot does not see, stands under nothing that an administrator has allowed
+      const { status, value: there } = await ask({ method: 'GET', path: '/channels/{channel}' }, { channel: id }, { takes: [403, 404] })
+      id = status === 200 ? as<Channel>(there).parent_id : null
       if (id) above.push(id)
     }
     return above

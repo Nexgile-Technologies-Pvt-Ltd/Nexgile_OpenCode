@@ -52,6 +52,9 @@ export async function versionOf(what: Json): Promise<string> {
 /** What a look says when the function has written nothing down before its first change: nothing was sent, so the call can go out at once. */
 export const NOTHING_BEGUN = { found: [], goesOn: true } satisfies JsonObject
 
+/** What a function has written down before it made something: the ids of what was like it already. With them, a look tells what this attempt has made from what another case has made a moment before it. */
+export const beforeIn = (known: JsonObject | null): Set<string> => new Set(Array.isArray(known?.before) ? (known.before as string[]) : [])
+
 /** An order is on its way, so whatever goes wrong with a question about it, nobody knows how it ends. */
 export async function afterAnOrder<Of>(question: () => Promise<Of>, notSeen: string): Promise<Of> {
   try {

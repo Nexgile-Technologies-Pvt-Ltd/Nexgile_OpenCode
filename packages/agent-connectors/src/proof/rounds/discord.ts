@@ -1,6 +1,6 @@
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { about, type Round } from '../round.ts'
-import { always, has, TEXT } from './help.ts'
+import { has, TEXT } from './help.ts'
 
 const ID: DataSchema = { type: 'string', maxLength: 20 }
 

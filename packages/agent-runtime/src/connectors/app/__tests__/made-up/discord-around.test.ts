@@ -1,6 +1,6 @@
 /** What else a bot does in Discord (ACT-11, #2145): files, threads, channels, what it has written itself, and roles, but only those of the list. */
 import { describe, expect, test } from 'bun:test'
-import { DEV_DISCORD_BOT, DISCORD_CHANNELS, DISCORD_ROLES as ROLES, DISCORD_SERVER as SERVER, discordUser } from '../../../../../../../infra/dev/fake-apps/discord.ts'
+import { DEV_DISCORD_BOT, DISCORD_CATEGORY as CATEGORY, DISCORD_CHANNELS, DISCORD_ROLES as ROLES, DISCORD_SERVER as SERVER, discordUser } from '../../../../../../../infra/dev/fake-apps/discord.ts'
 import { PEOPLE } from '../../../../../../../infra/dev/fake-apps.ts'
 import { SPECIAL } from '../../../../../../agent-connectors/src/run/texts/__tests__/special.ts'
 import type { JsonObject } from '../../../../contracts/index.ts'
@@ -9,7 +9,7 @@ import { madeUpWorld, MINUTE } from './world.ts'
 const { general: GENERAL, gates: GATES, rules: RULES } = DISCORD_CHANNELS
 const who = (key: string): string => discordUser(PEOPLE.find((one) => one.key === key)!)
 const NOBODY = '1100000000000009999'
-const HERE = { channel: [GENERAL, RULES] }
+const HERE = { channel: [GENERAL, RULES, CATEGORY] }
 const IN_CHANNELS = ['send-message', 'answer-message', 'send-file', 'change-message', 'put-text-back', 'delete-message', 'react', 'take-reaction-back', 'make-thread', 'delete-channel']
 const LISTED = { server: [SERVER], role: [ROLES.tester, ROLES.guest, ROLES.admin, ROLES.keeper, ROLES.moderator, ROLES.bot, ROLES.board] }
 const world = madeUpWorld({
@@ -150,6 +150,29 @@ describe('the server', () => {
     const [ground] = state().made
     expect(SAID(ground.overwrites)).toContain(who('mia'))
     expect(SAID(ground.overwrites)).toContain(DEV_DISCORD_BOT.id)
+  })
+  test('gets a channel under a category, whose list allows what stands under it, and for two cases one of the same name each', async () => {
+    const case1 = { server: SERVER, name: 'Case 4711', under: CATEGORY }
+    const [first, second] = [await done('make-channel', case1), await done('make-channel', case1)]
+    expect([first.under, second.under]).toEqual([CATEGORY, CATEGORY])
+    expect(first.channel).not.toBe(second.channel)
+    await done('send-message', { channel: second.channel, text: 'For the case' })
+    await notDone('send-message', { channel: CATEGORY, text: 'x' }, /./, 'server_refused')
+    // the answer gets lost, and a moment before it another case has got one of this name: it is not taken for ours
+    const lost = async (action: string, input: JsonObject): Promise<any> => {
+      const wanted = call(action, input)
+      world.apps.fault({ fault: 'lost_answer', service: 'discord', method: 'POST' })
+      const { outcome } = await world.untilDone(wanted, 20_000)
+      expect(outcome.kind).toBe('done')
+      return outcome.output
+    }
+    const made = await lost('make-channel', case1)
+    expect(state().made).toHaveLength(3)
+    expect([first.channel, second.channel]).not.toContain(made.channel)
+    const thread = { channel: GENERAL, name: 'Gate 4' }
+    const [one, two] = [await done('make-thread', thread), await lost('make-thread', thread)]
+    expect(one.thread).not.toBe(two.thread)
+    expect(state().made.filter(({ name }: any) => name === 'Gate 4')).toHaveLength(2)
   })
   test('gets threads of a message, open ones and closed ones', async () => {
     const message = await say('Which gate?')

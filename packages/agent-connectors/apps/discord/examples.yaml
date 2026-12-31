@@ -751,6 +751,7 @@ actions:
           permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
           nsfw: false
           rate_limit_per_user: 0
+        - { id: "1100000000000000005", type: 4, guild_id: "1100000000000000000", name: Cases, parent_id: null, flags: 0, position: 5, permission_overwrites: [], nsfw: false }
       then:
         - request: { method: GET, path: /guilds/1100000000000000000/threads/active }
           answer:
@@ -772,6 +773,7 @@ actions:
         - { channel: "1620402245730304000", name: Gate 4 in the morning, kind: thread, under: "1100000000000000001", topic: null, isClosed: false }
         - { channel: "1100000000000000002", name: gates, kind: text, under: null, topic: Which gate is open, isClosed: false }
         - { channel: "1100000000000000003", name: rules, kind: text, under: null, topic: null, isClosed: false }
+        - { channel: "1100000000000000005", name: Cases, kind: category, under: null, topic: null, isClosed: false }
     - title: the bot sees none
       input: { server: "1100000000000000000" }
       request: { method: GET, path: /guilds/1100000000000000000/channels }
@@ -783,6 +785,45 @@ actions:
       request: { method: GET, path: /users/@me }
       answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
       then:
+        - request: { method: GET, path: /guilds/1100000000000000000/channels }
+          answer:
+            - id: "1100000000000000001"
+              type: 0
+              guild_id: "1100000000000000000"
+              name: general
+              parent_id: null
+              flags: 0
+              last_message_id: null
+              topic: null
+              position: 0
+              permission_overwrites: []
+              nsfw: false
+              rate_limit_per_user: 0
+            - id: "1100000000000000002"
+              type: 0
+              guild_id: "1100000000000000000"
+              name: gates
+              parent_id: null
+              flags: 0
+              last_message_id: null
+              topic: Which gate is open
+              position: 1
+              permission_overwrites: []
+              nsfw: false
+              rate_limit_per_user: 0
+            - id: "1100000000000000003"
+              type: 0
+              guild_id: "1100000000000000000"
+              name: rules
+              parent_id: null
+              flags: 0
+              last_message_id: null
+              topic: null
+              position: 2
+              permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
+              nsfw: false
+              rate_limit_per_user: 0
+            - { id: "1100000000000000005", type: 4, guild_id: "1100000000000000000", name: Cases, parent_id: null, flags: 0, position: 5, permission_overwrites: [], nsfw: false }
         - request:
             method: POST
             path: /guilds/1100000000000000000/channels
@@ -813,6 +854,7 @@ actions:
               - { allow: "1024", deny: "0", id: "1100000016608714100", type: 1 }
             nsfw: false
             rate_limit_per_user: 0
+      written: { before: [] }
       output: { channel: "1620402245730304000", name: case-4711, kind: text, under: null, topic: The parcel for Kim Example, isClosed: true }
       look:
         request: { method: GET, path: /guilds/1100000000000000000/channels }
@@ -853,6 +895,7 @@ actions:
             permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
             nsfw: false
             rate_limit_per_user: 0
+          - { id: "1100000000000000005", type: 4, guild_id: "1100000000000000000", name: Cases, parent_id: null, flags: 0, position: 5, permission_overwrites: [], nsfw: false }
           - id: "1620402245730304000"
             type: 0
             guild_id: "1100000000000000000"
@@ -869,25 +912,144 @@ actions:
               - { allow: "1024", deny: "0", id: "1100000016608714100", type: 1 }
             nsfw: false
             rate_limit_per_user: 0
+        known: { before: [] }
         output: { channel: "1620402245730304000", name: case-4711, kind: text, under: null, topic: The parcel for Kim Example, isClosed: true }
-    - title: one that everybody sees
-      input: { server: "1100000000000000000", name: summer-fair }
-      request: { method: POST, path: /guilds/1100000000000000000/channels, body: { name: summer-fair, type: 0 } }
-      status: 201
+    - title: the second try, after the first one did nothing
+      input: { server: "1100000000000000000", name: Case 4711, topic: The parcel for Kim Example, onlyForRoles: [ "1100000000000000101" ], onlyForPeople: [ "1100000016608714100" ] }
+      request: { method: GET, path: /users/@me }
+      answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/channels }
+          answer:
+            - id: "1100000000000000001"
+              type: 0
+              guild_id: "1100000000000000000"
+              name: general
+              parent_id: null
+              flags: 0
+              last_message_id: null
+              topic: null
+              position: 0
+              permission_overwrites: []
+              nsfw: false
+              rate_limit_per_user: 0
+            - id: "1100000000000000002"
+              type: 0
+              guild_id: "1100000000000000000"
+              name: gates
+              parent_id: null
+              flags: 0
+              last_message_id: null
+              topic: Which gate is open
+              position: 1
+              permission_overwrites: []
+              nsfw: false
+              rate_limit_per_user: 0
+            - id: "1100000000000000003"
+              type: 0
+              guild_id: "1100000000000000000"
+              name: rules
+              parent_id: null
+              flags: 0
+              last_message_id: null
+              topic: null
+              position: 2
+              permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
+              nsfw: false
+              rate_limit_per_user: 0
+            - { id: "1100000000000000005", type: 4, guild_id: "1100000000000000000", name: Cases, parent_id: null, flags: 0, position: 5, permission_overwrites: [], nsfw: false }
+        - request:
+            method: POST
+            path: /guilds/1100000000000000000/channels
+            body:
+              name: Case 4711
+              type: 0
+              topic: The parcel for Kim Example
+              permission_overwrites:
+                - { id: "1100000000000000000", type: 0, deny: "1024" }
+                - { id: "1100000000000000900", type: 1, allow: "3072" }
+                - { id: "1100000000000000101", type: 0, allow: "1024" }
+                - { id: "1100000016608714100", type: 1, allow: "1024" }
+          status: 201
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: case-4711
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: The parcel for Kim Example
+            position: 10
+            permission_overwrites:
+              - { allow: "0", deny: "1024", id: "1100000000000000000", type: 0 }
+              - { allow: "3072", deny: "0", id: "1100000000000000900", type: 1 }
+              - { allow: "1024", deny: "0", id: "1100000000000000101", type: 0 }
+              - { allow: "1024", deny: "0", id: "1100000016608714100", type: 1 }
+            nsfw: false
+            rate_limit_per_user: 0
+      known: { before: [] }
+      written: { before: [] }
+      output: { channel: "1620402245730304000", name: case-4711, kind: text, under: null, topic: The parcel for Kim Example, isClosed: true }
+    - title: under a category, for everybody
+      input: { server: "1100000000000000000", name: summer-fair, under: "1100000000000000005" }
+      request: { method: GET, path: /guilds/1100000000000000000/channels }
       answer:
-        id: "1620402245730304000"
-        type: 0
-        guild_id: "1100000000000000000"
-        name: summer-fair
-        parent_id: null
-        flags: 0
-        last_message_id: null
-        topic: null
-        position: 10
-        permission_overwrites: []
-        nsfw: false
-        rate_limit_per_user: 0
-      output: { channel: "1620402245730304000", name: summer-fair, kind: text, under: null, topic: null, isClosed: false }
+        - id: "1100000000000000001"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: general
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: null
+          position: 0
+          permission_overwrites: []
+          nsfw: false
+          rate_limit_per_user: 0
+        - id: "1100000000000000002"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: gates
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: Which gate is open
+          position: 1
+          permission_overwrites: []
+          nsfw: false
+          rate_limit_per_user: 0
+        - id: "1100000000000000003"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: rules
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: null
+          position: 2
+          permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
+          nsfw: false
+          rate_limit_per_user: 0
+        - { id: "1100000000000000005", type: 4, guild_id: "1100000000000000000", name: Cases, parent_id: null, flags: 0, position: 5, permission_overwrites: [], nsfw: false }
+      then:
+        - request: { method: POST, path: /guilds/1100000000000000000/channels, body: { name: summer-fair, type: 0, parent_id: "1100000000000000005" } }
+          status: 201
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: summer-fair
+            parent_id: "1100000000000000005"
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 10
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+      written: { before: [] }
+      output: { channel: "1620402245730304000", name: summer-fair, kind: text, under: "1100000000000000005", topic: null, isClosed: false }
       look:
         request: { method: GET, path: /guilds/1100000000000000000/channels }
         answer:
@@ -927,11 +1089,12 @@ actions:
             permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
             nsfw: false
             rate_limit_per_user: 0
+          - { id: "1100000000000000005", type: 4, guild_id: "1100000000000000000", name: Cases, parent_id: null, flags: 0, position: 5, permission_overwrites: [], nsfw: false }
           - id: "1620402245730304000"
             type: 0
             guild_id: "1100000000000000000"
             name: summer-fair
-            parent_id: null
+            parent_id: "1100000000000000005"
             flags: 0
             last_message_id: null
             topic: null
@@ -939,7 +1102,68 @@ actions:
             permission_overwrites: []
             nsfw: false
             rate_limit_per_user: 0
-        output: { channel: "1620402245730304000", name: summer-fair, kind: text, under: null, topic: null, isClosed: false }
+        known: { before: [] }
+        output: { channel: "1620402245730304000", name: summer-fair, kind: text, under: "1100000000000000005", topic: null, isClosed: false }
+    - title: the second try, after the first one did nothing
+      input: { server: "1100000000000000000", name: summer-fair, under: "1100000000000000005" }
+      request: { method: GET, path: /guilds/1100000000000000000/channels }
+      answer:
+        - id: "1100000000000000001"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: general
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: null
+          position: 0
+          permission_overwrites: []
+          nsfw: false
+          rate_limit_per_user: 0
+        - id: "1100000000000000002"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: gates
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: Which gate is open
+          position: 1
+          permission_overwrites: []
+          nsfw: false
+          rate_limit_per_user: 0
+        - id: "1100000000000000003"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: rules
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: null
+          position: 2
+          permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
+          nsfw: false
+          rate_limit_per_user: 0
+        - { id: "1100000000000000005", type: 4, guild_id: "1100000000000000000", name: Cases, parent_id: null, flags: 0, position: 5, permission_overwrites: [], nsfw: false }
+      then:
+        - request: { method: POST, path: /guilds/1100000000000000000/channels, body: { name: summer-fair, type: 0, parent_id: "1100000000000000005" } }
+          status: 201
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: summer-fair
+            parent_id: "1100000000000000005"
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 10
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+      known: { before: [] }
+      written: { before: [] }
+      output: { channel: "1620402245730304000", name: summer-fair, kind: text, under: "1100000000000000005", topic: null, isClosed: false }
   make-thread:
     - input: { channel: "1100000000000000001", message: "1620402245730304000", name: Which gate is open, quietFor: day }
       request: { method: POST, path: /channels/1100000000000000001/messages/1620402245730304000/threads, body: { name: Which gate is open, auto_archive_duration: 1440 } }
@@ -974,20 +1198,38 @@ actions:
         output: { thread: "1620402245730304000", name: Which gate is open, channel: "1100000000000000001" }
     - title: a closed one, without a message
       input: { channel: "1100000000000000001", name: Keys of gate 4, isClosed: true }
-      request: { method: POST, path: /channels/1100000000000000001/threads, body: { name: Keys of gate 4, auto_archive_duration: 4320, type: 12 } }
-      status: 201
+      request: { method: GET, path: /channels/1100000000000000001 }
       answer:
-        id: "1620402245730304000"
-        type: 12
+        id: "1100000000000000001"
+        type: 0
         guild_id: "1100000000000000000"
-        name: Keys of gate 4
-        parent_id: "1100000000000000001"
+        name: general
+        parent_id: null
         flags: 0
         last_message_id: null
-        owner_id: "1100000000000000900"
-        message_count: 0
-        member_count: 1
-        thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+        topic: null
+        position: 0
+        permission_overwrites: []
+        nsfw: false
+        rate_limit_per_user: 0
+      then:
+        - { request: { method: GET, path: /guilds/1100000000000000000/threads/active }, answer: { threads: [], members: [] } }
+        - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        - request: { method: POST, path: /channels/1100000000000000001/threads, body: { name: Keys of gate 4, auto_archive_duration: 4320, type: 12 } }
+          status: 201
+          answer:
+            id: "1620402245730304000"
+            type: 12
+            guild_id: "1100000000000000000"
+            name: Keys of gate 4
+            parent_id: "1100000000000000001"
+            flags: 0
+            last_message_id: null
+            owner_id: "1100000000000000900"
+            message_count: 0
+            member_count: 1
+            thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+      written: { before: [] }
       output: { thread: "1620402245730304000", name: Keys of gate 4, channel: "1100000000000000001" }
       look:
         request: { method: GET, path: /channels/1100000000000000001 }
@@ -1021,7 +1263,44 @@ actions:
                   thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
               members: []
           - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        known: { before: [] }
         output: { thread: "1620402245730304000", name: Keys of gate 4, channel: "1100000000000000001" }
+    - title: the second try, after the first one did nothing
+      input: { channel: "1100000000000000001", name: Keys of gate 4, isClosed: true }
+      request: { method: GET, path: /channels/1100000000000000001 }
+      answer:
+        id: "1100000000000000001"
+        type: 0
+        guild_id: "1100000000000000000"
+        name: general
+        parent_id: null
+        flags: 0
+        last_message_id: null
+        topic: null
+        position: 0
+        permission_overwrites: []
+        nsfw: false
+        rate_limit_per_user: 0
+      then:
+        - { request: { method: GET, path: /guilds/1100000000000000000/threads/active }, answer: { threads: [], members: [] } }
+        - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        - request: { method: POST, path: /channels/1100000000000000001/threads, body: { name: Keys of gate 4, auto_archive_duration: 4320, type: 12 } }
+          status: 201
+          answer:
+            id: "1620402245730304000"
+            type: 12
+            guild_id: "1100000000000000000"
+            name: Keys of gate 4
+            parent_id: "1100000000000000001"
+            flags: 0
+            last_message_id: null
+            owner_id: "1100000000000000900"
+            message_count: 0
+            member_count: 1
+            thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+      known: { before: [] }
+      written: { before: [] }
+      output: { thread: "1620402245730304000", name: Keys of gate 4, channel: "1100000000000000001" }
   delete-channel:
     - input: { channel: "1620402245730304000" }
       request: { method: DELETE, path: /channels/1620402245730304000 }

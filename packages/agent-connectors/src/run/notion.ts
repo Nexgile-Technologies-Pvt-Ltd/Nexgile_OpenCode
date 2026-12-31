@@ -12,13 +12,13 @@
 import { BadInput } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type ChoicesOf, eachOnce, withinOne } from './choices.ts'
-import { isText } from './common.ts'
+import { beforeIn, isText } from './common.ts'
 import { type RecordKind, seenFields } from './fields.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { fileNameIn, inlineFrom, plainFrom, readNotion, richFrom } from './texts/notion.ts'
 import { losesNothing, markdownOf, treeOf } from './texts/there.ts'
 import {
-  areAs, type Asks, asTitle, beforeIn, checkChoices, checkedMore, dashed, databaseIn, databaseOf, DATABASES, Everybody, fieldIn, FIELDS, fileOf, filesIn, foundBy,
+  areAs, type Asks, asTitle, checkChoices, checkedMore, dashed, databaseIn, databaseOf, DATABASES, Everybody, fieldIn, FIELDS, fileOf, filesIn, foundBy,
   get, hasChoice, idOf, idsIn, inDatabase, isLike, isNothing, isTimeOf, kindFrom, lettersIn, lettersOf, linked, list, listed, madeBefore, markdownFor,
   maybe, minuteOf, moreOf, MOST_BYTES, MOST_SENT, msOf, named, type Named, namedBy, namesOf, newOnes, numberIn, one, ourselves, PAGE, pageAt, pageFrom, pageIn,
   pageNow, pagesOf, pageTitle, partOf, patch, peopleBy, post, propertiesFor, rowsOf, sinceAttempt, sourceAt, sourceOf, storeOf, TEXT, textAt, thereOf,

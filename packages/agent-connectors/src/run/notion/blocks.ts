@@ -6,11 +6,11 @@
 import type { Block, Inline, ListItem } from '@nexgile/agent-spec/text-tree'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, NOTHING_BEGUN } from '../common.ts'
+import { beforeIn, isText, NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { inBold, inRuns, markdownOf, treeOf } from '../texts/there.ts'
 import { inlineFrom, richFrom } from '../texts/notion.ts'
-import { type Asks, beforeIn, dashed, Everybody, fileOf, get, idOf, idsIn, lettersIn, list, maybe, msOf, namedBy, namesOf, one, ourselves, pageAt, pageIn, pagesOf, partOf, peopleBy, sinceAttempt, storeOf, UUID } from './shared.ts'
+import { type Asks, dashed, Everybody, fileOf, get, idOf, idsIn, lettersIn, list, maybe, msOf, namedBy, namesOf, one, ourselves, pageAt, pageIn, pagesOf, partOf, peopleBy, sinceAttempt, storeOf, UUID } from './shared.ts'
 
 const BLOCK = '/blocks/{block}'
 const CHILDREN = '/blocks/{block}/children'

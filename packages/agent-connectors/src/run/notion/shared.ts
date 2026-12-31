@@ -6,7 +6,7 @@ import { inlineOf, partOf as markOf, plainOf, type Block } from '@nexgile/agent-
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isText } from '../common.ts'
+import { attemptAt, beforeIn, CLOCKS_MS, isNotThere, isText } from '../common.ts'
 import { type FieldType, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
 import type { AskedAnswer, AskHow, FieldReader, FunctionParts } from '../index.ts'
 import { fileNameIn, inlineFrom, type NotionThere, plainFrom, readNotion, richFrom, whoIn, withoutSignature, writeNotion } from '../texts/notion.ts'
@@ -465,7 +465,6 @@ export async function rowsOf(parts: Asks & Pick<FunctionParts, 'note'>, kind: Re
 }
 // ── What we make ──────────────────────────────────────────────────────────────
 
-export const beforeIn = (known: JsonObject | null): Set<string> => new Set(list<string>(partOf(known, 'before')))
 /** Times are exact to the minute. */
 export const sinceAttempt = (run: FunctionParts['run']): number => minuteOf(msOf(attemptAt(run)) - CLOCKS_MS)
 export const titleIn = (value: Json | undefined): string => {
