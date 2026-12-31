@@ -107,6 +107,8 @@ export const PROJECT_HOME_LIMITS = {
   waitRows: 100,
   /** The days for which a question of the agent in a chat of the person's own waits there: longer than a holiday. */
   chatQuestionDays: 35,
+  /** The days for which pages that the agent wrote in a chat of theirs, and that nobody took over, wait there. */
+  writtenPageDays: 35,
   /** SHL-4: the documents, and the work items, that one question about the last opened ones may name. */
   opened: 10,
   /** QAL: with fewer things opened than this the answer says where to begin: so many documents of each kind, and so many names. */
@@ -384,7 +386,7 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
  * something that the agents learned from the work of the project and propose for a skill or an automation (LRN-5), for whoever may accept it.
  * A `page_alert` is one of the alerts beside a page that the person looks after (PGE-6): those of `HOME_PAGE_ALERTS`, because the heavier
  * ones are there as a `difference` or a `comment`. A `chat_question` is a chat of the person with the agent that ended with questions to
- * them (GRN-2): the agent goes on once they answered. An `open_point` is one that somebody gave the person to decide (REG-1);
+ * them (GRN-2): the agent goes on once they answered. A `written_page` is a chat of theirs with pages that the agent wrote and nobody took over yet (BIG). An `open_point` is one that somebody gave the person to decide (REG-1);
  * `proposed_point` is one entry for all that their agent proposed and nobody accepted yet.
  */
 export const PROJECT_WAIT_KINDS = [
@@ -410,6 +412,7 @@ export const PROJECT_WAIT_KINDS = [
   'page_alert',
   'old_system',
   'meeting',
+  'written_page',
   'suggestion',
   'proposed_point',
   'status_proposal',
@@ -528,6 +531,7 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   z.strictObject({ ...WaitFields, kind: z.literal('reworded_item'), key: z.string().max(40), criteria: z.array(z.string().max(64)).min(1).max(WORK_ITEM_LIMITS.rewordedNamed), count: z.number().int().min(1) }),
   /** `title` is the chat's: the start of its first question. */
   z.strictObject({ ...WaitFields, kind: z.literal('chat_question'), chatId: Id, waiting: z.number().int().min(1) }),
+  z.strictObject({ ...WaitFields, kind: z.literal('written_page'), chatId: Id, waiting: z.number().int().min(1) }),
   /** `count`: how many criteria, sources or finished specs it is about. */
   z.strictObject({ ...WaitFields, kind: z.literal('page_alert'), alert: z.enum(HOME_PAGE_ALERTS), document: WaitDocument, count: z.number().int().min(1) }),
   /** OLD-1: an old system that does not go on without a person. `title` is its name, `step` the one that is next; `differences`: so many between the old handbook and the code are to be decided there. */

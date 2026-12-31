@@ -113,6 +113,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     // who may write it; the others tell who looks after the page, and that is this person
     page_alert: may('document.edit') && !who.seesNoCode,
     old_system: may('document.edit') && !who.seesNoCode,
+    written_page: may('spec.create') && fullDepthOn(deps.flags, at.orgId, at.userId),
     suggestion: may('suggestion.decide'),
     proposed_point: may('document.edit') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
     status_proposal: may('workItem.write'),
@@ -711,6 +712,43 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       id: `chat_question:${r.id}`,
       kind: 'chat_question',
       ...weighed('chat_question'),
+      title: r.title || null,
+      person: null,
+      byAgent: true,
+      since: iso(r.since),
+      dueOn: null,
+      chatId: r.id,
+      waiting: r.waiting,
+    }))
+  },
+
+  /**
+   * BIG: a chat of the person's own with pages that the agent wrote and nobody took over yet, as **Take over** lists them (agent-chat/pages-to-take.ts,
+   * `isWrittenPage`): not the ones that are with somebody else, who has them as a `sent_page`. Those of a long run stand on the page of the run.
+   */
+  async written_page(q) {
+    const { tx, project, reader } = q
+    const from = new Date(reader.now.getTime() - PROJECT_HOME_LIMITS.writtenPageDays * DAY_MS)
+    const rows = await tx.named('specs.home.waits.written_pages')<Counted & { id: string; title: string; waiting: number; since: Date }>`
+      select c.id, c.title, w.waiting, w.since, count(*) over ()::int as total
+      from spec_agent_chats c
+      cross join lateral (
+        select count(*)::int as waiting, min(coalesce(m.finished_at, m.created_at)) as since
+        from spec_agent_chat_messages m cross join lateral jsonb_array_elements(m.proposals) p(card)
+        where m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent' and m.status not in ('queued', 'steering', 'streaming') and jsonb_array_length(m.proposals) > 0
+          and p.card ->> 'kind' = 'document' and p.card ->> 'documentType' <> 'note' and coalesce(p.card -> 'applied', 'null') = 'null'
+          and coalesce(p.card -> 'change', 'null') = 'null' and coalesce(p.card -> 'onePage', 'null') in ('null', 'false')
+          and not exists (select 1 from page_sends s where s.org_id = m.org_id and s.message_id = m.id and s.proposal_id = p.card ->> 'id' and s.sent_to <> c.user_id)) w
+      where c.org_id = ${tx.orgId} and c.project_id = ${project.id} and c.user_id = ${reader.userId} and c.deleted_at is null and c.archived_at is null and c.updated_at >= ${from}
+        and w.waiting > 0
+        and not exists (select 1 from recovery_jobs j where j.org_id = c.org_id and j.chat_id = c.id)
+        and ${asked(q, tx.fragment`c.id`)}
+      order by w.since, c.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `written_page:${r.id}`,
+      kind: 'written_page',
+      ...weighed('written_page'),
       title: r.title || null,
       person: null,
       byAgent: true,

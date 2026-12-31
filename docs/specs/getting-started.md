@@ -349,7 +349,8 @@ The order is always the same, for everybody and for the agent:
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
    is not there while an agent works on it and when its steps go on by themselves; experts who still answer do not hide it. Where the code
    and the old handbook differ, the line says how many differences wait. Once its rules are published, only what is to be decided waits.
-5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
+5. **Only a proposal**: [pages that the agent wrote](ask-the-agent.md#take-over-what-the-agent-wrote) in a chat of yours and that are
+   not in the project yet, one line for each chat, for five weeks and unless you archive it; suggestions of other people and of the agent, what **Check against code** proposes, and what
    [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, the open
    points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
@@ -363,7 +364,7 @@ then the code against a document and the other code that is wrong; they come bef
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
+| **Read** | the pages that the agent wrote for you, or that somebody sent you, a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
 | **Finish** | your work item that is late, or the list of them when there are several: finish it, or give it another day |
 | **Assign** | the bug about wrong code that nobody has, with the choice of the **Person** ready: choose who does it, or take it yourself |
