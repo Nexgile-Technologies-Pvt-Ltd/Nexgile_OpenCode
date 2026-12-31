@@ -9585,6 +9585,7 @@ export interface ApiRoutes {
           isSure: boolean
         }>
       } | null
+      timeZone: string
       isLook: boolean
     }
   }

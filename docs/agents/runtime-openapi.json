@@ -78877,6 +78877,9 @@
                         }
                       ]
                     },
+                    "timeZone": {
+                      "type": "string"
+                    },
                     "isLook": {
                       "type": "boolean"
                     }
@@ -78887,6 +78890,7 @@
                     "waiting",
                     "actions",
                     "since",
+                    "timeZone",
                     "isLook"
                   ],
                   "additionalProperties": false
