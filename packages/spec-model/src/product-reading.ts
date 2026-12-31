@@ -327,9 +327,9 @@ export interface TreeFinding {
   why?: AgentLeftOut;
   /**
    * WLK-3: the pages that speak of its code, by their keys, the one that says most first; `changed`: its files that are new or other since then.
-   * Both empty: it was there when the pages were written. Absent: nobody can say.
+   * `shared`, `leftOut`: what all of its code was then. Nothing of it: it was there when the pages were written. Absent: nobody can say.
    */
-  told?: { on: readonly string[]; changed: readonly string[] };
+  told?: { on: readonly string[]; changed: readonly string[]; shared?: string; leftOut?: string };
 }
 
 /** A feature that the project has a page for already. */
@@ -413,13 +413,14 @@ export const LEFT_OPEN = 'Open:';
 const CHANGED_SHOWN = 5;
 
 /** WLK-3: what the pages of the project know of a finding. */
-const toldOn = ({ on, changed }: NonNullable<TreeFinding['told']>): string => {
+const toldOn = ({ on, changed, shared, leftOut }: NonNullable<TreeFinding['told']>): string => {
   const more = changed.length - CHANGED_SHOWN;
   const files = changed.length > 0 ? `; changed since: ${changed.slice(0, CHANGED_SHOWN).map(data).join(', ')}${more > 0 ? ` and ${more} more` : ''}` : '';
-  return on.length > 0 ? `; told on ${on.join(', ')}${files}` : files === '' ? '; known before' : `; on no page${files}`;
+  const part = `${shared === undefined ? '' : `; shared before as "${data(shared)}"`}${leftOut === undefined ? '' : `; left out before as "${data(leftOut)}"`}`;
+  return `${on.length > 0 ? `; told on ${on.join(', ')}` : files === '' && part === '' ? '; known before' : part === '' ? '; on no page' : ''}${part}${files}`;
 };
 const TOLD = (place: string): string =>
-  `**What the pages know already** stands behind the files or the document of a finding. \`told on P3, P7\`: these pages speak of its code, the first one most. \`known before\`: it was there when the pages were written, and none of them is about it alone. Neither is a new feature, however its reader called it, not a step, a rule or a corner of one either: ${place}. \`changed since\` names its files that are new or other than the pages know. Only what is done there can be new, and it is a feature of its own only when none of the pages is about it. \`on no page\` stands with code that came after the pages were written: most new features are there.`;
+  `**What the pages know already** stands behind the files or the document of a finding. \`told on P3, P7\`: these pages speak of it, the first one most. \`known before\`: it was there when the pages were written, and none of them is about it alone. Neither is a new feature, however its reader called it, not a step, a rule or a corner of one either: ${place}. \`shared before as "…"\`: its code was this shared part then, and is so again, also when some of it changed. \`left out before as "…"\`: it was no part of the product then; leave it out again unless it changed. \`changed since\` names its files that are new or other than the pages know. Only what is done there can be new, and it is a feature of its own only when none of the pages is about it. \`on no page\` stands with code that came after the pages were written: most new features are there.`;
 
 /** `plan`: what is said of a finding that a document speaks of as not there yet, or of a new product as for later. */
 export function findingLines(findings: readonly TreeFinding[], plan = 'planned only'): string[] {
@@ -810,8 +811,8 @@ export function heldApart(tree: TreeAnswer, findings: readonly TreeFinding[], pa
   return tree.features.flatMap((f): HeldApart[] => {
     const own = f.from.flatMap((id) => byId.get(id) ?? []).filter((x) => x.kind === 'feature');
     const readers = own.map((x) => partOf(x.id));
-    // of a page whose text rests on all of this code already nobody makes two
-    const isWritten = f.page !== null && own.every((x) => x.told && x.told.changed.length === 0);
+    // WLK-3: of a page that knew all of this already nobody makes two
+    const isWritten = f.page !== null && own.every((x) => x.told);
     return new Set(readers).size < readers.length && !isWritten ? [{ code: f.code, findings: own }] : [];
   });
 }

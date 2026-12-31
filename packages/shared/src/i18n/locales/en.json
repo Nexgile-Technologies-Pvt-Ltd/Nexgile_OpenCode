@@ -34640,6 +34640,7 @@
   "specs.recovery.tree.left.kind.tooLarge": "Files that are too large to read",
   "specs.recovery.tree.left.kind.tools": "Build files and tools",
   "specs.recovery.tree.left.kind.unused": "Code that is probably never used",
+  "specs.recovery.tree.left.known": "known already. The last run read this too, and made no page of it.",
   "specs.recovery.tree.left.noCode": "no code.",
   "specs.recovery.tree.left.noReason": "Somebody left it out.",
   "specs.recovery.tree.left.notSorted": "it is not clear what it is for.",

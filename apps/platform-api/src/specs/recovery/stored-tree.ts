@@ -76,7 +76,7 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     ...(f.later ? { later: true as const } : {}),
     ...(f.idea === undefined ? {} : { idea: cut(f.idea, L.ideaChars) }),
     ...(f.requirements === undefined ? {} : { requirements: f.requirements }),
-    ...(ctx.already?.has(f.code) ? { state: 'left_out' as const, reason: cut(ctx.already.get(f.code)!.join(', '), L.reasonChars) } : {}),
+    ...(ctx.already?.has(f.code) ? { state: 'left_out' as const, reason: cut(ctx.already.get(f.code)!.join(', '), L.reasonChars) || null } : {}),
     parts: (below.get(f.code) ?? []).map(draftOf),
   })
   return {

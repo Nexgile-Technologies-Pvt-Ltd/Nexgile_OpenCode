@@ -36,6 +36,7 @@ describe('the prompt', () => {
     expect(prompt(tree)).toContain('- BSK: "Cart" (named by a person; 12 files)')
     const already = shop().map((f) => (f.code === 'BSK' ? { ...f, state: 'left_out' as const, reason: 'Shopping "basket"' } : f))
     expect(prompt(already)).toContain(`- BSK: "Basket" (left out, because the pages of the project tell of it already: "Shopping 'basket'"; 12 files)`)
+    expect(prompt(already.map((f) => (f.code === 'BSK' ? { ...f, reason: null } : f)))).toContain('- BSK: "Basket" (left out, because the last run knew it already and made no page of it; 12 files)')
     expect(prompt(tree)).toContain('- RET: "Returns" (approved, stays as it is; 8 files)')
   })
   test('no text of the tree or the request ends its tag', () => {

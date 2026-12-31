@@ -102,6 +102,9 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await left.waitFor()
       expect(await left.innerText()).toContain('What the assistants cost: written already. Its code did not change since the last run, and these pages tell of it: Basket, Orders <b>.')
       expect(await codes(page)).toEqual(FIRST.filter((code) => code !== 'AST'))
+      // the last run knew it, and no page tells of it
+      await put(page, { features: features.map((f) => (f.id === what.id ? { ...f, name: 'What the assistants cost', state: 'left_out', reason: null, version: f.version + 2 } : f)), version: 3 })
+      await left.filter({ hasText: 'known already. The last run read this too, and made no page of it.' }).waitFor()
       await left.locator('[data-tree-take-back]').click()
       await row(page, 'AST').waitFor()
       expect(await left.count()).toBe(0)

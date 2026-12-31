@@ -484,7 +484,7 @@ export function changeTree<F extends ProductFeature>(features: readonly F[], cha
   return { ok: true, features: inOrder(draft.all).map((o) => o.feature), touched: [...draft.touched], removed: draft.removed };
 }
 
-/** WLK-3: whether the program left a feature out, for pages tell of it already: its reason is the titles of these pages. */
+/** WLK-3: whether the program left a feature out, for pages tell of it already: its reason is the titles of these pages. Without a reason: the last run knew it, and made no page of it. */
 export const isWrittenAlready = (f: Pick<ProductFeature, 'state' | 'leftWith' | 'changed'>): boolean => f.state === 'left_out' && f.leftWith === null && !f.changed.includes('left_out') && !f.changed.includes('added');
 
 // ---- making a tree ----
