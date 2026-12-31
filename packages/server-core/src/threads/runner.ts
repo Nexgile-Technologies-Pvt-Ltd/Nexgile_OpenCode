@@ -744,6 +744,9 @@ export class ThreadRunner {
   /** The threads whose model is allowed again, until they go on. Only a change of the rules (or the start) puts one here, so none is tried again and again. */
   private readonly modelsBack = new Set<string>()
   private readonly lookedForModels = new Set<string>()
+  /** The projects whose chat was looked at since the start for a report that a stop cut off (`passOnCutOff`). */
+  private readonly lookedForReports = new Set<string>()
+  private readonly since = new Date().toISOString()
   /** CTL-6: places that threads were given and whose records do not say so yet (`<projectId>/<threadId>`), and until when that is believed. */
   private readonly placesGiven = new Map<string, number>()
   /** CTL-6: the workstreams in which a thread waits because of a set of rules, and since when its oldest one is there. */
@@ -2484,6 +2487,7 @@ export class ThreadRunner {
   /** A thread marked running that no session of this process runs was cut off (the app closed). */
   private async closeCutOff(workspaceId: string, project: LoadedProject): Promise<void> {
     const { workspaceRootPath: root, config } = project
+    this.passOnCutOff(workspaceId, project)
     const stale = this.here(readThreadsIndex(root, config.slug).threads).filter(th => th.running && !th.machine && (!th.sessionId || !this.bySession.has(th.sessionId)))
     for (const th of stale) {
       if (await this.cutOffAtStart(project, th)) continue
@@ -2498,6 +2502,31 @@ export class ThreadRunner {
         ...fallbackReport(th, { reason: 'interrupted' }, true),
         summary: 'Stopped when Nexgile Code stopped, before it reported.',
       }, 'app_closed')
+    }
+  }
+
+  /**
+   * A stop between a thread's record, which has its report, and the project chat, which does not have it yet (`finish`): once after each
+   * start the chat gets it, and what follows from a report follows.
+   */
+  private passOnCutOff(workspaceId: string, project: LoadedProject): void {
+    const { workspaceRootPath: root, config } = project
+    if (this.lookedForReports.has(config.id)) return
+    this.lookedForReports.add(config.id)
+    const reported = this.here(readThreadsIndex(root, config.slug).threads).filter(th => !!th.lastReport && !th.running && !th.machine)
+    if (reported.length === 0) return
+    const chat = readProjectChat(root, config.slug)
+    for (const { id, lastReport } of reported) {
+      const { at, report } = lastReport!
+      const hasIt = chat.some(entry => 'threadId' in entry && entry.threadId === id && entry.at >= at)
+      // Nothing came after it before the stop. Of a chat that went on without it, or that has no card of the thread, somebody took it out
+      const wentOn = chat.some(entry => entry.at > at && entry.at < this.since)
+      const hasCard = chat.some(entry => entry.kind === 'thread_card' && entry.threadId === id)
+      if (hasIt || wentOn || !hasCard) continue
+      this.host.log?.info(`[threads] ${config.slug}: the chat gets the report of thread ${id}, which a stop cut off`)
+      appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'thread_report', threadId: id, report })
+      this.host.changed(workspaceId, config.id)
+      this.afterReport(workspaceId, project, id, report)
     }
   }
 

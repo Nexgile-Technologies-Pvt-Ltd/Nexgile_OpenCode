@@ -402,6 +402,12 @@ export class ThreadMachinesWorld {
     return (await this.state()).threads.find(thread => thread.title === title)
   }
 
+  /** The thread, and what the workspace and its machine wrote last. */
+  howItIs(thread: ThreadRecord | undefined): string {
+    const machine = thread && this.machines.get(thread.id)
+    return `${JSON.stringify(thread, null, 1)?.slice(0, 3_000)}\n--- tools\n${this.toolResults().slice(-6).join('\n')}\n--- workspace\n${linesOf(this.home.runner)}\n--- machine (${machine?.state})\n${linesOf(machine?.runner)}`
+  }
+
   /** Waits until the thread is so, and says how it was when that takes too long. */
   async until(title: string, isSo: (thread: ThreadRecord) => boolean | Promise<boolean>, what: string, ms = 30_000): Promise<ThreadRecord> {
     const end = performance.now() + ms
@@ -410,8 +416,7 @@ export class ThreadMachinesWorld {
       last = await this.thread(title).catch(() => last)
       if (last && await isSo(last)) return last
       if (performance.now() > end) {
-        const machine = last && this.machines.get(last.id)
-        throw new Error(`"${title}": ${what} did not happen in ${ms} ms.\n${JSON.stringify(last, null, 1)?.slice(0, 3_000)}\n--- tools\n${this.toolResults().slice(-6).join('\n')}\n--- workspace\n${linesOf(this.home.runner)}\n--- machine (${machine?.state})\n${linesOf(machine?.runner)}`)
+        throw new Error(`"${title}": ${what} did not happen in ${ms} ms.\n${this.howItIs(last)}`)
       }
       await Bun.sleep(50)
     }

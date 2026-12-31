@@ -1076,7 +1076,7 @@ function pullRequestOfBoth(mine: ThreadPr | undefined, told: ThreadPr | undefine
 
 /** What a note says in one of the thread's chats, before it is there: a person's words, or a message that was sent to the chat. */
 function messageOf(note: Note, main: string): { chat: string; message: Message } | undefined {
-  const message = (content: string, id: string, more: Partial<Message>): Message => ({ id, role: 'user', content, timestamp: Date.parse(note.at), isQueued: true, ...more })
+  const message = (content: string, id: string, more: Partial<Message>): Message => ({ id, role: 'user', content, timestamp: Date.parse(note.at), isQueued: true, sentAs: note.id, ...more })
   if (note.do === 'person') {
     const { author, replyTo, outside } = note.extra ?? {}
     return { chat: main, message: message(note.text, note.id, { ...(author ? { author } : {}), ...(replyTo ? { replyTo } : {}), ...(outside ? { outside } : {}) } as Partial<Message>) }
