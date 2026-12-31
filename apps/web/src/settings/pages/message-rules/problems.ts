@@ -14,9 +14,12 @@ export function ruleProblem(error: unknown): SettingsProblem {
   if (reason === 'version_conflict') return { key: 'web.settings.messages.problem.changedMeanwhile' }
   if (reason === 'name_taken') return { key: 'web.settings.messages.fault.nameTaken' }
   if (reason === 'set_not_found') return { key: 'web.settings.messages.problem.setGone' }
+  if (codeOf(error) === 'limit_reached' && limitOf(error) === 'message_rules_bytes') return { key: 'web.settings.messages.problem.tooManyWords', values: { max: formatNumber(MESSAGE_RULE_LIMITS.allBytes / 1024 / 1024) } }
   if (codeOf(error) === 'limit_reached') return { key: 'web.settings.messages.problem.tooManyRules', values: { max: formatNumber(MESSAGE_RULE_LIMITS.rules) } }
   return settingsProblem(error)
 }
+
+const limitOf = (error: unknown): unknown => (error as { details?: { limit?: unknown } | null }).details?.limit
 
 const FIELDS: ReadonlyArray<[ending: RegExp, field: RuleField]> = [
   [/\bkinds\b/, 'personal'], [/\bwords\b/, 'words'], [/\bpattern\b/, 'pattern'], [/\babout\b/, 'about'], [/\bnames\b/, 'files'], [/\burl\b/, 'url'], [/^name\b/, 'name'],

@@ -462,6 +462,11 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # The application: sources and the build's output from `build`, the production install from `prod-deps`.
 COPY --from=build /app /app
 COPY --from=prod-deps /prod/ /app/
+# CTL-13: the checks of messages are those of the Runtime of agents (packages/agent-runtime/src/content-checks), whose source is here already. Links and no
+# dependencies: what else that package needs, databases and mail among it, would make the image larger by hundreds of megabytes, and nothing here loads it.
+# check-imports.ts below sees that everything resolves that these checks load.
+RUN set -eu; \
+    for name in agent-runtime agent-spec text-vectors; do ln -sfn "../../packages/$name" "/app/node_modules/@nexgile/$name"; done
 # OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
 # installs one: Playwright's --with-deps above)
 COPY --from=notices /licenses/ /usr/share/doc/nexgile/

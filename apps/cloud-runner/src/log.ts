@@ -223,6 +223,8 @@ export type RunnerLogEvent =
   | 'git.sandbox_refused'
   | 'runner.key_proxy'
   | 'key_proxy.refused'
+  // The rules for messages (message-rules/, CTL-13): results and reasons, never a text, a value or a name of a rule
+  | 'message_rules'
   | 'sandbox.file_tool_refused'
   // The artifact pages (artifacts.ts, RUN-15): kinds, results, times and sizes, never a name, a document or a page's content
   | 'runner.artifact_pages'

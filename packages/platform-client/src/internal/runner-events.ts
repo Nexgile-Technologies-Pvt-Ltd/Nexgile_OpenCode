@@ -8,7 +8,7 @@
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
  * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; MCH-5
- * `containers.used` and `containers.changed`, and `side_service.changed` (MCH-6).
+ * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6).
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -19,6 +19,7 @@ import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, C
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS, CoworkThreadPlanStep } from '../schemas/cowork-threads.ts'
 import { IncidentReport } from '../schemas/incidents.ts'
+import { MESSAGE_FOUND_KINDS, MESSAGE_OUTCOMES, MESSAGE_PLACES, MESSAGE_RULE_LIMITS } from '../schemas/message-rules.ts'
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
@@ -428,6 +429,18 @@ export const SideServiceChangedData = z.strictObject({
 })
 
 /** Every event type and the schema of its `data`. */
+/** CTL-13: a rule for messages found something. Never what it was; the event's `userId` is whoever the work was for. */
+export const MessageRuleHitData = z.strictObject({
+  ruleId: z.uuid(),
+  ruleName: z.string().max(MESSAGE_RULE_LIMITS.name),
+  kind: z.enum(MESSAGE_FOUND_KINDS),
+  count: z.number().int().min(1).max(1_000_000),
+  outcome: z.enum(MESSAGE_OUTCOMES),
+  place: z.enum(MESSAGE_PLACES),
+  /** Some words around it, with a sign in the place of whatever a rule finds; only where the organisation switched that on. */
+  excerpt: z.string().max(MESSAGE_RULE_LIMITS.excerpt + 2).optional(),
+})
+
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
   'repository.untrusted': RepositoryUntrustedData,
@@ -462,6 +475,7 @@ export const RUNNER_EVENT_TYPES = {
   'containers.used': ContainersUsedData,
   'containers.changed': ContainersChangedData,
   'side_service.changed': SideServiceChangedData,
+  'message_rule.hit': MessageRuleHitData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

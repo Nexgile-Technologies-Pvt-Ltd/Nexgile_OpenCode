@@ -30,6 +30,8 @@ export interface FoundByRule {
   count: number
   /** The first of them, word for word. It is for an excerpt that the organisation wants, and for whoever tries a rule on a text of their own. */
   first: string
+  /** What names each value that was found (`valueKey`), once. They hold the values themselves. */
+  keys: string[]
 }
 /** What was not looked for: names and addresses while the small model cannot work, and a pattern of one's own that takes too long. */
 export type LookGap = 'names' | 'pattern'
@@ -170,7 +172,7 @@ export async function lookAt(text: string, options: LookOptions): Promise<Looked
   }
   if (answer.gaps.some(({ kind }) => kind === 'own_check_failed')) gaps.add('pattern')
 
-  const found = new Map<string, FoundByRule>()
+  const found = new Map<string, Omit<FoundByRule, 'keys'> & { keys: Set<string> }>()
   const asked = new Set<string>()
   const letThrough = new Set<string>()
   let then: Looked['then'] = 'pass'
@@ -183,11 +185,13 @@ export async function lookAt(text: string, options: LookOptions): Promise<Looked
     then = then === 'pass' ? rule.then : stricter(then, rule.then)
     const id = `${rule.id} ${kind}`
     const known = found.get(id)
-    if (known) known.count++
-    else found.set(id, { rule: rule.id, kind, then: rule.then, count: 1, first: words })
+    if (known) {
+      known.count++
+      known.keys.add(key)
+    } else found.set(id, { rule: rule.id, kind, then: rule.then, count: 1, first: words, keys: new Set([key]) })
   }
   const text_ = letThrough.size === 0 ? answer.value : await signs.putBack(answer.value, (key) => letThrough.has(key))
-  return { then, text: text_, found: [...found.values()], gaps: [...gaps], asked: [...asked] }
+  return { then, text: text_, found: [...found.values()].map((one) => ({ ...one, keys: [...one.keys] })), gaps: [...gaps], asked: [...asked] }
 }
 
 function withoutMeanings(policy: ContentPolicy): ContentPolicy {

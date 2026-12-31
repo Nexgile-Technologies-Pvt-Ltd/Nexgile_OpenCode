@@ -3,7 +3,7 @@
  * loads resolves from the production install, and its `declared` twin that runs here on the repository.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { checkImports, isBuiltin, OPTIONAL_IMPORTS, packageName, runnerEntries } from '../../scripts/check-imports.ts'
@@ -138,6 +138,16 @@ describe('declared mode', () => {
     expect(result.exitCode).toBe(0)
     const filesChecked = Number(/^check-imports \(declared\): (\d+) files, every import resolves and is declared$/m.exec(result.stdout.toString())?.[1])
     expect(filesChecked).toBeGreaterThan(500)
+  })
+})
+
+describe('what the runner loads', () => {
+  test('is there, and the image sees also what is started by the address of its file', () => {
+    const [declared, resolved] = [runnerEntries(repoRoot, 'declared'), runnerEntries(repoRoot, 'resolve')]
+    expect(declared.filter(file => !existsSync(file))).toEqual([])
+    // the bundle of the Pi agent server is there after a build
+    expect(resolved.filter(file => !file.includes(join('pi-agent-server', 'dist')) && !existsSync(file))).toEqual([])
+    expect(resolved.map(file => file.slice(repoRoot.length + 1).replaceAll('\\', '/'))).toEqual(expect.arrayContaining(['apps/cloud-runner/src/message-rules/worker.ts', 'packages/agent-runtime/src/content-checks/meaning/worker.ts']))
   })
 })
 

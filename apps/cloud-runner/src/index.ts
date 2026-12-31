@@ -591,6 +591,7 @@ const [
   { isSourceUsable, loadWorkspaceSources },
   { bringGuest, createHome },
   { WorkspaceRules },
+  { createMessageRules },
   { setRulesOfSessions },
   { JwksCache },
 ] = await Promise.all([
@@ -653,6 +654,7 @@ const [
   import('@nexgile/shared/sources'),
   import('./thread-machine.ts'),
   import('./rules/index.ts'),
+  import('./message-rules/index.ts'),
   import('@nexgile/shared/rule-sets/in-force'),
   import('./jwks.ts'),
 ])
@@ -675,6 +677,7 @@ setPersonRights({
   mainBranches: () => session?.registration.workspace.repositories.map(repository => repository.defaultBranch) ?? [],
   approvals: neverApproves,
 })
+let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null // RUN-20, started below
 // CTL-6: the named sets of rules of the organisation, for each chat and thread by whom and what it works for. They hold before anything goes on here
 const rules = platformApi && session ? new WorkspaceRules({
   api: platformApi,
@@ -685,12 +688,25 @@ const rules = platformApi && session ? new WorkspaceRules({
   workspaceId: servedWorkspaceId,
   repositories: () => (github?.checkouts.connected() ?? session!.registration.workspace.repositories).map(repository => repository.cloneUrl),
   comesFrom: sessionId => browserSessions?.comesFrom(sessionId) ?? [],
+  looksAtMessages: () => keyProxy !== null,
   changed: async () => { await Promise.all([browserSessions?.rulesChanged(), threadsBackground.rulesChanged()]) },
 }) : null
 if (rules) {
   setRulesOfSessions(rules.ofSession, rules.ofWork)
   await rules.begin(session?.registration.rulesVersion)
 }
+// CTL-13: what is looked for in every text before a model gets it. Only the key proxy sees every request, so without it these rules do not hold, and the platform hears so
+const messageRules = rules ? createMessageRules({
+  configDir: cfg.configDir,
+  rulesOf: sessionId => rules.messagesOf(sessionId === null ? null : browserSessions?.comesFrom(sessionId) ?? null),
+  sessionOf: agent => {
+    const chats = browserSessions?.sessions
+    return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
+  },
+  personOf: sessionId => askersOf(sessionId)[0] ?? null,
+  emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
+  log: (fields, level) => logEvent('message_rules', fields, level),
+}) : null
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
@@ -809,7 +825,6 @@ registerReadinessCheck('credentials', () => credentials.ready())
 // and the key proxy's loopback address; the proxy checks the token, the process and the destination, and puts the key
 // from the credential store in. On wherever every command is sandboxed (staging, production), and with
 // NEXGILE_KEY_PROXY=1 in development.
-let keyProxy: import('./key-proxy/start.ts').RunnerKeyProxy | null = null
 // CTL-1: budgets in money. Before each request to a model it is asked whether whoever the work is for may still spend, and what the answer used is counted
 let spending: import('./spending/spending.ts').Spending | null = null
 if (platformApi && session) {
@@ -879,15 +894,17 @@ if (sandboxForced || process.env.NEXGILE_KEY_PROXY === '1') {
       httpHosts: cfg.devEndpointHosts,
       standIns: cfg.testProviderStandIns,
       ...(spending ? { spending: { isOn: spending.isOn, pass: spending.pass } } : {}),
+      ...(messageRules ? { look: { isOn: messageRules.isOn, pass: messageRules.look } } : {}),
       onOutcome: outcome => {
         incrementCounter('runner_key_proxy_requests_total', 1, { result: outcome.result })
         if (outcome.result === 'forwarded' || outcome.result === 'forwarded_anonymous') {
           if (outcome.addedMs !== undefined) metricsRegistry()?.observe('runner_key_proxy_added_seconds', undefined, outcome.addedMs / 1000)
+          if (outcome.lookedMs !== undefined && messageRules?.isOn()) metricsRegistry()?.observe('runner_message_rules_seconds', undefined, outcome.lookedMs / 1000)
           return
         }
         // Never the token, the key, a header, the path or a body: what was refused, and for which session
         const fields = { result: outcome.result, ...(outcome.sessionId ? { sessionId: outcome.sessionId } : {}), ...(outcome.status ? { status: outcome.status } : {}) }
-        logEvent('key_proxy.refused', fields, outcome.result === 'budget_ended' ? 'info' : outcome.result === 'upstream_error' || outcome.result === 'no_key' || outcome.result === 'credential_refused' ? 'warn' : 'error')
+        logEvent('key_proxy.refused', fields, outcome.result === 'budget_ended' || outcome.result === 'message_rules' ? 'info' : outcome.result === 'upstream_error' || outcome.result === 'no_key' || outcome.result === 'credential_refused' ? 'warn' : 'error')
       },
     })
   } catch (error) {
@@ -1894,6 +1911,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         if (event?.type === 'session_deleted' && event.sessionId) {
           terminals.closeSession(event.sessionId)
           previews.chatDeleted(event.sessionId)
+          messageRules?.forget(event.sessionId)
         }
         reportConnectionError(event)
       }
@@ -2081,6 +2099,7 @@ const shutdown = createShutdown({
         personGit?.stop()
         personSources?.stop()
         rules?.stop()
+        messageRules?.stop()
         await innerSystems?.stop()
         repositoryWiki?.stop()
         databases?.stop()

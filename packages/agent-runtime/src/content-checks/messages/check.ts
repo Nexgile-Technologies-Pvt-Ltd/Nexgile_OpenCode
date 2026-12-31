@@ -10,6 +10,7 @@ import type { ContentKind, ContentShape } from '../../contracts/index.ts'
 import type { MeaningFinder } from '../meaning/finder.ts'
 import { signsIn } from '../signs.ts'
 import { hasWords, subjectsOf, type AskAboutSubjects } from '../topics-asked.ts'
+import { withoutFiles } from './files.ts'
 import { type LookAction, lookAt, type LookRule, type ReadyRules, readyRules, type SignsHere, stricter } from './look.ts'
 
 /** As `MessageRuleWhat` of the platform's contract says it. */
@@ -36,6 +37,8 @@ export interface Found {
   kind: FoundKind
   did: LookAction
   count: number
+  /** What names each thing that was found, once: whoever writes them down makes digests of them, because they hold the values. */
+  keys: string[]
   /** Nobody could look, so the rule holds. */
   unchecked?: true
   /** Some words around it, where the organisation wants them (`CheckOptions.excerpt`). Nothing that any rule finds stands in them. */
@@ -136,6 +139,8 @@ export interface CheckOptions {
   meanings: MeaningFinder
   /** Written or attached by a person: every rule counts. For a file or a result those rules that cost a call only do where they say so (`everywhere`). */
   isGiven: boolean
+  /** What a command or a search printed: the parts of files that a rule names are left out of it. */
+  isPrinted?: boolean
   /** Null: there is no model to ask. */
   askSubjects: AskAboutSubjects<{ text: string }> | null
   askService: (rule: { id: string; what: Extract<RuleWhat, { kind: 'service' }> }, text: string, signal?: AbortSignal) => Promise<ServiceAnswer>
@@ -146,18 +151,19 @@ export interface CheckOptions {
 }
 
 /** The name of a whole text among those that a person let through. */
-export async function textKey(kind: 'subject' | 'file', rule: string, text: string): Promise<string> {
+export async function textKey(kind: 'subject' | 'file' | 'service', rule: string, text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return `${kind}:${rule}:${Buffer.from(digest).toString('base64url')}`
 }
 
-export async function checkText(text: string, ready: ReadyCheck, options: CheckOptions): Promise<CheckedText> {
+export async function checkText(given: string, ready: ReadyCheck, options: CheckOptions): Promise<CheckedText> {
+  const { text, found: ofFiles } = options.isPrinted ? withoutFiles(given, ready) : { text: given, found: [] }
   const { signs, meanings, isGiven, askSubjects, askService, isLetThrough = () => false, excerpt = 0, signal } = options
   const looked = await lookAt(text, { rules: ready.look, signs, meanings, isLetThrough, signal })
   const out: CheckedText = {
     then: looked.then,
     text: looked.text,
-    found: looked.found.map(({ rule, kind, then, count }) => ({ rule, name: ready.names.get(rule) ?? '', kind, did: then, count })),
+    found: looked.found.map(({ rule, kind, then, count, keys }) => ({ rule, name: ready.names.get(rule) ?? '', kind, did: then, count, keys })),
     gaps: looked.gaps.map((gap) => ({ gap, rule: null })),
     asked: looked.asked,
     services: [],
@@ -166,6 +172,7 @@ export async function checkText(text: string, ready: ReadyCheck, options: CheckO
     out.found.push(one)
     out.then = out.then === 'pass' ? one.did : stricter(out.then, one.did)
   }
+  for (const one of ofFiles) holds(one)
 
   const subjects = ready.subjects.filter(({ what }) => isGiven || what.everywhere)
   if (subjects.length > 0 && out.then !== 'refuse' && hasWords([out.text])) {
@@ -175,12 +182,12 @@ export async function checkText(text: string, ready: ReadyCheck, options: CheckO
     if (!about) for (const { name } of wanted) out.gaps.push({ gap: 'subject', rule: name })
     const before = out.text
     for (const { id, name, then } of about ?? wanted.filter((one) => one.then !== 'note')) {
+      const key = await textKey('subject', id, before)
       if (then === 'ask') {
-        const key = await textKey('subject', id, before)
         if (isLetThrough(key)) continue
         out.asked.push(key)
       }
-      holds({ rule: id, name, kind: 'subject', did: then, count: 1, ...(!about && { unchecked: true as const }) })
+      holds({ rule: id, name, kind: 'subject', did: then, count: 1, keys: [key], ...(!about && { unchecked: true as const }) })
       if (then !== 'note') out.text = leftOut(WHY_LEFT_OUT.subject)
     }
   }
@@ -188,14 +195,15 @@ export async function checkText(text: string, ready: ReadyCheck, options: CheckO
   for (const { id, name, what } of ready.services) {
     if (!(isGiven || what.everywhere) || out.then === 'refuse' || out.text.trim() === '') continue
     const from = performance.now()
+    const key = await textKey('service', id, out.text)
     const answer = await askService({ id, what }, out.text, signal)
     out.services.push({ rule: id, ms: Math.round(performance.now() - from), ...answer })
     if (answer.said === 'changed' && answer.text !== out.text) {
       out.text = answer.text
-      holds({ rule: id, name, kind: 'service', did: 'hide', count: 1 })
+      holds({ rule: id, name, kind: 'service', did: 'hide', count: 1, keys: [key] })
     } else if (answer.said === 'no' || (answer.said === 'away' && what.away === 'stop')) {
       out.text = leftOut(WHY_LEFT_OUT.service)
-      holds({ rule: id, name, kind: 'service', did: 'refuse', count: 1, ...(answer.said === 'away' && { unchecked: true as const }) })
+      holds({ rule: id, name, kind: 'service', did: 'refuse', count: 1, keys: [key], ...(answer.said === 'away' && { unchecked: true as const }) })
     }
     if (answer.said === 'away') out.gaps.push({ gap: 'service', rule: name })
   }

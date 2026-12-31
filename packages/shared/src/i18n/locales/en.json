@@ -77137,6 +77137,7 @@
   "web.settings.messages.problem.changedMeanwhile": "Somebody else changed this meanwhile. What you typed is still here: save again to put it in the place of theirs.",
   "web.settings.messages.problem.setGone": "This rule set is gone. Choose another one, or let the rule hold everywhere.",
   "web.settings.messages.problem.tooManyRules": "There can be at most {{max}} rules. Delete one that nobody needs.",
+  "web.settings.messages.problem.tooManyWords": "What all rules look for may take {{max}} MB at most. Use fewer or shorter words.",
   "web.settings.messages.record.allRules": "Show all rules, not only {{name}}",
   "web.settings.messages.record.count_one": "{{number}} entry",
   "web.settings.messages.record.count_other": "{{number}} entries",

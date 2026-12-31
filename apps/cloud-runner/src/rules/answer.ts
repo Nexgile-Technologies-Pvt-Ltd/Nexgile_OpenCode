@@ -3,10 +3,12 @@
  * the runner knows. How old it is, is for the caller to judge: one from yesterday is still genuine.
  */
 import { decodeJwt, jwtVerify, type JWTPayload } from 'jose'
+import { MessageRuleWhat } from '@nexgile/platform-client'
 import { HeldSetRules, RULES_ANSWER_TYPE, RulesAnswer, rulesAudience, type RunnerRulesHeld } from '@nexgile/platform-client/internal'
 import { HELD_KINDS, type HeldRules } from '@nexgile/shared/rule-sets/join'
 import { z } from 'zod'
 import type { JwksCache } from '../jwks.ts'
+import type { RuleHere } from '../message-rules/protocol.ts'
 
 /** The answer is not taken over, and the platform hears why. */
 export class AnswerRefused extends Error {
@@ -15,8 +17,20 @@ export class AnswerRefused extends Error {
   }
 }
 
-export interface GenuineAnswer extends Omit<RulesAnswer, 'sets'> {
+/** The rules for messages (CTL-13), as this version can look for them. */
+export interface GenuineMessages {
+  rules: Array<RuleHere & { /** By its place in `sets`; null: for everybody. */ set: number | null }>
+  contact: string
+  exceptions: string[]
+  excerpts: boolean
+  /** There is a rule among them that this version does not know. */
+  isPart: boolean
+}
+
+export interface GenuineAnswer extends Omit<RulesAnswer, 'sets' | 'messages'> {
   sets: Array<{ id: string; name: string; rules: HeldRules }>
+  /** Null: messages are not looked at in this organisation. */
+  messages: GenuineMessages | null
   /** Kinds of rules, or ways to say one, that this version does not know. */
   unknown: string[]
 }
@@ -63,7 +77,18 @@ export async function readAnswer(signed: string, { keys, issuer, workspaceId }: 
     }
     return { id, name, rules: known as HeldRules }
   })
-  return { ...answer.data, sets, unknown: [...unknown].sort() }
+  return { ...answer.data, sets, messages: answer.data.messages ? messagesIn(answer.data.messages) : null, unknown: [...unknown].sort() }
+}
+
+/** The address of a service is not in the answer: the platform asks it. */
+const ASKED_BY_THE_PLATFORM = 'https://platform.invalid'
+
+function messagesIn({ rules, ...rest }: NonNullable<RulesAnswer['messages']>): GenuineMessages {
+  const known = rules.flatMap(({ id, name, set, what, then }) => {
+    const read = MessageRuleWhat.safeParse(what.kind === 'service' ? { ...what, url: ASKED_BY_THE_PLATFORM } : what)
+    return read.success ? [{ id, name, set, what: read.data, then }] : []
+  })
+  return { ...rest, rules: known, isPart: known.length < rules.length }
 }
 
 const codeOf = (error: unknown) => (error as { code?: string } | null)?.code

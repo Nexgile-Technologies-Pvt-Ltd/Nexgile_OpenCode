@@ -14,7 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { RuleActor } from '../rule-sets/service.ts'
 import { serviceAddress } from './service-call.ts'
-import { countRules, deleteRuleRow, getRule, holdRule, insertRule, readForAll, renewSecret, type RuleRow, saveForAll, saveRule, type SealedSecret, type ServiceRow, setIsThere, whatIn } from './store.ts'
+import { bytesOfRules, countRules, deleteRuleRow, getRule, holdRule, insertRule, readForAll, renewSecret, type RuleRow, saveForAll, saveRule, type SealedSecret, type ServiceRow, setIsThere, whatIn } from './store.ts'
 
 export const SECRET_LABEL = 'message-rule-secret'
 export const OLD_SECRET_LABEL = 'message-rule-old-secret'
@@ -88,6 +88,11 @@ const setThere = async (tx: OrgTx, setId: string | null): Promise<void> => {
   if (setId !== null && !(await setIsThere(tx, setId))) throw new ApiError('not_found', 'There is no such set of rules.', { details: { reason: 'set_not_found' } })
 }
 
+/** After a rule was written: together they have to fit into what a workspace gets. */
+const fits = async (tx: OrgTx): Promise<void> => {
+  if ((await bytesOfRules(tx)) > L.allBytes) throw new ApiError('limit_reached', `What all rules for messages look for may take ${L.allBytes / 1024 / 1024} MB at most. Use fewer or shorter words.`, { details: { limit: 'message_rules_bytes', max: L.allBytes } })
+}
+
 export async function createRule(env: MessageRulesEnv, tx: OrgTx, actor: RuleActor, body: { name: string; what: MessageRuleWhat; then: MessageRuleAction | null; on: boolean; setId: string | null }): Promise<MessageRuleMade> {
   const what = checked(env, body.what, 'body.what')
   await tx.named('message_rules.lock')`select pg_advisory_xact_lock(hashtextextended(${`message-rules:${tx.orgId}`}, 0))`
@@ -97,6 +102,7 @@ export async function createRule(env: MessageRulesEnv, tx: OrgTx, actor: RuleAct
   const name = body.name.normalize('NFC')
   const own = what.kind === 'service' ? await sealed(env, tx, id) : null
   await named(() => insertRule(tx, { id, name, what, then: body.then, on: body.on, setId: body.setId }, own?.stored ?? null, actor.personId, new Date(env.now())))
+  await fits(tx)
   await record(env, tx, actor, 'message_rule.created', id, { rule: name, kind: what.kind, then: body.then, on: body.on, set: body.setId })
   return answer(env, tx, id, own?.secret)
 }
@@ -136,6 +142,7 @@ export async function updateRule(
   const moves = next.what.kind === 'service' && !(was.what.kind === 'service' && URL.parse(was.what.url)?.host === URL.parse(next.what.url)?.host)
   const own = moves ? await sealed(env, tx, id) : null
   await named(() => saveRule(tx, next, own ? own.stored : next.what.kind === 'service' ? undefined : null, actor.personId, new Date(env.now())))
+  if (to.looks) await fits(tx)
   await record(env, tx, actor, 'message_rule.changed', id, { rule: next.name, ...(next.name !== was.name && { rule_before: was.name }), kind: next.what.kind, then: next.then, on: next.on, set: next.setId, changed })
   return answer(env, tx, id, own?.secret)
 }
