@@ -184,7 +184,7 @@ async function sources(talk: Talk): Promise<void> {
 
 const KEYS: Array<[string, string]> = [
   ['Enter', 'send'], ['Shift+Enter, Alt+Enter, Ctrl+J', 'a new line'], ['Esc', 'stop the agent, or go back'], ['Shift+Tab', 'the next mode'], ['Ctrl+R', 'show or fold the steps'],
-  ['Up, Down', 'what you wrote before'], ['Page Up, Page Down, wheel', 'look through the chat'], ['Ctrl+C', 'empty the box, stop, twice: leave'], ['Ctrl+D', 'leave'], ['Ctrl+L', 'draw the screen again'],
+  ['Up, Down', 'what you wrote before'], ['Page Up, Page Down, wheel', 'look through the chat'], ['Ctrl+C', 'empty the box, then stop, then leave'], ['Ctrl+D', 'leave'], ['Ctrl+L', 'draw the screen again'],
 ]
 
 function help(talk: Talk): void {

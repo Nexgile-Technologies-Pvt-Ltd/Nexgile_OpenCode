@@ -80,7 +80,7 @@ the agent needs your yes it says what for, and shows a change to a file line by 
 | Ctrl+R | show or fold the steps |
 | Up, Down | what you wrote before |
 | Page Up, Page Down, the wheel | look through the chat |
-| Ctrl+C | empty the box, stop the agent; twice: leave |
+| Ctrl+C | empty the box; then stop the agent; then, or twice when nothing works: leave |
 | Ctrl+D | leave |
 | Ctrl+Z | back to the shell; `fg` goes on |
 | Ctrl+L | draw the screen again |

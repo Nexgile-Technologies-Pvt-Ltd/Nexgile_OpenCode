@@ -149,12 +149,30 @@ describe('the full screen', () => {
     shown.key('escape')
     await shown.settle()
     expect(shown.engine.called('cancelProcessing')).toEqual([['chat-1']])
+    shown.engine.say({ type: 'interrupted' })
+    shown.engine.say({ type: 'complete' })
     shown.type('half a sentence')
     shown.key('text', { text: 'c', ctrl: true })
     expect(shown.text()).toContain('Press Ctrl+C again to leave')
     expect(shown.text()).toContain('> Write a message')
     expect(shown.quits).toBe(0)
     shown.key('text', { text: 'c', ctrl: true })
+    expect(shown.quits).toBe(1)
+  })
+
+  it('never leaves an agent at work with a Ctrl+C that was meant to stop it', async () => {
+    const shown = await chat()
+    const press = () => shown.key('text', { text: 'c', ctrl: true })
+    shown.engine.say(step('t1', 'Bash', { command: 'sleep 100' }))
+    shown.type('half a sentence')
+    press()
+    expect(shown.text()).toContain('> Write a message')
+    expect(shown.text()).toContain('Press Ctrl+C again to stop the agent')
+    press()
+    await shown.settle()
+    expect([shown.quits, shown.engine.called('cancelProcessing')]).toEqual([0, [['chat-1']]])
+    expect(shown.text()).toContain('Press Ctrl+C again to leave')
+    press()
     expect(shown.quits).toBe(1)
   })
 
@@ -242,6 +260,18 @@ describe('the full screen', () => {
     // What goes first is what the person knows best
     const at = async (columns: number) => { const shown = show({ columns }); await shown.talk.start(); return shown.rows()[0] }
     expect([await at(60), await at(34), await at(26), await at(18), await at(8)]).toEqual(['/work/shop · main · Pro, medium · Manual', 'shop · main · Pro, medium · Manual', 'shop · main · Pro · Manual', 'Pro · Manual', 'Manual'])
+  })
+
+  it('says the title of a failure once', async () => {
+    const shown = show()
+    await shown.talk.start()
+    shown.type('Go')
+    shown.key('enter')
+    await shown.settle(20)
+    shown.engine.say({ type: 'typed_error', error: { code: 'network_error', title: 'Connection Error', message: 'Could not reach the service.', actions: [], canRetry: true } })
+    await shown.settle(20)
+    expect(shown.text().match(/Connection Error/g)).toHaveLength(1)
+    expect(shown.text()).toContain('Connection Error: Could not reach the service.')
   })
 
   it('works with the model that was named, also when the first key comes after it', async () => {
