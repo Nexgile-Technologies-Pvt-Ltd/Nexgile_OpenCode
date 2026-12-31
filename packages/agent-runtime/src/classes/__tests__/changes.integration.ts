@@ -113,7 +113,7 @@ describe('a higher class', () => {
     expect(await asViewer(viewer, () => ask())).toEqual({ problem } as never)
     const id = await asked()
     expect(await asViewer(viewer, () => decide(id))).toEqual({ problem } as never)
-    expect(await asViewer(viewer, () => changes.open('finance'))).toEqual([])
+    expect(await asViewer(viewer, () => changes.open('finance'))).toEqual({ changes: [], more: false })
     expect(await now()).toBe('protected')
   })
 
@@ -176,7 +176,23 @@ describe('a lower class', () => {
     expect(await ask({ to: null })).toEqual({ problem: 'open' })
     expect(await ask({ person: 'noah' })).toEqual({ problem: 'open' })
     expect((await ofClass()).filter(({ type }) => type === 'case.class_asked')).toHaveLength(1)
-    expect((await changes.open('finance')).filter(({ runId }) => runId === scope.runId)).toHaveLength(1)
+    expect((await changes.open('finance')).changes.filter(({ runId }) => runId === scope.runId)).toHaveLength(1)
+  })
+
+  test('of more than 200 the newest stand there, and that there are more', async () => {
+    const more = async (from: number, to: number) => void (await owner`
+      insert into class_changes (area_id, id, case_id, run_id, from_class, to_class, reason, asked_by, asked_at)
+      select 'finance', 'many-' || n, 'many-' || n, ${scope.runId}, 'protected', 'official', 'It was published.', 'mia', ${clock.now()}::timestamptz + interval '1 day' + n * interval '1 second' from generate_series(${from}::int, ${to}::int) n`)
+    const { changes: before } = await changes.open('finance')
+    try {
+      await more(before.length + 1, 200)
+      expect(await changes.open('finance')).toMatchObject({ changes: { length: 200 }, more: false })
+      await more(201, 201)
+      const now = await changes.open('finance')
+      expect([now.changes.length, now.changes[0]!.id, now.more]).toEqual([200, 'many-201', true])
+    } finally {
+      await owner`delete from class_changes where id like 'many-%'`
+    }
   })
 
   test('two people decide at the same moment: one of them is told', async () => {

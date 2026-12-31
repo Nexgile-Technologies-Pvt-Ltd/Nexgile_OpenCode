@@ -129,6 +129,16 @@ test('a higher class counts at once, a lower one when a second person agrees, an
   await expect(dialog(cara)).toContainText('Somebody has asked for a lower class already.')
   await cara.keyboard.press('Escape')
 
+  // of very many only the newest come at once, and both pages say that there are more
+  await carl.route('**/class-changes', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), more: true } })
+  })
+  await carl.goto(`${bench.address}/areas/redoubt/inbox`)
+  await carl.getByRole('link', { name: 'More than 1 cases and files wait for a second person who agrees to a lower class.' }).click()
+  await expect(carl.getByRole('main')).toContainText('These are the newest 1. The older ones stand here as soon as some of these are decided.')
+  await carl.unroute('**/class-changes')
+
   // the second person finds it above the inbox
   await carl.goto(`${bench.address}/areas/redoubt/inbox`)
   await settled(carl)

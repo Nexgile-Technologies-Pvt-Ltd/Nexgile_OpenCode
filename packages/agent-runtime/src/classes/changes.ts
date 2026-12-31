@@ -46,6 +46,8 @@ interface Where {
 }
 export const isClassProblem = (one: object): one is ClassProblem => 'problem' in one
 
+const OPEN_SHOWN = 200
+
 export class ClassChanges {
   constructor(private readonly options: ClassChangesOptions) {}
 
@@ -71,9 +73,10 @@ export class ClassChanges {
     return this.options.store.inArea(areaId, (tx) => getClassChange(tx, changeId), 'classes.change')
   }
 
-  /** What waits for a second person in the area, the newest first. */
-  async open(areaId: string): Promise<ClassChangeRow[]> {
-    return this.options.store.inArea(areaId, (tx) => listClassChanges(tx, 'open', 200), 'classes.open')
+  /** What waits for a second person in the area, the newest 200 first. `more`: older ones wait too, and come into the list when these are decided. */
+  async open(areaId: string): Promise<{ changes: ClassChangeRow[]; more: boolean }> {
+    const found = await this.options.store.inArea(areaId, (tx) => listClassChanges(tx, 'open', OPEN_SHOWN + 1), 'classes.open')
+    return { changes: found.slice(0, OPEN_SHOWN), more: found.length > OPEN_SHOWN }
   }
 
   /** A person says that the case, or a file in it, has this class. It counts at once. The same class once more changes nothing. */

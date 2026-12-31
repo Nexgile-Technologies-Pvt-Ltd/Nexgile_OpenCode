@@ -7311,6 +7311,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
       }>
+      more: boolean
     }
   }
   /** Agrees to a lower class, or does not. Nobody decides about what they have asked for themselves, but they can take it back. */

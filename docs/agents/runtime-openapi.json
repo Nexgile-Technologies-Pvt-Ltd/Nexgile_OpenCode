@@ -61640,10 +61640,15 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "more": {
+                      "type": "boolean",
+                      "description": "Older ones wait too. They come into the list when these are decided."
                     }
                   },
                   "required": [
-                    "changes"
+                    "changes",
+                    "more"
                   ],
                   "additionalProperties": false
                 }
