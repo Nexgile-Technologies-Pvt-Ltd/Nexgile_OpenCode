@@ -3148,6 +3148,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** Everything that is over in this area was so yesterday at noon. */
   async toYesterday({ area }) {
+    // an answer is there a moment before its run has ended, and a run that ends after this would be one of today
+    await until('no run is at work', async () => (await installation.owner`select 1 from runs where area_id = ${area} and state in ('queued', 'running') limit 1`).length === 0)
     await moveToYesterday(installation.owner, area)
   },
   /** So many copies of a conversation, or of a call, with a low score: `{ area, kind, count }`. */
