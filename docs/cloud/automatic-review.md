@@ -149,6 +149,7 @@ work "reviews", for the organisation and for no person, because nobody asked for
 | Nexgile itself is restarted | Another copy goes on with the step that was open. Nothing is written twice. |
 | A limit, or a budget, is reached | The check says so. The review starts with the next commit, with **Re-run**, or when an Owner or Admin has it made up. |
 | The rules cannot be read | It waits, as for everything at the code host: a review without the team's rules would be wrong. |
+| A repository gets another name, moves to another account, or is taken from the App and given back | Its settings, its numbers and what was learned stay with it. While it is away nothing is reviewed, and it is not on the page. |
 
 ## For developers
 

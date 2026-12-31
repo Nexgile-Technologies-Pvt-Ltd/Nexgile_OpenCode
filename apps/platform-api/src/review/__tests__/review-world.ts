@@ -137,7 +137,8 @@ export class ReviewWorld {
     this.c = await twoOrgs(w, tag)
     this.queue = createJobQueue(w.t.db)
     const { owner } = this.c.members.A
-    const at = new Date()
+    // by the service's clock: what GitHub says later is newer
+    const at = new Date(w.clock.now)
     const installationId = Bun.randomUUIDv7()
     await w.t.admin`
       insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)

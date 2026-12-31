@@ -320,6 +320,21 @@ describe('GitHub', () => {
     expect(once(pr)).toEqual(ONCE)
   })
 
+  test('it answers 500 while the check is written: the review begins without it, and the check is written when GitHub is back', async () => {
+    const pr = await world.open(change('check'))
+    // first the check cannot be made, then it cannot be ended
+    world.gh.fault({ method: 'POST', path: /\/check-runs$/, status: 500, times: 2, body: {} })
+    world.gh.fault({ method: 'PATCH', path: /\/check-runs\/\d+$/, status: 500, times: 3, body: {} })
+    await toTheEnd(pr)
+    expect((await world.rows(pr))[0]).toMatchObject({ status: 'completed', costUsd: 0.01 })
+    for (let i = 0; i < 10 && world.checks(pr).some((c) => c.status !== 'completed'); i++) {
+      world.skew += 600_000
+      await world.settle()
+    }
+    expect(world.checks(pr).map((c) => [c.status, c.conclusion])).toEqual([['completed', 'success']])
+    expect(once(pr)).toEqual({ ...ONCE, comments: 0 })
+  })
+
   test('the App was taken away: the review ends without another try, and says to Nexgile why', async () => {
     world.look = () => ({ findings: [MISSING] })
     const pr = await world.open(change())

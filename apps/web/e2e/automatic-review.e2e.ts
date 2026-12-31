@@ -443,7 +443,7 @@ test.describe('Settings, Git, Automatic review', () => {
     const scripted = await scriptedModel((body) => {
       const said = lastUserText(body)
       if (said.includes('# Agent job: review of a pull request')) {
-        const file = /src\/(?:sums|prices|more)\.ts/.exec(said)![0]
+        const file = /src\/(?:sums|prices|more|taxes)\.ts/.exec(said)![0]
         const hasRule = said.includes('<team_rules file="REVIEW.md"') && said.includes(`- ${RULE}`)
         asked.push(`${file} ${hasRule ? 'with the rule' : 'without'}`)
         return answer({ summary: 'It works out what somebody typed.', findings: [{ file, line: 1, endLine: 1, code: 'export const sum = (typed: string) => eval(typed)', severity: 'must', certainty: 'sure', category: 'security', title: 'What somebody typed is run', reason: 'Line 1 gives the text to `eval`.', failure: 'Typed code runs.', suggestion: null, rule: hasRule ? `- ${RULE}` : null }], earlier: [] })
@@ -457,8 +457,8 @@ test.describe('Settings, Git, Automatic review', () => {
     const { repositories: [hello] } = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     const repo = hello!.fullName
     const rulesAt = await fakeGithub.pushCommit(repo, { 'REVIEW.md': `# What matters here\n- ${RULE}\n` }, 'Rules for reviews')
-    const open = (file: string, more: { base?: string; draft?: boolean; files?: Record<string, string> } = {}) =>
-      fakeGithub.openPullRequest(repo, { title: `Work out ${file}`, head: `add-${file.replace(/\W/g, '-')}${more.base ? '-release' : ''}${more.draft ? '-draft' : ''}`, ...more, files: { [`src/${file}`]: 'export const sum = (typed: string) => eval(typed)\n', ...more.files } })
+    const open = (file: string, more: { base?: string; draft?: boolean; files?: Record<string, string> } = {}, of = repo) =>
+      fakeGithub.openPullRequest(of, { title: `Work out ${file}`, head: `add-${file.replace(/\W/g, '-')}${more.base ? '-release' : ''}${more.draft ? '-draft' : ''}`, ...more, files: { [`src/${file}`]: 'export const sum = (typed: string) => eval(typed)\n', ...more.files } })
     const reviewOf = (number: number) => asOwner(org, (client) => client.call('reviews.get', { params: { orgId: org.id }, query: { repositoryId: hello!.id, number } }))
     const done = (number: number, status = 'completed') => expect.poll(async () => (await reviewOf(number)).review?.status, { timeout: 240_000, intervals: [1_000] }).toBe(status)
     try {
@@ -519,6 +519,18 @@ test.describe('Settings, Git, Automatic review', () => {
       await shot(page, 'after')
       // the same to the cent of a cent as Usage and plan
       await expect.poll(async () => (await asOwner(org, (client) => client.call('usage.summary', { params: { orgId: org.id }, query: {} }))).meters.find((m) => m.meter === 'ai.cost_estimate_microusd')?.used, { timeout: 60_000 }).toBe(600_000)
+
+      // the repository gets another name while its workspace runs: the next review reads it under the new one, by the same settings
+      const renamed = `${repo.split('/')[0]}/greetings`
+      await fakeGithub.renameRepository(repo, renamed)
+      await expect(async () => {
+        await page.reload()
+        await expect(row(page, renamed)).toContainText('$5')
+      }).toPass({ timeout: 30_000 })
+      const fourth = await open('taxes.ts', {}, renamed)
+      await done(fourth)
+      expect(asked.at(-1)).toBe('src/taxes.ts with the rule')
+      expect(await fakeGithub.reviewComments(renamed, fourth)).toHaveLength(1)
     } finally {
       await deleteWorkspaces(org)
     }
