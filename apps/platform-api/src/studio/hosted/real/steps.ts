@@ -350,6 +350,8 @@ class Work {
       if (!(await readyToMove(step, before, using))) return reached
     } else if (!(await readyToMove(step, before, using))) return POLL_MS
     await this.stopMachine(before)
+    // its database wrote to the volume that the next machine gets
+    if (using.machineId) await step.place.machines.stop(step.place.machines.refOf(using.machineId), GRACE_SECONDS)
     await removeBeside(step, using)
     const row = await this.inOrg('read', (tx) => readHosted(tx, before.id, this.me))
     if (!row) throw new Moved()

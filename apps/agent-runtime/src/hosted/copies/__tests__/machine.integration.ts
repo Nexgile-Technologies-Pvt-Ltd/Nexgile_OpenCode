@@ -256,6 +256,13 @@ describe.skipIf(!HAS_POSTGRES)('the machine and its copies', () => {
     expect(await until(broken, ({ lost }) => lost !== null)).toMatchObject({ lost: 'broken', database: false, answers: false })
     // what is there stays there, for whoever looks into it
     expect((await stat(join(folder, 'one', 'pg', 'global', 'pg_control'))).size).toBe(8192)
+    await broken.stop()
+
+    // with an empty one PostgreSQL ends itself with a signal and not with a code
+    await writeFile(join(folder, 'one', 'pg', 'global', 'pg_control'), '')
+    const empty = await start('one')
+    await put(empty, specOf(service.issuer, { copies, begin: { kind: 'there' } }))
+    expect(await until(empty, ({ lost }) => lost !== null)).toMatchObject({ lost: 'broken', database: false, answers: false })
   }, 120_000)
 
   test('the volume breaks in the middle of work: what was written until a moment before is there again, and a copy that was changed brings nothing', async () => {

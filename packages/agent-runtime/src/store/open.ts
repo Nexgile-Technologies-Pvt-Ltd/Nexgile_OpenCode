@@ -96,6 +96,24 @@ async function giveProgramRole(ownerUrl: string, programUrl: string): Promise<vo
 }
 
 /**
+ * The policies that are for the owner of the tables alone name its login, and that is another one where a dump came into the database of another login. `pg_restore` leaves them out there
+ * (docs/agents/restore.md), and without them the owner finds nothing by words. Every one that a migration makes `to current_user` stands here, each under a name of its table.
+ */
+export const OWNERS_POLICIES: readonly (readonly [table: string, policy: string])[] = [['search_parts', 'found_by_words'], ['agent_memory_search', 'found_by_words']]
+async function keepOwnersPolicies(sql: SQL): Promise<void> {
+  for (const [table, policy] of OWNERS_POLICIES) {
+    const [found] = (await sql`
+      select pg_get_userbyid(c.relowner) as owner, exists (select 1 from pg_policy p where p.polrelid = c.oid and p.polname = ${policy} and p.polroles = array[c.relowner]) as "isThere"
+      from pg_class c where c.oid = to_regclass(${`public.${table}`})`) as Array<{ owner: string; isThere: boolean }>
+    if (!found || found.isThere) continue
+    await sql.begin(async (tx) => {
+      await tx`drop policy if exists ${tx(policy)} on ${tx(table)}`
+      await tx`create policy ${tx(policy)} on ${tx(table)} for select to ${tx(found.owner)} using (true)`
+    })
+  }
+}
+
+/**
  * How often a migration begins again when the work of the programs that still run was in its way. They work while the tables change, so a deadlock or a lock
  * that does not come is to be expected on a busy database, and a start that ends for it would only be tried again by whoever started it.
  */
@@ -144,6 +162,7 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
       insert into program_versions (migration, version, needs)
       select migration, ${options.version}, needs from jsonb_to_recordset(${JSON.stringify(known)}::text::jsonb) as known (migration int, needs int)
       on conflict (migration) do nothing`
+    await keepOwnersPolicies(sql)
   } catch (err) {
     throw storeError(err, 'program_versions')
   } finally {

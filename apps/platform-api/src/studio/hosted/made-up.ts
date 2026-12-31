@@ -4,7 +4,7 @@
  *
  * What runs is known to this program alone, and ends with it. The folders and the databases stay, so a Runtime goes on after a restart as after a sleep.
  */
-import { SQL } from 'bun'
+import { SQL, type Subprocess } from 'bun'
 import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -51,6 +51,16 @@ interface Running extends HostedMachine {
   gateway: ReturnType<typeof Bun.spawn> | null
 }
 
+/** Nothing outlives a machine that ends, also not the database that its program started. */
+function endWhole(child: Subprocess): void {
+  try {
+    process.kill(-child.pid, 'SIGKILL')
+  } catch {
+    // everything of it is gone, or this computer has no groups of programs
+    child.kill('SIGKILL')
+  }
+}
+
 export class MadeUpMachines implements HostedMachines {
   private readonly machines = new Map<string, Running>()
 
@@ -90,7 +100,7 @@ export class MadeUpMachines implements HostedMachines {
   /** For tests: the machine of this Runtime is gone in the middle of whatever it does. False: there was none. */
   kill(spaceId: string): boolean {
     const machine = [...this.machines.values()].find((one) => one.spaceId === spaceId && one.phase === 'running')
-    machine?.child?.kill('SIGKILL')
+    if (machine?.child) endWhole(machine.child)
     return machine !== undefined
   }
 
@@ -104,7 +114,7 @@ export class MadeUpMachines implements HostedMachines {
     const { PATH, HOME, TZ } = process.env
     const [, version, broken] = VERSION_OF.exec(machine.image ?? '') ?? []
     const child = Bun.spawn(broken ? [process.execPath, '-e', 'process.exit(1)'] : [process.execPath, '--no-env-file', this.kind.program], {
-      stdin: 'pipe', stdout: 'pipe', stderr: 'inherit',
+      stdin: 'pipe', stdout: 'pipe', stderr: 'inherit', detached: true,
       env: {
         PATH, HOME, TZ, ...machine.env, ...way, NODE_ENV: 'production', NEXGILE_RUNNER_CREDENTIAL_FILE: this.secretOf(machine), NEXGILE_RPC_PORT: '0',
         ...(version && { NEXGILE_AGENTS_VERSION: version }),
@@ -116,6 +126,7 @@ export class MadeUpMachines implements HostedMachines {
       if (said.event === this.kind.listens) Object.assign(machine, { phase: 'running' satisfies MachinePhase, url: `http://127.0.0.1:${said.port}` })
     })
     void child.exited.then(() => {
+      endWhole(child)
       machine.gateway?.kill()
       Object.assign(machine, { phase: 'stopped' satisfies MachinePhase, url: null })
     })
@@ -175,7 +186,7 @@ export class MadeUpMachines implements HostedMachines {
     if (!child) gateway?.kill()
     if (!child || child.exitCode !== null) return
     child.kill('SIGTERM')
-    const late = setTimeout(() => child.kill('SIGKILL'), graceSeconds * 1000)
+    const late = setTimeout(() => endWhole(child), graceSeconds * 1000)
     await child.exited
     clearTimeout(late)
   }

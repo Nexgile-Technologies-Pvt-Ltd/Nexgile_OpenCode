@@ -9,7 +9,7 @@ import { checkExpandContract } from '@nexgile/db/src/migration-rules.ts'
 import { createTestDatabase, serverHasVector, startTcpProxy, type TestDatabase } from '@nexgile/db/src/testing.ts'
 import { withCredentials } from '@nexgile/db/src/url.ts'
 import upgrades from '../../../upgrades.json'
-import { FolderObjects, listAreas, migrateStore, needsOf, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, StoreError, type StoreProblem } from '../index.ts'
+import { FolderObjects, listAreas, migrateStore, needsOf, openStore, OWNERS_POLICIES, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, StoreError, type StoreProblem } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 const objects = new FolderObjects(join(tmpdir(), 'nexgile-agents-unused'))
@@ -381,5 +381,28 @@ describe('the rights of the program', () => {
       from pg_constraint con where con.contype = 'f' and con.connamespace = 'public'::regnamespace`) as Array<{ from: string; to: string; def: string }>
     expect(keys.filter((k) => !['areas', 'people', 'studio_trust'].includes(k.to) && !k.def.startsWith('FOREIGN KEY (area_id,'))).toEqual([])
     expect(keys.length).toBeGreaterThan(20)
+  })
+})
+
+test('the rules for the owner alone, which a restore into the database of another login leaves out, are made again', async () => {
+  await withEmptyDatabase(async ({ url }) => {
+    const migrate = () => migrateStore({ url, version: '1.0.0' })
+    await migrate()
+    const sql = new SQL(url, { max: 1 })
+    try {
+      const named = async () => (await sql`
+        select c.relname as table, p.polname as policy, p.polroles = array[c.relowner] as "isOwners" from pg_policy p join pg_class c on c.oid = p.polrelid
+        where p.polroles <> array[0::oid] and c.relnamespace = 'public'::regnamespace order by 1`) as Array<{ table: string; policy: string; isOwners: boolean }>
+      const all = OWNERS_POLICIES.map(([table, policy]) => ({ table, policy, isOwners: true })).sort((a, b) => (a.table < b.table ? -1 : 1))
+      // a new one has to be written down there
+      expect(await named()).toEqual(all)
+      const [first, second] = OWNERS_POLICIES
+      await sql.unsafe(`drop policy ${first![1]} on ${first![0]}; alter policy ${second![1]} on ${second![0]} to ${PROGRAM_ROLE}`)
+      expect((await named()).map(({ isOwners }) => isOwners)).toEqual([false])
+      await migrate()
+      expect(await named()).toEqual(all)
+    } finally {
+      await sql.close()
+    }
   })
 })

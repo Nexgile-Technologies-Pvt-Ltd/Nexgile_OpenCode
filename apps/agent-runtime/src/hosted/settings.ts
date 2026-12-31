@@ -5,7 +5,7 @@
  * - **The customer's own part**: areas, roles, models, mail and whatever else a settings file has, as docs/agents/runtime.md describes it. It is checked here, by the same program that uses
  *   it. A secret in it is a name (`{ env: ERP_KEY }`) whose value the customer gave beside it. It reads no file and no other variable of this machine: those are the place's.
  */
-import { parseDocument } from 'yaml'
+import { isMap, isNode, parseDocument, stringify } from 'yaml'
 import { z } from 'zod'
 import { parseSettings, type Settings, SettingsError, type SettingsProblem } from '../settings.ts'
 import { CHECK_KEY } from './check-release.ts'
@@ -202,4 +202,36 @@ function signInOf({ signIn }: Spec): object {
 export function administratorsOf({ areas }: Pick<Settings, 'areas'>): { groups: string[]; people: string[] } {
   const holders = areas.flatMap(({ roles }) => (roles.administrator ? [roles.administrator] : []))
   return { groups: [...new Set(holders.flatMap(({ groups }) => groups))], people: [...new Set(holders.flatMap(({ people }) => people.map((one) => one.toLowerCase())))] }
+}
+
+/** The name under which a Runtime of the customer's own finds the secret of its sign-in. */
+const SIGN_IN_SECRET = 'SIGN_IN_SECRET'
+/**
+ * For a Runtime of the customer's own: their part as they wrote it, with their comments, and what stays the same there: Studio, whose signature counts, and how people sign in. Where it is, its database, its
+ * files and its keys they write themselves. `secrets`: the names of those that it needs.
+ */
+export function settingsToTake({ settings, secrets, signIn, studio }: Pick<Spec, 'settings' | 'secrets' | 'signIn' | 'studio'>): { text: string; secrets: string[] } {
+  const { clientSecret = null, ...rest } = signIn ?? {}
+  const ours = {
+    ...(signIn && { signIn: { ...rest, ...(clientSecret !== null && { clientSecret: { env: SIGN_IN_SECRET } }) } }),
+    releases: { keys: studio.keys },
+  }
+  const { text, isIn } = withAddress(settings.endsWith('\n') || settings === '' ? settings : `${settings}\n`, studio.address)
+  return {
+    text: `${text}\n# What was the same for the Runtime at Nexgile\n${stringify({ ...(!isIn && { studio: { address: studio.address } }), ...ours }, { lineWidth: 0 })}`,
+    secrets: [...Object.keys(secrets), ...(clientSecret === null ? [] : [SIGN_IN_SECRET])].sort(),
+  }
+}
+
+/** Their own group `studio` gets the address as its first line, and nothing else of the text changes. */
+function withAddress(text: string, address: string): { text: string; isIn: boolean } {
+  const group: unknown = parseDocument(text).get('studio', true)
+  if (!isNode(group) || !group.range) return { text, isIn: false }
+  const at = group.range[0]
+  const line = `address: ${JSON.stringify(address)}`
+  // a group with nothing in it yet
+  if (!isMap(group)) return { text: `${text.slice(0, at)}\n  ${line}${text.slice(at)}`, isIn: true }
+  if (group.flow) return { text: `${text.slice(0, at + 1)} ${line}${group.items.length > 0 ? ',' : ' '}${text.slice(at + 1)}`, isIn: true }
+  const indent = ' '.repeat(at - (text.lastIndexOf('\n', at - 1) + 1))
+  return { text: `${text.slice(0, at)}${line}\n${indent}${text.slice(at)}`, isIn: true }
 }

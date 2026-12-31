@@ -38,7 +38,7 @@ import { createGate, HOLD_MS } from './gate.ts'
 import { helpLooks } from './help.ts'
 import { lookForLeft, noteLeft, type TakenOver } from './left.ts'
 import { type HostedLog } from './logs.ts'
-import { administratorsOf, CHECK_AREA, hostedSettings, OBJECTS_PREFIX, Spec } from './settings.ts'
+import { administratorsOf, CHECK_AREA, hostedSettings, OBJECTS_PREFIX, settingsToTake, Spec } from './settings.ts'
 import { measureOf } from './storage.ts'
 
 const Given = z.strictObject({ door: z.string().min(32) })
@@ -426,9 +426,10 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
     const { spec } = now
     const bucket = spec.bucket && new Bucket(spec.bucket)
     const mine: NonNullable<State['exported']> = { id, state: 'making', bytes: 0, files: 0, sha256: null }
+    const { text, secrets } = settingsToTake(spec)
     exported = mine
     const bytes = exportOf(
-      { bin: of.database.bin, ownerUrl: database.logins.ownerUrl, files: filesOf(bucket), settings: spec.settings, secrets: Object.keys(spec.secrets).sort(), version: VERSION, at: new Date() },
+      { bin: of.database.bin, ownerUrl: database.logins.ownerUrl, files: filesOf(bucket), settings: text, secrets, version: VERSION, at: new Date() },
       (sum) => Object.assign(mine, sum),
     )
     // beside everything else: that of a large Runtime takes a while, and meanwhile it works on and hears of changes

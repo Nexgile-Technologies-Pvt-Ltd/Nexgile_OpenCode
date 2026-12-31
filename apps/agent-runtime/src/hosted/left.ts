@@ -9,6 +9,8 @@ import { join } from 'node:path'
 interface Left {
   version: string
   runs: string[]
+  /** How many of the runs are answers in a conversation, which counts already. */
+  answers?: number
   conversations: string[]
 }
 export interface TakenOver {
@@ -34,11 +36,12 @@ const asked = async <T>(url: string, ask: (sql: SQL) => Promise<T>): Promise<T> 
 
 /** The program has ended, and its database is still there. */
 export async function noteLeft(folder: string, adminUrl: string, version: string): Promise<void> {
-  const left = await asked(adminUrl, async (sql): Promise<Left> => ({
-    version,
-    runs: (await sql<Array<{ id: string }>>`select id from runs where ended_at is null order by created_at desc limit ${MOST}`).map(({ id }) => id),
-    conversations: (await sql<Array<{ id: string }>>`select id from conversations where state = 'open' order by created_at desc limit ${MOST}`).map(({ id }) => id),
-  }))
+  const left = await asked(adminUrl, async (sql): Promise<Left> => {
+    const runs = await sql<Array<{ id: string; isAnswer: boolean }>>`
+      select id, exists (select 1 from conversation_turns t where t.area_id = r.area_id and t.run_id = r.id) as "isAnswer" from runs r where ended_at is null order by created_at desc limit ${MOST}`
+    const conversations = await sql<Array<{ id: string }>>`select id from conversations where state = 'open' order by created_at desc limit ${MOST}`
+    return { version, runs: runs.map(({ id }) => id), answers: runs.filter(({ isAnswer }) => isAnswer).length, conversations: conversations.map(({ id }) => id) }
+  })
   await writeFile(`${fileOf(folder)}.half`, JSON.stringify(left), { mode: 0o600 })
   await rename(`${fileOf(folder)}.half`, fileOf(folder))
 }
@@ -51,5 +54,5 @@ export async function lookForLeft(folder: string, adminUrl: string): Promise<Tak
     (await sql<[{ n: number }]>`select count(*)::int as n from ${sql(table)} where id = any(${sql.array([...ids], 'text')})`)[0].n
   const lost = await asked(adminUrl, async (sql) => left.runs.length - (await there(sql, 'runs', left.runs)) + left.conversations.length - (await there(sql, 'conversations', left.conversations)))
   await rm(fileOf(folder), { force: true })
-  return { from: left.version, runs: left.runs.length, conversations: left.conversations.length, lost }
+  return { from: left.version, runs: left.runs.length - (left.answers ?? 0), conversations: left.conversations.length, lost }
 }

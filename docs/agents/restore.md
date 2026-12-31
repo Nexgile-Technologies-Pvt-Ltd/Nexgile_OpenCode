@@ -49,6 +49,13 @@ pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" ag
 
 The roles `nexgile_agents` and that of the owner are there already, with the names of before: [step 2 of the installation](install.md#2-make-two-logins-for-the-database) makes them on another server. Has the old database the extension [`vector`](search.md), an administrator makes it in the new one first: `create extension vector`.
 
+Does the new database belong to a login of another name? Then leave out the two rules of the search that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
+
+```sh
+pg_restore --list agents.dump | grep -v ' POLICY .* found_by_words ' > agents.list
+pg_restore --use-list agents.list --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" agents.dump
+```
+
 The file holds everything that is in the database. Delete it when nobody needs it any more.
 
 ## Bring it back

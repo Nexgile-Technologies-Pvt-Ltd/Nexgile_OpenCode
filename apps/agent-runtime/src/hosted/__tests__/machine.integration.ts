@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parse } from 'yaml'
 import type { Log } from '../../log.ts'
 import { dropDatabase } from '../../trial/database.ts'
 import { type Machine, readMachine, runMachine, startMachine, type State } from '../machine.ts'
@@ -221,7 +222,8 @@ test('everything that the customer takes along is in one file: the database, the
 
   expect((await go(machine.port, '/.nexgile/exports/one')).status).toBe(404)
   expect([(await go(machine.port, '/.nexgile/exports/one', { method: 'POST' })).status, (await go(machine.port, '/.nexgile/exports/one', { method: 'POST' })).status]).toEqual([202, 202])
-  await machine.settled()
+  // it is written beside everything else
+  while ((await stateOf(machine)).exported?.state === 'making') await Bun.sleep(50)
   const { exported } = await stateOf(machine)
   expect(exported).toMatchObject({ id: 'one', state: 'made' })
   const answer = await go(machine.port, '/.nexgile/exports/one')
@@ -240,7 +242,14 @@ test('everything that the customer takes along is in one file: the database, the
   const manifest = JSON.parse(await readFile(join(out, 'manifest.json'), 'utf8')) as { files: Array<{ path: string; bytes: number; sha256: string }> }
   expect(manifest.files.map(({ path }) => path)).toEqual(expect.arrayContaining(['database/agents.dump.00000', `objects/${long}`, 'settings.yaml', 'README.txt']))
   for (const { path, sha256 } of manifest.files) expect(new Bun.CryptoHasher('sha256').update(await readFile(join(out, path))).digest('hex')).toBe(sha256)
-  expect(await readFile(join(out, 'settings.yaml'), 'utf8')).toBe(OWN_PART)
+  // the part of the customer as they wrote it, and what stays the same in a Runtime of their own. The secret of the sign-in has a name and no value
+  const taken = await readFile(join(out, 'settings.yaml'), 'utf8')
+  expect(taken.startsWith(OWN_PART)).toBe(true)
+  expect(parse(taken.slice(OWN_PART.length))).toEqual({
+    studio: { address: 'http://127.0.0.1:1' }, releases: { keys: [] },
+    signIn: { issuer: service.issuer, clientId: CLIENT.id, groupsClaim: 'groups', scopes: ['openid', 'profile', 'email', 'groups', 'offline_access'], clientSecret: { env: 'SIGN_IN_SECRET' } },
+  })
+  expect(await readFile(join(out, 'README.txt'), 'utf8')).toContain('SIGN_IN_SECRET')
   await writeFile(join(out, 'join.sh'), 'cat database/agents.dump.* > agents.dump')
   run('sh', 'join.sh')
   expect(run('/usr/lib/postgresql/16/bin/pg_restore', '--list', 'agents.dump')).toContain('TABLE DATA public sign_ins')

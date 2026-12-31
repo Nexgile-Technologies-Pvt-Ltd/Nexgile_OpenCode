@@ -203,12 +203,19 @@ describe('back to a moment', () => {
     const volume = all.volumes.get(id)!
     volume.doneSince = 7
     await again()
+    const [besideName] = [...all.host.sandboxes].find(([, { request }]) => request.labels['nexgile.workspace'] === restore!.id)!
+    all.host.requests.length = 0
     expect((await all.change('POST', `/restores/${restore!.id}/use`, {})).restore!.state).toBe('using')
     await until(id, async () => (await all.look()).hosted!.state === 'changing')
     // whoever comes waits
     expect((await all.look()).hosted!.state).toBe('changing')
     await all.run(id, 'ready')
     expect(volume.since).toEqual([{ id: restore!.id, after: at }])
+    // the database beside it ends in peace before another machine gets its volume
+    const beforeIt = all.host.requests.filter(({ op, payload }) => ['stopSandbox', 'deleteSandbox'].includes(op) && (payload as { name: string }).name === besideName)
+    expect(beforeIt.slice(0, 2)).toEqual([{ op: 'stopSandbox', payload: { name: besideName, graceSeconds: 45 } }, { op: 'deleteSandbox', payload: { name: besideName } }])
+    const startsAt = all.host.requests.findIndex(({ op, payload }) => op === 'createSandbox' && JSON.stringify(payload).includes(restore!.id))
+    expect(startsAt).toBeGreaterThan(all.host.requests.findIndex(({ op, payload }) => op === 'deleteSandbox' && (payload as { name: string }).name === besideName))
     const row = await rowOf(id)
     expect(row.space_id).toBe(restore!.id)
     // it is its own from now on: the next machine finds it there
