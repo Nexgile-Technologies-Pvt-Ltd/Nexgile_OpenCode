@@ -756,7 +756,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const makers = new MakerDesk({ settings, areaSettings, desk: settingsDesk, rules: { look: () => organizationRules.look(), now: () => organizationRules.held?.models ?? null }, secrets: modelSecrets, network, ask: asksOneModel(ofModels), clock })
     const mcpServers = new McpServers({ settings, now: connectionsNow, rules, connectors, desk: settingsDesk, secrets, kept: keptSecrets, people: personAccess, fetch: network.fetch, clock, log })
     const memory = new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: memoryWritten, rulesOf: memoryRules(settings) })
-    const memoryServicePages = new MemoryServicePages({ ...memoryServices, above: memoryAbove, settings, areaSettings, settingsDesk, secrets, network, store, clock, machineClock })
+    const memoryServicePages = new MemoryServicePages({ ...memoryServices, above: memoryAbove, settings, areaSettings, settingsDesk, secrets, network, store, stops, clock, machineClock })
     const secretDesk = createSecretDesk({
       settings, areaSettings, store, stops, search, network, env, secrets, now: connectionsNow, desk: settingsDesk, uses: secretUses, savedConnections, modelKeys, memory: memoryServicePages, pages: pageReaders, eventAddresses, whyNot, clock, machineClock, office: files.office, documentsFetch: options.documentsFetch, web: { ...(browser && { browserFor: () => browser }), ...options.web }, channelsMadeUp: options.channels?.madeUp, log,
     })

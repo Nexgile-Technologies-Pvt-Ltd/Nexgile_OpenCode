@@ -154330,6 +154330,9 @@
                         }
                       ]
                     },
+                    "isStopped": {
+                      "type": "boolean"
+                    },
                     "canChange": {
                       "type": "boolean"
                     },
@@ -154344,6 +154347,7 @@
                     "last",
                     "offers",
                     "waits",
+                    "isStopped",
                     "canChange",
                     "timeZone"
                   ],
@@ -154842,6 +154846,17 @@
                         "type": "integer",
                         "minimum": 1,
                         "maximum": 2147483647
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "instead": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]{1,40}$"
                       },
                       {
                         "type": "null"

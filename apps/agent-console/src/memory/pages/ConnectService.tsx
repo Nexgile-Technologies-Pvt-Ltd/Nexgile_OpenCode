@@ -86,7 +86,7 @@ export function ConnectService({ area, known, toCard, now, offer }: OfNow & { of
       isReady={isReady}
       send={async (reason) => {
         const join = joined && checked(joined, t)
-        const body = { ...whereOf(offer, draft), ...(join && 'join' in join && { join: join.join }), textsLeaveTheNetwork: true as const, replaces: offer.change, reason }
+        const body = { ...whereOf(offer, draft), ...(join && 'join' in join && { join: join.join }), textsLeaveTheNetwork: true as const, replaces: offer.change, instead: from?.id ?? null, reason }
         const { state, foundAfterMs } = await client('memory.connect_service', { params: { area: area.id, service: offer.id }, body }, { timeoutMs: TRY_TAKES }).catch((error: unknown) => {
           // the form asks about them then, and the words of the person stay
           if (joined) setJoined(withAnswer(joined, error))

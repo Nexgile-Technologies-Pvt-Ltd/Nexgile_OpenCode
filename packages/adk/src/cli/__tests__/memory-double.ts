@@ -31,6 +31,8 @@ const freePort = (): Promise<number> =>
 
 export interface OwnMemory {
   address: string
+  /** The folder in which it stands and keeps everything. */
+  folder: string
   /** Everything that it keeps now. */
   kept(): unknown[]
   close(): void
@@ -52,7 +54,7 @@ export async function startMemory(text: string, language: 'typescript' | 'python
   }
   for (let tries = 0; tries < 200; tries++) {
     if (child.exitCode !== null) break
-    if (await fetch(address).then(() => true, () => false)) return { address, close, kept: () => (existsSync(join(folder, 'memory.json')) ? Object.values(JSON.parse(readFileSync(join(folder, 'memory.json'), 'utf8')) as object) : []) }
+    if (await fetch(address).then(() => true, () => false)) return { address, folder, close, kept: () => (existsSync(join(folder, 'memory.json')) ? Object.values(JSON.parse(readFileSync(join(folder, 'memory.json'), 'utf8')) as object) : []) }
     await new Promise((done) => setTimeout(done, 50))
   }
   close()
@@ -68,14 +70,14 @@ export const MISTAKES: ReadonlyArray<{ name: string; changes: readonly Change[];
   { name: 'finds in the entries of every owner', changes: [['within(area, owner, memory).map(', 'within(area).map(']], wrong: ['owners'] },
   { name: 'does not hold two areas apart', changes: [['one.area === area && (!owner', '(!owner']], wrong: ['areas'] },
   { name: 'shows an entry of one area in another one', changes: [["if (id) return one?.area === area ? [200, one] : [404]", 'if (id) return one ? [200, one] : [404]']], wrong: ['areas'] },
-  { name: 'takes blanks out of a text', changes: [['entries.set(id, { id, area, key, owner, memory, text, until })', "entries.set(id, { id, area, key, owner, memory, text: text.replace(/\\s+/g, ' '), until })"]], wrong: ['text'] },
-  { name: 'cuts a long text', changes: [['entries.set(id, { id, area, key, owner, memory, text, until })', 'entries.set(id, { id, area, key, owner, memory, text: text.slice(0, 1_000), until })']], wrong: ['text'] },
+  { name: 'takes blanks out of a text', changes: [['.set(id, { id, area, key, owner, memory, text, until })', ".set(id, { id, area, key, owner, memory, text: text.replace(/\\s+/g, ' '), until })"]], wrong: ['text'] },
+  { name: 'cuts a long text', changes: [['.set(id, { id, area, key, owner, memory, text, until })', '.set(id, { id, area, key, owner, memory, text: text.slice(0, 1_000), until })']], wrong: ['text'] },
   { name: 'keeps an entry twice that was sent twice', changes: [['within(area, owner).find((one) => one.key === key)?.id ?? randomUUID()', 'randomUUID()']], wrong: ['twice'] },
   { name: 'does not change the text', changes: [['{ ...one, text, until }', '{ ...one, until }']], wrong: ['change'] },
-  { name: 'says that it has deleted, and keeps it', changes: [["    entries.delete(id)\n    save()\n    return [204]\n  },\n  // forget", '    return [204]\n  },\n  // forget']], wrong: ['delete'] },
+  { name: 'says that it has deleted, and keeps it', changes: [['    save(new Map([...entries].filter(([other]) => other !== id)))\n', '']], wrong: ['delete'] },
   { name: 'answers 500 for what is not there', changes: [["if (id) return one?.area === area ? [200, one] : [404]", 'if (id) return one?.area === area ? [200, one] : [500]']], wrong: ['read'] },
-  { name: 'forgets only one entry of an owner', changes: [['of within(area, owner)) entries.delete', 'of within(area, owner).slice(0, 1)) entries.delete']], wrong: ['forget'] },
-  { name: 'forgets every owner with the one', changes: [['of within(area, owner)) entries.delete', 'of within(area)) entries.delete']], wrong: ['forget'] },
+  { name: 'forgets only one entry of an owner', changes: [['one.area !== area || one.owner !== owner', 'one !== within(area, owner)[0]']], wrong: ['forget'] },
+  { name: 'forgets every owner with the one', changes: [['one.area !== area || one.owner !== owner', 'one.area !== area']], wrong: ['forget'] },
   { name: 'does not say that there are more pages', changes: [['next: from + PAGE < all.length ? String(from + PAGE) : null', 'next: null']], wrong: ['pages'] },
   { name: 'gives the same page again and again', changes: [["Number(query.get('after') ?? 0)", '0']], wrong: ['pages'] },
   { name: 'gives more than it was asked for', changes: [['.slice(0, most)', '']], wrong: ['find'] },

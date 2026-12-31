@@ -195,13 +195,15 @@ export const memoryServiceRoutes = [
       })),
       /** A change that waits for a second administrator. */
       waits: z.object({ by: ChangedBy, service: z.string() }).nullable(),
+      /** Somebody has stopped the area: nothing new goes to a service until the stop is lifted. What is to be deleted there still is. */
+      isStopped: z.boolean(),
       /** Whether pages change settings in this area at all (the part `settings`). */
       canChange: z.boolean(),
       /** Of the area. All times of the page stand in it. */
       timeZone: z.string(),
     }),
     async handle({ runtime, area }) {
-      const { here, now, others, last, waits, offers } = await runtime.memoryServicePages.get(area)
+      const { here, now, others, last, waits, isStopped, offers } = await runtime.memoryServicePages.get(area)
       const names = await namesIn(runtime, area, [now, ...others].flatMap((one) => [one?.change?.by, one?.change?.approvedBy]).concat(waits?.by).filter((one) => one != null))
       return {
         entries: here,
@@ -213,6 +215,7 @@ export const memoryServiceRoutes = [
           fields: fields.map(({ name, example, choices = [], onlyWith = null, optionalWith = [] }) => ({ name, example, choices: [...choices], onlyWith: onlyWith && [...onlyWith], optionalWith: [...optionalWith] })),
         })),
         waits: waits && { by: { id: waits.by, name: names.get(waits.by) ?? null }, service: waits.service },
+        isStopped,
         canChange: hasFeature(runtime.settings, area, 'settings'),
         timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone,
       }
@@ -244,6 +247,8 @@ export const memoryServiceRoutes = [
       /** An administrator says yes to it. */
       textsLeaveTheNetwork: z.literal(true, { error: 'has to be true: what agents remember leaves this network, and an administrator says yes to that' }),
       replaces: Replaces,
+      /** The service that agents read from, as whoever connects another one has seen it (the `id` of the one that is `used`), because it deletes everything then. Null: the database of the Runtime. When it is another one now, the answer is `conflict` with `behind`. Left out: nobody looks. */
+      instead: ServiceName.nullable().optional(),
       /** The conversations of the area are kept there too (`offers.talks`). Left out: as before, and not at the first time. */
       talks: z.boolean().optional(),
       reason: Reason,

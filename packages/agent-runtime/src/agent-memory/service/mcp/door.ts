@@ -105,8 +105,9 @@ export function doorOf(server: McpMemoryServer, join: WholeJoin, clock: Pick<Clo
       if (all.length >= most) throw new ServiceProblem('away', `Its list ends after ${all.length} entries, and nobody has joined how to come to the ones after them.`)
       return null
     }
+    const isSamePage = beginsWith !== undefined && beginsWith === first
     const after = ((): Place | null => {
-      if (beginsWith !== undefined && beginsWith === first) return whole()
+      if (isSamePage) return whole()
       const seen = { ...(share !== undefined && { share }), ...(beginsWith !== undefined && { first: beginsWith }) }
       if (uses(join.list, 'page')) return all.length === 0 ? null : { ...seen, page: page + 1 }
       if (uses(join.list, 'offset')) return all.length === 0 ? null : { ...seen, offset: offset + all.length }
@@ -116,7 +117,7 @@ export function doorOf(server: McpMemoryServer, join: WholeJoin, clock: Pick<Clo
     })()
     const isWithin = ({ owner: of, key }: Shown): boolean => isOfAll || (owner === undefined || of === owner) && (memory === undefined || key.startsWith(`${memory}/`))
     return {
-      shown: all.flatMap((one) => shownIn(one, area, join.list)).filter(isWithin),
+      shown: isSamePage ? [] : all.flatMap((one) => shownIn(one, area, join.list)).filter(isWithin),
       // without an owner, one share after the other
       next: after ?? (owner === undefined && isShared && (share ?? 0) + 1 < SCOPES ? { share: (share ?? 0) + 1 } : null),
     }

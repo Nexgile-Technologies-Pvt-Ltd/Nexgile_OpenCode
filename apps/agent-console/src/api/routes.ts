@@ -19012,6 +19012,7 @@ export interface ApiRoutes {
         }
         service: string
       } | null
+      isStopped: boolean
       canChange: boolean
       timeZone: string
     }
@@ -19092,6 +19093,7 @@ export interface ApiRoutes {
       }
       textsLeaveTheNetwork: true
       replaces: number | null
+      instead?: string | null
       talks?: boolean
       reason: string
     }

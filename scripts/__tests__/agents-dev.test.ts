@@ -935,8 +935,8 @@ describe('the settings that the Runtime gets', () => {
     expect(read(runtimeSettings(ports, 'a-client')).areas.map((area) => area.mcpServers.hosts)).toEqual([[], []])
     expect(settings.areas.map((area) => area.connectionHosts)).toEqual([[], []])
   })
-  test('with the ready connections, a page may also connect the made-up systems of this machine, in the same area alone', () => {
-    const { areas } = read(runtimeSettings(ports, 'a-client', null, ['settings', 'connections']))
+  test.each(['connections', 'memory'] as const)('with "%s", a page may also connect what runs on this machine, in the same area alone', (feature) => {
+    const { areas } = read(runtimeSettings(ports, 'a-client', null, ['settings', feature]))
     expect(areas.map((area) => area.connectionHosts)).toEqual([['127.0.0.1', 'localhost'], []])
   })
 

@@ -94,6 +94,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const scrolls = useRef<HTMLDivElement>(null)
+  const problem = useRef<HTMLDivElement>(null)
   const [reason, setReason] = useState('')
   const [isMissing, setMissing] = useState(false)
   const [isSending, setSending] = useState(false)
@@ -126,6 +127,10 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
     text.toggleAttribute('tabindex', false)
     if (text.scrollHeight > text.clientHeight && !text.querySelector('input, select, textarea, button, a')) text.tabIndex = 0
   })
+  /** What went wrong stands below everything that was filled in, so in a long form nobody would see it. */
+  useEffect(() => {
+    if (last !== null && !isSending) problem.current?.scrollIntoView({ block: 'nearest' })
+  }, [last, isSending])
   const done = (): void => {
     // Without a dialog, the page was faster than the answer, and has said it. It can still be there for a moment
     if (dialog.current && !isClosed.current) {
@@ -203,7 +208,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, isForm = fals
               )}
             </div>
           )}
-          <div role="alert" className="empty:hidden">
+          <div ref={problem} role="alert" className="empty:hidden">
             {failure && !isThere && !isSending && failed(failure)}
           </div>
         </div>

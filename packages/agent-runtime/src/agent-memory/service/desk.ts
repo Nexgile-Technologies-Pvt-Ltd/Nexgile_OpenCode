@@ -67,6 +67,8 @@ export async function whyNotService(tx: AreaTx, kind: string, before: MemoryServ
   if (!same && open.some(({ state }) => state === 'moving')) return 'The memory of this area is moving to another service at this moment. Wait until everything is there, or stop it first.'
   return null
 }
+/** The service that agents read from, for whoever connects another one: that one deletes everything then. `null`: this database. */
+export const readFrom = async (tx: AreaTx, except: string): Promise<string | null> => (await getMemoryServices(tx)).find(({ kind, state }) => kind !== except && state === 'used')?.kind ?? null
 /**
  * What somebody should know before the service goes. Whoever stops a move expects that agents go on with the service of before, and that is not so when
  * everything has moved in the meantime, or while a second administrator has thought about it. Null: nothing.

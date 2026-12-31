@@ -158,6 +158,21 @@ describe('from one to another', () => {
     await become('azurefoundry used')
   }, 90_000)
 
+  test('the area is stopped: nothing goes there and the answer says so, and it goes on by itself when the stop is lifted', async () => {
+    const stops = '/api/v1/areas/finance/stops'
+    expect((await at()).isStopped).toBe(false)
+    const { body: { stop } } = await call(program, ann, 'POST', stops, { covers: 'area', form: 'pause', reason: 'Somebody has asked for it.' })
+    expect((await connect('vertex')).status).toBe(200)
+    // longer than the carrier waits between two looks
+    await Bun.sleep(6_000)
+    expect([states(await at()), (await at()).isStopped, shown('vertex')]).toEqual(['azurefoundry used, vertex moving', true, []])
+    expect((await call(program, ann, 'DELETE', `${stops}/${stop.stopId}`, { reason: 'It goes on.' })).status).toBe(204)
+    expect((await become('vertex used')).isStopped).toBe(false)
+    expect(shown('vertex').length).toBeGreaterThan(0)
+    expect((await connect('azurefoundry')).status).toBe(200)
+    await become('azurefoundry used')
+  }, 60_000)
+
   test('stopped in the middle: the second forgets, the first goes on', async () => {
     clouds.agentcore.does.showsLateMs = 3_000
     clouds.agentcore.does.listsLateMs = 3_000
@@ -183,6 +198,36 @@ describe('from one to another', () => {
     expect([late.status, late.body.error.reason, late.body.error.fields]).toEqual([409, 'to_confirm', [{ field: 'knows.has_moved', message }]])
     await become('vertex used')
     expect((await stop(['has_moved'])).status).toBe(200)
+    await become('')
+  }, 60_000)
+
+  test('two people connect two services at the same moment: the one who did not know of the other is told, and nothing is replaced in silence', async () => {
+    const secrets = async () => ((await t.owner`select name from secrets where area_id = 'finance' and name like 'memory:%' order by name`) as Array<{ name: string }>).map(({ name }) => name)
+    const seen = (kind: Cloud, instead: string | null) => ({ ...body(kind), instead })
+    const behind = [409, 'behind', expect.stringContaining('has connected another memory service in the meantime')]
+    const refusal = ({ status, body: { error } }: Awaited<ReturnType<typeof connect>>) => [status, error?.reason, error?.message]
+    // this person has seen that agents read from the database of the Runtime. The service is not even asked
+    const [asked, before] = [clouds.supermemory.service.asked.length, await changeOf('supermemory')]
+    expect([refusal(await connect('supermemory', seen('supermemory', null))), clouds.supermemory.service.asked.length - asked]).toEqual([behind, 0])
+    // somebody brings the memory back while the other service is tried
+    clouds.supermemory.does.showsLateMs = 3_000
+    const trying = connect('supermemory', seen('supermemory', 'azurefoundry'))
+    await until(async () => clouds.supermemory.service.asked.length - asked, (more) => more > 0)
+    expect((await back('azurefoundry')).status).toBe(200)
+    expect(refusal(await trying)).toEqual(behind)
+    clouds.supermemory.does.showsLateMs = 0
+    await become('')
+    expect([await secrets(), await changeOf('supermemory'), shown('supermemory')]).toEqual([[], before, []])
+    // whoever has seen it does it, and the same request once more, because its answer got lost, is the same change
+    expect((await connect('azurefoundry', seen('azurefoundry', null))).status).toBe(200)
+    await become('azurefoundry used')
+    const given = seen('supermemory', 'azurefoundry')
+    const once = () => call(program, adam, 'PUT', `${PATH}/supermemory`, given)
+    expect((await once()).status).toBe(200)
+    await become('supermemory used')
+    const change = await changeOf('supermemory')
+    expect([(await once()).status, await changeOf('supermemory'), states(await at())]).toEqual([200, change, 'supermemory used'])
+    expect((await back('supermemory')).status).toBe(200)
     await become('')
   }, 60_000)
 
