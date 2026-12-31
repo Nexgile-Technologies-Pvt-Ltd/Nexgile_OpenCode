@@ -257,10 +257,18 @@ test('the standards from the switch to nothing missing: what brings the most sta
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page, org, '?view=sets&set=iso-27001')
   // there is no project yet whose tests could compare groups of people
-  for (const id of STANDARDS) await expect(card(page, id)).toHaveAttribute('data-kept', String(findLawSet(id).rules.filter(({ held }) => held.by !== 'groups').length), { timeout: 30_000 })
-  await expect(page.locator('[data-laws-nothing]')).toHaveText(en('studio.contentRules.sets.laws.nothing'))
+  // an assessment is counted by the points of the assessor, and nobody has answered those without a rule
+  const expected = (id: LawSetId) => (id === 'irap' ? pointsOfSet(findLawSet(id)).filter(({ rules }) => rules.length > 0) : findLawSet(id).rules.filter(({ held }) => held.by !== 'groups')).length
+  for (const id of STANDARDS) await expect(card(page, id)).toHaveAttribute('data-kept', String(expected(id)), { timeout: 30_000 })
+  await expect(page.locator('[data-laws-nothing]')).toHaveText(en('studio.contentRules.sets.laws.everyRule'))
+  const left = pointsOfSet(findLawSet('iso-27001')).filter(({ list, rules }) => list === 'yours' && rules.length === 0)
+  await expect(page.locator('[data-laws-left]')).toHaveAttribute('data-laws-left', String(left.length))
   await expectAccessible(page)
   await expectFits(page, 'laws')
+  await page.locator('[data-laws-left-show]').press('Enter')
+  await expect(page.locator('[data-rules-choice="laws-list"]')).toBeFocused()
+  await expect(page.locator('[data-laws-point]')).toHaveCount(pointsOfSet(findLawSet('iso-27001')).filter(({ list }) => list === 'yours').length)
+  await expect(page.locator('[data-laws-point][data-state="outside"]')).toHaveCount(left.length)
   // Its own page has every rule, and Back comes to the list
   await page.locator('[data-laws-whole="iso-27001"]').click()
   await expect(page.locator('[data-set-rule]')).toHaveCount(findLawSet('iso-27001').rules.length)

@@ -18,6 +18,7 @@ import { CARD } from '../../layout'
 import { useStep } from '../../release/parts'
 import { useKept } from '../../tests/use-kept'
 import { Segments } from '../../judges/parts'
+import { pointsKept } from '../laws'
 import { Card, Choice, Refused } from '../parts'
 import type { SetsSeen } from '../use-sets'
 import { DeleteDialog, FileRows, PointsDialog } from './FileRows'
@@ -155,7 +156,7 @@ const Rows = ({ lines, steps }: { lines: readonly Line[]; steps: Steps }) => (
 function InShort({ client, orgId, set, papers, points, controls, onSaid }: Steps & { points: readonly Line[]; controls: readonly Line[]; onSaid(words: string | null): void }) {
   const { t } = useTranslation()
   const { busy, error, run } = useStep(undefined, papersProblem)
-  const ours = points.filter(({ now }) => now && now.state !== null && now.state !== 'not_ours')
+  const { kept, all } = pointsKept(points.flatMap(({ now }) => now ?? []))
   const stated = controls.filter(({ said }) => said && said.state !== 'not_assessed').length
   const size = papers.files.reduce((sum, { bytes }) => sum + bytes, 0)
   const save = () => run('save', async () => {
@@ -174,7 +175,7 @@ function InShort({ client, orgId, set, papers, points, controls, onSaid }: Steps
       )}
     >
       <ul role="list" className="flex min-w-0 flex-wrap gap-x-6 gap-y-1 text-label-sm tabular-nums">
-        <li data-papers-points={ours.filter(({ now }) => now!.state === 'kept').length}>{t('studio.contentRules.papers.inShort.points', { kept: formatNumber(ours.filter(({ now }) => now!.state === 'kept').length), all: formatNumber(ours.length) })}</li>
+        <li data-papers-points={kept}>{t('studio.contentRules.papers.inShort.points', { kept: formatNumber(kept), all: formatNumber(all) })}</li>
         <li data-papers-stated={stated}>{t('studio.contentRules.papers.inShort.states', { number: formatNumber(stated), all: formatNumber(controls.length) })}</li>
         <li data-papers-size={size}>{t('studio.contentRules.papers.inShort.files', { count: papers.files.length, number: formatNumber(papers.files.length), size: formatBytes(size) })}</li>
       </ul>

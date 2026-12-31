@@ -35,9 +35,11 @@ add before you take it in.
 
 ## See what is missing, and repair it
 
-The page **Laws and standards** has every set with its state in one line, such as "36 of 42 kept". The name of a set opens it with three views:
+The page **Laws and standards** has every set with its state in one line, such as "36 of 42 kept". These are its rules. An assessment under IRAP is counted by the 58 points that an
+assessor asks for, as on the page of its [papers](papers-for-an-assessor.md), because most of them are papers that somebody has to write. The name of a set opens it with three views:
 
-- **Missing:** each rule that is not kept, has no answer yet or whose proof is old, the one first that brings the most points of a standard.
+- **Missing:** each rule that is not kept, has no answer yet or whose proof is old, the one first that brings the most points of a standard. Below the table stands how many points have no rule here, because
+  you do them outside of the product, and still wait for a word of yours.
 - **Every rule with its proof:** all of them, also those that are kept, with what the records of your Runtimes hold for each and with the test of the program behind it.
 - **Points of the standard:** for [standards](#standards), and for the sets for [the United States and Singapore](#for-the-united-states-and-singapore). Every point of it, whose task it is, and which rule holds it. A search finds a point by its number or by a word.
 
