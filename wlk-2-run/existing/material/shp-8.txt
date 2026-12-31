@@ -1,0 +1,2 @@
+Story, Done: Filter by the month in which something is planted
+In October people want to see bulbs, not carrots.

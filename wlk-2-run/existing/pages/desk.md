@@ -1,0 +1,83 @@
+---
+inclusion: manual
+kind: system-design
+scope: service
+---
+
+# Desk
+
+## Responsibility
+
+Desk is the web application of the customer service desk: a colleague signs in, finds an order by its number or the customer's email address, opens the order with its returns, marks a returned parcel as arrived, lists and corrects the stock in the hall, and reads the messages the shop sent to a customer #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/main.ts#L1-L1]] #[[folder:quillfern-dev18-jdkql/quillfern-shop//apps/desk]]. It holds no rule of its own about orders, returns, stock or messages: [Orders](/.nexgile/steering/design-orders-part.md), [Catalogue](/.nexgile/steering/design-catalogue-part.md) and [Accounts](/.nexgile/steering/design-accounts-part.md) decide and store them, and the Desk only asks them over HTTP #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/main.ts#L7-L7]]. It does not cancel an order or change its address; that belongs to the customer in the [Shop](/.nexgile/steering/design-shop-part.md) and to Orders' `ownOrder`, which refuses a caller without a customer identity #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/who-asks.ts#L16-L19]]. The rules its pages follow stand on the feature pages: [Customer service desk](/.nexgile/features/customer-service-desk.md), [Signing in to the support desk](/.nexgile/features/signing-in-to-the-support-desk.md), [Looking up an order at the desk](/.nexgile/features/looking-up-an-order-at-the-desk.md), [Receiving a returned parcel at the desk](/.nexgile/features/receiving-a-returned-parcel-at-the-desk.md), [Stock in the hall](/.nexgile/features/stock-in-the-hall.md), [Reading messages sent to customers](/.nexgile/features/reading-messages-sent-to-customers.md).
+
+## Interfaces
+
+No part calls the Desk; only a colleague's browser does. Every route except `POST /sign-in` and `GET /healthz` first reads the `colleague` cookie and, when it is missing or invalid, answers 401 with the sign-in form #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L20-L24]].
+
+| What | Who uses it | Where |
+| --- | --- | --- |
+| `POST /sign-in` | colleague's browser: sign in with name and code of the desk, sets the cookie | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L40-L48]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/colleague.ts#L16-L21]] |
+| `GET /` | colleague: the field to find an order by number or by email, and the list of a customer's orders | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L34-L34]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/find.ts#L8-L19]] |
+| `GET /orders/:id` | colleague: one order with what happened and its returns | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L35-L35]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/order.ts#L8-L18]] |
+| `POST /returns/:id` | colleague: the button "The parcel is here" | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L36-L36]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/order.ts#L20-L23]] |
+| `GET /stock` | colleague: the products page by page with the pieces in the hall | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L37-L37]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/stock.ts#L7-L14]] |
+| `POST /stock/:id` | colleague: save the counted pieces of one product | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L38-L38]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/stock.ts#L16-L19]] |
+| `GET /messages` | colleague: what the shop wrote to one email address | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L39-L39]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/messages.ts#L6-L13]] |
+| `GET /healthz` | nothing in the repository; registered by the shared `serve` helper | #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L20-L23]] |
+
+## Data it owns
+
+Concluded: the Desk keeps no records of its own — its entry point opens no table and no queue #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/main.ts#L7-L7]]. The only state it writes is the browser cookie `colleague`: the URL-encoded name of the colleague and an HMAC-SHA256 signature of it keyed with the code of the desk; the cookie is HttpOnly, SameSite=Lax, Path=/, and lives for one day #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/colleague.ts#L6-L26]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/pages/src/forms.ts#L21-L21]].
+
+## Depends on
+
+The Desk asks three services over HTTP through the shared `neighbour` client of `packages/common`; one call waits at most ten seconds #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/neighbour.ts#L8-L18]]. When a service is away or slower than that, the call throws a refusal with status 503 and the message "A part of the shop (orders) does not answer at the moment. Please try again in a minute.", with the service's name in place of "orders"; the route wrapper catches it and shows the page "That did not work" with that message and status. Nothing is retried, queued or kept #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/neighbour.ts#L13-L18]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L26-L31]]. When a service refuses a call, its own message and status are shown the same way #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/neighbour.ts#L19-L20]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L28-L30]]. Any other error, such as an answer that is not JSON, is rethrown and the shared Router answers JSON 500 with code `broken` and the message "Something went wrong on our side. Please try again." #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L29-L29]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/router.ts#L34-L37]].
+
+- **Orders** (at `ORDERS_URL`; its own page is [Orders](/.nexgile/steering/design-orders-part.md)):
+  - `GET /orders?email=…&page=…` lists a customer's orders by email; Orders answers it only to a caller carrying `x-colleague`, which the Desk takes from the signed-in cookie #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/find.ts#L11-L12]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L27-L27]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/routes.ts#L38-L43]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/who-asks.ts#L22-L25]].
+  - `GET /orders/:id` reads one order with its returns; with `x-colleague` Orders returns any order, and an unknown number is refused with 404 "We do not know this order." #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/order.ts#L9-L9]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/routes.ts#L45-L47]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/who-asks.ts#L10-L13]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/refused.ts#L8-L8]].
+  - `POST /returns/:id/arrived` tells Orders that a returned parcel is here; Orders answers it only to a caller carrying `x-colleague` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/order.ts#L21-L21]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/routes.ts#L62-L65]].
+- **Catalogue** (at `CATALOGUE_URL`; its page is [Catalogue](/.nexgile/steering/design-catalogue-part.md)):
+  - `GET /products?page=…` gives one page of products for the Stock page #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/stock.ts#L8-L9]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/catalogue/src/routes.ts#L25-L30]].
+  - `PUT /stock/:id` with `{ pieces }` saves the counted number; Catalogue refuses a number that is not a whole number of zero or more with 400 "Please enter a whole number of pieces." and an unknown product with 404 "We do not know this product." #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/stock.ts#L17-L17]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/catalogue/src/routes.ts#L33-L39]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/refused.ts#L8-L10]].
+- **Accounts** (at `ACCOUNTS_URL`; its page is [Accounts](/.nexgile/steering/design-accounts-part.md)):
+  - `GET /messages?to=…` reads the messages the shop sent to an address, newest first; Accounts answers it only to a caller carrying `x-colleague`, and otherwise refuses with 404 "We do not know this page." #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/messages.ts#L8-L8]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L27-L27]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/accounts/src/routes.ts#L58-L61]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/accounts/src/messages/outbox.ts#L21-L21]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/refused.ts#L8-L8]].
+- **Shared code** in the same repository: the HTML helpers of `packages/pages` #[[folder:quillfern-dev18-jdkql/quillfern-shop//packages/pages]] and the router, settings reader and neighbour client of `packages/common` #[[folder:quillfern-dev18-jdkql/quillfern-shop//packages/common]].
+
+## Settings
+
+All settings are read from the environment; a missing one stops the Desk at start with the message that the setting "is not set" #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/settings.ts#L1-L6]].
+
+- `PORT` — the port the HTTP server listens on #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L21-L23]].
+- `ORDERS_URL`, `CATALOGUE_URL`, `ACCOUNTS_URL` — the base addresses of the three services the Desk asks #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/main.ts#L7-L7]].
+- `DESK_CODE` — the code of the desk that a colleague must type to sign in, and at the same time the key with which the `colleague` cookie is signed; changing it makes every existing cookie invalid #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/colleague.ts#L8-L8]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/colleague.ts#L18-L18]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/colleague.ts#L23-L26]].
+
+The shared compose anchor passes further settings to the Desk, but the code reads none of them #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L8-L23]] #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L51-L51]].
+
+## Running it
+
+`docker compose up` starts the whole shop, the Shop and the Desk #[[file:quillfern-dev18-jdkql/quillfern-shop//README.md#L21-L21]]. The compose service `desk` runs `bun apps/desk/src/main.ts` and publishes its port on the host's loopback under the name `DESK_PORT` #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L51-L51]]. Through the shared `x-program` anchor it waits for the seed to finish and the queue to be healthy, although it uses neither #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L24-L26]] #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L38-L40]]. On start it prints "desk listens on …" and it answers `GET /healthz` with `{ service: "desk", ok: true }` #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L22-L24]].
+
+Tests run with `bun test`, which needs neither the database nor the queue #[[file:quillfern-dev18-jdkql/quillfern-shop//README.md#L22-L22]]. The Desk's routes are exercised in the page tests with a cookie-keeping browser against the in-memory shop: 401 without a cookie, a wrong code refused, finding by order number and by email, saving stock, the picture of damage on an order, and the second page of a customer's orders #[[file:quillfern-dev18-jdkql/quillfern-shop//test/pages.test.ts#L45-L52]] #[[file:quillfern-dev18-jdkql/quillfern-shop//test/pages.test.ts#L75-L79]]. No other deployment of the Desk is in the repository.
+
+## Do not clean this up
+
+No ordering, wait, doubled check, strange number or workaround was found in this part that carries a reason in the code, its commits or its tickets and must stay.
+
+## Decisions
+
+- The Desk is a separate application with its own address, pages and sign-in, not pages of the Shop. The handbook says the desk has its own address (Handbook, "20. The desk of customer service", working material); why it is separate is not stated #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/main.ts#L1-L7]].
+- All colleagues share one code of the desk and each types their own name; the Desk keeps no account for a colleague and no session record. Reason: the remark at the sign-in says "Everybody at the desk knows the code of the desk, and says who they are", and the handbook asks colleagues to sign in with their own name (Handbook, page 20) #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/colleague.ts#L15-L27]].
+- Sign-in lasts one day #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/colleague.ts#L20-L20]], as the handbook says (Handbook, page 20).
+- The first page has one field for both an order number and an email address. Ticket "Find an order at the desk" (SHP-35, done) asks for one field, and the remark on the page says the same #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/find.ts#L7-L12]].
+- The Desk names the signed-in colleague to Orders and Accounts in the `x-colleague` header, because those services tell a colleague from a customer by it #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L27-L27]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/who-asks.ts#L4-L7]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/accounts/src/routes.ts#L58-L59]].
+- A colleague can read orders and returns from the desk, but cannot cancel an order or change its address. Reason: Orders' `ownOrder` says "The desk helps them on the phone, but does not do it for them", and the handbook says the customer does it on their own pages (Handbook, page 20) #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/who-asks.ts#L16-L19]].
+- The Stock page saves the counted total of pieces per product, not a change to it. Ticket "Enter the stock after counting" (SHP-36, done) says the hall counts and tells the numbers #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/stock.ts#L16-L18]].
+- The Desk shows a service's refusal in that service's own words and with its own status, on the page "That did not work". Reason: a refusal says "The words are shown to them as they are", and the neighbour client says "What it refuses is refused here in the same words" #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/routes.ts#L28-L30]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/neighbour.ts#L3-L3]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/refused.ts#L1-L1]].
+- The Messages page reads what was sent from Accounts' outbox instead of keeping a copy in the Desk #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/desk/src/pages/messages.ts#L8-L8]]. Reason not known; the change came in with the commit "The desk: what we wrote to a customer" (2025-11-04) and no reason is given.
+
+## Not known
+
+- Concluded: no code of the running shop calls Orders' `POST /orders/:id/shipped`; a search of the repository finds only tests and the seed writing shipped orders directly, while the Desk has no page that calls it #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/routes.ts#L57-L60]] #[[file:quillfern-dev18-jdkql/quillfern-shop//test/pages.test.ts#L69-L69]] #[[file:quillfern-dev18-jdkql/quillfern-shop//tools/seed.ts#L37-L37]]. How an order comes to be shipped in practice is not known; the team of the epic "The desk" (SHP-5, in progress) and of Orders may know. The conversation about customer service says "At my desk there is no button for it. I always thought that the computer does it." (interview-customer-service, 00:08:40, working material).
+- Whether the open bug "The desk shows other words than the shop" (SHP-38, to do) will change the words on the Desk's pages, and where those words would come from, is not decided in the code or the documents; the team of the epic may know.
+- Which code of the desk is used outside the developers' computers, and who holds it, is not in the repository; the handbook names only the one on a developer's computer (Handbook, page 20). Operations may know.

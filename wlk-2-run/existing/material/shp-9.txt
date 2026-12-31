@@ -1,0 +1,4 @@
+Bug, Done: A word with an accent finds nothing
+I typed "achilléa", as it stands on the label of the plant. Nothing found.
+Without the accent the shop finds yarrow.
+Suri Falk, 2025-02-11: Accents are taken off on both sides now.

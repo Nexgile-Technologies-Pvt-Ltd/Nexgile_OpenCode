@@ -1,0 +1,2 @@
+Story, Done: Tell the nurseries what is sold
+Dellbrook Nursery wants to know how many of its ferns are sold. Nothing about the customer.

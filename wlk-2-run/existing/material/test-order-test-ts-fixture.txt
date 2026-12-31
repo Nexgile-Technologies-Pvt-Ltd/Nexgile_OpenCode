@@ -1,0 +1,56 @@
+import { expect, test } from 'bun:test'
+import { HOME, refusal, shopInMemory } from './shop-in-memory.ts'
+
+test('an order goes from the basket to the parcel', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ fern: 2, rake: 1 })
+  const { id, total } = await shop.order()
+  expect([id, total]).toEqual(['QF-2026-000001', 2 * 720 + 2840 + 490])
+  await shop.goOn()
+  expect((await shop.see(id)).status).toBe('paid')
+  expect(shop.bank.charged.get(`${id}/1`)).toBe(total)
+  expect((await shop.stock.get('fern'))?.pieces).toBe(8)
+  await shop.asColleague(`/orders/${id}/shipped`)
+  await shop.queue.settled()
+  expect((await shop.see(id)).history.map(h => h.status)).toEqual(['submitted', 'checking', 'confirmed', 'paid', 'shipped'])
+  expect(await shop.subjects()).toEqual([`Order ${id} is on its way`, `Your order ${id}`])
+})
+
+test('when one thing is sold out, the whole order is cancelled and nothing stays taken', async () => {
+  const shop = shopInMemory()
+  await shop.stock.put({ id: 'rake', pieces: 0, takenBy: {} })
+  await shop.fill({ fern: 2, rake: 1 })
+  const { id } = await shop.order()
+  await shop.goOn()
+  const order = await shop.see(id)
+  expect([order.status, order.history.at(-1)?.why]).toEqual(['cancelled', 'Sold out: rake'])
+  expect((await shop.stock.get('fern'))?.pieces).toBe(10)
+  expect(shop.bank.charged.size).toBe(0)
+})
+
+test('a double click makes one order, also in the same moment', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ fern: 1 })
+  const { total } = await shop.services.basket.ask<{ total: number }>('GET', '/baskets/nela')
+  const { id: cardId } = await shop.services.payments.ask<{ id: string }>('POST', '/cards', { number: '4242424242424242', expires: '08/29', code: '123' }, { 'x-customer-id': 'nela' })
+  const click = () => shop.services.orders.ask<{ id: string }>('POST', '/orders', { email: 'nela@quillfern.test', address: HOME, cardId, total }, { 'x-customer-id': 'nela', 'x-request-id': 'one' })
+  const [first, second] = await Promise.all([click(), click()])
+  expect(second.id).toBe(first.id)
+  expect((await click()).id).toBe(first.id)
+})
+
+test('no order without a basket, and none with a price that the customer did not see', async () => {
+  const shop = shopInMemory()
+  expect(await refusal(shop.order())).toBe('empty_basket')
+  await shop.fill({ fern: 1 })
+  expect(await refusal(shop.services.orders.ask('POST', '/orders', { email: 'n@quillfern.test', address: HOME, cardId: 'c', total: 1 }, { 'x-customer-id': 'nela' }))).toBe('price_changed')
+})
+
+test('somebody else sees the order as if it did not exist', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ fern: 1 })
+  const { id } = await shop.order()
+  for (const path of [`/orders/${id}`, '/orders/QF-2026-009999']) expect(await refusal(shop.services.orders.ask('GET', path, undefined, { 'x-customer-id': 'ivo' }))).toBe('not_found')
+  expect(await refusal(shop.services.orders.ask('POST', `/orders/${id}/shipped`, {}, { 'x-customer-id': 'nela' }))).toBe('not_found')
+  expect(await refusal(shop.asColleague(`/orders/${id}/cancel`))).toBe('not_found')
+})

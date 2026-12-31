@@ -1,0 +1,3 @@
+Story, Done: Cancel an order oneself
+A button on the page of the order, so that nobody has to call us.
+Suri Falk, 2025-05-20: A cancelled order that was charged already needs a refund, and we have none yet. For now the button is there only until the card is charged.

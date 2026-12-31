@@ -1,0 +1,3 @@
+Story, Done: Pay again when the card was refused
+The order is lost today when the bank says no. The customer fills the basket again, or does not.
+Keep the order for 24 hours. Three tries in all, with the first one.

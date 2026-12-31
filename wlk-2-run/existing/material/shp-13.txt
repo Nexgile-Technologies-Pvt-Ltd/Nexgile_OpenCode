@@ -1,0 +1,2 @@
+Story, Done: Vouchers
+A code for the basket. A share or an amount, with a last day, once for each customer.

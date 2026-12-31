@@ -1,0 +1,2 @@
+Story, Done: Say when only a few are left
+Fewer than five pieces: "Only a few left". We do not show the number on the page of the product.

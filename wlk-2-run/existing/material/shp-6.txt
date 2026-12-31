@@ -1,0 +1,2 @@
+Story, Done: Show the products on several pages
+With all products on one page the first page takes four seconds on a phone. Twelve on a page, then More.

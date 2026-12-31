@@ -1,0 +1,2 @@
+Bug, Done: A double click makes two orders
+A customer with a slow connection pressed "Order and pay" twice and got two parcels.

@@ -1,0 +1,2 @@
+Bug, Done: A voucher of 5 euros made the goods cheaper than nothing
+One bag of carrots for 2.40 euros with a voucher of 5 euros: the sum of the goods was -2.60 euros.

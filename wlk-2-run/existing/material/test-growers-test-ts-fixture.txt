@@ -1,0 +1,37 @@
+import { expect, test } from 'bun:test'
+import { handClock } from '../packages/common/src/clock.ts'
+import { memoryQueue } from '../packages/common/src/queue.ts'
+import { memoryTable } from '../packages/common/src/table.ts'
+import { tellGrowers, type Grower } from '../services/accounts/src/messages/growers.ts'
+import { outboxIn, type Message } from '../services/accounts/src/messages/outbox.ts'
+
+const DELLBROOK: Grower = { id: 'dellbrook', name: 'Dellbrook Nursery', address: 'http://growers.test', productIds: ['fern'] }
+const LINES = [{ productId: 'fern', name: 'Fern', quantity: 2, price: 720 }, { productId: 'rake', name: 'Rake', quantity: 1, price: 2840 }]
+
+function growers(answers: number[]) {
+  const queue = memoryQueue()
+  const outbox = outboxIn(memoryTable<Message>(), handClock('2026-06-01T10:00:00Z'))
+  const bodies: unknown[] = []
+  const call = (async (_: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)))
+    return new Response(null, { status: answers.shift() ?? 200 })
+  }) as unknown as typeof fetch
+  tellGrowers({ queue, growers: memoryTable([DELLBROOK]), outbox, call, waitMs: 0 })
+  return { queue, outbox, bodies }
+}
+
+test('a grower hears about its own plants, and nothing about the customer', async () => {
+  const { queue, bodies } = growers([])
+  await queue.send('order.paid', { orderId: 'QF-1', email: 'nela@quillfern.test', lines: LINES })
+  await queue.send('order.paid', { orderId: 'QF-2', email: 'nela@quillfern.test', lines: LINES.slice(1) })
+  await queue.settled()
+  expect(bodies).toEqual([{ what: 'paid', order: 'QF-1', lines: [{ productId: 'fern', quantity: 2 }] }])
+})
+
+test('three tries, then the desk is told', async () => {
+  const { queue, outbox, bodies } = growers([500, 500, 500])
+  await queue.send('order.paid', { orderId: 'QF-1', email: 'nela@quillfern.test', lines: LINES })
+  await queue.settled()
+  expect(bodies).toHaveLength(3)
+  expect((await outbox.to('desk@quillfern.test'))[0]?.subject).toBe('Dellbrook Nursery was not told about QF-1')
+})

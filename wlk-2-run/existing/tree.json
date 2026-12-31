@@ -1,0 +1,3424 @@
+{
+  "version": 1,
+  "features": [
+    {
+      "id": "01a2ca11-0371-7598-991a-d7839b77ee94",
+      "parentId": null,
+      "position": 1,
+      "code": "SHOP",
+      "name": "Finding products",
+      "sentence": "Shoppers browse, search and filter plants, seeds, bulbs, tools and raised beds to find what they want to buy.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/browse.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/routes.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/search.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/compare-products.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/product.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/shown-product.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fdc-742e-820f-709453de9fae",
+          "title": "03-browse-and-filter.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "docs: shareable filtered link, code: none found",
+          "text": "The documents say the chosen filters stay in the page address so the link can be shared, and the code describes no shareable filtered address. (03-browse-and-filter.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "docs: no-match help, code: none found",
+          "text": "The documents say an empty result page says so and suggests fewer filters or another word, and the code describes no such message. (03-browse-and-filter.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 3,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-7599-8b26-ec0b663f74d9",
+      "parentId": "01a2ca11-0371-7598-991a-d7839b77ee94",
+      "position": 1,
+      "code": "SHOP-SRCH",
+      "name": "Searching for plants by name",
+      "sentence": "A shopper types a common or Latin plant name and combines the search with filters to find matching products.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/browse.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/browse.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/search.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9005-74e2-b579-e444c6b26348",
+          "title": "04-search.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-759a-be62-7712036d349b",
+      "parentId": "01a2ca11-0371-7598-991a-d7839b77ee94",
+      "position": 2,
+      "code": "SHOP-PROD",
+      "name": "Viewing product details",
+      "sentence": "A shopper reads a product's names, description, light needs, planting months, price, offer and stock before adding it to the basket.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/planting-time.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/price.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/product.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/shown-product.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock-question.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9038-77f5-8fa5-92c1a2b93272",
+          "title": "05-product-page.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 4,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-759b-9901-776675d06904",
+      "parentId": "01a2ca11-0371-7598-991a-d7839b77ee94",
+      "position": 3,
+      "code": "SHOP-CMPR",
+      "name": "Comparing two products",
+      "sentence": "A visitor puts two products side by side to compare category, light, planting months and price and see what is the same.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/compare-products.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/product.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [],
+      "differences": [],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-759c-8d96-9a010f37c00c",
+      "parentId": null,
+      "position": 2,
+      "code": "BASK",
+      "name": "Shopping basket and vouchers",
+      "sentence": "A shopper collects products, changes quantities, keeps the basket when signing in, applies a voucher and sees stock shortages before ordering.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/basket.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/basket.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/change-basket.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/limits.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/merge-baskets.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/routes.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/product.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/priced-basket.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/vouchers.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-906a-736d-b25a-40c14d5286aa",
+          "title": "06-basket.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9098-728d-84d7-9d8244a3dbe9",
+          "title": "07-delivery.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "docs: 30 days, code: no period",
+          "text": "The documents say a basket is kept for 30 days after its last change and then emptied, and the code names no retention period. (06-basket.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "docs: no limit, code: 20 per product",
+          "text": "The documents name no maximum quantity per product, and the code limits a basket to at most 20 pieces of one product. (06-basket.md; services/basket/src/basket.ts)"
+        },
+        {
+          "kind": "missing",
+          "short": "docs: no time, code: about 3 weeks",
+          "text": "The documents mention truck delivery for bulky items but no duration, and the code says a bulky product is delivered in about 3 weeks. (06-basket.md; apps/shop-web/src/pages/product.ts)"
+        }
+      ],
+      "files": 6,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-759d-aa8f-a71fe64d39a3",
+      "parentId": "01a2ca11-0371-759c-8d96-9a010f37c00c",
+      "position": 1,
+      "code": "BASK-VCHR",
+      "name": "Voucher codes",
+      "sentence": "A shopper enters a voucher code for a share or fixed amount off the goods when the code counts for their basket.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/vouchers.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/priced-basket.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9195-74de-9603-dcae68c06588",
+          "title": "18-vouchers.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-906a-736d-b25a-40c14d5286aa",
+          "title": "06-basket.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9098-728d-84d7-9d8244a3dbe9",
+          "title": "07-delivery.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90ae-7501-8743-d662b2ad9ca2",
+          "title": "08-place-an-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-916c-742c-8973-2bbc39a00f24",
+          "title": "15-refunds.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "docs: explains invalid voucher, code: no message",
+          "text": "The documents say a voucher that does not count is explained in the basket, and the code names no such explanation. (18-vouchers.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-759e-8afc-02ce51ee0a9b",
+      "parentId": "01a2ca11-0371-759c-8d96-9a010f37c00c",
+      "position": 2,
+      "code": "BASK-DELV",
+      "name": "Delivery areas, times and prices",
+      "sentence": "A shopper sees where the shop delivers, how long a parcel takes and what delivery costs.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/delivery-price.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/priced-basket.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/basket.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/vouchers.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9098-728d-84d7-9d8244a3dbe9",
+          "title": "07-delivery.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90f0-7422-abff-5036f3bd5264",
+          "title": "10-after-the-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "guide: 2-4 working days, code: none",
+          "text": "The delivery guide says a parcel arrives 2 to 4 working days after packing; no delivery time was found in the code. (07-delivery.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "guide: no foreign delivery, code: none",
+          "text": "The delivery guide says the shop does not deliver to other countries; nothing in the code was found about foreign delivery. (07-delivery.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 2,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-759f-94ac-ebeab33b0074",
+      "parentId": "01a2ca11-0371-759e-8afc-02ce51ee0a9b",
+      "position": 1,
+      "code": "BASK-DELV-TRUK",
+      "name": "Raised beds and cold frames by truck",
+      "sentence": "A customer orders made-to-order raised beds and cold frames that arrive in about three weeks by truck for an extra charge.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/product.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9098-728d-84d7-9d8244a3dbe9",
+          "title": "07-delivery.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9038-77f5-8fa5-92c1a2b93272",
+          "title": "05-product-page.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a0-b806-9a89563b75b7",
+      "parentId": null,
+      "position": 3,
+      "code": "ORDER",
+      "name": "Placing and paying for orders",
+      "sentence": "A signed-in customer places an order, pays by card or invoice, and the shop charges, prepares and ships it.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/checkout.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/basket.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [],
+      "differences": [],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a1-820f-d60f21b27a16",
+      "parentId": "01a2ca11-0371-75a0-b806-9a89563b75b7",
+      "position": 1,
+      "code": "ORDER-PLCE",
+      "name": "Placing an order",
+      "sentence": "A customer enters a delivery address, confirms the order and receives an order number, with a short time to change their mind.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/address.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/once-only.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order-number.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/place-order.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/routes.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/settings.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/checkout.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/cancel-order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/change-address.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order-list.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/payment-answer.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/returns.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/ship-order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/who-asks.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90ae-7501-8743-d662b2ad9ca2",
+          "title": "08-place-an-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90db-754d-a278-3d660d99455e",
+          "title": "09-paying.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9187-7015-af1e-8b7b808f745a",
+          "title": "17-questions.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "guide: remembers address, code: none",
+          "text": "The order guide says the shop remembers the last address for the next order; nothing in the code was found for that. (08-place-an-order.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "code: 1-minute grace period, documents: none",
+          "text": "The code gives an order a 1-minute default wait to change one's mind; the placing-an-order documents do not mention this grace period. (services/orders/src/address.ts)"
+        }
+      ],
+      "files": 6,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a2-a322-76511e9e97e8",
+      "parentId": "01a2ca11-0371-75a0-b806-9a89563b75b7",
+      "position": 2,
+      "code": "ORDER-GIFT",
+      "name": "Ordering as a gift",
+      "sentence": "A customer enters someone else's address at checkout so the parcel arrives as a present without a price inside.",
+      "places": [],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9187-7015-af1e-8b7b808f745a",
+          "title": "17-questions.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a3-a40a-afae6b7e9f28",
+      "parentId": "01a2ca11-0371-75a0-b806-9a89563b75b7",
+      "position": 3,
+      "code": "ORDER-PAY",
+      "name": "Paying for an order by card",
+      "sentence": "A customer pays by card, which is checked and charged when the order goes ahead, with retries when the card company is silent and only the last four digits kept.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/payment-answer.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/ask-again.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/card-check.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/charge-order.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/pay-again.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/payment.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/routes.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/checkout.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/cancel-order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/brackenpay.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90db-754d-a278-3d660d99455e",
+          "title": "09-paying.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90f0-7422-abff-5036f3bd5264",
+          "title": "10-after-the-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9122-7408-826f-02f2c47f5595",
+          "title": "12-follow-an-order.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "guide: on dispatch, code: on confirmation",
+          "text": "The paying guide says the card is charged when the parcel leaves the hall, while the code charges it when the order is confirmed. (09-paying.md; services/orders/src/payment-answer.ts)"
+        },
+        {
+          "kind": "differs",
+          "short": "guide: never double-charges, code: none",
+          "text": "The paying guide says the shop never charges twice when retrying a silent card company; no such promise was found in the code. (09-paying.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "guide: silence counts as refused, code: none",
+          "text": "The paying guide says payment counts as refused if Brackenpay still does not answer; nothing in the code was found for that outcome. (09-paying.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 7,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a4-a0b6-7c37d959c24d",
+      "parentId": "01a2ca11-0371-75a3-a40a-afae6b7e9f28",
+      "position": 1,
+      "code": "ORDER-PAY-AGAIN",
+      "name": "Paying again after a refused card",
+      "sentence": "A customer tries another card from the order page before the order is cancelled after three refusals or 24 hours unpaid.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/order.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/basket.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/checkout.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/payment-answer.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/ask-again.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/card-check.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/charge-order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/pay-again.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/payment.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90db-754d-a278-3d660d99455e",
+          "title": "09-paying.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9122-7408-826f-02f2c47f5595",
+          "title": "12-follow-an-order.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "guide: writes to customer, code: none",
+          "text": "The paying-again guide says the customer is written to when a card is refused; nothing in the code was found about notifying the customer. (09-paying.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "guide: 24-hour cancellation, code: none",
+          "text": "The paying-again guide says an unpaid order is cancelled after 24 hours; no 24-hour automatic cancellation was found in the code. (09-paying.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a5-bd68-42046d08a56d",
+      "parentId": "01a2ca11-0371-75a0-b806-9a89563b75b7",
+      "position": 4,
+      "code": "ORDER-INV",
+      "name": "Paying by invoice",
+      "sentence": "A business customer chooses to pay by invoice, enters a company number and receives an invoice by email to pay within 14 days.",
+      "places": [],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90db-754d-a278-3d660d99455e",
+          "title": "09-paying.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a6-9331-5aaadd1ad905",
+      "parentId": "01a2ca11-0371-75a0-b806-9a89563b75b7",
+      "position": 5,
+      "code": "ORDER-AUTO",
+      "name": "Orders being checked and confirmed",
+      "sentence": "After the short waiting time the shop checks stock, confirms the order or cancels it if something is sold out, and releases orders left unpaid for 24 hours.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/stock-answer.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/worker.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock-question.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/cancel-order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/settings.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [],
+      "differences": [],
+      "files": 2,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a7-a77c-5691faece9c8",
+      "parentId": "01a2ca11-0371-75a0-b806-9a89563b75b7",
+      "position": 6,
+      "code": "ORDER-PACK",
+      "name": "Preparing and packing an order",
+      "sentence": "The shop checks stock, sets items aside, packs the parcel with what is available and tells the customer by email what was missing.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/on-events.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/texts.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock-question.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90f0-7422-abff-5036f3bd5264",
+          "title": "10-after-the-order.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "handbook: rest ships, code: all or nothing",
+          "text": "The handbook says the rest of an order goes out and the customer pays only for the parcel; the code takes an order's pieces all at once or not at all. (10-after-the-order.md; services/catalogue/src/stock-question.ts)"
+        },
+        {
+          "kind": "differs",
+          "short": "handbook: missing-item email, code: none",
+          "text": "The handbook says the customer gets an email telling them what was missing; the code's order emails cover only placed, cancelled, refused, shipped and refunded. (10-after-the-order.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "handbook: first ordered wins, code: none",
+          "text": "The handbook says the first who ordered gets the last piece, not the first who filled a basket; the code describes no priority rule for scarce stock. (10-after-the-order.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "code: 24-hour hold, docs: none",
+          "text": "The code keeps an order refused for its card for 24 hours after the first try; no document of this feature names this deadline. (services/accounts/src/messages/on-events.ts)"
+        }
+      ],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a8-ba71-9842b19e5bb9",
+      "parentId": "01a2ca11-0371-75a0-b806-9a89563b75b7",
+      "position": 7,
+      "code": "ORDER-SHIP",
+      "name": "Shipping an order",
+      "sentence": "A colleague hands a paid order to the carrier and the customer is told once, with live plants held back from 1 December to 15 February.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/frost.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/ship-order.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/on-events.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/texts.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/who-asks.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "handbook: text at the door, code: none",
+          "text": "The handbook says a text message goes to the customer's phone when the parcel is at the door; the code sends only emails and has no text message. (12-follow-an-order.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "code: no live plants Dec-Feb, docs: none",
+          "text": "The code does not ship parcels with live plants from 1 December to 15 February; no document of this feature names these frost months. (services/orders/src/frost.ts)"
+        },
+        {
+          "kind": "missing",
+          "short": "code: paid orders only, docs: none",
+          "text": "The code ships only an order that has been paid; no document of this feature names a payment requirement for shipping. (services/orders/src/frost.ts)"
+        }
+      ],
+      "files": 2,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75a9-aef3-325700afb0fe",
+      "parentId": null,
+      "position": 4,
+      "code": "TRACK",
+      "name": "Following and changing orders",
+      "sentence": "Customers follow their orders, cancel them, change a delivery address and pay again or ask for a return.",
+      "places": [],
+      "sources": [],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75aa-89c8-c81c51dfb834",
+      "parentId": "01a2ca11-0371-75a9-aef3-325700afb0fe",
+      "position": 1,
+      "code": "TRACK-LIST",
+      "name": "Viewing my orders",
+      "sentence": "A customer sees past orders newest first and opens one to view its state, contents, address and history, while updates arrive by email and text.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order-list.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/on-events.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/texts.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/who-asks.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9122-7408-826f-02f2c47f5595",
+          "title": "12-follow-an-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90ae-7501-8743-d662b2ad9ca2",
+          "title": "08-place-an-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90f0-7422-abff-5036f3bd5264",
+          "title": "10-after-the-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9187-7015-af1e-8b7b808f745a",
+          "title": "17-questions.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "handbook: text at the door, code: none",
+          "text": "The handbook says a text message goes to the customer's phone when the parcel is at the door; the code sends only emails and has no text message. (12-follow-an-order.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75ab-8155-126181e2fd43",
+      "parentId": "01a2ca11-0371-75a9-aef3-325700afb0fe",
+      "position": 2,
+      "code": "TRACK-CANC",
+      "name": "Cancelling an order",
+      "sentence": "A customer cancels an order from My orders free of charge and without a reason while it has not gone out, and the shop releases its stock.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/cancel-order.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/payment-answer.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/who-asks.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/refunds.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-910a-74b9-8cc0-b4c48a608343",
+          "title": "11-cancel-and-change.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9122-7408-826f-02f2c47f5595",
+          "title": "12-follow-an-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-91bb-760e-aad0-f1423746cd08",
+          "title": "20-the-desk.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "handbook: until shipped, code: before confirmed/paid/shipped",
+          "text": "The handbook says an order can be cancelled until it is shipped; the code allows cancelling only while the order is not yet confirmed, paid or shipped. (11-cancel-and-change.md; services/orders/src/cancel-order.ts)"
+        },
+        {
+          "kind": "differs",
+          "short": "handbook: no reason asked, code: keeps reason",
+          "text": "The handbook says cancelling asks for no reason; the code has the shop keep the reason for the cancellation. (11-cancel-and-change.md; services/orders/src/cancel-order.ts)"
+        },
+        {
+          "kind": "differs",
+          "short": "handbook: desk sign-in one day, code: none",
+          "text": "The handbook says desk staff sign in with their own name and the desk code and stay signed in for one day; the code describes no desk sign-in. (20-the-desk.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "code: reason told, docs: none",
+          "text": "The code tells the customer the reason for a cancellation; no document of this feature says the customer is told why. (services/orders/src/cancel-order.ts)"
+        },
+        {
+          "kind": "missing",
+          "short": "code: charged money refunded, docs: none",
+          "text": "The code sends back money when an order is cancelled after its card was charged; no document of this feature names this refund. (services/orders/src/cancel-order.ts)"
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75ac-a76f-33aad82b12b5",
+      "parentId": "01a2ca11-0371-75a9-aef3-325700afb0fe",
+      "position": 3,
+      "code": "TRACK-ADDR",
+      "name": "Changing the delivery address",
+      "sentence": "A customer changes the delivery address on the order page before the parcel is packed or labelled, subject to postcode area rules.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/change-address.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/address.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/once-only.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order-number.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/place-order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/settings.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/who-asks.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-910a-74b9-8cc0-b4c48a608343",
+          "title": "11-cancel-and-change.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-91bb-760e-aad0-f1423746cd08",
+          "title": "20-the-desk.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "handbook: until packed, code: until label printed",
+          "text": "The handbook says the delivery address can be changed until the parcel is packed; the code allows it only while the order is submitted and before the label is printed. (11-cancel-and-change.md; services/orders/src/change-address.ts)"
+        },
+        {
+          "kind": "differs",
+          "short": "handbook: delivery info page, code: none",
+          "text": "The handbook says customers see where the shop delivers, how long a parcel takes and what delivery costs; the code describes no such page. (07-delivery.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "handbook: 4.90 euros, code: none",
+          "text": "The handbook says a parcel costs 4.90 euros; the code prices no delivery. (07-delivery.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "handbook: free from 50 euros, code: none",
+          "text": "The handbook says delivery is free from 50 euros of goods after a voucher is taken off; the code has no free-delivery threshold. (07-delivery.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "code: refuse on price change, docs: none",
+          "text": "The code refuses an order if the basket total changed since the page was opened; no document of this feature names this rule. (services/orders/src/address.ts)"
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75ad-b521-274caa570d7f",
+      "parentId": null,
+      "position": 5,
+      "code": "RET",
+      "name": "Returns and refunds",
+      "sentence": "Customers report damaged goods or send items back after shipment, and the shop refunds their money once the parcel arrives.",
+      "places": [],
+      "sources": [],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75ae-ab92-a6fce82cfd7c",
+      "parentId": "01a2ca11-0371-75ad-b521-274caa570d7f",
+      "position": 1,
+      "code": "RET-DAMG",
+      "name": "Reporting damaged goods",
+      "sentence": "A customer reports damaged pieces within seven days, adds a picture and receives a return number.",
+      "places": [],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9137-7747-8858-94924a0c90bc",
+          "title": "13-damaged-parcels.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-915d-7777-91aa-dc3055ca42eb",
+          "title": "14-returns.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-916c-742c-8973-2bbc39a00f24",
+          "title": "15-refunds.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75af-851e-9ff82695bf7b",
+      "parentId": "01a2ca11-0371-75ad-b521-274caa570d7f",
+      "position": 2,
+      "code": "RET-SEND",
+      "name": "Sending goods back",
+      "sentence": "A customer chooses which ordered pieces to return within 30 days, gets a return number and sends them back at no cost.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/returns.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock-question.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/refund-amount.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/who-asks.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/refunds.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-915d-7777-91aa-dc3055ca42eb",
+          "title": "14-returns.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9137-7747-8858-94924a0c90bc",
+          "title": "13-damaged-parcels.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9187-7015-af1e-8b7b808f745a",
+          "title": "17-questions.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "documents: no reason; code: states why",
+          "text": "The returns document says no reason is needed, while the code has the customer announce why the goods come back. (14-returns.md; services/orders/src/returns.ts)"
+        },
+        {
+          "kind": "differs",
+          "short": "documents: free return, code: none",
+          "text": "The returns document says the way back costs the customer nothing, while no finding in the code speaks of a free return. (14-returns.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "documents: return number, code: none",
+          "text": "The returns document promises a return number like R-4f9a02c1 to write on the parcel, while no finding in the code speaks of one. (14-returns.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "code: 7-day damage limit, documents: none",
+          "text": "The code allows damage to be reported only within 7 days and with a picture, while the return documents name no such deadline. (services/orders/src/returns.ts)"
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b0-bf95-eda4d6d49039",
+      "parentId": "01a2ca11-0371-75ad-b521-274caa570d7f",
+      "position": 3,
+      "code": "RET-REFD",
+      "name": "Getting a refund",
+      "sentence": "Once a returned parcel arrives, the shop sends the goods' value less their voucher share back to the card that paid, or refunds a charged order that was cancelled; delivery is not refunded.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/refund-amount.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/refunds.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/payment-answer.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/returns.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/brackenpay.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/charge-order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/payment.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-916c-742c-8973-2bbc39a00f24",
+          "title": "15-refunds.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-915d-7777-91aa-dc3055ca42eb",
+          "title": "14-returns.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9122-7408-826f-02f2c47f5595",
+          "title": "12-follow-an-order.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "documents: email amount, code: none",
+          "text": "The refund document promises an email stating the amount, while no finding in the code mentions an email to the customer. (15-refunds.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "documents: returns only, code: cancellation refund",
+          "text": "The code refunds in full an order cancelled after its card was charged, while the refund documents describe only returns. (services/orders/src/refund-amount.ts)"
+        }
+      ],
+      "files": 2,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b1-acf0-c5187d6894bd",
+      "parentId": null,
+      "position": 6,
+      "code": "ACC",
+      "name": "Managing a customer account",
+      "sentence": "Customers create an account, sign in and out, reset a forgotten password and delete their account while past orders stay with the shop.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages/account.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/account.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/delete-account.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/passwords.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/register.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/reset-password.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/sessions.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/sign-in.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/visitor.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/texts.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [],
+      "differences": [],
+      "files": 8,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b2-bc46-ee5ef22a4979",
+      "parentId": "01a2ca11-0371-75b1-acf0-c5187d6894bd",
+      "position": 1,
+      "code": "ACC-NEW",
+      "name": "Creating an account",
+      "sentence": "A customer makes an account with a name, a unique email address and a password of at least 10 characters.",
+      "places": [],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9179-71b5-9d2a-417c2c6d3913",
+          "title": "16-accounts.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90ae-7501-8743-d662b2ad9ca2",
+          "title": "08-place-an-order.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b3-8e2c-563795784a10",
+      "parentId": "01a2ca11-0371-75b1-acf0-c5187d6894bd",
+      "position": 2,
+      "code": "ACC-SIGN",
+      "name": "Signing in to a customer account",
+      "sentence": "A customer signs in with email and password and stays signed in on the same device for 21 days.",
+      "places": [],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9179-71b5-9d2a-417c2c6d3913",
+          "title": "16-accounts.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-906a-736d-b25a-40c14d5286aa",
+          "title": "06-basket.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-90ae-7501-8743-d662b2ad9ca2",
+          "title": "08-place-an-order.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b4-b0e1-02bbd6876814",
+      "parentId": "01a2ca11-0371-75b1-acf0-c5187d6894bd",
+      "position": 3,
+      "code": "ACC-PWD",
+      "name": "Resetting a forgotten password",
+      "sentence": "A customer asks for a new password by an emailed link that works once for an hour, and the new password signs out every device.",
+      "places": [],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9179-71b5-9d2a-417c2c6d3913",
+          "title": "16-accounts.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b5-ab16-fb0eaf27dc92",
+      "parentId": "01a2ca11-0371-75b1-acf0-c5187d6894bd",
+      "position": 4,
+      "code": "ACC-DEL",
+      "name": "Deleting an account",
+      "sentence": "A customer deletes their account with their password once no order is still with the shop; personal details go and past orders stay.",
+      "places": [],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9179-71b5-9d2a-417c2c6d3913",
+          "title": "16-accounts.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b6-b2e1-c485b30ae39f",
+      "parentId": null,
+      "position": 7,
+      "code": "HELP",
+      "name": "Customer service desk",
+      "sentence": "Customers call or email the desk for help, and staff answer and use the desk to look up orders, receive returns and read messages.",
+      "places": [],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+          "title": "02-at-a-glance.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-9187-7015-af1e-8b7b808f745a",
+          "title": "17-questions.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-8f44-71dd-80f8-2b338c4eca97",
+          "title": "01-welcome.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 0,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b7-9d97-4af219cd8354",
+      "parentId": "01a2ca11-0371-75b6-b2e1-c485b30ae39f",
+      "position": 1,
+      "code": "HELP-SIGN",
+      "name": "Signing in to the support desk",
+      "sentence": "Support staff enter their name and the shared desk code and stay signed in for one day.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/colleague.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [],
+      "differences": [],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0371-75b8-9513-91829796756f",
+      "parentId": "01a2ca11-0371-75b6-b2e1-c485b30ae39f",
+      "position": 2,
+      "code": "HELP-LOOK",
+      "name": "Looking up an order at the desk",
+      "sentence": "Support staff search by order number or customer email and see the order's items, history and returns.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/pages/find.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/pages/order.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-91bb-760e-aad0-f1423746cd08",
+          "title": "20-the-desk.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "documents: one-day desk sign-in, code: none",
+          "text": "The desk document says staff sign in with their name and desk code and stay signed in for one day, while no finding in the code describes signing in. (20-the-desk.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0373-77fb-9c6f-2ae53798cdac",
+      "parentId": "01a2ca11-0371-75b6-b2e1-c485b30ae39f",
+      "position": 3,
+      "code": "HELP-RET",
+      "name": "Receiving a returned parcel at the desk",
+      "sentence": "Staff mark a returned parcel as arrived, which starts the customer's refund and puts saleable goods back into stock.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/pages/order.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/returns.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-91bb-760e-aad0-f1423746cd08",
+          "title": "20-the-desk.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-915d-7777-91aa-dc3055ca42eb",
+          "title": "14-returns.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-916c-742c-8973-2bbc39a00f24",
+          "title": "15-refunds.md",
+          "at": null
+        },
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+          "title": "interview-customer-service.vtt",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "documents: email amount, code: none",
+          "text": "The refund document promises an email stating the amount, while no finding in the code mentions an email to the customer. (15-refunds.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0373-77fc-b23b-6a60e6e8901e",
+      "parentId": "01a2ca11-0371-75b6-b2e1-c485b30ae39f",
+      "position": 4,
+      "code": "HELP-MSG",
+      "name": "Reading messages sent to customers",
+      "sentence": "Support staff enter a customer's email address and read the newest messages the shop wrote to that customer.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/pages/messages.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-91bb-760e-aad0-f1423746cd08",
+          "title": "20-the-desk.md",
+          "at": null
+        }
+      ],
+      "differences": [],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0373-77fd-9086-78b9dbf5f28a",
+      "parentId": null,
+      "position": 8,
+      "code": "STOCK",
+      "name": "Stock in the hall",
+      "sentence": "Colleagues record how many pieces are in the hall, while the shop shows availability, reserves pieces for orders and returns saleable goods to stock.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/pages/stock.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock-question.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/stock.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/routes.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/shown-product.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-91bb-760e-aad0-f1423746cd08",
+          "title": "20-the-desk.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "guide: 'Parcel is here' action, code: none",
+          "text": "The returns guide says a colleague presses 'The parcel is here' when a return arrives, and the code describes no such action. (20-the-desk.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "code: live plants never restocked, documents: silent",
+          "text": "The code says returned live plants never go back on the shelf, and the documents do not mention what happens to them. (services/catalogue/src/stock-question.ts)"
+        }
+      ],
+      "files": 3,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0373-77fe-aa99-6bb7d039ddfc",
+      "parentId": null,
+      "position": 9,
+      "code": "UPD",
+      "name": "Emails about orders",
+      "sentence": "The shop writes to a customer when an order is placed, cancelled, refused or shipped and when a refund is on its way.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/on-events.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/texts.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/main.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/outbox.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "guide: missing-item email, code: none",
+          "text": "The order guide says the customer gets an email naming what was missing, and the code's order emails cover only placement, cancellation, refusal, shipping and refunds. (10-after-the-order.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "guide: ship rest, charge shipped, code: none",
+          "text": "The order guide says the rest of a partly missing order ships and the customer pays only for what is in the parcel, and the code does not mention this. (10-after-the-order.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "differs",
+          "short": "guide: first ordered wins, code: no rule",
+          "text": "The order guide gives the last piece to whoever ordered first, not whoever filled a basket first, and the code states no such rule. (10-after-the-order.md)",
+          "notBuilt": true
+        },
+        {
+          "kind": "missing",
+          "short": "code: 24-hour hold after refusal, documents: none",
+          "text": "The code keeps an order for 24 hours after a refused card, and the documents do not say how long it is held. (services/accounts/src/messages/on-events.ts)"
+        }
+      ],
+      "files": 2,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    },
+    {
+      "id": "01a2ca11-0373-77ff-a47c-bf5134caa581",
+      "parentId": null,
+      "position": 10,
+      "code": "GROW",
+      "name": "Telling growers about plant sales",
+      "sentence": "After a paid order, the shop tells each grower how many of its plants were sold without customer details and alerts the desk if a grower cannot be reached.",
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/growers.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/main.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/outbox.ts",
+          "files": 0,
+          "alsoRead": true
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/texts.ts",
+          "files": 0,
+          "alsoRead": true
+        }
+      ],
+      "sources": [
+        {
+          "kind": "document",
+          "fileId": "01a2ca02-91bb-760e-aad0-f1423746cd08",
+          "title": "20-the-desk.md",
+          "at": null
+        }
+      ],
+      "differences": [
+        {
+          "kind": "differs",
+          "short": "guide: calls nursery, code: email alert only",
+          "text": "The desk guide says the desk calls the nursery after three failed contacts, and the code only emails the desk. (20-the-desk.md)",
+          "notBuilt": true
+        }
+      ],
+      "files": 1,
+      "requirements": null,
+      "state": "in",
+      "reason": null,
+      "leftWith": null,
+      "documentId": null,
+      "changed": [],
+      "changedBy": null,
+      "approvedAt": "2026-12-31T03:07:40.758Z",
+      "version": 1
+    }
+  ],
+  "read": [
+    {
+      "kind": "repository",
+      "id": "01a2ca02-8cf3-7594-8367-1029592e5602",
+      "name": "quillfern-dev18-jdkql/quillfern-shop",
+      "files": 107,
+      "read": 107,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-8f44-71dd-80f8-2b338c4eca97",
+      "name": "01-welcome.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-8fac-7384-9b5e-03e20490fe68",
+      "name": "02-at-a-glance.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-8fdc-742e-820f-709453de9fae",
+      "name": "03-browse-and-filter.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-9005-74e2-b579-e444c6b26348",
+      "name": "04-search.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-9038-77f5-8fa5-92c1a2b93272",
+      "name": "05-product-page.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-906a-736d-b25a-40c14d5286aa",
+      "name": "06-basket.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-9098-728d-84d7-9d8244a3dbe9",
+      "name": "07-delivery.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-90ae-7501-8743-d662b2ad9ca2",
+      "name": "08-place-an-order.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-90db-754d-a278-3d660d99455e",
+      "name": "09-paying.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-90f0-7422-abff-5036f3bd5264",
+      "name": "10-after-the-order.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-910a-74b9-8cc0-b4c48a608343",
+      "name": "11-cancel-and-change.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-9122-7408-826f-02f2c47f5595",
+      "name": "12-follow-an-order.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-9137-7747-8858-94924a0c90bc",
+      "name": "13-damaged-parcels.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-915d-7777-91aa-dc3055ca42eb",
+      "name": "14-returns.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-916c-742c-8973-2bbc39a00f24",
+      "name": "15-refunds.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-9179-71b5-9d2a-417c2c6d3913",
+      "name": "16-accounts.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-9187-7015-af1e-8b7b808f745a",
+      "name": "17-questions.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-9195-74de-9603-dcae68c06588",
+      "name": "18-vouchers.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-91ac-72cb-9a1f-0a92d95dfb1f",
+      "name": "19-plans.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-91bb-760e-aad0-f1423746cd08",
+      "name": "20-the-desk.md",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "knowledge",
+      "id": "01a2ca02-929d-772b-aa86-e4eb5d6ca09f",
+      "name": "interview-customer-service.vtt",
+      "files": 1,
+      "read": 1,
+      "why": null
+    },
+    {
+      "kind": "documents",
+      "id": "01a2ca02-8cf3-7594-8367-1029592e5602",
+      "name": "quillfern-dev18-jdkql/quillfern-shop",
+      "files": 1,
+      "read": 1,
+      "why": null
+    }
+  ],
+  "closed": 0,
+  "leftOut": [
+    {
+      "why": "unused",
+      "text": "Loyalty points rules that nothing in the product uses or mentions.",
+      "files": 1,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/loyalty-points.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "why": "tools",
+      "text": "Developer tools: a stand-in card company, a database seeding tool with made-up data, and a readme describing the layout and run commands.",
+      "files": 6,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "tools/",
+          "files": 6
+        }
+      ]
+    },
+    {
+      "why": "plan_only",
+      "text": "Planned but not built: gift cards, a phone shopping app, and delivery to other countries.",
+      "files": 0,
+      "places": []
+    },
+    {
+      "why": "tests",
+      "text": "",
+      "kind": "tests",
+      "files": 15,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "test/",
+          "files": 15
+        }
+      ]
+    },
+    {
+      "why": "no_code",
+      "text": "",
+      "kind": "settings",
+      "files": 3,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "compose.yaml",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "package.json",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "tsconfig.json",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "why": "no_code",
+      "text": "",
+      "kind": "ignored",
+      "files": 1,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": ".gitignore",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "why": "no_code",
+      "text": "",
+      "kind": "other",
+      "files": 1,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "README.md",
+          "files": 1
+        }
+      ]
+    }
+  ],
+  "shared": [
+    {
+      "name": "Page frames for the shop and support desk",
+      "sentence": "Starts the shop and support desk, defines page layout and routes, wraps pages in menus and guards the desk behind sign-in.",
+      "files": 7,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/main.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/pages.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/desk/src/routes.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/main.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/pages.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/routes.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/show.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Recognising visitors, customers and desk colleagues",
+      "sentence": "Reads session and basket cookies, recognises a returning visitor or signed-in customer, gives a visitor a basket and checks whether a request is from a customer or colleague.",
+      "files": 2,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/visitor.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/who-asks.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Starting and connecting the shop's programs",
+      "sentence": "Reads settings, starts each program with its records and queue, starts the accounts wiring and scheduled rounds, and calls other programs with common refusal words.",
+      "files": 10,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "apps/shop-web/src/services.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/neighbour.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/service.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/settings.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/main.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/routes.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/basket/src/main.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/catalogue/src/main.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/main.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/main.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Stored records and lookup indexes",
+      "sentence": "Defines the shop's stored records and indexes and gives programs one common way to read, write, lock and remove them.",
+      "files": 4,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "db/",
+          "files": 2
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/postgres-table.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/table.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Notices between the shop's programs",
+      "sentence": "Defines the events programs send each other and delivers each to its listeners through an in-memory or queue-backed channel, retrying failed work.",
+      "files": 3,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/events.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/queue.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/valkey-queue.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Outgoing message store",
+      "sentence": "Keeps every message the shop sends, by recipient, so the company's mail server can take it and staff can read what was sent.",
+      "files": 1,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/accounts/src/messages/outbox.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Form handling and page layout",
+      "sentence": "Parses forms and cookies, builds escaped pages, redirects after a form and lays out every page in the shared shop frame.",
+      "files": 3,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/pages/",
+          "files": 3
+        }
+      ]
+    },
+    {
+      "name": "Current time and date arithmetic",
+      "sentence": "Supplies the current time and time arithmetic to the shop's programs, with a movable clock for tests.",
+      "files": 1,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/clock.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Record identifiers, money and common checks",
+      "sentence": "Creates record ids and secret tokens, keeps amounts in whole cents, normalises text for comparison and carries refusals with their status.",
+      "files": 4,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/ids.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/money.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/plain-text.ts",
+          "files": 1
+        },
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/refused.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Matching web requests to their handlers",
+      "sentence": "Matches method and path to a handler, reads JSON bodies and turns errors into JSON answers.",
+      "files": 1,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "packages/common/src/router.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "An order and its changes of state",
+      "sentence": "Holds what an order consists of, such as number, lines, address, amounts and status, and moves it to a new status with a note in its history.",
+      "files": 1,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/orders/src/order.ts",
+          "files": 1
+        }
+      ]
+    },
+    {
+      "name": "Talking to the card company",
+      "sentence": "Stores cards, charges cards and sends refunds to the card company, waiting 10 seconds and clearly reporting when no answer came.",
+      "files": 1,
+      "places": [
+        {
+          "repositoryId": "01a2ca02-8cf3-7594-8367-1029592e5602",
+          "repository": "quillfern-dev18-jdkql/quillfern-shop",
+          "path": "services/payments/src/brackenpay.ts",
+          "files": 1
+        }
+      ]
+    }
+  ],
+  "count": {
+    "files": 127,
+    "inFeatures": 62,
+    "shared": 38,
+    "leftOut": 27
+  },
+  "rates": {
+    "criteria": 8,
+    "lowUsd": 0.03246150045448307,
+    "highUsd": 0.04131463694206936,
+    "minutes": 1.127939698275862,
+    "checkMinutes": 0.7889080459770115,
+    "helpers": 3,
+    "basis": "measured"
+  },
+  "factors": {
+    "recommended": {
+      "usd": 1,
+      "minutes": 1,
+      "branchUsd": 0.0901127578304049,
+      "pageUsd": 0.0936
+    },
+    "strong": {
+      "usd": 1,
+      "minutes": 1,
+      "branchUsd": 0.0901127578304049,
+      "pageUsd": 0.0936
+    },
+    "quick": {
+      "usd": 1,
+      "minutes": 1,
+      "branchUsd": 0.0901127578304049,
+      "pageUsd": 0.0936
+    }
+  },
+  "model": "recommended",
+  "mayBeWeaker": false,
+  "budgetUsd": 11,
+  "spentUsd": 9.683,
+  "ask": null,
+  "approvers": [],
+  "allowed": []
+}

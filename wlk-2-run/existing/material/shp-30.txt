@@ -1,0 +1,2 @@
+Story, Done: Write to the customer when the parcel leaves
+By email. Then half of the calls end.

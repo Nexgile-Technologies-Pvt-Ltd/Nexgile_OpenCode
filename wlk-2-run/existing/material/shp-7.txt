@@ -1,0 +1,2 @@
+Story, Done: Find a plant by its Latin name
+Gardeners write to us with Latin names. The search has to know both.

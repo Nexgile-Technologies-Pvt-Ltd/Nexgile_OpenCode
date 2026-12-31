@@ -1,0 +1,4 @@
+Task, Done: One minute to change one's mind, for the garden fair
+At our stand we want to show a whole order from the first click to "Paid". With 15 minutes nobody waits for that.
+Please set it to one minute for the fair, 11 to 13 September 2026. Put it back to 15 minutes afterwards.
+Benno Quist, 2026-09-09: Set to one minute.

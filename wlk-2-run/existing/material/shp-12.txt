@@ -1,0 +1,3 @@
+Bug, Done: After signing in I had five ferns instead of four
+I had one fern in my basket from last week. Today I put four in without being signed in. After the sign-in there were five.
+Adam Penhale, 2025-03-04: We take the larger number, not both together. Nobody complains about four when they wanted four.

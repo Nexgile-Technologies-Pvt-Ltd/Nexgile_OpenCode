@@ -1,0 +1,3 @@
+Bug, Done: Charged twice when Brackenpay was slow
+Brackenpay did not answer, we asked again, and both came through.
+Suri Falk, 2025-08-22: Each try has a reference now, and Brackenpay charges a reference once. We ask again after 1, 5 and 15 minutes.

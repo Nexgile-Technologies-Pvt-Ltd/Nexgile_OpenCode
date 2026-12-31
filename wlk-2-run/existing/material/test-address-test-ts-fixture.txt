@@ -1,0 +1,29 @@
+import { expect, test } from 'bun:test'
+import { checkedAddress } from '../services/orders/src/address.ts'
+import { HOME, refusal, shopInMemory } from './shop-in-memory.ts'
+
+const ISLAND = { ...HOME, postcode: '99312' }
+
+test('no live plants to the islands, everything else goes', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ rake: 1, fern: 1 })
+  expect(await refusal(shop.order(undefined, { address: ISLAND }))).toBe('no_plants_to_islands')
+  await shop.services.basket.ask('PUT', '/baskets/nela/lines/fern', { quantity: 0 })
+  expect((await shop.order(undefined, { address: ISLAND })).address.postcode).toBe('99312')
+})
+
+test('the address changes until the order goes on', async () => {
+  const shop = shopInMemory()
+  await shop.fill({ rake: 1 })
+  const { id } = await shop.order()
+  await shop.asNela(`/orders/${id}/address`, { ...HOME, street: 'Mill Lane 5' }, 'PUT')
+  await shop.goOn()
+  expect((await shop.see(id)).address.street).toBe('Mill Lane 5')
+  expect(await refusal(shop.asNela(`/orders/${id}/address`, HOME, 'PUT'))).toBe('label_printed')
+})
+
+test('an address needs every part, and a postcode of five digits', () => {
+  expect(() => checkedAddress({ ...HOME, town: ' ' })).toThrow('a town')
+  expect(() => checkedAddress({ ...HOME, postcode: '2041' })).toThrow('five digits')
+  expect(() => checkedAddress(undefined)).toThrow('a name')
+})

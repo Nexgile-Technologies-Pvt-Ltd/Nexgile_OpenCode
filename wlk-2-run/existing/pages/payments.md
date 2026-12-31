@@ -1,0 +1,93 @@
+---
+inclusion: manual
+kind: system-design
+scope: service
+---
+
+# Payments
+
+## Responsibility
+
+Payments keeps customers' cards as tokens from Brackenpay, charges the card of an order when Orders reports it confirmed, lets a customer pay again after a refusal, and sends money back to the card that paid. What a customer sees stands on [Paying for an order by card](/.nexgile/features/paying-for-an-order-by-card.md), [Paying again after a refused card](/.nexgile/features/paying-again-after-a-refused-card.md) and [Getting a refund](/.nexgile/features/getting-a-refund.md).
+
+It does not decide that an order is confirmed, how long a refused order waits or how much a return is worth: Orders does, and tells Payments through the queue #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/stock-answer.ts#L19]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/payment-answer.ts#L8-L21]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/returns.ts#L53-L65]]. It sends no email; Accounts writes to customers from the events #[[file:quillfern-dev18-jdkql/quillfern-shop//services/accounts/src/messages/on-events.ts#L6-L11]]. It does not keep card numbers, only Brackenpay's token and the last four digits #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/payment.ts#L3-L9]]. It does not look customers up: the customer id arrives in the `x-customer-id` header the Shop sets #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/routes.ts#L9-L13]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L37]].
+
+Concluded: Payments has no invoice route, table or event anywhere in its code #[[folder:quillfern-dev18-jdkql/quillfern-shop//services/payments/src]]; the handbook (working material, 9. Paying › By invoice) says business customers can pay by invoice, which this code does not do.
+
+## Interfaces
+
+| What | Who uses it | Where |
+| --- | --- | --- |
+| `POST /cards` | [Shop](/.nexgile/steering/design-shop-part.md), checkout and pay-again pages #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L32]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/order.ts#L72]] | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/routes.ts#L17-L23]] |
+| `GET /payments/:orderId` | No caller found in the repository (Concluded from the only two calls in the Shop, above and below) | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/routes.ts#L24-L28]] |
+| `POST /payments/:orderId/again` | [Shop](/.nexgile/steering/design-shop-part.md), pay-again page #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/order.ts#L73-L74]] | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/routes.ts#L29-L33]] |
+| `GET /healthz` | added by the shared `serve` to every service; compose defines no check for it | #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L20-L24]] |
+| listens to `order.confirmed` | [Orders](/.nexgile/steering/design-orders-part.md) sends it #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/stock-answer.ts#L19]] | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L46-L52]] |
+| listens to `return.arrived` | [Orders](/.nexgile/steering/design-orders-part.md) sends it #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/returns.ts#L65]] | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L5-L12]] |
+| listens to `payment.to-return` | [Orders](/.nexgile/steering/design-orders-part.md) sends it #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/payment-answer.ts#L18]] | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L13-L19]] |
+| listens to `order.cancelled` | [Orders](/.nexgile/steering/design-orders-part.md) sends it #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/cancel-order.ts#L20]] | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L20-L22]] |
+| sends `payment.answered` | [Orders](/.nexgile/steering/design-orders-part.md) listens #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/payment-answer.ts#L11]] | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L29-L32]] |
+| sends `return.refunded` | [Orders](/.nexgile/steering/design-orders-part.md) and Accounts messages listen #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/returns.ts#L70]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/accounts/src/messages/on-events.ts#L11]] | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L11]] |
+
+The lists of who listens to what are in #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/events.ts#L36-L44]].
+
+## Data it owns
+
+- Two JSON-document tables in PostgreSQL, `payments` and `cards` #[[file:quillfern-dev18-jdkql/quillfern-shop//db/001-tables.sql#L10-L11]]; only `payments` has an index, on its values #[[file:quillfern-dev18-jdkql/quillfern-shop//db/002-indexes.sql#L5]].
+- A `Card` holds id, customerId, token and lastFour #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/payment.ts#L3-L9]]. A `Payment` holds id (the order number), customerId, total, cardId, status (`waiting`, `paid`, `refused`, `closed`), tries, reason, askAgainAt, askedAgain and refunded #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/payment.ts#L11-L26]].
+- Payments is the only service that writes them; the seed tool also inserts the card and payment of its one shipped demo order #[[file:quillfern-dev18-jdkql/quillfern-shop//tools/seed.ts#L38-L39]].
+- Concluded: nothing removes either record. No code in the part calls `remove` on these tables #[[folder:quillfern-dev18-jdkql/quillfern-shop//services/payments/src]], and deleting an account removes only the account, its emails and sessions in Accounts #[[file:quillfern-dev18-jdkql/quillfern-shop//services/accounts/src/delete-account.ts#L10-L21]]; payments and cards therefore stay.
+
+## Depends on
+
+- **PostgreSQL**, for both tables. When it does not answer, a route's query throws and the router answers 500 `{ code: 'broken', message: 'Something went wrong on our side. Please try again.' }` #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/router.ts#L34-L38]]; queue work throws and the queue tries it again #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/valkey-queue.ts#L29-L39]]; the background loop logs the error and tries again after a quarter minute #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/main.ts#L18-L20]].
+- **Queue**, for the four topics it listens to and the two it sends. Each listener has its own list; a message is removed only after the work succeeded and is done again after a restart #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/valkey-queue.ts#L7-L10]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/valkey-queue.ts#L22-L26]], and failed work is retried with a wait that starts at 1 s and doubles to 60 s #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/valkey-queue.ts#L29-L39]]. Sending pushes once per listener with no outbox #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/valkey-queue.ts#L14-L16]]: if `payment.answered` cannot be sent after the payment was saved, the saved status stays and the event is lost, because a repeated `order.confirmed` skips a payment that is not `waiting` #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L48-L49]]. On `return.arrived`, a failed send retries the whole work and adds the amount to `refunded` a second time #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L9-L11]].
+- **Brackenpay**, for keeping cards, charging and refunding. Every call is a POST with a bearer key and a 10-second timeout; a network error or an answer of 500 or above becomes `NoAnswer` #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/brackenpay.ts#L21-L28]].
+  - Keeping a card: any other non-ok answer is refused as 400 `wrong_input`, "This is not the number of a card. Please check it."; `NoAnswer` is not caught, so the caller gets 500 `broken` #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/brackenpay.ts#L31-L35]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/router.ts#L34-L38]].
+  - Charging: any non-ok answer counts as refused with the reason Brackenpay gives #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/brackenpay.ts#L36-L39]]. On `NoAnswer` the payment is saved `waiting` and asked again after 1, 5 and 15 minutes; after the last wait it is saved `refused` with reason "The card service did not answer" and `payment.answered` is sent #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L38-L43]]. A loop every 15 seconds charges the waiting payments that are due #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/main.ts#L18-L21]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/ask-again.ts#L5-L8]]. While Brackenpay is silent, the pay-again route returns `waiting` after at most the timeout #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/pay-again.ts#L18]].
+  - Refunding: a non-ok answer throws, so the queue keeps trying that work and no `return.refunded` is sent #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/brackenpay.ts#L40-L43]].
+
+## Settings
+
+Every setting is read with `setting`, which throws when the variable is missing or empty, so the service does not start #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/settings.ts#L1-L6]].
+
+| Setting | What it changes | Where read |
+| --- | --- | --- |
+| `PORT` | the port the HTTP routes listen on | #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L20-L21]] |
+| `DATABASE_URL` | the PostgreSQL database | #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L15-L17]] |
+| `QUEUE_URL` | the queue | #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L15-L17]] |
+| `BRACKENPAY_URL` | the base address of Brackenpay | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/main.ts#L12]] |
+| `BRACKENPAY_KEY` | the bearer key sent to Brackenpay | #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/main.ts#L12]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/brackenpay.ts#L25]] |
+
+Concluded: the retry waits, the timeout, the number of tries and the loop interval are constants and not settings #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L7-L10]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/brackenpay.ts#L21]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/main.ts#L20]].
+
+## Running it
+
+- Compose runs it as service `payments` with `bun services/payments/src/main.ts` #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L48]]; it waits for the seed job and a healthy queue #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L24-L26]]. It publishes no host port; only the shop and desk do #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L50-L51]]. Concluded: the compose file and README are the repository's only deployment description #[[file:quillfern-dev18-jdkql/quillfern-shop//README.md#L19-L22]].
+- On start it registers the listeners, serves HTTP and enters the ask-again loop #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/main.ts#L14-L21]]; it logs that payments listens and answers `GET /healthz` with `{ service: 'payments', ok: true }` #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L20-L24]]. Compose has no health check for it #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L48]].
+- `bun test` needs neither the database nor the queue #[[file:quillfern-dev18-jdkql/quillfern-shop//README.md#L21-L22]]. The payment tests use the real routes and listeners with in-memory tables and queue and the made-up Brackenpay #[[file:quillfern-dev18-jdkql/quillfern-shop//test/shop-in-memory.ts#L44-L74]]; they cover paying again and charging once, three refusals cancelling the order, a cancelled order refusing payment, the retries and the card checks #[[file:quillfern-dev18-jdkql/quillfern-shop//test/payment.test.ts#L22-L69]]. Compose starts the stand-in as `brackenpay` #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L44]], which knows a few test cards #[[file:quillfern-dev18-jdkql/quillfern-shop//tools/made-up-brackenpay.ts#L1-L10]].
+
+## Do not clean this up
+
+- The expiry check compares with the first day of the month after the printed one, passing the 1–12 month as the zero-based month index #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/card-check.ts#L24-L26]]. Do not clean this up, because a card is accepted through its whole printed month; the test expects a card ending 06/26 to pass on 1 June 2026 #[[file:quillfern-dev18-jdkql/quillfern-shop//test/payment.test.ts#L69]].
+- The charge reference is `${payment.id}/${payment.tries}`, the same on every retry of one try and different for each new try #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L36]]. Do not clean this up, because Brackenpay charges a reference only once; a fresh reference per retry would charge twice when the first answer was lost (ticket SHP-22, comment; remark on `charge` #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L20]]).
+- In `payAgain` the checks on status and tries sit inside `payments.change`, which locks the row #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/pay-again.ts#L10-L17]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/postgres-table.ts#L16-L22]]. Do not clean this up, because two pages at once would both see `refused` and both start a charge; the remark says "Two pages at once start one payment" #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/pay-again.ts#L5]] (ticket SHP-21).
+- In the `return.arrived` listener the Brackenpay refund comes before the amount is recorded and `return.refunded` is sent #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L9-L11]]. Do not clean this up, because otherwise the email and Orders' refunded state would come when Brackenpay did not accept the refund.
+- The `payment.to-return` listener returns when `payment.refunded > 0` #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L16]]. Do not clean this up, because the queue may run work twice #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/valkey-queue.ts#L7-L10]] and a second run would send the whole total again.
+- On `order.cancelled` only a `refused` payment becomes `closed` #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L20-L22]]. Do not clean this up by closing a `waiting` payment too: the ask-again loop looks only for `waiting` #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/ask-again.ts#L5-L8]], and a charge that succeeds for a cancelled order is returned through `payment.to-return` #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/payment-answer.ts#L18]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L13-L19]]. Concluded: closing it would stop the retries and lose sight of a charge Brackenpay may have made.
+
+## Decisions
+
+- When Brackenpay does not answer it is asked again after 1, 5 and 15 minutes, then the card counts as refused: ticket SHP-22, comment, and commit 84eb0e9 (2025-08-22), which turned one retry into those three #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L9-L10]].
+- A refused card can be tried again, three tries in all with the first one: ticket SHP-21, "Three tries in all, with the first one", and commit 47f43b1 (2025-07-15); Orders sets the waiting time and cancels after the last try #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/payment-answer.ts#L8-L20]].
+- Refunds go back to the card that paid and are made here #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L3-L19]], added by commit 204a3d2 (2025-10-14) for ticket SHP-24.
+- A charge that succeeds for an order cancelled in the meantime is returned in full; the remark on `payment.to-return` says why the event exists #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/events.ts#L19-L20]].
+- The card number is not kept, only Brackenpay's token and the last four digits #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/payment.ts#L3-L9]]. Reason not known (the remark only states that the number stays at Brackenpay).
+
+## Not known
+
+- Why there is no code for payment by invoice although the handbook (working material, 9. Paying › By invoice) says business customers can pay by invoice; see [Paying by invoice](/.nexgile/features/paying-by-invoice.md). The product owner or the team can say whether it is planned or done elsewhere.
+- What Brackenpay does with a charge it never answered: the handbook (working material, 9. Paying › By card) says Brackenpay takes such a charge back, but Payments only stops asking and marks it refused #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/charge-order.ts#L40-L42]]. The owner of the Brackenpay integration can say.
+- What should happen when Brackenpay refuses a refund, or a return has no payment or card: the listener throws and the queue retries forever #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/refunds.ts#L8-L9]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/payments/src/brackenpay.ts#L40-L43]], holding up that listener. Nobody says whether a person should be told.
+- What should remove cards and payments, for example after an account is deleted; nothing here does. The team owning accounts and privacy can say.
+- Why the waits are 1, 5 and 15 minutes beyond the comment in ticket SHP-22, and who is meant to call `GET /payments/:orderId`, which no code in the repository calls. The team can say.

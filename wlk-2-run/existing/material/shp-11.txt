@@ -1,0 +1,2 @@
+Story, Done: The basket comes along when somebody signs in
+People fill a basket first and sign in at the checkout. Then the basket was empty.

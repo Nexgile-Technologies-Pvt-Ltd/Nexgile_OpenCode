@@ -1,0 +1,2 @@
+Story, Done: Enter the stock after counting
+The hall counts on the first Monday of the month and tells us the numbers.

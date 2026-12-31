@@ -1,0 +1,100 @@
+---
+inclusion: manual
+kind: system-design
+scope: service
+---
+
+# Shop
+
+## Responsibility
+
+Shop is the web application customers see: it renders pages to browse and search products, keep a basket, place and pay for an order, follow and change it, send goods back, and manage an account #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/main.ts#L1-L6]]. It holds no business data or rules: [Catalogue](/.nexgile/steering/design-catalogue-part.md) holds products, prices, search and stock; [Basket](/.nexgile/steering/design-basket-part.md) baskets, vouchers and delivery prices; [Orders](/.nexgile/steering/design-orders-part.md) orders and returns; [Payments](/.nexgile/steering/design-payments-part.md) cards and payments; [Accounts](/.nexgile/steering/design-accounts-part.md) customers, sessions, passwords and emails; the [Desk](/.nexgile/steering/design-desk-part.md) is the separate application for customer service #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/services.ts#L13-L19]]. It renders HTML with the shared layout and helpers in `packages/pages` and `packages/common` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/show.ts#L1-L10]]. Rules, amounts, deadlines and page wording are on the feature pages, such as [Finding products](/.nexgile/features/finding-products.md), [Shopping basket and vouchers](/.nexgile/features/shopping-basket-and-vouchers.md), [Placing and paying for orders](/.nexgile/features/placing-and-paying-for-orders.md) and [Managing a customer account](/.nexgile/features/managing-a-customer-account.md).
+
+## Interfaces
+
+HTML pages for the customer's browser except `GET /healthz`; every route resolves the visitor first #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L23-L35]].
+
+| What | Who calls it | Where |
+| --- | --- | --- |
+| `GET /` — list and filter products | Customer's browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L36]] |
+| `GET /products/:id` — one product | Customer's browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L37]] |
+| `POST /products/:id` — add to basket | Product page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L38]] |
+| `GET /basket` | Customer's browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L39]] |
+| `POST /basket/:id` — change quantity | Basket page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L40]] |
+| `POST /basket-voucher` — set or remove voucher | Basket page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L41]] |
+| `GET /checkout` | Signed-in browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L42]] |
+| `POST /checkout` — place and pay | Checkout page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L43]] |
+| `GET /orders` — the customer's orders | Signed-in browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L44]] |
+| `GET /orders/:id` — one order | Signed-in browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L45]] |
+| `POST /orders/:id/cancel` | Order page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L46]] |
+| `POST /orders/:id/address` — change address | Order page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L47]] |
+| `POST /orders/:id/pay` — pay again | Order page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L48]] |
+| `POST /orders/:id/return` — announce return | Order page multipart form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L49]] |
+| `GET /sign-in` | Customer's browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L50]] |
+| `POST /sign-in` | Sign-in page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L51]] |
+| `GET /register` | Customer's browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L52]] |
+| `POST /register` | Registration form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L53]] |
+| `GET /account` | Signed-in browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L54]] |
+| `POST /account/delete` | Account page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L55]] |
+| `POST /sign-out` | Account page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L56]] |
+| `GET /password` | Customer's browser | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L57]] |
+| `POST /password` — ask for reset link | Forgotten-password form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L58]] |
+| `GET /password/new` — choose new password | Browser following the reset email link Accounts sends | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L59]] #[[file:quillfern-dev18-jdkql/quillfern-shop//services/accounts/src/messages/texts.ts#L19]] |
+| `POST /password/new` | New-password page form | #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L60]] |
+| `GET /healthz` | Whoever probes the service; nothing here calls it | #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L20-L24]] |
+
+Shop publishes no event, sends no queue message and runs no schedule #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/main.ts#L1-L6]].
+
+## Data it owns
+
+- No table and no queue message: no store of its own #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/main.ts#L1-L6]].
+- Cookie `basket`: for a visitor not signed in, the basket id in it or a new one beginning with `visitor-`; for a signed-in customer the customer id is the basket id and the cookie is unused #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L21-L35]]. Lasts 365 days, `Path=/`, `HttpOnly`, `SameSite=Lax` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L23]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/pages/src/forms.ts#L21]].
+- Cookie `session`: the session token Accounts returned, for 21 days; sign-out and account deletion empty it with no lifetime #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L25]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L36-L45]]. Sessions belong to Accounts.
+- Short-lived page values: hidden `request` id on checkout and hidden `back` path on sign-in and registration #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L23]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L11]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L15]].
+
+## Depends on
+
+Every call goes through `neighbour`: waits at most ten seconds, turns failure or timeout into `Refused('no_answer', …, 503)` naming the service, and passes a refusal on with its code, message and status #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/neighbour.ts#L8-L22]]. Nothing is retried or kept; Shop has no queue. The route wrapper catches `Refused`: a GET shows `Not found` for 404 or `That did not work` otherwise, with the message and status; a POST answers 303 to the referer page (or `/`) with the message in `message` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L16-L34]]. Any other error reaches the shared router, which logs it and answers 500 with code `broken` #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/router.ts#L34-L37]].
+
+- **Accounts:** resolves the signed-in visitor with `GET /me` and `x-session`, and registers, signs in, signs out, deletes the account, resets passwords and saves the checkout address #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L27-L35]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L18-L25]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L36-L61]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L34]]. While away or slower than ten seconds, `visitorOf` swallows the failure and treats the person as not signed in #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L30]]; `/orders`, `/checkout` and `/account` then send the browser to sign-in #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L39-L40]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L19]], and other forms return with the `no_answer` message. At checkout the address call is last, after the order exists; if it fails the customer is sent back with the refusal message although the order was placed #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L33-L35]].
+- **Catalogue:** lists and searches products and shows one product #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/browse.ts#L20]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/product.ts#L11]]. While away or slow, both GET pages show the 503 error page #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L30-L32]]; a `wrong_input` refusal on the list is caught and shown as an empty result with the message #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/browse.ts#L20-L24]]. No cached copy.
+- **Basket:** reads the priced basket, adds and changes lines, sets or removes the voucher, and merges the visitor basket at sign-in or registration #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/basket.ts#L14]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/basket.ts#L25-L34]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L20]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L21]]. While away or slow, GET pages show the 503 error page and POST forms return with the message. At sign-in the account session is already opened at Accounts before the merge; if the merge fails the redirect setting the session cookie is never reached, so the browser stays signed out #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L20-L22]].
+- **Orders:** places an order, lists and shows the customer's orders, cancels, changes the address and announces returns #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L33]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/order.ts#L36]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/order.ts#L50]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/order.ts#L59-L81]]. Every call names the customer with `x-customer-id` from the session #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L37]]; ownership is decided by Orders, not here #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/who-asks.ts#L9-L13]]. While away or slow, GET pages show the 503 error page and POST forms return with the message. When Orders refuses a new order the customer sees its message; the card was already stored at Payments by the call before #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L32-L33]].
+- **Payments:** stores the card with `POST /cards` at checkout and pay again, and asks for another attempt with `POST /payments/:orderId/again` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L32]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/order.ts#L72-L73]]. While away or slow, the POST returns with the message; at checkout no order is placed, at pay again no attempt is made #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L32-L33]].
+
+## Settings
+
+- `PORT`: port the HTTP server listens on #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L20-L24]].
+- `CATALOGUE_URL`, `BASKET_URL`, `ORDERS_URL`, `PAYMENTS_URL`, `ACCOUNTS_URL`: base addresses of the five services; `PAYMENTS_URL` is named `cards` in error messages #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/services.ts#L13-L19]].
+
+All are read through `setting()`: missing or empty throws and the process does not start #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/settings.ts#L1-L6]]. `DATABASE_URL` and `QUEUE_URL` are given by the shared block in `compose.yaml` but not read by Shop #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L8-L17]].
+
+## Running it
+
+- **Start and deployment:** `docker compose up` at the repository root #[[file:quillfern-dev18-jdkql/quillfern-shop//package.json#L7]] #[[file:quillfern-dev18-jdkql/quillfern-shop//README.md#L21]]. Service `shop` runs `bun apps/shop-web/src/main.ts` on the shared Bun image with the repository read-only #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L4-L7]] and maps its port to a host port chosen by `SHOP_PORT` #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L50]]. Every program waits for `seed` and a healthy `queue` #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L24-L26]], though Shop uses neither. No other deployment file.
+- **Test:** `bun test` from the root #[[file:quillfern-dev18-jdkql/quillfern-shop//package.json#L8]]; the README says no database or queue is needed #[[file:quillfern-dev18-jdkql/quillfern-shop//README.md#L22]]. Pages are driven through `shopRoutes` with all five services in memory: first page to order and cancel #[[file:quillfern-dev18-jdkql/quillfern-shop//test/pages.test.ts#L27-L53]], a return with damage picture #[[file:quillfern-dev18-jdkql/quillfern-shop//test/pages.test.ts#L55-L80]], and redirect to sign-in after a session ends #[[file:quillfern-dev18-jdkql/quillfern-shop//test/pages.test.ts#L82-L86]]; wiring in #[[file:quillfern-dev18-jdkql/quillfern-shop//test/shop-in-memory.ts#L44-L68]].
+- **What shows that it works:** the page tests pass and `GET /healthz` answers `{ service: 'shop', ok: true }` #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/service.ts#L20-L24]]. No healthcheck is defined for `shop` #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L50]].
+
+## Do not clean this up
+
+- `addToBasket` passes `visitor.newCookie` to `goTo` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/product.ts#L24]]: do not clean this up. Concluded: the redirect does not pass through `show` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/show.ts#L9]], which attaches a new cookie, so otherwise the next `GET /basket` makes another visitor id #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L32-L34]] and the filled basket looks empty.
+- The hidden `request` value is a fresh `newId()` on each render of checkout and is sent as `x-request-id` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L23]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L33]]: do not clean this up, because Orders returns the same order for a repeated send of the form (double click, ticket SHP-20) #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/once-only.ts#L13-L18]]; a fixed id would make a later order return the old one.
+- The hidden `total` is sent to Orders #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L23]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L33]]: do not clean this up, because Orders compares it with the basket total #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/place-order.ts#L24-L25]] and refuses with `price_changed` when a price moved #[[file:quillfern-dev18-jdkql/quillfern-shop//services/orders/src/place-order.ts#L35]].
+- `visitorOf` catches the failure of `GET /me` and returns a visitor without sign-in #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L30]]: do not clean this up. Concluded: with Accounts away the catalogue and basket pages stay usable; uncaught, every page would become an error page #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L30-L32]].
+- `enter` follows `back` only when it begins with `/` and not `//` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L22]]: do not clean this up. Concluded: a value beginning with `//` is an address on another site.
+- `backWith` deletes an existing `message` from the referer before adding the new one #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L17-L20]]: do not clean this up. Concluded: pages read the first `message` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/show.ts#L6]], so an old message would hide the new refusal.
+
+## Decisions
+
+- Signed-in people stay signed in for three weeks: the session cookie lasts 21 days, changed from 14 on 2026-03-05 in commit `7fae0e5`, message "People stay signed in for three weeks, not two" #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L25]]. Nothing further says why that length.
+- Sign-in and registration take the visitor's basket into the account with `POST /baskets/:id/merge`; remark: "Signs in or registers, and takes the basket of the visitor along" #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L17-L22]]. The merge rule is Basket's; ticket SHP-12 comment: "We take the larger number, not both together" #[[file:quillfern-dev18-jdkql/quillfern-shop//services/basket/src/routes.ts#L41-L46]].
+- Forms answer with a 303 to a GET page and the reason in `message`, because a reload must not send the form again #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/pages/src/forms.ts#L10-L14]]; a refused POST goes back to the referer page #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/routes.ts#L16-L21]].
+- A page for customers only sends the browser to sign-in and returns it via `back`; remark: "After the sign-in the person comes back to this page" #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L39-L40]] #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/account.ts#L22]].
+- A service refusal is shown in the service's own words #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/refused.ts#L1-L4]] #[[file:quillfern-dev18-jdkql/quillfern-shop//packages/common/src/neighbour.ts#L19-L21]].
+- A visitor not signed in is remembered with a basket cookie for 365 days #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L23]]: reason not known.
+
+## Not known
+
+- Why the basket cookie lasts 365 days #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L23]] and why a visitor id begins with `visitor-` #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/visitor.ts#L33]]. The team that keeps Shop may know.
+- Why the address is saved to Accounts after the order is placed #[[file:quillfern-dev18-jdkql/quillfern-shop//apps/shop-web/src/pages/checkout.ts#L33-L35]], and what should be shown when that call fails while the order exists. The owners of Shop and Accounts may know.
+- Whether anything outside the repository probes `GET /healthz`; `compose.yaml` defines no healthcheck for `shop` #[[file:quillfern-dev18-jdkql/quillfern-shop//compose.yaml#L50]]. Whoever runs the deployment may know.

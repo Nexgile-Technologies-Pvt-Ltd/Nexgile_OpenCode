@@ -1,0 +1,2 @@
+Story, Done: A link for a new password
+It works once and for one hour. The page must not say whether we know the address.

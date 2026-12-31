@@ -1,0 +1,2 @@
+Story, Done: Find an order at the desk
+By the order number or by the email address, in one field.

@@ -1,0 +1,2 @@
+Bug, To Do: The desk shows other words than the shop
+On the page of the customer stands "We look whether everything is there", at the desk it says "checking".

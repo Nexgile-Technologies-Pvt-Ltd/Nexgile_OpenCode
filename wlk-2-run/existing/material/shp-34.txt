@@ -1,0 +1,3 @@
+Story, Done: Delete one's own account
+With the password, and not while an order is open.
+Adam Penhale, 2026-01-20: The orders have to stay for the tax office.
