@@ -172,9 +172,9 @@ async function threads(tx: OrgTx, pages: readonly ReportPage[], only?: ReadonlyS
 const fromOf = (other: StoredPlace | null): FlagLine['from'] =>
   (other?.type === 'file' || other?.type === 'ticket') && other.quote ? (other.type === 'file' ? { fileId: other.fileId, quote: other.quote } : { ticket: other.key, quote: other.quote }) : null
 
-/** Every difference that is flagged on the pages of a run, and those that it found on pages of runs before (`earlier`), as this person may read it; `closed`: those that they may not. */
-export async function flagsOfRun(tx: OrgTx, projectId: string, userId: string, pages: readonly ReportPage[], earlier?: FlaggedEarlier): Promise<{ flags: FlagLine[]; closed: number }> {
-  const found = [...(await threads(tx, pages)), ...(earlier ? await threads(tx, earlier.pages, earlier.threads) : []), ...(await proposed(tx, pages))]
+/** Every difference that is flagged on the pages of a run, and those that it found on pages of runs before (`earlier`), as this person may read it; `closed`: those that they may not. `without`: comments that a later run raised. */
+export async function flagsOfRun(tx: OrgTx, projectId: string, userId: string, pages: readonly ReportPage[], { earlier, without }: { earlier?: FlaggedEarlier; without?: ReadonlySet<string> } = {}): Promise<{ flags: FlagLine[]; closed: number }> {
+  const found = [...(await threads(tx, pages)).filter((f) => !without?.has(f.id)), ...(earlier ? await threads(tx, earlier.pages, earlier.threads) : []), ...(await proposed(tx, pages))]
   if (found.length === 0) return { flags: [], closed: 0 }
   const places = await placesOf(tx, userId, found.map((f) => ({ id: f.id, projectId, documentId: f.page.documentId ?? '', other: f.other })))
   const groups = new Map<string, FlagRow[]>()

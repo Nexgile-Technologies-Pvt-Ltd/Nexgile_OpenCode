@@ -730,7 +730,7 @@ the feature pages of the runs before, as these are **today** with everything tha
 - **Which pages:** those that share the rare words of the new texts, up to 60,000 of the 160,000 characters. A page that this run writes again is not among
   them, and neither is one that is deleted or retired, or that nobody took over.
 - **What does not agree** becomes a comment at its line of the page of today, once. A flag that somebody closed is not made again for the same words of the same
-  source; new words are a new question. It stands in the report of the run that found it, and in that of the run that wrote the page.
+  source; new words are a new question. It stands in the report of the run that found it, marked as new, and in that of the run that wrote the page.
 - What such a page lacks and what the code does otherwise is not said there: only what a new text says. The program refuses every other flag on these pages.
 - A file that not everybody of the project may open is not compared with them: nothing of it may stand on a page that everybody reads.
 - A run that had no page to write says so in its report ("every feature has a page already") and in its email ("No page was written"), above what needs a person.

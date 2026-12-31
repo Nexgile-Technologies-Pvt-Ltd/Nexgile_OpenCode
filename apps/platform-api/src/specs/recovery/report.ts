@@ -136,8 +136,9 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
     const before = beforeId ? await readRun(tx, beforeId, { projectId: run.projectId }) : null
     return { pages: await pagesOfReport(tx, run), areas: await readAreas(tx, run.id), rows: await readReportLines(tx, run.projectId), before, pagesBefore: before ? await pagesOfReport(tx, before) : [] }
   })
-  const { lines: found, closed } = await linesOfRun(tx, run, userId, pages, { areas, only })
-  const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only })).lines : []
+  const { lines: found, closed, raisedEarlier } = await linesOfRun(tx, run, userId, pages, { areas, only })
+  // what this run raised on the pages of that one was not known to it
+  const old = before ? (await linesOfRun(tx, before, userId, pagesBefore, { only, without: raisedEarlier })).lines : []
   const all = found.map((line) => {
     const last = before ? sameBefore(line, old) : undefined
     return { line, last, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) }

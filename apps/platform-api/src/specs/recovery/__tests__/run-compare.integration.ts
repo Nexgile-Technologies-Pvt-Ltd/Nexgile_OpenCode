@@ -14,6 +14,7 @@ import { agentChatEnvOf } from '../../agent-chat/env.ts'
 import { finishFlags } from '../../agent-chat/service.ts'
 import { FLAGS_RAISE_JOB } from '../../flags/queue.ts'
 import { COMPARE_TEXT, SOURCES_TEXT } from '../prompt.ts'
+import { reportLines } from '../report.ts'
 import { linesOfRun } from '../report-lines.ts'
 import { pagesOfReport } from '../report-pages.ts'
 import { createRun } from '../service.ts'
@@ -368,6 +369,12 @@ describe('#2420: what is new since the last run, beside the pages of the runs be
     expect([more.length, thread!.kind, thread!.other?.readable && thread!.other.name]).toEqual([0, 'differs', 'Prices 2026.md'])
     expect((await report(ids.runId)).filter((l) => l[1] === 'Refunds')).toEqual([['Within how many days is a refund paid?', 'Refunds', true]])
     expect((await report(first.runId)).filter((l) => l[1] === 'Refunds')).toEqual([['Within how many days is a refund paid?', 'Refunds', true]])
+    // it stands in both reports, and is new in the later one: that run asked it
+    const isNew = await s.inOrg(async (tx) => {
+      const { before, lines } = await reportLines(tx, (await readRun(tx, ids.runId))!, s.people.editor.userId)
+      return [before?.id === first.runId, ...lines.filter((l) => l.page?.title === 'Refunds').map((l) => l.isNew)]
+    }, 'editor')
+    expect(isNew).toEqual([true, true])
 
     // nothing is new for the run after: it hears nothing of the pages of before
     let last = ''
@@ -426,11 +433,15 @@ describe('#2420: what is new since the last run, beside the pages of the runs be
     const prompts: string[] = []
     await next(p, async (t) => void prompts.push(t.req.prompt), 'Refunds by letter')
     expect(prompts.filter((x) => x.includes('<untrusted_earlier_pages>')).map((x) => earlierOf(x).match(/^### .*/gm))).toEqual([['### refunds | Refunds']])
-    await s.w.t.admin`update spec_documents set deleted_at = now() where id = ${documentId}`
-    await s.file(p.projectId, { name: 'Prices 2027.md', text: 'A refund is paid within 3 days.' })
-    prompts.length = 0
-    await next(p, async (t) => void prompts.push(t.req.prompt), 'Refund letters')
-    expect([prompts.length > 0, prompts.some((x) => x.includes('new="yes"') || x.includes('earlier_pages'))]).toEqual([true, false])
+    // retired, then deleted
+    for (const isGone of [false, true]) {
+      if (isGone) await s.w.t.admin`update spec_documents set retired_at = null, deleted_at = now() where id = ${documentId}`
+      else await s.w.t.admin`update spec_documents set retired_at = now() where id = ${documentId}`
+      await s.file(p.projectId, { name: `Prices ${isGone ? 2028 : 2027}.md`, text: `A refund is paid within ${isGone ? 2 : 3} days.` })
+      prompts.length = 0
+      await next(p, async (t) => void prompts.push(t.req.prompt), isGone ? 'Refund slips' : 'Refund letters')
+      expect([prompts.length > 0, prompts.some((x) => x.includes('new="yes"') || x.includes('earlier_pages'))]).toEqual([true, false])
+    }
   })
 
   /** A run that waits for its approval, in whose tree every feature has a page of a run before. */
