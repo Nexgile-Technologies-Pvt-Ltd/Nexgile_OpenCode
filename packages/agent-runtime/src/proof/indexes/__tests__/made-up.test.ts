@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { StoreName } from '../../../connectors/company-index/index.ts'
 import type { OwnIndex } from '../../../search/stores/store.ts'
-import { openIndexToProve } from '../../../testing/to-prove/indexes.ts'
+import { openIndexToProve } from '../../__tests__/to-prove/indexes.ts'
 import type { ProofOptions } from '../../proof.ts'
 import type { ProofReport, StepResult } from '../../results.ts'
 import type { IndexDoor } from '../plan.ts'

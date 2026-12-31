@@ -2,11 +2,12 @@
  * The schema of a check with its tables (RDY-4): the statements that make it, that let the account of the connection read it, and that take it away
  * again. `connection:prove` runs them with a second login that somebody gives for this alone, or prints them for the administrator of the database.
  */
-import type { Around, Session } from '../../connectors/sql/driver.ts'
-import { SqlFailure } from '../../connectors/sql/failure.ts'
-import { secretOf } from '../../connectors/sql/secret.ts'
-import { DEFAULT_PERSON_SETTING, type SqlSettings, systemOf } from '../../connectors/sql/index.ts'
-import type { SystemName } from '../../connectors/sql/settings.ts'
+import { createHash } from 'node:crypto'
+import type { Around, Session } from '../driver.ts'
+import { SqlFailure } from '../failure.ts'
+import { secretOf } from '../secret.ts'
+import { DEFAULT_PERSON_SETTING, type SqlSettings, systemOf } from '../index.ts'
+import { personSettingOf, type SystemName } from '../settings.ts'
 import { documentsToDrop, documentsToMake } from './documents.ts'
 import { NotMade } from './door.ts'
 import { PEOPLE, ROWS_OF_EACH, TABLES } from './tables.ts'
@@ -25,6 +26,21 @@ export interface PlaceAsked {
 
 /** A name that says whose schema it is, should somebody find it. */
 export const newPlace = (): string => `nexgile_check_${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`
+/** The same one each time for the same connection, so that whoever comes back finds what they have made. */
+export const placeOf = (areaId: string, connection: string): string => `nexgile_check_${String(createHash('sha256').update(JSON.stringify([areaId, connection])).digest().readUInt32BE() % 1e6).padStart(6, '0')}`
+
+/** The account of the connection as its database calls it, as far as the settings say it. Null: nobody has to be let in there. Undefined: they do not say it. */
+export function readerIn(settings: SqlSettings): string | null | undefined {
+  if (settings.system === 'mongodb' || settings.system === 'dynamodb') return null
+  const { role, user, client_id: client } = settings as { role?: string; user?: string; client_id?: string }
+  return settings.system === 'snowflake' ? role : settings.system === 'databricks' ? client : user
+}
+/** What an administrator of the database runs, so that a check has tables there. Null: it has no SQL. */
+export function scriptOf(settings: SqlSettings, name: string, reader: string): Record<'make' | 'drop', string[]> | null {
+  const { system } = settings
+  if (system === 'mongodb' || system === 'dynamodb') return null
+  return { make: statementsToMake({ system, name, reader, personSetting: personSettingOf(settings) }), drop: statementsToDrop({ system, name }) }
+}
 
 export function statementsToMake({ system, name, reader, personSetting = DEFAULT_PERSON_SETTING }: PlaceAsked): string[] {
   if (system === 'mongodb' || system === 'dynamodb') return documentsToMake(system, name)

@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type DatabaseToProve, openDatabaseToProve } from '../../../packages/agent-runtime/src/testing/to-prove/databases.ts'
+import { type DatabaseToProve, openDatabaseToProve } from '../../../packages/agent-runtime/src/proof/__tests__/to-prove/databases.ts'
 import type { Kept } from '../journal.ts'
 import { programs, type Running } from './program.ts'
 

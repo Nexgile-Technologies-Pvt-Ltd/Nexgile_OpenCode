@@ -1,6 +1,6 @@
 /** `connection:prove index <store>` (RDY-4): an index of the company, which is only read, or one that the Runtime may make for itself. */
-import { aboutStore, CompanyIndexLines, companyIndexProblem, CompanyIndexSchema, ownNamesOf, STORE_NAMES, type StoreName } from '../../../packages/agent-runtime/src/connectors/company-index/index.ts'
-import { indexDoor, indexPlan, Proof } from '../../../packages/agent-runtime/src/proof/index.ts'
+import { aboutStore, CompanyIndexLines, companyIndexProblem, CompanyIndexSchema, indexDoor, ownNamesOf, STORE_NAMES, type StoreName } from '../../../packages/agent-runtime/src/connectors/company-index/index.ts'
+import { indexPlan, Proof } from '../../../packages/agent-runtime/src/proof/index.ts'
 import { CannotSignIn } from '../cannot-sign-in.ts'
 import { secretFor, settingsIn, wrongIn } from './files.ts'
 import type { Asked, Prepared } from './prepared.ts'

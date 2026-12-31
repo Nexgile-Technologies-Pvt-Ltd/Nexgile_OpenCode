@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
-import type { Json, JsonObject, SentFile, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
+import { isBusy, type Json, type JsonObject, type SentFile, type ToolCall, type ToolOutcome } from '../../../../contracts/index.ts'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../../index.ts'
 
 /** A Monday. In the next night but five the clocks of Europe go forward. */
@@ -162,8 +162,10 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
         onTheWay = (_, send) => send()
         if (passed <= at) break
         const where = `${action}, change ${at + 1}, it is done and answered with a failure`
-        if (outcome.kind !== 'done' && outcome.kind !== 'refused') {
-          world.later(pause)
+        // it takes no more calls for now, because the connector has asked once more by itself: the gateway waits, and then the same call comes again
+        const isLate = outcome.kind === 'refused' && isBusy(outcome.code)
+        if (isLate || (outcome.kind !== 'done' && outcome.kind !== 'refused')) {
+          world.later(isLate ? Math.max(pause, 60_000) : pause)
           outcome = await connector.write({ ...call, memory: { ...call.memory!, known: written() } })
         }
         if (outcome.kind !== 'done') throw new Error(`${where}: ${JSON.stringify(outcome)}`)

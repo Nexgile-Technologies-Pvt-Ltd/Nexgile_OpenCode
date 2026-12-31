@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { MARKER } from '../../../models/__tests__/setup.ts'
 import type { ModelChoice } from '../../../models/index.ts'
-import { CONTEXT, goodModel, type Kind, KINDS, modelToProve, usageOf } from '../../../testing/to-prove/models.ts'
+import { CONTEXT, goodModel, type Kind, KINDS, modelToProve, usageOf } from '../../__tests__/to-prove/models.ts'
 import { goodAtTheTest, type MadeUpVendors, type SeenRequest, startVendors } from '../../../testing/vendors.ts'
 import { Proof } from '../../proof.ts'
 import type { ProofReport, StepResult } from '../../results.ts'

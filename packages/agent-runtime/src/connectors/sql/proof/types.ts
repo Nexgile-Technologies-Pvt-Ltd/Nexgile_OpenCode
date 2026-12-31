@@ -2,8 +2,8 @@
  * Every type of each database that a read gives to an agent, with its smallest, its largest and its empty value, and with what the agent gets of each of
  * them (RDY-4). What stands here comes from the documents of the makers, and `reads` was written down by hand: it is no word of the program that reads.
  */
-import type { Json } from '../../contracts/index.ts'
-import type { SystemName } from '../../connectors/sql/settings.ts'
+import type { Json } from '../../../contracts/index.ts'
+import type { SystemName } from '../settings.ts'
 
 /** A time of a clock without a zone. What the agent gets of it depends on the zone of the connection. */
 export interface OnTheClock { clock: string }

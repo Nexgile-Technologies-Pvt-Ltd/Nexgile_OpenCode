@@ -5,11 +5,11 @@
  * Without a place of its own the values stand in the questions themselves, so nothing is made and no table of the company is read. With one, named or
  * made for this check, they stand in three tables there.
  */
-import type { JsonObject } from '../../contracts/index.ts'
-import { askableFor, askedOperation, type Asks } from '../../gateway/asked.ts'
-import { notTried } from '../noted.ts'
-import { type ProofPlan, type ProofStep, waited } from '../proof.ts'
-import { sameValue } from '../values.ts'
+import type { JsonObject } from '../../../contracts/index.ts'
+import { askableFor, askedOperation, type Asks } from '../../../gateway/asked.ts'
+import { notTried } from '../../../proof/noted.ts'
+import { type ProofPlan, type ProofStep, waited } from '../../../proof/proof.ts'
+import { sameValue } from '../../../proof/values.ts'
 import { digitsOf, firstSteps, onlyOwn, PAGE, refusedBy, stepWith } from './asking.ts'
 import { utcOf } from './clocks.ts'
 import type { DatabaseDoor, DatabaseRead } from './door.ts'

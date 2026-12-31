@@ -2,8 +2,9 @@
 import type { CloudKind } from '../../../packages/agent-runtime/src/company-checks/index.ts'
 import type { StoreName } from '../../../packages/agent-runtime/src/connectors/company-index/index.ts'
 import type { SystemName } from '../../../packages/agent-runtime/src/connectors/sql/settings.ts'
-import { indexPlan, modelPlan, Proof, type ProofKind, proofWithSetup, type TextDoor, textPlan } from '../../../packages/agent-runtime/src/proof/index.ts'
-import type { Kind } from '../../../packages/agent-runtime/src/testing/to-prove/models.ts'
+import { proofWithSetup } from '../../../packages/agent-runtime/src/connectors/sql/proof/index.ts'
+import { indexPlan, modelPlan, Proof, type ProofKind, type TextDoor, textPlan } from '../../../packages/agent-runtime/src/proof/index.ts'
+import type { Kind } from '../../../packages/agent-runtime/src/proof/__tests__/to-prove/models.ts'
 import { CannotSignIn } from '../cannot-sign-in.ts'
 import type { ModelKind } from './models.ts'
 import type { Prepared } from './prepared.ts'
@@ -19,7 +20,7 @@ export async function prepareMadeUp(kind: ProofKind, system: string, isProgram: 
   if (isProgram && (kind === 'model' || kind === 'cloud-check' || ONLY_IN_THE_CLOUD.has(system))) throw new CannotSignIn('This one is no program that runs on a machine. "--made-up" checks our copy of it.')
   switch (kind) {
     case 'database': {
-      const { doorOfDatabase, openDatabaseToProve } = await import('../../../packages/agent-runtime/src/testing/to-prove/databases.ts')
+      const { doorOfDatabase, openDatabaseToProve } = await import('../../../packages/agent-runtime/src/proof/__tests__/to-prove/databases.ts')
       needsPostgres(['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift'].includes(system))
       const database = await openDatabaseToProve(system as SystemName)
       const { door, close } = doorOfDatabase(database)
@@ -27,7 +28,7 @@ export async function prepareMadeUp(kind: ProofKind, system: string, isProgram: 
     }
     case 'index': {
       const program = isProgram ? await startIndex(system) : null
-      const { openIndexToProve } = await import('../../../packages/agent-runtime/src/testing/to-prove/indexes.ts')
+      const { openIndexToProve } = await import('../../../packages/agent-runtime/src/proof/__tests__/to-prove/indexes.ts')
       const use = system.startsWith('neptune') ? 'read' : 'write'
       const { door, size, with: how, close } = await openIndexToProve(system as StoreName, use).catch(async (error: Error) => {
         await program?.stop()
@@ -39,7 +40,7 @@ export async function prepareMadeUp(kind: ProofKind, system: string, isProgram: 
       }
     }
     case 'model': {
-      const { goodModel, modelToProve } = await import('../../../packages/agent-runtime/src/testing/to-prove/models.ts')
+      const { goodModel, modelToProve } = await import('../../../packages/agent-runtime/src/proof/__tests__/to-prove/models.ts')
       const { startVendors } = await import('../../../packages/agent-runtime/src/testing/vendors.ts')
       const vendors = await startVendors()
       vendors.otherwise = goodModel
@@ -47,7 +48,7 @@ export async function prepareMadeUp(kind: ProofKind, system: string, isProgram: 
       return { system, title: door.title, with: 'made_up', ...NOTHING, makes: false, begin: (more) => new Proof(modelPlan({ door, mayCost: true, mostCalls: MOST_CALLS }), more), close: () => vendors.close() }
     }
     case 'cloud-check': {
-      const { textsToProve } = await import('../../../packages/agent-runtime/src/testing/to-prove/cloud-checks.ts')
+      const { textsToProve } = await import('../../../packages/agent-runtime/src/proof/__tests__/to-prove/cloud-checks.ts')
       const { startContentVendors } = await import('../../../packages/agent-runtime/src/testing/content-vendors.ts')
       const vendors = startContentVendors()
       const door: TextDoor = textsToProve(vendors, system as CloudKind)

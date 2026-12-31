@@ -2,10 +2,10 @@
  * The check of a database of documents, MongoDB or DynamoDB (RDY-4). A package reads its collections like tables, so the steps are the same ones
  * (`tables.ts`). It takes no query of a package and no question in plain language, and it needs a place: a value can stand nowhere else.
  */
-import type { Json } from '../../contracts/index.ts'
-import { notTried } from '../noted.ts'
-import type { ProofPlan, ProofStep } from '../proof.ts'
-import type { StepName } from '../results.ts'
+import type { Json } from '../../../contracts/index.ts'
+import { notTried } from '../../../proof/noted.ts'
+import type { ProofPlan, ProofStep } from '../../../proof/proof.ts'
+import type { StepName } from '../../../proof/results.ts'
 import { answersAgain, MANY_ROWS, PEOPLE, ROWS_OF_EACH, TABLES, tableSteps, textOfRow, tooLargeStep } from './tables.ts'
 import { firstSteps, PAGE, stepWith } from './asking.ts'
 import type { DatabaseRead } from './door.ts'

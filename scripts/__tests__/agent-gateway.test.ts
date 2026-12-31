@@ -25,7 +25,7 @@ const WAYS: Record<string, Array<{ methods: string[]; by: string[] }>> = {
   AttemptTools: [{ methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] }],
   ConnectorSource: [{ methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`] }, { methods: ['ofCheck'], by: [`${RUNTIME}/gateway/of-check.ts`] }],
   // A statement that changes a database: the check of a database makes and takes away a schema of its own (RDY-4), with a login that no agent has
-  Session: [{ methods: ['change'], by: [`${RUNTIME}/proof/databases/place.ts`] }],
+  Session: [{ methods: ['change'], by: [`${RUNTIME}/connectors/sql/proof/place.ts`] }],
 }
 
 /** The interface or class that declares a method, with everything that a class says it implements. */
@@ -104,7 +104,7 @@ describe('no way around the gateway', () => {
   test('only the check of a database reads with a login that may write', () => {
     const files = ['packages/agent-runtime/src', 'apps/agent-runtime/src'].flatMap((folder) => [...new Bun.Glob('**/*.ts').scanSync({ cwd: join(ROOT, folder), absolute: true })].map((path) => posixPath(relative(ROOT, path))))
     const saying = files.filter((path) => !isTest(path) && /isForCheck: true/.test(readFileSync(join(ROOT, path), 'utf8')))
-    expect(saying).toEqual([`${RUNTIME}/proof/databases/connected.ts`])
+    expect(saying).toEqual([`${RUNTIME}/connectors/sql/proof/connected.ts`])
   })
 
   test('it finds a call by a name, by a variable, by taking the method out, and on a class that is a connector', () => {

@@ -3,7 +3,8 @@ import { createSqlConnector, type SqlSettings, SqlSettingsSchema, settingsProble
 import type { SystemName } from '../../../packages/agent-runtime/src/connectors/sql/settings.ts'
 import { SYSTEMS } from '../../../packages/agent-runtime/src/connectors/sql/systems.ts'
 import type { Around } from '../../../packages/agent-runtime/src/connectors/sql/driver.ts'
-import { databaseDoor, databasePlan, newPlace, Proof, proofWithSetup, type Setup, statementsToDrop, statementsToMake, withSetup } from '../../../packages/agent-runtime/src/proof/index.ts'
+import { databaseDoor, databasePlan, newPlace, proofWithSetup, readerIn, scriptOf, type Setup, statementsToDrop, withSetup } from '../../../packages/agent-runtime/src/connectors/sql/proof/index.ts'
+import { Proof } from '../../../packages/agent-runtime/src/proof/index.ts'
 import { CannotSignIn } from '../cannot-sign-in.ts'
 import { secretFor, settingsIn, wrongIn } from './files.ts'
 import type { Asked, Prepared } from './prepared.ts'
@@ -22,9 +23,7 @@ function settingsOf(system: SystemName, file: string | undefined, option: string
 }
 /** The account as the database calls it, so that it may read the tables of the check. */
 function readerOf(settings: SqlSettings, reader: string | undefined, secret: string | null = null): string | null {
-  if (settings.system === 'mongodb' || settings.system === 'dynamodb') return null
-  const { role, user, client_id: client } = settings as { role?: string; user?: string; client_id?: string }
-  const known = reader ?? (settings.system === 'snowflake' ? role : settings.system === 'databricks' ? client : settings.system === 'bigquery' ? mailIn(secret) : user)
+  const known = reader ?? (settings.system === 'bigquery' ? mailIn(secret) : readerIn(settings))
   if (known === undefined) throw new CannotSignIn(`Say with "--reader" what ${titleOfDatabase(settings.system)} calls the account of the connection, so that it may read the tables of the check.`)
   return known
 }
@@ -82,8 +81,7 @@ export function scriptFor(asked: string, { settings: file, reader, schema = newP
   const system = asked as SystemName
   const settings = settingsOf(system, file, 'settings')
   if (!NAME.test(schema)) throw new CannotSignIn('The name of the schema has small letters, digits and "_", and at most 41 of them.')
-  const { person_setting: personSetting } = settings as { person_setting?: string }
-  return { name: schema, make: statementsToMake({ system, name: schema, reader: readerOf(settings, reader), ...(personSetting !== undefined && { personSetting }) }), drop: statementsToDrop({ system, name: schema }) }
+  return { name: schema, ...scriptOf(settings, schema, readerOf(settings, reader)!)! }
 }
 
 const example = (...lines: string[]): string => `${lines.join('\n')}\n`

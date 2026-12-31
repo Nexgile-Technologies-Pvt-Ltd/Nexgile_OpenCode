@@ -153,7 +153,7 @@ export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLoo
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { connectionWithSecret, rowNow } from './together.ts'
-export { areaSignInOf, calledTo, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
+export { areaSignInOf, calledTo, digestOf, type Lacking, personSignInOf, rightsLacking, settingsAt, systemWithFields } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
 export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, formsOfArea, titleOfDatabase, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'

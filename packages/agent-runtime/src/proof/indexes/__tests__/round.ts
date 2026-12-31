@@ -1,7 +1,7 @@
 /** One whole check of an index, and what it may not work out there. */
 import { expect, test } from 'bun:test'
 import type { StoreName } from '../../../connectors/company-index/index.ts'
-import { type IndexToProve, openIndexToProve } from '../../../testing/to-prove/indexes.ts'
+import { type IndexToProve, openIndexToProve } from '../../__tests__/to-prove/indexes.ts'
 import { Proof, type ProofOptions } from '../../proof.ts'
 import type { ProofReport } from '../../results.ts'
 import { type IndexDoor, indexPlan } from '../plan.ts'

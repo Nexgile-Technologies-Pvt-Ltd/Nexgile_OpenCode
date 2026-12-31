@@ -1,7 +1,7 @@
 /** The door of a check over the connector with which agents read. */
-import type { ToolCall, ToolOutcome } from '../../contracts/index.ts'
-import { WAKE_WITHIN_MS } from '../../contracts/index.ts'
-import { type SqlConnector, type SqlSettings, systemOf } from '../../connectors/sql/index.ts'
+import type { ToolCall, ToolOutcome } from '../../../contracts/index.ts'
+import { WAKE_WITHIN_MS } from '../../../contracts/index.ts'
+import { type SqlConnector, type SqlSettings, systemOf } from '../index.ts'
 import type { DatabaseDoor } from './door.ts'
 
 export function databaseDoor(

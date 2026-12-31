@@ -1,8 +1,8 @@
 /** How a step of the check of a database asks: over the door, remembering its slowest answer, and with a word for what it does not get. */
-import { isBusy, type Json, type ToolOutcome } from '../../contracts/index.ts'
-import { Noted, Refused, type StepOf, stepsWith } from '../noted.ts'
-import { NotNow, type ProofStep } from '../proof.ts'
-import { type StepName, versionIn } from '../results.ts'
+import { isBusy, type Json, type ToolOutcome } from '../../../contracts/index.ts'
+import { Noted, Refused, type StepOf, stepsWith } from '../../../proof/noted.ts'
+import { NotNow, type ProofStep } from '../../../proof/proof.ts'
+import { type StepName, versionIn } from '../../../proof/results.ts'
 import type { DatabaseDoor, DatabaseRead } from './door.ts'
 
 /** The most rows that one read gives. */

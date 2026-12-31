@@ -1,7 +1,7 @@
 /** A check that makes its own schema with a second login, which somebody has given for this alone, and takes it away again. */
-import type { Around } from '../../connectors/sql/driver.ts'
-import type { SqlSettings } from '../../connectors/sql/index.ts'
-import { type ProofOptions, Proof } from '../proof.ts'
+import type { Around } from '../driver.ts'
+import type { SqlSettings } from '../index.ts'
+import { type ProofOptions, Proof } from '../../../proof/proof.ts'
 import type { DatabaseDoor } from './door.ts'
 import { databasePlan, newPlace, statementsToDrop, statementsToMake, withSetup } from './index.ts'
 

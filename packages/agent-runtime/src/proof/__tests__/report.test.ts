@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Json, ModelAnswer } from '../../contracts/index.ts'
 import { type HttpLine, IndexAway, type IndexStore, StoreProblem } from '../../search/stores/index.ts'
-import { openIndexToProve } from '../../testing/to-prove/indexes.ts'
+import { openIndexToProve } from './to-prove/indexes.ts'
 import { type IndexDoor, indexPlan } from '../indexes/plan.ts'
 import { type ModelDoor, modelPlan } from '../models/plan.ts'
 import { Proof, type ProofPlan, type ProofSaid } from '../proof.ts'

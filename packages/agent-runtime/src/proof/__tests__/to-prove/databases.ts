@@ -3,11 +3,11 @@
  * only in the cloud. With a login that reads, and a second one that may make a schema.
  */
 import { randomBytes } from 'node:crypto'
-import { openBigQueryShop, openDatabricksShop, openRedshiftShop, openSnowflakeShop, startWarehouse, storeUrl } from '../../connectors/sql/__tests__/warehouses-world.ts'
-import { createSqlConnector, type SqlSettings, SqlSettingsSchema } from '../../connectors/sql/index.ts'
-import type { SystemName } from '../../connectors/sql/settings.ts'
-import { databaseDoor, type DatabaseDoor } from '../../proof/databases/index.ts'
-import type { Setup } from '../../proof/databases/with-setup.ts'
+import { openBigQueryShop, openDatabricksShop, openRedshiftShop, openSnowflakeShop, startWarehouse, storeUrl } from '../../../connectors/sql/__tests__/warehouses-world.ts'
+import { createSqlConnector, type SqlSettings, SqlSettingsSchema } from '../../../connectors/sql/index.ts'
+import type { SystemName } from '../../../connectors/sql/settings.ts'
+import { databaseDoor, type DatabaseDoor } from '../../../connectors/sql/proof/index.ts'
+import type { Setup } from '../../../connectors/sql/proof/with-setup.ts'
 
 export interface DatabaseToProve {
   /** `program`: the one that companies run themselves. `made_up`: our copy. */
@@ -31,7 +31,7 @@ const OPENED: Record<SystemName, () => Promise<DatabaseToProve>> = {
   mariadb: () => overMysql('mariadb'),
   oracle: () => overMysql('oracle'),
   async sqlserver() {
-    const { startSqlServer } = await import('../sqlserver.ts')
+    const { startSqlServer } = await import('../../../testing/sqlserver.ts')
     const server = await startSqlServer()
     try {
       const password = newPassword()
@@ -61,8 +61,8 @@ const OPENED: Record<SystemName, () => Promise<DatabaseToProve>> = {
     return overCopy(shop)
   },
   async mongodb() {
-    const { startMongo } = await import('../mongo.ts')
-    const { openMongoShop } = await import('../../connectors/sql/__tests__/mongo-world.ts')
+    const { startMongo } = await import('../../../testing/mongo.ts')
+    const { openMongoShop } = await import('../../../connectors/sql/__tests__/mongo-world.ts')
     const server = await startMongo()
     const shop = await openMongoShop(server)
     return {
@@ -72,8 +72,8 @@ const OPENED: Record<SystemName, () => Promise<DatabaseToProve>> = {
     }
   },
   async dynamodb() {
-    const { readsOnly, startDynamo } = await import('../../../../../infra/dev/fake-warehouses/dynamodb.ts')
-    const { openDynamoShop } = await import('../../connectors/sql/__tests__/dynamo-world.ts')
+    const { readsOnly, startDynamo } = await import('../../../../../../infra/dev/fake-warehouses/dynamodb.ts')
+    const { openDynamoShop } = await import('../../../connectors/sql/__tests__/dynamo-world.ts')
     const fake = await startDynamo()
     const shop = await openDynamoShop(fake)
     const [admin, reader] = [shop.login('setup', [{ actions: ['*'] }]), shop.login('reader', readsOnly('*'))]
@@ -104,7 +104,7 @@ async function overPostgres(): Promise<DatabaseToProve> {
 }
 
 async function overMysql(system: 'mysql' | 'mariadb' | 'oracle'): Promise<DatabaseToProve> {
-  const { openAdmin, startDatabase } = await import('../databases.ts')
+  const { openAdmin, startDatabase } = await import('../../../testing/databases.ts')
   const server = await startDatabase(system)
   try {
     const admin = await openAdmin(system, server)

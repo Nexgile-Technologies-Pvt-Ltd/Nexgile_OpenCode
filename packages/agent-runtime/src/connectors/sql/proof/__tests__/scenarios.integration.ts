@@ -1,8 +1,8 @@
 /** What can happen to the check of a database, on a PostgreSQL. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type DatabaseToProve, doorOfDatabase, openDatabaseToProve } from '../../../testing/to-prove/databases.ts'
-import { Proof } from '../../proof.ts'
-import type { ProofReport, StepResult } from '../../results.ts'
+import { type DatabaseToProve, doorOfDatabase, openDatabaseToProve } from '../../../../proof/__tests__/to-prove/databases.ts'
+import { Proof } from '../../../../proof/proof.ts'
+import type { ProofReport, StepResult } from '../../../../proof/results.ts'
 import { databasePlan, newPlace, statementsToDrop, statementsToMake } from '../index.ts'
 import { openOnes, prove } from './round.ts'
 

@@ -2,12 +2,12 @@
  * Each index of a company for the check of a connection (RDY-4): our made-up copy, or the program of `NEXGILE_INDEX_PROGRAMS`. Either with the index of
  * a small handbook in it, which is only read, or empty and with leave to make one.
  */
-import { handbook } from '../../connectors/company-index/__tests__/handbook.ts'
-import { MADE_UP } from '../../connectors/company-index/__tests__/made-up-stores.ts'
-import { PLACES, PROGRAMS } from '../../connectors/company-index/__tests__/programs.ts'
-import { CompanyIndexLines, type CompanyIndexSettings, type StoreName } from '../../connectors/company-index/index.ts'
-import { indexDoor } from '../../proof/indexes/connected.ts'
-import type { IndexDoor } from '../../proof/indexes/plan.ts'
+import { handbook } from '../../../connectors/company-index/__tests__/handbook.ts'
+import { MADE_UP } from '../../../connectors/company-index/__tests__/made-up-stores.ts'
+import { PLACES, PROGRAMS } from '../../../connectors/company-index/__tests__/programs.ts'
+import { CompanyIndexLines, type CompanyIndexSettings, type StoreName } from '../../../connectors/company-index/index.ts'
+import { indexDoor } from '../../../connectors/company-index/proof.ts'
+import type { IndexDoor } from '../../indexes/plan.ts'
 
 export interface IndexToProve {
   with: 'program' | 'made_up'

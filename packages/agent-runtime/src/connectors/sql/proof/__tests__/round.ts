@@ -1,8 +1,8 @@
 /** One whole check of a database, and what it may not work out there. */
 import { expect, test } from 'bun:test'
-import type { SystemName } from '../../../connectors/sql/settings.ts'
-import { type DatabaseToProve, doorOfDatabase, openDatabaseToProve } from '../../../testing/to-prove/databases.ts'
-import type { ProofReport, StepResult } from '../../results.ts'
+import type { SystemName } from '../../settings.ts'
+import { type DatabaseToProve, doorOfDatabase, openDatabaseToProve } from '../../../../proof/__tests__/to-prove/databases.ts'
+import type { ProofReport, StepResult } from '../../../../proof/results.ts'
 import { proofWithSetup } from '../with-setup.ts'
 
 export async function prove(database: DatabaseToProve, more: Partial<Parameters<typeof proofWithSetup>[0]> = {}): Promise<ProofReport> {

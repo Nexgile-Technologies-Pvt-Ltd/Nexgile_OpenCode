@@ -1,9 +1,9 @@
 /** Each kind of a connection to a model for its check (RDY-4), with made-up vendors behind it that answer as a good model does. */
-import { connections, KINDS, type Kind, madeUpEnv, modelAt, quickClock } from '../../models/__tests__/setup.ts'
-import { askOne, localSecrets, type ModelChoice, type ModelSettings, readModelSettings } from '../../models/index.ts'
-import { modelDoor } from '../../proof/models/connected.ts'
-import type { ModelDoor } from '../../proof/models/plan.ts'
-import { goodAtTheTest, type MadeUpUsage, type MadeUpVendors, type SeenRequest, type VendorPlan } from '../vendors.ts'
+import { connections, KINDS, type Kind, madeUpEnv, modelAt, quickClock } from '../../../models/__tests__/setup.ts'
+import { askOne, localSecrets, type ModelChoice, type ModelSettings, readModelSettings } from '../../../models/index.ts'
+import { modelDoor } from '../../models/connected.ts'
+import type { ModelDoor } from '../../models/plan.ts'
+import { goodAtTheTest, type MadeUpUsage, type MadeUpVendors, type SeenRequest, type VendorPlan } from '../../../testing/vendors.ts'
 
 export { KINDS, type Kind }
 

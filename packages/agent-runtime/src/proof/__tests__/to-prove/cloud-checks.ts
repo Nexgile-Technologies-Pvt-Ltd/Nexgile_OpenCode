@@ -1,7 +1,7 @@
 /** Each service that looks at texts for the check of a connection (RDY-4): our made-up copy of it. */
-import { type CloudKind, type CloudServer, createCompanyChecks } from '../../company-checks/index.ts'
-import type { TextDoor } from '../../proof/cloud-checks/plan.ts'
-import { type ContentVendors, KNOWN, MADE_UP_AWS, MADE_UP_KEY } from '../content-vendors.ts'
+import { type CloudKind, type CloudServer, createCompanyChecks } from '../../../company-checks/index.ts'
+import type { TextDoor } from '../../cloud-checks/plan.ts'
+import { type ContentVendors, KNOWN, MADE_UP_AWS, MADE_UP_KEY } from '../../../testing/content-vendors.ts'
 
 const all = <Kind extends CloudKind>(vendors: ContentVendors, kind: Kind, path = '') => ({ kind, id: 'cloud', name: 'Cloud', timeoutMs: 5_000, target: { url: `${vendors.address}${path}`, headers: {}, tls: {} } })
 const KEY = { env: 'CLOUD_KEY' }

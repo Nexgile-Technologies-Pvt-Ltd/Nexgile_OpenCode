@@ -31,6 +31,8 @@ export interface IndexProof {
   door: IndexDoor
   /** How many numbers the vectors of the area have. */
   size: number
+  /** Where the Runtime may make an index, and this check may not: it signs in and looks at the rights. */
+  onlyReads?: boolean
   /** Writes down the name of the index that is about to be made, and that it is gone again. */
   makes(name: string): Promise<void>
   isGone(name: string): Promise<void>
@@ -83,9 +85,9 @@ function inWords(error: unknown): unknown {
   return error.mayPass && error.code !== 'timeout' ? new NotNow('away', error.code, undefined, error.message) : new Refused(error.code, error.message)
 }
 
-export function indexPlan({ door, size: wanted, makes, isGone, parts: many = MANY_PARTS, close }: IndexProof): ProofPlan {
+export function indexPlan({ door, size: wanted, onlyReads = false, makes, isGone, parts: many = MANY_PARTS, close }: IndexProof): ProofPlan {
   const step = stepsWith<Asking, StepName<'index'>>((signal) => new Asking(door, signal))
-  const isOwn = door.use === 'write'
+  const isOwn = door.use === 'write' && !onlyReads
   const { index, fields } = door
   let look: IndexLook | null = null
   let some: IndexHit[] = []
@@ -137,7 +139,7 @@ export function indexPlan({ door, size: wanted, makes, isGone, parts: many = MAN
     step('rights', async (asking) => {
       const more = await asking.ask((store, line, signal) => store.tooMuch?.(line, door.use, signal) ?? Promise.resolve(null))
       if (more === null) return { why: 'not_said', ms: null }
-      for (const right of more) asking.apart('right', null, isOwn ? 'an index of its own' : 'only reads', right)
+      for (const right of more) asking.apart('right', null, door.use === 'write' ? 'an index of its own' : 'only reads', right)
       return undefined
     }),
     ...(index === null || fields === null ? (['fields', 'read', 'words', 'meaning', 'one'] as const).map((one) => notTried(one, 'own_index')) : [

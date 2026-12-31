@@ -1,7 +1,7 @@
 /** What a check of a database asks for: reads that go the same way as those of an agent, and what the account is. */
-import type { JsonObject, ToolOutcome } from '../../contracts/index.ts'
-import type { AccountReport } from '../../connectors/sql/index.ts'
-import type { SystemName } from '../../connectors/sql/settings.ts'
+import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
+import type { AccountReport } from '../index.ts'
+import type { SystemName } from '../settings.ts'
 
 export interface DatabaseDoor {
   system: SystemName

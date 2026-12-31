@@ -1,7 +1,7 @@
 /** The steps of a check of a database that read its own tables: they are the same for every database, because a package reads a table the same way in each. */
-import type { Json } from '../../contracts/index.ts'
-import type { ProofStep } from '../proof.ts'
-import { sameValue } from '../values.ts'
+import type { Json } from '../../../contracts/index.ts'
+import type { ProofStep } from '../../../proof/proof.ts'
+import { sameValue } from '../../../proof/values.ts'
 import { AT_ONCE, type Asking, digitsOf, onlyOwn, PAGE, type StepOfDatabase } from './asking.ts'
 import { utcOf } from './clocks.ts'
 import { type DatabaseRead, NotMade } from './door.ts'

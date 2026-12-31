@@ -97,14 +97,17 @@ export class Proof {
   readonly makes = async (name: string): Promise<void> => {
     this.made.push(name)
     this.countMade++
-    await this.options.journal?.([...this.made])
+    await this.writeDown()
   }
   /** It is gone: a step has taken it away itself. */
   readonly isGone = async (name: string): Promise<void> => {
     if (!this.made.includes(name)) return
     this.made.splice(this.made.indexOf(name), 1)
-    await this.options.journal?.([...this.made])
+    await this.writeDown()
   }
+
+  /** What could not be taken away is there still, so its name stays, too. */
+  private writeDown = async (): Promise<void> => this.options.journal?.([...this.left, ...this.made])
 
   async run(): Promise<ProofReport> {
     const { steps } = this.plan

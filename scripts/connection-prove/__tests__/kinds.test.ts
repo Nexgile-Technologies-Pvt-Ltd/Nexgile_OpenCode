@@ -10,7 +10,7 @@ import { CompanyIndexSchema, companyIndexProblem, type StoreName } from '../../.
 import { SqlSettingsSchema, settingsProblem } from '../../../packages/agent-runtime/src/connectors/sql/index.ts'
 import type { Tried } from '../../../packages/agent-runtime/src/proof/index.ts'
 import { startQdrant } from '../../../infra/dev/fake-indexes/index.ts'
-import { goodModel } from '../../../packages/agent-runtime/src/testing/to-prove/models.ts'
+import { goodModel } from '../../../packages/agent-runtime/src/proof/__tests__/to-prove/models.ts'
 import { startVendors } from '../../../packages/agent-runtime/src/testing/vendors.ts'
 import { EXAMPLES as CHECKS } from '../kinds/cloud-checks.ts'
 import { EXAMPLES as DATABASES } from '../kinds/databases.ts'
