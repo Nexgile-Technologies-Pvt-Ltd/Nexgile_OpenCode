@@ -126,6 +126,8 @@ The design, the work items and the tests of a draft come from its page:
 - **The card at the top of the panel** says what comes next. While there is no work item: **Make the work items**, and **Write the design first** while nobody wrote
   how the feature works inside. The agent proposes the items, each with the criteria of the page that it is for, and you say which ones stay. When there are items:
   the first one that can be built, with a button to it, where **Run in cloud** lets Cowork build it. **Not now** closes the card for this step, for you, in this browser.
+- **While the agent writes the design** the card says so, also after a reload, and leads to the design, where you read along. Whoever asked for it, and an Admin, can
+  **Stop** it there: nothing of it is written then. What the agent wrote waits as suggestions in the design, and the card leads there first; the work items come after it.
 - **Without an AI connection** the card stays and says who can set one up. Where the organisation switched the agent off, you write the first work item yourself.
 - **A work item has the criteria of the page.** They are ticked at the item, and the page says of each whether it is done. When the page says something else by now,
   the item [says so](work-items.md#when-a-requirement-changes).

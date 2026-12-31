@@ -24,7 +24,7 @@ import { designDocPath, featurePath } from '../paths'
 import { projectAllows } from '../permissions'
 import type { T } from '../product-docs/facts'
 import { askFirstWords } from './first-words'
-import { behindLine, canWrite, notUpdatedKey, saysOldValue, stateLine, writeProblem } from './model'
+import { behindLine, canWrite, notUpdatedKey, saysOldValue, stateLine, writeProblem, writtenSum } from './model'
 import { useFeatureDesigns } from './useFeatureDesigns'
 
 /** The entry of the page's menu that has a design brought up to date. */
@@ -49,6 +49,12 @@ export interface WorksInside {
   design: FeatureDesign | null
   /** Has the agent write it. */
   write(): Promise<void>
+  /** Why the agent did not begin when somebody pressed that. */
+  problem: AgentProblem | null
+  /** The agent began since the page is open, because somebody pressed that here. */
+  isAsked: boolean
+  /** Reads it again. */
+  refresh(): void
 }
 
 /** The fact, null when there is nothing to say: a feature that is retired has none, and a list that cannot be read is no reason to disturb the text. */
@@ -56,7 +62,8 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   const { t } = useTranslation()
   const { state, refresh } = useFeatureDesigns(client, orgId, featureId === undefined ? null : project.id, featureId)
   const [isWriting, setWriting] = useState(false)
-  const { busy, problem, run } = useOneAction<AgentProblem>(writeProblem)
+  const { busy, problem, setProblem, run } = useOneAction<AgentProblem>(writeProblem)
+  const [isAsked, setAsked] = useState(false)
   const design = state.status === 'ready' ? state.data[0] : undefined
   // the agent writes it: where the organisation uses no AI, a person does
   const usesAi = useFlag('cloud.ai', orgId)
@@ -64,7 +71,10 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   const write = () =>
     run(async () => {
       if (featureId === undefined) return
-      await client.call('specs.featureDesigns.write', { params: { orgId, projectId: project.id }, body: { featureIds: [featureId] } })
+      const { items } = await client.call('specs.featureDesigns.write', { params: { orgId, projectId: project.id }, body: { featureIds: [featureId] } })
+      const [not] = writtenSum(items, () => '').not
+      if (not) setProblem({ key: not.key })
+      else setAsked(true)
       refresh()
     })
   const card = design && mayWrite ? behindAlert(design, problem, write, t) : null
@@ -75,11 +85,12 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
   // the card asks also while the facts are closed, and says there why the agent did not begin
   const reason = design && card && notUpdated(design, problem, t)
   useDocumentAlerts('feature-design', [isInMenu && on === 'design' ? (reason ? notBegun(reason, write, t) : null) : card])
-  if (!design) return { fact: null, isReading: featureId !== undefined && state.status === 'loading', design: null, write }
+  const given = { write, problem, isAsked, refresh }
+  if (!design) return { fact: null, isReading: featureId !== undefined && state.status === 'loading', design: null, ...given }
   return {
     isReading: false,
     design,
-    write,
+    ...given,
     fact: {
       id: 'inside',
       words: insideWords(design, on, t),
