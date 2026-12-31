@@ -27,7 +27,7 @@ async function looksRight(page: Page): Promise<void> {
   await page.emulateMedia({ colorScheme: 'light' })
 }
 
-interface Repair { area: string; does?: 'usual' | 'files'; takes?: string }
+interface Repair { area: string; does?: 'usual' | 'files' | 'many'; takes?: string }
 /** Olga Operator starts the workflow with an issue, and the agent works until it asks for the pull request. */
 async function repair(bench: Bench, context: BrowserContext, { area, does = 'usual', takes = '1s' }: Repair) {
   const { isHere, repository, issue } = (await bench.tell('repairs', { area, does, takes })) as { isHere: boolean; repository: string; issue: string }
@@ -176,4 +176,57 @@ test('twelve repositories of one run stand in one table, on a phone, too', async
   await expect(repositories(page).locator('[data-repository]')).toHaveCount(12)
   await expect(repositories(page).locator('[data-repository="acme/lamps-of-the-11-floor"]')).toContainText('nothing changed')
   await looksRight(page)
+})
+
+test('nobody says yes before the text and the lines stand there, neither beside the work nor on the page of the question', async ({ bench, context, browser }) => {
+  test.slow()
+  const at = await repair(bench, context, { area: 'repairs-slow' })
+  const others = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await at.as(others, 'Tom Team', ['operator', 'shop-team'])
+  const [asked] = await at.events('approval.asked')
+  const yes = page.getByRole('button', { name: 'Open a pull request' })
+  // the lines wait for as long as the test wants, as on a slow line
+  let goOn = () => {}
+  const isSlow = new Promise<void>((resolve) => { goOn = resolve })
+  await page.route(/\/approvals\/[^/]+\/change$/, async (route) => { await isSlow; await route.continue() })
+  for (const address of [`${bench.address}/areas/repairs-slow/inbox/${asked.approvalId}`, at.bench]) {
+    await page.goto(address)
+    await expect(page.locator('main')).toContainText('Written by the agent "Repairer" in the run')
+    await expect(yes).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'No', exact: true })).toHaveCount(0)
+  }
+  goOn()
+  // it comes under everything that is to be read, and a press in the same moment is still the second click of the page before
+  await expect(yes).toBeVisible()
+  await page.waitForTimeout(800)
+  await yes.click()
+  await expect(repositories(page).getByRole('link', { name: 'pull request 215' })).toBeVisible()
+  expect((await at.there()).pulls.length).toBe(1)
+  await others.close()
+})
+
+test('a change of 1,000 files opens as fast as a small one, on both pages, and the rest comes with a press', async ({ bench, context, browser }) => {
+  test.slow()
+  const at = await repair(bench, context, { area: 'repairs-many', does: 'many' })
+  const others = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  const page = await at.as(others, 'Tom Team', ['operator', 'shop-team'])
+  const [asked] = await at.events('approval.asked')
+  for (const address of [`${bench.address}/areas/repairs-many/inbox/${asked.approvalId}`, at.bench]) {
+    const took: number[] = []
+    for (let time = 0; time < 20; time++) {
+      const from = performance.now()
+      await page.goto(address)
+      await expect(page.locator('[data-file]').first()).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Everything about lamps is right' }).or(page.getByRole('button', { name: 'Open a pull request' }))).toBeVisible()
+      took.push(performance.now() - from)
+    }
+    took.sort((a, b) => a - b)
+    console.log(`a change of 1,000 files on ${new URL(address).pathname.split('/').at(-1) === 'workbench' ? 'the page of the workbench' : 'the page of the question'}: p50 ${Math.round(took[9]!)} ms, p95 ${Math.round(took[18]!)} ms`)
+    expect(took[18]).toBeLessThan(1_000)
+    await expect(page.locator('main')).toContainText('1 commit, 1,000 files: 1,000 new and 0 removed lines.')
+    await expect(page.locator('[data-file]')).toHaveCount(50)
+    await page.getByRole('button', { name: /50 more/ }).click()
+    await expect(page.locator('[data-file]')).toHaveCount(100)
+  }
+  await others.close()
 })

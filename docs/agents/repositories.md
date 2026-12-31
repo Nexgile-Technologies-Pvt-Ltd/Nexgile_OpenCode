@@ -162,6 +162,9 @@ and a half minutes. It lies there twice, packed and unpacked, so `disk_mb` of th
 - **Large files (Git LFS)** are there by their names. `git lfs pull --include="photos/*"` fetches the ones that are needed. A push with a changed one is refused.
 - **Repositories inside a repository (submodules)** are not fetched, and the agent hears that they are missing. Name such a one in `repositories` when it is needed.
 - **Hooks** that lie in a repository do not run at the commits of the agent.
+- **Tests that need a database** run when the database starts inside the workbench: every image has SQLite, and a package from npm can bring a real PostgreSQL that
+  listens on `127.0.0.1` (tried with PostgreSQL 19 and `embedded-postgres`). There is no Docker on it, and it reaches no database outside. Tests that need one of these run at
+  the checks of the server, and the agent reads there what they say. Write in its instructions which command runs the tests that work without it.
 
 Beside the shell the agent has six tools. It can use Git in the shell as well, but `git push` there is refused: something leaves only with a tool.
 
@@ -183,7 +186,8 @@ from this run. When the main branch has changed the same lines meanwhile, `read_
 ## Who says yes, and what they see
 
 The question for a pull request shows the changed lines file by file, with what is gone and what is new, pictures as they were and as they are, and what the
-last test of the agent on its workbench said. It stands in the inbox, and beside the work on the page of the run. Exactly these
+last test of the agent on its workbench said. It stands in the inbox, and beside the work on the page of the run. The buttons come when the text and the lines
+are there, so nobody says yes to something that they cannot see yet. Exactly these
 commits go out after a yes, and nothing that was changed later.
 
 Whoever may decide sees the workbench too, with its commands and their output, because the lines alone do not say how they came about. This holds for the
