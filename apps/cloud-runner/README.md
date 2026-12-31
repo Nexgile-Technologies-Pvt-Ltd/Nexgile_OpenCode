@@ -1266,6 +1266,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `keepThreadsAwake` | installed | The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits. |
 | `onSessionStarted`, `onSessionStopped` | installed | The activity tracker (RUN-08): a session's turn keeps the runner busy. |
 | `notifyThreads` | installed | Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15. |
+| `threadWaitOver` | installed | Runner-only: a thread does not wait on the person any more, as the runner event `thread.wait_over` (EVR-1), which takes the message about it off their phone. The desktop installs none. |
 | `workItemThreadChanged` | installed | Runner-only: a work item thread's changes as the runner event `work_item_thread.changed` (HND-02), which moves the item on the platform. The desktop installs none. |
 | `workItemThreadStepsChanged` | installed | Runner-only: the steps of a work item thread's run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none. |
 | `workItemThreadTried` | installed | Runner-only: how a work item thread's change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none. |
