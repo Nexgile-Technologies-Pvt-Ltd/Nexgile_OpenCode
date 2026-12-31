@@ -259,20 +259,31 @@ export class PublicVisits {
     if (conversation !== null && !(visitor && (await this.isTheirs(visit.areaId, visitor, conversation)))) return refused('over')
     const solved = visitor ? null : await this.mayBegin(visit.areaId, come, riddle)
     if (typeof solved === 'object' && solved !== null) return solved
+    const about = { publicId: row.id, day }
+    const count = async (tx: AreaTx, one: { who: string; most: number | null }): Promise<void> => {
+      if ((await countPublic(tx, { ...about, what: 'messages', ...one })) === null) throw new NotLet(refused('limit'))
+    }
+    let isNew = false
     const alsoWrite: NonNullable<TalkRequest['alsoWrite']> = async (tx, taken) => {
       const at = this.deps.clock.now()
       await this.assertOpen(tx, row)
-      const visitorId = visitor?.id ?? (await this.enter(tx, visit, come, { riddle: solved, language, at }))
-      const about = { publicId: row.id, day, what: 'messages' as const }
-      const whole = [{ who: `visitor ${who}`, most: row.perVisitor }, { who: `network ${network}`, most: row.perNetwork }, { who: '', most: row.forAll }]
-      for (const one of whole) if ((await countPublic(tx, { ...about, ...one })) === null) throw new NotLet(refused('limit'))
+      const entered = visitor ? null : await this.enter(tx, visit, come, { riddle: solved, language, at })
+      const visitorId = visitor?.id ?? entered!.id
+      isNew = entered?.isNew ?? false
+      await count(tx, { who: `visitor ${who}`, most: row.perVisitor })
+      await count(tx, { who: `network ${network}`, most: row.perNetwork })
       // from here on another message of the same visitor waits for the end of this one
       await seePublicVisitor(tx, visitorId, { language, key: keyed, at })
       if (conversation === null && visit.door === 'a2a' && (await listPublicTalks(tx, visitorId, 1)).length > 0) throw new NotLet(refused('later', { seconds: 1 }))
       if (conversation === null) await addPublicTalk(tx, { conversation: taken.conversation, publicId: row.id, visitorId, at })
       if (taken.sign) await notePublicQuestion(tx, { conversation: taken.conversation, turn: taken.turn - 1, said: taken.sign === 'asked_again' ? 'asked_again' : 'wants_person', at })
     }
-    const request = { areaId: visit.areaId, person: { id: row.personId, roles: [VISITORS_ROLE] }, text, key: `${who}:${key}`, isVisitor: true as const, keepAtMostMs: row.keepDays * DAY, alsoWrite }
+    // everybody who writes at this moment counts in these two rows
+    const atLast = async (tx: AreaTx): Promise<void> => {
+      await count(tx, { who: '', most: row.forAll })
+      if (isNew) await countPublic(tx, { ...about, what: 'visitors' })
+    }
+    const request = { areaId: visit.areaId, person: { id: row.personId, roles: [VISITORS_ROLE] }, text, key: `${who}:${key}`, isVisitor: true as const, keepAtMostMs: row.keepDays * DAY, alsoWrite, atLast }
     try {
       const said = conversation === null ? await talks.begin({ ...request, package: row.package, agent: row.agent }) : await talks.send({ ...request, conversation })
       if (said.kind === 'taken') return { kind: 'taken', conversation: said.conversation, turn: said.turn, isNew: said.isNew }
@@ -501,17 +512,17 @@ export class PublicVisits {
     return { kind: 'riddle', riddle: makeRiddle(this.deps.keys, { whom: `${areaId} ${come.opened.row.id} ${come.network}`, bits: Math.max(bits, RIDDLES[0].bits), now: this.deps.clock.now() }) }
   }
 
-  /** Writes a new visitor down. */
-  private async enter(tx: AreaTx, visit: Visit, { opened: { row, day }, secret, network }: Come, { riddle, language, at }: { riddle: string | null; language: string; at: Date }): Promise<string> {
+  /** Writes a new visitor down. They are not yet counted among all of them. */
+  private async enter(tx: AreaTx, visit: Visit, { opened: { row, day }, secret, network }: Come, { riddle, language, at }: { riddle: string | null; language: string; at: Date }): Promise<{ id: string; isNew: boolean }> {
     const id = Bun.randomUUIDv7()
     if (!(await addPublicVisitor(tx, { id, publicId: row.id, secret, door: visit.door, site: visit.door === 'window' ? visit.site : null, language, riddle, at }))) {
       // two messages at once are one visitor
       const other = await findPublicVisitor(tx, row.id, secret)
-      if (other) return other.id
+      if (other) return { id: other.id, isNew: false }
       throw new NotLet('riddle')
     }
-    await countPublicFor(tx, { publicId: row.id, day, what: 'visitors' }, `network ${network}`)
-    return id
+    await countPublic(tx, { publicId: row.id, day, what: 'visitors', who: `network ${network}` })
+    return { id, isNew: true }
   }
 
   private async notTaken(areaId: string, come: Come, reason: TalkRefusal, { say, isHeld = false }: { say?: string | undefined; isHeld?: boolean | undefined }): Promise<NotTaken> {

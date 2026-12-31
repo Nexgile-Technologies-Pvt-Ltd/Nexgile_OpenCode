@@ -205,6 +205,23 @@ A visitor is a number, not a person: the record of a run has a number that is ma
 
 A program of yours can also talk with the agent as the window does: every request has a secret of the visitor in the header `X-Visitor`, 32 random bytes that the program makes by itself. The [API](runtime-openapi.json) has the addresses under `/api/v1/public/`.
 
+## How many at the same time
+
+Measured with the smallest size of the [guide to sizes](sizing.md): one program, and one processor for it and for PostgreSQL together. The model was a made-up one that writes 50 words in three seconds. Each number is the middle one, and behind it the one that 95 of 100 stay below.
+
+| | 100 visitors, each writes every 30 seconds | 60 visitors, each writes as fast as one may | 500 new visitors within one minute |
+| --- | --- | --- | --- |
+| The page and what stands in it | 10 ms, 38 ms | 0.16 s, 0.45 s | 0.55 s, 0.88 s |
+| A message is taken | 17 ms, 54 ms | 0.13 s, 0.70 s | 1.3 s, 2.2 s |
+| The first word after the send | 0.21 s, 0.30 s | 0.50 s, 2.3 s | 3.4 s, 5.1 s |
+| The whole answer, for which the model alone takes 3 s | 3.3 s, 3.4 s | 3.7 s, 5.3 s | 7.7 s, 9.6 s |
+| Most memory of the program | 457 MB | 542 MB | 656 MB |
+| Messages, all with a whole answer | 400 in two minutes | 256 in 45 seconds | 500 |
+
+- **About six answers in a second are what one processor gives.** With 100 visitors who all write as fast as they may, the first word came after 8 seconds. Nothing was lost or refused. PostgreSQL took nearly half of the processor, so [give it one of its own](sizing.md) first.
+- **Employees feel it too.** Visitors use the same program as the talks and cases of everybody else. `forAll` limits what visitors take of it in a day. When you expect many hundred at the same time, give them a Runtime of their own.
+- **Measure your own machine** with `bun run scripts/measure-visitors.ts` in `apps/agent-runtime`. What it needs stands at its beginning.
+
 ## What the check refuses
 
 [Agents that people talk with](checks.md#agents-that-people-talk-with) lists every code with an example. In short: `PUBLIC_FOR_OTHERS`, `PUBLIC_HAS_MORE`, `PUBLIC_TOOL`, `PUBLIC_WITHOUT_PROOF`, `PUBLIC_PROOF`, `PUBLIC_HAND_OVER` and `VISITOR_DECIDES` are errors, `PUBLIC_MAYBE_PERSONAL` and `PUBLIC_WORDS_MISSING` are warnings.

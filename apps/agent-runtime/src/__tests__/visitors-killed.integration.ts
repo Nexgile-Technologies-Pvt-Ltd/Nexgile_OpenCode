@@ -1,8 +1,10 @@
 /**
  * People without an account talk with an agent (#2177) while the programs of the Runtime are killed and started again, two of them at once. Nothing
  * that a visitor has written is lost, none of it is answered twice, no code goes out twice for one question, and a case is given to a person once.
+ * The same holds when their database goes away, and when somebody stops the whole area.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { type Proxy, startProxy } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import type { Says } from './helpdesk.ts'
@@ -17,6 +19,8 @@ let settings = ''
 let t: TestInstallation
 let ada: TestCaller
 let id: string
+/** Between the programs and their database. */
+let line: Proxy
 /** Those that answer now. */
 const running = new Set<OwnProcess>()
 
@@ -24,12 +28,17 @@ beforeAll(async () => {
   t = await createInstallation((text) => (settings = world.settingsOfProcess(text)))
   const program = await t.start({ fetch: undefined })
   await lampsIn(program, { files: withMoreMoney() })
-  ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
+  ada = await addPerson(program, 'Ada', { finance: ['administrator', 'operator'] })
   id = await openLamps(program, ada, { perVisitor: 1_000, perNetwork: 100_000, dayUsd: '1000' })
   await program.stop()
+  const database = new URL(t.env.DB_URL!)
+  line = await startProxy({ host: database.hostname, port: Number(database.port || 5432) }, Buffer.from('no statement has these words'))
+  database.host = `127.0.0.1:${line.port}`
+  t.env.DB_URL = database.href
 }, 60_000)
 afterAll(async () => {
   killAll()
+  await line?.close()
   await t?.drop()
   await world.stop()
 })
@@ -141,4 +150,53 @@ test('one program closes the agent, and the other one lets nobody in', async () 
   const { version } = (await call(at(here)(), ada, 'GET', '/api/v1/areas/finance/public-agents')).body.agents[0]
   expect((await call(at(here)(), ada, 'PUT', `/api/v1/areas/finance/public-agents/${id}`, { ...TERMS, version, open: true, reason: 'For a test' })).status).toBe(200)
   expect((await visitor.ask('GET')).status).toBe(200)
+})
+
+test('the database is away for 30 seconds: whoever writes hears that it goes on later, no program ends, and each message has one answer afterwards', async () => {
+  while (running.size < 2) await start()
+  const before = [...running]
+  world.model.script = ({ asked }) => ({ pieces: ['You said ', () => Bun.sleep(1_500), `${asked.at(-1)!.split('\n')[0]}.`] })
+  const talks = Array.from({ length: 12 }, async (_, n) => {
+    // half of them have written before it goes away, and their answers are on the way
+    await Bun.sleep(n % 2 === 0 ? Math.random() * 400 : 1_500 + Math.random() * 20_000)
+    const who = new Visitor(anyone)
+    const talk = await say(who, `Away ${n}`, null)
+    await answered(who, talk, 1)
+    await say(who, `Back ${n}`, talk)
+    return (await answered(who, talk, 2)).messages.map(({ said, answer }) => [said, answer])
+  })
+  await Bun.sleep(900)
+  await line.fault('not_reachable')
+  await Bun.sleep(3_000)
+  const late = new Visitor(anyone)
+  const [look, send] = [await late.ask('GET'), await late.send('Is anybody there?')]
+  for (const answer of [look, send]) expect({ status: answer.status, code: answer.body.error?.code }).toEqual({ status: 503, code: 'unavailable' })
+  expect(JSON.stringify([look.body, send.body])).not.toMatch(/postgres|127\.0\.0\.1|econn/i)
+  await Bun.sleep(27_000)
+  await line.fault('none')
+  for (const [n, said] of (await Promise.all(talks)).entries()) expect(said).toEqual([[`Away ${n}`, `You said Away ${n}.`], [`Back ${n}`, `You said Back ${n}.`]])
+  expect([...running]).toEqual(before)
+  expect(before.map(({ child }) => child.exitCode)).toEqual([null, null])
+})
+
+test('somebody stops the whole area in the middle of an answer: nobody gets further, and afterwards the same talk goes on', async () => {
+  while (running.size < 2) await start()
+  const [program] = [...running]
+  const by = (method: string, path: string, body?: object) => call({ url: program!.url } as Program, ada, method, `/api/v1/areas/finance${path}`, body)
+  world.model.script = () => ({ pieces: ['One. ', () => Bun.sleep(3_000), 'Two.'] })
+  const who = new Visitor(anyone)
+  const talk = await say(who, 'Count', null)
+  const { status, body: { stop } } = await by('POST', '/stops', { covers: 'area', form: 'pause', reason: 'Somebody has a key that they must not have' })
+  expect(status).toBe(201)
+  for (const one of running) {
+    const at = new Visitor(() => ({ url: one.url }) as Program, { secret: who.secret })
+    expect((await at.ask('GET')).body.face.state).toBe('stopped')
+    expect(await at.send('And now?', { talk })).toMatchObject({ status: 503, body: { error: { reason: 'stopped' } } })
+    expect(await new Visitor(() => ({ url: one.url }) as Program).send('Hello')).toMatchObject({ status: 503, body: { error: { reason: 'stopped' } } })
+  }
+  expect((await by('DELETE', `/stops/${stop.stopId}`, { reason: 'It was changed' })).status).toBe(204)
+  world.model.script = () => 'Good morning.'
+  await say(who, 'And now?', talk)
+  // the answer that it was in the middle of is held, and comes to its end by itself
+  expect((await answered(who, talk, 2)).messages.map(({ said }) => said)).toEqual(['Count', 'And now?'])
 })

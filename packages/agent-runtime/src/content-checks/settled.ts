@@ -16,7 +16,7 @@ import { findOwn, openOwn, type OwnRule, OwnWork } from './own-rules.ts'
 import type { ContentHit } from './kinds.ts'
 import { apartFrom, closer, type Reading, readingOf } from '@nexgile/agent-spec/orders'
 import { SIGN } from './signs.ts'
-import { openAt, unfinished } from './unfinished.ts'
+import { openAt, type Unfinished, unfinished } from './unfinished.ts'
 
 /** What the area hides from the person who reads: a kind that it shows to people is not among them. */
 export interface HiddenWhileWritten {
@@ -30,9 +30,9 @@ const WINDOW = 1_000
 const LONGEST_WORD = 2_000
 const PRIVATE_KEY_BEGIN = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/
 
-const firstOpen: Readonly<Record<FirstShape, readonly RegExp[]>> = {
+const firstOpen: Readonly<Record<FirstShape, readonly Unfinished[]>> = {
   secret: [PRIVATE_KEY_BEGIN, ...SECRET_PATTERNS].map(unfinished),
-  ...(Object.fromEntries(Object.entries(WIDE_SHAPES).map(([kind, patterns]) => [kind, patterns.map(unfinished)])) as Record<Exclude<FirstShape, 'secret'>, RegExp[]>),
+  ...(Object.fromEntries(Object.entries(WIDE_SHAPES).map(([kind, patterns]) => [kind, patterns.map(unfinished)])) as Record<Exclude<FirstShape, 'secret'>, Unfinished[]>),
 }
 const openSign = unfinished(SIGN)
 const moreOpen = MORE_PATTERNS.map(({ kind, pattern }) => ({ kind, pattern: unfinished(pattern) }))
@@ -53,7 +53,7 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
   // the checks look at both ways to read wide spaces
   const near = atOnce(closer(read))
   const nearFrom = near && wordAt(near.read, Math.max(0, near.read.length - (read.length - lastWord) - WINDOW))
-  const look = (pattern: RegExp): void => {
+  const look = (pattern: Unfinished): void => {
     open = Math.min(open, openAt(pattern, read, from))
     if (near) open = Math.min(open, near.startOf(openAt(pattern, near.read, nearFrom!)))
   }
