@@ -63,9 +63,10 @@ const TASK = {
     `A value of the product changed: it was "${was}" and is "${now}" now. The sentences in which it changed stand under "What changed". Other places of the project still have the old value. Say of each place whether it is about the same thing, so that it has to have the new value too.`,
     [
       'It is the same when the place speaks of the very limit, time, price or share that changed: for the same action, the same people and the same case. It may use other words, another way of writing the number, or be a test, a work item or a line of code about it.',
+      'It is the same limit also when the place joins it with another condition and says what else happens then: "an order from abroad of 5,000 euros or less is also seen by customs" divides the orders at that very limit, so it moves with it.',
       'A test that asks for the edge of the limit ("4,999.99 is accepted", "5,000.01 is refused") is the same: its value moves with the limit.',
-      'It is another thing when only the number is the same: 5,000 rows in a file, 5,000 euros a month for hosting, another limit for other people or another step, a date, an example that says nothing of the limit, a price, a size, a number of an address or an item.',
-      'It is another thing when the place says what was true before, or tells how it was decided ("until March the limit was 5,000 euros").',
+      'It is another thing when only the number is the same: 5,000 rows in a file, 5,000 euros a month for hosting, a limit that these other people or this other step have for themselves, a date, an example that says nothing of the limit, a price, a size, a number of an address or an item.',
+      'It is another thing when the place says what was true before, tells how it was decided ("until March the limit was 5,000 euros"), or repeats what a document says ("the list of 2024 has 5,000 euros").',
     ],
   ],
   name: (was: string, now: string) => [

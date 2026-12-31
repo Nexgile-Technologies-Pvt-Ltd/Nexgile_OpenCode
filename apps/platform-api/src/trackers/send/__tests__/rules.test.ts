@@ -95,6 +95,21 @@ describe('each field', () => {
     expect(plan({ priority: 'P7' }, { priority: 'low' }).edit).toEqual({ priority: 'low' })
   })
 
+  test('where a ticket can be without a priority, None goes too: not the first time, and from then on as any value', () => {
+    const there: Partial<MeaningsThere> = { noPriority: true }
+    const go = (ticket: string | null, item: ItemNow['priority'], before: Known = {}) => plan({ priority: ticket }, { priority: item }, before, there)
+    expect(go(null, 'none').known.priority).toEqual({ theirs: null, ours: null })
+    const first = go('High', 'none')
+    expect([first.steps, first.edit]).toEqual([[], {}])
+    // both were the same once, and somebody took it away here
+    const { known } = go('High', 'high')
+    expect(go('High', 'none', known)).toMatchObject({ edit: { priority: 'none' }, steps: [{ field: 'priority', from: 'High', to: null, putsBack: false }] })
+    const gone = go(null, 'none', known).known
+    expect(steps(go('Low', 'none', gone))).toEqual(['priority: Low > - (back)'])
+    expect(steps(go(null, 'low', gone))).toEqual(['priority: - > low'])
+    expect(go(null, 'none', gone).steps).toEqual([])
+  })
+
   test('a person without an account there is a problem, and the ticket keeps its own', () => {
     expect(plan({ assignee: { accountId: 'mia', name: 'Mia' } }, { assignee: { userId: 'u-olivia', name: 'Olivia\nO.' } })).toMatchObject({ steps: [], problems: [{ field: 'assignee', code: 'no_account', value: 'Olivia O.' }] })
     expect(plan({}, { assignee: { userId: 'u-bob', name: 'Bob' } }).edit).toEqual({ assignee: 'bob' })
@@ -265,7 +280,7 @@ describe('what somebody changed in Jira', () => {
   })
 })
 
-test('10,000 made-up pairs with any owners: the ticket gets what the item says, only in the fields that are set here, and a second look finds nothing', () => {
+test.each([[false], [true]])('10,000 made-up pairs with any owners: the ticket gets what the item says, only in the fields that are set here, and a second look finds nothing (a ticket can be without a priority: %p)', (noPriority) => {
   let seed = 1091
   const next = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x80000000)
   const pick = <T>(from: readonly T[]): T => from[Math.floor(next() * from.length)]!
@@ -273,7 +288,7 @@ test('10,000 made-up pairs with any owners: the ticket gets what the item says, 
   const met = new Set<string>()
   for (let i = 0; i < 10_000; i++) {
     const statuses = pick([SIMPLE, FULL])
-    const m = mean({ statuses })
+    const m = mean({ statuses, ...(noPriority ? { noPriority } : {}) })
     const at = pick(statuses)
     const ticket: TicketNow = { ...TICKET, statusId: at.id, statusName: at.name, state: at.means, title: pick(['Refund', 'Other']), body: pick(['', 'Text', 'Theirs']), priority: pick([null, 'High', 'Low', 'P7']), assignee: pick(people), dueDate: pick([null, '2027-01-01']), labels: pick([[], ['a'], ['B', 'a']]) }
     const item: ItemNow = { title: pick(['Refund', 'Mine', 'x'.repeat(300)]), status: pick(WORK_ITEM_STATUSES), priority: pick(WORK_ITEM_PRIORITIES), assignee: pick([null, { userId: 'u-mia', name: 'Mia' }, { userId: 'u-olivia', name: 'Olivia' }]), dueDate: pick([null, '2027-02-02']), labels: pick([[], ['a b'], ['A', 'b']]), purpose: pick(['', 'Text']) }
@@ -288,7 +303,7 @@ test('10,000 made-up pairs with any owners: the ticket gets what the item says, 
       ...ticket,
       ...(edit.title !== undefined ? { title: edit.title } : {}),
       ...(edit.purpose !== undefined ? { body: edit.purpose } : {}),
-      ...(edit.priority !== undefined ? { priority: edit.priority } : {}),
+      ...(edit.priority !== undefined ? { priority: edit.priority === 'none' ? null : edit.priority } : {}),
       ...(edit.dueDate !== undefined ? { dueDate: edit.dueDate } : {}),
       ...(edit.labels !== undefined ? { labels: edit.labels } : {}),
       ...(edit.assignee !== undefined ? { assignee: edit.assignee === null ? null : { accountId: edit.assignee, name: edit.assignee } } : {}),

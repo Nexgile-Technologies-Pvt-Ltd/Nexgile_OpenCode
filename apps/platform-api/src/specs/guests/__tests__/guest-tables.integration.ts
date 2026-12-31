@@ -82,6 +82,7 @@ const WITHOUT: Record<string, string> = {
   spend_entries: 'what was spent, written with each answer of the agent',
   spend_notices: 'which warning of a budget was told, written with the use that reached it',
   spend_orgs: 'the number of the last change of a budget, read with each answer of the agent',
+  spend_places: 'what a chat is called, written when a turn in a workspace ends',
   spend_purses: 'what is held for an answer of the agent',
   org_ai_connection_workspaces: 'which AI connection answers',
   org_ai_connections: 'which AI connection answers; its key is encrypted',

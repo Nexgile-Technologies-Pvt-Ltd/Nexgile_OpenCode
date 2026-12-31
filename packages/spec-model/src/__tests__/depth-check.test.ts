@@ -265,6 +265,12 @@ describe('the writer', () => {
     // a source is no place on the page, made-up words are none, and a finding is not answered
     expect(fill([{ gap: 'G1', ...rule, where: 'S1', words: 'without the role Approver sees no button' }, { gap: 'G2', ...rule, words: 'nobody said this at all' }, { gap: 'G3', ...rule }])).toEqual([])
   })
+  test('what an open question of the page asks already is asked nobody twice; made-up words of a question are none', () => {
+    const there = { do: 'answered', where: 'Q1', words: 'Who may approve on a Sunday?' }
+    const asked = { do: 'asked' as const, where: 'Q1', words: 'Who may approve on a Sunday?' }
+    expect(fill([{ gap: 'G1', ...there, also: ['G4', 'G3'] }])).toEqual([{ gap: 'G1', with: null, filled: asked }, { gap: 'G4', with: 'G1', filled: asked }])
+    expect(fill([{ gap: 'G1', ...there, words: 'Who may pay on a Sunday?' }, { gap: 'G3', ...there }])).toEqual([])
+  })
   describe('between two readers', () => {
     const between = (key: string, caseId: string, first: FirstSaid): DepthGap => ({ key, requirement: 'R1', what: { caseId, source: null, why: 'It says nothing of a second time.', wrote: [], said: '', first } })
     const two = [

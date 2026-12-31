@@ -137,6 +137,7 @@ import { useModelWordsRead } from '../../model-words/use-model-words'
 import { workOfQuestion } from '@nexgile/spec-model/question-work'
 import { BlindModel, blindModel } from '../../taken/BlindModel'
 import { NothingWritten } from './NothingWritten'
+import { UseSign } from '../../../budgets/OwnUse'
 import { WorkEnd } from './WorkCard'
 import { LookLine } from '../../depth-check/LookLine'
 import { useLookOfChat, type ChatLook } from '../../depth-check/useLookOfChat'
@@ -755,7 +756,7 @@ function ProposalCard({
 }) {
   const { t } = useTranslation()
   const applied = proposal.applied
-  const line = proposalLine(proposal, t)
+  const line = useMemo(() => proposalLine(proposal, t, withText), [proposal, t, withText])
   const href = createdHref(proposal, place)
   const readHref = withText && place && !applied && isWrittenPage(proposal) ? takeOverPath(place.orgSlug, place.projectKey, { chat: message.chatId, answer: message.id }, { messageId: message.id, proposalId: proposal.id }) : null
   const back = takenBackLine(proposal, t, locale)
@@ -1677,6 +1678,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 )}
               </div>
             )}
+            {props.orgId && props.place && <UseSign orgId={props.orgId} slug={props.place.orgSlug} works={['specs']} isWorking={state.busy} className="ms-auto" />}
           </div>
         </form>
       )}

@@ -27,6 +27,8 @@ export class FakeMovesCloud {
   failure: ChatMove['failure'] = null
   has: string[] = []
   isTaking = false
+  /** Another call finishes the move in the moment in which this one hears that it can not. */
+  isFinishedMeanwhile = false
   open = 0
   mostOpen = 0
 
@@ -52,6 +54,7 @@ export class FakeMovesCloud {
       if (problem) {
         problem.times--
         if (problem.problem === 'cut') throw new TypeError('socket closed')
+        if (this.isFinishedMeanwhile) for (const { move } of this.moves.values()) move.state = 'taking'
         return no(problem.problem.status, problem.problem.code, problem.problem.reason, problem.problem.retryAfter)
       }
       if (!this.accepts(new Headers(init.headers).get('authorization')?.replace(/^Bearer /, '') ?? '')) return no(401, 'unauthenticated')
@@ -113,7 +116,8 @@ export class FakeMovesCloud {
       }
       if (method === 'DELETE') {
         if (move.state === 'taken') return no(409, 'conflict', 'chat_is_there')
-        if (this.isTaking) return no(409, 'conflict', 'being_taken')
+        if (move.state === 'dropped' || move.state === 'expired') return say(200, { move })
+        if (this.isTaking || move.state === 'taking') return no(409, 'conflict', 'being_taken')
         Object.assign(move, { state: 'dropped' })
         parts.clear()
         return say(200, { move })

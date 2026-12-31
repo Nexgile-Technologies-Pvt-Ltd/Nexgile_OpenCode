@@ -341,6 +341,7 @@ test('the rules of an area: nobody at first, a domain for some packages, changed
 })
 
 test('an operator sees the rules and changes nothing, an auditor of an area without the part has no such page', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Otto Operator', { envoy: ['operator'], finance: ['administrator'] })
   await ask(bench, address())
   await page.goto(`${bench.address}/areas/envoy/outside`)

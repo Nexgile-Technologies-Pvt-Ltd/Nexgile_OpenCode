@@ -47,6 +47,8 @@ export interface SharedAppHostExtras {
   useAnswerHandoffs?: AppHost['useAnswerHandoffs']
   /** What starts a scheduled task from outside (AUT-1, `cloud/tasks/host-task-starts.tsx`). */
   taskStarts?: AppHost['taskStarts']
+  /** CTL-12: the person's own use, beside the box and the costs. */
+  ownUse?: AppHost['ownUse']
   dictation?: AppHost['dictation']
   /** MCH-1: the machines of its threads */
   threadMachines?: AppHost['threadMachines']
@@ -77,6 +79,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.PullRequestReview ? { PullRequestReview: extras.PullRequestReview } : {}),
     ...(extras.useAnswerHandoffs ? { useAnswerHandoffs: extras.useAnswerHandoffs } : {}),
     ...(extras.taskStarts ? { taskStarts: extras.taskStarts } : {}),
+    ...(extras.ownUse ? { ownUse: extras.ownUse } : {}),
     ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     ...(extras.previews ? { previews: extras.previews } : {}),

@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'written_page', 'old_system', 'page_alert', 'chat_question', 'reworded_item', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'written_page', 'old_system', 'page_alert', 'chat_question', 'long_run', 'reworded_item', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'written_page'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'sent_page', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'long_run', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'written_page'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -123,6 +123,27 @@ export async function anOldSystem(sql: Admin, o: WaitsFor, of: { at?: Date; name
     values (${system}, ${o.orgId}, ${o.projectId}, ${of.name ?? 'The old till'}, ${of.autoBudgetUsd ?? null}, ${of.autoBudgetUsd ? o.other : null}, ${of.autoBudgetUsd ? at : null}, ${o.other}, ${at}, ${at})`
   await sql`insert into old_system_repositories (id, org_id, project_id, system_id, repository_id) values (${id()}, ${o.orgId}, ${o.projectId}, ${system}, ${connection})`
   return system
+}
+
+/** A long run of this person (or of `person`) that writes the product: its tree waits, it is paused, or it is over and `pages` of it are nobody's yet. */
+export async function aLongRun(sql: Admin, o: WaitsFor, of: { at?: Date; person?: string; state?: 'planned' | 'paused' | 'done'; pause?: string; pages?: number; repositories?: string[] } = {}): Promise<string> {
+  const run = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const state = of.state ?? 'planned'
+  const who = of.person ?? o.person
+  await sql`insert into recovery_runs (id, org_id, project_id, state, pause, files_per_area, kind, way, repository_ids, created_by, started_by, created_at, planned_at, updated_at, ended_at)
+    values (${run}, ${o.orgId}, ${o.projectId}, ${state}, ${state === 'paused' ? (of.pause ?? 'budget') : null}, 10, 'write', 'tree', ${of.repositories ? `{${of.repositories.join(',')}}` : null}::uuid[], ${who}, ${state === 'planned' ? null : who}, ${at}, ${at}, ${at}, ${state === 'done' ? at : null})`
+  if (!of.pages) return run
+  const [chat, answer, area] = [id(), id(), id()]
+  const pages = Array.from({ length: of.pages }, (_, i) => ({ id: `p${i + 1}`, kind: 'document', summary: 'A new page', documentType: 'feature', title: `Room ${i + 1}`, name: `room-${run.slice(-6)}-${i + 1}`, specType: null, flow: null, scope: null, markdown: '## Overview\n\nWhat it is.\n', applied: null }))
+  await sql`insert into spec_agent_chats (id, org_id, project_id, user_id, title, created_at, updated_at) values (${chat}, ${o.orgId}, ${o.projectId}, ${who}, 'A part of the run', ${at}, ${at})`
+  await sql`insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, proposals, created_at, finished_at) values (${answer}, ${o.orgId}, ${chat}, 'agent', 'Here are the pages.', ${pages}::jsonb, ${at}, ${at})`
+  await sql`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files, branch, state) values (${area}, ${o.orgId}, ${o.projectId}, ${run}, 1, '', 'Rooms', '[]', 0, '{}', 'done')`
+  await sql`insert into recovery_jobs (id, org_id, project_id, run_id, area_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at)
+    values (${id()}, ${o.orgId}, ${o.projectId}, ${run}, ${area}, 'area', ${answer}, ${chat}, 'done', 0.01, 0, ${at}, ${at})`
+  for (const page of pages)
+    await sql`insert into recovery_documents (id, org_id, run_id, area_id, kind, name, title, title_key, message_id, proposal_id) values (${id()}, ${o.orgId}, ${run}, ${area}, 'feature', ${page.name}, ${page.title}, ${page.title.toLowerCase()}, ${answer}, ${page.id})`
+  return run
 }
 
 /** Rules of this old system that chance picked, and that the person was asked to grade. */
@@ -310,6 +331,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   out.old_system = await anOldSystem(sql, o, { at: at.old_system })
   out.page_alert = (await anUntestedPage(sql, o, { at: at.page_alert })).id
   out.chat_question = await aChatQuestion(sql, o, { at: at.chat_question })
+  out.long_run = await aLongRun(sql, o, { at: at.long_run, state: 'done', pages: 1 })
   out.reworded_item = await aRewordedItem(sql, o, { at: at.reworded_item })
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 
@@ -368,13 +390,21 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
 
 const MAY = { projectRole: 'editor', mayRunAgentJob: true, mayStartCloudTask: false, maySendWebhook: false, mayChangeWorkItemStatus: false, mayOpenPullRequests: false, cloudTaskPermissionMode: 'safe', maxCostUsd: 1, webhookAllowedHosts: [], allowedSourceSlugs: [], mayRunAgentPrompt: true }
 
-/** A call of an automation that runs for the person, and waits until they decide. */
-export async function aCall(sql: Admin, o: WaitsFor, of: { at?: Date; expiresAt?: Date } = {}): Promise<string> {
+/** A message of Feedback. */
+export async function aMessage(sql: Admin, at: { orgId: string; projectId: string }, message: { number: number; title: string }): Promise<string> {
+  const item = id()
+  await sql`insert into feedback_items (id, org_id, project_id, number, title, body, source, submitter, created_at)
+    values (${item}, ${at.orgId}, ${at.projectId}, ${message.number}, ${message.title}, 'My list is empty.', 'member', '{"kind": "member"}'::jsonb, now())`
+  return item
+}
+
+/** A call of an automation that runs for the person, and waits until they decide. `summary`: what started the run. */
+export async function aCall(sql: Admin, o: WaitsFor, of: { at?: Date; expiresAt?: Date; summary?: Record<string, unknown> } = {}): Promise<string> {
   const [automation, run, call] = [id(), id(), id()]
   const at = of.at ?? new Date(o.now - MINUTE)
   await sql`insert into automations (id, org_id, project_id, name, run_as_user_id, run_as_accepted_at, trigger, action, restrictions, accepted_restrictions, created_by)
     values (${automation}, ${o.orgId}, ${o.projectId}, ${`Read what people say ${++n}`}, ${o.person}, ${at}, '{"type": "schedule", "cron": "0 6 * * *", "timezone": "UTC"}'::jsonb, '{"type": "agent_prompt", "instructions": "Sort what came in."}'::jsonb, '{}'::jsonb, '{}'::jsonb, ${o.other})`
-  await sql`insert into automation_runs (id, org_id, automation_id, trigger_summary, effective_permissions, status, created_at) values (${run}, ${o.orgId}, ${automation}, '{}'::jsonb, ${{ ...MAY, runAsUserId: o.person, agentTools: { triage_feedback: 'confirm' } }}::jsonb, 'waiting', ${at})`
+  await sql`insert into automation_runs (id, org_id, automation_id, trigger_summary, effective_permissions, status, created_at) values (${run}, ${o.orgId}, ${automation}, ${(of.summary ?? {}) as never}::jsonb, ${{ ...MAY, runAsUserId: o.person, agentTools: { triage_feedback: 'confirm' } }}::jsonb, 'waiting', ${at})`
   await sql`insert into automation_pending_calls (id, org_id, run_id, chat_id, message_id, tool, arguments, status, created_at, expires_at)
     values (${call}, ${o.orgId}, ${run}, ${id()}, ${id()}, 'triage_feedback', '{}'::jsonb, 'pending', ${at}, ${of.expiresAt ?? new Date(o.now + 6 * DAY)})`
   return call

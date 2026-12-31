@@ -29,6 +29,7 @@ export { type AskedOfMaker, goodAtItsTest, type MadeUpAnswer, type MadeUpMakers,
 export { MadeUpKeptValues } from './made-up-kept-values.ts'
 export { type MadeUpMemory, madeUpMem0 } from './made-up-memory-service.ts'
 export { madeUpSupermemory, type MadeUpSupermemoryOptions } from './made-up-supermemory.ts'
+export { MEMORY_TOOL_STYLES, type MemoryToolStyle, memoryTools, type MadeUpToolsMemory, madeUpToolsMemory, type MadeUpToolsOptions } from './made-up-memory-tools.ts'
 export { madeUpOwnMemory, type MadeUpOwnOptions } from './made-up-own-memory.ts'
 export { type KeptThere, MADE_UP_CLOUD_MEMORIES, MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, type MadeUpCloudMemory, type MadeUpFaults, madeUpFoundry, madeUpMemoryBank } from './made-up-cloud-memories.ts'
 export { MADE_UP_PAGE_SERVICES, type MadeUpPage, type MadeUpPageService, madeUpDocumentAi, madeUpDocumentIntelligence, madeUpTextract } from './made-up-page-services.ts'

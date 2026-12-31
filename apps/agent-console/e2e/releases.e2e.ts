@@ -1,7 +1,7 @@
 /** Operators see what a release changes before they activate it, and step back as easily: in the Console with the real Runtime (CNS-4). */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
+import { ALL_ON, expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -133,7 +133,7 @@ test('a release that needs an account at a business system names what is missing
   await expect(list.filter({ hasText: '“narrow”' })).toHaveCount(2)
   await expect(list.filter({ hasText: '“narrow”: no account' })).toHaveCount(1)
   // the area does not have the pages of the connections
-  await expect(list.filter({ hasText: '“narrow”: its' })).toHaveText('“narrow”: its settings do not allow this: Delete a task and nobody-knows. An administrator of this area ticks it on the page of the connection.')
+  await expect(list.filter({ hasText: '“narrow”: its' })).toHaveText('“narrow”: its settings do not allow this: Delete a task and nobody-knows. An administrator of this area ticks it on the page of the connection.' + (ALL_ON ? ' Open the connection' : ''))
   await expect(list.filter({ hasText: '“elsewhere”' })).toHaveText('“elsewhere” leads to Todoist, and this release was made for Google Workspace. An administrator of this area makes a connection to Google Workspace.')
   const link = main(page).getByRole('link', { name: 'Open the page of Todoist' })
   await expect(link).toHaveCount(1)

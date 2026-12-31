@@ -62,6 +62,7 @@ import { modelConnectionRoutes } from './model-connections.ts'
 import { modelMakerRoutes } from './model-makers.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
+import { noticeRoutes } from './notices.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { mailDesignRoutes } from './mail-designs.ts'
 import { outsideRoutes } from './outside.ts'
@@ -87,6 +88,7 @@ import { runWorkbenchRoutes } from './run-workbenches.ts'
 import { runPlanRoutes } from './run-plans.ts'
 import { runRoutes } from './runs.ts'
 import { eventAddressRoutes } from './event-addresses.ts'
+import { scheduleCallRoutes } from './schedule-calls.ts'
 import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
@@ -95,6 +97,7 @@ import { helpDoorRoutes } from './help-doors.ts'
 import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
+import { personRequestRoutes } from './person-requests.ts'
 import { studioRoutes } from './studio.ts'
 import { studioPageRoutes } from './studio-page.ts'
 import { telemetryRoutes } from './telemetry.ts'
@@ -157,6 +160,7 @@ export const ROUTES: readonly Route[] = [
   ...recoveryRoutes,
   ...organizationRulesRoutes,
   ...evidenceRoutes,
+  ...personRequestRoutes,
   ...studioPageRoutes,
   ...studioRoutes,
   ...sourceRoutes,
@@ -169,6 +173,7 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeFactRoutes,
   ...wholeFactRoutes,
   ...knowledgeSourceRoutes,
+  ...noticeRoutes,
   ...memoryRoutes,
   ...memoryActivityRoutes,
   ...memoryHealthRoutes,
@@ -188,7 +193,7 @@ export const ROUTES: readonly Route[] = [
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
-  ...scheduleRoutes,
+  ...scheduleRoutes, ...scheduleCallRoutes,
   ...areaFileRoutes,
   ...eventAddressRoutes,
   ...fileRoutes,

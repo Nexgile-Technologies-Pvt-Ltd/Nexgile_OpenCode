@@ -1,7 +1,8 @@
 /**
- * Makes the folder of a chat that moved (CLI-5) here again: the same commit, the same index, the same files. It is always a
- * folder of its own, and no branch, folder or file that was here before is touched. What it makes is chosen first
- * (`choosePlace`), so that whoever is killed in between knows what to take away (`removePlace`) before starting again.
+ * Makes the folder of a chat that moved (CLI-5) here again: the same commit, the same index, the same files. It is a folder
+ * of its own, and no branch, folder or file that was here before is touched; only when the person says so, and nothing of
+ * theirs is open there, it is the folder that they have (`in-place.ts`). What it makes is chosen first (`choosePlace`), so
+ * that whoever is killed in between knows what to take away (`removePlace`) before starting again.
  */
 import { chmod, lstat, mkdir, readdir, rm, rmdir, symlink, writeFile, appendFile, rename } from 'node:fs/promises'
 import { createWriteStream, existsSync } from 'node:fs'
@@ -14,11 +15,12 @@ import { fillWorktreeSubmodules } from '../services/coding-repos/worktree-submod
 import { branchSlug, worktreePath, worktreePathIn } from '../services/coding-repos/worktree'
 import { git, gitLine, gitSays, gitStream } from './git-call'
 import { gitPlaceOf, inFolder, readGitState, SUBMODULE_MODE, type GitPlace } from './git-look'
+import type { InPlace } from './in-place'
 import type { PackReader } from './pack-file'
 
 export class CannotTakeError extends Error {
   constructor(
-    readonly code: 'damaged' | 'commits_missing' | 'unsafe_path' | 'folder_taken',
+    readonly code: 'damaged' | 'commits_missing' | 'unsafe_path' | 'folder_taken' | 'not_clean' | 'in_the_way',
     message: string,
   ) {
     super(message)
@@ -35,6 +37,8 @@ export interface ChosenPlace {
   branch: string | null
   /** The branch is made by this move; one that is here already, at this very commit, is only used. */
   makesBranch: boolean
+  /** CLI-6: the folder is the person's own (`in-place.ts`). */
+  inPlace?: InPlace
 }
 
 /** Chooses names that are free here. `checkout`: the folder of the same repository here, or null. */
@@ -45,14 +49,17 @@ export async function choosePlace(packed: PackedFolder, { checkout, parent, work
   if (!checkout || !source?.head) {
     return { folder: worktreePathIn(parent, name, path => !isFree(path)), checkout: null, branch: source ? validBranch(source.branch) ?? (source.head ? null : 'main') : null, makesBranch: true }
   }
-  const { branch, makesBranch } = await chooseBranch(checkout, validBranch(source.branch), source.head)
+  // Git gives a branch to one folder: a worktree with the main one would take it away from the person
+  const main = (await gitLine(checkout, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']))?.replace(/^origin\//, '')
+  const { branch, makesBranch } = await chooseBranch(checkout, validBranch(source.branch), source.head, main)
   const gitDir = (await commonGitDir(checkout)) ?? join(checkout, '.git')
   const slug = branch ?? source.head.slice(0, 7)
   const folder = worktrees ? worktreePathIn(worktrees, `${safeName(basename(checkout))}-${branchSlug(slug)}`, path => !isFree(path)) : worktreePath(gitDir, slug, path => !isFree(path))
   return { folder, checkout, branch, makesBranch }
 }
 
-async function chooseBranch(repository: string, wanted: string | null, head: string): Promise<{ branch: string | null; makesBranch: boolean }> {
+/** `not`: a name that the chat may not have. */
+export async function chooseBranch(repository: string, wanted: string | null, head: string, not?: string): Promise<{ branch: string | null; makesBranch: boolean }> {
   if (wanted === null) return { branch: null, makesBranch: false }
   const inUse = new Set((await git(repository, ['worktree', 'list', '--porcelain'])).toString('utf8').split('\n').filter(line => line.startsWith('branch refs/heads/')).map(line => line.slice(18)))
   const isBranch = (name: string) => gitSays(repository, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`])
@@ -62,6 +69,7 @@ async function chooseBranch(repository: string, wanted: string | null, head: str
   for (let n = 1; n < parts.length; n++) if (await isBranch(parts.slice(0, n).join('/'))) base = parts.join('-')
   for (let n = 1; ; n++) {
     const branch = n === 1 ? base : `${base}-${n}`
+    if (branch === not) continue
     const at = await gitLine(repository, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`])
     if (at === head && !inUse.has(branch)) return { branch, makesBranch: false }
     if (at === null && !inUse.has(branch) && (await gitLine(repository, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/${branch}/`])) === null) return { branch, makesBranch: true }
@@ -165,7 +173,7 @@ async function copyCommits(from: string, to: string, commits: readonly string[])
   await done
 }
 
-async function takeObjects(reader: PackReader, source: PackedGit, repository: GitPlace): Promise<void> {
+export async function takeObjects(reader: PackReader, source: PackedGit, repository: GitPlace): Promise<void> {
   const { root, commonDir } = repository
   for (const sha of source.bases) {
     if (!(await gitSays(root, ['cat-file', '-e', `${sha}^{commit}`]))) throw new CannotTakeError('commits_missing', 'The commits that this chat builds on are not here any more.')
@@ -208,7 +216,7 @@ async function takeShallow(source: PackedGit, { root, commonDir }: GitPlace): Pr
 }
 
 /** Puts the index and the files of the other side over a folder that stands at its commit. */
-async function changeFolder(reader: PackReader, packed: PackedFolder, folder: string, branch: string | null): Promise<void> {
+export async function changeFolder(reader: PackReader, packed: PackedFolder, folder: string, branch: string | null): Promise<void> {
   const source = packed.git!
   const place = (await gitPlaceOf(folder))!
   const changed = new Set(packed.files.map(file => file.path))
@@ -262,6 +270,9 @@ async function rememberUpstream(folder: string, source: PackedGit, branch: strin
   await gitSays(folder, ['branch', `--set-upstream-to=${upstream.remote}/${upstream.branch}`, branch])
 }
 
+/** Behind the name of a file that is not whole yet. */
+export const HALF_FILE = '.moving~'
+
 async function writeFiles(reader: PackReader, packed: PackedFolder, folder: string): Promise<void> {
   for (const file of packed.files) if (file.kind === 'gone') await removePath(folder, file.path)
   for (const file of packed.files) {
@@ -275,8 +286,12 @@ async function writeFiles(reader: PackReader, packed: PackedFolder, folder: stri
       await symlink(await reader.text(file.entry), at)
       continue
     }
-    await pipeline(reader.stream(file.entry), createWriteStream(at, { flags: 'wx' }))
-    if (process.platform !== 'win32') await chmod(at, file.executable ? 0o755 : 0o644)
+    // Under its name it is whole, whenever this is cut off
+    const half = `${at}${HALF_FILE}`
+    await rm(half, { recursive: true, force: true })
+    await pipeline(reader.stream(file.entry), createWriteStream(half, { flags: 'wx' }))
+    if (process.platform !== 'win32') await chmod(half, file.executable ? 0o755 : 0o644)
+    await rename(half, at)
   }
 }
 
@@ -293,7 +308,7 @@ async function removePath(folder: string, path: string): Promise<void> {
 }
 
 /** Whether a folder on the way to `path` is a link: writing there would write somewhere else. */
-async function linkAbove(folder: string, path: string): Promise<boolean> {
+export async function linkAbove(folder: string, path: string): Promise<boolean> {
   const parts = path.split('/')
   for (let n = 1; n < parts.length; n++) {
     const stat = await lstat(inFolder(folder, parts.slice(0, n).join('/'))).catch(() => null)

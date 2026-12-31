@@ -1,11 +1,12 @@
 # A part of the schema of Linear, for the made-up Linear (linear.ts): what the ready connection asks and changes, and what stands beside it.
-# Taken from https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql (MIT License) on 28 December 2026.
+# Taken from https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql (MIT License) on 28 December 2026, and what the
+# tracker of Specs and an agent in an issue ask (DOR-8) on 31 December 2026.
 
 type Query {
   viewer: User!
   organization: Organization!
   issue(id: String!): Issue!
-  issues(after: String, before: String, filter: IssueFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): IssueConnection!
+  issues(after: String, before: String, filter: IssueFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy, sort: [IssueSortInput!]): IssueConnection!
   searchIssues(after: String, before: String, filter: IssueFilter, first: Int, includeArchived: Boolean, includeComments: Boolean, last: Int, orderBy: PaginationOrderBy, term: String!): IssueSearchPayload!
   team(id: String!): Team!
   teams(after: String, before: String, filter: TeamFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): TeamConnection!
@@ -18,8 +19,19 @@ type Query {
   workflowStates(after: String, before: String, filter: WorkflowStateFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): WorkflowStateConnection!
   cycles(after: String, before: String, filter: CycleFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): CycleConnection!
   attachments(after: String, before: String, filter: AttachmentFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): AttachmentConnection!
+  webhook(id: String!): Webhook!
+  agentSession(id: String!): AgentSession!
+  agentSessions(after: String, before: String, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): AgentSessionConnection!
 }
 type Mutation {
+  issueLabelCreate(input: IssueLabelCreateInput!, replaceTeamLabels: Boolean): IssueLabelPayload!
+  webhookCreate(input: WebhookCreateInput!): WebhookPayload!
+  webhookUpdate(id: String!, input: WebhookUpdateInput!): WebhookPayload!
+  webhookDelete(id: String!): DeletePayload!
+  agentActivityCreate(input: AgentActivityCreateInput!): AgentActivityPayload!
+  agentSessionCreateOnIssue(input: AgentSessionCreateOnIssue!): AgentSessionPayload!
+  agentSessionCreateOnComment(input: AgentSessionCreateOnComment!): AgentSessionPayload!
+  agentSessionUpdate(id: String!, input: AgentSessionUpdateInput!): AgentSessionPayload!
   issueCreate(input: IssueCreateInput!): IssuePayload!
   issueUpdate(id: String!, input: IssueUpdateInput!): IssuePayload!
   issueDelete(id: String!, permanentlyDelete: Boolean): IssueArchivePayload!
@@ -83,8 +95,13 @@ type Issue {
   history(after: String, before: String, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): IssueHistoryConnection!
   previousIdentifiers: [String!]!
   botActor: ActorBot
+  addedToTeamAt: DateTime
+  delegate: User
+  projectMilestone: ProjectMilestone
 }
 input IssueFilter {
+  comments: CommentCollectionFilter
+  delegate: NullableUserFilter
   id: IssueIDComparator
   number: NumberComparator
   title: StringComparator
@@ -125,6 +142,7 @@ type Team {
   cycles(after: String, before: String, filter: CycleFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): CycleConnection!
   projects(after: String, before: String, filter: ProjectFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): ProjectConnection!
   issueEstimationType: String!
+  issueCount(includeArchived: Boolean = false): Int!
   triageEnabled: Boolean!
   cyclesEnabled: Boolean!
 }
@@ -154,6 +172,7 @@ type Comment {
   issue: Issue
   issueId: String
   resolvedAt: DateTime
+  agentSession: AgentSession
 }
 input CommentFilter {
   id: IDComparator
@@ -254,6 +273,7 @@ input IssueCreateInput {
   parentId: String
   projectId: String
   cycleId: String
+  delegateId: String
   subscriberIds: [String!]
 }
 type IssuePayload {
@@ -276,6 +296,7 @@ input IssueUpdateInput {
   parentId: String
   projectId: String
   cycleId: String
+  delegateId: String
   subscriberIds: [String!]
 }
 type IssueArchivePayload {
@@ -621,3 +642,182 @@ type IssueHistory {
 scalar DateTimeOrDuration
 scalar TimelessDateOrDuration
 enum ProjectStatusType { backlog canceled completed paused planned started }
+input IssueSortInput {
+  createdAt: CreatedAtSort
+  updatedAt: UpdatedAtSort
+}
+input CreatedAtSort {
+  nulls: PaginationNulls = last
+  order: PaginationSortOrder
+}
+input UpdatedAtSort {
+  nulls: PaginationNulls = last
+  order: PaginationSortOrder
+}
+enum PaginationNulls { first last }
+enum PaginationSortOrder { Ascending Descending }
+input CommentCollectionFilter {
+  id: IDComparator
+  body: StringComparator
+  createdAt: DateComparator
+  updatedAt: DateComparator
+  user: UserFilter
+  some: CommentFilter
+  every: CommentFilter
+  and: [CommentCollectionFilter!]
+  or: [CommentCollectionFilter!]
+}
+type ProjectMilestone {
+  id: ID!
+  name: String!
+}
+input IssueLabelCreateInput {
+  id: String
+  name: String!
+  color: String
+  description: String
+  isGroup: Boolean
+  parentId: String
+  teamId: String
+}
+type IssueLabelPayload {
+  issueLabel: IssueLabel!
+  success: Boolean!
+  lastSyncId: Float!
+}
+type Webhook {
+  id: ID!
+  url: String
+  label: String
+  enabled: Boolean!
+  allPublicTeams: Boolean!
+  resourceTypes: [String!]!
+  team: Team
+}
+input WebhookCreateInput {
+  id: String
+  url: String!
+  label: String
+  secret: String
+  teamId: String
+  allPublicTeams: Boolean
+  enabled: Boolean = true
+  resourceTypes: [String!]!
+}
+input WebhookUpdateInput {
+  url: String
+  label: String
+  secret: String
+  enabled: Boolean
+  resourceTypes: [String!]
+}
+type WebhookPayload {
+  webhook: Webhook!
+  success: Boolean!
+  lastSyncId: Float!
+}
+type AgentSession {
+  id: ID!
+  status: AgentSessionStatus!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  endedAt: DateTime
+  dismissedAt: DateTime
+  appUser: User!
+  creator: User
+  issue: Issue
+  comment: Comment
+  sourceComment: Comment
+  plan: JSONObject
+  externalLinks: [AgentSessionExternalLink!]!
+  url: String
+  activities(after: String, before: String, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): AgentActivityConnection!
+}
+enum AgentSessionStatus { active awaitingInput complete error pending stale stopping }
+type AgentSessionExternalLink {
+  label: String!
+  url: String!
+}
+type AgentSessionConnection {
+  nodes: [AgentSession!]!
+  pageInfo: PageInfo!
+}
+type AgentSessionPayload {
+  agentSession: AgentSession!
+  success: Boolean!
+  lastSyncId: Float!
+}
+type AgentActivity {
+  id: ID!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  ephemeral: Boolean!
+  signal: AgentActivitySignal
+  signalMetadata: JSON
+  sourceComment: Comment
+  user: User!
+  content: AgentActivityContent!
+}
+union AgentActivityContent = AgentActivityActionContent | AgentActivityElicitationContent | AgentActivityErrorContent | AgentActivityPromptContent | AgentActivityResponseContent | AgentActivityThoughtContent
+type AgentActivityActionContent {
+  action: String!
+  parameter: String!
+  result: String
+}
+type AgentActivityElicitationContent {
+  body: String!
+}
+type AgentActivityErrorContent {
+  body: String!
+}
+type AgentActivityPromptContent {
+  body: String!
+}
+type AgentActivityResponseContent {
+  body: String!
+}
+type AgentActivityThoughtContent {
+  body: String!
+}
+enum AgentActivitySignal { auth continue select stop }
+type AgentActivityConnection {
+  nodes: [AgentActivity!]!
+  pageInfo: PageInfo!
+}
+type AgentActivityPayload {
+  agentActivity: AgentActivity!
+  success: Boolean!
+  lastSyncId: Float!
+}
+input AgentActivityCreateInput {
+  id: String
+  agentSessionId: String!
+  content: JSONObject!
+  ephemeral: Boolean
+  signal: AgentActivitySignal
+  signalMetadata: JSONObject
+}
+input AgentSessionCreateOnIssue {
+  issueId: String!
+  externalLink: String
+  externalUrls: [AgentSessionExternalUrlInput!]
+}
+input AgentSessionCreateOnComment {
+  commentId: String!
+  externalLink: String
+  externalUrls: [AgentSessionExternalUrlInput!]
+}
+input AgentSessionExternalUrlInput {
+  label: String!
+  url: String!
+}
+input AgentSessionUpdateInput {
+  externalLink: String
+  externalUrls: [AgentSessionExternalUrlInput!]
+  addedExternalUrls: [AgentSessionExternalUrlInput!]
+  removedExternalUrls: [String!]
+  plan: JSONObject
+  summary: String
+}
+scalar JSONObject
+scalar JSON

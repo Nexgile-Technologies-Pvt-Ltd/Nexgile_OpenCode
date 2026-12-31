@@ -49,7 +49,7 @@ function List({ org, project, client, address: { of, page }, owner, pages, list 
   return (
     <>
       {page ? <PageReader {...where} {...{ list, of, at: page, place, owner, pages, sending }} onAsk={setAsked} /> : <PagesList {...{ list, of, place, owner, pages, many, sending }} onAsk={setAsked} />}
-      {asked && <SendPagesDialog {...where} pages={asked} onSend={sending.send} onClose={() => setAsked(null)} />}
+      {asked && <SendPagesDialog {...where} pages={asked} ofRun={'run' in of} onSend={sending.send} onClose={() => setAsked(null)} />}
     </>
   )
 }

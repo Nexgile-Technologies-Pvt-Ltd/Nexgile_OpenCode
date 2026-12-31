@@ -146,7 +146,7 @@ test('a call that is missing is named before, and somebody says that it is fine;
 
 test('without a key, at an address that the area does not allow, or where nobody answers, nothing is connected', async () => {
   for (const [more, reason, field] of [
-    [{ key: undefined }, 'unusable', 'key'], [{ key: { value: 'another-one' } }, 'key', 'key'], [{ address: 'https://10.0.0.7' }, undefined, 'value.address'], [{ address: undefined }, undefined, 'value.address'],
+    [{ key: undefined }, 'unusable', 'key'], [{ key: { value: 'schlüssel-1' } }, 'unusable', 'key'], [{ key: { value: 'another-one' } }, 'key', 'key'], [{ address: 'https://10.0.0.7' }, undefined, 'value.address'], [{ address: undefined }, undefined, 'value.address'],
     [{ address: 'http://127.0.0.1:1' }, 'away', 'address'], [{ textsLeaveTheNetwork: false }, undefined, 'textsLeaveTheNetwork'],
   ] as ReadonlyArray<readonly [Body, string | undefined, string]>) {
     const { status, body } = await connect(more)

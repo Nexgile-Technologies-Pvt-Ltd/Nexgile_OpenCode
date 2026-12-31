@@ -2424,6 +2424,106 @@ describe('Triage feedback (FB-3)', () => {
     expect((await runRow(run.runId)).status).toBe('succeeded')
   })
 
+  /** The organisation's switch `specs.full_depth`, on or off for A only (it is off by default). */
+  async function fullDepth(on: boolean): Promise<void> {
+    await changeFlag(
+      w.t.db,
+      'specs.full_depth',
+      (before) => {
+        const { allowOrgs, ...rest } = before ?? { enabled: true }
+        const allow = (allowOrgs ?? []).filter((id) => id !== A)
+        if (on) allow.push(A)
+        return { ...rest, enabled: allow.length > 0, allowOrgs: allow }
+      },
+      { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `SWI-2 test: ${on ? 'on' : 'off'}` },
+    )
+    await w.deps.flags.refresh()
+  }
+
+  test('SWI-2: messages of one minute about one problem become one theme: a run waits until the one before it is through, hears of the theme that it proposed, and the second yes joins the theme that the first one made', async () => {
+    await fullDepth(true)
+    try {
+      const { p, a } = await triaging()
+      const items = [
+        await feedbackItem(p.id, 'My list is gone on the phone', 'I wrote my list on the computer. On my phone the list is empty.'),
+        await feedbackItem(p.id, 'The list on the tablet is empty', 'The list on the tablet stays empty since yesterday.'),
+        await feedbackItem(p.id, 'Phone shows nothing', 'Nothing of my list shows on the phone.'),
+      ]
+      await deliver()
+      const [r1, r2, r3] = await runsOf(a.id)
+      const first = await started(r1!.id)
+      // the second one looks again ten seconds later, and again, as long as the first one works
+      for (const at of [0, 10_000]) {
+        const jobs = await queued(RUN_JOB, 'runId', r2!.id)
+        expect(jobs).toHaveLength(1)
+        await runJob(RUN_JOB, jobs[0]!, w.clock.now + at)
+        expect((await runRow(r2!.id))!.status).toBe('queued')
+        expect((await queued(RUN_JOB, 'runId', r2!.id)).map((j) => j.runAt.getTime())).toEqual([w.clock.now + at + 10_000])
+      }
+
+      const title = 'The list is empty on another device'
+      const triage = (n: number, theme: Record<string, unknown>, quote: string) => ({ project: p.key, item: items[n]!.key, ...theme, quote, reason: 'It asks for the same list everywhere.' })
+      const [call1] = await waiting(first, [['triage_feedback', triage(0, { newTheme: { title, description: 'The list that somebody wrote on one device\nis not on the next one.' } }, 'On my phone the list is empty')]])
+
+      // the first one waits for a person now: the second one begins, and hears of the theme that is no theme yet
+      const second = await started(r2!.id)
+      await asAgent(second.turn, async (c) => {
+        const themes = await tool(c, 'list_feedback_themes', { project: p.key })
+        expect(themes.structuredContent.proposed).toEqual([{ title, description: 'The list that somebody wrote on one device\nis not on the next one.', items: [items[0]!.key] }])
+        const text = (themes.content as Array<{ text: string }>).map((x) => x.text).join('\n')
+        expect(text).toContain(`- “${title}” (${items[0]!.key}): The list that somebody wrote on one device is not on the next one.`)
+        expect(text).toContain('propose a new theme with exactly that title')
+        return null
+      })
+      const [call2] = await waiting(second, [['triage_feedback', triage(1, { newTheme: { title: title.toUpperCase() } }, 'The list on the tablet stays empty')]])
+      const third = await started(r3!.id)
+      await asAgent(third.turn, async (c) => {
+        const themes = await tool(c, 'list_feedback_themes', { project: p.key })
+        expect(themes.structuredContent.proposed.map((x: { title: string; items: string[] }) => [x.title, x.items])).toEqual([[title, [items[0]!.key, items[1]!.key]]])
+        return null
+      })
+
+      ok(await approve(first.runId, call1!))
+      // whoever sorts after the yes is told of the theme by its key
+      await asAgent(third.turn, async (c) => {
+        const themes = await tool(c, 'list_feedback_themes', { project: p.key })
+        expect(themes.structuredContent.proposed.map((x: { items: string[] }) => x.items)).toEqual([[items[1]!.key]])
+        const refused = await tool(c, 'triage_feedback', triage(2, { newTheme: { title } }, 'Nothing of my list'))
+        expect([codeOf(refused), messageOf(refused)]).toEqual(['invalid_input', expect.stringContaining('already has this title: pass theme THM-3')])
+        return null
+      })
+      // the second yes: no second theme of the same name, but one theme with both
+      const joined = await approve(second.runId, call2!)
+      ok(joined)
+      expect(joined.body.pendingCall).toMatchObject({ status: 'approved', result: { code: 'ok' } })
+      const themes = (await w.t.admin`select id::text as id, title from feedback_themes where project_id = ${p.id} and lower(title) = lower(${title})`) as Array<{ id: string; title: string }>
+      expect(themes.map((t) => t.title)).toEqual([title])
+      for (const n of [0, 1]) expect(await itemState(items[n]!.id)).toEqual({ status: 'triaged', themeId: themes[0]!.id })
+      expect(await quotesIn(themes[0]!.id)).toEqual(['On my phone the list is empty', 'The list on the tablet stays empty'])
+      expect((await callsOf(second.runId)).map((c) => c.status)).toEqual(['approved'])
+    } finally {
+      await fullDepth(false)
+    }
+  }, 60_000)
+
+  test('SWI-2: with specs.full_depth off the runs begin side by side as before; a chat with a person is not told of the proposals of runs', async () => {
+    const { p, a } = await triaging()
+    await feedbackItem(p.id, 'My list is gone on the phone', 'On my phone the list is empty.')
+    await feedbackItem(p.id, 'The list on the tablet is empty', 'The list on the tablet stays empty.')
+    await deliver()
+    const [r1, r2] = await runsOf(a.id)
+    const [first, second] = [await started(r1!.id), await started(r2!.id)]
+    for (const run of [first, second]) {
+      await asAgent(run.turn, async (c) => {
+        expect((await tool(c, 'list_feedback_themes', { project: p.key })).structuredContent.proposed).toBeUndefined()
+        return null
+      })
+      finish(run.turn, { done: true, costUsd: 0.01 })
+      await ended(run.messageId)
+      await answerCheck(run.runId)
+    }
+  }, 60_000)
+
   test('a person triages the item while its call waits: approving it moves nothing (version_conflict) and the agent is told; an item a person triaged first is not kept for approval at all', async () => {
     const { p, a, slow, dark } = await triaging()
     const stuck = await feedbackItem(p.id, 'Stuck on the payment step', STUCK)

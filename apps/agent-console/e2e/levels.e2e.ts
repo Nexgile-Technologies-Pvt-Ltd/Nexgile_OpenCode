@@ -190,6 +190,7 @@ test('the model for everything else is the first one of the role: another one th
 })
 
 test('who sees it and who changes it, asked of the page and of the routes', async ({ context, browser, bench }) => {
+  await bench.asWritten('colander', 'winnow')
   // the settings file alone says it here
   const { page, api } = await open(bench, context, 'colander')
   await expect(card(page)).toContainText('switched on')

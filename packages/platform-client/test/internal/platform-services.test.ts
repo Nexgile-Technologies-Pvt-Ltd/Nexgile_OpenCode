@@ -80,7 +80,7 @@ describe('PLATFORM_SERVICES', () => {
       skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
       'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'], pushes: [] },
       previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },
-      'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop'], pushes: [] },
+      'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
       'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
       push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },
     })

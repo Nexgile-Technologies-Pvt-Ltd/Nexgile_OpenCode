@@ -102,6 +102,17 @@ describe('what somebody has', () => {
     expect(mayUseChannel('sessions:command', [])).toBe(true)
     expect(mayUseChannel('threads:stopThread', [])).toBe(false)
     expect(mayUseChannel('threads:stopThread', [START])).toBe(true)
+    // to turn it off again, to merge, to answer: some calls of these need something else than the channel usually does
+    for (const channel of ['threads:cardAction', 'threads:prAction', 'threads:setPrSwitch', 'prWatch:setAutoMerge']) expect([channel, mayUseChannel(channel, [])]).toEqual([channel, true])
+  })
+
+  it('a channel whose arguments only ask for more is not there without what every call of it needs', () => {
+    for (const channel of ['sessions:create', 'projects:create', 'projects:update', 'workspaceSettings:update']) {
+      const usual = callNeeds(channel).flat()
+      expect([channel, usual.length]).not.toEqual([channel, 0])
+      expect([channel, mayUseChannel(channel, CLOUD_RIGHTS.filter(right => !usual.includes(right)))]).toEqual([channel, false])
+      expect([channel, mayUseChannel(channel, usual)]).toEqual([channel, true])
+    }
   })
 
   it('the place alone decides when no rights are named', () => {

@@ -167,6 +167,7 @@ export interface MeRow {
   displayName: string | null
   workArea: WorkArea | null
   acceptsAtOnce: boolean
+  quietUseSign: boolean
 }
 
 export interface SessionListRow {
@@ -579,12 +580,12 @@ export class IdentityStore {
   async me(userId: string): Promise<MeRow | null> {
     const rows = await this.db.withUser(
       userId,
-      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean }>`
-        select id, primary_email, email_verified, display_name, work_area, accepts_at_once from users where id = ${userId} and deleted_at is null`,
+      (tx) => tx.sql<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean; quiet_use_sign: boolean }>`
+        select id, primary_email, email_verified, display_name, work_area, accepts_at_once, quiet_use_sign from users where id = ${userId} and deleted_at is null`,
       { name: 'identity.me' },
     )
     const r = rows[0]
-    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name, workArea: r.work_area, acceptsAtOnce: r.accepts_at_once } : null
+    return r ? { id: r.id, email: r.primary_email, emailVerified: r.email_verified, displayName: r.display_name, workArea: r.work_area, acceptsAtOnce: r.accepts_at_once, quietUseSign: r.quiet_use_sign } : null
   }
 
   async listSessions(userId: string): Promise<SessionListRow[]> {
@@ -634,24 +635,25 @@ export class IdentityStore {
 
   /**
    * What the person says about themselves (`PATCH /api/v1/me`): their name, as the people of their organisations see it,
-   * what they mostly do, and whether they accept offered changes at once (RVW-4). What is left out stays. A name the account server gives at a later sign-in replaces it
+   * what they mostly do, whether they accept offered changes at once (RVW-4), and whether the sign of their use is there only near the end of a budget (CTL-12). What is left out stays. A name the account server gives at a later sign-in replaces it
    * (finishSignIn); the sign-in by email gives none. All as they are afterwards; null when the person no longer exists.
    */
   async updateProfile(
     userId: string,
-    change: { displayName?: string | undefined; workArea?: WorkArea | null | undefined; acceptsAtOnce?: boolean | undefined },
+    change: { displayName?: string | undefined; workArea?: WorkArea | null | undefined; acceptsAtOnce?: boolean | undefined; quietUseSign?: boolean | undefined },
     ctx: { ip: string; userAgent: string | null; requestId: string },
-  ): Promise<{ displayName: string | null; workArea: WorkArea | null; acceptsAtOnce: boolean } | null> {
+  ): Promise<{ displayName: string | null; workArea: WorkArea | null; acceptsAtOnce: boolean; quietUseSign: boolean } | null> {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('identity.update_profile')<{ display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean }>`
+        const rows = await tx.named('identity.update_profile')<{ display_name: string | null; work_area: WorkArea | null; accepts_at_once: boolean; quiet_use_sign: boolean }>`
           update users
           set display_name = coalesce(${change.displayName ?? null}, display_name),
               work_area = case when ${change.workArea !== undefined} then ${change.workArea ?? null} else work_area end,
-              accepts_at_once = coalesce(${change.acceptsAtOnce ?? null}, accepts_at_once)
+              accepts_at_once = coalesce(${change.acceptsAtOnce ?? null}, accepts_at_once),
+              quiet_use_sign = coalesce(${change.quietUseSign ?? null}, quiet_use_sign)
           where id = ${userId} and deleted_at is null
-          returning display_name, work_area, accepts_at_once`
+          returning display_name, work_area, accepts_at_once, quiet_use_sign`
         const row = rows[0]
         if (!row) return null
         // The others give no rights and are shown to nobody else, so only a name leaves an event.
@@ -661,7 +663,7 @@ export class IdentityStore {
             tx,
           )
         }
-        return { displayName: row.display_name, workArea: row.work_area, acceptsAtOnce: row.accepts_at_once }
+        return { displayName: row.display_name, workArea: row.work_area, acceptsAtOnce: row.accepts_at_once, quietUseSign: row.quiet_use_sign }
       },
       { name: 'identity.update_profile' },
     )

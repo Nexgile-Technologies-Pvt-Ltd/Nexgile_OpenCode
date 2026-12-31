@@ -1,9 +1,9 @@
-/** The memory services of three clouds, Mem0, Supermemory and the own one of a company behind a proxy and with TLS, as the Runtime reaches them (REM-1, #2165; REM-2, #2166). */
+/** The memory services of three clouds, Mem0, Supermemory, the own one of a company and an MCP server with tools behind a proxy and with TLS, as the Runtime reaches them (REM-1, #2165; REM-2, #2166). */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MEMORY_SERVICES, type MemoryServiceKind, memoryServiceSchema, ServiceIdentities, tryService, tryTalks } from '../../../packages/agent-runtime/src/agent-memory/index.ts'
+import { MEMORY_SERVICES, type MemoryServiceKind, memoryServiceSchema, offeredTools, ServiceIdentities, tryService, tryTalks } from '../../../packages/agent-runtime/src/agent-memory/index.ts'
 import { systemClock } from '../../../packages/agent-runtime/src/clock/index.ts'
 import { startDocumentCompany } from '../fake-document-company.ts'
 import { KINDS, type Memories, parseArgs, startMemories } from '../fake-memories.ts'
@@ -28,16 +28,19 @@ const through = (proxyOf: (host: string) => string, authorities: string[]) => (u
 const authority = (at: string): string => readFileSync(join(at, 'authority.pem'), 'utf8')
 
 /** The service as an administrator connects it with what stands on the page. */
-async function connected(kind: Kind, fetch = through(() => memories.url, [authority(folder)])) {
+async function connected(kind: Kind, fetch = through(() => memories.url, [authority(folder)]), joined?: object) {
   const { services } = (await own('GET', '/_dev')).body
   const { title: _, key: shown, address, ...place } = services[kind]
   const key = kind === 'agentcore' ? Object.values(shown).join(':') : kind === 'vertex' ? await (await globalThis.fetch(`${memories.url}/_dev/google.json`)).text() : shown
   const made: MemoryServiceKind = MEMORY_SERVICES[kind]
-  const settings = memoryServiceSchema(made).parse({ ...(address !== undefined && { address }), ...(Object.keys(place).length > 0 && { place, signIn: 'key' }), textsLeaveTheNetwork: true })
-  const options = { settings, key: async () => key, fetch, identities: new ServiceIdentities({ fetch, clock: systemClock, env: {} }) }
+  const identities = new ServiceIdentities({ fetch, clock: systemClock, env: {} })
+  // an administrator takes what is proposed
+  const join = kind === 'mcp' ? joined ?? (await offeredTools(identities.servers, { address, key }, never)).proposal : undefined
+  const settings = memoryServiceSchema(made).parse({ ...(join && { join }), ...(address !== undefined && { address }), ...(Object.keys(place).length > 0 && { place, signIn: 'key' }), textsLeaveTheNetwork: true })
+  const options = { settings, key: async () => key, fetch, identities }
   const service = made.open(options)
   // as the page tries it
-  const trial = () => (made.trial ? made.trial(options, { waitMs: 2_000, clock: systemClock, signal: never }) : tryService(service, systemClock, never))
+  const trial = () => (made.trial ? made.trial(options, { waitMs: 2_000, clock: systemClock, signal: never, mayLearn: true }) : tryService(service, systemClock, never))
   return { service, talks: made.talks?.open(options), trial }
 }
 const never = AbortSignal.timeout(60_000)
@@ -87,9 +90,25 @@ test('the own service of a company mixes two people and takes any key when it is
   expect((await own('POST', '/_dev/does', { service: 'mem0', mixesOwners: true })).body.error).toContain('"mixesOwners" is not something')
 })
 
+test('an MCP server that forgets everybody when it is asked for one, and takes any key: a trial says so, and what somebody corrects there keeps its last line', async () => {
+  const { trial } = await connected('mcp')
+  const well = (await trial()) as { ok: boolean; join: Record<string, unknown> }
+  expect([well.ok, Object.keys(well.join).length]).toEqual([true, 7])
+  await own('POST', '/_dev/does', { service: 'mcp', forgetsEverybody: true, takesAnyKey: true })
+  const { checked } = (await trial()) as { checked: Array<{ id: string; is: string }> }
+  expect(checked.filter(({ is }) => is === 'wrong').map(({ id }) => id)).toEqual(['forget', 'areas', 'wrong_key', 'no_key'])
+  await own('POST', '/_dev/does', { service: 'mcp' })
+  const { service } = await connected('mcp', undefined, well.join)
+  const id = await service.write('nexgile-finance', entry('Wants letters in German.'), never)
+  const [there] = (await own('GET', '/_dev/kept')).body.entries.mcp
+  expect(there.text).toBe('Wants letters in German.')
+  expect((await own('POST', '/_dev/change', { service: 'mcp', id: there.id, text: 'Wants letters in English.' })).status).toBe(200)
+  expect((await service.read('nexgile-finance', id, never))!.text).toBe('Wants letters in English.')
+}, 30_000)
+
 test('a command that it does not know is refused with the reason, and one from another page is not taken', async () => {
   expect((await own('POST', '/_dev/does', { service: 'mem0', isFull: true })).body.error).toContain('"isFull" is not something that this service can do')
-  expect((await own('POST', '/_dev/does', { service: 'nowhere' })).body.error).toContain('"service" is one of agentcore, azurefoundry, vertex, mem0, supermemory, own')
+  expect((await own('POST', '/_dev/does', { service: 'nowhere' })).body.error).toContain('"service" is one of agentcore, azurefoundry, vertex, mem0, supermemory, own, mcp')
   expect((await own('POST', '/_dev/say', { conversation: 'talk-1', author: 'bot', text: 'Hello' })).body.error).toContain('no such conversation')
   expect((await own('POST', '/_dev/nothing', {})).status).toBe(400)
   expect((await own('POST', '/_dev/does', { service: 'vertex' }, 'text/plain')).status).toBe(415)

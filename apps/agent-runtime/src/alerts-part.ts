@@ -2,7 +2,7 @@
  * Alerts in the program (OBS-4): asks what the alerts of each area ask, all fifteen seconds, and sends what is due. Every copy of the program does it, and
  * the database says which of them does what. docs/agents/alerts.md is the page.
  */
-import { AlertDesk, alertOfTries, alertsOfBudgets } from '@nexgile/agent-runtime/alerts'
+import { AlertDesk, alertOfCalls, alertOfTries, alertsOfBudgets } from '@nexgile/agent-runtime/alerts'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { ConnectionRepairs } from '@nexgile/agent-runtime/connectors/area'
@@ -53,7 +53,7 @@ export function createAlerts({ settings, areaSettings, store, budgets, stops, re
     rulesOf: (area) => {
       if (!isOn(area)) return {}
       const own = areaSettings.of(area, 'alerts')
-      return { ...own, ...(hasFeature(settings, area, 'budgets') && alertsOfBudgets(areaSettings.of(area, 'budgets'))), ...(mailer && hasFeature(settings, area, 'schedules') && alertOfTries(own)) }
+      return { ...own, ...(hasFeature(settings, area, 'budgets') && alertsOfBudgets(areaSettings.of(area, 'budgets'))), ...(mailer && hasFeature(settings, area, 'schedules') && { ...alertOfTries(own), ...alertOfCalls(own) }) }
     },
     budgetsOf: async (area) => (await budgets.list(area))?.budgets ?? [],
     isStopped: async (areaId) => (await stops.covering({ areaId })) !== null,

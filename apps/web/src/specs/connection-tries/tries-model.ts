@@ -4,7 +4,7 @@ import { formatNumber } from '../../format'
 import { problemKey } from '../../settings/pages/connection-model'
 import { reasonOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { WHY } from './why'
+import { whySet } from './why'
 
 export const TRIES_PATH = '/operate/connections'
 export const tryPath = (place: TryPlace): string => `${TRIES_PATH}/${place}`
@@ -30,12 +30,13 @@ export const FAMILIES = {
 export const nameKey = (place: TryPlace): string => `specs.tries.place.${place}`
 export const systemKey = (place: TryPlace): string => `specs.tries.system.${place}`
 export const costKey = (cost: ConnectionTryCost, isShort = false): string => `specs.tries.${isShort ? 'cost' : 'costs'}.${cost}`
-export const stepKeys = (place: TryPlace, step: string): { title: string; here: string; there: string } => ({
-  title: `specs.tries.step.${FAMILIES[place]}.${step}.title`,
-  here: `specs.tries.step.${FAMILIES[place]}.${step}.here`,
-  // absent where nothing is pressed over there
-  there: `specs.tries.there.${place}.${step}`,
-})
+/** Steps that are another thing at one system than at the others of its kind: Notion tells nobody who may open a page there. */
+export const OWN_STEPS: Partial<Record<TryPlace, readonly string[]>> = { notion: ['choose', 'copy', 'readers', 'same_people'] }
+export function stepKeys(place: TryPlace, step: string): { title: string; here: string; there: string } {
+  const words = `specs.tries.step.${OWN_STEPS[place]?.includes(step) ? place : FAMILIES[place]}.${step}`
+  // `there` is absent where nothing is pressed over there
+  return { title: `${words}.title`, here: `${words}.here`, there: `specs.tries.there.${place}.${step}` }
+}
 
 export type Tone = 'waits' | 'good' | 'quiet'
 export const TONES: Readonly<Record<Tone, string>> = {
@@ -73,10 +74,10 @@ export function wrongKey(wrong: string, place: TryPlace): string {
   return `specs.tries.wrong.${WRONGS.has(wrong) ? wrong : 'other'}`
 }
 export const WHY_PLACES = ['first', 'second', 'third'] as const
-export const whyKeys = (wrong: string): string[] => WHY_PLACES.map((n) => `specs.tries.why.${WRONGS.has(wrong) ? WHY[wrong as TryWrong] : WHY.other}.${n}`)
+export const whyKeys = (wrong: string, place: TryPlace): string[] => WHY_PLACES.map((n) => `specs.tries.why.${whySet(WRONGS.has(wrong) ? (wrong as TryWrong) : 'other', place)}.${n}`)
 
 export const SEEN = [
-  'places', 'rights_missing', 'rights_too_many', 'own_account', 'people', 'choices', 'meetings', 'speakers', 'after_minutes', 'after_seconds', 'took_minutes', 'took_seconds', 'sound_minutes', 'sound_seconds', 'recordings', 'megabytes', 'recordings_deleted', 'recordings_kept', 'files',
+  'places', 'rights_missing', 'rights_too_many', 'own_account', 'people', 'signed_out', 'choices', 'meetings', 'speakers', 'after_minutes', 'after_seconds', 'took_minutes', 'took_seconds', 'sound_minutes', 'sound_seconds', 'recordings', 'megabytes', 'recordings_deleted', 'recordings_kept', 'files',
   'left_out', 'readers_named', 'readers_everybody', 'readers_unknown', 'addresses', 'mails', 'refused', 'threads',
 ] as const
 const KNOWN_SEEN: ReadonlySet<string> = new Set(SEEN)

@@ -330,6 +330,7 @@ test('an operator deletes everything about a person with every agent, and the pa
 })
 
 test('the address of the page with the number of another person leads nowhere, and an area with nothing about somebody is not there for them', async ({ context, bench }) => {
+  await bench.asWritten('finance')
   const { number } = await somebody(bench)
   const page = await open(bench, context, { path: `memory?search=${number}` })
   await main(page).getByRole('listitem').filter({ hasText: 'trip-booker' }).getByRole('link').click()

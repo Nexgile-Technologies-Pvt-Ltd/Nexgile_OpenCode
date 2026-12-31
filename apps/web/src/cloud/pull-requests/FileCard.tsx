@@ -9,21 +9,13 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { CARD, FOCUS, LINK } from '../looks'
 import type { Differences } from './differences'
 import type { Row, Side } from './difference'
-import { DifferenceView, type Lines } from './DifferenceView'
+import { DifferenceView, type Beside, type Lines, type Picked } from './DifferenceView'
 import { Near } from './Near'
 import { Pill, Size } from './parts'
 import { pullRequestRefusal } from './problems'
 import { linesOf, LONG_LINES } from './reading'
 import { useDifference } from './use-pull-requests'
 import { nameOf, QUIET_KEYS, statusWord } from './words'
-
-/** What belongs to a line of one file, such as what the automatic review found. `at` null: nobody knows the line in this commit. */
-export interface Beside {
-  at: { side: Side; line: number } | null
-  key: string
-  /** An item of a list. */
-  node: ReactNode
-}
 
 export interface FileCardProps {
   index: number
@@ -35,6 +27,10 @@ export interface FileCardProps {
   spot: Lines | null
   turn: number
   beside: readonly Beside[]
+  /** The lines that somebody marked in this file, and what they may do with them. */
+  picked?: Picked | null
+  tools?: ReactNode
+  onPick?: ((index: number, picked: Picked) => void) | undefined
   /** The pull request at its Git host, and the name of the host. */
   url: string
   host: string
@@ -61,7 +57,7 @@ function Picture({ src, label, alt }: { src: string; label: string; alt: string 
   )
 }
 
-function Body({ index, file, all, isSideBySide, spot, turn, beside, url, host, pictureOf }: Omit<FileCardProps, 'isOpen' | 'onToggle' | 'onRead'>) {
+function Body({ index, file, all, isSideBySide, spot, turn, beside, picked, tools, onPick, url, host, pictureOf }: Omit<FileCardProps, 'isOpen' | 'onToggle' | 'onRead'>) {
   const { t } = useTranslation()
   const hasLines = file.without === null && !file.isPicture
   const difference = useDifference(all, index, hasLines)
@@ -71,10 +67,8 @@ function Body({ index, file, all, isSideBySide, spot, turn, beside, url, host, p
     for (const one of beside) if (one.at) all.set(keyOf(one.at), [...(all.get(keyOf(one.at)) ?? []), one])
     return all
   }, [beside])
-  const under = useCallback((row: Row): ReactNode => {
-    const found = SIDES.flatMap((side) => (row[side]?.[side] ? atLine.get(keyOf({ side, line: row[side][side]! })) ?? [] : []))
-    return found.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-2">{found.map((one) => <Fragment key={one.key}>{one.node}</Fragment>)}</ul> : null
-  }, [atLine])
+  const under = useCallback((row: Row): readonly Beside[] => SIDES.flatMap((side) => (row[side]?.[side] ? atLine.get(keyOf({ side, line: row[side][side]! })) ?? [] : [])), [atLine])
+  const pick = useMemo(() => onPick && ((next: Picked) => onPick(index, next)), [onPick, index])
   /** Those whose line the difference does not show: they stand above it. */
   const above = useMemo(() => {
     const lines = new Set(hunks?.flatMap((hunk) => hunk.lines.flatMap((line) => SIDES.flatMap((side) => (line[side] ? [keyOf({ side, line: line[side] })] : [])))))
@@ -100,7 +94,7 @@ function Body({ index, file, all, isSideBySide, spot, turn, beside, url, host, p
       )}
       {hasLines && difference.state === 'there' && (
         <div className="min-w-0 border-t border-border">
-          {hunks && hunks.length > 0 ? <DifferenceView path={file.path} hunks={hunks} isSideBySide={isSideBySide} spot={spot} turn={turn} under={under} /> : <p className="px-4 py-3 text-label-sm text-secondary" data-no-lines="">{t(file.status === 'renamed' || file.status === 'copied' ? 'web.pullRequests.without.same' : 'web.pullRequests.without.empty')}</p>}
+          {hunks && hunks.length > 0 ? <DifferenceView path={file.path} hunks={hunks} isSideBySide={isSideBySide} spot={spot} turn={turn} under={under} picked={picked ?? null} tools={tools} onPick={pick} /> : <p className="px-4 py-3 text-label-sm text-secondary" data-no-lines="">{t(file.status === 'renamed' || file.status === 'copied' ? 'web.pullRequests.without.same' : 'web.pullRequests.without.empty')}</p>}
           {difference.isCut && <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-2.5 text-label-sm text-secondary" data-cut="">{t('web.pullRequests.difference.cut')} {atHost}</p>}
         </div>
       )}
@@ -138,7 +132,7 @@ export const FileCard = memo(function FileCard({ onToggle, onRead, isOpen, ...re
         </label>
       </header>
       <div id={`${id}-body`} hidden={!isOpen}>
-        {isOpen && <Near height={heightOf(file)} isNeeded={spot !== null}><Body {...rest} /></Near>}
+        {isOpen && <Near height={heightOf(file)} isNeeded={spot !== null || rest.picked != null}><Body {...rest} /></Near>}
       </div>
       {!isOpen && isLong && !file.isRead && file.quiet === null && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-3 text-label-sm text-secondary" data-long="">

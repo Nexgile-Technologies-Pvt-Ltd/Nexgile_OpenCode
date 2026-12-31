@@ -3,6 +3,7 @@
  * it, and an administrator connects a service. While an area moves from one to another there are two of them (REM-1, #2165). The way back, and the way
  * to stop a move, is a change of the setting `memoryServices.<service>` to "nothing", with a reason too.
  */
+import type { Join as ToolJoin } from '@nexgile/agent-runtime/agent-memory'
 import { namedPlace } from '@nexgile/agent-runtime/secrets'
 import { CALLS_TO_DO_WITHOUT } from '@nexgile/agent-spec/memory-service'
 import { z } from 'zod'
@@ -31,7 +32,7 @@ const Replaces = z.int().min(1).max(2_147_483_647).nullable()
 
 const SignIn = z.enum(['machine', 'workload', 'key'])
 /** What a service asks for beside its address, such as the region. */
-const PlaceFields = z.object({ region: z.string(), memory: z.string(), store: z.string(), project: z.string(), engine: z.string(), tenant: z.string(), client: z.string() }).partial()
+const PlaceFields = z.object({ region: z.string(), memory: z.string(), store: z.string(), project: z.string(), engine: z.string(), tenant: z.string(), client: z.string(), header: z.string() }).partial()
 const Promises = z.object({
   /** Whose memory it is, forgetting each entry when its time is over, and finding in the whole area: who does it. `here`: the service does not, so the Runtime does. */
   owner: z.enum(['there', 'here']), ends: z.enum(['there', 'here']), area: z.enum(['there', 'here']),
@@ -51,6 +52,23 @@ const Talks = z.object({
 })
 
 const Calls = z.array(z.enum(CALLS_TO_DO_WITHOUT))
+
+/** What goes into the fields of a tool: JSON with words in braces, such as `{ "user_id": "{owner}", "content": "{text}" }`. */
+const Give = z.record(z.string().max(200), z.unknown())
+const Where = z.string().max(300)
+const Joined = { /** The name of the tool. */ tool: z.string().max(200), /** Of the tool as it was looked at. With another one nothing goes there. */ digest: z.string().max(100), give: Give }
+/** Which tool of an MCP server does which call. The Runtime needs the first three, and does something else instead of the others. */
+const Join = z.strictObject({
+  write: z.strictObject(Joined),
+  /** Where its answer has the entries: names of fields with dots between them. `next`: what leads to the next page. `none`: what it says instead of an empty list. `from`: the number of its first page. What is left out is found out when it is tried. */
+  list: z.strictObject({ ...Joined, entries: Where.optional(), id: Where.optional(), text: Where.optional(), next: Where.optional(), none: Where.optional(), from: z.int().min(0).max(1).optional() }),
+  delete: z.strictObject(Joined),
+  change: z.strictObject(Joined).optional(),
+  read: z.strictObject({ ...Joined, text: Where.optional() }).optional(),
+  find: z.strictObject({ ...Joined, entries: Where.optional(), id: Where.optional(), text: Where.optional(), likeness: Where.optional() }).optional(),
+  forget: z.strictObject(Joined).optional(),
+})
+const Words = z.array(z.string())
 const Tried = z.object({
   at: Time,
   /** What is wrong, such as `key`, `away` or `wrong`. Null: it does what it should. */
@@ -73,6 +91,8 @@ const Service = z.object({
   promises: Promises.nullable(),
   /** The calls that the service does not have. An administrator has said that this is fine, and the Runtime does without them. */
   without: Calls,
+  /** How the tools of an MCP server are joined. Null: it is no such server, or the setting does not hold. */
+  join: Join.nullable(),
   /** The last trial of it. Null: nobody has tried it since this version of the Runtime. */
   tried: Tried.nullable(),
   /** `moving`: the entries go there, and agents read from where they did before. `used`: agents get what stands there. `leaving`: no agent reads there any more, and the service deletes everything of this area. */
@@ -97,9 +117,9 @@ type Shown = z.input<typeof Service>
 const triedOf = ({ at, problem, message, lines, slowestMs, foundAfterMs }: ServiceTried): z.input<typeof Tried> => ({ at, problem, message, lines, slowestMs, foundAfterMs })
 function serviceOf({ row, service: id, counts, left, change, talks, ...one }: PlaceNow, names: ReadonlyMap<string, string>): Shown {
   const person = (who: string) => ({ id: who, name: names.get(who) ?? null })
-  const { title, address, place, signIn, promises, without, key, secret, keyGivenAt, isBroken } = one
+  const { title, address, place, signIn, promises, without, join, key, secret, keyGivenAt, isBroken } = one
   return {
-    id, title, address, place, signIn, promises, without: [...without], key, secret, keyGivenAt, isBroken,
+    id, title, address, place, signIn, promises, without: [...without], join: join as Shown['join'], key, secret, keyGivenAt, isBroken,
     tried: row.tried && row.triedAt && triedOf({ ...row.tried, at: row.triedAt }),
     state: row.state as Shown['state'],
     since: row.leavingAt ?? row.usedAt ?? row.beganAt,
@@ -153,7 +173,7 @@ export const memoryServiceRoutes = [
         addressExample: z.string(),
         needsAddress: z.boolean(),
         /** What an administrator says beside the address. `onlyWith`: with these ways of signing in alone. `optionalWith`: with these ways nobody has to say it. */
-        fields: z.array(z.object({ name: z.enum(['region', 'memory', 'store', 'project', 'engine', 'tenant', 'client']), example: z.string(), choices: z.array(z.string()), onlyWith: z.array(SignIn).nullable(), optionalWith: z.array(SignIn) })),
+        fields: z.array(z.object({ name: z.enum(['region', 'memory', 'store', 'project', 'engine', 'tenant', 'client', 'header']), example: z.string(), choices: z.array(z.string()), onlyWith: z.array(SignIn).nullable(), optionalWith: z.array(SignIn) })),
         /** The ways to sign in, the usual one first. */
         signIn: z.array(SignIn),
         /** Where people find the key, and how it looks when it is more than one word. Null: whoever runs the service has made it. */
@@ -162,6 +182,8 @@ export const memoryServiceRoutes = [
         promises: Promises,
         /** It can lack some of its calls, when an administrator says that this is fine ("without"). */
         mayLack: z.boolean(),
+        /** It is a server with tools, and an administrator joins them (`memory.service_tools`, and then "join"). */
+        joins: z.boolean(),
         /** What of it can keep the conversations of the area too, and give back what others add to them there. Null: nothing, or nobody talks with an agent in this area. */
         talks: z.object({ title: z.string() }).nullable(),
         /** The number of the newest change of the setting, which the next one names. */
@@ -186,8 +208,8 @@ export const memoryServiceRoutes = [
         service: now && serviceOf(now, names),
         others: others.map((one) => serviceOf(one, names)),
         last,
-        offers: offers.map(({ service, needsAddress = false, mayLack = false, keyForm = null, fields, signIn, forbidden, ...offer }) => ({
-          ...offer, id: service, whyNot: forbidden?.message ?? null, forbiddenBy: forbidden?.by ?? null, needsAddress, mayLack, keyForm, signIn: [...signIn],
+        offers: offers.map(({ service, needsAddress = false, mayLack = false, joins = false, keyForm = null, fields, signIn, forbidden, ...offer }) => ({
+          ...offer, id: service, whyNot: forbidden?.message ?? null, forbiddenBy: forbidden?.by ?? null, needsAddress, mayLack, joins, keyForm, signIn: [...signIn],
           fields: fields.map(({ name, example, choices = [], onlyWith = null, optionalWith = [] }) => ({ name, example, choices: [...choices], onlyWith: onlyWith && [...onlyWith], optionalWith: [...optionalWith] })),
         })),
         waits: waits && { by: { id: waits.by, name: names.get(waits.by) ?? null }, service: waits.service },
@@ -217,6 +239,8 @@ export const memoryServiceRoutes = [
       key: Key.optional(),
       /** The calls that a service of the company's own does not have (`offers.mayLack`). Whoever leaves one out is told what the Runtime does in its place, with `lacks`. */
       without: Calls.max(CALLS_TO_DO_WITHOUT.length).optional(),
+      /** How the tools of an MCP server are joined (`offers.joins`). What it does not say about the answers is found out with two made-up entries, and saved with it. A field `join.<call>` of a refusal names what is wrong. */
+      join: Join.optional(),
       /** An administrator says yes to it. */
       textsLeaveTheNetwork: z.literal(true, { error: 'has to be true: what agents remember leaves this network, and an administrator says yes to that' }),
       replaces: Replaces,
@@ -227,15 +251,55 @@ export const memoryServiceRoutes = [
     errors: ['conflict', 'unavailable'],
     /** `waits`: another administrator has to agree first, and then somebody gives the key. `foundAfterMs`: so long it took until a question found the made-up entry. Null: longer than the trial, or nobody has looked. */
     answer: z.object({ state: z.enum(['connected', 'waits']), foundAfterMs: z.number().nullable() }),
-    async handle({ runtime, area, caller, params: { service }, body: { key, replaces, reason: why, textsLeaveTheNetwork: _yes, ...where } }) {
+    async handle({ runtime, area, caller, params: { service }, body: { key, replaces, reason: why, textsLeaveTheNetwork: _yes, join, ...where } }) {
       if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
       const by = personOf(caller).id
-      const answer = await runtime.memoryServicePages.connect(area, { ...where, service, key: (key as KeyGiven | undefined) ?? null, replaces, reason: why, by })
+      const answer = await runtime.memoryServicePages.connect(area, { ...where, ...(join && { join: join as ToolJoin }), service, key: (key as KeyGiven | undefined) ?? null, replaces, reason: why, by })
       if (answer === null) throw new HttpError('not_found', 'The Runtime knows no such memory service.')
       if (answer.kind === 'not_good') throw notGood(answer)
       if (answer.kind === 'refused') throw settingRefusal(answer)
       runtime.log.info('memory_service_connected', { area, service, by, waits: answer.kind === 'waits' })
       return { state: answer.kind, foundAfterMs: answer.kind === 'connected' ? answer.foundAfterMs : null }
+    },
+  }),
+  route({
+    id: 'memory.service_tools',
+    method: 'POST',
+    path: '/api/v1/areas/:area/memory-service/:service/tools',
+    who: CHANGES,
+    feature: FEATURE,
+    summary: 'Looks at the tools of an MCP server that is to keep the memory of the area, before anything is saved, and proposes which of them does which call of a memory service. Nothing is written there. What the server says about itself and its tools is shown as it is, and nobody has checked it.',
+    params,
+    body: z.strictObject({
+      address: z.string().trim().min(1, 'is empty').max(2_000),
+      /** `header`: the name of the header that has the key. Left out: `Authorization: Bearer`. */
+      place: z.record(z.string().max(40), z.string().max(500)).optional(),
+      /** Left out where the server is connected already and keeps its key. */
+      key: Key.optional(),
+    }),
+    errors: ['conflict', 'unavailable'],
+    answer: z.object({
+      server: z.object({ name: z.string().nullable(), version: z.string().nullable() }),
+      tools: z.array(z.object({
+        name: z.string(), title: z.string().nullable(), description: z.string().nullable(), digest: z.string().nullable(),
+        /** Why nobody can use it. Null: it can be used. */
+        problem: z.string().nullable(),
+        fields: z.array(z.object({ name: z.string(), description: z.string().nullable(), isRequired: z.boolean(), kinds: z.array(z.string()), /** Null: anything of its kind. */ choices: z.array(z.unknown()).nullable() })),
+      })),
+      proposal: z.object({ write: z.object(Joined), find: z.object(Joined), read: z.object(Joined), change: z.object(Joined), delete: z.object(Joined), list: z.object(Joined), forget: z.object(Joined) }).partial(),
+      /** What can go into the fields of each call, such as `{text}` or `{owner}`. */
+      words: z.object({ write: Words, find: Words, read: Words, change: Words, delete: Words, list: Words, forget: Words }),
+    }),
+    async handle({ runtime, area, caller, params: { service }, body: { key, ...where } }) {
+      if (!hasFeature(runtime.settings, area, 'settings')) throw onlyInFile()
+      const by = personOf(caller).id
+      const answer = await runtime.memoryServicePages.tools(area, { ...where, service, key: (key as KeyGiven | undefined) ?? null, by })
+      if (answer === null) throw new HttpError('not_found', 'This memory service has no tools to join.')
+      if (answer.kind === 'not_good') throw notGood(answer)
+      if (answer.kind === 'refused') throw settingRefusal(answer)
+      runtime.log.info('memory_service_tools', { area, service, by, tools: answer.tools.length })
+      const { server, tools, proposal, words } = answer
+      return { server, tools, proposal, words }
     },
   }),
   route({

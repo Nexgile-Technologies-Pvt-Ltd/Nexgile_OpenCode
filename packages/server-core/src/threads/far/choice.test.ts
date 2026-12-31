@@ -23,13 +23,18 @@ let asked: number
 let ended: string[]
 let services: ThreadsService[]
 let restFails = 0
+/** What the machine answers when it is asked whether everything is told; none: it cannot be reached. */
+let settle: (() => object) | undefined
 
 const make = (far = true, timing?: Partial<FarTiming>): ThreadsService => {
   const line: WorkspaceLine = {
     machines: async () => { asked++; if (offer instanceof Error) throw offer; return offer },
     start: async () => { throw new LineError('away', 'not now') },
     rest: async (id: string, how: string) => { ended.push(`${id} ${how}`); if (restFails-- > 0) throw new LineError('away', 'not now'); return undefined as never },
-    call: async () => { throw new LineError('away', 'not now') },
+    call: async (_id: string, message: { kind: string }) => {
+      if (message.kind === 'settle' && settle) return settle()
+      throw new LineError('away', 'not now')
+    },
   } as never
   const made = new ThreadsService({
     resolveWorkspaceRoot: () => root,
@@ -66,6 +71,7 @@ beforeEach(() => {
   ended = []
   services = []
   restFails = 0
+  settle = undefined
 })
 afterEach(async () => {
   for (const made of services) made.farThreads?.close()
@@ -162,6 +168,58 @@ describe('the machine of a finished thread', () => {
     await settles(() => ended, ['m1 over', 'm1 over', 'm1 over'])
     await Bun.sleep(OVER_MS * 3)
     expect(ended).toHaveLength(3)
+  })
+
+  it('goes when the thread is resolved although a page of it is open; not while it works, and one that finished stays for who uses it', async () => {
+    const service = make(true, { overMs: OVER_MS })
+    const far = farOf(service)
+    let asks = 0
+    settle = () => { asks++; return { ok: true, works: false, busy: true } }
+    const used = finished()
+    far.mayRest('ws', service.project('ws', slug), used)
+    await settles(() => asks > 1, true)
+    expect(ended).toEqual([])
+    updateThreads(root, slug, threads => { threads.find(th => th.id === used)!.resolvedAt = new Date().toISOString() })
+    far.mayRest('ws', service.project('ws', slug), used)
+    await settles(() => ended, ['m1 over'])
+
+    // It still writes its last words: asked again, and not without a pause
+    asks = 0
+    settle = () => { asks++; return { ok: true, works: true, busy: true } }
+    const works = finished({ id: 'm2' }, { sessionId: 's2', resolvedAt: new Date().toISOString() })
+    far.mayRest('ws', service.project('ws', slug), works)
+    await Bun.sleep(OVER_MS * 5)
+    expect(asks).toBeGreaterThan(1)
+    expect(asks).toBeLessThanOrEqual(6)
+    expect(ended).toEqual(['m1 over'])
+    // A machine with the image of before says only that it is busy
+    settle = () => ({ ok: true, busy: true })
+    await Bun.sleep(OVER_MS * 2)
+    expect(ended).toEqual(['m1 over'])
+    settle = () => ({ ok: true, busy: false })
+    await settles(() => ended, ['m1 over', 'm2 over'])
+  })
+
+  it('goes soon when another thread waits for a place, unless somebody uses it', async () => {
+    const service = make(true, { overMs: 60_000, roomMs: OVER_MS })
+    const far = farOf(service)
+    const project = service.project('ws', slug)
+    let isUsed = true
+    settle = () => ({ ok: true, works: false, busy: isUsed })
+    const done = finished()
+    far.mayRest('ws', project, done)
+    await Bun.sleep(OVER_MS * 3)
+    expect(ended).toEqual([])
+
+    const waits = add({ sessionId: 's2', machine: { at: new Date().toISOString() } })
+    offer = { isOn: true, max: 3, sizes: [SMALL, MEDIUM], ownSize: 'small', items: [{ id: 'm1', threadId: done, state: 'running' } as SeenMachine, { id: 'm2', threadId: waits, state: 'waiting', line: { place: 1, running: 3, max: 3 } } as SeenMachine] }
+    far.mayRest('ws', project, waits)
+    await (far as unknown as { lookNow(): Promise<void> }).lookNow()
+    expect(thread(waits).machine!.line).toEqual({ place: 1, running: 3, max: 3 })
+    await Bun.sleep(OVER_MS * 3)
+    expect(ended).toEqual([])
+    isUsed = false
+    await settles(() => ended, ['m1 over'])
   })
 })
 

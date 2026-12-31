@@ -10,11 +10,12 @@ import type { Runtime } from '../runtime.ts'
 
 const wrong = (field: string, message: string, words: string): HttpError => new HttpError('bad_request', words, { fields: [{ field: `program.${field}`, message }] })
 /** Whoever has one of these roles may use a start or talk with an agent that is open to it. */
-export const isOpenTo = (roles: ReadonlySet<string>, openTo: readonly string[] = []): boolean => openTo.some((role) => roles.has(role.replace(/^role:/, '')))
+const isOpenTo = (roles: ReadonlySet<string>, openTo: readonly string[] = []): boolean => openTo.some((role) => roles.has(role.replace(/^role:/, '')))
 
-/** Whether this person may start it by hand. */
-export const mayStart = (roles: ReadonlySet<string>, pkg: AgentPackage, workflow: string): boolean =>
-  pkg.workflows[workflow]!.triggers.some((one) => one.kind === 'manual' && (MAY_START.some((role) => roles.has(role)) || isOpenTo(roles, one.open_to)))
+/** The first start by hand that is for this person. */
+export const startByHand = (roles: ReadonlySet<string>, pkg: AgentPackage, workflow: string): string | undefined =>
+  pkg.workflows[workflow]!.triggers.find((one) => one.kind === 'manual' && (MAY_START.some((role) => roles.has(role)) || isOpenTo(roles, one.open_to)))?.id
+export const mayStart = (roles: ReadonlySet<string>, pkg: AgentPackage, workflow: string): boolean => startByHand(roles, pkg, workflow) !== undefined
 export const mayTalk = (roles: ReadonlySet<string>, pkg: AgentPackage, agent: string): boolean => isOpenTo(roles, pkg.agents[agent]!.chat?.open_to)
 export const startsByProgram = (pkg: AgentPackage, workflow: string): boolean => pkg.workflows[workflow]!.triggers.some(({ kind }) => kind === 'api')
 

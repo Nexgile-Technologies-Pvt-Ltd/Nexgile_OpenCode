@@ -1,16 +1,27 @@
-/** The list as a file for a spreadsheet (LIB-1): one row for each agent that the words and the filters leave. UTF-8 with a byte order mark and CRLF, each cell through `csvCell`, as the other exports. */
+/**
+ * The list as a file for a spreadsheet (LIB-1): one row for each agent that the words and the filters leave. UTF-8 with a byte order mark and CRLF,
+ * each cell through `csvCell`, as the other exports. After the columns that every list has comes one for each note (BLD-3): the fields of the
+ * organisation, and then the names that these agents have. Such a file can be taken in again (`values-file.ts`).
+ */
 import type { StudioRegistryItem } from '@nexgile/platform-client'
 import { csvFile, csvNumber, type CsvSeparator } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
+import type { Row } from './list.ts'
+import type { FieldRow } from './values-store.ts'
+import type { NoteNow } from './values.ts'
 
-const COLUMNS = ['name', 'id', 'kind', 'project', 'description', 'owner', 'folder', 'tags', 'does', 'model', 'tools', 'state', 'release', 'places', 'runs', 'failed', 'costUsd', 'lastUsed', 'asked', 'address', 'sees', 'contractUntil'] as const
-type Column = (typeof COLUMNS)[number]
+export const CSV_COLUMNS = ['name', 'id', 'kind', 'project', 'description', 'owner', 'folder', 'tags', 'does', 'model', 'tools', 'state', 'release', 'starts', 'answer', 'can', 'language', 'versions', 'made', 'changed', 'places', 'runs', 'failed', 'costUsd', 'lastUsed', 'asked', 'address', 'sees', 'contractUntil'] as const
+type Column = (typeof CSV_COLUMNS)[number]
+/** More of the names that only single agents have are left out, those with the fewest agents. */
+const NOTES = 200
 
 function cellsOf(item: StudioRegistryItem, words: Words, separator?: CsvSeparator): Record<Column, string> {
   const word = (key: string): string => words(`studio.registry.${key}`)
   const noted = {
     kind: word(`kind.${item.kind}`), owner: item.owner === null ? word('nobody') : (item.owner.name ?? word('unnamed')), folder: item.folder?.name ?? '', tags: item.tags.join(', '), state: word(`state.${item.state}`),
     runs: item.use ? String(item.use.runs) : '', failed: item.use ? String(item.use.failed) : '', costUsd: item.use ? csvNumber(item.use.costUsd, separator) : '', lastUsed: item.lastUsedAt ?? '', asked: item.sign?.askedAt ?? '',
+    starts: (item.facts?.starts ?? []).map((one) => word(`starts.${one}`)).join(', '), answer: (item.facts?.answer ?? []).map((one) => word(`answer.${one}`)).join(', '), can: (item.facts?.can ?? []).map((one) => word(`can.${one}`)).join(', '),
+    language: item.facts?.language ?? '', versions: (item.facts?.versions ?? []).join(', '), made: item.madeAt?.slice(0, 10) ?? '', changed: item.changedAt?.slice(0, 10) ?? '',
   }
   if (item.kind === 'outside') {
     const { name, platform, purpose, does, address, sees, contractUntil } = item.outside
@@ -24,8 +35,19 @@ function cellsOf(item: StudioRegistryItem, words: Words, separator?: CsvSeparato
   }
 }
 
-export const registryCsv = (items: readonly StudioRegistryItem[], separator?: CsvSeparator, words: Words = englishWords): string =>
-  csvFile([
-    COLUMNS.map((column) => words(`studio.registry.csv.${column}`)),
-    ...items.map((item) => cellsOf(item, words, separator)).map((cells) => COLUMNS.map((column) => cells[column])),
+const noteWords = (note: NoteNow | undefined, separator?: CsvSeparator): string =>
+  !note ? '' : note.kept.personId !== null ? (note.row?.personName ?? '') : note.kind === 'number' && !note.problem ? csvNumber(note.kept.vals[0]!, separator) : note.kept.vals.join(', ')
+
+export function registryCsv(rows: ReadonlyArray<Pick<Row, 'item' | 'notes'>>, fields: readonly FieldRow[], separator?: CsvSeparator, words: Words = englishWords): string {
+  const own = new Map<string, { name: string; count: number }>()
+  for (const { notes } of rows) for (const [key, { field, name }] of notes) if (!field) own.set(key, { name: own.get(key)?.name ?? name, count: (own.get(key)?.count ?? 0) + 1 })
+  const others = [...own].toSorted(([a, x], [b, y]) => y.count - x.count || (a < b ? -1 : 1)).slice(0, NOTES).map(([key, { name }]) => ({ key, name }))
+  const notes = [...fields.map(({ nameKey, name }) => ({ key: nameKey, name })), ...others]
+  return csvFile([
+    [...CSV_COLUMNS.map((column) => words(`studio.registry.csv.${column}`)), ...notes.map(({ name }) => name)],
+    ...rows.map((row) => {
+      const cells = cellsOf(row.item, words, separator)
+      return [...CSV_COLUMNS.map((column) => cells[column]), ...notes.map(({ key }) => noteWords(row.notes.get(key), separator))]
+    }),
   ], separator)
+}

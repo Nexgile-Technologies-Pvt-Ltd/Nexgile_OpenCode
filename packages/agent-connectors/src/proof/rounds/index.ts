@@ -3,6 +3,7 @@ import type { Round } from '../round.ts'
 
 export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   apollo: async () => (await import('./apollo.ts')).apollo,
+  arxiv: async () => (await import('./arxiv.ts')).arxiv,
   asana: async () => (await import('./asana.ts')).asana,
   box: async () => (await import('./box.ts')).box,
   calendly: async () => (await import('./calendly.ts')).calendly,
@@ -17,6 +18,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   github: async () => (await import('./github.ts')).github,
   'google-maps': async () => (await import('./google-maps.ts')).googleMaps,
   'google-workspace': async () => (await import('./google-workspace.ts')).googleWorkspace,
+  'hacker-news': async () => (await import('./hacker-news.ts')).hackerNews,
   hubspot: async () => (await import('./hubspot.ts')).hubspot,
   instagram: async () => (await import('./instagram.ts')).instagram,
   instantly: async () => (await import('./instantly.ts')).instantly,

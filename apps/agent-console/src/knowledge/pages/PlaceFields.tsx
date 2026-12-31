@@ -6,6 +6,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { type ChosenPlace, movedTo, pathText, type Rights, type SystemConnection, type WrittenPlace, type WrongPlace } from '../document-systems.ts'
+import { LOOK_MINUTES, sendsNotices } from '../notices.ts'
 import { LIMITS } from '../sources.ts'
 import { systemCalled } from '../systems.ts'
 import type { OfBase } from './BasePage.tsx'
@@ -80,6 +81,23 @@ export function PlaceMore({ written: { title, repeats }, wrong, onChange, isNew 
       <Field field="title" label={t('bases.sources.name')} {...(isNew && { hint: t('bases.sources.name.place') })} error={wrong.title ? t(wrong.title) : null}>
         {(shared) => <input {...shared} value={title} maxLength={LIMITS.title} autoComplete="off" onChange={(event) => onChange({ title: event.target.value })} />}
       </Field>
+    </div>
+  )
+}
+
+/** Whether somebody asks between two readings too (KNW-7). */
+export function AtOnceField({ system, written: { atOnce, repeats }, onChange }: Pick<PlaceFieldsProps, 'system' | 'written' | 'onChange'>) {
+  const { t } = useTexts()
+  const id = useId()
+  return (
+    <div className="text-label">
+      <label className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
+        <input type="checkbox" checked={atOnce} aria-describedby={id} onChange={(event) => onChange({ atOnce: event.target.checked })} className="size-4 shrink-0" />
+        <span className="font-medium">{t('bases.sources.atOnce')}</span>
+      </label>
+      <p id={id} className="ms-6 max-w-prose text-secondary">
+        {repeats === null ? t('bases.sources.atOnce.never') : t(sendsNotices(system) ? 'bases.sources.atOnce.notices' : 'bases.sources.atOnce.looks', { system: systemCalled(system).title, minutes: LOOK_MINUTES })}
+      </p>
     </div>
   )
 }

@@ -11,6 +11,7 @@
  * POST   /api/v1/webhooks/azure-boards/:hookId                   webhooks.azure_boards             (Azure DevOps calls it, with a secret in a header)
  * POST   /api/v1/webhooks/github-issues/:hookId                  webhooks.github_issues            (GitHub calls it, signed)
  * POST   /api/v1/webhooks/gitlab-issues/:hookId                  webhooks.gitlab_issues            (GitLab calls it, with a secret in a header)
+ * POST   /api/v1/webhooks/linear/:hookId                         webhooks.linear                  (Linear calls it, signed; DOR-8)
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -50,6 +51,8 @@ export const TRACKER_WEBHOOK_PROBLEMS = [
   'not_renewed',
   /** A person turned it off in Jira. */
   'turned_off',
+  /** Linear makes the secret of a webhook itself, and nobody gave it to Nexgile yet: no message can be heard. */
+  'secret_needed',
 ] as const
 export type TrackerWebhookProblem = (typeof TRACKER_WEBHOOK_PROBLEMS)[number]
 
@@ -152,8 +155,14 @@ export type TrackerSyncBody = z.infer<typeof TrackerSyncBody>
 export const TrackerSyncResult = z.strictObject({ sync: TrackerSync })
 export type TrackerSyncResult = z.infer<typeof TrackerSyncResult>
 
-export const TrackerWebhookBody = z.strictObject({ by: z.enum(['person', 'nexgile']) })
-/** `secret` for who makes the webhook by hand; it is not told again. */
+/**
+ * `secret`: the one that Linear made for the webhook, which a person made there with the address that they got here. The address stays
+ * as it is. Every other tracker takes the secret that Nexgile makes, and answers 400 with one.
+ */
+export const TrackerWebhookBody = z
+  .strictObject({ by: z.enum(['person', 'nexgile']), secret: z.string().trim().regex(/^[\x21-\x7e]{16,256}$/, 'the signing secret has no spaces, and 16 characters at least').optional() })
+  .refine((b) => b.secret === undefined || b.by === 'person', { path: ['secret'], message: 'is only for a webhook that a person makes' })
+/** `secret` for who makes the webhook by hand; it is not told again. Null for Linear, which makes it. */
 export const TrackerWebhookMade = z.strictObject({ sync: TrackerSync, secret: z.string().max(200).nullable() })
 export type TrackerWebhookMade = z.infer<typeof TrackerWebhookMade>
 
@@ -223,6 +232,20 @@ export const SPECS_TRACKER_SYNC_ROUTES = {
     response: z.strictObject({}),
     status: 202,
     idempotency: { byHandler: 'a message only names an issue, which is then read from GitLab: the same one twice changes nothing' },
+    maxBodyBytes: TRACKER_SYNC_LIMITS.webhookBytes,
+    rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'webhooks.linear': defineRoute({
+    id: 'webhooks.linear',
+    method: 'POST',
+    path: '/api/v1/webhooks/linear/:hookId',
+    params: z.strictObject({ hookId: Id }),
+    response: z.strictObject({}),
+    // Linear takes nothing but a 200 for an answer (https://linear.app/developers/webhooks)
+    status: 200,
+    idempotency: { byHandler: 'a message only names an issue, which is then read from Linear: the same one twice changes nothing' },
     maxBodyBytes: TRACKER_SYNC_LIMITS.webhookBytes,
     rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
     auth: 'webhook',

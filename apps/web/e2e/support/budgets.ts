@@ -13,6 +13,8 @@ export interface MadeUpUse {
   model?: string
   priced?: boolean
   minutesAgo?: number
+  /** Where it was (CTL-12): the chat, its name, and how long its agent worked. */
+  chat?: { workspaceId: string; sessionId: string; threadId?: string; runnerProjectId?: string; title?: string; seconds?: number }
 }
 
 export async function seedSpend(org: { id: string }, uses: readonly MadeUpUse[]): Promise<void> {
@@ -20,6 +22,6 @@ export async function seedSpend(org: { id: string }, uses: readonly MadeUpUse[])
 }
 
 /** Made-up members of the organisation (platform-api's script `seed-people.ts`), each with a budget of their own of `dayBudget` US dollars and more. */
-export async function seedPeople(org: { id: string }, people: number, dayBudget?: number): Promise<void> {
-  await platformScript(['scripts/seed-people.ts', '--org', org.id, '--people', String(people), ...(dayBudget === undefined ? [] : ['--day-budget', String(dayBudget)])])
+export async function seedPeople(org: { id: string }, people: number, dayBudget?: number, role: 'viewer' | 'editor' = 'viewer'): Promise<void> {
+  await platformScript(['scripts/seed-people.ts', '--org', org.id, '--people', String(people), '--role', role, ...(dayBudget === undefined ? [] : ['--day-budget', String(dayBudget)])])
 }

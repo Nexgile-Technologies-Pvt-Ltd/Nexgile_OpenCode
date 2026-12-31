@@ -47,7 +47,7 @@ let root: string
 let checkout: string
 let brokenRoot: string
 
-interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; errorText?: string; refused?: true; budgetEnd?: BudgetEndNotice }
+interface Completion { sessionId: string; workspaceId: string; reason: 'complete' | 'interrupted' | 'error' | 'timeout'; finalText?: string; errorText?: string; refused?: true; mistakes?: number; budgetEnd?: BudgetEndNotice }
 
 /** A session manager double: each sendMessage runs `turn`, which decides when and how the turn ends. */
 function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
@@ -76,6 +76,8 @@ function fakeSessions(turn: (s: FakeTurn) => void | Promise<void>) {
         setUsage: (u) => usage.set(id, { ...usage.get(id)!, ...u }),
         finish: (finalText) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'complete', finalText }),
         fail: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'error' }),
+        /** The error limit stopped it (#2417). */
+        endAtMistakes: () => complete({ sessionId: id, workspaceId: WORKSPACE_ID, reason: 'interrupted', mistakes: 20 }),
         /** A budget in money is used up (CTL-1): before the turn, or in the middle of it. */
         endAtBudget: (refused) => complete({ sessionId: id, workspaceId: WORKSPACE_ID, budgetEnd: { scope: 'person', work: 'all', period: 'day', amountUsd: 25, resetsAt: '2027-01-05T00:00:00.000Z', timeZone: 'UTC' }, ...(refused ? { reason: 'error', refused: true, finalText: 'A budget is used up.' } : { reason: 'interrupted', errorText: 'A budget is used up.' }) }),
         activity: (event) => { for (const l of watchers.get(id) ?? []) l(event) },
@@ -107,6 +109,7 @@ interface FakeTurn {
   finish(finalText?: string): void
   fail(): void
   endAtBudget(refused?: boolean): void
+  endAtMistakes(): void
   /** An event of the session, as its agent sends it. */
   activity(event: unknown): void
 }
@@ -436,6 +439,12 @@ describe('specs:runAgentJob', () => {
     expect(await endOf(said('billing_error'))).toBe('turn_failed turn_error')
     expect(await endOf(said('service_error'), { type: 'text_delta', text: 'Here' })).toBe('turn_failed turn_error')
     expect(await endOf(said('service_error'), said('billing_error'))).toBe('turn_failed turn_error')
+  })
+
+  it('#2417: says when the agent was stopped because its calls failed again and again', async () => {
+    const h = harness(t => { setTimeout(() => t.endAtMistakes(), 5) })
+    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+    expect(await h.finished()).toMatchObject({ ok: false, error: 'turn_failed', detail: 'mistakes' })
   })
 
   it('CTL-1: says when a budget in money ended the job, before it began or in the middle', async () => {

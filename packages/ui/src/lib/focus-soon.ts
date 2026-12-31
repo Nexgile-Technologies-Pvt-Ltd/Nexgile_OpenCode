@@ -35,22 +35,27 @@ export const hasGoneOn = (): boolean => !isFocusLost() && document.activeElement
 
 /**
  * Gives the focus to what `find` names, as soon as that is there and takes it. It gives up when the person goes on
- * (a key, a press) or when something else moved the focus.
+ * (a key, a press) or when something else moved the focus. What got the focus may still belong to the old drawing, such
+ * as the button of a row that the answer takes away: when it is gone a moment later, `find` is asked once more.
  */
 export function focusSoon(find: () => HTMLElement | null | undefined, options?: FocusOptions): void {
   const had = document.activeElement
   const until = performance.now() + DRAWN_WITHIN_MS
   let frame = 0
+  let given: HTMLElement | null = null
   const stop = () => {
     cancelAnimationFrame(frame)
     document.removeEventListener('keydown', stop, true)
     document.removeEventListener('pointerdown', stop, true)
   }
   const look = () => {
-    if (hasGoneOn() && document.activeElement !== had) return stop()
-    const target = find()
-    target?.focus(options)
-    if ((target && document.activeElement === target) || performance.now() > until) return stop()
+    if (hasGoneOn() && document.activeElement !== had && document.activeElement !== given) return stop()
+    if (!given?.isConnected) {
+      const target = find()
+      target?.focus(options)
+      given = target && document.activeElement === target ? target : null
+    }
+    if (performance.now() > until) return stop()
     frame = requestAnimationFrame(look)
   }
   document.addEventListener('keydown', stop, true)

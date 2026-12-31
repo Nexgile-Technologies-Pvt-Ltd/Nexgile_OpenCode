@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { ownUseOfHost } from '@/host'
 import { formatUsd } from '@nexgile/shared/projects/usage'
 import { attemptRunsOn, attemptThreads, attemptsTotal, sideBySideCandidates, type AttemptsCard, type SideBySideColumn } from '@nexgile/shared/threads/attempts'
 import { usd } from '@nexgile/shared/threads/waits'
@@ -273,6 +274,7 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
   // Nothing counted is not $0.00: the provider's prices are not known, or it has not begun
   const spent = column?.costUsd || thread.budget?.spentUsd || undefined
   const report = column?.report
+  const OwnUsePart = ownUseOfHost()?.Part
   const keep = async () => {
     setKeeping(true)
     try {
@@ -300,6 +302,7 @@ function SideBySideColumnView({ workspaceId, projectSlug, thread, column, onOpen
         <p className="text-label-sm text-tertiary">
           {[attempt ? t('threads.attempts.attempt', { index: attempt.index }) : undefined, runsOn, thread.profile?.effort ? t('threads.attempts.effort', { effort: thread.profile.effort }) : undefined, spent !== undefined ? t('threads.sideBySide.spent', { usd: dollars(spent) }) : undefined].filter(Boolean).join(' · ')}
         </p>
+        {spent !== undefined && OwnUsePart && <OwnUsePart of={{ threadId: thread.id, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) }} cost={spent} />}
         {attempt?.keptAt && <Info_Badge color="success" data-testid="attempt-kept">{t('threads.attempts.kept')}</Info_Badge>}
         {canKeep && (
           <Button size="sm" disabled={keeping} onClick={() => void keep()} data-testid="side-by-side-keep">

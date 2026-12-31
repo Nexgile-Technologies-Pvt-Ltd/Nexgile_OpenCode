@@ -36,6 +36,7 @@ export async function meantBy(tx: OrgTx, tracker: TrackerRow, sync: SyncRow): Pr
     there: {
       ...thereOf(mapping, sync),
       priority: meaningOfPriority(sync.priorities, tracker.shape.ready),
+      ...(tracker.shape.noPriority ? { noPriority: true } : {}),
       person: (id) => members.get(id) ?? null,
       agent: (id) => agents.has(id),
       account: (id) => accounts.get(id) ?? null,

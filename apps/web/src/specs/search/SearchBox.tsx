@@ -19,17 +19,22 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { searchPath } from '../paths'
+import { matchSpecsRoute, searchPath } from '../paths'
 import { firstOfKinds, itemKeyOf, keyOf, kindOf, projectOf, titleOf, urlOf } from './everywhere/model'
 import { useEverywhere } from './everywhere/useEverywhere'
 import { openSearchResult } from './jump'
 import { boxEntries, BOX_RESULTS, fromFirstMark, hasOnlyFilters, KIND_KEYS, namedTells, resultPlace, resultTells, resultTitle, searchableQuery, searchShortcutLabel } from './model'
 import { NamedLine } from './NamedThings'
+import { useSearchName } from './search-name'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
 import { IDLE_SEARCH, useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
 export interface SearchBoxViewProps {
+  /** It finds more than Specs' pages, and is called so (`search-name.ts`). */
+  everything?: boolean
+  /** The key of the project whose page this is: a result of another project says which. */
+  here?: string | undefined
   shortcutBadge?: boolean
   value: string
   open: boolean
@@ -70,7 +75,7 @@ function BoxResult({ result, tell }: { result: SpecsSearchResult; tell: string |
 }
 
 /** EAS-5: the first result of its kind. */
-function BoxFound({ item }: { item: SearchEverywhereItem }) {
+function BoxFound({ item, here }: { item: SearchEverywhereItem; here: string | undefined }) {
   const { t } = useTranslation()
   const project = projectOf(item)
   const key = itemKeyOf(item)
@@ -78,7 +83,7 @@ function BoxFound({ item }: { item: SearchEverywhereItem }) {
     <div className="flex min-w-0 flex-col gap-0.5">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <span className="text-label-sm text-foreground/70">{t(kindOf(item))}</span>
-        {project.key && <KeyBadge projectKey={project.key} />}
+        {project.key && project.key !== here && <KeyBadge projectKey={project.key} />}
         {key && <span className="shrink-0 font-mono text-label-sm">{key}</span>}
         <span className="min-w-0 font-medium wrap-anywhere" data-search-title="">{titleOf(t, item)}</span>
       </div>
@@ -88,11 +93,12 @@ function BoxFound({ item }: { item: SearchEverywhereItem }) {
 }
 
 /** The box without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onOpenNamed, onOpenFound, onSeeAll, onActive }: SearchBoxViewProps) {
+export function SearchBoxView({ everything = false, here, value, open, active, state, mac, shortcutBadge, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onOpenNamed, onOpenFound, onSeeAll, onActive }: SearchBoxViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const listId = `${id}-list`
   const optionId = (index: number) => `${id}-option-${index}`
+  const name = t(everything ? 'specs.search.box.everything' : 'specs.search.box.label')
   const query = searchableQuery(value)
   const results = boxEntries(state)
   const tells = resultTells(state.items)
@@ -104,7 +110,7 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
   return (
     <div className="relative w-full max-w-md" data-search-box="">
       <label htmlFor={`${id}-input`} className="sr-only">
-        {t('specs.search.box.label')}
+        {name}
       </label>
       <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3 size-4 text-muted-foreground" />
       <input
@@ -116,7 +122,7 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
         spellCheck={false}
         maxLength={800}
         value={value}
-        placeholder={shortcutBadge ? t('specs.search.box.label') : t('specs.search.box.placeholder', { keys: searchShortcutLabel(mac) })}
+        placeholder={shortcutBadge ? name : t(everything ? 'specs.search.box.everythingPlaceholder' : 'specs.search.box.placeholder', { keys: searchShortcutLabel(mac) })}
         aria-expanded={shown}
         aria-controls={listId}
         aria-autocomplete="list"
@@ -168,7 +174,7 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
                 onClick={() => (entry.instead !== undefined ? onChange(entry.instead) : entry.found ? onOpenFound(entry.found) : entry.named ? onOpenNamed(entry.named) : onOpen(entry.result))}
                 data-search-option={entry.instead !== undefined ? 'instead' : entry.found ? (entry.found.tab ?? 'project') : entry.named ? entry.named.kind : entry.result.objectType}
               >
-                {entry.instead !== undefined ? <span className="text-label-sm font-medium wrap-anywhere">{t('specs.search.instead', { query: entry.instead })}</span> : entry.found ? <BoxFound item={entry.found} /> : entry.named ? <NamedLine thing={entry.named} tell={namedTell.get(entry.named)} /> : <BoxResult result={entry.result} tell={tells.get(entry.result)} />}
+                {entry.instead !== undefined ? <span className="text-label-sm font-medium wrap-anywhere">{t('specs.search.instead', { query: entry.instead })}</span> : entry.found ? <BoxFound item={entry.found} here={here} /> : entry.named ? <NamedLine thing={entry.named} tell={namedTell.get(entry.named)} /> : <BoxResult result={entry.result} tell={tells.get(entry.result)} />}
               </li>
             ))}
           {shown && (
@@ -197,6 +203,12 @@ export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, 
  */
 let handedOver: { value: string; open: boolean } | null = null
 
+/** The key of the project whose page this is; the search stands on pages of the organisation too. */
+function projectHere(): string | undefined {
+  const route = matchSpecsRoute(decodeURI(window.location.pathname).split('/').slice(4).join('/'))
+  return 'key' in route ? route.key : undefined
+}
+
 /** The box, with its search. */
 export function SearchBox({ client = platform, shortcutBadge = false, onSummon }: { client?: SpecsClient; shortcutBadge?: boolean; onSummon?: () => void }) {
   const org = useCurrentOrg()
@@ -207,6 +219,7 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
   const query = searchableQuery(value)
   // the words in the box are searched whether the list shows or not, so Escape then Down shows the same results
   const isFullDepth = useSetFlag('specs.full_depth', org.orgId)
+  const here = projectHere()
   const ofText = useSpecsSearch(org.orgId, isFullDepth ? '' : query, { limit: BOX_RESULTS, client })
   const everywhere = useEverywhere(org.orgId, { q: isFullDepth ? query : '', tab: 'all', since: null, place: null }, client)
   const state: SpecsSearchState = isFullDepth
@@ -309,6 +322,8 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
   }
   return (
     <SearchBoxView
+      everything={isFullDepth}
+      here={here}
       shortcutBadge={shortcutBadge}
       value={value}
       open={open}
@@ -334,9 +349,9 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
  * page where the box can be folded away shows it then.
  */
 export function SpecsSearchBar({ client, embedded = false, shortcutBadge = false, onSummon }: { client?: SpecsClient; embedded?: boolean; shortcutBadge?: boolean; onSummon?: () => void }) {
-  const { t } = useTranslation()
+  const name = useSearchName(useCurrentOrg().orgId)
   return (
-    <div role="search" aria-label={t('specs.search.box.label')} className={embedded ? 'w-full' : 'border-b border-border/50 px-4 py-2'} data-specs-search-bar="">
+    <div role="search" aria-label={name} className={embedded ? 'w-full' : 'border-b border-border/50 px-4 py-2'} data-specs-search-bar="">
       <div className={embedded ? 'flex min-w-0 lg:justify-end' : 'mx-auto flex w-full max-w-5xl justify-end'}>
         <SearchBox shortcutBadge={shortcutBadge} {...(client ? { client } : {})} {...(onSummon ? { onSummon } : {})} />
       </div>

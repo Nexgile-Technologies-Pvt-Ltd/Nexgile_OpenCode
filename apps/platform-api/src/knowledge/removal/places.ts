@@ -606,6 +606,26 @@ export const SCANS: readonly Scan[] = [
       from studio_registry_outside o where o.org_id = ${tx.orgId} and o.id > ${after}::uuid order by o.id limit ${limit}`,
   },
   {
+    // BLD-3: what people noted about the agents of a project in their own words, and what each note was before
+    kind: 'studio_project',
+    tables: ['studio_registry_values', 'studio_registry_value_history'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_agent_notes')<ScanRow>`
+      select v.id::text as id, v.project_id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(v.name, v.vals) as text,
+        (select jsonb_agg(jsonb_build_array(h.name, h.vals)) from studio_registry_value_history h where h.org_id = v.org_id and h.value_id = v.id and (h.revision = v.revision) is not true) as old
+      from studio_registry_values v where v.org_id = ${tx.orgId} and v.project_id is not null and v.id > ${after}::uuid order by v.id limit ${limit}`,
+  },
+  {
+    // BLD-3: the same about an agent of another platform
+    kind: 'studio_outside_agent',
+    tables: ['studio_registry_values', 'studio_registry_value_history'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_outside_notes')<ScanRow>`
+      select v.id::text as id, v.outside_id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(v.name, v.vals) as text,
+        (select jsonb_agg(jsonb_build_array(h.name, h.vals)) from studio_registry_value_history h where h.org_id = v.org_id and h.value_id = v.id and (h.revision = v.revision) is not true) as old
+      from studio_registry_values v where v.org_id = ${tx.orgId} and v.outside_id is not null and v.id > ${after}::uuid order by v.id limit ${limit}`,
+  },
+  {
     // QUA-1: a judge for all projects. What a project took of it stands in the files of the project
     kind: 'studio_judge',
     tables: ['studio_judges', 'studio_judge_versions'],

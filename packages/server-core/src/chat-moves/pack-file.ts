@@ -136,6 +136,7 @@ export class PackReader {
   }
 
   size(name: string): number { return this.entry(name).size }
+  sha256(name: string): string { return this.entry(name).sha256 }
 
   /** Reads the entry to its end. Throws when a byte is not what it was. */
   async check(name: string): Promise<void> {

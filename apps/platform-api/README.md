@@ -6766,6 +6766,27 @@ customer's administrator [docs/specs/connect-azure-boards.md](../../docs/specs/c
   answer from a cut of the official schemas (`github-issues.graphql`, `gitlab-issues.graphql`), so a question with a field that is not in them fails.
   In the local stack: `infra/dev/fake-issues.ts`.
 
+### Linear
+
+DOR-8 (#2313): `src/trackers/linear`, behind the same interfaces, and the switch `cloud.ticket_agents` in front of a new connection. For people:
+[docs/specs/linear.md](../../docs/specs/linear.md), and for an admin of the customer's workspace
+[docs/specs/connect-linear.md](../../docs/specs/connect-linear.md).
+
+- **The connection** has the kind `linear` and no address of the customer's: the app, or a person's key, belongs to one workspace, whose id and address are kept with
+  the first check. Another workspace is refused (`other_workspace`). An app signs in with `client_credentials` for 30 days at a time (`src/knowledge/connections/session.ts`);
+  the scopes are `read`, and those of the writer once the same app writes, because Linear ends an app's older sign-in when it is asked for other ones.
+- **A project is a team**, and an issue is known by its number in it. One that goes to another team is gone here and another ticket there; `previousIdentifiers` keep its former keys, and
+  `keys.ts` finds a work item's link by them. A team that gets another key is read once more completely.
+- **Reading** (`client.ts`) is one GraphQL question for a page of issues by the time of their change. What Linear has more of is read on by itself. When it says that a
+  question weighs too much, the same page is asked for with fewer issues (`TOO_LARGE` of `read.ts`), as for every tracker.
+- **No types, five priorities** (`fields.ts`): what holds sub-issues is an epic, the label Bug makes a bug, and `noPriority` says that none is a priority that is sent.
+- **Writing** (`writer.ts`) is in GraphQL too, with the ids of the team's statuses, labels and people. Triage and duplicate are never set from here.
+- **Webhooks** (`webhooks.ts`): `POST /api/v1/webhooks/linear/:hookId`, signed by `Linear-Signature`, never older than a minute, and answered with 200, the only answer that
+  Linear takes. Only an admin's own key may make one; else a person makes it there, and brings Linear's secret here (`secret_needed` until then).
+- **Tests**: `linear/__tests__` (client, writer, the whole way with a database, a thousand random changes on both sides, 20,000 tickets), `sync/__tests__/senders.test.ts` and
+  `src/knowledge/connections/connections-linear.test.ts`. The made-up Linear is `infra/dev/fake-apps/linear.ts`, the one that the agents' connections use too: it runs every
+  question through Linear's published schema (`linear.graphql`), so a question with a field that is not in it fails.
+
 ## Clickable designs and slides
 
 KNW-5 (#1944), `src/specs/drawings/`, migration `0497_drawings.sql`, [docs/specs/clickable-designs.md](../../docs/specs/clickable-designs.md): one

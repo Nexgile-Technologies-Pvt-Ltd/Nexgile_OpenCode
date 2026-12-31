@@ -21,7 +21,7 @@ import type { ReviewEnv } from './env.ts'
 import { finishReview } from './finish.ts'
 import { HostTrouble } from './host.ts'
 import { canBeReviewed, LOOKED_AT, pullRequestUrl, REVIEW_PROVIDERS } from './hosts.ts'
-import { isHeard, LOOK_EVERY_SECONDS } from './look.ts'
+import { enqueueFirstLook, isHeard, LOOK_EVERY_SECONDS } from './look.ts'
 import { kindsOf, type KindRow } from './learning.ts'
 import { firstMonth, missedReviews, monthOf, monthRange, NO_NUMBERS, numbersOf, spentByRepository, type MissedRow } from './numbers.ts'
 import { enqueuePullRequestJob } from './pull-request-job.ts'
@@ -118,6 +118,7 @@ export function reviewTeamHandlers(deps: AppDeps, env: () => ReviewEnv): Handler
               const open = await tx.named('review.setting_open')<{ id: string }>`select id from pull_request_reviews where org_id = ${tx.orgId} and repository_id = ${before.id} and finished_at is null for update`
               for (const { id } of open) await finishReview(env(), tx, id, { status: 'canceled', reason: 'switched_off' })
             } else if (changed.includes('holdsMerge')) await showChecksAgain(tx, before.id, version, at)
+            if (next.isOn && !before.isOn && LOOKED_AT.includes(before.provider)) await enqueueFirstLook(deps.db, tx, tx.orgId, before.id, version)
             return { setting: settingsJson({ ...next, version }, at), isOff: before.isOn && !next.isOn }
           },
           { userId, name: 'review.setting' },

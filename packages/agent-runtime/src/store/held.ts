@@ -87,6 +87,8 @@ export async function listHeldValues(tx: AreaTx, runId: string, page: { after?: 
       union all
       select 'read', id, input, '[]' from observations where area_id = ${tx.area} and run_id = ${runId}
       union all
+      select 'read', 'call ' || id, to_jsonb(begins), '[]' from schedule_calls where area_id = ${tx.area} and run_id = ${runId} and begins is not null
+      union all
       select 'question', request_key || '#' || retries || '.' || round, asks::jsonb, '[]' from asked_back where area_id = ${tx.area} and run_id = ${runId}
       union all
       select 'wait', step, to_jsonb(key), '[]' from event_waits where area_id = ${tx.area} and run_id = ${runId}

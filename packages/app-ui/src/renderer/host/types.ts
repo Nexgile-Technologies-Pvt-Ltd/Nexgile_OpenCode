@@ -186,6 +186,20 @@ export interface HostPullRequestReviewProps {
   isOpen: boolean
 }
 
+/** What the costs that stand somewhere are of: a chat, a thread or a project (its slug). */
+export type HostCostOf = { sessionId: string } | { threadId: string; /** The chat that the thread has now. */ sessionId?: string } | { runnerProjectId: string }
+
+/** CTL-12: what the person used of their budget in money, in the window of a cloud workspace. */
+export interface HostOwnUse {
+  /**
+   * The small sign at a box where one writes; it draws nothing before the warning of a budget. `work`: what the box starts, a chat or the work of a
+   * project (its chat and its threads). `isWorking`: an answer is being written.
+   */
+  Sign: ComponentType<{ work: 'chat' | 'thread'; isCompact?: boolean; isWorking?: boolean }>
+  /** Beside the cost of a chat, a thread or a project: the part of it that counts for the person's own budget. */
+  Part: ComponentType<{ of: HostCostOf; /** What stands beside it: when that changes, the part is read again. */ cost?: number; className?: string }>
+}
+
 /** Where an answer of a chat can go on: another part of the product takes its text (the web host's Specs and Studio). */
 export interface HostAnswerHandoff {
   id: string
@@ -333,6 +347,8 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** CTL-12: the person's own use beside the box and the costs. Not set on desktop, where nobody but the person pays. */
+  ownUse?: HostOwnUse
   /** EVR-3: dictation in the person's language, everywhere one writes. Not set: the microphone of the message box as it was. */
   dictation?: HostDictation
   /** MCH-1: the machines of threads. Not set on desktop, whose threads work on the computer. */

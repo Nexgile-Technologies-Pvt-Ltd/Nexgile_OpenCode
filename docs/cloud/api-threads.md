@@ -64,6 +64,9 @@ of '.report // empty, .pullRequest.url // empty'
 if [ "$(of .state)" != finished ]; then of '.error.message // "It was stopped."' >&2; exit 1; fi
 ```
 
+When the connection breaks in the middle, or the platform does not answer for a moment, run it again with the same `BUILD_ID`: it goes on
+with the same thread. That holds for the two programs below too.
+
 ## The same in TypeScript
 
 It needs no package, and runs with Node.js 22.18 or later, Deno or Bun.
@@ -179,11 +182,12 @@ workspace that worked with the repository before, or name it with `workspaceId`.
 | `starting` | Its workspace starts |
 | `working` | It works |
 | `needs_you` | It waits for a person. `question` has the text, answers to choose from, and in `needs` what it is about. `question` and `blocked` are answered with a message; everything else is decided in the app, at `link` |
-| `finished` | It is done. `report` says what it did |
+| `finished` | It is done. `report` says what it did, `pullRequest` is the pull request that it opened |
 | `failed` | It could not do it. `report` says why, as far as it came to write one, and `error.message` what happened |
 | `stopped` | Somebody stopped it, or its budget was spent |
 
-A message lets a thread go on after it ended, so `finished` is not always its last state.
+A message lets a thread go on after it ended, so `finished` is not always its last state. The pull request comes together with `finished`. Only when the
+code host does not answer for 20 seconds does it come later, as a change of its own.
 
 `version` rises with each change. Give it with `waitFor=change`, and nothing is missed between two calls: when the thread is newer
 already, the answer comes at once. Only what the thread cost (`costUsd`) grows without a new version. Do not ask in a loop

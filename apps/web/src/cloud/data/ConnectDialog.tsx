@@ -15,7 +15,7 @@ import { useStep } from '../use-step'
 import { Refused } from './parts'
 import { changedBody, EMPTY_FORM, fieldsOf, formOf, keepsSecret, nameWrongIn, newBody, NO_FIELDS, NONE_CHOSEN, wayOf, wrongIn, type PlaceForm } from './place-form'
 import { RelayPlace } from './RelayPlace'
-import { dataProblem } from './words'
+import { DATABASE_PART, dataProblem, TRIED_WITH_MADE_UP } from './words'
 
 /** Fields with a line of help. The same name can want another one at another system. */
 const HINTS: ReadonlySet<string> = new Set([
@@ -104,7 +104,7 @@ export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange
   const [isMoreOpen, setMoreOpen] = useState(false)
   const [isTyped, setTyped] = useState(false)
   const { busy, error, run, clear } = useStep()
-  useUnsaved(isTyped, 'web.data.form.leaving')
+  useUnsaved(isTyped, 'web.data.form.leaving', DATABASE_PART)
   const { system } = form
   // behind a relay, and not for this person to change: only what it is called
   const isFixed = form.behind !== null && !mayChoose
@@ -147,14 +147,15 @@ export function ConnectDialog({ before, mayBePlain, onClose, onConnect, onChange
       onChange={(value) => (isSecret ? change({ secrets: { ...form.secrets, [field.name]: value } }, field.name) : change({ values: { ...form.values, [field.name]: value } }, field.name))}
     />
   )
+  const notTried = before === null && TRIED_WITH_MADE_UP.has(system) ? t('web.data.form.notTried', { system: DATA_SYSTEM_TITLES[system] }) : ''
   return (
     <SettingsDialog
       name="data-connect" wide scrollBody busy={busy} title={before ? t('web.data.form.changeTitle', { name: before.name }) : t('web.data.form.title')} description={<p>{t('web.data.form.about')}</p>} onClose={onClose} onSubmit={submit}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-save="">{t(busy ? 'web.data.form.saving' : before ? 'web.data.form.save' : 'web.data.form.connect')}</PrimaryButton></>}
     >
-      <Labelled id={`${id}-system`} label={t('web.data.form.system')}>
+      <Labelled id={`${id}-system`} label={t('web.data.form.system')} hint={notTried}>
         {/* where it is and what it is belong together: another system is another connection */}
-        <select id={`${id}-system`} value={system} disabled={busy || before !== null} onChange={({ target }) => change({ system: target.value as DataSystem, ...(form.behind && { behind: NONE_CHOSEN, certificateName: '' }) })} className={`${FIELD} h-9 w-full`} data-field="system">
+        <select {...saidOf(`${id}-system`, notTried !== '', null)} value={system} disabled={busy || before !== null} onChange={({ target }) => change({ system: target.value as DataSystem, ...(form.behind && { behind: NONE_CHOSEN, certificateName: '' }) })} className={`${FIELD} h-9 w-full`} data-field="system">
           {DATA_SYSTEMS.map((one) => <option key={one} value={one}>{DATA_SYSTEM_TITLES[one]}</option>)}
         </select>
       </Labelled>

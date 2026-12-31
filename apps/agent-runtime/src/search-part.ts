@@ -172,8 +172,8 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   const memory = new MemorySearch({ store, clock, modelOf, questions, onWithout, services: memoryServices, isOn: remembers, hasPgvector: (areaId) => search.hasPgvector(areaId) })
 
   /** The model that sorts takes half a gigabyte of memory, so only a base that wants it has it there before the first question. */
-  const warmSorting = async (): Promise<void> => {
-    for (const area of areas().filter(isOn)) {
+  const warmSorting = async (its: readonly string[]): Promise<void> => {
+    for (const area of its.filter(isOn)) {
       const bases = await store.inArea(area, (tx) => listBases(tx), 'search.sorts').catch(() => [])
       if (bases.some(({ settings }) => settings?.sort)) models.sorting(area)?.warm?.()
     }
@@ -206,20 +206,21 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
       async start() {
         let isAtWork = false
         // until an area searches or remembers something, nothing works in the background
-        const begin = (): void => {
+        const begin = (its: readonly string[]): void => {
           if (areas().length === 0) return
           // the first question does not wait until the model is in the memory
-          for (const area of areas()) models.of(area)?.model.warm?.()
-          void warmSorting()
+          for (const area of its) models.of(area)?.model.warm?.()
+          void warmSorting(its)
           if (isAtWork) {
             indexer.ring()
             reader.ring()
           } else working = Promise.all([indexer.run(over.signal), reader.run(over.signal)])
           isAtWork = true
         }
-        begin()
-        forgetChanges = areaSettings.onChange(({ names }) => {
-          if (names.some((name) => name.startsWith('parts.'))) begin()
+        begin(areas())
+        // the others have what they need already: with fifty areas, one that turns on a part would ask the database fifty times
+        forgetChanges = areaSettings.onChange(({ areaId, names }) => {
+          if (names.some((name) => name.startsWith('parts.'))) begin(areas().filter((area) => area === areaId))
           else if (isAtWork && names.includes(`models.${EMBEDDING_ROLE}`)) {
             indexer.ring()
             reader.ring()

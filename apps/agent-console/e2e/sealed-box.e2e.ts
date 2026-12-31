@@ -140,6 +140,7 @@ test('weaker walls say for whose code they are, and a service that is away is no
 })
 
 test('it is there for nobody in an area without the part, and in German it is called so', async ({ page, context, bench }) => {
+  await bench.asWritten('finance')
   await bench.signInAs(context, 'Adam Admin', { finance: ['administrator'], cavern: ['administrator'] })
   await page.goto(`${bench.address}/areas/finance/overview`)
   await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link').first()).toBeVisible()

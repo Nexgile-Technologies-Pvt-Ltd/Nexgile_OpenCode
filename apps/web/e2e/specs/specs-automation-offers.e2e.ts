@@ -472,7 +472,7 @@ test.describe('with runner containers', () => {
 
     await press(page, 'sort', 'try').click()
     await expect(outcome(page, 'sort')).toHaveAttribute('data-offer-state', 'going', { timeout: 15_000 })
-    await expect(outcome(page, 'sort')).toContainText(en('specs.automations.offers.outcome.tried'))
+    await expect(outcome(page, 'sort')).toContainText(en('specs.automations.offers.outcome.tried', { name: en('specs.automations.lines.sort.name') }))
     const automation = async () => (await client.call('specs.automations.list', { params: at })).items[0]!
     expect((await automation()).enabled).toBe(false)
     const runs = async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId: (await automation()).id }, query: { limit: 25 } })).items

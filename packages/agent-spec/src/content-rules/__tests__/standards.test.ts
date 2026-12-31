@@ -1,4 +1,4 @@
-/** GRD-1: the sets for SOC 2, ISO 27001 and PCI DSS: every point is in a list, and how it stands with settings, people and answers that get old. */
+/** GRD-1 and GRD-2: the sets for SOC 2, ISO 27001, PCI DSS, CCPA, FedRAMP, MAS and the PDPA of Singapore: every point is in a list, and how it stands with settings, people and answers that get old. */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,7 +9,11 @@ import {
 
 const NOW = '2026-12-30T10:00:00.000Z'
 type Standard = 'soc2' | 'iso-27001' | 'pci-dss'
+type Law = 'ccpa' | 'fedramp' | 'mas' | 'pdpa-sg'
 const STANDARDS: Standard[] = ['soc2', 'iso-27001', 'pci-dss']
+/** GRD-2. */
+const LAWS: Law[] = ['ccpa', 'fedramp', 'mas', 'pdpa-sg']
+const WITH_POINTS = [...STANDARDS, ...LAWS]
 const TEXTS = JSON.parse(readFileSync(join(import.meta.dir, '../../../../shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 const on = (...ids: LawSetId[]): WrittenRules => ids.reduce<WrittenRules>((rules, id) => switchedOn(rules, findLawSet(id)), {})
 const ruleOf = (set: LawSetId, id: string) => findLawSet(set).rules.find((rule) => rule.id === id)!
@@ -32,6 +36,54 @@ const CONTENTS: Record<Standard, { count: number; headings: Record<string, numbe
   },
 }
 
+/**
+ * The same for the laws and guidelines of GRD-2, which number their sections in ways of their own: every section that asks a company for something, copied
+ * from the official text and not from the sets. FedRAMP is the list of the controls of class C, by family.
+ */
+const CONTROLS: Record<string, string> = {
+    AC: '1 2 2(1) 2(2) 2(3) 2(4) 2(5) 2(7) 2(9) 2(12) 2(13) 3 4 4(21) 5 6 6(1) 6(2) 6(5) 6(7) 6(9) 6(10) 7 8 11 11(1) 12 14 17 17(1) 17(2) 17(3) 17(4) 18 18(1) 18(3) 19 19(5) 20 20(1) 20(2) 21 22',
+    AT: '1 2 2(2) 2(3) 3 4',
+    AU: '1 2 3 3(1) 4 5 6 6(1) 6(3) 7 7(1) 8 9 9(4) 11 12',
+    CA: '1 2 2(1) 2(3) 3 6 7 7(1) 7(4) 8 8(1) 8(2) 9',
+    CM: '1 2 2(2) 2(3) 2(7) 3 3(2) 3(4) 4 4(2) 5 5(1) 5(5) 6 6(1) 7 7(1) 7(2) 7(5) 8 8(1) 8(3) 9 10 11 12 12(1)',
+    CP: '1 2 2(1) 2(3) 2(8) 3 4 4(1) 6 6(1) 6(3) 7 7(1) 7(2) 7(3) 8 8(1) 8(2) 9 9(1) 9(8) 10 10(2)',
+    IA: '1 2 2(1) 2(2) 2(5) 2(6) 2(8) 2(12) 3 4 4(4) 5 5(1) 5(2) 5(6) 5(7) 6 7 8 8(1) 8(2) 8(4) 11 12 12(2) 12(3) 12(5)',
+    IR: '1 2 3 3(2) 4 4(1) 5 6 6(1) 6(3) 7 7(1) 8 9 9(2) 9(3) 9(4)',
+    MA: '1 2 3 3(1) 3(2) 3(3) 4 5 5(1) 6',
+    MP: '1 2 3 4 5 6 7',
+    PE: '1 2 3 4 5 6 6(1) 8 9 10 11 12 13 13(1) 13(2) 14 15 16 17',
+    PL: '1 2 4 4(1) 8 10 11',
+    PS: '1 2 3 3(3) 4 5 6 7 8 9',
+    RA: '1 2 3 3(1) 5 5(2) 5(3) 5(5) 5(11) 7 9',
+    SA: '1 2 3 4 4(1) 4(2) 4(9) 4(10) 5 8 9 9(1) 9(2) 9(5) 10 11 11(1) 11(2) 15 15(3) 22',
+    SC: '1 2 4 5 7 7(3) 7(4) 7(5) 7(7) 7(8) 7(12) 7(18) 8 8(1) 10 12 13 15 17 18 20 21 22 23 28 28(1) 39 45 45(1)',
+    SI: '1 2 2(2) 2(3) 3 4 4(1) 4(2) 4(4) 4(5) 4(16) 4(18) 4(23) 5 6 7 7(1) 7(7) 8 8(2) 10 11 12 16',
+    SR: '1 2 2(1) 3 5 6 8 10 11 11(1) 11(2) 12',
+}
+/** The sections of the regulations of California that ask a business for nothing: what words mean, and what the agency itself does. */
+const NOT_ASKED = [7000, 7001, 7270, 7300, 7301, 7302, 7303]
+const REGULATIONS = [
+  7000, 7001, 7002, 7003, 7004, 7010, 7011, 7012, 7013, 7014, 7015, 7016, 7020, 7021, 7022, 7023, 7024, 7025, 7026, 7027, 7028, 7050, 7051, 7052, 7053, 7060, 7061, 7062, 7063, 7070, 7071, 7072, 7080, 7081, 7100, 7101, 7102,
+  7120, 7121, 7122, 7123, 7124, 7150, 7151, 7152, 7153, 7154, 7155, 7156, 7157, 7200, 7220, 7221, 7222, 7270, 7271, 7300, 7301, 7302, 7303, 7304,
+]
+const STATUTE: Record<string, string> = {
+  100: 'a b c d e', 105: 'b c', 106: 'b c', 110: 'b c', 115: 'b c d', 120: 'b c d', 121: 'a b', 125: 'a b', 130: 'a)(1 a)(2 a)(3 a)(4 a)(5 a)(6 a)(7', 135: 'a b c e f', 136: '', 140: 'm', 145: 'h', 148: '', 150: 'a',
+}
+const ofChapters = (what: string, chapters: Record<string, number>) => Object.entries(chapters).flatMap(([chapter, last]) => upTo(`${what}-${chapter}`, last))
+const LISTED: Record<Law, () => string[]> = {
+  ccpa: () => [
+    ...Object.entries(STATUTE).flatMap(([section, parts]) => (parts === '' ? [`1798.${section}`] : parts.split(' ').map((part) => `1798.${section}(${part})`))),
+    ...REGULATIONS.filter((section) => !NOT_ASKED.includes(section)).map(String),
+  ],
+  fedramp: () => Object.entries(CONTROLS).flatMap(([family, numbers]) => numbers.split(' ').map((number) => `${family}-${number}`)),
+  mas: () => [
+    ...ofChapters('TRM', { 3: 6, 4: 5, 5: 8, 6: 5, 7: 8, 8: 5, 9: 3, 10: 2, 11: 5, 12: 3, 13: 6, 14: 4, 15: 1 }), 'TRM-A', 'TRM-B', 'TRM-C',
+    ...ofChapters('OUT', { 2: 2, 3: 12 }), 'OUT-A2', ...Array.from({ length: 14 }, (_, i) => `FEAT-${i + 1}`),
+    'AI-1.7', 'AI-2.5', ...ofChapters('AI', { 3: 6, 4: 13, 5: 26, 6: 3 }),
+  ],
+  'pdpa-sg': () => '11 12 13 14 15 15A 16 17 18 19 20 21 22 22A 23 24 25 26 26C 26D 26E 43 43A 44 45 46 47 48B 48D 48E 48F'.split(' '),
+}
+
 describe('each standard', () => {
   test.each(STANDARDS)('%s: every point of its table of contents is there once, in one of the four lists, with our own words', (id) => {
     const set = findLawSet(id)
@@ -50,11 +102,26 @@ describe('each standard', () => {
     expect(Object.keys(TEXTS).filter((key) => key.startsWith(`studio.contentRules.sets.points.${id}.`)).length).toBe(count)
   })
 
-  test.each(STANDARDS)('%s: a point is where its rules put it, and one without a rule is yours or has nothing to do with agents', (id) => {
+  test.each(LAWS)('%s: every section that asks for something is there once, in the order of the law, with our own words and what somebody has to know first', (id) => {
+    const set = findLawSet(id)
+    const points = pointsOfSet(set)
+    expect(points.map((point) => point.id).toSorted()).toEqual(LISTED[id]().toSorted())
+    expect(points.length).toBe({ ccpa: 92, fedramp: 322, mas: 143, 'pdpa-sg': 31 }[id])
+    for (const { id: point } of points) expect(TEXTS[wordsOfPoint(id, point)] ?? `no words for ${point}`).toMatch(/^[A-Z].{8,140}$/)
+    expect(Object.keys(TEXTS).filter((key) => key.startsWith(`studio.contentRules.sets.points.${id}.`)).length).toBe(points.length)
+    expect(set.hasNote).toBeTrue()
+    expect(TEXTS[`studio.contentRules.sets.of.${id}.note`]).toMatch(/^[A-Z].{40,}\.$/)
+  })
+  test('FedRAMP: the note says first that Nexgile itself has no such approval', () => {
+    expect(TEXTS['studio.contentRules.sets.of.fedramp.note']).toStartWith('Nexgile itself has no such approval.')
+    expect(LAW_SETS.filter(({ hasNote }) => hasNote).map(({ id }) => id)).toEqual(LAWS)
+  })
+
+  test.each(WITH_POINTS)('%s: a point is where its rules put it, and one without a rule is yours or has nothing to do with agents', (id) => {
     const set = findLawSet(id)
     for (const { id: point, list, rules } of pointsOfSet(set)) {
       const by = new Set(rules.map((rule) => ruleOf(id, rule).held.by))
-      expect({ point, rules: rules.length > 0 }).toEqual({ point, rules: list === 'product' || list === 'to_set' || by.has('person') })
+      expect({ point, rules: rules.length > 0 }).toEqual({ point, rules: list === 'product' || list === 'to_set' || by.has('person') || by.has('groups') })
       expect({ point, isSet: by.has('fact') || by.has('days') }).toEqual({ point, isSet: list === 'to_set' })
       // a point that a rule meets is never one that nobody touches
       if (rules.length > 0) expect(set.points!.notTouched.has(point), point).toBeFalse()
@@ -72,10 +139,11 @@ describe('each standard', () => {
     expect(new Set(set.points!.all.map(pointKey)).size).toBe(set.points!.all.length)
   })
 
-  test.each(STANDARDS)('%s: at least 80 of 100 rules have a proof in the record, and the rest ask a person', (id) => {
+  // a law about people asks a company for more that no program can do for it than a standard about technology does
+  test.each([...STANDARDS.map((id) => [id, 0.8] as const), ['fedramp', 0.8], ['mas', 0.75], ['pdpa-sg', 0.7], ['ccpa', 0.65]] as const)('%s: at least %d of the rules have a proof in the record, and the rest ask a person', (id, least) => {
     const { rules } = findLawSet(id)
     const proven = rules.filter(({ held, proof }) => held.by !== 'person' && proof.length > 0)
-    expect(proven.length / rules.length).toBeGreaterThanOrEqual(0.8)
+    expect(proven.length / rules.length).toBeGreaterThanOrEqual(least)
     expect(rules.filter((rule) => !proven.includes(rule)).map(({ held }) => held.by).filter((by) => by !== 'person')).toEqual([])
   })
 
@@ -98,12 +166,12 @@ describe('each standard', () => {
 /** What an area says when everything is as the rules want it. */
 const RIGHT: Record<AreaFactId, number | null> = {
   record_days: 365, session_hours: 8, idle_minutes: 15, plain_lines: 0, key_age_days: 40, secret_age_days: 12, access_key_days: 90, unused_keys: 0, unused_people: 0, administrators: 2, mixed_duties: 0, record_copies: 1, record_stream: 1,
-  alerts_on: 3, budgets_on: 1, files_unscanned: 0, network_limited: 1, clock_off_seconds: 0,
+  alerts_on: 3, budgets_on: 1, files_unscanned: 0, network_limited: 1, clock_off_seconds: 0, requests_late: 0,
 }
 /** And a value for each of them that breaks a rule. */
 const WRONG: Record<AreaFactId, number | null> = {
   record_days: 364, session_hours: 13, idle_minutes: null, plain_lines: 1, key_age_days: 366, secret_age_days: 366, access_key_days: null, unused_keys: 1, unused_people: 3, administrators: 1, mixed_duties: 1, record_copies: 0, record_stream: 0,
-  alerts_on: 0, budgets_on: 0, files_unscanned: 1, network_limited: 0, clock_off_seconds: 3,
+  alerts_on: 0, budgets_on: 0, files_unscanned: 1, network_limited: 0, clock_off_seconds: 3, requests_late: 1,
 }
 const area = (name: string, over: Partial<AreaSeen['facts'] & object> = {}, more: Partial<AreaSeen> = {}): AreaSeen => {
   const { record_days: keepsDays, ...facts } = { ...RIGHT, ...over }
@@ -112,7 +180,7 @@ const area = (name: string, over: Partial<AreaSeen['facts'] & object> = {}, more
 const seen = (...areas: AreaSeen[]) => ({ ...nothingSeen(NOW), areas })
 
 describe('a rule about a setting, about people or about keys', () => {
-  const rules = STANDARDS.flatMap((set) => findLawSet(set).rules.filter(({ held }) => held.by === 'fact' || (held.by === 'days' && 'least' in held)).map((rule) => ({ set, rule, name: `${set}/${rule.id}` })))
+  const rules = WITH_POINTS.flatMap((set) => findLawSet(set).rules.filter(({ held }) => held.by === 'fact' || (held.by === 'days' && 'least' in held)).map((rule) => ({ set, rule, name: `${set}/${rule.id}` })))
 
   test.each(rules)('$name: kept, not kept with the area that breaks it, and not known while one is silent', ({ rule }) => {
     const { fact } = wantedOf(rule, undefined)!

@@ -162,7 +162,7 @@ test('a chat at the end of a budget waits, and goes on by itself, with a free mo
   // what the pages say: four answers at one dollar were paid: one, two, three and seven
   await expect.poll(async () => (await usedOf(org)).month.usedUsd, { timeout: 30_000 }).toBeCloseTo(4, 1)
   await page.goto('/account/usage')
-  await expect(page.locator(`[data-account-usage-of="${org.slug}"] [data-own-use="month"] [data-own-work="chat"]`)).toContainText('4')
+  await expect(page.locator(`[data-account-usage-of="${org.slug}"] [data-use-by="work"] [data-use-line="chat"]`)).toContainText('4')
 })
 
 test('a thread waits and goes on by itself, also after its container was killed; other work of the organisation goes on', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {

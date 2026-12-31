@@ -117,6 +117,7 @@ test('with an invoice and a photo: each says how far it is and what was found, a
 })
 
 test('whoever decides about an action of the run opens the invoice and the photo from the approval, on a phone too, and nobody else does', async ({ context, browser, bench }) => {
+  await bench.asWritten('granary')
   const page = await open(bench, context, 'granary')
   await page.getByLabel('order').fill('B-2')
   await choose(page, 'Invoice', pdf())
@@ -483,6 +484,7 @@ test('for a program, whoever makes its key reads the same as two requests; an em
 })
 
 test('in an area without this part, the form is as it was: the field takes the text that stands in it', async ({ context, bench }) => {
+  await bench.asWritten('cellar')
   const page = await open(bench, context, 'cellar')
   await expect(page.getByText('Choose a file')).toHaveCount(0)
   await expect(page.getByText('The same for a program')).toHaveCount(0)

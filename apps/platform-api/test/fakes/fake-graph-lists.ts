@@ -95,6 +95,8 @@ export interface Tools {
   /** Permissions as Graph tells them; `null`: the site's. */
   permissionsJson(grants: ItemGrant[] | null, of: string): Record<string, unknown>[]
   listOf(request: SourceRequest, context: string, items: readonly unknown[], max?: number): SourceAnswer
+  /** Something in the list with this id is another one now. */
+  changed?(list: string): void
 }
 
 interface Row {
@@ -161,6 +163,8 @@ export interface SiteContent {
   list(name: string, options?: { columns?: FakeColumn[]; template?: string; hidden?: boolean; description?: string }): FakeList
   page(title: string, options?: AddPage): FakePage
   closePages(closed?: boolean): void
+  /** There is a list with this id. */
+  has(listId: string): boolean
   /** The answer of `/lists…` or `/pages…` below the site; null for another address. `owns`: the app sees all permissions. */
   answer(request: SourceRequest, path: string, owns: boolean): SourceAnswer | null
   /** `/_api/web/lists(guid'…')/items` of SharePoint's own service, for an app that sees the list. */
@@ -205,6 +209,7 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
       // the list of changes is in the order of the changes
       list.rows.delete(row.id)
       list.rows.set(row.id, row)
+      tools.changed?.(list.id)
     }
     const need = (id: number): Row => {
       const row = list.rows.get(id)
@@ -367,7 +372,7 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
     if (list.closed) return denied()
     if (rest === '') return { status: 200, body: { '@odata.context': `${graph}/$metadata#lists/$entity`, ...picked(listJson(list), select) } }
     if (rest === '/columns') return listOf(request, 'columns', [...list.columns, ...OWN].map((c) => columnJson(list, c)))
-    if (rest === '/items/delta') return delta(list, request)
+    if (rest === '/items/delta') return delta(list === sitePages ? pageRows : list, request)
     const permissions = /^(?:\/items\/([^/]+))?\/permissions$/.exec(rest)
     if (permissions) return permissionRoutes(request, list, permissions[1], owns)
     if (rest !== '/items') return notFound()
@@ -379,6 +384,8 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
 
   /** The library of the site's pages, which every site has. */
   const sitePages = makeList('Site Pages', { template: 'webPageLibrary' })
+  /** What its list of changes tells: each page is a row in it. */
+  const pageRows = makeList('Site Pages', { template: 'webPageLibrary' })
 
   // ── pages ────────────────────────────────────────────────────────────────
 
@@ -389,20 +396,24 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
   const addressOfPage = (page: PageState) => `${site.address}/SitePages/${[...page.folder.split('/').filter(Boolean), page.name].map(encodeURIComponent).join('/')}`
 
   function makePage(title: string, o: AddPage): PageState {
+    const row = pageRows.addRow({ Title: title }, o.by)
     const page: PageState = {
       id: guidOf(`page:${site.id}:${o.folder ?? ''}:${title}`), title, name: `${title.replace(/[^\p{L}\p{N}]+/gu, '-')}.aspx`, kind: o.kind ?? 'sitePage', folder: o.folder ?? '', version: o.published === false ? '0.1' : '1.0', level: o.published === false ? 'draft' : 'published',
       parts: o.parts ?? [], side: o.side ?? [], at: now(), by: o.by ?? system, edits: 1, closed: false, grants: null,
       change(c) {
         Object.assign(page, { ...(c.title === undefined ? {} : { title: c.title }), ...(c.parts ? { parts: c.parts } : {}), ...(c.side ? { side: c.side } : {}), version: nextVersion(page.version, c.publish === true), level: c.publish ? 'published' : 'draft', at: now(), by: c.by ?? system, edits: page.edits + 1 })
+        pageRows.changeRow(row, {}, page.by)
       },
       publish() {
         Object.assign(page, { version: nextVersion(page.version, true), level: 'published', at: now(), edits: page.edits + 1 })
+        pageRows.changeRow(row, {})
       },
       checkOut() {
         page.level = 'checkout'
       },
       remove() {
         pages.splice(pages.indexOf(page), 1)
+        pageRows.removeRow(row)
       },
       close(closed = true) {
         page.closed = closed
@@ -460,6 +471,7 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
       pages.push(page)
       return page
     },
+    has: (listId) => [...lists, sitePages].some((list) => list.id === listId.toLowerCase()),
     closePages(closed = true) {
       pagesClosed = closed
     },

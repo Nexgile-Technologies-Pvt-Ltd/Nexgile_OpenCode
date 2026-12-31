@@ -32,6 +32,7 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   azure_devops: 'web.settings.connections.kind.azureDevOps',
   github_issues: 'web.settings.connections.kind.githubIssues',
   gitlab_issues: 'web.settings.connections.kind.gitlabIssues',
+  linear: 'web.settings.connections.kind.linear',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',

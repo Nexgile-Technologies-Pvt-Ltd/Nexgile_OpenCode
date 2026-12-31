@@ -426,6 +426,12 @@ export interface ChatMoveMark {
   /** The folder it goes on in, and its branch. */
   folder?: string;
   branch?: string;
+  /** CLI-6: it goes on in the folder that the person had already, and not in a copy of its own beside it. */
+  inPlace?: true;
+  /** CLI-6: this chat came back as one of its own, because the one here (its number) had gone on as well. Both stay. */
+  beside?: string;
+  /** The same, on the chat that had gone on here: what came is the chat with this number. This one did not move. */
+  cameAs?: string;
   /** What the agent is told once, before its next answer. */
   note?: string;
 }

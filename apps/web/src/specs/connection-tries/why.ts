@@ -2,7 +2,7 @@
  * SWI-2: the three things that are usually the reason when a step of a try did not pass. Several words of ours share a set. A new word in
  * `CONNECTION_TRY_WRONGS` needs a line here: TypeScript asks for it. The words are `specs.tries.why.<set>`.
  */
-import type { TryWrong } from '@nexgile/platform-client'
+import type { TryPlace, TryWrong } from '@nexgile/platform-client'
 
 export const WHY = {
   no_connection: 'nothing_connected',
@@ -78,8 +78,9 @@ export const WHY = {
   rights_missing: 'rights',
   personal_token: 'credential',
   other_workspace: 'credential',
-  api_disabled: 'rights',
-  policy_blocked: 'rights',
+  api_disabled: 'api_off',
+  client_credentials_off: 'rights_of_app',
+  policy_blocked: 'policy',
   account_lacks: 'account',
   places_closed: 'place',
   place_invalid: 'place',
@@ -103,3 +104,13 @@ export const WHY = {
   relay_credential_refused: 'credential',
 } as const satisfies Record<TryWrong, string>
 export type WhySet = (typeof WHY)[TryWrong]
+
+/** Rights in two lists, an admin consent, a secret with an ID of its own: only Microsoft has them, and its words send others the wrong way. */
+const OF_MICROSOFT: ReadonlySet<TryPlace> = new Set<TryPlace>(['teams_meetings', 'teams', 'sharepoint'])
+const ELSEWHERE: Readonly<Partial<Record<WhySet, string>>> = { rights: 'rights_of_app', credential: 'credential_whole' }
+/** The set for a step that did not pass at this place. */
+export function whySet(wrong: TryWrong, place: TryPlace): string {
+  const set = WHY[wrong]
+  if (set === 'account' && place === 'zoom_meetings') return 'account_zoom'
+  return (OF_MICROSOFT.has(place) ? undefined : ELSEWHERE[set]) ?? set
+}

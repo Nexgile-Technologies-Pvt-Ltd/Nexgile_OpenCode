@@ -165,7 +165,7 @@ export const evidenceRoutes = [
       /** What the spreadsheet of the person takes between two cells, by the region of their computer. */
       separator: z.enum(CSV_SEPARATORS).default('comma'),
     }),
-    answer: { own: 'A ZIP archive with README.txt, counts.csv, exceptions.csv, changes.csv, roles.csv, keys.csv, days.csv and SHA256SUMS' },
+    answer: { own: 'A ZIP archive with README.txt, counts.csv, exceptions.csv, changes.csv, roles.csv, keys.csv, days.csv, requests.csv and SHA256SUMS' },
     async handle({ runtime: { store, clock, settings, log }, area, caller, query: { language, separator, ...query } }) {
       const at = clock.now()
       const { timeZone, name, from, to } = await store.inArea(area, (tx) => timeOf(tx, query, at), 'evidence.time')

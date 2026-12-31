@@ -328,10 +328,10 @@ export const WORK_ITEM_TICKET_PROBLEMS = [
 export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
 
 /** The trackers whose tickets work items are kept in step with. */
-export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops', 'github', 'gitlab'] as const
+export const WORK_ITEM_TICKET_KINDS = ['jira', 'azure_devops', 'github', 'gitlab', 'linear'] as const
 export type WorkItemTicketKind = (typeof WORK_ITEM_TICKET_KINDS)[number]
 /** What people call the tracker: a name, the same in every language. */
-export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = { jira: 'Jira', azure_devops: 'Azure DevOps', github: 'GitHub', gitlab: 'GitLab' }
+export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = { jira: 'Jira', azure_devops: 'Azure DevOps', github: 'GitHub', gitlab: 'GitLab', linear: 'Linear' }
 const TICKET_KIND_OF: ReadonlyMap<string, WorkItemTicketKind> = new Map([['github_issues', 'github'], ['gitlab_issues', 'gitlab'], ...WORK_ITEM_TICKET_KINDS.map((kind) => [kind, kind] as const)])
 /** Of the kind of a connection (`TRACKER_CONNECTION_KINDS`); a ticket's own kind is itself. */
 export const ticketKindOf = (connection: string): WorkItemTicketKind => TICKET_KIND_OF.get(connection) ?? 'jira'

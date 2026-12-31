@@ -76,7 +76,11 @@ export function createStudio({ settings, connectionsNow, areaSettings, store, ne
       return off === null ? 'on' : off.code === 'not_allowed' ? 'off' : 'not_here'
     },
     factsOfModels,
-    agentsOf: async (area) => (await releases.inUse(area, { active: true })).flatMap(({ manifest, agents }) => Object.keys(agents).map((agent) => ({ package: manifest.name, agent }))),
+    async agentsOf(area) {
+      const inChannels = new Set(hasFeature(settings, area, 'channels') ? Object.values(areaSettings.of(area, 'channels')).flatMap((channel) => channel.agents) : [])
+      return (await releases.inUse(area, { active: true })).flatMap(({ manifest: { name }, agents }) =>
+        Object.keys(agents).map((agent) => ({ package: name, agent, doors: inChannels.has(`${name}.${agent}`) ? ['channel' as const] : [] })))
+    },
     budgetOf: (area) => budgetOfArea(budgets, clock, area),
     judgesOf: async (area, asked) => (hasFeature(settings, area, 'organization_rules') ? ruleMeasures.forStudio(area, { ...asked, named: areaSettings.of(area, 'content').judged?.model }) : null),
     limits: () => budgets.limitsNow(),

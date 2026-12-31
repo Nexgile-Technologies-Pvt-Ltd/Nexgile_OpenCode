@@ -147,10 +147,18 @@ export function git(dir: string, args: string[], options: { timeoutMs?: number; 
  * without a limit. Not git's own `--output`: in the cloud each call runs in a sandbox where that path is read-only.
  */
 export function gitToFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
+  return gitWithFile(dir, args, openSync(file, 'w', 0o600), 'out', options)
+}
+
+/** Runs git with `file` as what it reads from its standard input, for the same reason: in its sandbox there is no such path. */
+export function gitFromFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
+  return gitWithFile(dir, args, openSync(file, 'r'), 'in', options)
+}
+
+function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out', options: { timeoutMs?: number }): Promise<Omit<GitRun, 'stdout'>> {
   return new Promise((done) => {
-    const out = openSync(file, 'w', 0o600)
     const child = spawn('git', ['-C', dir, ...args], {
-      stdio: ['ignore', out, 'pipe'],
+      stdio: way === 'in' ? [fd, 'ignore', 'pipe'] : ['ignore', fd, 'pipe'],
       timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
       windowsHide: true,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
@@ -160,7 +168,7 @@ export function gitToFile(dir: string, args: string[], file: string, options: { 
     const finish = (code: number | null, problem = '') => {
       if (ended) return
       ended = true
-      closeSync(out)
+      closeSync(fd)
       done({ ok: code === 0, code, stderr: stderr.trim() || problem })
     }
     child.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 64 * 1024) stderr += chunk })

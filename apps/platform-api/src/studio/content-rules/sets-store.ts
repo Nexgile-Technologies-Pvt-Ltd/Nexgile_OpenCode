@@ -1,4 +1,5 @@
 /** What the page and the report about the ready sets for laws read from the database (SAF-8). The policies leave out what is shut to the reader. */
+import type { RequestAnswer, RequestKind, RequestLaw } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_JUDGES_MOST, type StudioLinkFact, type StudioLinkJudge, type StudioLinkMeasured } from '@nexgile/agent-spec/studio-link'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioRuleProofs } from '@nexgile/platform-client'
@@ -93,4 +94,61 @@ export async function versionsHeld(tx: OrgTx, { from, to, runtime }: { from: str
     where org_id = ${tx.orgId} and (${runtime}::uuid is null or runtime_id = ${runtime}::uuid) and day between ${from}::date and ${to}::date and facts->'rules_version'->>side is not null
     order by 1 desc limit ${limit}`
   return rows.map(({ number }) => number)
+}
+
+/** A request of a person about their own data. An answer after the end of the time is not there yet. */
+export interface RequestRow {
+  runtimeId: string
+  area: string
+  number: number
+  what: RequestKind
+  laws: RequestLaw[]
+  came: string
+  due: string
+  answered: string | null
+  answer: RequestAnswer | null
+  done: string | null
+  isLate: boolean
+}
+export interface RequestsFound {
+  rows: RequestRow[]
+  count: number
+  late: number
+  open: number
+  /** So many more were noted or answered on days with very many of them. Nobody told their days. */
+  untold: number
+}
+interface RequestsAsked {
+  from: string
+  to: string
+  runtime: string | null
+  laws: readonly RequestLaw[]
+  /** The last day that is over. A request that was due until then and has no answer is late. */
+  over: string
+  limit: number
+}
+/** The requests for one of these laws that were open at some moment of this time, those that are late first and then those without an answer. */
+export async function requestsOf(tx: OrgTx, { from, to, runtime, laws, over, limit }: RequestsAsked): Promise<RequestsFound> {
+  const rows = await tx.named('studio.rule_sets.requests')<RequestRow & Omit<RequestsFound, 'rows' | 'untold'>>`
+    with told as (
+      select distinct on (d.runtime_id, d.area, r.number) d.runtime_id, d.area, r.* from studio_proof_days d,
+        jsonb_to_recordset(d.requests->'list') as r(number int, what text, laws jsonb, came date, due date, answered date, answer text, done date)
+      where d.org_id = ${tx.orgId} and d.requests is not null and (${runtime}::uuid is null or d.runtime_id = ${runtime}::uuid)
+      order by d.runtime_id, d.area, r.number, d.day desc
+    ), of_time as (
+      select runtime_id, area, number, what, laws, came, due, case when answered <= ${to}::date then answered end as answered, case when answered <= ${to}::date then answer end as answer, case when done <= ${to}::date then done end as done
+      from told
+      where came <= ${to}::date and (done is null or done >= ${from}::date)
+        and exists (select from jsonb_array_elements_text(laws) as l(law) where l.law in (select jsonb_array_elements_text(${JSON.stringify(laws)}::text::jsonb)))
+    ), judged as (
+      select *, case when answered is null then due <= ${over}::date else answered > due end as is_late from of_time
+    )
+    select runtime_id as "runtimeId", area, number, what, laws, came::text, due::text, answered::text, answer, done::text, is_late as "isLate",
+      count(*) over ()::int as count, count(*) filter (where is_late) over ()::int as late, count(*) filter (where answered is null) over ()::int as open
+    from judged order by is_late desc, answered is null desc, came, runtime_id, area, number limit ${limit}`
+  const [{ untold } = { untold: 0 }] = await tx.named('studio.rule_sets.requests_untold')<{ untold: number }>`
+    select coalesce(sum((requests->>'left')::int), 0)::int as untold from studio_proof_days
+    where org_id = ${tx.orgId} and requests is not null and day between ${from}::date and ${to}::date and (${runtime}::uuid is null or runtime_id = ${runtime}::uuid)`
+  const [{ count, late, open } = { count: 0, late: 0, open: 0 }] = rows
+  return { rows: rows.map(({ count: _, late: __, open: ___, ...row }) => row), count, late, open, untold }
 }

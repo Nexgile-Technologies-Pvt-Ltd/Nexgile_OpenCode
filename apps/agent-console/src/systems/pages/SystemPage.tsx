@@ -95,7 +95,7 @@ function Known({ app, area, tab }: { app: AppDescription; area: AreaOfMe; tab: T
       known={known}
       actions={
         <div className="flex flex-wrap items-center gap-3">
-          {known.data && <StatePill state={systemState(connections)} />}
+          {known.data && <StatePill state={systemState(connections)} isFree={app.sign_in.none !== undefined} />}
           {chosen !== null && area.roles.includes('administrator') && <LinkButton to={checkPath(area.id, app.id, chosen.name)}>{t('connections.check')}</LinkButton>}
           {mayTest(area.roles) && <TestAll area={area.id} connections={connections} refresh={known.refresh} />}
         </div>

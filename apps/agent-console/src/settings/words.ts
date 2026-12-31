@@ -14,6 +14,7 @@ export type Difference = Proposal['differences'][number]
 const NAMES: Readonly<Record<string, TextKey>> = {
   alerts: 'setting.alerts',
   budgets: 'setting.budgets',
+  callMakers: 'setting.callMakers',
   channels: 'setting.channels',
   checks: 'setting.checks',
   confirmWithinDays: 'setting.confirmWithinDays',

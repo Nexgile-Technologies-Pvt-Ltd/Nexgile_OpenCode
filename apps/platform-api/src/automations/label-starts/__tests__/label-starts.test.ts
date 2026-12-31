@@ -102,6 +102,12 @@ describe('who put a label on, in the message of each tracker', () => {
     expect(labelsPutOn.gitlab_issues(labels(['a', 'build it'], ['a']))).toBeNull()
     expect(labelsPutOn.gitlab_issues({ user: { id: 5 }, changes: { title: {} } })).toBeNull()
   })
+  test('Linear: the ids of those that it had, and the names of those that it has', () => {
+    const [bug, build] = [{ id: 'l1', name: 'Bug' }, { id: 'l2', name: 'build it' }]
+    const message = { type: 'Issue', action: 'update', actor: { id: 'u5' }, data: { labels: [bug, build] }, updatedFrom: { labelIds: ['l1'] } }
+    expect(labelsPutOn.linear(message)).toEqual({ account: 'u5', labels: ['build it'] })
+    for (const none of [{ ...message, data: { labels: [bug] } }, { ...message, updatedFrom: { title: 'x' } }, { ...message, actor: null }, { ...message, type: 'Comment' }, { ...message, updatedFrom: null }, null]) expect(labelsPutOn.linear(none)).toBeNull()
+  })
 
   test('Azure Boards: the tags of the message, when its webhook sends them', () => {
     const body = { eventType: 'workitem.updated', resource: { revisedBy: { id: 'guid-1' }, fields: { 'System.Tags': { oldValue: 'law', newValue: 'build it; law' } } } }

@@ -31,6 +31,14 @@ describe('the number of each criterion', () => {
     const { numbersOf, drawn } = opened(feature, 'feature')
     expect(numbersOf(drawn).map((one) => [one.anchor, one.number, one.isWritten])).toEqual([['REQ-BIL-001', '001', true]])
   })
+  test('who has no connections here reads the same numbers, and a line that begins with its number has no second one', () => {
+    const { drawn, numbersOf } = opened(REQUIREMENTS(A, B))
+    const read = drawn.apply(setPlaceNumbers(drawn.tr, { numbers: numbersOf(drawn), label: (place) => place, open: null }))
+    expect(shown(read)).toEqual([['1.1', A], ['1.2', B]])
+    const feature = opened('# Billing\n\n## Requirements\n\n- REQ-BIL-001: Refunds over 500 need approval.\n', 'feature')
+    expect(shown(feature.drawn)).toHaveLength(1)
+    expect(shown(feature.drawn.apply(setPlaceNumbers(feature.drawn.tr, { numbers: feature.numbersOf(feature.drawn), label: (place) => place, open: null })))).toEqual([])
+  })
   test('two places on one line have one button, of the first', () => {
     const { drawn } = opened(REQUIREMENTS(A))
     const places = placesIn({ state: drawn }, 'requirements')

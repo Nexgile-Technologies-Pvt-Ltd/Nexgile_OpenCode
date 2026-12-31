@@ -262,18 +262,32 @@ describe('an address', () => {
     expect(await problemAfter({ resolve: async () => ['93.184.216.34', '10.0.0.1'], fetch: noCall })).toMatchObject({ problem: 'address_refused' })
     expect(await problemAfter({ resolve: async () => { throw new Error('NXDOMAIN') }, fetch: noCall })).toMatchObject({ problem: 'not_reached' })
     expect(tried).toEqual([])
-    // the name says something else a moment later: the call goes to what was looked at, with the name that the certificate has to have
-    let looked = 0
+    // the name says something else a moment later: the call goes to what was looked at, with the name that the certificate has to have.
+    // Behind a proxy the proxy looks the name up and refuses private addresses itself (safe-fetch.ts), so it gets the name.
+    const kept = { upper: process.env.HTTPS_PROXY, lower: process.env.https_proxy }
     const seen: Array<{ url: string; host?: string; name?: string }> = []
-    await problemAfter({
-      resolve: async () => (looked++ === 0 ? ['93.184.216.34'] : ['127.0.0.1']),
-      fetch: async (url, init) => {
-        seen.push({ url, host: (init.headers as Record<string, string>).Host, name: (init as { tls?: { serverName?: string } }).tls?.serverName })
-        return new Response('', { status: 302, headers: { location: 'http://169.254.169.254/latest' } })
-      },
-    }).then((last) => expect(last).toMatchObject({ status: null, problem: 'redirect' }))
-    const isPinned = !(process.env.HTTPS_PROXY || process.env.https_proxy)
-    expect(seen[0]).toEqual(isPinned ? { url: 'https://93.184.216.34/hooks/nexgile?key=a-key-of-theirs', host: 'ci.example.com', name: 'ci.example.com' } : { url: URL_OF_CI, host: undefined, name: undefined })
+    const goesTo = async (proxy: string | undefined) => {
+      delete process.env.https_proxy
+      if (proxy) process.env.HTTPS_PROXY = proxy
+      else delete process.env.HTTPS_PROXY
+      let looked = 0
+      const last = await problemAfter({
+        resolve: async () => (looked++ === 0 ? ['93.184.216.34'] : ['127.0.0.1']),
+        fetch: async (url, init) => {
+          seen.push({ url, host: (init.headers as Record<string, string>).Host, name: (init as { tls?: { serverName?: string } }).tls?.serverName })
+          return new Response('', { status: 302, headers: { location: 'http://169.254.169.254/latest' } })
+        },
+      })
+      expect(last).toMatchObject({ status: null, problem: 'redirect' })
+      return seen.pop()
+    }
+    try {
+      expect(await goesTo(undefined)).toEqual({ url: 'https://93.184.216.34/hooks/nexgile?key=a-key-of-theirs', host: 'ci.example.com', name: 'ci.example.com' })
+      expect(await goesTo('http://proxy.example.com:3128')).toEqual({ url: URL_OF_CI, host: undefined, name: undefined })
+    } finally {
+      for (const [name, value] of [['HTTPS_PROXY', kept.upper], ['https_proxy', kept.lower]] as const) if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
     expect(await problemAfter({ resolve: async () => ['93.184.216.34'], fetch: async (_url, init) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted')))) })).toMatchObject({ problem: 'timeout' })
   })
 })
@@ -313,6 +327,18 @@ describe('a host', () => {
     expect(names[0]).toEqual({ action: 'callback_host.added', details: { host: 'ci.example.com' } })
   })
 
+  test('is added, given a new secret and a token its workspaces only right after a sign-in; taking away needs none', async () => {
+    const { id } = await T.host('late.example.com')
+    const service = await T.token('service', T.P.owner)
+    T.w.clock.now += 16 * 60 * SECOND
+    const again = { code: 'reauth_required', details: { signInUrl: expect.stringContaining('sign-in') } }
+    expect(await T.get('callbackHosts.add', T.P.owner, { body: { host: 'later.example.com' }, status: 401 })).toMatchObject(again)
+    expect(await T.get('callbackHosts.renew', T.P.owner, { hostId: id, status: 401 })).toMatchObject(again)
+    expect(await T.get('orgs.apiTokens.workspaces.set', T.P.owner, { tokenId: service.id, body: { workspaceIds: [T.WS.ravi] }, status: 401 })).toMatchObject(again)
+    await T.get('callbackHosts.remove', T.P.owner, { hostId: id })
+    expect((await T.get('callbackHosts.list', T.P.owner)).hosts.map((h: { host: string }) => h.host)).not.toContain('later.example.com')
+  })
+
   test('gets a new secret while the old one signs too for a day', async () => {
     const { id, secret } = await T.host('turn.example.com')
     const thread = await working({ callbackUrl: 'https://turn.example.com/x' })
@@ -330,6 +356,23 @@ describe('a host', () => {
     await T.tell(thread.id)
     expect(T.heard.map((heard) => [isGenuine(secret, heard), isGenuine(next, heard)])).toEqual([[false, true]])
     await T.again()
+  })
+
+  test('while the feature is off none is added and no secret made, and no workspace named; what is there can be seen and taken away', async () => {
+    const { id } = await T.host('off.example.com')
+    const service = await T.token('service', T.P.owner)
+    const off = { status: 403 }
+    await T.turn(false)
+    try {
+      expect(await T.get('callbackHosts.add', T.P.owner, { body: { host: 'new.example.com' }, ...off })).toMatchObject({ code: 'feature_disabled', details: { flag: 'cloud.start_outside' } })
+      expect(await T.get('callbackHosts.renew', T.P.owner, { hostId: id, ...off })).toMatchObject({ code: 'feature_disabled' })
+      expect(await T.get('orgs.apiTokens.workspaces.set', T.P.owner, { tokenId: service.id, body: { workspaceIds: [T.WS.ravi] }, ...off })).toMatchObject({ code: 'feature_disabled' })
+      expect((await T.get('callbackHosts.list', T.P.owner)).hosts.map((h: { host: string }) => h.host)).toContain('off.example.com')
+      await T.get('callbackHosts.remove', T.P.owner, { hostId: id })
+      expect((await T.get('callbackHosts.list', T.P.owner)).hosts.map((h: { host: string }) => h.host)).not.toContain('off.example.com')
+    } finally {
+      await T.turn(true)
+    }
   })
 
   test('that is taken away hears nothing more, also not of what waited', async () => {

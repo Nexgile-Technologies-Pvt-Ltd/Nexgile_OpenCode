@@ -13,7 +13,7 @@ const [en, de] = [textsOf('en'), textsOf('de')]
 const plain = (text: string): string => text.replaceAll(/[\u00A0\u202F]/g, ' ')
 const NOW = Date.parse('2026-12-28T10:00:00Z')
 const run = (state: NonNullable<Start['run']>['state'], made = 0): Start['run'] => ({ id: 'r1', state, startedAt: null, endedAt: null, error: null, made })
-const start = (part: Partial<Start>): Start => ({ id: 's1', plannedAt: '2026-12-28T06:00:00.000Z', at: '2026-12-28T06:00:01.000Z', outcome: 'started', why: null, times: 1, by: null, isLate: false, run: null, series: null, ...part })
+const start = (part: Partial<Start>): Start => ({ id: 's1', plannedAt: '2026-12-28T06:00:00.000Z', at: '2026-12-28T06:00:01.000Z', outcome: 'started', why: null, times: 1, by: null, isLate: false, run: null, calls: [], series: null, ...part })
 
 test('a time by the clock of its zone, with the word for a day that is near', () => {
   const say = (at: string, zone = 'Europe/Berlin') => [en, de].map((texts) => plain(dayTime(texts, at, NOW, zone)))
@@ -78,6 +78,7 @@ test('the address says what is open and what somebody looks for, and nothing tha
   const read = (query: string) => askedOf(new URLSearchParams(query))
   expect(read('')).toEqual(NOTHING)
   expect(read('open=refunds.refund.nightly&new=yes&search=%20old%20&state=paused&after=x')).toEqual({ open: { kind: 'schedule', schedule: 'refunds.refund.nightly' }, search: 'old', state: 'paused', after: 'x' })
+  expect([read('new=call').open, pathTo('sales', { open: { kind: 'new', isCall: true } }), read('state=no_connection').state]).toEqual([{ kind: 'new', isCall: true }, 'areas/sales/starts/clock?new=call', 'no_connection'])
   expect(read(`new=yes&state=nonsense&search=${'a'.repeat(500)}`)).toEqual({ open: { kind: 'new' }, search: 'a'.repeat(200), state: '', after: '' })
   const all = read('open=a.b.c&search=x%26y&state=gone&after=n')
   expect(askedOf(new URLSearchParams(pathTo('finance', all).split('?')[1]))).toEqual(all)

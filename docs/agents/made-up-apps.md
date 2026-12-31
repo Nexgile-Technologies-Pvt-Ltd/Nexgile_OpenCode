@@ -1428,21 +1428,37 @@ It follows these documents, read on 2026-12-30: [docs.github.com/en/enterprise-s
 | More than 250 entries on a page | 200 with errors: INVALID_INPUT | [linear.app](https://linear.app/developers/pagination) |
 | A question of more than 10,000 points | 400 | [linear.app](https://linear.app/developers/rate-limiting#maximum-complexity) |
 | More calls in an hour than 2,500 with a personal key, or 5,000 of a program | 429 RATELIMITED with Retry-After | [linear.app](https://linear.app/developers/rate-limiting#api-request-limits) |
+| A webhook made, seen or deleted by somebody who is no administrator, by a key without the scope admin, or by a program | 200 with errors: FORBIDDEN | [linear.app](https://linear.app/developers/webhooks) |
+| A webhook without a team and without allPublicTeams, for something that is not told, with an address that is not https, or a second one with the same address | 200 with errors | [linear.app](https://linear.app/developers/webhooks) |
+| A program that signs in for itself, when that is turned off for it | 400 "Client does not support the client_credentials grant type" | [linear.app](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens) |
+| A token of a program after it asked for one with other scopes | 401 | [linear.app](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens) |
+| A program as the person who has an issue, or as its agent without the scope app:assignable | 200 with errors: INVALID_INPUT | [linear.app](https://linear.app/developers/agents) |
+| What an agent says without a session of its own, in a form that is none, or with a signal that does not go with it | 200 with errors | [linear.app](https://linear.app/developers/agent-interaction) |
+| A second label with a name that the team or the workspace has | 200 with errors: "duplicate label name" | [github.com](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql) |
 | A file without the sign-in | 401 | [linear.app](https://linear.app/developers/file-storage-authentication) |
 
-It does not play: documents, initiatives, project updates, customers and releases; templates, and what a team does by itself, such as closing an old issue; the upload of a file; agent sessions; changes in the history that are put together; an old refresh token that is taken once more for 30 minutes.
+It does not play: documents, initiatives, project updates, customers and releases; templates, and what a team does by itself, such as closing an old issue; the upload of a file; the webhook of an app itself, with its AgentSessionEvent: an agent finds its sessions by asking; changes in the history that are put together; an old refresh token that is taken once more for 30 minutes.
 
 It follows these documents, read on 2026-12-28: [linear.app/developers/graphql](https://linear.app/developers/graphql), [linear.app/developers/filtering](https://linear.app/developers/filtering), [linear.app/developers/pagination](https://linear.app/developers/pagination), [linear.app/developers/oauth-2-0-authentication](https://linear.app/developers/oauth-2-0-authentication), [linear.app/developers/oauth-actor-authorization](https://linear.app/developers/oauth-actor-authorization), [linear.app/developers/webhooks](https://linear.app/developers/webhooks), [linear.app/developers/file-storage-authentication](https://linear.app/developers/file-storage-authentication), [linear.app/developers/rate-limiting](https://linear.app/developers/rate-limiting).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/linear/issue` | `{ "title": "…", "team"?: "ENG", "person"?: "eddie", "text"?, "state"?: "Todo", "assignee"?: "mia", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` makes an issue as a person |
-| `POST /_dev/linear/change` | `{ "issue": "ENG-2", "person"?: "eddie", "team"?: "OPS", "title"?, "text"?, "state"?: "Todo", "assignee"?: "mia", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` changes an issue as a person. A change in its first three minutes is not in its history |
+| `POST /_dev/linear/issue` | `{ "title": "…", "team"?: "ENG", "person"?: "eddie", "text"?, "state"?: "Todo", "assignee"?: "mia", "agent"?: "acme-agents", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` makes an issue as a person |
+| `POST /_dev/linear/change` | `{ "issue": "ENG-2", "person"?: "eddie", "team"?: "OPS", "title"?, "text"?, "state"?: "Todo", "assignee"?: "mia", "agent"?: "acme-agents", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` changes an issue as a person. A change in its first three minutes is not in its history |
 | `POST /_dev/linear/delete` | `{ "issue": "ENG-3", "person"?: "eddie" }` puts an issue into the trash |
+| `POST /_dev/linear/restore` | `{ "issue": "ENG-3", "person"?: "eddie" }` takes it out of the trash again |
+| `POST /_dev/linear/archive` | `{ "issue": "ENG-3", "person"?: "eddie", "in"?: false }` puts an issue away, or brings it back. Linear does that by itself with what was closed long ago |
+| `POST /_dev/linear/new_team` | `{ "key": "WEB", "name": "Web", "private"?: true }` makes a team |
+| `POST /_dev/linear/rename_team` | { "team": "ENG", "to": "PLAT", "name"?: "Platform" }: the key of a team, and of all its issues, is another one. The old one still finds them |
+| `POST /_dev/linear/edit_comment` | `{ "comment": "its number", "text"?: "…" }` changes a comment as the person who wrote it. Without a text it is deleted |
+| `POST /_dev/linear/stop` | { "issue": "ENG-2", "person"?: "mia" }: a person presses Stop at the agent of an issue |
 | `POST /_dev/linear/comment` | `{ "issue": "ENG-2", "text": "…", "person"?: "mia", "parent"?: "its number" }` comments on an issue as a person |
 | `POST /_dev/linear/member` | `{ "person": "mia", "team"?: "PAY", "in"?: false }` takes a person into a team, or out of it. A private team is seen by its members only. With "has_left": true, the person has left the company |
 | `POST /_dev/linear/state` | `{ "team": "ENG", "name": "Todo", "to": "Ready" }` gives a state of a team another name |
-| `POST /_dev/linear/webhook` | { "request_url": "http://127.0.0.1:…", "secret": "…", "team"?: "ENG" }: an administrator enters a webhook, without a team for all public ones. An empty address: there is none any more |
+| `POST /_dev/linear/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "team"?: "ENG" }: an administrator enters a webhook, without a team for all public ones. Linear thinks of the secret, and tells it, where none is given. An empty address: there is none any more |
+| `POST /_dev/linear/webhook_off` | nothing: Linear turns off every webhook, as it does with one whose address never answers |
+| `POST /_dev/linear/key` | `{ "person": "eddie", "scopes": ["read"], "teams"?: ["ENG"], "key"?: "…" }` makes a personal key that may do less than the person, also with a text of your own. The usual one has every scope: `made-up-linear-token-of-<person>` |
+| `POST /_dev/linear/client_credentials` | { "on": false }: whether the program can sign in for itself. That is turned on in its settings |
 | `POST /_dev/linear/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/linear/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/linear/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
@@ -2027,6 +2043,55 @@ It follows these documents, read on 2026-12-30: [developer.instantly.ai/quicksta
 | `POST /_dev/instantly/blocks` | `{ "who": "northwind.test", "team"? }` this address or this domain gets no mail of the workspace |
 | `POST /_dev/instantly/status` | `{ "status": -1, "campaign"?, "team"? }` how the campaign stands |
 | `POST /_dev/instantly/people` | `{ "many": 1000, "campaign"?, "team"? }` so many more people are in the campaign |
+
+### arXiv: papers and their text
+
+`arxiv`, at `/export.arxiv.org`, `/oaipmh.arxiv.org`, `/arxiv.org`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A number of a paper that is none | 400 with a paper "Error" that says so | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html#33-outline-of-an-atom-feed) |
+| "start" or "max_results" that is no number, or below zero | 400 | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html) |
+| More than the first 30,000 papers | 500, and not 400 as the document says | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html#3112-start-and-max_results-paging) |
+| Another order than the three | 400 | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html#3113-sort-order-for-return-results) |
+| A question without words and without a number | 400 | [info.arxiv.org](https://info.arxiv.org/help/api/user-manual.html) |
+| A second call within three seconds | 429 "Rate exceeded." in plain text | [info.arxiv.org](https://info.arxiv.org/help/api/tou.html) |
+| The PDF of a version that was withdrawn | 404 with a page | [info.arxiv.org](https://info.arxiv.org/help/withdraw.html) |
+
+It does not play: the pages for people, and the sources of a paper; the news of a day as RSS, and the lists of everything over OAI-PMH, other than those of the subjects; how well a paper fits: without another order, the papers come as they lie there; wildcards in words.
+
+It follows these documents, read on 2026-12-31: [info.arxiv.org/help/api/user-manual.html](https://info.arxiv.org/help/api/user-manual.html), [info.arxiv.org/help/api/tou.html](https://info.arxiv.org/help/api/tou.html), [info.arxiv.org/help/oa/index.html](https://info.arxiv.org/help/oa/index.html), [info.arxiv.org/help/arxiv_identifier.html](https://info.arxiv.org/help/arxiv_identifier.html), [arxiv.org/category_taxonomy](https://arxiv.org/category_taxonomy).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/arxiv/add` | `{ title, subject?, author?, summary?, comment?, times? }` somebody has brought a paper this minute. With times: so many of them, each with its number in the title |
+| `POST /_dev/arxiv/put_pdf` | `{ paper, pdf }` this PDF, in base64, takes the place of the one of the newest version |
+| `POST /_dev/arxiv/empty_pages` | `{ times }` the next so many answers say how many papers there are, and have none of them, as arXiv does at times |
+| `POST /_dev/arxiv/begin_to_count` | `{}` the pauses are measured from now on |
+
+### Hacker News: stories, comments and people
+
+`hacker_news`, at `/hacker-news.firebaseio.com`, `/hn.algolia.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A number or a name that is not there | 200 with null | [github.com](https://github.com/HackerNews/API#items) |
+| An address that is not there, and every change | 401 Permission denied | [firebase.google.com](https://firebase.google.com/docs/reference/rest/database#section-error-conditions) |
+| A condition for a number that is wrong | 400 Invalid syntax for numeric condition | [hn.algolia.com](https://hn.algolia.com/api) |
+| A comment that was taken away | 200 with "deleted" and without its words, or not at all in the search | [github.com](https://github.com/HackerNews/API#items) |
+| More than 10,000 questions to the search in an hour from one address | 429 with a page | [hn.algolia.com](https://hn.algolia.com/api) |
+| What lies behind the first 1,000 of a search | 200 with an empty list | [hn.algolia.com](https://hn.algolia.com/api) |
+
+It does not play: the events of Firebase, with which a program hears of changes at once; options of a poll; the search for people, and one thing with everything below it from the search; how well a story fits: what has the most points comes first.
+
+It follows these documents, read on 2026-12-31: [github.com/HackerNews/API](https://github.com/HackerNews/API), [github.com/HackerNews/API#items](https://github.com/HackerNews/API#items), [github.com/HackerNews/API#users](https://github.com/HackerNews/API#users), [github.com/HackerNews/API#live-data](https://github.com/HackerNews/API#live-data), [hn.algolia.com/api](https://hn.algolia.com/api).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/hacker_news/story` | `{ title, by?, url?, text?, points?, times? }` somebody posts a story this minute. With times: so many, each with its number in the title and a minute older than the one before |
+| `POST /_dev/hacker_news/comment` | `{ under, by?, text?, times?, deep? }` somebody answers a story or a comment. With times: so many. With deep: each of them answers the one before |
+| `POST /_dev/hacker_news/count_from` | `{ searches }` so many questions went to the search in this hour already |
+| `POST /_dev/hacker_news/take_away` | `{ item, dead? }` its writer deletes it. With dead: the service hides it |
 
 <!-- end of services -->
 

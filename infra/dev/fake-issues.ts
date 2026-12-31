@@ -1,23 +1,29 @@
 /**
- * The GitHub Issues and GitLab Issues of the local stack's document systems (`fake-documents.ts`, port 4140): one of each as
- * the maker runs it (`https://github.com`, `https://gitlab.com`) and one on a server of the made-up customer's own. What they
- * start with, and the commands that change them. The Git side of the product has another made-up GitHub
- * (`fake-github.ts`), which knows no issues.
+ * The GitHub Issues, GitLab Issues and Linear of the local stack's document systems (`fake-documents.ts`, port 4140): one of each
+ * as the maker runs it (`https://github.com`, `https://gitlab.com`, `https://linear.app/acme`), and of the first two one on a server of
+ * the made-up customer's own. What they start with, and the commands that change them. The Git side of the product has another made-up
+ * GitHub (`fake-github.ts`), which knows no issues; the connections of the agents (port 4154) have a Linear like this one, with issues of
+ * its own.
  *
- * Test people sign in with a token only: what each token may do is said with it, as on the pages of GitHub and GitLab.
+ * Test people sign in with a token only: what each token may do is said with it, as on the pages of GitHub, GitLab and Linear. For Linear
+ * there is also an app of the customer, which signs in for itself.
  */
 import { createFakeGithubIssues, type FakeGithubIssues, type GithubOrganisation, type GithubRole } from '../../apps/platform-api/test/fakes/fake-github-issues.ts'
+import { createFakeLinear, type FakeLinear, type LinearValues } from '../../apps/platform-api/test/fakes/fake-linear.ts'
 import { createFakeGitlabIssues, type FakeGitlabIssues, type GitlabGroup, type GitlabRole } from '../../apps/platform-api/test/fakes/fake-gitlab-issues.ts'
 
 /** Made up: they open nothing but this server. The second token may write, and is asked for before the first change is sent. */
 export const DEV_GITHUB = { owner: 'fabrikam', repository: 'fabrikam/shop', token: 'made-up-github-token', writerToken: 'made-up-github-writer-token' } as const
 export const DEV_GITLAB = { group: 'fabrikam', project: 'fabrikam/shop', token: 'made-up-gitlab-token', writerToken: 'made-up-gitlab-writer-token' } as const
+/** The third key may also make the webhook, as only an administrator's can. */
+export const DEV_LINEAR_KEYS = { team: 'ENG', token: 'made-up-linear-key', writerToken: 'made-up-linear-writer-key', adminToken: 'made-up-linear-admin-key' } as const
 
 export interface FakeIssues {
   github: FakeGithubIssues
   githubServer: FakeGithubIssues
   gitlab: FakeGitlabIssues
   gitlabServer: FakeGitlabIssues
+  linear: FakeLinear
 }
 
 /** One status for each reason an issue is closed for, as GitHub has them: closing an issue gives it the status of its reason. */
@@ -55,17 +61,25 @@ function fillGitlab(gitlab: FakeGitlabIssues): void {
   gitlab.add(DEV_GITLAB.project, { title: 'The total is wrong with a voucher', labels: ['vouchers'] })
 }
 
+function fillLinear(linear: FakeLinear): void {
+  linear.key(DEV_LINEAR_KEYS.token, { person: 'gus', scopes: ['read'] })
+  linear.key(DEV_LINEAR_KEYS.writerToken, { person: 'gus', scopes: ['read', 'write'] })
+  linear.key(DEV_LINEAR_KEYS.adminToken, { person: 'olivia', scopes: ['read', 'admin'] })
+}
+
 export function startFakeIssues(): FakeIssues {
   const issues = {
     github: createFakeGithubIssues(),
     githubServer: createFakeGithubIssues({ address: 'https://github.fabrikam.test' }),
     gitlab: createFakeGitlabIssues(),
     gitlabServer: createFakeGitlabIssues({ address: 'https://gitlab.fabrikam.test' }),
+    linear: createFakeLinear(),
   }
   fillGithub(issues.github)
   fillGithub(issues.githubServer)
   fillGitlab(issues.gitlab)
   fillGitlab(issues.gitlabServer)
+  fillLinear(issues.linear)
   return issues
 }
 
@@ -73,9 +87,10 @@ export function startFakeIssues(): FakeIssues {
 export const issuesToEnter = (issues: FakeIssues) => ({
   github: { address: `${issues.github.address}/${DEV_GITHUB.owner}`, own: `${issues.githubServer.address}/${DEV_GITHUB.owner}`, repository: 'shop', token: DEV_GITHUB.token, writerToken: DEV_GITHUB.writerToken },
   gitlab: { address: issues.gitlab.address, own: issues.gitlabServer.address, project: DEV_GITLAB.project, token: DEV_GITLAB.token, writerToken: DEV_GITLAB.writerToken },
+  linear: { address: issues.linear.address, team: DEV_LINEAR_KEYS.team, token: DEV_LINEAR_KEYS.token, writerToken: DEV_LINEAR_KEYS.writerToken, adminToken: DEV_LINEAR_KEYS.adminToken, app: issues.linear.app },
 })
 
-export const issueMessages = (issues: FakeIssues) => [issues.github, issues.githubServer, issues.gitlab, issues.gitlabServer].flatMap((of) => of.messages())
+export const issueMessages = (issues: FakeIssues) => [issues.github, issues.githubServer, issues.gitlab, issues.gitlabServer, issues.linear].flatMap((of) => of.messages())
 
 type Input = Record<string, any>
 
@@ -143,6 +158,37 @@ export function issueCommands(issues: FakeIssues, need: <T>(value: T | null | un
         else if (Object.keys(says).length > 0) gitlab.change(id, says)
         else return { id, ...gitlab.view(id) }
         return { id }
+      },
+    },
+    linear: {
+      takes: '{ team: "ENG", name?, private?, rename?: "its new key", fill?: number, keys?: { <key>: { person, scopes: ["read" | "write" | "admin"], teams? } }, webhook?: { url }, app_signs_in?: boolean }: a team, made when there is none; keys that people made there; and a webhook made by hand, whose secret Linear thinks of and the answer says',
+      async run(i) {
+        const { linear } = issues
+        const team = need(i.team, 'team') as string
+        if (!(await linear.teamId(team).catch(() => null))) await linear.team(team, i.name, i.private === true)
+        for (const [value, key] of Object.entries((i.keys ?? {}) as Record<string, Parameters<FakeLinear['key']>[1]>)) linear.key(value, key)
+        if (i.app_signs_in !== undefined) linear.appSignsIn(i.app_signs_in === true)
+        if (i.fill) linear.fill(team, i.fill)
+        if (i.rename) linear.rename(team, i.rename, i.name)
+        return { address: linear.address, ...(i.webhook ? { secret: await linear.hook(team, need(i.webhook.url, 'webhook.url')) } : {}) }
+      },
+    },
+    linearissue: {
+      takes: '{ team, title, text?, state?, parent?: "ENG-1", labels?, assignee?, agent?, priority?: 0-4, due?, estimate?, project?, milestone?, cycle?, by? } adds an issue; { issue: "ENG-2", ...the same, remove?, restore?, archive?, move?: "OPS" } changes one; { issue, comment, parent?, by? } says something about it; { issue, stop: true, by? } presses Stop at its agent. { issue } alone answers what it says, with the talks of agents',
+      run(i) {
+        const { linear } = issues
+        const { team, issue, comment, remove, restore, archive, move, stop, by, parent, ...says } = i
+        const values = { ...says, ...(parent !== undefined && comment === undefined ? { parent } : {}), ...(by ? { person: by } : {}) } as LinearValues
+        if (!issue) return { issue: linear.add(need(team, 'team'), { ...values, title: need(i.title, 'title') }) }
+        if (comment !== undefined) return { comment: linear.comment(issue, comment, { ...(by ? { by } : {}), ...(parent ? { parent } : {}) }) }
+        if (stop) linear.stop(issue, by)
+        else if (remove) linear.remove(issue)
+        else if (restore) linear.restore(issue)
+        else if (archive !== undefined) linear.archive(issue, archive === true)
+        else if (move) return { issue: linear.move(issue, move) }
+        else if (Object.keys(says).length > 0 || parent !== undefined) linear.change(issue, values)
+        else return { ...linear.view(issue), sessions: linear.sessions(issue) }
+        return { issue }
       },
     },
   }

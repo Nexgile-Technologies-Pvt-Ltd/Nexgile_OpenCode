@@ -1336,7 +1336,7 @@ function valueChangeFixture(make: (c: { projectId: string; changeId: string; pla
 
 /** NXT-1: a list of A's project of what to do in a connected tracker, with an entry that waits, or was not done, and the owner's account there. */
 function outsideActionsFixture(
-  make: (o: { projectId: string; listId: string; entryId: string; connectionId: string }) => { params?: Record<string, string>; body?: unknown },
+  make: (o: { projectId: string; listId: string; entryId: string; connectionId: string }) => { params?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true },
   state: 'waiting' | 'failed' = 'waiting',
 ): IsolationFixture {
   return {
@@ -1354,9 +1354,9 @@ function outsideActionsFixture(
       await admin`
         insert into outside_action_accounts (org_id, id, connection_id, user_id, credential_encrypted, account_id, account_name, added_at)
         values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${t.connectionId}, ${by}, ${new Uint8Array([1, 2, 3])}, ${accountId}, ${`Olivia ${secret}`}, now()) on conflict do nothing`
-      const { params, ...rest } = make({ projectId: t.projectId, listId, entryId, connectionId: t.connectionId })
+      const { params, namesNothing, ...rest } = make({ projectId: t.projectId, listId, entryId, connectionId: t.connectionId })
       const input = (orgId: string) => ({ params: { orgId, ...params }, ...rest })
-      return { input: input(A(ctx)), ids: [...t.ids, listId, entryId, accountId, secret], mixed: input(B(ctx)) }
+      return { input: input(A(ctx)), ids: [...t.ids, listId, entryId, accountId, secret], ...(!namesNothing && { mixed: input(B(ctx)) }) }
     },
   }
 }
@@ -2291,11 +2291,12 @@ function recoverySourcesFixture(): IsolationFixture {
       const made = await fixture.setup!(ctx)
       const { projectId, runId } = made.input.params as { projectId: string; runId: string }
       const sql = ctx.world.t.admin
-      const words = { file: 'A secret handbook.md', text: 'A secret refund takes nine days.', says: 'A secret promise of the handbook' }
+      const words = { file: 'A secret handbook.md', text: 'A secret refund takes nine days.', says: 'A secret promise of the handbook', order: 'A secret order to every agent.' }
       const fileId = await addKnowledgeFile(sql, { orgId: A(ctx), projectId, name: words.file, createdBy: ctx.members.A.owner.userId, chunks: [{ path: [], text: words.text }] })
       await sql`update recovery_runs set with_sources = true where id = ${runId}`
       await sql`insert into recovery_promises (id, org_id, run_id, message_id, says, file_id, file_version, label, quote, quote_key, created_at)
         values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${runId}, ${Bun.randomUUIDv7()}, ${words.says}, ${fileId}, 1, ${words.file}, ${words.text}, ${'a'.repeat(64)}, now())`
+      await sql`insert into recovery_orders (id, org_id, run_id, file_id, label, quote, quote_key, created_at) values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${runId}, ${fileId}, ${words.file}, ${words.order}, ${'a'.repeat(64)}, now())`
       return { ...made, ids: [...made.ids, fileId, ...Object.values(words)] }
     },
   }
@@ -4109,6 +4110,19 @@ async function aBudget(ctx: TwoOrgContext): Promise<string> {
   return id
 }
 
+/** What A's owner used in a chat of a workspace of A, with the name of the chat (CTL-12). */
+async function anOwnUse(ctx: TwoOrgContext) {
+  const ws = await aWorkspace(ctx)
+  const { userId } = ctx.members.A.owner
+  const [sessionId, title, at] = [`session-of-a-${++n}`, `A secret chat ${n}`, new Date(ctx.world.clock.now)]
+  await ctx.world.t.admin`insert into spend_entries (org_id, key, at, user_id, workspace_id, session_id, work, model, connection_kind, microusd)
+    values (${A(ctx)}, ${sessionId}, ${at}, ${userId}, ${ws.id}, ${sessionId}, 'chat', ${`model-of-a-${n}`}, 'byok', 1000000)`
+  await ctx.world.t.admin`insert into spend_places (org_id, user_id, workspace_id, session_id, title, at) values (${A(ctx)}, ${userId}, ${ws.id}, ${sessionId}, ${title}, ${at})`
+  await ctx.world.t.admin`insert into spend_buckets (org_id, subject, at, work, slot, microusd) values (${A(ctx)}, ${`user:${userId}`}, ${new Date(Math.floor(at.getTime() / 900_000) * 900_000)}, 'chat', 0, 1000000)
+    on conflict (org_id, subject, at, work, slot) do update set microusd = spend_buckets.microusd + 1000000`
+  return { workspaceId: ws.id, sessionId, userId, ids: [ws.id, ws.name, sessionId, title, `model-of-a-${n}`] }
+}
+
 /** An own role of A (CTL-3) that its viewer has. */
 async function anOwnRole(ctx: TwoOrgContext) {
   const { admin } = ctx.world.t
@@ -5076,13 +5090,14 @@ function studioTextFixture(request: { ofVersion?: true; ofProject?: true; query?
 }
 
 /** LIB-1: a fixture of a route of what A noted about its agents: one of a project in a folder with a tag and a role, and one of another platform. */
-function studioRegistryFixture(request: (ids: { folderId: string; outsideId: string; projectId: string; folder: string }) => { params?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
+function studioRegistryFixture(request: (ids: { folderId: string; outsideId: string; projectId: string; folder: string; field: { id: string; name: string } }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true } = () => ({ namesNothing: true })): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aStudioProject(ctx)
       const [folderId, outsideId, folder] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-folder-${++n}`]
       const { userId } = ctx.members.A.editor
-      const words = ['a secret tag of A', 'a secret role of A', `a-secret-platform-${n}`, 'a secret purpose of A']
+      const words = ['a secret tag of A', 'a secret role of A', `a-secret-platform-${n}`, 'a secret purpose of A', 'a secret choice of A', 'a secret note of A']
+      const field = { id: Bun.randomUUIDv7(), name: `a-secret-field-${n}` }
       // Every route makes one for each role and pass, which is more than an organisation may have: those of long ago go
       await ctx.world.t.admin`delete from studio_registry_folders where org_id = ${A(ctx)} and id not in (select id from studio_registry_folders where org_id = ${A(ctx)} order by id desc limit 20)`
       await ctx.world.t.admin`delete from studio_registry_outside where org_id = ${A(ctx)} and id not in (select id from studio_registry_outside where org_id = ${A(ctx)} order by id desc limit 20)`
@@ -5093,12 +5108,20 @@ function studioRegistryFixture(request: (ids: { folderId: string; outsideId: str
       await ctx.world.t.admin`
         insert into studio_registry_outside (id, org_id, name, platform, purpose, does, sees, folder_id, tags, created_by, created_at, changed_by, changed_at)
         values (${outsideId}, ${A(ctx)}, ${`outside ${folder}`}, ${words[2]!}, ${words[3]!}, 'answers', 'nothing', ${folderId}, array[${words[0]!}], ${userId}, now(), ${userId}, now())`
+      // BLD-3: a field of A that each agent has, and what A noted in it about both
+      await ctx.world.t.admin`delete from studio_registry_fields where org_id = ${A(ctx)} and id not in (select id from studio_registry_fields where org_id = ${A(ctx)} order by id desc limit 20)`
+      await ctx.world.t.admin`
+        insert into studio_registry_fields (org_id, id, name, name_key, kind, choices, created_by, changed_at) values (${A(ctx)}, ${field.id}, ${field.name}, ${field.name}, 'choice', array[${words[4]!}, ${words[5]!}], ${userId}, now())`
+      await ctx.world.t.admin`
+        insert into studio_registry_values (org_id, id, project_id, agent, outside_id, name, name_key, vals, changed_by, changed_at) values
+          (${A(ctx)}, ${Bun.randomUUIDv7()}, ${p.projectId}, 'secret-of-a', null, ${field.name}, ${field.name}, array[${words[4]!}], ${userId}, now()),
+          (${A(ctx)}, ${Bun.randomUUIDv7()}, null, null, ${outsideId}, ${field.name}, ${field.name}, array[${words[5]!}], ${userId}, now())`
       const make = (orgId: string): FixtureRequest => {
-        const { params, namesNothing: _, ...rest } = request({ folderId, outsideId, projectId: p.projectId, folder })
+        const { params, namesNothing: _, ...rest } = request({ folderId, outsideId, projectId: p.projectId, folder, field })
         return { params: { orgId, ...params }, ...rest }
       }
-      const { namesNothing } = request({ folderId, outsideId, projectId: p.projectId, folder })
-      return { input: make(A(ctx)), ids: [...p.ids, folderId, outsideId, folder, ...words], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+      const { namesNothing } = request({ folderId, outsideId, projectId: p.projectId, folder, field })
+      return { input: make(A(ctx)), ids: [...p.ids, folderId, outsideId, folder, field.id, field.name, ...words], ...(!namesNothing && { mixed: make(B(ctx)) }) }
     },
   }
 }
@@ -5130,7 +5153,7 @@ function codeSearchFixture(request: (ids: { searchId: string; repositoryId: stri
     setup: async (ctx) => {
       const r = await aInstallation(ctx)
       const searchId = Bun.randomUUIDv7()
-      const [branch, title, notes] = [`a-secret-branch-${++n}`, `src/a-secret-part-${n}`, `A secret note ${n}`]
+      const [branch, title, notes] = [`a-secret-branch-${++n}`, `src/a-secret-corner-${n}`, `A secret note ${n}`]
       const at = new Date(ctx.world.clock.now)
       await ctx.world.t.admin`
         insert into code_searches (org_id, id, repository_id, search, scope, trigger, requested_by, branch, status, reason, limit_usd, notes, not_read, created_at, updated_at)
@@ -6311,6 +6334,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personSourceStates': { exempt: "a runner's session token names its workspace and organisation; a person who does not work in that workspace is nobody, and a source that it does not have is left out (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
   'runner.chatMoves.content': { exempt: "a runner's session token names its workspace and organisation; a move into another workspace or organisation is 404 (chat-moves.integration.ts)" },
+  'runner.chatMoves.begin': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
+  'runner.chatMoves.part': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
+  'runner.chatMoves.finish': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
   'runner.previews.create': { exempt: "a runner's session token names its workspace and organisation; an address is only ever made in that one (previews-sharing.integration.ts)" },
   'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
@@ -6549,6 +6575,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'webhooks.gitlab_issues': {
     exempt: "GitLab's webhook of the issues of one project: carries the secret of the one project it belongs to and takes no organisation id; an unknown id, a wrong secret and none all answer 401 (trackers/gitlab/__tests__/gitlab.integration.ts)",
+  },
+  'webhooks.linear': {
+    exempt: "Linear's webhook of one team: signed with the secret of the one project it belongs to and takes no organisation id; an unknown id, a wrong signature and none all answer 401 (trackers/linear/__tests__/linear.integration.ts)",
   },
   'webhooks.figma': {
     exempt: "Figma's webhook: carries the passcode of the one file it belongs to and takes no organisation id; an unknown id, a wrong passcode and none all answer 401 (specs/frames/__tests__/frames.integration.ts)",
@@ -7043,6 +7072,29 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'chatMoves.finish': { setup: ofChatMove },
   'chatMoves.get': { setup: ofChatMove },
   'chatMoves.drop': { setup: ofChatMove },
+  // CLI-6: the chats that A's people bring to their computers
+  'chatMoves.look': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { chatId: 'calm-river' }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'chatMoves.out': {
+    setup: async (ctx) => {
+      const m = await aChatMove(ctx)
+      const body = { id: m.moveId, chatId: 'calm-river', has: [], stop: 'now' }
+      return { input: { params: { orgId: A(ctx), workspaceId: m.workspaceId }, body }, ids: m.ids, mixed: { params: { orgId: B(ctx), workspaceId: m.workspaceId }, body } }
+    },
+  },
+  'chatMoves.content': { setup: ofChatMove },
+  'chatMoves.arrived': {
+    setup: async (ctx) => {
+      const { input, ids, mixed } = await ofChatMove(ctx)
+      const body = { chatId: 'bright-lake' }
+      return { input: { ...input, body }, ids, mixed: { ...mixed, body } }
+    },
+  },
   // SHW-1: the addresses of the apps that run in A's workspaces
   'previews.create': {
     setup: async (ctx) => {
@@ -7303,9 +7355,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.outsideActions.change': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId }, body: { version: 1, title: 'Another title' } })),
   'specs.outsideActions.again': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId } }), 'failed'),
   'specs.outsideActions.back': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId } })),
-  'specs.outsideActionKinds.get': outsideActionsFixture(() => ({})),
-  'specs.outsideActionKinds.set': outsideActionsFixture(() => ({ body: { kinds: ['ticket_create'] } })),
-  'specs.outsideActionAccounts.list': outsideActionsFixture(() => ({})),
+  'specs.outsideActionKinds.get': outsideActionsFixture(() => ({ namesNothing: true })),
+  'specs.outsideActionKinds.set': outsideActionsFixture(() => ({ namesNothing: true, body: { kinds: ['ticket_create'] } })),
+  'specs.outsideActionAccounts.list': outsideActionsFixture(() => ({ namesNothing: true })),
   'specs.outsideActionAccounts.set': outsideActionsFixture(({ connectionId }) => ({ params: { connectionId }, body: { credential: { token: 'a-token-of-the-other' } } })),
   'specs.outsideActionAccounts.remove': outsideActionsFixture(({ connectionId }) => ({ params: { connectionId } })),
   'specs.wordChanges.list': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
@@ -7678,6 +7730,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'budgets.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBudget(ctx)] }) },
   'budgets.people': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [await aBudget(ctx), ctx.members.A.viewer.userId] }) },
   'budgets.mine': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBudget(ctx)] }) },
+  'budgets.use': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'day' } }, ids: (await anOwnUse(ctx)).ids }) },
+  'budgets.places': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'day' } }, ids: (await anOwnUse(ctx)).ids }) },
+  'budgets.chat': {
+    setup: async (ctx) => {
+      const { workspaceId, sessionId, ids } = await anOwnUse(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { workspaceId, sessionId } }, ids, mixed: { params: { orgId: B(ctx) }, query: { workspaceId, sessionId } } }
+    },
+  },
+  'budgets.each': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: [(await anOwnUse(ctx)).userId] }) },
   'budgets.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { scope: 'each_person', work: 'all', period: 'day', amountUsd: 0 } }, ids: [] }) },
   'budgets.update': {
     setup: async (ctx) => {
@@ -9448,6 +9509,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), viewId: id } }, ids: [id, name], mixed: { params: { orgId: B(ctx), viewId: id } } }
     },
   },
+  // BLD-3: the fields that each agent has, what is noted in them, and the file that brings notes
+  'studio.registry.fields': studioRegistryFixture(),
+  'studio.registry.makeField': studioRegistryFixture(() => ({ namesNothing: true, body: { name: `By B ${++n}`, kind: 'text' } })),
+  'studio.registry.changeField': studioRegistryFixture(({ field }) => ({ params: { fieldId: field.id }, body: { name: `By B ${++n}`, kind: 'text', revision: 1 } })),
+  'studio.registry.deleteField': studioRegistryFixture(({ field }) => ({ params: { fieldId: field.id } })),
+  'studio.registry.agentNotes': studioRegistryFixture(({ projectId }) => ({ params: { projectId, agent: 'secret-of-a' } })),
+  'studio.registry.outsideNotes': studioRegistryFixture(({ outsideId }) => ({ params: { outsideId } })),
+  'studio.registry.offerValues': studioRegistryFixture(({ field }) => ({ query: { note: field.id } })),
+  'studio.registry.setValues': studioRegistryFixture(({ projectId, field }) => ({ body: { changes: [{ of: { projectId, agent: 'secret-of-a' }, note: field.id, values: ['By B'], revision: 1 }] } })),
+  'studio.registry.lookValuesFile': studioRegistryFixture(() => ({ namesNothing: true, body: { fileName: 'by-b.csv', content: Buffer.from('Agent,Project,By B\nsecret-of-a,,x').toString('base64') } })),
+  'studio.registry.takeValuesFile': studioRegistryFixture(() => ({ namesNothing: true, body: { fileName: 'by-b.csv', content: Buffer.from('Agent,Project,By B\nsecret-of-a,,x').toString('base64'), columns: ['By B'], seen: 'nothing' } })),
   'studio.registry.settings': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { ownersNeeded: false } }, ids: [] }) },
   // LIB-5: what somebody has seen of the tours is theirs, in every organisation
   // RDY-1: the new parts of the organisation, one of which somebody turned and one that they ask for

@@ -17,6 +17,7 @@ import type { TrackerClient } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { commentRuleOf, readingOf } from '../comments.ts'
 import { markTheseGone, rowOf, storeTickets } from '../items.ts'
+import { withFormerKeys } from '../keys.ts'
 import { mayReadProject } from '../places.ts'
 import { clientOf as productClient, READ_NOW } from '../products.ts'
 import { connectionProblem, NOT_THE_CONNECTION, PASSES, waitUntil, type TrackerMetrics } from '../read.ts'
@@ -136,7 +137,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       const found = new Set(tickets.map((t) => t.externalId))
       const missing = ids.filter((id) => !found.has(id))
       if (missing.length > 0 && !(await client.shows())) throw new TrackerError('project_gone')
-      const rows = tickets.map((t) => rowOf(t, hide, commentRuleOf(of.config)))
+      const rows = tickets.map((t) => rowOf(withFormerKeys(t, of), hide, commentRuleOf(of.config)))
       const stored = await inTx('heard', async (tx) => {
         const counts = await storeTickets(tx, of.id, rows, ctx.now())
         if (!on) await commentsMissed(tx, of.id)

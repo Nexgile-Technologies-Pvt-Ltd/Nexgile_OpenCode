@@ -207,6 +207,8 @@ import {
   STUDIO_MADE_BY,
   STUDIO_PROJECT_ACCESS,
   STUDIO_ADDRESS_RULES,
+  STUDIO_FIELD_CHANGERS,
+  STUDIO_FIELD_KINDS,
   STUDIO_PART_LIMITS,
   STUDIO_SKILL_SOURCE_LIMITS,
   STUDIO_PROJECT_RIGHTS,
@@ -1564,6 +1566,30 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ workspace_id: Uuid, arrived_parts: Count, parts: Count }),
     description: 'A person stopped a move before the chat was in the workspace, and what was sent was deleted (CLI-5).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', arrived_parts: 3, parts: 12 },
+  },
+  'chat_move.out_begun': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, chat_id: z.string().max(200) }),
+    description: 'A person began to bring a chat of a workspace to their computer (CLI-6). What the chat is called and holds is not written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '261231-calm-river' },
+  },
+  'chat_move.out_taken': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, size_bytes: Count, chat_id: z.string().max(200) }),
+    description: 'A chat of a workspace is on the computer of the person who asked for it, with its folder and its changes (CLI-6). The one in the workspace stays.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', size_bytes: 4_300_000, chat_id: '261231-calm-river' },
+  },
+  'chat_move.out_failed': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid, failure: z.enum(CHAT_MOVE_FAILURES) }),
+    description: 'A workspace could not make the file of a chat that a person wanted on their computer (CLI-6): its disk is full (no_room), it runs an older version (outdated), it could not be started (workspace), the chat weighs too much (too_large), Git is in the middle of something in its folder (folder), the chat is gone (no_chat), or something else (failed).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', failure: 'folder' },
+  },
+  'chat_move.out_dropped': {
+    targetType: 'chat_move',
+    details: z.strictObject({ workspace_id: Uuid }),
+    description: 'A person stopped to bring a chat to their computer, and what was stored of it was deleted (CLI-6).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'preview.created': {
     targetType: 'preview',
@@ -6003,8 +6029,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.tracker.webhook_refused': {
     targetType: 'tracker_project',
-    details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid']) }),
-    description: "JSY-2: a message of a project's webhook was refused with 401, because its signature or secret is missing or wrong (at most one row per webhook a minute).",
+    details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid', 'old']) }),
+    description: "JSY-2: a message of a project's webhook was refused with 401, because its signature or secret is missing or wrong, or because it was signed more than a minute ago (`old`, Linear; at most one row per webhook a minute).",
     sample: { reason: 'invalid' },
   },
   // DSI-5: files in Figma whose frames requirements show (ids and counts; never a name or an address).
@@ -9214,8 +9240,8 @@ export const AUDIT_ACTIONS = {
   // LIB-1: what people note about agents (ids and numbers; never a name of a folder, a tag, a role or an address)
   'studio.registry.noted': {
     targetType: 'studio_registry',
-    details: z.strictObject({ agents: Count, projects: z.array(Uuid).max(20), what: z.array(z.enum(['folder', 'owner', 'tags'])).max(3), owner: z.enum(['nobody', 'person', 'role']).optional(), ownerId: Uuid.optional() }),
-    description: 'A person put agents into a folder, changed their tags, or said who answers for them. `agents`: how many are different now. `projects`: those that they belong to, at most 20. `ownerId`: the member who answers for them now.',
+    details: z.strictObject({ agents: Count, projects: z.array(Uuid).max(20), what: z.array(z.enum(['folder', 'owner', 'tags', 'notes'])).max(4), owner: z.enum(['nobody', 'person', 'role']).optional(), ownerId: Uuid.optional(), notes: Count.optional(), byFile: z.literal(true).optional() }),
+    description: 'A person put agents into a folder, changed their tags or their own notes, or said who answers for them. `agents`: how many are different now. `projects`: those that they belong to, at most 20. `ownerId`: the member who answers for them now. `notes`: how many notes of their own are different now. `byFile`: they came in with a file.',
     sample: { agents: 3, projects: ['01934f5e-7a1b-7c3d-8e9f-000000000f02'], what: ['owner'], owner: 'person', ownerId: '01934f5e-7a1b-7c3d-8e9f-000000000f03' },
   },
   'studio.registry.folder_changed': {
@@ -9223,6 +9249,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ folderId: Uuid, change: z.enum(['made', 'renamed', 'deleted']), agents: Count }),
     description: 'A person made a folder for agents, gave it another name, or deleted it. `agents`: how many lay in a deleted one, and are in no folder now.',
     sample: { folderId: '01934f5e-7a1b-7c3d-8e9f-000000000f04', change: 'deleted', agents: 12 },
+  },
+  'studio.registry.field_changed': {
+    targetType: 'studio_registry',
+    details: z.strictObject({ fieldId: Uuid, change: z.enum(['made', 'changed', 'deleted']), kind: z.enum(STUDIO_FIELD_KINDS), isRequired: z.boolean(), changedBy: z.enum(STUDIO_FIELD_CHANGERS) }),
+    description: 'An Owner or Admin fixed a note that every agent has, changed it, or does not fix it any more. `kind`: what its values are. `isRequired`: it must be there. `changedBy`: who changes its values: everybody who may change the project, the person who answers for the agent, or Owners and Admins. After `deleted`, what agents have there stays with them.',
+    sample: { fieldId: '01934f5e-7a1b-7c3d-8e9f-000000000f06', change: 'made', kind: 'day', isRequired: true, changedBy: 'manages' },
   },
   'studio.registry.outside_changed': {
     targetType: 'studio_registry',

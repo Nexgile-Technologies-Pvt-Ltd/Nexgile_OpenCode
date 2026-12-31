@@ -8,10 +8,9 @@
  * - The switch: off, and turned off while the page is open.
  */
 import { randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
-import { expectNoSeriousViolations } from './support/axe.ts'
 import { ask, bodyOf, change, checked, closeShop, connect, fillRecord, inShop, openShop, readConnection, setDatabases, type Shop } from './support/databases.ts'
-import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { dialog, fact, field, inBothThemes, open, pathOf, question, save, shot, tableRow, unsaved, WIDE, words } from './support/databases-page.ts'
+import { expect, signedInRequestContext, signInAs, test } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -28,35 +27,6 @@ test.afterEach(async ({ page, org }) => {
   await setDatabases(page.request, org, false)
   await closeShop(shop)
 })
-
-const WIDE = { width: 1440, height: 900 }
-const words = (key: string, values?: Record<string, string | number>) => en(`web.data.${key}`, values)
-const pathOf = (org: TestOrg, connectionId?: string) => `/o/${org.slug}/settings/databases${connectionId ? `?connection=${connectionId}` : ''}`
-const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
-const field = (page: Page, name: string) => dialog(page, 'data-connect').locator(`[data-field="${name}"]`)
-const tableRow = (page: Page, title: string) => page.locator(`[data-table-row="${title}"]`)
-const fact = (page: Page, name: string) => page.locator(`[data-fact="${name}"]`)
-const question = (page: Page, title: string) => page.locator('[data-question]').filter({ hasText: title })
-const unsaved = (page: Page) => page.locator('[data-unsaved]')
-async function open(page: Page, org: TestOrg, connectionId: string): Promise<void> {
-  await page.goto(pathOf(org, connectionId))
-  await expect(page.locator('[data-facts]')).toBeVisible()
-}
-async function inBothThemes(page: Page): Promise<void> {
-  for (const colorScheme of ['dark', 'light'] as const) {
-    await page.emulateMedia({ colorScheme })
-    await expectNoSeriousViolations(page)
-  }
-}
-async function save(page: Page): Promise<void> {
-  await page.locator('[data-save-seen]').click()
-  await expect(unsaved(page)).toHaveCount(0)
-}
-/** For the closing comment and the guide: `SHOTS=<folder>`. */
-async function shot(page: Page, name: string): Promise<void> {
-  const folder = process.env.SHOTS
-  if (folder) await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true })
-}
 
 test('from nothing to a database that answers and keeps its hidden columns', async ({ page, org, consoleGuard }) => {
   test.slow()

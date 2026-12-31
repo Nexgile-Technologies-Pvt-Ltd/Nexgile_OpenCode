@@ -208,9 +208,10 @@ export function bitbucketReviewersOf(pr: Record<string, unknown>): HostReviewer[
   return [...found.values()]
 }
 
-/** `reviewers` of a pull request of Bitbucket Data Center. */
+/** `reviewers` of a pull request of Bitbucket Data Center, and those of its `participants` who said something without being asked. */
 export function bitbucketServerReviewersOf(pr: Record<string, unknown>): HostReviewer[] {
-  return (Array.isArray(pr.reviewers) ? pr.reviewers : []).flatMap((one) => {
+  const others = (Array.isArray(pr.participants) ? pr.participants : []).filter((one) => obj(one).status === 'APPROVED' || obj(one).status === 'NEEDS_WORK')
+  return [...(Array.isArray(pr.reviewers) ? pr.reviewers : []), ...others].flatMap((one) => {
     const r = obj(one)
     const user = obj(r.user)
     const person = personOf(user.id, user.name, user.displayName)

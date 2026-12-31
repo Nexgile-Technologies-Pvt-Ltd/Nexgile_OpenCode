@@ -1,14 +1,57 @@
 # Ready code: call the agent or the workflow that is open
 
-A developer wants to call one agent or one workflow. This page says what the Runtime has ready for them: a [key that can do this one thing](#a-key-for-one-example) and nothing else, an address where the agent or the workflow is [a tool over MCP](#as-a-tool-over-mcp), and [one request that says what a program has to know](#what-a-program-has-to-know) about it.
+A developer wants to call one agent or one workflow. This page says what the Runtime has ready for them: [the page **Use it from a program**](#the-page-use-it-from-a-program) with examples in five languages, a [key that can do this one thing](#a-key-for-one-example) and nothing else, an address where the agent or the workflow is [a tool over MCP](#as-a-tool-over-mcp), and [one request that says what a program has to know](#what-a-program-has-to-know) about it.
 
 It belongs to the part `programs`, which is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off). Files need `files`, asking over A2A needs [`a2a`](asked-by-others.md), and agents with which people talk need `chat`.
 
 Nothing here is a second way around anything. What comes in with such a key is a run like every other one: the limits, the budgets, the approvals, the Stop button, the [content checks](content-checks.md) and the [record](record.md) are those of a [start over REST](starts.md).
 
+## The page "Use it from a program"
+
+The Console has a link **Use it from a program** on the list of the agents and on the page of each one, at each workflow and each start under **Starts**, and at each conversation. The page shows code for this one agent or workflow, with the real address, the real names, and values that fit each field. It is made from the active release each time that somebody opens it, so after another release it is the new one.
+
+| What do you want to do? | The example |
+| --- | --- |
+| Talk, answer in pieces | Says something to an agent, and prints the answer while it is written. For a workflow it is **Start and follow each step** |
+| Start and wait | Starts the workflow, or asks the agent, and prints the result |
+| Start and be told | Starts it, and the Runtime calls the address of the program when it is over. The example checks the signature of the call |
+| Send a file | Hands in a small file that the example makes itself, and starts with it |
+| Answer a question | Begins, and answers what the workflow asks, or says a second thing in the same conversation |
+| Ask over A2A | The same in the protocol [A2A](asked-by-others.md), as any other platform would ask |
+| Use it as an MCP tool | Calls the [tool](#as-a-tool-over-mcp), with cURL or with the official kit of the language |
+
+Each one is there in cURL, for the shell of Linux and macOS and for PowerShell, and in Python, TypeScript, Java and C# with [our libraries](program-libraries.md). Fields that are required have a value, and those that can be left out stand there as a remark. **Use your own values** changes the example, the copy and the try together, and nothing of it is kept. What is chosen stands in the address of the page, so a link shows somebody else the same example. What was typed does not.
+
+Where an example cannot work, there is none. The page says why, and what somebody can do: the part `files` or `a2a` is off, the workflow has no field for a file, only people start it, no host may be called back yet, nobody has [opened it for programs](asked-by-others.md). An administrator does the last one there with **Open it for programs** and a reason, which stands in the record.
+
+**Make a key** beside it makes a [key](#a-key-for-one-example) with exactly the rights of this example, for 7, 30 or 90 days or a year. It is shown once. The example holds only the name of the variable `NEXGILE_ACCESS_KEY`, also after a key was made. Whoever is no administrator reads whom to ask.
+
+**Try it here** does the same thing once, as the person who is signed in and with their rights: it starts a real run by hand or begins a real conversation of theirs, and shows the request and the answer as a program sees them. It ends where a person has to do something first, and never gives an approval. A question is answered only when it is asked of whoever tries it. Whoever may not start the workflow or talk with the agent sees the example and no try. When no answer comes, a second press begins nothing twice.
+
+**Settings as JSON** is for a program of another platform: the addresses over A2A, MCP and REST, the card of the agent, and the shapes of the input and the output as JSON Schema.
+
+An agent with which nobody talks has no address of its own. For it the page shows the workflows in which it works, to choose from.
+
+### Through a proxy, with a certificate of your own
+
+An example holds no address of a proxy. Each language takes it from its surroundings:
+
+| | The proxy | Your own certificate authority |
+| --- | --- | --- |
+| cURL | `HTTPS_PROXY` | `CURL_CA_BUNDLE` |
+| Python, C# | `HTTPS_PROXY` | `SSL_CERT_FILE` |
+| TypeScript, with Node.js 24 | `HTTPS_PROXY` and `NODE_USE_ENV_PROXY=1` | `NODE_EXTRA_CA_CERTS` |
+| Java | `-Dhttps.proxyHost=…` and `-Dhttps.proxyPort=…` | `-Djavax.net.ssl.trustStore=…` |
+
+A proxy that wants a name and a password works in Java only when the program says it, with `.proxy(…)` of the [library](program-libraries.md).
+
+### Each example is run
+
+`bun run test:ready-code` starts the Runtime and runs every way in every language against it, for workflows and agents with every kind of field, also through a proxy with a certificate of its own. The job [`agents-ready-code.yml`](../ci.md) does so for every change of the Runtime, the libraries or the format.
+
 ## A key for one example
 
-An administrator makes it with `POST /api/v1/areas/<area>/access-keys`:
+An administrator makes it on that page, or with `POST /api/v1/areas/<area>/access-keys`:
 
 ```json
 {
@@ -69,7 +112,7 @@ Every answer has a `state`:
 | `failed`, `canceled`, `stopped` | It has begun and gave no result |
 | `not_known_yet` | Nobody could say it now, and the work may have begun |
 
-A call waits for the end for at most 20 seconds, and says at once when a person has to do something first. The same case gives the run that is there, so a call that comes twice does the work once. Where a workflow has several starts, the tool takes the first one that is for its caller.
+A call waits for the end for at most 20 seconds, and says at once when a person has to do something first. The same case gives the run that is there, so a call that comes twice does the work once. Where a workflow has no key of a case, and with an agent, the header `Idempotency-Key` does the same: the same call with the same value begins nothing twice. Where a workflow has several starts, the tool takes the first one that is for its caller.
 
 Besides a key with `tool`, a person who is signed in and may start the workflow or talk with the agent can use the address, and for a workflow every key that may start it.
 

@@ -135,7 +135,7 @@ export const PLATFORM_SERVICES = {
    * make the chat from the file that the person sent, and take away what a move that did not end has made. Nothing here
    * reads a chat. The runner makes a chat once for each move, for the person who sent it.
    */
-  'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop'], pushes: [] },
+  'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
   /**
    * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
    * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an

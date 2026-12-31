@@ -5,6 +5,7 @@
 export const SETTINGS_OF_PAGES = {
   alerts: 'many',
   budgets: 'many',
+  callMakers: 'one',
   channels: 'many',
   checks: 'one',
   confirmWithinDays: 'one',

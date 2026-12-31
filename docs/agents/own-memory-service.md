@@ -4,6 +4,8 @@ What agents remember lies in the database of the Runtime, or in a [memory servic
 
 You do not have to wait for us, and we do not have to know your memory.
 
+Does your memory have an MCP server already? Then it may need no service in front of it: the Runtime can use [the tools of an MCP server](memory.md#the-tools-of-an-mcp-server) directly.
+
 - [The first ten minutes](#the-first-ten-minutes)
 - [The seven calls](#the-seven-calls)
 - [What the service has to hold](#what-the-service-has-to-hold)

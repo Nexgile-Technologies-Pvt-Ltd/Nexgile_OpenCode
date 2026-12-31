@@ -5,6 +5,7 @@
  * - `promises`: each in one sentence with its words, which are looked for in the file or the ticket with the rights of the person who
  *   started the run, as the words of a source are. Words that are not there refuse the call, and so does a place that promises nothing: a
  *   draft, an open ticket, and what was replaced, withdrawn, dropped or does not hold today.
+ * - Of these, one with `order` (WLK-2) promises nothing: its words tell an agent what to do. It is kept with its place, whatever that place counts for.
  * - `flags` (SOU-2): what the answer after the areas finds when it lays the texts beside the pages of the run (specs/recovery/compare.ts): each
  *   goes to the proposed page that it names, at its line. Those that hold are kept, and the others are named with the reason.
  * - `inCode`: what the code does after all. An area sees its own code only, so the answer after the areas looks for each promise in all of it.
@@ -14,6 +15,7 @@
  */
 import { standingOf, type ToldSource } from '@nexgile/spec-model/source-trust'
 import { checkNamedSources, problemText } from '../../specs/requirement-sources.ts'
+import { keepOrders, type NewOrder } from '../../specs/recovery/orders.ts'
 import { countsAs } from '../../specs/recovery/source-lines.ts'
 import { keepPromises, promisesFound, readPromises, type NewPromise } from '../../specs/recovery/source-store.ts'
 import { toldOfFiles, toldOfTicket } from '../../specs/recovery/sources.ts'
@@ -40,10 +42,11 @@ export const noteOnlyOnPaperTool = defineSpecsTool('note_only_on_paper', async (
   const by = { runId: work.runId, areaId: work.area?.id ?? null, messageId: turn.messageId }
   const at = new Date(deps.app.now())
   const outcome = await inOrg(deps, ctx, org, 'note_only_on_paper', async (tx) => {
-    const { checked, refused } = await checkNamedSources(tx, { userId: ctx.principal.userId }, projectId, promises.map(({ says, ...where }) => ({ ...where, anchor: says })))
+    const { checked, refused } = await checkNamedSources(tx, { userId: ctx.principal.userId }, projectId, promises.map(({ says, order: _order, ...where }) => ({ ...where, anchor: says })))
     const why = new Map(refused.map((r) => [r.index, problemText(r)]))
     const files = await toldOfFiles(tx, checked.flatMap((c) => (c?.fileId ? [c.fileId] : [])))
     const kept: NewPromise[] = []
+    const orders: NewOrder[] = []
     for (const [i, c] of checked.entries()) {
       if (!c || why.has(i)) continue
       const ticket = c.kind === 'ticket' && c.refId ? await toldOfTicket(tx, projectId, c.refId) : null
@@ -51,7 +54,13 @@ export const noteOnlyOnPaperTool = defineSpecsTool('note_only_on_paper', async (
       const told: ToldSource | undefined = ticket?.told ?? file?.told
       // (a file that somebody attached to a chat is not among what a run reads)
       if (!told) why.set(i, 'Only a knowledge file of the project or a copied ticket can be named.')
-      else if (standingOf(told) !== 'counts') why.set(i, `It promises nothing (${countsAs(told)}): leave it out.`)
+      else if (promises[i]!.order) {
+        orders.push({
+          place: ticket ? { trackerId: ticket.trackerId, ticketKey: ticket.key, comment: promises[i]!.comment ?? null } : { fileId: c.fileId!, fileVersion: c.fileVersion },
+          label: file?.name ?? c.label ?? ticket!.key,
+          quote: c.quote ?? '',
+        })
+      } else if (standingOf(told) !== 'counts') why.set(i, `It promises nothing (${countsAs(told)}): leave it out.`)
       else {
         const p = promises[i]!
         kept.push({
@@ -69,14 +78,16 @@ export const noteOnlyOnPaperTool = defineSpecsTool('note_only_on_paper', async (
       throw new McpToolFailure('source_refused', `Nothing was noted.\n${lines.slice(0, NAMED).map(([i, text]) => `promises[${i}]: ${text}`).join('\n')}${more}\nCopy each quote word for word from what you read, or leave the promise out; then call again.`, { promises: lines.map(([index]) => index) })
     }
     const { kept: noted, known } = await keepPromises(tx, by, kept, at)
+    await keepOrders(tx, { id: work.runId }, turn.messageId, orders, at)
     const inCode = await promisesFound(tx, work.runId, (input.inCode ?? []).map((c) => c.promise), at)
     const flagged = flags ? await flags.keep(tx, at) : null
-    return { counts: { noted: noted.length, known, inCode, onPaper: (await readPromises(tx, work.runId, { open: true })).length, ...(flagged ? { flagged: flagged.added } : {}) }, flagged }
+    return { counts: { noted: noted.length, known, inCode, onPaper: (await readPromises(tx, work.runId, { open: true })).length, ...(flagged ? { flagged: flagged.added } : {}), ...(orders.length > 0 ? { orders: orders.length } : {}) }, flagged }
   })
   const { counts: result, flagged } = outcome
   const said = [
     ...(result.noted > 0 ? [`Noted ${result.noted === 1 ? 'one promise' : `${result.noted} promises`}.`] : []),
     ...(result.known > 0 ? [`${result.known === 1 ? 'One was' : `${result.known} were`} noted already.`] : []),
+    ...(result.orders ? [`Kept that ${result.orders === 1 ? 'one text speaks' : `${result.orders} texts speak`} to an agent. People are told of it, and nobody does what it says.`] : []),
     ...(input.inCode?.length ? [result.inCode > 0 ? `${result.inCode === 1 ? 'One is' : `${result.inCode} are`} not only on paper any more.` : 'None of the ids in inCode is a promise of this run that is still open.'] : []),
   ]
   const list = `The run has ${result.onPaper} on its list "Only on paper".`

@@ -17,10 +17,12 @@ function list(names: readonly string[], all = names.length): string {
 export function moveNote(pack: ChatMovePack, taken: TakenChat, here: { side: 'computer' | 'cloud'; name?: string; missingSources: readonly string[] }): string {
   const place = here.side === 'cloud' ? `a cloud workspace${here.name ? ` (${quoted(here.name)})` : ''}, a Linux container` : 'the person\'s own computer'
   const from = pack.from.side === 'computer' ? `the person's own computer (${SYSTEM[pack.from.system]})` : 'a cloud workspace'
-  const lines = [`This conversation began on ${from}. It goes on here, in ${place}. Everything above happened there.`]
+  const lines = [taken.isJoined ? `This conversation went on in ${from} for a while and is back in ${place}. The last part of it happened there.`
+    : `This conversation began on ${from}. It goes on here, in ${place}. Everything above happened there.`]
   const main = pack.works ? pack.folders[pack.works.folder] : undefined
   if (taken.folder && main) {
     lines.push(`You now work in ${quoted(taken.folder)}${taken.branch ? ` on the branch ${quoted(taken.branch)}` : ''}. The files, the commits and the changes that are not committed are the same as there, and the paths in the conversation were turned into those of this place. Nothing was pushed.`)
+    if (taken.isJoined && !taken.inPlace) lines.push('This is a folder of its own. The one in which you worked here before stays as it was: do not change it.')
     if (taken.isRenamed && main.git?.branch) lines.push(`The branch was called ${quoted(main.git.branch)} there; a branch with that name exists here already, so this one got another name.`)
     if (main.git?.commitsStayed) lines.push(`${main.git.commitsStayed === 1 ? 'One commit' : `${main.git.commitsStayed} commits`} stayed there, because they hold a key: what they changed is here as staged changes.`)
     if (main.ignoredCount) lines.push(`Files that Git ignores did not come along: ${list(main.ignored, main.ignoredCount)}. Install or make again what you need; ask the person for values of settings files, never guess them.`)

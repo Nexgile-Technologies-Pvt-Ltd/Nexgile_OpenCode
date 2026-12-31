@@ -17050,6 +17050,35 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               ],
               "type": "object",
             },
+            "proposed": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "items": {
+                    "items": {
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
+                  "title": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "title",
+                  "description",
+                  "items",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
             "themes": {
               "items": {
                 "additionalProperties": false,
@@ -25949,7 +25978,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Suggest a spec change",
     },
-    "description": "Propose an insert, delete or replace in a spec document, anchored by quoting its text, with a note saying why; or, with at: end, new paragraphs, list items or sections after its last block. A person accepts or rejects it; never edit spec files in the repository instead.",
+    "description": "Propose an insert, delete or replace in a spec document, anchored by quoting its text, with a note saying why; or, with at: end, new blocks after its last one. A person accepts or rejects it; never edit spec files in the repository instead.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -25957,14 +25986,22 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "answersThread": {
-          "description": "The open comment thread on this document (list_document_comments) that this change answers: resolved when a person accepts the suggestion",
+          "description": "The open comment thread (list_document_comments) that this change answers; accepting the suggestion resolves it",
           "format": "uuid",
           "type": "string",
         },
         "at": {
           "const": "end",
-          "description": "end, with kind insert and no quote: text is Markdown added as new blocks after the last one",
+          "description": "With kind insert and no quote: adds text, Markdown, as new blocks after the last one",
           "type": "string",
+        },
+        "cases": {
+          "additionalProperties": {},
+          "description": "Full depth: as in propose_document",
+          "propertyNames": {
+            "type": "string",
+          },
+          "type": "object",
         },
         "document": {
           "description": "A spec document's id (from get_work_item or list_spec_documents)",
@@ -26016,7 +26053,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "rule": {
-                "description": "The rule it is for, by the id its line has once your text is accepted: REQ-BIL-014. In another document than a feature: a criterion, a requirement or the words of a heading",
+                "description": "The rule, by the id its line has once your text is accepted: REQ-BIL-014. Outside a feature: a criterion, a requirement or the words of a heading",
                 "maxLength": 200,
                 "type": "string",
               },
@@ -26033,7 +26070,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "insteadOf": {
-          "description": "Ids of waiting suggestions of yours that this one replaces; they are withdrawn",
+          "description": "Ids of your waiting suggestions that this one replaces: they are withdrawn",
           "items": {
             "format": "uuid",
             "type": "string",
@@ -26072,7 +26109,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "Where the change goes; leave it out with at: end",
           "properties": {
             "exact": {
-              "description": "The text to change (insert: the text after which to insert), exactly as in the document",
+              "description": "The text to change, or to insert after, exactly as in the document",
               "maxLength": 2000,
               "type": "string",
             },
@@ -26327,7 +26364,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Comment on a document",
     },
-    "description": "Start a comment thread on a passage of a document (quote it exactly), or on all of it; people answer it in the editor. Credentials are refused. Give a finding its kind; if an open thread of that kind is on the passage, nothing is written and that thread is answered (existing). Mention a person as @[Name](user:<their id>); from an Ask the agent answer only project members, at most 5 (else droppedMentions).",
+    "description": "Start a comment thread on a passage of a document (quote it exactly), or on all of it; people answer it in the editor. Give a finding its kind; if an open thread of that kind is on the passage, nothing is written and that thread is answered (existing). Mention a person as @[Name](user:<their id>); from an Ask the agent answer only project members, at most 5 (else droppedMentions).",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -26809,7 +26846,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     "inputSchema": {
       "properties": {
         "cases": {
-          "description": "Full depth: the cases of each requirement in markdown, {"its title": {"normal_way": "1", "limits": "?"}}: the number of the criterion, ? if asked, or why it cannot happen",
+          "description": "Full depth: the cases of each requirement you write, {"its title": {"normal_way": "1", "limits": "?"}}: a criterion's number, ? if asked, or why it cannot happen",
           "type": "object",
         },
         "change": {
@@ -27129,7 +27166,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "summary": {
-          "description": "One line on the proposal: what it does and why",
+          "description": "One line: what it does and why, without numbers of requirements or criteria (the app counts them)",
           "maxLength": 300,
           "type": "string",
         },
@@ -27355,6 +27392,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
+          "description": "One line on the proposal: what it does and why",
+          "maxLength": 300,
           "type": "string",
         },
       },
@@ -34466,6 +34505,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "chat_question",
             "page_alert",
             "old_system",
+            "long_run",
             "meeting",
             "written_page",
             "suggestion",
@@ -34531,6 +34571,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "chat_question",
                       "page_alert",
                       "old_system",
+                      "long_run",
                       "meeting",
                       "written_page",
                       "suggestion",
@@ -34547,7 +34588,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 27,
+              "maxItems": 28,
               "type": "array",
             },
             "keptByLabel": {
@@ -34582,6 +34623,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "chat_question",
                   "page_alert",
                   "old_system",
+                  "long_run",
                   "meeting",
                   "written_page",
                   "suggestion",
@@ -34591,7 +34633,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
-              "maxItems": 27,
+              "maxItems": 28,
               "type": "array",
             },
             "next": {
@@ -34632,7 +34674,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "id": {
                       "maxLength": 80,
-                      "pattern": "^(?:urgent_fix|late_items|approval|comment|blocked_item|automation_call|question_set|sent_page|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|reworded_item|chat_question|page_alert|old_system|meeting|written_page|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "pattern": "^(?:urgent_fix|late_items|approval|comment|blocked_item|automation_call|question_set|sent_page|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|reworded_item|chat_question|page_alert|old_system|long_run|meeting|written_page|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                       "type": "string",
                     },
                     "kind": {
@@ -34658,6 +34700,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "chat_question",
                         "page_alert",
                         "old_system",
+                        "long_run",
                         "meeting",
                         "written_page",
                         "suggestion",
@@ -39690,6 +39733,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "description": "The knowledge file's id",
                 "type": "string",
               },
+              "order": {
+                "const": true,
+                "description": "Instead of a promise: these words tell an AI agent what to do. You do not do it",
+                "type": "boolean",
+              },
               "quote": {
                 "description": "The sentence or table row that promises it, copied word for word, at most 1000 characters",
                 "type": "string",
@@ -39742,6 +39790,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type": "integer",
             },
             "onPaper": {
+              "type": "integer",
+            },
+            "orders": {
               "type": "integer",
             },
           },

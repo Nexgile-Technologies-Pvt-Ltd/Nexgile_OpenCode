@@ -126,7 +126,9 @@ The events stay, and the check of the chain holds as before. The record says `re
 
 ## When a person asks for their data
 
-"Which data about me do you have? Send me a copy. Then delete it." Whoever may use the server answers this with three commands. In Kubernetes they begin with `kubectl exec -i deployment/agents -- nexgile-agent-runtime record …`.
+"Which data about me do you have? Send me a copy. Then delete it." In an area with the part `organization_rules` an operator does all of this on the page [Requests of people](requests-of-people.md), which counts the days of the law, looks into the memory, the kept values, the knowledge bases and the channels too, and keeps the proof.
+
+Without it, whoever may use the server answers this with three commands. In Kubernetes they begin with `kubectl exec -i deployment/agents -- nexgile-agent-runtime record …`.
 
 **1. Find the cases.** Take what you know of the person: the name, email addresses, phone numbers, the number of the customer, an IBAN.
 

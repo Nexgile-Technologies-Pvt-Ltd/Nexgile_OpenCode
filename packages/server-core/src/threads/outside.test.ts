@@ -28,7 +28,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import type { SessionActivityEvent } from '../handlers/session-manager-interface'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { throughService } from '../sessions/session-manager/turn-persons'
-import type { OutsideThreadChanged } from './outside-events'
+import { OUTSIDE_EVENT_MIN_MS, type OutsideThreadChanged } from './outside-events'
 import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
 
@@ -122,6 +122,8 @@ let settings: ThreadsSettings
 let off: boolean
 let told: OutsideThreadChanged[]
 let service: ThreadsService
+/** What the code host answers when it is asked for the pull request of a branch. */
+let pullRequest: () => Promise<ThreadRecord['pr']>
 
 const git = (cwd: string, args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } }).trim()
@@ -140,6 +142,7 @@ function started(): ThreadsService {
     retries: false,
     outsideChanged: (changed: OutsideThreadChanged) => { told.push(changed) },
     outsideOff: () => off,
+    github: { prForBranch: () => pullRequest(), branchOnRemote: async () => true },
   } as never)
 }
 
@@ -172,6 +175,7 @@ beforeEach(() => {
   settings = { ...DEFAULT_THREADS_SETTINGS, enabled: true, maxAtOnce: 3 }
   off = false
   told = []
+  pullRequest = async () => undefined
   service = started()
 })
 
@@ -551,6 +555,24 @@ describe('what the platform hears', () => {
     expect(told).toHaveLength(before)
   })
 
+  for (const number of [7, undefined]) {
+    it(`that it finished ${number ? 'together with its pull request, which the code host tells a moment after the report' : 'as soon as the code host says that there is no pull request'}`, async () => {
+      const finished = () => told.filter(t => t.change.state === 'finished').map(t => t.change.pr?.number)
+      let answer: ((pr: ThreadRecord['pr']) => void) | undefined
+      pullRequest = () => new Promise(resolve => { answer = resolve })
+      const thread = await working()
+      git(folder, ['remote', 'set-url', 'origin', 'https://github.com/acme/shop.git'])
+      await reports(thread)
+      await until(() => !!answer)
+      // longer than the two seconds between two changes
+      await Bun.sleep(OUTSIDE_EVENT_MIN_MS + 200)
+      expect(finished()).toEqual([])
+      answer!(number ? { number, url: 'https://github.com/acme/shop/pull/7', repo: 'acme/shop', state: 'open', checks: 'none', review: 'none', at: new Date().toISOString() } : undefined)
+      await until(() => finished().length > 0)
+      expect(finished()).toEqual([number])
+    }, 15_000)
+  }
+
   it('the steps of the plan, when the door shows them: the to-do list of the thread itself, and of no helper of it', async () => {
     const writes = (thread: ThreadRecord, todos: Array<[string, string]>, over: Partial<SessionActivityEvent> = {}) => {
       sessions.activity.get(thread.sessionId!)!({ type: 'tool_start', toolUseId: `t${Bun.randomUUIDv7()}`, toolName: 'TodoWrite', input: { todos: todos.map(([content, status]) => ({ content, status })) }, ...over })
@@ -577,6 +599,7 @@ describe('what the platform hears', () => {
   it('after a restart how each one stands, without being asked', async () => {
     const thread = await working()
     await reports(thread)
+    await until(() => record().prLookup === undefined)
     told = []
     await restarted()
     service.tellOutsideThreads('ws', loadWorkspaceProjects(root)[0]!.config.id)

@@ -152,7 +152,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   // SRC-13 (#916): and of Slack and Teams that a thread becomes a file in the Specs project that people pick there
   const isChatKey = (key: string) => key === 'web.settings.connections.slack.sentIn' || key === 'web.settings.connections.teams.sentIn';
   // KNW-6 (#1945): and of Teams, Zoom and Google Meet that people choose in a Specs project which of their meetings come there
-  const isMeetingsKey = (key: string) => key === 'web.settings.connections.meetings.chosen' || key === 'web.settings.connections.meetings.readers';
+  // SWI-2: and where a Google app has its APIs turned on, which Google calls a project
+  const isMeetingsKey = (key: string) => ['chosen', 'readers', 'apisOff'].some((name) => key === `web.settings.connections.meetings.${name}`);
   // and of any other system over MCP that its agent is let in for each Specs project
   const isMcpKey = (key: string) => key.startsWith('web.settings.connections.mcp.');
   // SRC-17 (#920): and of a place to publish to that Specs projects choose it, and which of them do
@@ -164,8 +165,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isBitbucketKey = (key: string) => key.startsWith('web.settings.git.bitbucket.') || key === 'web.settings.git.type.bitbucketProject';
   // #1134: GitLab calls a repository's home a project, and its access tokens are of a project or a group; the web app's page of Git says so
   const isGitLabKey = (key: string) => key.startsWith('web.settings.git.gitlab.');
-  // the same of GitLab's issues on the page of Connections; and of GitHub's that their repositories are chosen in a Specs project
-  const isIssuesKey = (key: string) => ['web.settings.connections.gitlabIssues.', 'web.settings.connections.right.gitlab', 'web.settings.connections.githubIssues.next'].some((start) => key.startsWith(start));
+  // the same of GitLab's issues on the page of Connections; and of GitHub's that their repositories are chosen in a Specs project, as the teams of Linear are
+  const isIssuesKey = (key: string) => ['web.settings.connections.gitlabIssues.', 'web.settings.connections.right.gitlab', 'web.settings.connections.githubIssues.next', 'web.settings.connections.linear.next'].some((start) => key.startsWith(start));
   // SGN-10: the email that invites somebody from outside to a whole Specs project says so, and not which (the address may be mistyped)
   const isGuestInvitationKey = (key: string) => key.startsWith('web.notifications.email.guest.invitation_received.');
   // SGN-9 (#1865): whoever leaves a Specs project or deletes their account leaves work there, and the web app says to whom it falls

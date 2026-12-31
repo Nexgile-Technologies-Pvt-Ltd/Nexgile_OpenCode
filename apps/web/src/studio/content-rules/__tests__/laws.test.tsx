@@ -256,6 +256,14 @@ describe('the page', () => {
     expect(same).toMatch(/after 15 minutes at the latest for PCI DSS and after 30 minutes at the latest for SOC 2\. It holds: after 15 minutes at the latest\.$/)
     expect(laws(on({}, 'pci-dss'))).toContain('data-laws-together="0"')
     expect(plain(laws(on({}, ...STANDARDS)))).toContain('Several sets ask for the same')
+    // of many sets, those that ask for the same number stand together: no number stands there twice
+    const every = laws(on({}, ...LAW_SET_IDS)).split('data-laws-same="').slice(1).map((part) => plain(`<${part.split('</li>')[0]!}`).split(' It holds: ')[0]!)
+    expect(every.length).toBeGreaterThan(1)
+    for (const line of every) {
+      const numbers = [...line.matchAll(/(?:after )?(\d+ [a-z]+(?: [a-z]+)*?) for /g)].map((found) => found[1]!)
+      expect(numbers.length, line).toBeGreaterThan(1)
+      expect(new Set(numbers).size, line).toBe(numbers.length)
+    }
   })
   test('whoever only reads has no switch that turns, no answer to give, and may look how it is repaired', () => {
     const shown = laws(on({}, 'pci-dss'), seenAs([area('finance', { idle_minutes: 45 })]), null, null)

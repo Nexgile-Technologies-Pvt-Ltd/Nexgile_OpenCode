@@ -308,6 +308,19 @@ export function isSpecsAgentSession(sessionId: string | undefined): boolean {
   return !!sessionId && specsAgentSessions.has(sessionId);
 }
 
+/**
+ * How many calls of a Specs agent may fail one after another before its turn stops, when its AI connection says nothing about it. Nobody
+ * watches it, and a model that makes the same broken call again and again would go on until its time is over (#2417). A few refused calls in a
+ * row are usual: a page is refused for its sources, or a page that is not there is looked for under other names.
+ */
+export const SPECS_AGENT_MISTAKE_LIMIT = 20;
+
+/** How many tool calls of the session may fail in a row (PRV-04): what its AI connection says, also 0 for no limit, and for a Specs agent 20 without that. */
+export function mistakeLimitOf(sessionId: string | undefined, settings: { consecutiveMistakeLimit?: number } | undefined): number {
+  const limit = settings?.consecutiveMistakeLimit ?? (isSpecsAgentSession(sessionId) ? SPECS_AGENT_MISTAKE_LIMIT : 0);
+  return limit > 0 ? limit : 0;
+}
+
 // LIV-3: how the answer that a session writes now asks its helpers (`ask_helpers`). Set with each turn of a chat whose
 // answers may have helpers; a session without it is not offered the tool.
 export type AskSessionHelpers = (tasks: unknown) => Promise<{ ok: boolean; text: string }>;

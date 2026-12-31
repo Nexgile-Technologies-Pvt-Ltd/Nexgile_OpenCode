@@ -195,7 +195,7 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
   const titleOf = (name: string): string => visible(nameIn(names.others ?? {}, name)?.title ?? name)
   const starter =
     parentRunId === null ? (
-      (startedBy.name ?? startedBy.id)
+      `${startedBy.name ?? startedBy.id}${run.throughKey ? ` ${t('runs.head.throughKey', { key: visible(run.throughKey.name ?? run.throughKey.id) })}` : ''}`
     ) : (
       <>
         <Link to={areaPath(area, 'runs', parentRunId)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link>

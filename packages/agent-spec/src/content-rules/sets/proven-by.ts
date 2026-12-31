@@ -30,5 +30,7 @@ export const PROVEN_BY = {
   inputs: { file: `${RUNTIME}/triggers/__tests__/events.integration.ts`, name: 'that does not fit is refused, and the operators see the fields and no value' },
   secrets: { file: `${RUNTIME}/secrets/__tests__/area-secrets.integration.ts`, name: 'is encrypted with a key that is not in the database, and a new one is used at once' },
   lines: { file: `${RUNTIME}/http/__tests__/network.test.ts`, name: 'without the certificate of the authority, no key goes to a server that nobody knows' },
+  requests: { file: `${RUNTIME}/person-requests/__tests__/whole-way.integration.ts`, name: 'a request to delete goes through every place, and the record has the day it came and the day it was done' },
+  whoAsks: { file: `${RUNTIME}/person-requests/__tests__/whole-way.integration.ts`, name: 'nothing is looked for, copied or deleted before somebody wrote down how they know who asks' },
   forgotten: { file: `${RUNTIME}/record/__tests__/deletion.integration.ts`, name: 'is gone from every table, the object store and the engine, and the record still holds' },
 } as const

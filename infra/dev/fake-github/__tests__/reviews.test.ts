@@ -59,6 +59,27 @@ const review = (comments: unknown[], more: Record<string, unknown> = {}, by?: st
 const threads = async () =>
   (await graphql(`{ repository(owner: "acme-dev", name: "specs-demo") { pullRequest(number: ${number}) { isCrossRepository reviewThreads(first: 100) { nodes { id isResolved isOutdated line resolvedBy { login } comments(first: 10) { nodes { databaseId body author { login } } } } } } } }`)).data.repository.pullRequest.reviewThreads.nodes as any[]
 
+describe('PUT pulls/:n/reviews/:id/dismissals (PRQ-9)', () => {
+  it('takes an approval away with a reason; a comment has nothing to take away; a protected branch may refuse it', async () => {
+    const approval = await review([], { event: 'APPROVE', body: undefined })
+    expect(approval).toMatchObject({ status: 200, body: { state: 'APPROVED' } })
+    const at = (id: number) => `pulls/${number}/reviews/${id}/dismissals`
+    expect((await api('PUT', at(approval.body.id), { message: ' ' })).status).toBe(422)
+    expect((await api('PUT', at(approval.body.id), { message: 'x' }, await token({ pull_requests: 'read' }))).status).toBe(403)
+    const rule = (allowed: boolean) => fetch(`${gh.apiUrl}/_dev/repos/${REPO}/dismissals`, { method: 'POST', body: JSON.stringify({ allowed }) })
+    await rule(false)
+    expect((await api('PUT', at(approval.body.id), { message: 'A new commit.' })).status).toBe(403)
+    await rule(true)
+    expect(await api('PUT', at(approval.body.id), { message: 'A new commit.' })).toMatchObject({ status: 200, body: { id: approval.body.id, state: 'DISMISSED' } })
+    expect((await api('PUT', at(approval.body.id), { message: 'Again.' })).status).toBe(422)
+    expect((await api('PUT', at(1), { message: 'x' })).status).toBe(404)
+    const { body: comment } = await review([])
+    expect((await api('PUT', at(comment.id), { message: 'x' })).status).toBe(422)
+    const { data } = await graphql(`{ repository(owner: "acme-dev", name: "specs-demo") { pullRequest(number: ${number}) { reviewDecision } } }`)
+    expect(data.repository.pullRequest.reviewDecision).toBeNull()
+  })
+})
+
 describe('POST pulls/:n/reviews', () => {
   it('writes the comments at their lines, on either side, and lists those of the review', async () => {
     const res = await review([{ path: 'src/a.txt', line: 10, body: 'new' }, { path: 'src/a.txt', line: 30, side: 'LEFT', body: 'gone' }, { path: 'src/a.txt', start_line: 8, start_side: 'RIGHT', line: 10, side: 'RIGHT', body: 'three lines' }])

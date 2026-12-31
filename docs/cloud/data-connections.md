@@ -17,13 +17,16 @@ The switch is `cloud.data_agent`. It is off until the owner of the installation 
 | PostgreSQL | a password, or a certificate |
 | SQL Server and Azure SQL | a password, or an application in Entra ID with a client secret or a certificate |
 
+PostgreSQL and SQL Server were tried with real servers. Snowflake, BigQuery, Databricks and Redshift were tried with made-up services so far, which answer and
+refuse as the documents of each vendor say, not yet with a real account (#2294).
+
 The platform asks the database, from its own servers. A workspace never gets the password or the key, and it needs no network access to the
 database: it gets rows only.
 
 ## Connect one
 
 1. Make an account in the database for this purpose alone, with the right to read the tables that chats may ask, and no other right.
-2. Open **Settings**, **Databases**, and choose **Connect a database**. This needs the right **Connect databases for chats**, which Owners and Admins have.
+2. Open **Settings**, **Databases**, and choose **Connect a database**. This needs the right **Connect databases**, which Owners and Admins have.
 3. Choose the kind, and enter where it is and how the account signs in. The connection is encrypted, and the certificate of the server is checked. A
    server with a certificate of your own needs the certificate of its authority in **Certificate authority**.
 4. The connection is checked. It ends with **Only reading, proven**, or with the step that did not work.
@@ -101,7 +104,7 @@ Enter what your warehouse costs, for a terabyte or for an hour, and the record s
 ## Who can ask
 
 At first every Owner, Admin and Editor. A connection can be for some people only: for everybody else it is not there. An organisation with
-[roles of its own](roles.md) gives the right **Ask databases in a chat** to whom it likes.
+[roles of its own](roles.md) gives the right **Ask databases** to whom it likes.
 
 Personal and service tokens with the scope `data:read` read the connections and the names in them ([API tokens](api-tokens.md)). No token asks a database.
 

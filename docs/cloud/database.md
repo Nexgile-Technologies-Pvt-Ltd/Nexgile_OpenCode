@@ -2499,7 +2499,25 @@ The base tables:
   follows from a meeting, a run, a decision or a question, each entry with exactly what is sent, who said yes to which version of it by its digest, when the other system
   was called, and what stood there before. They go with what they were made from. `feedback_replies`: what the team answered to a message, which stays with the message.
   Expand only: new tables.
-- `0707_pull_request_own_reviews.sql` (PRQ-5, [ask, comment and approve on the page of a pull request](review-pull-requests.md)) adds four tables on the tenant convention.
+- `0707_run_orders.sql` (WLK-2, [something odd](../specs/recovery-runs.md#something-odd)) adds `recovery_orders`: a text that tells an agent what to do, which an agent of a
+  long recovery run found in the code, in a file of Knowledge or in a copied ticket, with its words and its place. On the tenant convention with the limit of areas; a row goes with
+  its run, its file, its copied project or the connection of its repository. Expand only.
+- `0708_studio_requests_of_people.sql` (GRD-2, [requests of people](../agents/requests-of-people.md#what-studio-sees)) adds `studio_proof_days.requests`: of each day
+  the requests of people about their own data that somebody noted, answered or ended, with a number, a kind, laws and days, and never who asked.
+  `0709_studio_requests_of_people_index.sql` builds the index on the few days that have some, without a stop of the writes. Expand only.
+- `0710_studio_registry_values.sql` (BLD-3, [All agents](../agents/agents-list.md)) adds three tables on the tenant convention, for what people note about agents in their
+  own words. `studio_registry_fields`: a note that every agent of the organisation has: its kind, its choices, whether it must be there, and who changes it.
+  `studio_registry_values`: one note of one agent, which belongs to a field by its name, so what was noted before the field was fixed stays. A note that somebody took away
+  keeps its row, so that nobody writes over what somebody else noted meanwhile. `studio_registry_value_history`: what each note was, the last 50 of one. Notes about an agent of a
+  project have `project_access`, and go with the project. `doors` on `studio_runtime_agents`: how people reach an agent there beside the Console, as the Runtime tells it. Expand
+  only: new tables and a column that can be null.
+- `0711_own_use.sql` (CTL-12, [budgets in money](budgets.md#what-a-person-used)) adds `spend_entries.work_ms`, how long an agent worked (a turn that ended has a row
+  of its own, without costs), and, on the tenant convention, `spend_places`: what each chat is called in which a person used something. Expand only.
+- `0712_own_use_index.sql` (CTL-12) builds the index of `spend_entries` by chat, concurrently. Expand only.
+- `0714_chat_moves_out.sql` (CLI-6, [move a chat](move-a-chat.md)) makes room in `chat_moves` for a chat that a person brings from a workspace to
+  their computer (`way` 'to_computer'): `from_chat_id`, the states `packing` and `ready`, three more reasons of a failure, and a size that is not known before the file is
+  made. Expand only: the code of before reads the rows of the other way.
+- `0715_pull_request_own_reviews.sql` (PRQ-5, [ask, comment and approve on the page of a pull request](review-pull-requests.md)) adds four tables on the tenant convention.
   `pull_request_own_reviews` and `pull_request_drafts`: the review that one person writes about one pull request, and its comments, until they stand at the Git host, with how
   far the sending is. `pull_request_questions`: what they asked, and the answer. `pull_request_repairs`: which thread repairs a comment or a check. The first three go with
   the person's membership, all of them with the pull request. `org_git_settings.approve_own`, off by default: people may approve their own pull requests. Expand only.

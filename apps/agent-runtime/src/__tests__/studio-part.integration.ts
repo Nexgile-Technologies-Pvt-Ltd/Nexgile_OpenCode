@@ -10,7 +10,7 @@ import type { Settings } from '../settings.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { telemetryPart, type TelemetryPart } from '../telemetry-part.ts'
 import { addPerson, call } from './callers.ts'
-import { newRelease } from './installed-release.ts'
+import { installedRelease, newRelease } from './installed-release.ts'
 import { recordedRun } from './recorded-run.ts'
 import { createInstallation, RELEASE_KEY, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
@@ -136,6 +136,36 @@ test('the use of agents goes to Studio for the area that says so, with people on
     return whole().every(({ line }) => !line.who)
   })
   expect(whole()).toHaveLength(1)
+}, 60_000)
+
+test('Studio hears which agents people reach in a chat program, of an area that has the part and of a bot that is for them (BLD-3)', async () => {
+  const says = (features: string, agent: string) => t.settings((text) => text.replace('https://studio.example.com', server.url)
+    .replace('  finance:\n    name:', `  finance:\n    forTests: true\n    features: [${features}]\n${features.includes('channels') ? `    channels: { telegram: { agents: [${agent}], botToken: { env: MODEL_KEY } } }\n` : ''}    name:`))
+  studio.agents.clear()
+  await run(`pair --code ${newCode()}`)
+  const doors = async (settings: Settings) => {
+    const program = await start(settings)
+    await until('its agents are there', async () => {
+      await program.runtime.studio!.tellAgents()
+      return studio.agents.has('finance')
+    })
+    await program.stop()
+    const told = (studio.agents.get('finance') as Array<{ package: string; agent: string; doors: string[] }>).map(({ package: name, agent, doors }) => [`${name}.${agent}`, doors] as const)
+    studio.agents.clear()
+    return told
+  }
+  const written = (id: string) => `id: ${id}\ntitle: ${id}\nrole: You help the shop.\ninstructions: Say what is asked.\nmodel: main\nmode: read\ntools: []\ninput: { type: object, properties: {} }\noutput: { type: object, properties: { answer: { type: string, maxLength: 200 } }, required: [answer] }\nbudget: { money: { amount: "0.20", currency: EUR } }\nmax_model_calls: 3\n`
+  const files = new Map(Object.entries({ 'agent-package.yaml': 'format: nexgile.agents/v1\nname: help-desk\nversion: "1.0.0"\ntitle: Help desk\ndescription: Answers.\nowner: role:finance-head\n', 'models.yaml': 'models:\n  main: { description: It reads. }\n', 'agents/clerk.yaml': written('clerk'), 'agents/reader.yaml': written('reader') })
+    .map(([path, text]) => [path, new TextEncoder().encode(text)] as const))
+  const first = await start(says('chat', ''))
+  const releaseId = await installedRelease(first, { files })
+  const active = await first.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+  expect(active.kind === 'refused' ? active.message : '').toBe('')
+  await first.stop()
+  const without = await doors(says('chat', ''))
+  expect(without).toEqual([['help-desk.clerk', []], ['help-desk.reader', []]])
+  expect(await doors(says('chat, channels', 'help-desk.clerk'))).toEqual([['help-desk.clerk', ['channel']], ['help-desk.reader', []]])
+  expect(await doors(says('chat, channels', 'other-desk.clerk'))).toEqual(without)
 }, 60_000)
 
 test('Studio is not there: the program starts, is ready, works and ends, and says it in its log and in the status', async () => {

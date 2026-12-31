@@ -163,6 +163,7 @@
       "devDependencies": {
         "@modelcontextprotocol/sdk": "1.32.3",
         "@nexgile/file-readers": "workspace:*",
+        "@nexgile/protect": "workspace:*",
       },
     },
     "apps/cli": {
@@ -305,6 +306,7 @@
         "@nexgile/feedback-button": "workspace:*",
         "@nexgile/file-readers": "workspace:*",
         "@nexgile/platform-client": "workspace:*",
+        "@nexgile/protect": "workspace:*",
         "@nexgile/server-core": "workspace:*",
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-editor": "workspace:*",
@@ -493,6 +495,7 @@
         "@nexgile/diagram-source": "workspace:*",
         "@nexgile/document-systems": "workspace:*",
         "@nexgile/file-readers": "workspace:*",
+        "@nexgile/protect": "workspace:*",
         "@nexgile/redaction": "workspace:*",
         "@nexgile/text-recognition": "workspace:*",
         "@nexgile/text-vectors": "workspace:*",
@@ -712,6 +715,16 @@
       "version": "0.0.0",
       "dependencies": {
         "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "jose": "^6.3.1",
+      },
+    },
+    "packages/protect": {
+      "name": "@nexgile/protect",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/agent-spec": "workspace:*",
       },
       "devDependencies": {
         "jose": "^6.3.1",
@@ -1625,6 +1638,8 @@
     "@nexgile/platform-api": ["@nexgile/platform-api@workspace:apps/platform-api"],
 
     "@nexgile/platform-client": ["@nexgile/platform-client@workspace:packages/platform-client"],
+
+    "@nexgile/protect": ["@nexgile/protect@workspace:packages/protect"],
 
     "@nexgile/protocol": ["@nexgile/protocol@workspace:packages/protocol"],
 

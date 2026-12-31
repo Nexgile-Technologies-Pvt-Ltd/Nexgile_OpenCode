@@ -192,6 +192,7 @@ const AT_SITES: Readonly<Record<string, Words>> = {
 const OF_SITES: FormWords = { ...OF_SERVICE, field: (place) => AT_SITES[place] ?? fieldWords(place) }
 /** Of a ready connection. What only its system has a name for, its description says (`../connections/app-form.ts`). */
 export const WAYS_OF_APP: Readonly<Record<SignInWay, Words>> = {
+  none: words('connect.way.app.none', 'connect.way.app.none.more'),
   key: words('connect.way.app.key', 'connect.way.app.key.more'),
   channel: words('connect.way.app.channel', 'connect.way.app.channel.more'),
   program: words('connect.way.app.program', 'connect.way.app.program.more'),

@@ -266,6 +266,7 @@ test('on a phone, in German and in the dark, everything is there and has room', 
 })
 
 test('an area without the part has the page as it was', async ({ browser, bench }) => {
+  await bench.asWritten('atelier')
   const context = await browser.newContext(WIDE)
   await bench.signInAs(context, 'Adam Admin', { atelier: ['administrator'] })
   const page = await context.newPage()

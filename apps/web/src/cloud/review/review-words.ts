@@ -81,7 +81,7 @@ export function rulesOf(review: PullRequestReview | null): { files: string[]; is
 export const brokenRules = (findings: readonly ReviewFinding[]): string[] => [...new Set(findings.flatMap((f) => (f.status === 'open' && f.rule ? [f.rule.text] : [])))]
 
 /** How the thread that repairs a finding stands. */
-export function fixKey(fix: ReviewFix): string {
+export function fixKey(fix: Pick<ReviewFix, 'state'> & { pullRequest: object | null }): string {
   switch (fix.state) {
     case 'queued':
     case 'starting':

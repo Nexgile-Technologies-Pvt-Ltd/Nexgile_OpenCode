@@ -16,6 +16,7 @@ import { FIX_SHOW_JOB } from '../store.ts'
 import { HostReviewWorld, REVIEWED_HOSTS, type ReviewHostDriver } from './host-review-world.ts'
 import { dice, madeUpFile, type MadeUpFile } from './made-up-changes.ts'
 import { fencedJson, isLook, type Said } from './review-world.ts'
+import { LOOK_JOB } from '../look.ts'
 
 setDefaultTimeout(60_000)
 
@@ -469,6 +470,7 @@ describe.each(REVIEWED_HOSTS.slice(1))('%s without a webhook', (_name, connect) 
 
   test('a look every five minutes finds what is new; what was open before is left', async () => {
     const before = await world.pr(h, { 'src/orders.ts': CHANGED })
+    world.tick()
     await world.turnOn(h.fullName)
     expect((await overviewOf(h)).start).toEqual({ by: 'look', heardAt: null, lookedAt: null, everyMinutes: 5 })
     await look()
@@ -492,6 +494,27 @@ describe.each(REVIEWED_HOSTS.slice(1))('%s without a webhook', (_name, connect) 
     await look()
     expect(h.placed(n).map((c) => c.resolved)).toEqual([true])
     expect((await rows(before)).map((r) => r.status)).toEqual(['completed'])
+  })
+
+  test('switched on, and a pull request a moment later: it is new, also when the host was away for the first look', async () => {
+    world.look = () => ({ findings: [] })
+    for (const isAway of [false, true]) {
+      await world.turnOn(h.fullName, { isOn: false })
+      const before = await world.pr(h, { 'src/orders.ts': CHANGED })
+      world.skew += 60_000
+      world.tick()
+      if (isAway) h.fail(/merge_requests|pullrequests|pull-requests/, 503, { times: 20 })
+      await world.turnOn(h.fullName)
+      // nobody waits five minutes for the first look
+      expect((await world.run(LOOK_JOB)).filter(Boolean)).toEqual([])
+      expect(((await overviewOf(h)).start.lookedAt === null)).toBe(isAway)
+      world.skew += 60_000
+      world.tick()
+      const n = await world.pr(h, { 'src/orders.ts': CHANGED })
+      h.repair()
+      await look()
+      expect([isAway, (await rows(n)).map((r) => r.status), await rows(before)]).toEqual([isAway, ['completed'], []])
+    }
   })
 
   test('a draft, one that is ready, one that is a draft again, and one that was closed', async () => {
@@ -716,6 +739,41 @@ describe('under a public repository', () => {
   })
 })
 
+describe('a push while the comments are written', () => {
+  // the others take the commit with a comment
+  const HOSTS = REVIEWED_HOSTS.filter(([name]) => name.startsWith('Bitbucket'))
+  test.each(HOSTS)('%s: what stands at the older commit is taken back, and the review of the newer one writes at its lines', async (_name, connect) => {
+    const h = await connect(world, FILES)
+    await world.turnOn(h.fullName)
+    await h.hook()
+    const SECOND: Said = { ...MISSING, line: 5, code: '  coupon?: { off: number }', title: 'What a coupon takes off is not said', suggestion: null, severity: 'should' }
+    world.look = () => ({ findings: [MISSING, SECOND] })
+    const n = await world.pr(h, { 'src/orders.ts': CHANGED })
+    const fake = h.product === 'bitbucket_cloud' ? world.bb.fake : world.bb.dataCenter
+    const real = fake.handle
+    let written = 0
+    fake.handle = async (request) => {
+      const answer = await real.call(fake, request)
+      if (request.method === 'POST' && /\/comments$/.test(request.url.pathname) && new TextDecoder().decode(request.body).includes('nexgile-review:finding') && ++written === 2) {
+        world.look = () => ({ findings: [{ ...MISSING, line: 12 }] })
+        await world.commit(h, n, { 'src/orders.ts': `// one\n// two\n${CHANGED}` })
+      }
+      return answer
+    }
+    try {
+      expect(await world.settle()).toEqual([])
+    } finally {
+      fake.handle = real
+    }
+    expect((await world.rows(n, h.fullName)).map((r) => [r.status, r.reason])).toEqual([['canceled', 'newer_commit'], ['completed', null]])
+    // two were written, and none of them is left
+    expect(written).toBeGreaterThanOrEqual(3)
+    expect(h.placed(n).map((c) => [c.line, c.text])).toEqual([[12, LINE]])
+    expect(h.check(n, world.newest(h, n))!.state).toBe('bad')
+    await world.leave(h)
+  })
+})
+
 test('Azure DevOps: a pull request with 200 pushes is reviewed at its newest one', async () => {
   const h = await world.onAzureDevOps(FILES)
   await world.turnOn(h.fullName)
@@ -764,6 +822,12 @@ describe('the page of a pull request', () => {
       for (const url of urls) expect([url, (await shownAt(url, 3)).repositoryId]).toEqual([url, h.repositoryId])
     }
     await at(h.page(3), `https://dev.azure.com/${org}/${project}/_git/${repository}/pullrequest/3?_a=files`, `https://${org}.visualstudio.com/${project}/_git/${repository}/pullrequest/3`)
+  })
+
+  test('GitHub is one server, which a workspace may know under another name', async () => {
+    const h = await world.onGitHub(FILES)
+    for (const url of [h.page(3), `https://host.docker.internal:4112/${h.fullName}/pull/3`, `https://github.com/${h.fullName.toUpperCase()}/pull/3/files`]) expect([url, (await shownAt(url, 3)).repositoryId]).toEqual([url, h.repositoryId])
+    expect((await ask({ url: `https://github.com/${h.fullName}-too/pull/3`, number: '3' })).status).toBe(404)
   })
 
   test('is told which way of three to name the repository, and takes only one of them', async () => {

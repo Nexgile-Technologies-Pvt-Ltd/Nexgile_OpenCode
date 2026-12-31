@@ -582,6 +582,7 @@ async function authorsStep(ctx: DeletionStepContext): Promise<StepResult> {
         await n('spend_budgets_by', tx.named('privacy.authors_spend_budgets')`
           update spend_budgets set created_by = nullif(created_by, ${id}), updated_by = nullif(updated_by, ${id}) where created_by = ${id} or updated_by = ${id} returning id`),
         await n('spend_buckets', tx.named('privacy.spend_buckets')`delete from spend_buckets where org_id in (select id from organizations) and subject = ${`user:${id}`} returning org_id`),
+        await n('spend_places', tx.named('privacy.spend_places')`delete from spend_places where user_id = ${id} returning session_id`),
         await n('spend_notices', tx.named('privacy.spend_notices')`delete from spend_notices where subject = ${`user:${id}`} returning budget_id`),
         await n('gateway_connections', tx.named('privacy.authors_gateway')`delete from gateway_connections where user_id = ${id} returning id`),
         await n('spec_projects', tx.named('privacy.authors_spec_projects')`update spec_projects set created_by = null where created_by = ${id} returning id`),

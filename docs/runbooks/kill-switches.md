@@ -180,6 +180,8 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **Command**: `bun run admin flags set cloud.ticket_agents --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.ticket_agents …` for all.
 - **What people see**: the page Automations of the organisation has no part "Starts from a ticket". Nothing answers a ticket that is
   assigned to the agent, and nobody is told so there.
+- **Linear** cannot be connected as a tracker while it is off, and the pages do not offer it. A connection that is there goes on: its tickets
+  are read and changed as before ([Tickets from Linear](../specs/linear.md)).
 - **What keeps working**: the label "build-it"; agents that work on a ticket go on, stop when it is closed or taken away, and write
   their report. To stop those too, stop their threads, or use `cloud.tasks.start`.
 - **Back on**: `bun run admin flags set cloud.ticket_agents --enabled true --allow-org <slug> …`; the settings are as they were.
@@ -3403,10 +3405,11 @@ Off by default until the owner turns it on (`set cloud.handoff --enabled true`, 
   `set cloud.handoff --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
 - **What people see**: the desktop app does not offer **Go on in the cloud** any more. A move that is on its way ends with "This is switched off
   now", and the chat on the computer is as it was. Chats that moved before stay, in the workspace and on the computer.
-- **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish` and `get` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to. `chatMoves.drop` works, so that
-  what was sent can be thrown away. The rest is deleted after a day.
+- **What stops**: `chatMoves.targets`, `ask`, `begin`, `part`, `finish`, `get`, `look`, `out` and `content` answer 403 `feature_disabled`, the job `chat_moves.take` makes no chat, and a runner refuses to
+  make one or to store the file of one that goes to a computer. `chatMoves.drop` works, so that
+  what was sent can be thrown away, and `chatMoves.arrived`, so that a chat that is on a computer already can say so. The rest is deleted after a day.
 - **How to check**: `select state, failure, count(*) from chat_moves where created_at > now() - interval '1 day' group by 1, 2` shows how the moves of today
-  ended; the log lines are `chat_moved` and `chat_move_failed` (platform-api) and `runner.chat_moved` (the runner).
+  ended (add `way` for the two directions); the log lines are `chat_moved` and `chat_move_failed` (platform-api), `runner.chat_moved` and `runner.chat_given` (the runner).
 
 ### cloud.previews
 

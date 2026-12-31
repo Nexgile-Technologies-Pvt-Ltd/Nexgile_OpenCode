@@ -4,7 +4,7 @@
  */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, type Bench } from './support/bench.ts'
+import { ALL_ON, expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -12,6 +12,9 @@ const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const region = (page: Page, name: string) => main(page).getByRole('region', { name })
 const agentsAt = (bench: Bench, area: string) => `${bench.address}/areas/${area}/agents`
 const runsAt = (bench: Bench, area: string) => `${bench.address}/areas/${area}/runs`
+/** The runs of a list: with the part `runs`, they stand in a table that says the workflow in a column of its own. */
+const runsOf = (page: Page) => (ALL_ON ? main(page).getByRole('row').filter({ has: page.getByRole('cell') }) : main(page).getByRole('listitem'))
+const cameBy = (way: string) => (ALL_ON ? way : `mail · bookings · ${way}`)
 const booker = (page: Page) => main(page).getByRole('listitem').filter({ hasText: 'Books refunds' })
 
 async function open(bench: Bench, context: BrowserContext, area: string, address: string, roles = ['operator']): Promise<Page> {
@@ -73,12 +76,12 @@ test('an agent of another kit is "governed": the list, its page and its runs say
 
   // its runs: the case that its program named, and each call without a case as a run of its own
   await page.goto(runsAt(bench, 'moor'))
-  const rows = main(page).getByRole('listitem')
+  const rows = runsOf(page)
   await expect(rows).toHaveCount(3)
-  await expect(rows.filter({ hasText: 'letter 7' })).toContainText('mail · bookings · open door')
+  await expect(rows.filter({ hasText: 'letter 7' })).toContainText(cameBy('open door'))
   await expect(rows.filter({ hasText: 'letter 7' })).not.toContainText('without a case')
   await expect(rows.filter({ hasText: /^call / })).toHaveCount(2)
-  await expect(rows.filter({ hasText: /^call / }).first()).toContainText('mail · bookings · open door, one call without a case')
+  await expect(rows.filter({ hasText: /^call / }).first()).toContainText(cameBy('open door, one call without a case'))
   await expectAccessible(page)
 
   await main(page).getByRole('link', { name: 'letter 7' }).click()
@@ -140,9 +143,9 @@ test('in German on a phone: the level, what it does not give and the calls witho
   await fits(page)
   await expectAccessible(page)
   await page.goto(runsAt(bench, 'gate'))
-  await expect(main(page).getByRole('listitem')).toContainText('offene Tür, ein Aufruf ohne Fall')
+  await expect(runsOf(page)).toContainText('offene Tür, ein Aufruf ohne Fall')
   await fits(page)
-  await main(page).getByRole('listitem').getByRole('link').click()
+  await runsOf(page).getByRole('link').first().click()
   await expect(main(page)).toContainText('Ein Aufruf eines Agenten eines anderen Kits, ohne Fall')
   await fits(page)
   await expectAccessible(page)

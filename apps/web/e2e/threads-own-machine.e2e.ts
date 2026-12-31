@@ -31,7 +31,7 @@ const inside = (container: string, script: string): string => docker('exec', '--
 
 const machinesOf = (org: TestOrg, workspaceId: string) => asOwner(org, async client => (await client.call('threadMachines.list', { params: { orgId: org.id, workspaceId } })).items)
 /** How many machines work at once in this organisation. */
-const placesFor = (org: TestOrg, count: number) => platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'standard', '--override', `runners.running.max=${count}`, '--operator', 'e2e'])
+const placesFor = (org: TestOrg, count: number) => platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'default', '--override', `runners.running.max=${count}`, '--operator', 'e2e'])
 
 async function open(page: Page, org: TestOrg, fakeGithub: FakeGithubHelpers, scriptedModel: StartScriptedModel) {
   const model = await scriptedModel(body => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : doesWhatIsWritten(body)), { reply: 'Ready.' })
@@ -62,8 +62,16 @@ async function chooseMachine(page: Page, choice: string): Promise<void> {
 /** Another choice in the list that `select` opens. */
 async function choose(page: Page, select: Locator, choice: string): Promise<void> {
   await select.click()
-  await page.getByRole('button', { name: choice }).and(page.locator('[aria-pressed]')).click()
+  const option = page.getByRole('button', { name: choice }).and(page.locator('[aria-pressed]'))
+  await option.click()
   await expect(select).toContainText(choice)
+  // While the list goes, Escape belongs to it
+  await expect(option).toHaveCount(0)
+}
+
+async function closeSettings(page: Page): Promise<void> {
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('project-settings-dialog')).toHaveCount(0)
 }
 
 /** The button of a card that offers this thread. */
@@ -91,10 +99,10 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
     await placesFor(org, 6)
     const { workspace, route, repository, folder, address } = await open(page, org, fakeGithub, scriptedModel)
-    await startThreadsWithoutAsking(page, route)
+    await startThreadsWithoutAsking(page, route, { threadsAtOnce: 5 })
     await chooseMachine(page, ownMachine('small'))
     await expect(page.getByTestId('project-settings-works-on-most')).toContainText('6')
-    await page.keyboard.press('Escape')
+    await closeSettings(page)
 
     const names = ['cart', 'prices', 'search', 'orders', 'mail']
     await say(page, `Five changes, please.\n${names.map(name => `START Change ${name} :: RUN sleep 45 // PROPOSE ${name} // REPORT ${name} is there.`).join('\n')}`)
@@ -102,8 +110,9 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     const machines = await machinesOf(org, workspace.id)
     expect(machines.map(m => m.state)).toEqual(Array(5).fill('running'))
     // Each has its own checkout on its own disk, and the workspace has none of them
-    for (const { id } of machines) expect(inside(containerOf(id), `git -C ${folder} worktree list | wc -l`)).toBe('2')
-    expect(inside(containerOf(workspace.id), `git -C ${folder} worktree list | wc -l`)).toBe('1')
+    const checkouts = (id: string) => inside(containerOf(id), `git -C ${folder} worktree list | grep -c /worktrees/thread- || true`)
+    for (const { id } of machines) expect(checkouts(id)).toBe('1')
+    expect(checkouts(workspace.id)).toBe('0')
 
     await page.goto('about:blank')
     await asOwner(org, client => client.call('workspaces.stop', { params: { orgId: org.id, workspaceId: workspace.id } }))
@@ -136,12 +145,12 @@ test.describe('threads on machines of their own (MCH-2)', () => {
       const { electronAPI: api } = window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; getProjects(id: string): Promise<Array<{ config: { slug: string } }>>; saveProjectEnvironment(id: string, slug: string, environment: object): Promise<unknown> } }
       const [ws] = await api.getWorkspaces()
       const [project] = await api.getProjects(ws!.id)
-      await api.saveProjectEnvironment(ws!.id, project!.config.slug, { variables: [{ name: 'PORT', value: '3000' }], runCommand })
-    }, `echo listening && exec bun -e 'Bun.serve({ port: 3000, hostname: "0.0.0.0", fetch: () => new Response("<h1>The shop of the thread</h1>", { headers: { "content-type": "text/html" } }) })'`)
+      await api.saveProjectEnvironment(ws!.id, project!.config.slug, { basePort: 3000, runCommand })
+    }, `echo listening && exec bun -e 'Bun.serve({ port: Number(process.env.PORT), hostname: "0.0.0.0", fetch: () => new Response("<title>The shop of the thread</title><h1>Open</h1>", { headers: { "content-type": "text/html" } }) })'`)
 
     // The workstream asks before it starts a thread: its card says where it will work
     const title = 'Voucher makes the total 0.00'
-    await say(page, `Look at the voucher.\nSTART ${title} :: PROPOSE voucher // REPORT The voucher works.`)
+    await say(page, `Look at the voucher.\nOFFER ${title} :: PROPOSE voucher // REPORT The voucher works.`)
     const row = page.getByTestId('card-works-on')
     await expect(row).toBeVisible({ timeout: 60_000 })
     await choose(page, row.getByRole('button'), ownMachine('medium'))
@@ -155,31 +164,37 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     // Its app: port 3000 of its machine, which the workspace opens in the thread's own browser
     const pane = await openPane(page, title)
     await expect(pane.locator('[data-thread-machine]')).toHaveAttribute('data-thread-machine', 'running')
-    await pane.getByTestId('thread-app-run').click()
+    await threadCard(page, title).getByTestId('thread-app-run').click()
     const app = pane.getByTestId('thread-runs-app')
     await expect(app.getByTestId('thread-runs-app-port')).toContainText('3000', { timeout: 60_000 })
     await expect(app).toContainText('listening', { timeout: 60_000 })
     await pictures(page, pane, testInfo, 'pane')
     await app.getByTestId('thread-runs-app-open').click()
-    const seen = page.locator('[data-browser-page], [data-testid="browser-panel"]').first()
-    await expect(seen).toBeVisible({ timeout: 60_000 })
-    expect(inside(containerOf(machine!.id), 'curl -s --noproxy localhost http://localhost:3000')).toContain('The shop of the thread')
-    expect(inside(containerOf(workspace.id), 'curl -s --noproxy localhost http://localhost:3000 || echo nothing')).toBe('nothing')
+    await expect(page.locator('[data-browser-panel]').getByRole('tab', { name: 'The shop of the thread' })).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByRole('textbox', { name: en('browser.urlPlaceholder'), exact: true })).toHaveValue(/localhost:3000/)
 
     // A question, and a note for the memory
     const write = async (text: string) => {
-      await pane.getByTestId('thread-pane-input').fill(text)
-      await pane.getByTestId('thread-pane-input').press('Enter')
+      await pane.locator('[contenteditable="true"]').first().click()
+      for (const [at, line] of text.split('\n').entries()) {
+        if (at) await page.keyboard.press('Shift+Enter')
+        await page.keyboard.insertText(line)
+      }
+      await page.keyboard.press('Enter')
     }
     await write('ASK Which colour? :: Red | Blue')
     await expect(pane.getByTestId('thread-question-text')).toHaveText('Which colour?', { timeout: 60_000 })
     await pane.getByTestId('thread-question-suggestion').filter({ hasText: 'Blue' }).click()
+    // In sight without scrolling, above its machine and its app
+    await expect(pane.getByTestId('thread-question-send')).toBeInViewport({ ratio: 1 })
+    await pane.getByTestId('thread-question-send').click()
+    await expect(pane.getByTestId('thread-question')).toHaveCount(0)
     await expect(cardState(page, title)).toHaveAttribute('data-thread-state', /finished|working/, { timeout: 60_000 })
     await write('REMEMBER The tests need port 3000.\nREPORT Remembered.')
     await expect(pane.getByTestId('thread-memory-notes')).toContainText('The tests need port 3000.', { timeout: 60_000 })
     await pane.getByTestId('thread-memory-keep').click()
     await expect(pane.getByTestId('thread-memory-notes')).toHaveCount(0)
-    await expect.poll(() => inside(containerOf(workspace.id), "grep -rl 'The tests need port 3000' /data --include='*.md' 2> /dev/null | grep -c memory || true")).not.toBe('0')
+    await expect.poll(() => inside(containerOf(workspace.id), "grep -rl 'The tests need port 3000' /data --include='*.md' 2> /dev/null | grep -ic memory || true")).not.toBe('0')
 
     // It sleeps: the pane shows what it did, and nobody who only looks wakes it
     await asOwner(org, client => client.call('threadMachines.stop', { params: { orgId: org.id, workspaceId: workspace.id, machineId: machine!.id } }))
@@ -198,7 +213,8 @@ test.describe('threads on machines of their own (MCH-2)', () => {
       const theirs = await openPane(viewer, title)
       await expect(theirs.getByTestId('thread-chat')).toContainText('Remembered.', { timeout: 60_000 })
       await expect(theirs.locator('textarea:enabled, [contenteditable="true"]')).toHaveCount(0)
-      for (const of of ['thread-app-run', 'thread-resolve', 'thread-stop', 'thread-works-on', 'thread-memory-keep']) await expect(theirs.getByTestId(of), of).toHaveCount(0)
+      await expect(theirs.getByTestId('looks-only')).toBeVisible()
+      for (const of of ['thread-app-run', 'thread-resolve', 'thread-pane-stop', 'thread-works-on', 'thread-memory-keep', 'done-when-edit']) await expect(theirs.getByTestId(of), of).toHaveCount(0)
       await expectNoSeriousViolations(viewer)
     } finally {
       await context.close()
@@ -206,7 +222,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     expect(containerOf(machine!.id)).toBe('')
 
     await write('RUN cat voucher.txt\nREPORT I am awake.')
-    await expect(pane.getByTestId('thread-chat')).toContainText('I am awake.', { timeout: 120_000 })
+    await expect(page.locator('[data-chat-kind="thread-report"]').filter({ hasText: 'I am awake.' })).toHaveCount(1, { timeout: 120_000 })
     expect(inside(containerOf(machine!.id), `git -C ${folder} branch --list '*voucher*' | wc -l`)).toBe('1')
     expect((await machinesOf(org, workspace.id)).map(m => m.id)).toEqual([machine!.id])
   })
@@ -218,7 +234,7 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     const { workspace, route } = await open(page, org, fakeGithub, scriptedModel)
     await startThreadsWithoutAsking(page, route)
     await chooseMachine(page, ownMachine('small'))
-    await page.keyboard.press('Escape')
+    await closeSettings(page)
 
     await say(page, 'Please.\nSTART Waits :: RUN echo here > here.txt // REPORT Done here.')
     await expect(threadCard(page, 'Waits').getByTestId('thread-machine-line')).toHaveAttribute('data-machine', 'line', { timeout: 60_000 })
@@ -242,11 +258,35 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     await expect(page.locator('[data-chat-kind="thread-report"]').filter({ hasText: 'Done after all.' })).toHaveCount(1)
   })
 
+  test('a thread with 1,000 steps on its machine: its pane is there in under a second, p95 of 20 @perf @slow', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
+    test.setTimeout(1_200_000)
+    await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
+    const { route, address } = await open(page, org, fakeGithub, scriptedModel)
+    await startThreadsWithoutAsking(page, route)
+    await chooseMachine(page, ownMachine('small'))
+    await closeSettings(page)
+    await say(page, 'Please.\nSTART Many steps :: STEPS 1000 by 20 // REPORT All 1,000.')
+    await expect(cardState(page, 'Many steps')).toHaveAttribute('data-thread-state', 'finished', { timeout: 900_000 })
+    const took: number[] = []
+    for (let n = 0; n < 20; n++) {
+      await loadUntilShown(page, () => page.goto(address), threadCard(page, 'Many steps'), { guard: consoleGuard, timeout: 60_000 })
+      const at = Date.now()
+      const pane = await openPane(page, 'Many steps')
+      await expect(pane.getByTestId('thread-chat')).toContainText('It said: Report recorded', { timeout: 20_000 })
+      took.push(Date.now() - at)
+    }
+    took.sort((a, b) => a - b)
+    const said = `median ${took[9]} ms, p95 ${took[18]} ms, longest ${took[19]} ms`
+    testInfo.annotations.push({ type: 'the pane of a thread with 1,000 steps', description: said })
+    console.log(`[thread machines] ${said}`)
+    expect(took[18]!).toBeLessThan(1_000)
+  })
+
   test('with the switch off the settings, the cards and the pane are as before, and a thread works in the workspace', async ({ page, org, fakeGithub, scriptedModel }) => {
     test.setTimeout(400_000)
     const { workspace, repository } = await open(page, org, fakeGithub, scriptedModel)
     const title = 'As before'
-    await say(page, `Please.\nSTART ${title} :: PROPOSE before // REPORT Done as before.`)
+    await say(page, `Please.\nOFFER ${title} :: PROPOSE before // REPORT Done as before.`)
     await expect(startOf(page, title)).toBeVisible({ timeout: 60_000 })
     await expect(page.getByTestId('card-works-on')).toHaveCount(0)
     await startOf(page, title).click()
@@ -258,6 +298,6 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     await openSettings(page)
     await expect(page.getByTestId('project-thread-settings').first()).toBeVisible()
     await expect(page.getByTestId('project-settings-works-on')).toHaveCount(0)
-    expect(docker('ps', '-a', '--format', '{{.Names}}').split('\n').filter(name => name.startsWith('nexgile-runner-') && name.includes(workspace.id)).length).toBe(1)
+    expect(docker('ps', '-aq', '--filter', `label=nexgile.org=${org.id}`, '--filter', 'name=^nexgile-runner-').split('\n')).toEqual([containerOf(workspace.id)])
   })
 })

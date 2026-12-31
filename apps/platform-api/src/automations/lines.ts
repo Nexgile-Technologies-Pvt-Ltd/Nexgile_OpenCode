@@ -11,7 +11,8 @@
  *   that is off or paused is switched on, the one of the Recommended automation first; only without any is it added. **Compare code
  *   and documents** does so for each repository of the project, and adds it for one that was connected since; its first check starts
  *   when it has documents to read and never made one. The person whose automation was paused because they lost access is
- *   replaced by the caller. What is added starts with a limit for the month: the one asked for, else the line's.
+ *   replaced by the caller. What is added has the name of its line (with `specs.full_depth`: the home, the runs and the letters then
+ *   call it as the switch does) and starts with a limit for the month: the one asked for, else the line's.
  * - **Off**: every automation of the line that is on. Their runs stay, and what runs now goes on to its end.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -23,6 +24,7 @@ import { projectRepositories, runnableWorkspaces } from '../handoff/workspaces.t
 import { ApiError } from '../http/errors.ts'
 import type { HostedModelGate } from '../modules/ai-settings/hosted-model.ts'
 import { agentReadiness } from '../specs/agent-jobs/readiness.ts'
+import { FULL_DEPTH_FLAG } from '../specs/full-depth.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import { connectedRepositories, hostsWithPushes, RUN_AS_PAUSES, withFirstCheck, type ConnectedRepository } from './code-drift-offer.ts'
 import type { RecommendedCatalogue } from './recommended-catalogue.ts'
@@ -193,6 +195,7 @@ export async function switchLine(
     const added = await addRecommended(tx, env, catalogue, callerId, projectId, entry.id, {
       ...(repositoryId ? { repositoryId, firstRun: entry.firstRun !== undefined } : {}),
       maxCostUsdPerMonth: month ?? LINES[line].monthUsd,
+      ...(env.flagEnabled?.(FULL_DEPTH_FLAG, tx.orgId) === true ? { name: LINES[line].name } : {}),
     })
     if (added.firstRun) firstRuns.push(added.firstRun)
     changed.push({ automationId: added.row.id, name: added.row.name, change: 'made' })

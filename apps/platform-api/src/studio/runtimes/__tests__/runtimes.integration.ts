@@ -667,6 +667,16 @@ describe('agents', () => {
     expect([(await program.agents({})).status, await names(program)]).toEqual([200, ['sales reader']])
   })
 
+  test('how people reach an agent beside the Console: as it was told last, without a word that Studio does not know, and nothing of a Runtime that does not say it', async () => {
+    const program = await connected()
+    const doors = async () => (await w.t.admin`select agent, to_jsonb(doors) as doors from studio_runtime_agents where runtime_id = ${program.id} order by agent`).map(({ agent, doors }: { agent: string; doors: unknown }) => [agent, doors])
+    await program.agents({ areas: { finance: [{ agent: 'a', doors: ['channel', 'public', 'by_post'] }, { agent: 'b', doors: [] }, { agent: 'c' }] } })
+    expect(await doors()).toEqual([['a', ['channel', 'public']], ['b', []], ['c', null]])
+    await program.agents({ areas: { finance: [{ agent: 'a', doors: [] }, { agent: 'b', doors: ['channel'] }, { agent: 'c' }] } })
+    expect(await doors()).toEqual([['a', []], ['b', ['channel']], ['c', null]])
+    expect((await program.agents({ areas: { finance: [{ agent: 'a', doors: ['A door!'] }] } })).status).toBe(400)
+  })
+
   test('a clock that is ahead puts nothing into the future, and an agent that stands there twice counts once', async () => {
     const program = await connected()
     const [ahead, now] = [new Date(w.clock.now + DAY).toISOString(), new Date(w.clock.now)]

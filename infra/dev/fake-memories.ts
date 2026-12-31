@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
- * Made-up memory services of three clouds, Mem0, Supermemory, and the own one of a company, as the Runtime reaches them (REM-1, #2165, and REM-2, #2166;
- * port 4173, docs/agents/memory.md): Amazon Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank with its Sessions, Mem0, Supermemory, and a service
- * that does what docs/agents/own-memory-service.md describes. They are those of the tests (`packages/agent-runtime/src/testing`), as strict as the real ones, under
+ * Made-up memory services of three clouds, Mem0, Supermemory, the own one of a company, and an MCP server with tools for a memory, as the Runtime reaches
+ * them (REM-1, #2165, and REM-2, #2166; port 4173, docs/agents/memory.md): Amazon Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank with its
+ * Sessions, Mem0, Supermemory, a service that does what docs/agents/own-memory-service.md describes, and a server that knows nothing of the Runtime. They are those of the tests (`packages/agent-runtime/src/testing`), as strict as the real ones, under
  * their real names behind a proxy and with a certificate of an authority that this program made itself. The Runtime goes its real way there. Any other
  * host is refused, so nothing leaves this machine.
  *
@@ -22,7 +22,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, madeUpFoundry, madeUpMem0, madeUpMemoryBank, madeUpOwnMemory, type MadeUpOwnOptions, madeUpSupermemory } from '../../packages/agent-runtime/src/testing/index.ts'
+import { MADE_UP_FOUNDRY_CLIENT, madeUpAgentCore, madeUpFoundry, madeUpMem0, madeUpMemoryBank, madeUpOwnMemory, type MadeUpOwnOptions, madeUpSupermemory, madeUpToolsMemory, type MadeUpToolsOptions } from '../../packages/agent-runtime/src/testing/index.ts'
 import { authorityIn, certificateFor } from './authority.ts'
 import { MEMORY_HOSTS, MEMORY_SIGN_IN_HOSTS } from './fake-memories/hosts.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -35,16 +35,16 @@ const GOOGLE_KEY = 'google.json'
 const STATE = 'kept.json'
 const MEM0_KEY = 'm0-made-up-key'
 
-export const KINDS = ['agentcore', 'azurefoundry', 'vertex', 'mem0', 'supermemory', 'own'] as const
+export const KINDS = ['agentcore', 'azurefoundry', 'vertex', 'mem0', 'supermemory', 'own', 'mcp'] as const
 type Kind = (typeof KINDS)[number]
 const OF_HOST: Record<(typeof MEMORY_HOSTS)[number] | (typeof MEMORY_SIGN_IN_HOSTS)[number], Kind> = {
   'bedrock-agentcore.eu-central-1.amazonaws.com': 'agentcore', 'acme.services.ai.azure.com': 'azurefoundry', 'europe-west4-aiplatform.googleapis.com': 'vertex', 'api.mem0.ai': 'mem0',
-  'api.supermemory.ai': 'supermemory', 'memory.acme.example': 'own',
+  'api.supermemory.ai': 'supermemory', 'memory.acme.example': 'own', 'tools.acme.example': 'mcp',
   'login.microsoftonline.com': 'azurefoundry', 'oauth2.googleapis.com': 'vertex',
 }
 
 const COMMANDS = {
-  does: `{ "service": ${KINDS.map((kind) => `"${kind}"`).join(' | ')}, "isAway": true, "answersAfterMs": 5000, "showsLateMs", "listsLateMs", "changesLateMs", "deletesLateMs", "listsDeletedMs": a time, "joins", "findsNothing", "isFull": true, "next": [{ "status": 500 }] }: what the service does from now on. "own" also "mixesOwners": true and "takesAnyKey": true, which "Try it again" finds. Without anything beside "service" it does again what it should`,
+  does: `{ "service": ${KINDS.map((kind) => `"${kind}"`).join(' | ')}, "isAway": true, "answersAfterMs": 5000, "showsLateMs", "listsLateMs", "changesLateMs", "deletesLateMs", "listsDeletedMs": a time, "joins", "findsNothing", "isFull": true, "next": [{ "status": 500 }] }: what the service does from now on. "own" also "mixesOwners": true and "takesAnyKey": true, and "mcp" also "forgetsEverybody": true and "takesAnyKey": true, which "Try it again" finds. Without anything beside "service" it does again what it should`,
   change: '{ "service", "id", "text" }: somebody writes another text over there',
   delete: '{ "service", "id" }: somebody deletes an entry over there',
   say: '{ "conversation": its name there, "author": "support_bot", "text" }: another agent adds a message to a conversation at Vertex AI Sessions',
@@ -71,10 +71,16 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
   const google = madeUpMemoryBank(existsSync(keyFile) ? { privateKey: (JSON.parse(readFileSync(keyFile, 'utf8')) as { private_key: string }).private_key } : {})
   writeFileSync(keyFile, google.key, { mode: 0o600 })
   const ofOwn: MadeUpOwnOptions = {}
-  const services = { agentcore: madeUpAgentCore(), azurefoundry: madeUpFoundry(), vertex: google, mem0: madeUpMem0({ keys: { [MEM0_KEY]: 'made-up' } }), supermemory: madeUpSupermemory(), own: madeUpOwnMemory(ofOwn) }
+  const ofTools: MadeUpToolsOptions = {}
+  /** What two of them can do wrong beside what all can. */
+  const wrongs: Partial<Record<Kind, { options: Record<string, unknown>; names: readonly string[] }>> = {
+    own: { options: ofOwn as Record<string, unknown>, names: ['mixesOwners', 'takesAnyKey'] },
+    mcp: { options: ofTools as Record<string, unknown>, names: ['forgetsEverybody', 'takesAnyKey'] },
+  }
+  const services = { agentcore: madeUpAgentCore(), azurefoundry: madeUpFoundry(), vertex: google, mem0: madeUpMem0({ keys: { [MEM0_KEY]: 'made-up' } }), supermemory: madeUpSupermemory(), own: madeUpOwnMemory(ofOwn), mcp: madeUpToolsMemory(ofTools) }
 
   // what stands there is there again after a new start, as at a real service
-  const kept: Record<Kind | 'talks', Map<string, unknown>> = { agentcore: services.agentcore.kept, azurefoundry: services.azurefoundry.kept, vertex: google.kept, mem0: services.mem0.memories, supermemory: services.supermemory.kept, own: services.own.kept, talks: google.talks.all }
+  const kept: Record<Kind | 'talks', Map<string, unknown>> = { agentcore: services.agentcore.kept, azurefoundry: services.azurefoundry.kept, vertex: google.kept, mem0: services.mem0.memories, supermemory: services.supermemory.kept, own: services.own.kept, mcp: services.mcp.kept, talks: google.talks.all }
   const stateFile = join(folder, STATE)
   if (existsSync(stateFile)) for (const [name, all] of Object.entries(JSON.parse(readFileSync(stateFile, 'utf8')) as Record<string, Array<[string, unknown]>>)) for (const [id, one] of all) kept[name as Kind]?.set(id, one)
   const save = (): void => {
@@ -113,6 +119,7 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
       mem0: { title: 'Mem0', key: MEM0_KEY },
       supermemory: { title: 'Supermemory', key: services.supermemory.key },
       own: { title: 'Own service', address: services.own.setting().address, key: services.own.key },
+      mcp: { title: 'MCP server', address: services.mcp.setting().address, key: services.mcp.key },
     },
     commands: COMMANDS,
   })
@@ -123,14 +130,14 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     const usual = kind === 'mem0' ? madeUpMem0().does : madeUpAgentCore().does
     if (Object.keys(asked).length === 0) {
       Object.assign(does, usual)
-      if (kind === 'own') Object.assign(ofOwn, { mixesOwners: false, takesAnyKey: false })
+      for (const name of wrongs[kind as Kind]?.names ?? []) wrongs[kind as Kind]!.options[name] = false
       service.fault = 'none'
       service.answersAfterMs = 0
     }
     for (const [name, value] of Object.entries(asked)) {
       if (name === 'isAway' && typeof value === 'boolean') service.fault = value ? { status: 503, body: { message: 'Made up' } } : 'none'
       else if (name === 'answersAfterMs' && typeof value === 'number') service.answersAfterMs = value
-      else if (kind === 'own' && (name === 'mixesOwners' || name === 'takesAnyKey') && typeof value === 'boolean') ofOwn[name] = value
+      else if (wrongs[kind as Kind]?.names.includes(name) && typeof value === 'boolean') wrongs[kind as Kind]!.options[name] = value
       else if (name === 'next' && Array.isArray(value) && value.every((one) => isObject(one) && Number.isInteger(one.status))) does.next.push(...(value as typeof does.next))
       else if (name !== 'next' && Object.hasOwn(usual, name) && typeof value === typeof usual[name as keyof typeof usual] && typeof value !== 'object') Object.assign(does, { [name]: value })
       else throw new NotRight(`"${name.slice(0, 40)}" is not something that this service can do, or it takes another kind of value`)
@@ -153,7 +160,8 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     if (!one) throw new NotRight('There is no such entry')
     if (name === 'delete') one.goneAt = Date.now()
     else if (body.service === 'mem0') one.memory = textOf(body.text, 'text')
-    else one.text = textOf(body.text, 'text')
+    // whoever corrects the text there leaves the last line, which the Runtime has written
+    else one.text = `${textOf(body.text, 'text')}${/\n\[nexgile:[^\]]*\]$/.exec(one.text ?? '')?.[0] ?? ''}`
     return { ok: true }
   }
 
@@ -163,7 +171,7 @@ export async function startMemories({ port = 0, folder }: { port?: number; folde
     if (method === 'GET' && pathname === '/_dev') return Response.json(page(url()))
     if (method === 'GET' && pathname === `/_dev/${GOOGLE_KEY}`) return new Response(google.key, { headers: { 'content-type': 'application/json' } })
     if (method === 'GET' && pathname === '/_dev/kept') {
-      const entries = { ...Object.fromEntries((['agentcore', 'azurefoundry', 'vertex', 'supermemory', 'own'] as const).map((kind) => [kind, services[kind].shown().map(({ id, text, place }) => ({ id, text, place }))])), mem0: services.mem0.shown().map(({ id, memory, user_id, agent_id, app_id }) => ({ id, text: memory, place: user_id ?? agent_id ?? app_id })) }
+      const entries = { ...Object.fromEntries((['agentcore', 'azurefoundry', 'vertex', 'supermemory', 'own', 'mcp'] as const).map((kind) => [kind, services[kind].shown().map(({ id, text, place }) => ({ id, text, place }))])), mem0: services.mem0.shown().map(({ id, memory, user_id, agent_id, app_id }) => ({ id, text: memory, place: user_id ?? agent_id ?? app_id })) }
       return Response.json({ entries, conversations: google.talks.shown().map(({ id, userId, labels }) => ({ id, person: userId, labels, messages: google.talks.read(id) })) })
     }
     if (method === 'GET' && pathname === '/_dev/requests') return Response.json({ asked: Object.fromEntries(KINDS.map((kind) => [kind, services[kind].service.asked.length])), refused: way.refused })

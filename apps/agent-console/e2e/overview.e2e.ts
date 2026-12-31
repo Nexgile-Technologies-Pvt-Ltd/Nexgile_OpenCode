@@ -27,6 +27,7 @@ test('what is looked for in texts, and what not', async ({ browser, bench }) => 
 })
 
 test('the new parts that are switched on in an area stand on its first page, for everybody in it, and nowhere else', async ({ browser, bench }) => {
+  await bench.asWritten('finance', 'marketing')
   for (const { locale, title, parts, where } of [
     { locale: 'en-GB', title: 'New parts that are switched on here', parts: ['Chat', 'Sealed box'], where: 'An administrator of the area turns them on and off.' },
     { locale: 'de-DE', title: 'Neue Teile, die hier eingeschaltet sind', parts: ['Abgeschlossene Box', 'Chat'], where: 'Jemand mit der Rolle „Verwaltung“ schaltet sie in diesem Bereich ein und aus.' },

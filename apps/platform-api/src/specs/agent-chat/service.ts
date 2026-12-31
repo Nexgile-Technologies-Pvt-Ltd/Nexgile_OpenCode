@@ -1171,7 +1171,7 @@ export function turnOutcome(status: FinishTurnInput['status'], errorCode: AgentC
 
 /** Whether a turn reached a model (and so counts in PLT-11's `specs.agent_chat_turns`). */
 const ranOnRunner = (status: FinishTurnInput['status'], errorCode: AgentChatErrorCode | null | undefined, costUsd: number | null) =>
-  status === 'done' || costUsd !== null || errorCode === 'cost_limit' || errorCode === 'timeout' || errorCode === 'turn_failed' || errorCode === 'context_full'
+  status === 'done' || costUsd !== null || errorCode === 'cost_limit' || errorCode === 'timeout' || errorCode === 'turn_failed' || errorCode === 'context_full' || errorCode === 'mistakes'
 
 /**
  * The proposals of an answer's block as stored: suggestions only on documents the person can read (with its title),

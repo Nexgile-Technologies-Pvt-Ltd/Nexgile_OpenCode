@@ -1,7 +1,7 @@
 /** The page "Changes" (BAS-2, #1981): an administrator changes a setting of the area, sees who changed what and why, and goes back. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 
 const ADMIN = ['administrator']
@@ -276,16 +276,18 @@ test('what the file locks has no button, a value of a newer version is shown, an
   }
 })
 
+/** What a button does that changes something. With every part on, the page also counts the changes, and those buttons only read. */
+const DOES = ALL_ON ? { name: /^(Agree|Refuse|Change$|Go back to this|Leave it|Save|Take |Add |Remove|Delete)/ } : {}
 test('an auditor reads and changes nothing, everybody else has no such page, and an area without the part neither', async ({ context, browser, bench }) => {
   const { id } = await bench.signInAs(await browser.newContext(), 'Adam', { foyer: ADMIN })
   await bench.tell('settings', { area: 'foyer', by: id, changes: [{ name: 'confirmWithinDays', value: 10, reason: 'One' }, { name: 'confirmWithinDays', value: 11, reason: 'Two' }, { name: 'pageOwners', value: ['finance-lead'], reason: 'Three' }] })
   const { page } = await open(bench, context, 'foyer', { name: 'Audrey Auditor', roles: ['auditor'] })
   await expect(waiting(page)).toContainText('Adam asked for it')
   await expect(entry(page, 1)).toContainText('One')
-  await expect(main(page).getByRole('button')).toHaveCount(0)
+  await expect(main(page).getByRole('button', DOES)).toHaveCount(0)
   await page.goto(`${bench.address}/areas/foyer/changes/1`)
   await expect(main(page)).toContainText('One')
-  await expect(main(page).getByRole('button')).toHaveCount(0)
+  await expect(main(page).getByRole('button', DOES)).toHaveCount(0)
   for (const role of ['operator', 'approver', 'builder', 'finance-lead']) {
     const other = await browser.newContext()
     const { page: theirs } = await open(bench, other, 'foyer', { name: 'Somebody', roles: [role] })

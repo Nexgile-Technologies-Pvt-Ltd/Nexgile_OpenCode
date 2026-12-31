@@ -12,7 +12,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type WorkItemPriority, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { dateInTimeZone, DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, LATE_ITEM_STATUSES, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type WorkItemPriority, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type LongRunNeed, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -48,7 +48,7 @@ import { wrongCode } from './wrong-code.ts'
 import { ownerOf } from '../source-changes/rows.ts'
 import { rewordedIds, wordsAreSettled } from '../work-items/begun-with.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { inOrder, weighed, weighedAlert } from './order.ts'
+import { inOrder, weighed, weighedAlert, weighedRun } from './order.ts'
 import { cut, firstLine } from './words.ts'
 import { ofToday } from '../past-work/today.ts'
 
@@ -113,6 +113,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     // who may write it; the others tell who looks after the page, and that is this person
     page_alert: may('document.edit') && !who.seesNoCode,
     old_system: may('document.edit') && !who.seesNoCode,
+    long_run: may('document.edit') && !who.seesNoCode && deps.flags.isEnabled('specs.recovery_runs', at) && fullDepthOn(deps.flags, at.orgId, at.userId),
     written_page: may('spec.create') && fullDepthOn(deps.flags, at.orgId, at.userId),
     suggestion: may('suggestion.decide'),
     proposed_point: may('document.edit') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
@@ -155,6 +156,9 @@ const NOTHING: Found = { count: 0, items: [] }
 /** Whether the row whose id is `column` is asked for. */
 const asked = ({ tx, show, hidden, only }: Question, column: SqlFragment): SqlFragment =>
   only === undefined ? tx.fragment`((${column} = any(${uuidArray(hidden)}::uuid[])) = ${show === 'put_off'}::boolean)` : tx.fragment`${column} = ${only}::uuid`
+/** The record of this type that started the run `r` of an automation. */
+const startedBy = (tx: OrgTx, type: 'feedback_item' | 'spec_document'): SqlFragment =>
+  tx.fragment`coalesce(case when r.trigger_summary->>'objectType' = ${type} then r.trigger_summary->>'objectId' end, ${type === 'spec_document' ? tx.fragment`r.trigger_summary->>'documentId'` : tx.fragment`null`})::uuid`
 /** The work item `w` is of no spec, or of one that was not deleted: the others are on no page. */
 const ofLiveSpec = (tx: OrgTx): SqlFragment => tx.fragment`(w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))`
 const isAsked = ({ show, hidden, only }: Question, id: string): boolean => (only === undefined ? hidden.includes(id) === (show === 'put_off') : id === only)
@@ -346,9 +350,14 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
   /** An agent stands still until the person decides; urgent on the last day before the call is dropped. */
   async automation_call(q) {
     const { tx, project, reader } = q
-    const rows = await tx.named('specs.home.waits.automation_calls')<Counted & { id: string; runId: string; automation: string; tool: string; test: boolean; since: Date; expiresAt: Date; isUrgent: boolean }>`
+    const rows = await tx.named('specs.home.waits.automation_calls')<Counted & { id: string; runId: string; automation: string; tool: string; test: boolean; since: Date; expiresAt: Date; isUrgent: boolean; feedback: number | null; about: string | null }>`
       select c.id, c.run_id as "runId", left(a.name, 200) as automation, left(c.tool, 64) as tool, r.test, c.created_at as since, c.expires_at as "expiresAt",
-        c.expires_at < ${new Date(reader.now.getTime() + DAY_MS)} as "isUrgent", count(*) over ()::int as total
+        c.expires_at < ${new Date(reader.now.getTime() + DAY_MS)} as "isUrgent", count(*) over ()::int as total,
+        (select f.number from feedback_items f where f.org_id = r.org_id and f.project_id = a.project_id and f.id = ${startedBy(tx, 'feedback_item')}) as feedback,
+        coalesce(
+          (select left(f.title, 200) from feedback_items f where f.org_id = r.org_id and f.project_id = a.project_id and f.id = ${startedBy(tx, 'feedback_item')}),
+          (select left(d.title, 200) from spec_documents d where d.org_id = r.org_id and d.project_id = a.project_id and d.deleted_at is null and d.id = ${startedBy(tx, 'spec_document')})
+        ) as about
       from ${callsToDecide(tx, project.id, reader)} and ${asked(q, tx.fragment`c.id`)}
       order by "isUrgent" desc, c.created_at, c.id
       limit ${q.limit}`
@@ -365,6 +374,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       tool: r.tool,
       test: r.test,
       expiresAt: iso(r.expiresAt),
+      about: r.about === null ? null : { key: r.feedback === null ? null : `FB-${r.feedback}`, title: r.about },
     }))
   },
 
@@ -724,7 +734,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
 
   /**
    * BIG: a chat of the person's own with pages that the agent wrote and nobody took over yet, as **Take over** lists them (agent-chat/pages-to-take.ts,
-   * `isWrittenPage`): not the ones that are with somebody else, who has them as a `sent_page`. Those of a long run stand on the page of the run.
+   * `isWrittenPage`): not the ones that are with somebody else, who has them as a `sent_page`. Those of a long run are a line of their own (`long_run`).
    */
   async written_page(q) {
     const { tx, project, reader } = q
@@ -854,6 +864,46 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       key: r.key,
       verdict: r.verdict,
       jobId: r.jobId,
+    }))
+  },
+
+  /**
+   * WLK-1: a long run that writes the product, for the person whose run it is: its tree waits for their yes, it is paused until somebody lets it go on, or it
+   * is over and nobody took its pages over. Pages that are with somebody else are theirs (`sent_page`). The run of an old system has the line of that system.
+   */
+  async long_run(q) {
+    const { tx, project, reader } = q
+    const from = new Date(reader.now.getTime() - PROJECT_HOME_LIMITS.writtenPageDays * DAY_MS)
+    const rows = await tx.named('specs.home.waits.long_runs')<Counted & { id: string; needs: LongRunNeed; waiting: number; since: Date }>`
+      with r as (
+        select r.id, r.org_id, case when r.state = 'planned' then 'tree' when r.state = 'paused' then 'go_on' else 'pages' end as needs,
+          case when r.state = 'planned' then coalesce(r.planned_at, r.created_at) when r.state = 'paused' then r.updated_at else r.ended_at end as since
+        from recovery_runs r
+        where r.org_id = ${tx.orgId} and r.project_id = ${project.id} and r.kind = 'write' and coalesce(r.started_by, r.created_by) = ${reader.userId}::uuid
+          and ((r.state = 'planned' and r.way = 'tree') or (r.state = 'paused' and r.pause <> 'daily_limit') or r.ended_at >= ${from})
+          and not exists (select 1 from old_system_repositories o where o.org_id = r.org_id and o.project_id = r.project_id and o.repository_id = any(r.repository_ids))
+          and ${asked(q, tx.fragment`r.id`)})
+      select r.id, r.needs, r.since, w.waiting, count(*) over ()::int as total
+      from r cross join lateral (
+        select count(*)::int as waiting from recovery_documents d join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
+          cross join lateral jsonb_array_elements(m.proposals) p(card)
+        where r.needs = 'pages' and d.org_id = r.org_id and d.run_id = r.id and p.card ->> 'id' = d.proposal_id and coalesce(p.card -> 'applied', 'null') = 'null'
+          and not exists (select 1 from page_sends s where s.org_id = m.org_id and s.message_id = m.id and s.proposal_id = d.proposal_id and s.sent_to <> ${reader.userId}::uuid)) w
+      where r.needs <> 'pages' or w.waiting > 0
+      order by r.since, r.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `long_run:${r.id}`,
+      kind: 'long_run',
+      ...weighedRun(r.needs),
+      title: null,
+      person: null,
+      byAgent: true,
+      since: iso(r.since),
+      dueOn: null,
+      runId: r.id,
+      needs: r.needs,
+      waiting: r.waiting,
     }))
   },
 

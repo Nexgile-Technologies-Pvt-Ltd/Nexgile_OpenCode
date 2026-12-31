@@ -24,15 +24,15 @@ import { CARD } from './AroundMemory.tsx'
 type Tried = NonNullable<Kept['tried']>
 const commandFor = (address: string): string => `nexgile-agents check-memory ${address}`
 
-/** As the command prints it: it speaks English in every language of the page. `lines`: null before anybody has tried it. */
-export function CheckOutput({ address, lines }: { address: string; lines: readonly { id: string; is: MemoryCheckLine['is']; problem: string | null }[] }) {
+/** As the command prints it: it speaks English in every language of the page. `address`: null for the tools of a server, which the command does not try. */
+export function CheckOutput({ address, lines }: { address: string | null; lines: readonly { id: string; is: MemoryCheckLine['is']; problem: string | null }[] }) {
   const { t } = useTexts()
   // a later Runtime can look at more than this page knows
   const known = lines.filter((line): line is MemoryCheckLine => Object.hasOwn(MEMORY_CHECKS, line.id))
   return (
     <div role="group" aria-label={t('memoryService.own.output')} lang="en" className="rounded-md border bg-fill-selected px-3 py-2 font-mono text-mono-ui [font-variant-ligatures:none]">
-      <p className="wrap-anywhere">$ {commandFor(visible(address))}</p>
-      <dl className="mt-1 space-y-1 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-4 sm:gap-y-1 sm:space-y-0">
+      {address !== null && <p className="mb-1 wrap-anywhere">$ {commandFor(visible(address))}</p>}
+      <dl className="space-y-1 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-x-4 sm:gap-y-1 sm:space-y-0">
         {memoryCheckLines(known).map(({ what, is, says }) => (
           <div key={what} className="sm:contents">
             <dt className="wrap-anywhere">{what}</dt>
@@ -71,15 +71,20 @@ export function LastTrial({ area, known, service, timeZone }: { area: AreaOfMe; 
   const { client } = useConsole()
   const { state, send } = useSend(known.refresh)
   const [said, setSaid] = useState<{ text: TextKey } | null>(null)
+  const [before, setBefore] = useState<string | null>(null)
   const { tried } = service
+  // the answer got lost, and the page has heard since that somebody has tried it
+  const hasCome = state.kind === 'unsure' && tried !== null && tried.at !== before
+  const now = hasCome ? { text: wordsFor(tried) } : said
   const mayTry = maySee({ needs: 'memory.try_service' }, area.roles) && !service.isBroken && service.state !== 'leaving'
   const tryIt = (): void => {
     setSaid(null)
+    setBefore(tried?.at ?? null)
     void send(
       () => client('memory.try_service', { params: { area: area.id, service: service.id }, body: {} }, { timeoutMs: TRY_TAKES }),
-      async (now) => {
+      async (trial) => {
         await known.refresh()
-        setSaid({ text: now.problem === null ? 'memoryService.tryAgain.well' : 'memoryService.tryAgain.bad' })
+        setSaid({ text: wordsFor(trial) })
       },
     )
   }
@@ -91,18 +96,19 @@ export function LastTrial({ area, known, service, timeZone }: { area: AreaOfMe; 
           <Button disabled={isBlocked(state, known.at)} onClick={tryIt}>
             {t(state.kind === 'sends' ? 'memoryService.tryAgain.now' : 'memoryService.tryAgain')}
           </Button>
-          <Said when={said} className="text-label">
-            {said && t(said.text)}
+          <Said when={hasCome ? tried.at : said} className="text-label">
+            {now && t(now.text)}
           </Said>
         </div>
       )}
       <div role="alert" className="empty:hidden">
-        {state.kind === 'unsure' && <NoAnswer text="changes.unsure" at={known.at} lost={state} />}
+        {state.kind === 'unsure' && !hasCome && <NoAnswer text="changes.unsure" at={known.at} lost={state} />}
       </div>
       {state.kind === 'error' && <ErrorNotice error={state.error} />}
     </div>
   )
 }
+const wordsFor = ({ problem }: Pick<Tried, 'problem'>): TextKey => (problem === null ? 'memoryService.tryAgain.well' : 'memoryService.tryAgain.bad')
 
 function WhatCameOut({ tried: { problem, message, lines, slowestMs }, at }: { tried: Tried; at: string }) {
   const { t, language } = useTexts()

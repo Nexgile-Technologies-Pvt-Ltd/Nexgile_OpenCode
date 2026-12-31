@@ -6,7 +6,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FolderPlus, Pencil, Trash2, X } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import { registryKeyOf, STUDIO_REGISTRY_LIMITS as L, type StudioFolder, type StudioRegistryList, type StudioRegistryView } from '@nexgile/platform-client'
+import { manyOf, registryKeyOf, STUDIO_REGISTRY_LIMITS as L, type StudioFolder, type StudioRegistryList, type StudioRegistryView } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
@@ -159,10 +159,11 @@ export function SidePanel({ client, orgId, orgSlug, said: { choices, ownersNeede
   const [showsAll, setShowsAll] = useState(false)
   const [dialog, setDialog] = useState<{ form: StudioFolder | null } | { deletes: StudioFolder } | { drops: StudioRegistryView } | null>(null)
   const close = () => setDialog(null)
-  const chosenTag = filters.tag && registryKeyOf(filters.tag)
+  const [tagNow] = manyOf(filters.tag)
+  const chosenTag = tagNow && registryKeyOf(tagNow)
   const folder = choices.folders.find((one) => one.id === filters.folder)
   const tags = showsAll ? choices.tags : choices.tags.slice(0, MOST)
-  const place = [folder && written(folder.name), filters.folder === 'none' && t('studio.registry.folders.none'), filters.tag && written(filters.tag)].filter(Boolean).join(', ')
+  const place = [folder && written(folder.name), filters.folder === 'none' && t('studio.registry.folders.none'), tagNow && written(tagNow)].filter(Boolean).join(', ')
   const row = (key: string, name: string, count: number, change: Partial<Record<'folder', string | undefined>>, isNow: boolean) => (
     <li key={key} className="min-w-0">
       <ShellLink

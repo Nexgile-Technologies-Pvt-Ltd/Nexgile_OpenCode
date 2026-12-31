@@ -1,8 +1,9 @@
 /** What a person reads while a model still writes (CHT-2): nothing that an area hides shows, not for a moment and not in part, wherever the text is cut. */
 import { describe, expect, test } from 'bun:test'
 import { CONTENT_MEANINGS, CONTENT_SHAPES, type ContentShape, type ModelAnswer } from '../../contracts/index.ts'
-import { type ContentPolicy, createContentChecks, MemoryHiddenValues, parseContentPolicy, topicCheck } from '../index.ts'
+import { type ContentPolicy, createContentChecks, judgedCheck, MemoryHiddenValues, parseContentPolicy, topicCheck } from '../index.ts'
 import { brokenAt } from '../harm/__tests__/ways-to-write.ts'
+import { scriptedJudge } from '../judged/__tests__/scripted-judge.ts'
 import { numberSamples } from './number-samples.ts'
 import { Maker, randomFrom, testSet } from './test-set.ts'
 import { openAt, unfinished } from '../unfinished.ts'
@@ -181,6 +182,21 @@ describe('what a person may read', () => {
     expect(await withTopic({ topics: [{ ...LAW, then: 'refuse', places: ['input'] }] }).checks.settledTo!(AT, 'Hello all ')).toBe(10)
     expect(await withTopic({ topics: [{ ...LAW, then: 'note' }], outsideCheckFails: 'refuse' }).checks.settledTo!(AT, 'Hello all ')).toBeNull()
     expect(await withTopic({ topics: [{ ...LAW, then: 'approval' }] }).checks.settledTo!(AT, 'Hello all ')).toBe(10)
+  })
+
+  test('nothing before the end, where a rule in words can stop the answer or let a person decide (GRD-4)', async () => {
+    const own = (severity: string, more: object = {}) => ({ judged: { own: [{ name: 'Discounts', rule: 'Nobody names a discount.', severity }], ...more } })
+    const readTo = (stored: object): Promise<number | null> => {
+      const { models, requests } = scriptedJudge({})
+      const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parseContentPolicy(stored), outside: [judgedCheck({ models })] })
+      return checks.settledTo!(AT, 'Hello all ').then((to) => (expect(requests).toHaveLength(0), to))
+    }
+    for (const severity of ['critical', 'high']) expect([severity, await readTo(own(severity, { away: 'go_on' }))]).toEqual([severity, null])
+    // a warning takes nothing back. But where a person decides while the model is away, nobody reads what they have not seen
+    expect(await readTo(own('medium', { away: 'go_on' }))).toBe(10)
+    expect(await readTo(own('medium'))).toBeNull()
+    expect(await readTo({ ...own('medium', { away: 'go_on' }), severity: { then: { medium: 'refuse' } } })).toBeNull()
+    expect(await readTo(own('critical', { places: ['input'] }))).toBe(10)
   })
 
   test('no model is asked about a beginning, and once about the whole answer', async () => {

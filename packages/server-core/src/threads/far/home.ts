@@ -38,6 +38,10 @@ const LOOK_EVERY_MS = 10_000
 const WAKE_WITHIN_MS = 25_000
 /** A finished thread's machine goes this long after anybody last did something there. */
 const OVER_AFTER_MS = 10 * 60_000
+/** The same while another thread of the workspace waits in the line for a place. */
+const ROOM_AFTER_MS = 20_000
+/** A resolved thread's machine that had to stay is asked again after this long. */
+const RESOLVED_AGAIN_MS = 30_000
 /** How long it is known whether the platform has machines for threads. */
 const OFFER_KNOWN_MS = 30_000
 const OFFER_SHOWN_MS = 1_500
@@ -85,7 +89,7 @@ export interface FarThreadsHost {
   timing?: Partial<FarTiming>
 }
 
-export interface FarTiming { againMs: readonly number[]; lookMs: number; wakeMs: number; overMs: number; nowMs: number }
+export interface FarTiming { againMs: readonly number[]; lookMs: number; wakeMs: number; overMs: number; roomMs: number; nowMs: number }
 
 /** What this process knows of a thread's machine. All of it is found again after a restart. */
 interface Live {
@@ -108,6 +112,8 @@ interface Live {
   asking: boolean
   awaken: Set<() => void>
   usedAt: number
+  /** When its machine last had to stay although nobody seemed to need it. */
+  heldAt?: number
   overTimer?: ReturnType<typeof setTimeout>
   /** Its record was changed here since the machine told it. */
   wantsRecord?: boolean
@@ -146,7 +152,7 @@ export class FarThreads {
 
   constructor(private readonly host: FarThreadsHost) {
     this.arriving = new ArrivingPack(join(host.scratch, 'arriving'))
-    this.timing = { againMs: AGAIN_AFTER_MS, lookMs: LOOK_EVERY_MS, wakeMs: WAKE_WITHIN_MS, overMs: OVER_AFTER_MS, nowMs: NOW_AFTER_MS, ...host.timing }
+    this.timing = { againMs: AGAIN_AFTER_MS, lookMs: LOOK_EVERY_MS, wakeMs: WAKE_WITHIN_MS, overMs: OVER_AFTER_MS, roomMs: ROOM_AFTER_MS, nowMs: NOW_AFTER_MS, ...host.timing }
   }
 
   private now(): number {
@@ -219,6 +225,7 @@ export class FarThreads {
       th.line = line
     })
     if (isAsleep) this.fellAsleep(live)
+    if (line && !machine.line) for (const one of this.live.values()) this.restWhenOver(one)
     if (problem && !machine.problem) {
       const now = this.at(live)
       if (now) this.host.cannotStart(live.workspaceId, now.project, now.thread, seen)
@@ -784,6 +791,7 @@ export class FarThreads {
       }
       live.awaken.add(awake)
     })
+    this.host.log?.info(`[threads] the machine of thread ${threadId} starts again for ${message.kind === 'call' ? message.channel : message.kind}`)
     void this.wake(live)
     if (!(await isAwake)) throw new MachineStarts()
     return run()
@@ -826,6 +834,11 @@ export class FarThreads {
 
   // ─── The end of a machine ─────────────────────────────────────────────────
 
+  /** How long the machine of a finished thread stays while nobody uses it: shortly, while a thread waits for a place. */
+  private overMs(): number {
+    return this.known().some(({ machine }) => machine.line) ? Math.min(this.timing.roomMs, this.timing.overMs) : this.timing.overMs
+  }
+
   /** A finished thread that nobody uses gives its machine back: the disk stays for some hours, for whoever writes to it again. */
   private restWhenOver(live: Live): void {
     if (live.overTimer) clearTimeout(live.overTimer)
@@ -834,11 +847,11 @@ export class FarThreads {
     if (!at?.thread.machine?.id || !this.isOver(at.thread) || this.hasToWake(live)) return
     // Others may open its app, for which its machine starts: it sleeps until nobody may any more
     const shared = at.thread.machine.asleep && this.isShared(at.thread) ? Math.min(DAY_MS, Date.parse(at.thread.machine.sharedUntil!) - this.now()) : 0
-    const wait = at.thread.resolvedAt ? 0 : Math.max(shared, live.usedAt + this.timing.overMs - this.now(), 0)
+    const wait = Math.max(at.thread.resolvedAt ? (live.heldAt ?? 0) + Math.min(RESOLVED_AGAIN_MS, this.timing.overMs) - this.now() : Math.max(shared, live.usedAt + this.overMs() - this.now()), 0)
     live.overTimer = setTimeout(() => {
       live.overTimer = undefined
       const now = this.at(live)
-      if (!now || !this.isOver(now.thread) || this.hasToWake(live) || !(now.thread.resolvedAt || this.now() - live.usedAt >= this.timing.overMs)) this.restWhenOver(live)
+      if (!now || !this.isOver(now.thread) || this.hasToWake(live) || !(now.thread.resolvedAt || this.now() - live.usedAt >= this.overMs())) this.restWhenOver(live)
       else if (!this.isShared(now.thread)) void this.end(live, 'over')
       else if (now.thread.machine?.asleep) this.restWhenOver(live)
       else void this.end(live, 'stop').then(() => { if (this.at(live)?.thread.machine?.asleep) this.restWhenOver(live) })
@@ -886,20 +899,20 @@ export class FarThreads {
     let settled = false
     if (this.isHere(live)) {
       try {
-        const { ok, busy } = await this.call<{ ok?: boolean; busy?: boolean }>(live, { kind: 'settle' }, { userId: null, timeoutMs: 120_000 })
+        const { ok, busy, works = busy } = await this.call<{ ok?: boolean; busy?: boolean; works?: boolean }>(live, { kind: 'settle' }, { userId: null, timeoutMs: 120_000 })
         await Promise.all(this.chatsOf(live.threadId, live.workspaceId).map(id => this.host.chats.flushSession(id)))
-        // Somebody wants something of it after all
-        if (how !== 'now' && (busy || live.usedAt !== since || this.hasToWake(live))) {
-          live.usedAt = this.now()
-          this.restWhenOver(live)
+        // Somebody wants something of it after all. Whoever resolves it is done with it, also where a page of it or a terminal is still open.
+        const thread = this.at(live)?.thread
+        const isDone = !!thread?.resolvedAt && thread.resolvedBy !== 'auto'
+        if (how !== 'now' && ((isDone ? works : busy || live.usedAt !== since) || this.hasToWake(live))) {
+          this.holdOn(live)
           return
         }
         settled = ok !== false
       } catch (error) {
         if (lineReason(error) !== 'asleep' && how !== 'now') {
           this.host.log?.warn(`[threads] the machine of thread ${live.threadId} goes on, it did not say that it told everything: ${words(error)}`)
-          live.usedAt = this.now()
-          this.restWhenOver(live)
+          this.holdOn(live)
           return
         }
       }
@@ -915,9 +928,14 @@ export class FarThreads {
       this.host.changed(live.workspaceId, live.projectId)
     } catch (error) {
       this.host.log?.warn(`[threads] the machine of thread ${live.threadId} was not let go: ${words(error)}`)
-      live.usedAt = this.now()
-      this.restWhenOver(live)
+      this.holdOn(live)
     }
+  }
+
+  /** It stays for now, and is asked again after a while. */
+  private holdOn(live: Live): void {
+    live.usedAt = live.heldAt = this.now()
+    this.restWhenOver(live)
   }
 
   /** The thread was resolved, or changed its state here: its machine may go. */

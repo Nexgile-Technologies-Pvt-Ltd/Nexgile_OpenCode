@@ -9,6 +9,8 @@
  *   above it or, where another criterion has that number, the next free one, as Insert EARS criterion gives it. Before,
  *   Enter behind criterion 2 made a second criterion 3 (the checks' `SPEC101`), and Backspace that split the list made
  *   the ones below start at 1 again.
+ *   Who writes a new one in front of the words of another, and then presses Enter between them, leaves the number with the
+ *   words that were there when the caret came: what names 1.1 does not name the new sentence (WLK-6).
  * - **Two lists put together have each number once.** A criterion that comes under another list's gets a new number when
  *   one above it has the same: its number named two criteria before.
  *
@@ -137,29 +139,47 @@ function readCriteria(doc: ProseMirrorNode): CriterionItem[][] {
 
 const hasText = (node: ProseMirrorNode) => node.textContent.trim() !== ''
 
+/** The item of a list of the page that the caret is in, and its words when the caret came. */
+interface Entered {
+  pos: number
+  words: string
+}
+
+/** The same as `was`, moved with `mapping`, while the caret stays in it: its words are read once, when the caret comes. */
+function enteredNow(state: EditorState, was: Entered | null = null, mapping: Mapping | null = null): Entered | null {
+  const { $head } = state.selection
+  if ($head.depth < 3 || $head.node(1).type.name !== N.orderedList) return null
+  const pos = $head.before(2)
+  return { pos, words: was && mapping?.map(was.pos, 1) === pos ? was.words : $head.node(2).textContent.trim() }
+}
+
 /**
- * Gives the criteria of `tr.doc` their numbers: those of `before` keep theirs, wherever `mapping` puts them. True when
- * something was to change.
+ * Gives the criteria of `tr.doc` their numbers: those of `before` keep theirs, wherever `mapping` puts them. `entered` is the
+ * criterion that the caret was in before. True when something was to change.
  */
-export function numberCriteria(tr: Transaction, before: ProseMirrorNode, mapping: Mapping): boolean {
+export function numberCriteria(tr: Transaction, before: ProseMirrorNode, mapping: Mapping, entered: Entered | null = null): boolean {
   const kept = new Map<number, number>()
   const nodes = new Map<number, ProseMirrorNode>()
   /** The list each of them was in, by its position before. */
   const lists = new Map<number, number>()
+  let here: number | null = null
   for (const item of criteriaOf(before).flat()) {
     const at = mapping.mapResult(item.pos, 1)
     if (at.deletedAfter) continue
     kept.set(at.pos, item.number)
     nodes.set(at.pos, item.node)
     lists.set(at.pos, item.listPos)
+    if (item.pos === entered?.pos) here = at.pos
   }
   let changed = false
   for (const items of criteriaOf(tr.doc)) {
-    // Enter at the start of a criterion leaves an empty item above it: the number stays with the text
+    // Enter in front of a criterion's words leaves an item above it, empty or with what was written there: the number stays with the words
     items.forEach((item, i) => {
       const next = items[i + 1]
       const number = kept.get(item.pos)
-      if (number === undefined || !next || kept.has(next.pos) || hasText(item.node) || !hasText(next.node) || next.node.textContent !== nodes.get(item.pos)!.textContent) return
+      if (number === undefined || !next || kept.has(next.pos) || !hasText(next.node)) return
+      const words = next.node.textContent
+      if (hasText(item.node) ? item.pos !== here || words.trim() !== entered!.words : words !== nodes.get(item.pos)!.textContent) return
       kept.delete(item.pos)
       kept.set(next.pos, number)
     })
@@ -215,7 +235,12 @@ export function numberDecorations(doc: ProseMirrorNode): DecorationSet {
   return shown.length > 0 ? DecorationSet.create(doc, shown) : DecorationSet.empty
 }
 
-const numbersKey = new PluginKey<DecorationSet>('specCriterionNumbers')
+interface NumbersState {
+  shown: DecorationSet
+  entered: Entered | null
+}
+
+const numbersKey = new PluginKey<NumbersState>('specCriterionNumbers')
 
 /** Whether co-editing brought `tr`: another person's change, an undo, or the document as it was read. */
 const fromElsewhere = (tr: Transaction) => tr.getMeta(ySyncPluginKey) !== undefined
@@ -249,15 +274,18 @@ export function numberNewBullets(tr: Transaction, before: ProseMirrorNode): bool
 }
 
 /** `numbersBullets`: a list of bullets under a criteria heading becomes a numbered one (asked at each edit). */
-export function criterionNumbersPlugin(numbersBullets: () => boolean = () => false): Plugin<DecorationSet> {
-  return new Plugin<DecorationSet>({
+export function criterionNumbersPlugin(numbersBullets: () => boolean = () => false): Plugin<NumbersState> {
+  return new Plugin<NumbersState>({
     key: numbersKey,
     state: {
-      init: (_config, state) => numberDecorations(state.doc),
-      apply: (tr, shown) => (tr.docChanged ? numberDecorations(tr.doc) : shown),
+      init: (_config, state) => ({ shown: numberDecorations(state.doc), entered: enteredNow(state) }),
+      apply: (tr, { shown, entered }, _before, state) => ({
+        shown: tr.docChanged ? numberDecorations(tr.doc) : shown,
+        entered: enteredNow(state, entered, tr.mapping),
+      }),
     },
     props: {
-      decorations: (state) => numbersKey.getState(state),
+      decorations: (state) => numbersKey.getState(state)?.shown,
     },
     appendTransaction(transactions: readonly Transaction[], before: EditorState, after: EditorState): Transaction | null {
       if (!transactions.some((tr) => tr.docChanged) || transactions.some(fromElsewhere)) return null
@@ -265,7 +293,7 @@ export function criterionNumbersPlugin(numbersBullets: () => boolean = () => fal
       for (const tr of transactions) mapping.appendMapping(tr.mapping)
       const tr = after.tr
       const isNumbered = numbersBullets() && numberNewBullets(tr, before.doc)
-      return numberCriteria(tr, before.doc, mapping) || isNumbered ? tr : null
+      return numberCriteria(tr, before.doc, mapping, numbersKey.getState(before)?.entered) || isNumbered ? tr : null
     },
   })
 }

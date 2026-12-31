@@ -14,9 +14,12 @@ export interface AskedToLeave {
 
 interface Holder {
   about?: string
+  inQuery: readonly string[]
 }
 const holders: Holder[] = []
 let stop: (() => void) | null = null
+/** The parts of the query that `stop` was made with. */
+let watched: readonly string[] = []
 let question: AskedToLeave | null = null
 const listeners = new Set<() => void>()
 
@@ -25,11 +28,18 @@ function ask(next: AskedToLeave | null): void {
   for (const listener of [...listeners]) listener()
 }
 
-/** From now on the page is not left without a question. The end of it is given back. */
-export function holdPage(about?: string): () => void {
-  const holder: Holder = { ...(about ? { about } : {}) }
+/**
+ * From now on the page is not left without a question. The end of it is given back. `inQuery`: the parts of the query that say what is open,
+ * such as the database of the settings; with another value of one of them it is another page.
+ */
+export function holdPage(about?: string, inQuery: readonly string[] = []): () => void {
+  const holder: Holder = { ...(about ? { about } : {}), inQuery }
   holders.push(holder)
-  stop ??= guardLeaving((go, signsOut, _to, byLink) => (byLink || signsOut ? ask({ ...holders.at(-1), go }) : go()))
+  if (stop === null || inQuery.some((name) => !watched.includes(name))) {
+    stop?.()
+    watched = [...new Set(holders.flatMap((one) => one.inQuery))]
+    stop = guardLeaving((go, signsOut, _to, byLink) => (byLink || signsOut ? ask({ about: holders.at(-1)?.about, go }) : go()), watched)
+  }
   return () => {
     holders.splice(holders.indexOf(holder), 1)
     if (holders.length > 0) return

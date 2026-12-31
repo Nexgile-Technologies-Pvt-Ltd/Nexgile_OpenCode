@@ -33,7 +33,7 @@ longer change.
 | Links | pull requests of a repository connected to the project, cloud threads, and web addresses (`https` only, with an optional title, at most 20), at most 50 in all | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
 | Context | documents of the project (all of one, or one of its headings), knowledge files, feedback items and themes, at most 50 together, besides the links (WI-3) | the item page's **Context** section, or the API |
 
-An item that links a ticket copied from Jira, [Azure DevOps](azure-boards.md), [GitHub or GitLab](github-gitlab-issues.md) can follow it: the fields that Jira sets are read-only then, on the item
+An item that links a ticket copied from Jira, [Azure DevOps](azure-boards.md), [GitHub or GitLab](github-gitlab-issues.md), or [Linear](linear.md) can follow it: the fields that Jira sets are read-only then, on the item
 page, in every view, in `tasks.md`, for agents and in the API
 ([jira.md](jira.md#work-items-that-follow-their-tickets)). Other fields can go [to the ticket](jira.md#changes-that-go-to-jira):
 the top of the item's page then says which, and what Jira refused, with **Try again**. An item without a ticket has

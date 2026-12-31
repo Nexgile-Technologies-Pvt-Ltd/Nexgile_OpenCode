@@ -26,7 +26,7 @@ import { Id, Timestamp } from './common.ts'
 import { WaitingFlagPassage } from './knowledge-text.ts'
 import { RuleVerdictCounts } from './specs-rule-verdicts.ts'
 import { RECOVERY_DOCUMENT_KINDS, RECOVERY_LEFT_OUT_REASONS, RecoveryRunModel } from './specs-recovery.ts'
-import { RECOVERY_NO_FEATURE_REASONS } from './specs-recovery-tree.ts'
+import { RECOVERY_NO_FEATURE_REASONS, RECOVERY_TREE_LIMITS, RecoveryOrder } from './specs-recovery-tree.ts'
 import { linesOfText } from './specs-open-point-words.ts'
 
 export const RECOVERY_REPORT_LIMITS = {
@@ -282,6 +282,13 @@ export const RecoveryReport = z.strictObject({
   checked: RuleVerdictCounts.nullable(),
   missing: z.array(z.strictObject({ what: z.enum(RECOVERY_REPORT_MISSING), count: z.number().int().min(1), names: Named })).max(RECOVERY_REPORT_MISSING.length),
   leftOut: z.array(RecoveryReportLeftOut).max(100),
+  /** WLK-2: what the run noticed and nobody has to decide; absent: nothing. `products`: files of Knowledge about another product, which it read again where a person said so. */
+  odd: z
+    .strictObject({
+      orders: z.array(RecoveryOrder).max(RECOVERY_TREE_LIMITS.orders),
+      products: z.array(z.strictObject({ fileId: Id, file: z.string(), name: z.string(), why: z.string(), isUsed: z.boolean() })).max(RECOVERY_TREE_LIMITS.read),
+    })
+    .optional(),
   counts: z.strictObject({ differs: GroupCount, nobody: GroupCount }),
   /** Those that are open the most costly first, then those that somebody was asked, then those that are decided. */
   lines: z.array(RecoveryReportLine).max(L.lines),

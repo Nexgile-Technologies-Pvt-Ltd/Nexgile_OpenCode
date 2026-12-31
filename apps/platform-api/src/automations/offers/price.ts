@@ -20,8 +20,8 @@ import { paceOf, perMonth } from './facts.ts'
 
 /** Tokens of one run, counted as tokens that are read (a written one counts as four); `page`: more for each page beyond the first. */
 export const RUN_TOKENS: Readonly<Record<AutomationOfferId, { run: number; page: number }>> = {
-  sort: { run: 50_000, page: 0 },
-  design: { run: 85_000, page: 0 },
+  sort: { run: 65_000, page: 0 },
+  design: { run: 150_000, page: 0 },
   compare: { run: 80_000, page: 30_000 },
 }
 

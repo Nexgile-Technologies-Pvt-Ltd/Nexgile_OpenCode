@@ -286,7 +286,7 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
       begins: async (n, text) => void (await say('vera')('draft', { method: 'POST', path: `/pull-requests/${n}/comments`, json: { text, state: 'PENDING' } })),
       messages: (n) => pr(n).messages,
       verdict(n, who) {
-        const status = pr(n).reviewers.find((r) => r.user.name === names[who])?.status
+        const status = [...pr(n).reviewers, ...(pr(n).others ?? [])].find((r) => r.user.name === names[who])?.status
         return status === 'APPROVED' ? 'approved' : status === 'NEEDS_WORK' ? 'changes_requested' : null
       },
       isMerged: (n) => pr(n).state === 'MERGED',

@@ -105,8 +105,11 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       if (about.try !== undefined) return `${name} failed at ${about.try === '1' ? 'the first run' : `try ${about.try}`} and is tried again`
       return found.state === 'asks' ? `${name} failed, and somebody has to go on with it` : `${name} did not go well${triesOf(found).length > 1 ? `, ${triesOf(found).length} times` : ''}`
     }
+    case 'calls_wrong': return about.what === 'slow' ? `The call "${text('title')}" took ${tookOf(found)}, which is too long` : `The call "${text('title')}" went wrong ${number('times') === 1 ? '' : `${number('times')} times one after the other`}`.trimEnd()
   }
 }
+
+const tookOf = ({ tookMs }: JsonObject): string => `${(Number(tookMs) / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} seconds`
 
 /** What stands beside the sentence. */
 function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZone: string): Array<[string, string]> {
@@ -119,6 +122,7 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
     case 'rule_found': return [['What followed', FOLLOWED[found.follows as Follow]], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
     case 'schedule_late': return [['It was due', momentOf(new Date(String(found.due)), timeZone)]]
     case 'tries_over': return triesOf(found).map((one) => [timeOf(new Date(one.at), timeZone), wordsOfTry(one)])
+    case 'calls_wrong': return [['The last answer', found.status === undefined ? 'none' : `HTTP ${String(found.status)}`], ...(found.tookMs === undefined ? [] : [['It took', tookOf(found)] as [string, string]])]
     default: return []
   }
 }

@@ -384,6 +384,13 @@ export async function lockRun(tx: OrgTx, id: string): Promise<RunRow | null> {
   return rows[0] ?? null
 }
 
+/** Whether another run of the automation does its work now (one that waits for a person does not). */
+export async function otherRunGoes(tx: OrgTx, automationId: string, runId: string): Promise<boolean> {
+  const rows = await tx.named('automations.other_run_goes')<{ id: string }>`
+    select id from automation_runs where org_id = ${tx.orgId} and automation_id = ${automationId} and status = 'running' and id <> ${runId} limit 1`
+  return rows.length > 0
+}
+
 /** What a run that began its work keeps: the start time, and the agent job or the cloud run it started. */
 export async function markRunStarted(tx: OrgTx, id: string, at: Date, work: { agentJobId?: string; threadRef?: RunRow['threadRef'] } = {}): Promise<RunRow> {
   const rows = await tx.named('automations.run_start')<RunRow>`

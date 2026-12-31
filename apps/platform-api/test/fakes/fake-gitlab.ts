@@ -29,7 +29,8 @@
  *   PRQ-11: `merge_requests_template` of a project and `/templates/merge_requests(/:name)` with those of the repository and of its
  *   groups (https://docs.gitlab.com/api/project_templates/, read 2026-12-31).
  *   Writing needs the `api` scope (`read_api` gets 403 `insufficient_scope`). The tests set the pipeline, approvals,
- *   notes and merge status (`setPipeline`, `approve`, `addNote`, `setMergeStatus`), make the next answers fail
+ *   notes and merge status (`setPipeline`, `approve`, `addNote`, `setMergeStatus`), and a token approves with
+ *   `POST …/approve` and takes it back with `…/unapprove` (PRQ-9); make the next answers fail
  *   (`failNext`), and read what the API saw at most at once (`maxConcurrentApi`).
  * - RUN-19 repository API of a seeded project (SPC-13's export): `/repository/tree` (`ref`, `path`, `recursive`; pages
  *   of `per_page`, or `pagination=keyset` with a `Link: <…page_token=…>; rel="next"` header; 404 for a path that is not
@@ -204,6 +205,8 @@ export interface FakeGitLabMergeRequest {
   mergeStatus: string | null
   approvalsRequired: number
   approvedBy: string[]
+  /** PRQ-9: "Prevent approval by author" is off by default in this fake's projects, as where GitLab has no approval rules. */
+  authorMayNotApprove?: boolean
   /** PRQ-4: who was asked to look at it, with GitLab's words for what each one did (`unreviewed`, `reviewed`, `requested_changes`, …). */
   reviewers: Map<string, string>
   /** Files whose difference GitLab does not send because it is too large. */
@@ -591,7 +594,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const p = projectOf(m[1]!)
       return p && reached(tok).includes(p) ? json(projectJson(p)) : notFound()
     }
-    m = /^\/projects\/([^/]+)\/merge_requests(?:\/(\d+)(?:\/(approvals|discussions|merge|diffs|notes|commits|reviewers)(?:\/(\d+))?)?)?$/.exec(api)
+    m = /^\/projects\/([^/]+)\/merge_requests(?:\/(\d+)(?:\/(approvals|approve|unapprove|discussions|merge|diffs|notes|commits|reviewers)(?:\/(\d+))?)?)?$/.exec(api)
     const talk = /^\/projects\/([^/]+)\/merge_requests\/(\d+)\/(?:(discussions)(?:\/([0-9a-f]{40})(\/notes)?)?|(versions)(?:\/(\d+))?|notes\/(\d+)\/(award_emoji))$/.exec(api)
     if (talk && !(talk[3] && !talk[4] && req.method === 'GET')) {
       const p = projectOf(talk[1]!)
@@ -1082,6 +1085,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const mergeStatusOf = (mr: FakeGitLabMergeRequest): string =>
     mr.mergeStatus ??
     (mr.state !== 'opened' ? 'not_open' : mr.draft ? 'draft_status' : conflicts(mr) ? 'conflict' : mr.approvedBy.length < mr.approvalsRequired ? 'not_approved' : 'mergeable')
+  /** Whoever acts with a token has the number that `/user` answers. */
+  const userNamed = (username: string) => {
+    const own = [...tokens.values()].map(tokenUser).find((u) => u.username === username)
+    return own ? { id: own.id, username, name: username, bot: own.bot, state: 'active' } : user(username)
+  }
   const user = (username: string, bot = false) => ({ id: 2000 + [...username].reduce((n, c) => n + c.charCodeAt(0), 0), username, name: username, bot, state: 'active' })
   const mrJson = (mr: FakeGitLabMergeRequest) => {
     const p = projects.get(mr.projectId)!
@@ -1332,19 +1340,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       touch(mr)
       return json(mrJson(mr))
     }
-    if (rest === 'approvals') {
-      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
-      return json({
-        id: mr.projectId * 1000 + mr.iid,
-        iid: mr.iid,
-        project_id: mr.projectId,
-        approved: mr.approvedBy.length >= mr.approvalsRequired,
-        approvals_required: mr.approvalsRequired,
-        approvals_left: Math.max(0, mr.approvalsRequired - mr.approvedBy.length),
-        approved_by: mr.approvedBy.map((u) => ({ user: user(u) })),
-        user_has_approved: mr.approvedBy.includes(tokenUser(tok).username), user_can_approve: mayApprove(tok, p, mr),
-      })
-    }
+    if (rest === 'approvals') return req.method === 'GET' ? json(approvalsJson(tok, p, mr)) : json({ message: '405 Method Not Allowed' }, { status: 405 })
     if (rest === 'discussions') {
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       // Two `git` processes for the whole answer, not two per note: a discussion of 100 notes took over 5 s on the
@@ -1501,22 +1497,37 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
 
   const mayApprove = (tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest): boolean => {
     const { username } = tokenUser(tok)
-    return mayWrite(tok, p) && mr.state === 'opened' && !mr.approvedBy.includes(username) && !mr.mayNotApprove.has(username)
+    return mayWrite(tok, p) && mr.state === 'opened' && !mr.approvedBy.includes(username) && !mr.mayNotApprove.has(username) && !(mr.authorMayNotApprove && mr.author === username)
   }
+  const approvalsJson = (tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest) => ({
+    id: mr.projectId * 1000 + mr.iid,
+    iid: mr.iid,
+    project_id: mr.projectId,
+    approved: mr.approvedBy.length >= mr.approvalsRequired,
+    approvals_required: mr.approvalsRequired,
+    approvals_left: Math.max(0, mr.approvalsRequired - mr.approvedBy.length),
+    approved_by: mr.approvedBy.map((u) => ({ user: userNamed(u) })),
+    user_has_approved: mr.approvedBy.includes(tokenUser(tok).username),
+    user_can_approve: mayApprove(tok, p, mr),
+  })
 
-  /** PRQ-5. Whoever approved before, and whoever may not, get the same 401. */
+  /**
+   * https://docs.gitlab.com/api/merge_request_approvals/, read 2026-12-31 (PRQ-5, PRQ-9): with `sha` of an older head 409; who has approved already, or may not, 401;
+   * who has not approved gets 404 for taking it back. Both answer the approvals, with 201 as each POST there.
+   */
   async function approveRoute(req: Request, tok: FakeGitLabToken, p: FakeGitLabProject, mr: FakeGitLabMergeRequest, isYes: boolean): Promise<Response> {
     if (req.method !== 'POST') return json({ message: '405 Method Not Allowed' }, { status: 405 })
     const { username } = tokenUser(tok)
-    const b = await readBody(req)
-    if (isYes ? !mayApprove(tok, p, mr) : !mr.approvedBy.includes(username)) return json({ message: '401 Unauthorized' }, { status: 401 })
-    if (isYes && typeof b.sha === 'string' && b.sha !== headOf(mr)) return json({ message: `SHA does not match HEAD of source branch: ${headOf(mr)}` }, { status: 409 })
+    const { sha } = await readBody(req)
+    if (isYes && !mayApprove(tok, p, mr)) return json({ message: '401 Unauthorized' }, { status: 401 })
+    if (isYes && typeof sha === 'string' && sha !== headOf(mr)) return json({ message: `SHA does not match HEAD of source branch: ${headOf(mr)}` }, { status: 409 })
+    if (!isYes && !mr.approvedBy.includes(username)) return notFound('Not')
     if (isYes) mr.approvedBy.push(username)
     else mr.approvedBy = mr.approvedBy.filter((name) => name !== username)
     if (isYes && mr.reviewers.has(username)) mr.reviewers.set(username, 'approved')
     mr.messages++
     touch(mr)
-    return json({ approved_by: mr.approvedBy.map((u) => ({ user: user(u) })), user_has_approved: isYes }, { status: 201 })
+    return json(approvalsJson(tok, p, mr), { status: 201 })
   }
 
   /** PRQ-5: comments that only their author sees until they are published, one by one or all at once with one message. */

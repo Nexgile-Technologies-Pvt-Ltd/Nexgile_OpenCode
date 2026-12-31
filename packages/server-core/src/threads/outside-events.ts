@@ -7,6 +7,9 @@
  * out every 15 seconds. A thread that has nothing left to review is resolved by itself right after its report: that it finished is
  * said first.
  *
+ * What opens its pull request reports in the same breath, and the app then asks the code host for it. That the thread finished waits for that
+ * answer, at most 20 seconds, so that whoever stops listening at "finished" has the pull request with it.
+ *
  * After a restart, each thread says once how it stands (`ThreadsService.tellOutsideThreads`), so that the platform misses nothing of what
  * happened around the stop; one that was resolved over a day ago has nothing new to say. A thread that the stop cut off is resumed by itself
  * right after the start: only when that did not happen in a minute is it said to have stopped.
@@ -20,6 +23,8 @@ export const OUTSIDE_EVENT_MIN_MS = 2_000
 export const OUTSIDE_SPEND_MIN_MS = 15_000
 /** How long a thread that a stop of the app cut off has to go on by itself. */
 export const OUTSIDE_RESUME_MS = 60_000
+/** How long "finished" waits for the pull request that is being looked for. */
+export const OUTSIDE_PR_LOOKUP_MS = 20_000
 /** A thread resolved longer ago than this before the start is not told again. */
 export const OUTSIDE_RESOLVED_TOLD_MS = 24 * 60 * 60_000
 
@@ -35,6 +40,8 @@ interface Told {
   pending?: { timer: unknown; yields: boolean }
   /** When a stop of the app was seen to have cut it off. */
   cutOffAt?: number
+  /** When it was seen to have finished while its pull request is still looked for. */
+  looksSince?: number
 }
 
 const realTimers: WorkItemEventTimers = {
@@ -100,11 +107,14 @@ export class OutsideThreadEvents {
 
     const isCutOff = change.state === 'stopped' && change.stopReason === 'app_closed'
     entry.cutOffAt = isCutOff ? entry.cutOffAt ?? now : undefined
+    const isLooking = change.state === 'finished' && !change.pr && thread.prLookup !== undefined && last?.state !== 'finished'
+    entry.looksSince = isLooking ? entry.looksSince ?? now : undefined
     const wait = Math.max(
       last ? last.at + (spend ? OUTSIDE_SPEND_MIN_MS : OUTSIDE_EVENT_MIN_MS) - now : 0,
       entry.cutOffAt === undefined ? 0 : entry.cutOffAt + OUTSIDE_RESUME_MS - now,
+      entry.looksSince === undefined ? 0 : entry.looksSince + OUTSIDE_PR_LOOKUP_MS - now,
     )
-    const yields = spend || isCutOff
+    const yields = spend || isCutOff || isLooking
     if (entry.pending) {
       // The one that waits reads the thread again: another timer is needed only when this one goes out sooner
       if (yields || !entry.pending.yields) return

@@ -15,6 +15,7 @@ import { leaveLineQuietly, MessageInLine } from './MessageInLine'
 import { NoModelNote, useMissingModel } from './NoModelNote'
 import { isUnused } from './unused-workspace'
 import { putText, WebPromptHint } from './WebPromptHint'
+import { UseSign } from '../../budgets/OwnUse'
 import './home-chat.css'
 
 interface ComposerProps {
@@ -178,6 +179,7 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
               <GitBranch className="size-4" aria-hidden="true" />{t('cloud.cowork.repository')}
             </a>
           ) : <span className="truncate px-2">{workspace.name}</span>}
+          <UseSign orgId={orgId} slug={slug} works={['chat']} isWorking={busy} className="ms-auto" />
         </div>
       </form>
     </div>

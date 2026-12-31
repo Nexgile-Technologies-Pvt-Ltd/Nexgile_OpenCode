@@ -26,7 +26,7 @@ The switch is `cloud.start_outside`. It is off by default
 | `starting` | Its workspace starts, or its folder is made ready | that it starts |
 | `working` | It works. `pause` says when its AI model does not answer now; it asks again by itself | the link to it |
 | `needs_you` | It waits for a person. `question.needs` says for what | the question and its answers to choose |
-| `finished` | It reported that the work is done | its report and the pull request |
+| `finished` | It reported that the work is done. When it opened a pull request, the workspace first asks the code host for it, for at most 20 seconds, so that both come together | its report and the pull request |
 | `failed` | It could not do the work, or it did not start | the sentence in `error` |
 | `stopped` | A person stopped it, or it reached its budget | who stopped it |
 

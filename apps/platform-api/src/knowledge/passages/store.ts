@@ -1,7 +1,7 @@
 /**
  * TRC-6: the passages that an address leads to. `knowledge_passages` holds what answers of the agent cite: the words as the
  * file writes them, the headings above them and the version they were read in. A requirement's source (TRC-1) is a passage
- * of its own, and so is what a long run found only on paper (SOU-1, `recovery_promises`), the other place of a comment, the one of a flag
+ * of its own, and so is what a long run found only on paper (SOU-1, `recovery_promises`), and a text that speaks to agents (WLK-2, `recovery_orders`), the other place of a comment, the one of a flag
  * whose page nobody took over yet (WLK-2, `<page>.<number>`), and a search hit, by the id of its chunk
  * while the file is not read anew.
  */
@@ -63,6 +63,9 @@ export async function passageOf(tx: OrgTx, fileId: string, id: string): Promise<
     union all
     select r.quote, r.heading_path, null, null from recovery_promises r
     where r.org_id = ${tx.orgId} and r.file_id = ${fileId} and r.id = ${id}
+    union all
+    select o.quote, '{}', null, null from recovery_orders o
+    where o.org_id = ${tx.orgId} and o.file_id = ${fileId} and o.id = ${id}
     union all
     select t.other ->> 'quote', '{}', null, null from spec_comment_threads t
     where t.org_id = ${tx.orgId} and t.id = ${id} and t.other ->> 'type' = 'file' and t.other ->> 'fileId' = ${fileId} and t.other ->> 'quote' is not null

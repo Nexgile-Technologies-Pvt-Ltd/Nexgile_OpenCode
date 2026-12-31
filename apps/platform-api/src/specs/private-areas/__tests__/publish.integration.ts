@@ -668,7 +668,7 @@ describe('keeping a new file private', () => {
       where c.confrelid = 'knowledge_files'::regclass order by 1`) as Array<{ name: string }>
     // of the project, which rests on it: `isInUse` asks for each of these before a file is kept private
     const uses = [
-      'demand_sections.file_id', 'demands.file_id', 'design_standards.file_id', 'knowledge_files.superseded_by', 'knowledge_links.file_id', 'old_spec_files.copy_of', 'old_spec_files.file_id', 'open_point_sides.file_id', 'recovery_promises.file_id',
+      'demand_sections.file_id', 'demands.file_id', 'design_standards.file_id', 'knowledge_files.superseded_by', 'knowledge_links.file_id', 'old_spec_files.copy_of', 'old_spec_files.file_id', 'open_point_sides.file_id', 'recovery_orders.file_id', 'recovery_promises.file_id',
       'requirement_sources.file_id', 'rule_wishes.file_id', 'spec_meeting_points.file_id', 'spec_meeting_questions.file_id', 'spec_past_versions.proof_file_id', 'vendor_upgrade_findings.said_file', 'vendor_upgrade_notes.file_id',
     ]
     // what the file is made of or was read from it, and what is asked again in the other place: nobody reads these rows who cannot read the file.
@@ -677,7 +677,7 @@ describe('keeping a new file private', () => {
     const own = [
       'knowledge_chapters.file_id', 'knowledge_chunks.file_id', 'knowledge_files.attached_to', 'knowledge_fingerprints.file_id', 'knowledge_folders.page_id', 'knowledge_pages.file_id', 'knowledge_parts.file_id', 'knowledge_passages.file_id',
       'knowledge_picture_descriptions.file_id', 'knowledge_reads.file_id', 'knowledge_recording_parts.file_id', 'knowledge_recordings.file_id', 'knowledge_similar_files.file_id', 'knowledge_similar_files.other_id', 'knowledge_version_texts.file_id',
-      'knowledge_versions.file_id', 'meeting_arrivals.file_id', 'program_given_files.file_id', 'recovery_reads.file_id', 'spec_meeting_readings.file_id',
+      'knowledge_versions.file_id', 'meeting_arrivals.file_id', 'outside_action_lists.file_id', 'program_given_files.file_id', 'recovery_reads.file_id', 'spec_meeting_readings.file_id',
     ]
     // these come with a source of a requirement, which counts above; a ticket's file is brought once more for the next person who needs it
     const others = ['requirement_source_files.file_id', 'requirement_source_files.now_file_id', 'tracker_files.file_id']

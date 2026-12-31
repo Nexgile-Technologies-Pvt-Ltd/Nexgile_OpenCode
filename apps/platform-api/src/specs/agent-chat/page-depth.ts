@@ -45,17 +45,18 @@ export interface ShallowText {
   vague: Array<{ title: string; words: string[] }>
 }
 
-/** What the agent was asked to say of the cases. Left out where it cannot say anything: a suggestion to a page. */
+/** What the agent was asked to say of the cases. Left out where nobody asked it. */
 export interface SaidOfCases {
   said: SaidCases | undefined
   cases: readonly AskedCase[]
 }
 
-/** What `markdown` says too little of. `before`: the page as it was, whose requirements were named already. `language`: of the project's documents. */
-export function shallowOf(markdown: string, kind: string, before: string | null = null, about: SaidOfCases | null = null, language: SpecLanguage = DEFAULT_SPEC_LANGUAGE): ShallowText {
-  const known = before === null ? [] : casedRequirementsOf(before, kind)
+/** What `markdown` says too little of. `before`: the page as it was, whose requirements were named already. `language`: of the project's documents. `named`: more
+ * titles that were named already. */
+export function shallowOf(markdown: string, kind: string, before: string | null = null, about: SaidOfCases | null = null, language: SpecLanguage = DEFAULT_SPEC_LANGUAGE, named: readonly string[] = []): ShallowText {
+  const known = [...named, ...(before === null ? [] : casedRequirementsOf(before, kind).map((r) => r.title))]
   const all = casedRequirementsOf(markdown, kind)
-  const fresh = all.filter((r) => !known.some((k) => sameTitle(k.title, r.title)))
+  const fresh = all.filter((r) => !known.some((title) => sameTitle(title, r.title)))
   const isLine = (r: { criteria: readonly unknown[]; story: string }) => r.criteria.length === 0 && r.story === ''
   // a page whose rules are all of one line has the older form, which only a person changes
   const hasForm = all.some((r) => !isLine(r))
@@ -80,7 +81,7 @@ const quoted = (words: string) => `"${words.length > 90 ? `${fitText(words, 89)}
 
 /**
  * The note in words; empty when nothing is shallow or the project asks for no case. `where`: how the agent adds what is missing: on the card of a new
- * page, piece by piece or (`whole`) with all of its text, or as suggestions in a page that exists.
+ * page, piece by piece or (`whole`) with all of its text, or in the place of the suggestion that it just made.
  */
 export function shallowNote({ few, open, excused, unsaid, lines, vague }: ShallowText, cases: readonly string[], where: 'pieces' | 'whole' | 'page'): string {
   const isThin = few.length > 0 || open.length > 0 || excused.length > 0 || unsaid.length > 0
@@ -99,7 +100,7 @@ export function shallowNote({ few, open, excused, unsaid, lines, vague }: Shallo
     ...(unsaid.length > 0 ? [`You did not say in cases what answers the cases of ${named(unsaid.map(quoted))}.`] : []),
     ...(isThin
       ? [
-          `Take each of them now, before another page, through ${isAsked ? `all ${cases.length} cases of the project: ${cases.map(quoted).join(', ')}` : 'those cases'}. What you read answers a case: write it as a criterion. Nothing answers it, and somebody has to decide it: ask it at the requirement. It does not apply: ${where === 'page' ? 'it stays out' : 'say in cases why it cannot happen'}. Never add a criterion that says nothing new.`,
+          `Take each of them now, before another page, through ${isAsked ? `all ${cases.length} cases of the project: ${cases.map(quoted).join(', ')}` : 'those cases'}. What you read answers a case: write it as a criterion. Nothing answers it, and somebody has to decide it: ask it at the requirement. It does not apply: say in cases why it cannot happen. Never add a criterion that says nothing new.`,
         ]
       : []),
     ...(lines.length > 0 ? [`${lines.length === 1 ? 'This rule stands' : 'These rules stand'} as a line of its own: ${named(lines.map(quoted))}. Write each as a criterion of the requirement that it limits.`] : []),
@@ -108,7 +109,7 @@ export function shallowNote({ few, open, excused, unsaid, lines, vague }: Shallo
       : []),
     ...(mayBeOne ? ['Are some of them limits, rights or errors of the same action? Then they are one requirement: hand in the whole page once more with goesOn: false, with one for them. If not:'] : []),
     where === 'page'
-      ? 'Suggest what is missing after the last criterion of its requirement, or suggest the requirement again and name this suggestion in insteadOf.'
+      ? `Then suggest this text once more${isThin ? ', with what is missing and with cases,' : ''} and name this suggestion in insteadOf.`
       : where === 'whole' || (!isThin && vague.length === 0)
         ? 'Then hand in the page once more with goesOn: false and all of its text, without those lines.'
         : `${mayBeOne ? 'hand' : 'Then hand'} in each requirement that changes once more, whole, with goesOn: true and the same type and title: it takes the place of the one that is there.`,
@@ -141,11 +142,19 @@ export function suggestedPage(text: string, kind: string, replaced: string | nul
   return replaced === null || casedRequirementsOf(page, kind).some((r) => r.criteria.length > 0) ? page : null
 }
 
-/** {@link shallowNote} for requirements that were suggested in a page that exists: only those that have criteria, since such a page keeps its form. */
-export async function depthOfSuggested(tx: OrgTx, projectId: string, text: string, kind: string, replaced: string | null): Promise<string> {
+/**
+ * {@link shallowNote} for requirements that were suggested in a page that exists. Its rules of one line are not named, since such a page keeps its form.
+ * `insteadOf`: the suggestions in whose place this one stands: what one of them brought was named then, and each requirement is named once.
+ */
+export async function depthOfSuggested(
+  tx: OrgTx,
+  projectId: string,
+  { text, kind, replaced, said, insteadOf = [] }: { text: string; kind: string; replaced: string | null; said: SaidCases | undefined; insteadOf?: readonly string[] | undefined },
+): Promise<string> {
   const page = suggestedPage(text, kind, replaced)
   if (page === null) return ''
   const { cases, language } = await casesFor(tx, projectId)
-  const { few, vague } = shallowOf(page, kind, null, null, language)
-  return shallowNote({ few, open: [], excused: [], unsaid: [], lines: [], vague }, namesOf(cases), 'page')
+  const before = insteadOf.length === 0 ? [] : await tx.named('specs.agent_chat.suggested_before')<{ text: string }>`select after_text as text from spec_suggestions where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${`{${insteadOf.join(',')}}`}::uuid[])`
+  const named = before.flatMap((s) => s.text.split('\n'))
+  return shallowNote({ ...shallowOf(page, kind, null, { said, cases }, language, named), lines: [] }, namesOf(cases), 'page')
 }

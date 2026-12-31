@@ -4,6 +4,10 @@
  * GET    /api/v1/orgs/:orgId/budgets             budgets.list    usage.read      60 a minute per person
  * GET    /api/v1/orgs/:orgId/budgets/people      budgets.people  usage.read     120 a minute per person
  * GET    /api/v1/orgs/:orgId/budgets/mine        budgets.mine    org.read       120 a minute per person
+ * GET    /api/v1/orgs/:orgId/budgets/mine/use    budgets.use     org.read       120 a minute per person (CTL-12: own-use.ts, as the next three)
+ * GET    /api/v1/orgs/:orgId/budgets/mine/places budgets.places  org.read       120 a minute per person
+ * GET    /api/v1/orgs/:orgId/budgets/mine/chat   budgets.chat    org.read       120 a minute per person
+ * GET    /api/v1/orgs/:orgId/budgets/each        budgets.each    usage.read     120 a minute per person
  * POST   /api/v1/orgs/:orgId/budgets             budgets.create  budget.manage   60 a minute per person
  * PATCH  /api/v1/orgs/:orgId/budgets/:budgetId   budgets.update  budget.manage   60 a minute per person
  * DELETE /api/v1/orgs/:orgId/budgets/:budgetId   budgets.delete  budget.manage   60 a minute per person
@@ -14,7 +18,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { ROUTES } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
-import { memberIdOf, orgScope } from '../../authz/authorize.ts'
+import { isServiceToken, memberIdOf, orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -25,6 +29,7 @@ import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { toMicro, toUsd, type BudgetRow } from './budget-rules.ts'
 import { budgetById, budgetChanged, budgetJson, listBudgets, listExceptions, ownBudgetsJson } from './budget-store.ts'
 import { readBudgets } from './budgets.ts'
+import { askedSpan, ownPlaces, ownUse, ownUseOfChat, useOfEach } from './own-use.ts'
 import { lockSpend } from './spend.ts'
 
 type Routes = typeof ROUTES
@@ -44,7 +49,7 @@ function signedIn(ctx: RequestContext): string {
 
 const amountUsd = (b: Pick<BudgetRow, 'amount'>): number | null => (b.amount === null ? null : toUsd(b.amount))
 
-export function budgetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: HandlerDef<Routes[K]> }, 'budgets.list' | 'budgets.people' | 'budgets.mine' | 'budgets.create' | 'budgets.update' | 'budgets.delete'> {
+export function budgetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: HandlerDef<Routes[K]> }, 'budgets.list' | 'budgets.people' | 'budgets.mine' | 'budgets.use' | 'budgets.places' | 'budgets.chat' | 'budgets.each' | 'budgets.create' | 'budgets.update' | 'budgets.delete'> {
   const now = () => new Date(deps.now())
   const { budgets } = deps.usage
 
@@ -87,6 +92,16 @@ export function budgetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Handl
     if (same) throw new ApiError('conflict', undefined, { details: { reason: 'budget_exists', budgetId: same.id } })
   }
 
+  /** Whoever asks, about their own use and nobody else's. */
+  async function asThemself(ctx: RequestContext): Promise<{ tx: OrgTx; userId: string }> {
+    noStore(ctx)
+    const { tx } = orgScope(ctx)
+    const userId = signedIn(ctx)
+    if (isServiceToken(ctx.principal)) throw new ApiError('forbidden', 'A token of the organisation belongs to nobody, so it has no use of its own.', { details: { reason: 'person_needed' } })
+    await budgets.ready(tx)
+    return { tx, userId }
+  }
+
   return {
     'budgets.list': {
       authz: { action: 'usage.read', orgFrom: 'params.orgId' },
@@ -115,11 +130,46 @@ export function budgetHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Handl
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
+        const { tx, userId } = await asThemself(ctx)
+        return ownBudgetsJson(tx, userId, await readBudgets(tx), now())
+      },
+    },
+    'budgets.use': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx, userId } = await asThemself(ctx)
+        return ownUse(tx, userId, await askedSpan(tx, query, now()), now())
+      },
+    },
+    'budgets.places': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx, userId } = await asThemself(ctx)
+        return ownPlaces(tx, userId, await askedSpan(tx, query, now()), query)
+      },
+    },
+    'budgets.chat': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
+        const { tx, userId } = await asThemself(ctx)
+        return ownUseOfChat(tx, userId, query, now())
+      },
+    },
+    'budgets.each': {
+      authz: { action: 'usage.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { query }) {
         noStore(ctx)
         const { tx } = orgScope(ctx)
-        const userId = signedIn(ctx)
         await budgets.ready(tx)
-        return ownBudgetsJson(tx, userId, await readBudgets(tx), now())
+        return useOfEach(tx, await askedSpan(tx, query, now()), query)
       },
     },
     'budgets.create': {

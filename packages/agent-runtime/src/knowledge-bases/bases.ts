@@ -14,7 +14,7 @@ import { addAreaEvent } from '../record/index.ts'
 import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../search/index.ts'
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
-  addBase, addChange, addRemovalOf, type AreaTx, countReadBefore, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
+  addBase, addChange, addRemovalOf, type AreaTx, countReadBefore, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, documentIds, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
   forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewBaseSettings, type NewItem, pageOf, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, wantPagesAgain, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
@@ -560,6 +560,37 @@ export class KnowledgeBases {
       await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, texts } })
     }, 'bases.erase')
     this.parts.ring()
+  }
+
+  /** Which of these documents this one may take out. An empty name stands for the questions of the base. The others are not named to them. */
+  async erasable(areaId: string, asker: Asker, documents: ReadonlyArray<{ base: string; name: string }>): Promise<Array<{ base: string; name: string }>> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const may: Array<{ base: string; name: string }> = []
+      for (const [id, all] of Map.groupBy(documents, ({ base }) => base)) {
+        const base = await getBase(tx, id)
+        if (!base || !rightsOf(base, asker).set) continue
+        const hidden = await hiddenThere(tx, base, all.flatMap(({ name }) => (name === '' ? [] : [name])), await this.there.namesOf(tx, base, readerOf(asker)))
+        may.push(...all.filter(({ name }) => !hidden.has(name)))
+      }
+      return may
+    }, 'bases.erasable')
+  }
+
+  /** The same for the program, when somebody who may do it has said so before: a person has asked to be deleted. Gives the ids that the document had, which an index outside may still know. */
+  async eraseFor(areaId: string, by: MadeBy, id: string, name: string): Promise<string[]> {
+    const { store, clock } = this.parts
+    const ids = await store.inArea(areaId, async (tx) => {
+      const base = await getBase(tx, id, { holds: true })
+      if (!base) return []
+      const its = await documentIds(tx, base.shelf, name)
+      const texts = await eraseDocument(tx, base, name)
+      await forgetMarksOf(tx, id, name, clock.now())
+      await erasePage(tx, id, name, by.id, clock.now())
+      if (texts > 0) await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor: actorOf(by), details: { base: id, texts } })
+      return its
+    }, 'bases.erase')
+    this.parts.ring()
+    return ids
   }
 
   // --- Versions -----------------------------------------------------------------------------------------------------------------------------

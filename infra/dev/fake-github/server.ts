@@ -559,6 +559,15 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       else state.creationRefused.add(login)
       return json({ account: seg[2], allowed: body.allowed })
     }
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'dismissals' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { allowed?: unknown }
+      if (typeof body.allowed !== 'boolean') return json({ message: 'allowed must be true or false' }, 400)
+      state.dismissalsRefused[body.allowed ? 'delete' : 'add'](repo.fullName.toLowerCase())
+      return json({ repository: repo.fullName, allowed: body.allowed })
+    }
     if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'template' && seg.length === 5) {
       if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
       const repo = state.repo(`${seg[2]}/${seg[3]}`)

@@ -36,7 +36,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
+import { leavePageKeeping, leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { memberAllows, type PlatformApiError, type Workspace } from '@nexgile/platform-client'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
@@ -62,6 +62,7 @@ import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { pullRequestReview } from '../review/PullRequestReview'
+import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostDatabases } from '../data/host-databases'
@@ -377,7 +378,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
     if (roleChanged(mountedAccess.current, standing, knownWorkspace !== null)) {
       log(`[cloud-connect] the role changed (${mountedAccess.current || 'none'} to ${standing || knownWorkspace?.myAccess || 'none'}): loading the page again`)
-      window.location.reload()
+      void leavePageKeeping(() => window.location.reload())
     }
   }, [phase, standing, knownWorkspace])
 
@@ -391,6 +392,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // PRQ-1: what the automatic review found, on the cards of pull requests
   const PullRequestReview = useMemo(() => pullRequestReview({ orgId: org.orgId, who: org }), [org])
   const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // CTL-12: how much is left of the person's budget, and what a chat costs of it
+  const ownUse = useMemo(() => hostOwnUse({ orgId: org.orgId, slug: org.slug, workspaceId }), [org.orgId, org.slug, workspaceId])
   // EVR-3: dictation at the workspace's own connections
   const dictation = useMemo(() => workspaceDictation(org.orgId, access), [org.orgId, access])
   useEffect(() => keepWorkspaceDictation(org.orgId, dictation), [org.orgId, dictation])
@@ -510,6 +513,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               PullRequestReview={PullRequestReview}
               useAnswerHandoffs={useAnswerHandoffs}
               taskStarts={taskStarts}
+              ownUse={ownUse}
               dictation={dictation}
               threadMachines={ofThreads}
               previews={previews}

@@ -5,21 +5,23 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import type { Readable } from '@nexgile/agent-spec/file-kinds'
+import { giveBack } from '../bytes/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { decrypt, encrypt, type RuntimeKeys } from '../record/case-keys.ts'
+import { decryptLarge, encryptLarge, type RuntimeKeys } from '../record/case-keys.ts'
 import { openSecret, sealSecret, type SealedSecret } from '../secrets/stored.ts'
 import type { FilePart, FileRow, ObjectStore } from '../store/index.ts'
-import { assertKey, sha256 } from '../store/objects.ts'
+import { assertKey } from '../store/objects.ts'
 import { folderOfFile } from './folder.ts'
 
 export const PART_BYTES = 1024 * 1024
 /**
- * Bun frees the bytes of finished parts only when it tidies up, and does that far too late when many files move at once: 50 of 25 MB took 570 MB.
- * So after each of so many bytes it does it now, which leaves 200 MB (infra/load/agents/files.integration.ts). Nothing else goes on meanwhile: 20 to
- * 50 ms in a quiet program, 200 ms in one with much work. So it takes at most a twentieth of the time, unless very many bytes wait for it.
+ * What has one owner is given back at once (`giveBack`): the pieces that come in, what is encrypted of them, and a part that was looked at. Of the
+ * others, the Runtime does not know when somebody is done with them. Bun frees those only when it tidies up, and does that far too late when many files
+ * move at once. So after each of so many bytes it does it now. Nothing else goes on meanwhile: 20 to 50 ms in a quiet program, 200 ms in one with much
+ * work. So it takes at most a twentieth of the time, unless very many bytes wait for it.
  */
-const TIDY_BYTES = 16 * 1024 * 1024
-const TIDY_BYTES_AT_ONCE = 128 * 1024 * 1024
+const TIDY_BYTES = 64 * 1024 * 1024
+const TIDY_BYTES_AT_ONCE = 256 * 1024 * 1024
 const TIDY_REST = 20
 
 /** Says after each part of a file whether it is time to tidy up. `now`: in milliseconds. */
@@ -66,19 +68,21 @@ export class FileParts {
    */
   async write(areaId: string, { id, dataKey }: Pick<FileRow, 'id' | 'dataKey'>, at: number, bytes: Uint8Array): Promise<FilePart> {
     const { objects, keys } = this.deps
-    const sealed = encrypt(keyOf(keys, areaId, id, dataKey!), placeOf(areaId, id, at), bytes)
-    const name = sha256(sealed)
-    await objects.put(assertKey(`${folderOfFile(areaId, id)}${name}`), sealed)
-    tidying.after(bytes.length)
+    const sealed = await encryptLarge(keyOf(keys, areaId, id, dataKey!), placeOf(areaId, id, at), bytes)
+    const name = Buffer.from(await crypto.subtle.digest('SHA-256', sealed)).toString('hex')
+    await objects.put(assertKey(`${folderOfFile(areaId, id)}${name}`), sealed, name)
+    giveBack(sealed)
     return { name, size: bytes.length }
   }
 
-  /** One part after the other. Throws `FileLost`. */
+  /** One part after the other. Whoever is done with one can give its memory back before it takes the next (`giveBack`). Throws `FileLost`. */
   async *read(areaId: string, file: Bytes, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
     let at = 0
     for (const part of file.parts) {
       signal?.throwIfAborted()
-      yield await this.part(areaId, file, part, at)
+      const bytes = await this.part(areaId, file, part, at)
+      yield bytes
+      if (bytes.length > 0) tidying.after(part.size)
       at += part.size
     }
   }
@@ -91,6 +95,7 @@ export class FileParts {
       for await (const bytes of this.read(areaId, file)) {
         all.set(bytes, at)
         at += bytes.length
+        giveBack(bytes)
       }
     } catch (error) {
       if (error instanceof FileLost) return null
@@ -124,6 +129,7 @@ export class FileParts {
       const known = near.get(index)
       if (known) return known
       const bytes = await this.part(areaId, file, file.parts[index]!, starts[index]!)
+      tidying.after(bytes.length)
       if (near.size === 2) near.delete(near.keys().next().value!)
       near.set(index, bytes)
       return bytes
@@ -148,9 +154,11 @@ export class FileParts {
     const key = keyOf(this.deps.keys, areaId, id, dataKey)
     let bytes: Uint8Array
     try {
-      bytes = decrypt(key, placeOf(areaId, id, at), sealed)
+      bytes = await decryptLarge(key, placeOf(areaId, id, at), sealed)
     } catch {
       throw new FileLost(`The bytes of the file ${id} were changed in the object store.`)
+    } finally {
+      giveBack(sealed)
     }
     if (bytes.length !== size) throw new FileLost(`The bytes of the file ${id} were changed in the object store.`)
     tidying.after(size)

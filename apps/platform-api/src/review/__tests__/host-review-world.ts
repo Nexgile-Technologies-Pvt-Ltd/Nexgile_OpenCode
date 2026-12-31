@@ -250,6 +250,7 @@ export class HostReviewWorld extends ReviewWorld {
         let sourceProjectId: number | undefined
         if (more.fork) gitlab.addProject({ id: (sourceProjectId = 19_000 + ++this.made), path: `fork-${this.made}`, groupId: 77, visibility: 'public' })
         const made = gitlab.openMergeRequest(id, { source: branch, target: more.target, title: more.title!, description: more.body, draft: more.draft, sourceProjectId })
+        made.createdAt = new Date(this.w.clock.now).toISOString()
         return made.iid
       },
       edit: (n, change) => void Object.assign(mr(n), { ...(change.draft === undefined ? {} : { draft: change.draft }), ...(change.target ? { targetBranch: change.target } : {}), updatedAt: new Date(this.w.clock.now).toISOString() }),

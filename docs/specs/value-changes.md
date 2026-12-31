@@ -41,9 +41,10 @@ one that a newer file replaced, and a file that not everybody in the project may
 "Each night all approved invoices go to the ledger in one file" became "After its last approval an invoice goes to the ledger at once". No value and no name
 was exchanged, and the other pages tell the old rule in words of their own: the goal "a nightly ledger file", a journey with "the next morning", a test
 that waits for the night. Once somebody took over what the meeting decided, the program picks the sentences, headings, cells, names, test cases and work
-items that share two words with the rule, or one that few others have, those that have most of the old rule first, and an agent reads at most 120 of them. It names the ones that still tell the old
+items that share two words with the rule, or one that few others have, those that have most of the old rule first, and an agent reads them, at most 120 in one go. It names the ones that still tell the old
 rule, says why, and writes how each has to read then, with nothing that the decision does not say. A sentence with a word that only the old rule has ("nightly")
-is read first, up to 90 of them, and the agent has to answer for each: it no longer fits, or why it does. One that it leaves out is asked about again, and when it says nothing
+is read first, and the agent has to answer for each: it no longer fits, or why it does. When a large project has more of these than one question holds, the agent goes on
+with the next ones, up to about 480 sentences, and the list grows while it reads; you can change what is there already. One that it leaves out is asked about again, and when it says nothing
 again, the list shows that sentence as not sure, for a person to read. Rules that were decided together are asked about together:
 a sentence that tells two of them is in the list of one, and its new words are right with everything that the meeting decided. It takes a few seconds and costs about a
 cent.
@@ -74,14 +75,14 @@ second card for it: the list is there.
 
 ## What you can do
 
-- **Change them all**, or only those that you tick. When no agent has read them, **Tick all** ticks every place at once, after you looked through them.
+- **Change all 11**, or only those that you tick. When no agent has read them, **Tick all** ticks every place at once, after you looked through them.
   Nothing is written before you press. Each place gets the new value in the form that it had: "EUR 5k" becomes "EUR 10k", "five thousand" becomes "ten
   thousand".
 - **Leave them, with a flag**: each place gets a [comment](comments.md) that says what it contradicts and who decided the new one. The places
   count as open until somebody resolves the comment with the new words in the text.
-- **They mean something else**: the places leave the list, and come back only with another change.
+- **The other 2 mean something else**: the places that you did not tick leave the list, and come back only with another change.
 - **Make a work item** for the code that still has the old value. It names the files and lines. The program never writes code here.
-- **Go back**: everything that was written goes back, except where somebody wrote something else since. A change can be taken back for 90 days.
+- **Take it back**: everything that was written goes back, except where somebody wrote something else since. A change can be taken back for 90 days.
 
 Each place follows the rights that you have there. Where you may only suggest, a [suggestion](suggestions.md) is made; where you may only comment, a flag;
 and in a line of code or a drawing a suggestion does not fit, so it is a flag too.

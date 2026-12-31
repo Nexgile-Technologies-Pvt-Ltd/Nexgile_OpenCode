@@ -31,6 +31,8 @@ export const LINE_NEEDS = ['repository', 'pushes', 'workspace', 'ai'] as const;
 export type LineNeed = (typeof LINE_NEEDS)[number];
 
 export interface LineDefinition {
+  /** How the page and the home call it: an automation that is made here has this name, so that nobody meets the same thing under two. */
+  readonly name: string;
   readonly entryId: RecommendedAutomationEntry['id'];
   /** The limit of the month that switching it on proposes, in US dollars (for `compare`: for each repository). */
   readonly monthUsd: number;
@@ -39,12 +41,12 @@ export interface LineDefinition {
 }
 
 export const LINES: Readonly<Record<IdeaToCodeLine, LineDefinition>> = {
-  sort: { entryId: 'triage-feedback', monthUsd: 20, needs: ['ai'] },
-  decide: { entryId: 'decide-on-feedback', monthUsd: 20, needs: ['ai'] },
-  build: { entryId: 'build-it', monthUsd: 50, needs: ['repository', 'workspace'] },
-  compare: { entryId: 'detect-code-drift', monthUsd: 30, needs: ['repository', 'pushes', 'ai'] },
-  design: { entryId: 'requirements-and-design-in-step', monthUsd: 20, needs: ['ai'] },
-  weekly: { entryId: 'release-notes-each-friday', monthUsd: 10, needs: ['ai'] },
+  sort: { name: 'Sort new feedback', entryId: 'triage-feedback', monthUsd: 20, needs: ['ai'] },
+  decide: { name: 'Decide what to do with it', entryId: 'decide-on-feedback', monthUsd: 20, needs: ['ai'] },
+  build: { name: 'Build it', entryId: 'build-it', monthUsd: 50, needs: ['repository', 'workspace'] },
+  compare: { name: 'Compare code and documents', entryId: 'detect-code-drift', monthUsd: 30, needs: ['repository', 'pushes', 'ai'] },
+  design: { name: 'Keep the design in step', entryId: 'requirements-and-design-in-step', monthUsd: 20, needs: ['ai'] },
+  weekly: { name: 'Weekly notes of what changed', entryId: 'release-notes-each-friday', monthUsd: 10, needs: ['ai'] },
 };
 
 export const isIdeaToCodeLine = (id: string): id is IdeaToCodeLine => (IDEA_TO_CODE_LINES as readonly string[]).includes(id);

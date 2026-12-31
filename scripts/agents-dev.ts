@@ -573,7 +573,7 @@ function wayToMadeUp(ports: AgentsPorts, features: readonly string[]): string {
     ...(features.includes('web') ? [{ about: 'the sites of the made-up web', hosts: ['.example.test'], port: ports.web, folder: WEB_FOLDER }] : []),
     ...(features.includes('knowledge') ? [{ about: `the made-up SharePoint, Google Drive, Confluence and Notion${haveOwnNames(features) ? ', Microsoft Teams, Slack and Telegram' : ''}, so no question goes to the real ones`, hosts: [...COMPANY_HOSTS, ...(haveOwnNames(features) ? CHAT_HOSTS : [])], port: ports.documents, folder: DOCUMENTS_FOLDER }] : []),
     // the document systems have the addresses of the sign-in too, and pass on what is for the memory services
-    ...(features.includes('memory') ? [{ about: 'the made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory and own service of a company, so no question goes to a real cloud', hosts: [...MEMORY_CLOUDS, ...(features.includes('knowledge') ? [] : MEMORY_SIGN_IN_HOSTS)], port: ports.memories, folder: MEMORIES_FOLDER }] : []),
+    ...(features.includes('memory') ? [{ about: 'the made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory, own service of a company and MCP server with tools for a memory, so no question goes to a real cloud', hosts: [...MEMORY_CLOUDS, ...(features.includes('knowledge') ? [] : MEMORY_SIGN_IN_HOSTS)], port: ports.memories, folder: MEMORIES_FOLDER }] : []),
     ...(features.includes('models') ? [{ about: 'the made-up makers of models, so no key and no text goes to a real one', hosts: [...MODEL_MAKER_HOSTS], port: ports.makers, folder: MAKERS_FOLDER }] : []),
   ]
   if (ways.length === 0) return ''
@@ -835,7 +835,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       name: 'memories' as const,
       label: 'memory services',
       port: 'memories' as const,
-      where: `${local(ports.memories, '/_dev')}   (a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory and own service of a company: what to type into the page "Where memories lie", and what to change there)`,
+      where: `${local(ports.memories, '/_dev')}   (a made-up Bedrock AgentCore, Azure AI Foundry, Vertex AI Memory Bank, Mem0, Supermemory, own service of a company and MCP server with tools for a memory: what to type into the page "Where memories lie", and what to change there)`,
       health: local(ports.memories, '/healthz'),
       isOurs: (body: string) => body.includes('"fake-memories"'),
       cmd: [BUN, '--no-env-file', 'infra/dev/fake-memories.ts', '--port', String(ports.memories), '--keep', join(dataDir, MEMORIES_FOLDER)],

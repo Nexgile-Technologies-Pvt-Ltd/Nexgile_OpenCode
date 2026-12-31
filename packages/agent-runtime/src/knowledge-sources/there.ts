@@ -177,6 +177,24 @@ export function placedFiles(files: readonly FileThere[], folders: readonly Folde
   })
   return { files: placed, hasPlace: topFolder === null || byId.has(topFolder) }
 }
+
+/**
+ * Whether one of these changes is about a file below the chosen folder, or about who may read one (KNW-7). A system says what is new in a whole library, and most of that is about other folders.
+ * `files` and `folders`: as the last listing has left them.
+ */
+export function isAbout(items: readonly SourceChange[], { files, folders, topFolder }: { files: readonly FileThere[]; folders: readonly FolderOfSource[]; topFolder: string }): boolean {
+  const lines = linesOf(items)
+  const named = new Set([...lines.files, ...lines.folders].map(({ id }) => id).concat(lines.gone))
+  if (named.has(topFolder)) return true
+  const foldersNow = new Map(folders.map((folder) => [folder.id, { ...folder, isSharedAnew: false }]))
+  const filesNow = new Map(files.map((file) => [file.id, file]))
+  for (const id of lines.gone) for (const all of [foldersNow, filesNow]) all.delete(id)
+  for (const folder of lines.folders) foldersNow.set(folder.id, { ...folder, isSharedAnew: lines.shared.includes(folder.id) })
+  for (const file of lines.files) filesNow.set(file.id, file)
+  const before = new Map(placedFiles(files, folders.map((folder) => ({ ...folder, isSharedAnew: false })), topFolder).files.map((file) => [file.id, file]))
+  const now = placedFiles([...filesNow.values()], [...foldersNow.values()], topFolder).files
+  return now.length !== before.size || now.some((file) => ((was) => !was || named.has(file.id) || file.isSharedAnew || file.folder.join('/') !== was.folder.join('/'))(before.get(file.id)))
+}
 export const folderWords = (folder: readonly string[]): string | null => (folder.length === 0 ? null : folder.join(' / ').slice(0, 2_000))
 
 /** A person in a system, as the database keeps them: the address itself stands nowhere. */

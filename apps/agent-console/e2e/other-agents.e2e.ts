@@ -1,7 +1,7 @@
 /** The pages about agents of other platforms (OPN-3, #2059): an administrator looks at the card of one, chooses what of it may be used, and saves it. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { type Bench, expect, test } from './support/bench.ts'
+import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
@@ -13,6 +13,8 @@ const turn = (page: Page, skill: string) => main(page).getByRole('switch', { nam
 const countsAs = (page: Page, skill: string) => main(page).getByLabel(`What “${skill}” counts as`)
 const field = (page: Page, name: string | RegExp) => main(page).getByLabel(name, typeof name === 'string' ? { exact: true } : {})
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
+/** What the page of the connections is called: with systems of other kinds beside them, the agents are one of its lists. */
+const LIST = ALL_ON ? 'Connections' : 'Agents of other platforms'
 const dialog = (page: Page) => page.getByRole('dialog')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
 
@@ -74,6 +76,7 @@ async function add(bench: Bench, page: Page, { id, address: url, key }: Freight,
 }
 
 test('an administrator adds an agent with the keyboard alone: its card, what may be used, how to sign in, and one of ours can ask it at once', async ({ context, bench }) => {
+  await bench.asWritten('shipyard')
   const { page, freight, one, shipment } = await open(bench, context, 'shipyard', 'connections')
   await expect(heading(page, 'Agents of other platforms')).toBeVisible()
   await expectAccessible(page)
@@ -275,7 +278,7 @@ test('another address waits for a second administrator, a change of somebody els
   await expect(turn(page, 'Change a delivery day')).toBeChecked()
 
   await confirm(page, 'Remove', 'Nobody asks them any more', 'Remove it now')
-  await expect(heading(page, 'Agents of other platforms')).toBeVisible()
+  await expect(heading(page, LIST)).toBeVisible()
   await hears(page, '“freight” is removed.')
   expect(await one('freight')).toBeNull()
   await expect(main(page)).toContainText('Your agents ask no agent of another platform yet')
@@ -283,6 +286,7 @@ test('another address waits for a second administrator, a change of somebody els
 })
 
 test('who sees what: a builder sees the card and takes the file for a package, others read the settings or nothing, and other areas find nothing', async ({ context, bench }) => {
+  await bench.asWritten('canyon', 'dockyard')
   const made = await open(bench, context, 'dockyard')
   await add(bench, made.page, made.freight, 'freight')
   for (const [role, seesCard] of [['builder', true], ['operator', false], ['auditor', false]] as const) {
@@ -313,6 +317,7 @@ test('who sees what: a builder sees the card and takes the file for a package, o
 })
 
 test('where only the settings file names them, the page says so and shows what the file has', async ({ context, bench }) => {
+  await bench.asWritten('breakwater')
   const { page } = await open(bench, context, 'breakwater', 'connections')
   await expect(main(page)).toContainText('settings file')
   await expect(main(page).getByRole('link', { name: 'Add an agent' })).toHaveCount(0)
@@ -353,6 +358,7 @@ test('an answer that takes long is waited for, one that is lost can be asked for
 })
 
 test('1,000 agents are there within a second and can be searched', async ({ context, bench }) => {
+  await bench.asWritten('wharfage')
   const { page } = await open(bench, context, 'wharfage', 'overview')
   const link = page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Connections' })
   const took: number[] = []

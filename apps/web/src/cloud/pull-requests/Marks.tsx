@@ -42,7 +42,10 @@ function Link({ to, says, children }: { to: string; says: string; children: Reac
   return <><a href={to} target="_blank" rel="noopener noreferrer nofollow" title={written(to)} className={`rounded-sm text-accent underline underline-offset-2 hover:text-foreground wrap-anywhere ${FOCUS}`}>{children}</a>{isOther && <span className="text-secondary" data-goes-to=""> ({written(host)})</span>}</>
 }
 
-function Drawn({ body }: { body: string }) {
+/** What `[1]` in the text stands for; null: it is text. */
+export type RefOf = (n: number) => ReactNode
+
+function Drawn({ body, refOf }: { body: string; refOf: RefOf | undefined }) {
   const { t } = useTranslation()
   const tree = useMemo(() => reader.parse(body), [body])
   const say = (from: number, to: number) => written(body.slice(from, to))
@@ -126,7 +129,10 @@ function Drawn({ body }: { body: string }) {
         // an address among the words is one of its children too
         const url = node.getChildren('URL').find((one) => one.from >= end)
         // `[text][name]`: where it leads stands somewhere else in the text, and is not followed
-        if (!url) return say(node.from, node.to)
+        if (!url) {
+          const refs = refOf && !isPicture && /^(?:\[\d{1,2}\])+$/.test(textOf(node, body)) ? textOf(node, body).match(/\d+/g)!.map((n) => refOf(Number(n))) : []
+          return refs.length > 0 && refs.every((ref) => ref !== null) ? refs.map((ref, n) => <Fragment key={n}>{n > 0 && ', '}{ref}</Fragment>) : say(node.from, node.to)
+        }
         const wasInLink = isInLink
         isInLink = true
         const says = isPicture ? t('web.pullRequests.text.picture', { name: written(words) }) : inside(node, depth, from, end)
@@ -140,6 +146,6 @@ function Drawn({ body }: { body: string }) {
 }
 
 /** Drawn once for each text: a long one stays quick while the page around it is refreshed. */
-export const Marks = memo(function Marks({ text }: { text: string }) {
-  return <div dir="auto" className="flex min-w-0 flex-col gap-2 text-label wrap-anywhere" data-marks=""><Drawn body={text} /></div>
+export const Marks = memo(function Marks({ text, refOf }: { text: string; refOf?: RefOf }) {
+  return <div dir="auto" className="flex min-w-0 flex-col gap-2 text-label wrap-anywhere" data-marks=""><Drawn body={text} refOf={refOf} /></div>
 })

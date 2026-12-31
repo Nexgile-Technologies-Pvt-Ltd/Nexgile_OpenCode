@@ -1464,6 +1464,7 @@ describe("the runner's failures", () => {
     { name: "the runner's timeout", out: { ok: false, error: 'timeout' }, status: 'failed', code: 'timeout' },
     { name: 'a model error', out: { ok: false, error: 'turn_failed', detail: 'provider_5xx' }, status: 'failed', code: 'turn_failed', detail: 'provider_5xx' },
     { name: 'the end of a budget in money', out: { ok: false, error: 'turn_failed', detail: 'budget_ended' }, status: 'failed', code: 'budget_ended', detail: 'budget_ended' },
+    { name: 'calls that failed again and again', out: { ok: false, error: 'turn_failed', detail: 'mistakes' }, status: 'failed', code: 'mistakes', detail: 'mistakes' },
     { name: 'a turn the runner cancelled', out: { ok: false, error: 'canceled' }, status: 'canceled', code: 'canceled' },
     { name: 'ok without a reply', out: { ok: true }, status: 'failed', code: 'turn_failed', detail: 'no_reply' },
   ]

@@ -3,10 +3,11 @@
  * there were in a time, which of them were an exception, and how the people and the keys of the area stand now. Numbers and days are for Studio; the list
  * of the exceptions with their runs is for the Console alone.
  */
-import { type AreaFactId, hasExceptions, PROOF_IDS, PROOFS, type ProofId, type ProofWithExceptions } from '@nexgile/agent-spec/content-rules'
+import { type AreaFactId, hasExceptions, PROOF_IDS, PROOFS, type ProofId, type ProofWithExceptions, type RequestsOfDay } from '@nexgile/agent-spec/content-rules'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/index.ts'
 import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
+import { requestsOfDay } from './person-requests.ts'
 
 /** From the first moment of a time to the first moment after it. */
 export interface Span {
@@ -123,7 +124,7 @@ export async function listAreaChanges(tx: AreaTx, { from, to }: Span, { types, b
 }
 
 /** The numbers of an area that its database knows. The settings know the others. */
-export type StoredFacts = Record<Extract<AreaFactId, 'record_days' | 'key_age_days' | 'secret_age_days' | 'access_key_days' | 'unused_keys' | 'unused_people' | 'administrators' | 'mixed_duties' | 'clock_off_seconds'>, number | null>
+export type StoredFacts = Record<Extract<AreaFactId, 'record_days' | 'key_age_days' | 'secret_age_days' | 'access_key_days' | 'unused_keys' | 'unused_people' | 'administrators' | 'mixed_duties' | 'clock_off_seconds' | 'requests_late'>, number | null>
 
 /** `record_days`: as the settings say it, also in the week in which the longer time of before still holds. `keyName`: the key that encrypts now. `unusedDays`: without a visit for so long, a role or a key counts as one that nobody uses. */
 export async function readAreaFacts(tx: AreaTx, { now, keyName, unusedDays }: { now: Date; keyName: string; unusedDays: number }): Promise<StoredFacts> {
@@ -143,6 +144,7 @@ export async function readAreaFacts(tx: AreaTx, { now, keyName, unusedDays }: { 
       'unused_people', (select count(*) from here where ${isUnused(part`seen`)} and ${isUnused(part`since`)}),
       'administrators', (select count(*) from here where 'administrator' = any(roles)),
       'mixed_duties', (select count(*) from here where 'auditor' = any(roles) and roles && array['administrator', 'operator', 'builder']),
+      'requests_late', (select count(*) from person_requests r join areas a on a.id = r.area_id where r.area_id = ${tx.area} and r.state = 'open' and r.due_on < (${now}::timestamptz at time zone a.time_zone)::date),
       'clock_off_seconds', floor(abs(extract(epoch from (clock_timestamp() - ${now}::timestamptz))))
     )::text as facts`)!
   const facts = JSON.parse(row.facts) as StoredFacts
@@ -195,6 +197,8 @@ export interface ProofDay {
   counts: ProofCounts | null
   /** Null: no program looked on this day. */
   facts: FactsOfDay | null
+  /** What people asked about their own data, and what came of it. Null: nobody noted or answered a request on this day. */
+  requests: RequestsOfDay | null
   isWhole: boolean
   /** Of this row: which one was told. */
   version: number
@@ -232,15 +236,18 @@ export async function countOpenDays(tx: AreaTx, now: Date): Promise<{ days: numb
     where not exists (select from proof_days d where d.area_id = a.id and d.day = g.day and d.is_whole) order by g.day limit ${DAYS_AT_ONCE + 1}`)
   for (const { day, from, to, isOver } of days.slice(0, DAYS_AT_ONCE)) {
     const counts = JSON.stringify(await countProofs(tx, { from, to }))
+    const requests = await requestsOfDay(tx, { from, to })
+    const told = requests && JSON.stringify(requests)
     await sql`
-      insert into proof_days as d (area_id, day, counts, is_whole) values (${tx.area}, ${day}::text::date, ${counts}::text::jsonb, ${isOver})
-      on conflict (area_id, day) do update set counts = excluded.counts, is_whole = excluded.is_whole, version = d.version + 1 where d.counts is distinct from excluded.counts or d.is_whole <> excluded.is_whole`
+      insert into proof_days as d (area_id, day, counts, requests, is_whole) values (${tx.area}, ${day}::text::date, ${counts}::text::jsonb, ${told}::text::jsonb, ${isOver})
+      on conflict (area_id, day) do update set counts = excluded.counts, requests = excluded.requests, is_whole = excluded.is_whole, version = d.version + 1
+      where d.counts is distinct from excluded.counts or d.requests is distinct from excluded.requests or d.is_whole <> excluded.is_whole`
   }
   return { days: Math.min(days.length, DAYS_AT_ONCE), isMore: days.length > DAYS_AT_ONCE }
 }
 
 /** The days of a time that somebody noted, the first one first. `to`: the last one. */
-export async function listProofDays(tx: AreaTx, { from, to }: { from: string; to: string }): Promise<Array<Omit<ProofDay, 'area' | 'version'>>> {
+export async function listProofDays(tx: AreaTx, { from, to }: { from: string; to: string }): Promise<Array<Omit<ProofDay, 'area' | 'version' | 'requests'>>> {
   const rows = all(await sqlOf(tx)<{ day: string; counts: string | null; facts: string | null; isWhole: boolean }>`
     select to_char(day, 'YYYY-MM-DD') as day, counts::text as counts, facts::text as facts, is_whole as "isWhole" from proof_days
     where area_id = ${tx.area} and day between ${from}::text::date and ${to}::text::date order by day`)

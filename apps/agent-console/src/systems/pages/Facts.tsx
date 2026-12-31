@@ -7,6 +7,7 @@ import { listOf } from '../together.ts'
 
 type SignIn = keyof AppDescription['sign_in']
 const SIGN_IN: Record<SignIn, TextKey> = {
+  none: 'connections.facts.signIn.none',
   consent: 'connections.facts.signIn.person', key: 'connections.facts.signIn.key', channel: 'connections.facts.signIn.key', program: 'connections.facts.signIn.program', certificate: 'connections.facts.signIn.program',
   service_account: 'connections.facts.signIn.program',
 }

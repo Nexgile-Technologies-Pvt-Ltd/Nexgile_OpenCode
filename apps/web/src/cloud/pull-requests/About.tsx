@@ -9,6 +9,10 @@ import { CARD, FOCUS, LINK } from '../looks'
 import { Marks } from './Marks'
 import { NotRead } from './parts'
 import { useCommits, type At, type PullRequestClient } from './use-pull-requests'
+import { ConversationCard } from './writing/ConversationCard'
+import { DraftCard } from './writing/DraftCard'
+import { RepairButton, RepairLine } from './writing/Repair'
+import type { Writing } from './writing/use-writing'
 import { CHECK_KEYS, CHECKS_KEYS, nameOf, REVIEWER_KEYS } from './words'
 
 const CHECK_LOOK: Readonly<Record<PullRequestCheck['state'], readonly [LucideIcon, string]>> = { passed: [CircleCheck, 'text-success'], failed: [CircleX, 'text-destructive'], pending: [CircleDashed, 'text-info'], skipped: [CircleMinus, 'text-secondary'] }
@@ -19,7 +23,7 @@ const REVIEWER_LOOK: Readonly<Record<PullRequestPageAnswer['reviewers'][number][
 const CHECK_ORDER: readonly PullRequestCheck['state'][] = ['failed', 'pending', 'passed', 'skipped']
 
 interface Fold {
-  name: 'commits' | 'checks' | 'reviewers'
+  name: 'talk' | 'commits' | 'checks' | 'reviewers'
   title: string
   note: string
   inside(): ReactNode
@@ -72,7 +76,32 @@ const inertIf = (is: boolean): object => (is ? { inert: '' } : {})
 /** More than this is folded, so that the changes are near. */
 const SHORT_TEXT = 400
 
-export function About({ client, at, page, head, host }: { client: PullRequestClient; at: At; page: PullRequestPageAnswer; head: string; host: string }) {
+/** What was said about all of it, and beside files that the page does not show. */
+function Talk({ writing, host }: { writing: Writing; host: string }) {
+  const { t } = useTranslation()
+  const { talk, general, own, store, name, startRepair, answerTo, mayComment } = writing
+  if (talk.error !== null) return <NotRead error={talk.error} reading={talk.reading} onRetry={talk.again} />
+  if (!talk.value) return <LoadingStatus>{t('web.pullRequests.talk.reading')}</LoadingStatus>
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-talk={general.length}>
+      {general.length === 0 && <p className="text-label-sm text-secondary">{t('web.pullRequests.talk.none')}</p>}
+      <ul role="list" className="flex min-w-0 flex-col gap-2">
+        {general.map((conversation) => {
+          const { key, comments } = conversation
+          const mine = key === null ? [] : own.comments.filter(({ known, at }) => (known ? known.replyTo : at && 'replyTo' in at ? at.replyTo : null) === key)
+          return (
+            <ConversationCard key={key ?? comments[0]!.id} conversation={conversation} host={host} isApart hasFindings={false} onAnswer={mayComment ? answerTo : undefined} startRepair={startRepair}>
+              {mine.length > 0 ? mine.map(({ id }) => <DraftCard key={id} store={store} id={id} name={name} host={host} startRepair={startRepair} />) : undefined}
+            </ConversationCard>
+          )
+        })}
+      </ul>
+      {talk.value.isMore && <p className="text-label-sm text-secondary">{t('web.pullRequests.talk.more', { host })}</p>}
+    </div>
+  )
+}
+
+export function About({ client, at, page, head, host, writing }: { client: PullRequestClient; at: At; page: PullRequestPageAnswer; head: string; host: string; writing: Writing }) {
   const { t } = useTranslation()
   const { body, isBodyCut, checks, checksAre, reviewers, commits } = page
   const isLong = body.length > SHORT_TEXT || body.split('\n').length > 7
@@ -80,7 +109,9 @@ export function About({ client, at, page, head, host }: { client: PullRequestCli
   useEffect(() => { if (!isLong) setWhole(true) }, [isLong])
   const count = (state: PullRequestCheck['state']) => checks.filter((check) => check.state === state).length
   const ordered = [...checks].sort((a, b) => CHECK_ORDER.indexOf(a.state) - CHECK_ORDER.indexOf(b.state))
+  const repairs = writing.own.answer?.head === head ? writing.own.answer.repairs : []
   const folds: Fold[] = [
+    { name: 'talk', title: t('web.pullRequests.talk.title'), note: writing.talk.value ? formatNumber(writing.general.length) : '', inside: () => <Talk writing={writing} host={host} /> },
     { name: 'commits', title: t('web.pullRequests.commits.title'), note: commits === null ? '' : formatNumber(commits), inside: () => <Commits client={client} at={at} head={head} /> },
     {
       name: 'checks', title: t('web.pullRequests.checks.title'),
@@ -90,10 +121,13 @@ export function About({ client, at, page, head, host }: { client: PullRequestCli
           <ul role="list" className="flex max-h-96 flex-col gap-1.5 overflow-y-auto text-label-sm" tabIndex={0} aria-label={t('web.pullRequests.checks.title')} data-checks={checks.length}>
             {ordered.map(({ name, state, url }, n) => {
               const [Icon, look] = CHECK_LOOK[state]
+              const repair = repairs.find((one) => one.check === name)?.repair ?? null
               return (
-                <li key={n} className="flex min-w-0 items-start gap-2">
+                <li key={n} className="flex min-w-0 flex-wrap items-start gap-2" data-check={state}>
                   <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${look}`} />
                   <span className="min-w-0 wrap-anywhere">{url && /^https?:\/\//i.test(url) ? <a href={url} target="_blank" rel="noopener noreferrer" className={LINK}>{nameOf(name)}<ExternalLink aria-hidden="true" className="ms-1 inline size-3.5" /></a> : nameOf(name)} <span className="text-secondary">{t(CHECK_KEYS[state])}</span></span>
+                  <RepairLine repair={repair} />
+                  {state === 'failed' && writing.startRepair && <RepairButton about={{ kind: 'check', name }} repair={repair} host={host} start={writing.startRepair} />}
                 </li>
               )
             })}

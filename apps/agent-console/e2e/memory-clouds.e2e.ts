@@ -86,7 +86,7 @@ test('what a cloud does and what the Runtime does in its place stands there befo
   const page = await open(bench, context, area)
 
   await expect(page.getByRole('heading', { level: 1, name: 'Where memories lie' })).toBeVisible()
-  await expect(places(page).getByRole('listitem')).toHaveCount(7)
+  await expect(places(page).getByRole('listitem')).toHaveCount(8)
   await expect(places(page).getByRole('listitem').first()).toContainText('Used now')
   await expect(main(page).getByRole('region', { name: 'Database of this Runtime' })).toContainText('Nothing leaves your network.')
   await choose(page, 'agentcore')

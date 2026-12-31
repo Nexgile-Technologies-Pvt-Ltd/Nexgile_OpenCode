@@ -46,7 +46,7 @@ import { registerMachineLoad, type MachineLoadReader } from './machine-load.ts'
 import { registerThreadLineHandlers, type ThreadLineOptions } from './thread-machine.ts'
 import { registerMachineHandlers, type VolumeHold } from './volume-hold.ts'
 import { registerPreviewHandlers, type RunnerPreviews } from './previews.ts'
-import { registerChatMoveHandlers, type RunnerChatMoves } from './chat-moves.ts'
+import { registerChatMoveHandlers } from './chat-moves.ts'
 import { registerSourceHandlers } from './sources/channels.ts'
 import { registerEnvironmentBuildHandlers, type EnvironmentBuilds } from './environment/channels.ts'
 import { SignInStarters } from './sources/oauth-start-guard.ts'
@@ -123,7 +123,7 @@ export interface RunnerHandlerOptions {
   /** SHW-1: the apps behind preview addresses. */
   previews?: Pick<RunnerPreviews, 'describe' | 'running' | 'start' | 'comment' | 'link'> | null
   /** CLI-5: takes the chats that people move here; without it (no platform) every call says so. */
-  chatMoves?: Pick<RunnerChatMoves, 'prepare' | 'take' | 'drop'> | null
+  chatMoves?: Parameters<typeof registerChatMoveHandlers>[1]
   /** WEB-16: the hosted callback (default `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`); tests pass their own. */
   sourceOAuthCallbackUrl?: () => string | null
 }
@@ -203,7 +203,7 @@ export function registerRunnerHandlers(
   registerThreadLineHandlers(guarded, options.threadLine ?? { home: null, guest: null })
   // SHW-1, SHW-2: previews:describe, apps, start, comment and link (platform-api's previews service only)
   registerPreviewHandlers(guarded, options.previews ?? null)
-  // CLI-5: chatMoves:prepare, take and drop (platform-api's chat-moves service only)
+  // CLI-5, CLI-6: chatMoves:prepare, take, drop, look, give and gone (platform-api's chat-moves service only)
   registerChatMoveHandlers(guarded, options.chatMoves ?? null)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.

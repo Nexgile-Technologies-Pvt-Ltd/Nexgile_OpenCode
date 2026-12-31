@@ -466,6 +466,7 @@ test('who sees what: only administrators see and change the index, others see wh
 })
 
 test('where only the settings file has connections, the page shows the index of the file and says who changes it', async ({ context, bench }) => {
+  await bench.asWritten('bindery')
   await bench.tell('base', { area: 'bindery', id: 'handbook', title: 'Handbook', changes: [], searchers: ['support'] })
   const page = await open(bench, context, 'knowledge-bases/handbook/index', { area: 'bindery' })
   await expect(usedNow(page)).toContainText('Qdrant, handbook-v3')
@@ -652,6 +653,7 @@ for (const [width, height] of [[1440, 900], [1280, 800], [640, 450], [390, 844],
 }
 
 test('in an area without the part, no page and no route says anything of an index of the company', async ({ context, bench }) => {
+  await bench.asWritten('parchment')
   const area = 'parchment'
   const base = await madeBase(bench, { area, title: 'Help desk' })
   const page = await open(bench, context, `knowledge-bases/${base}/sources`, { area })

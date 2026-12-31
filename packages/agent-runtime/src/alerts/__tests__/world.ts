@@ -72,7 +72,7 @@ export class AlertsWorld {
   /** Nothing of the last test is left. */
   async clean(start?: string): Promise<void> {
     if (start) this.clock.at = new Date(start)
-    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'approvals', 'run_facts', 'run_series', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
+    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'approvals', 'run_facts', 'run_series', 'schedule_calls', 'starts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
     this.mails.length = 0
     this.mailFails = null
     this.rules = {}
@@ -189,6 +189,19 @@ export class AlertsWorld {
   async schedule(id: string, next: Date, pausedAt: Date | null = null): Promise<void> {
     await this.sql`insert into triggers (area_id, id, package, workflow, kind, next_at, paused_at, created_at) values ('finance', ${id}, 'refunds', 'refund', 'schedule', ${next}, ${pausedAt}, ${this.clock.at})
       on conflict (area_id, id) do update set next_at = excluded.next_at, paused_at = excluded.paused_at`
+  }
+
+  /** A call that a schedule makes by itself, of the schedule with this id. `status`: what came back. Null: no answer. */
+  async callOf(id: string, at: Date, { status = 204, good = status !== null && status < 300, tookMs = 80, tell = {} }: { status?: number | null; good?: boolean; tookMs?: number; tell?: object } = {}): Promise<void> {
+    const run = crypto.randomUUID()
+    const says = { title: `Export ${id.slice(-1)}`, call: { connection: 'stock', method: 'POST', path: '/x', tell } }
+    await this.sql`insert into triggers (area_id, id, package, workflow, kind, next_at, by_area, created_at) values ('finance', ${id}, 'call._', 'call:address', 'schedule', ${LATER}, ${says}, ${at})
+      on conflict (area_id, id) do update set by_area = excluded.by_area`
+    await this.sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) values ('finance', ${run}, 'call._', 'call:address', ${run}, ${run}, ${LATER}, ${at})`
+    await this.sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, created_at, started_at, ended_at, error)
+      values ('finance', ${run}, ${run}, 'finance-refunds-1.0.0', 'call._', 'call:address', ${good ? 'done' : 'failed'}, 'schedule', ${id}, ${at}, ${at}, ${at}, ${good ? null : { code: 'system_away', message: '' }})`
+    await this.sql`insert into starts (area_id, run_id, trigger_id, asked_at, begun_at, given_at) values ('finance', ${run}, ${id}, ${at}, ${at}, ${at})`
+    await this.sql`insert into schedule_calls (area_id, id, trigger_id, run_id, at, took_ms, status, problem, begins, is_cut) values ('finance', ${crypto.randomUUID()}, ${id}, ${run}, ${at}, ${tookMs}, ${status}, ${good ? null : 'system_away'}, null, false)`
   }
 
   /**

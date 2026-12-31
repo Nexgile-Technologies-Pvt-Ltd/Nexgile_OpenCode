@@ -1229,10 +1229,11 @@
   .tree-reading-ring { animation: none; }
 }
 
-/* How many files are on their way: below the files, which stay where they are when it comes and goes */
+/* How many files are on their way: below the files, which stay where they are when it comes and goes. It stands on the
+   edge of the column: over the padding of `.frame-tree-body`, or half a file would look out below it. */
 .tree-reading {
   position: sticky;
-  inset-block-end: 0;
+  inset-block-end: -1rem;
   display: flex;
   align-items: center;
   gap: .375rem;

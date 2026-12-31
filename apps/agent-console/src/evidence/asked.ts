@@ -60,6 +60,7 @@ export function pathOfKind(area: string, kind: Counted['kind'], asked: Pick<Aske
   const ofRuns = OF_RUNS.find((one) => one === kind)
   if (ofRuns) return areaPath(area, 'runs') + addressOfRuns({ from, to, proof: ofRuns })
   if (kind === 'runs') return areaPath(area, 'runs') + addressOfRuns({ from, to })
+  if (kind === 'requests') return areaPath(area, 'requests')
   const group = GROUPS.find((one) => one === kind)
   return group ? pathToEvidence(area, { from: asked.from, to: asked.to, group }) : null
 }

@@ -42,6 +42,9 @@
  * POST /internal/v1/runner/run-films/:filmId/complete          runner.runFilms.complete  the session token (CWK-5)
  * POST /internal/v1/runner/previews         runner.previews.create       the session token (SHW-2)
  * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
+ * POST /internal/v1/runner/chat-moves/:moveId/begin      runner.chatMoves.begin     the session token (CLI-6)
+ * PUT  /internal/v1/runner/chat-moves/:moveId/parts/:part runner.chatMoves.part     the session token (CLI-6)
+ * POST /internal/v1/runner/chat-moves/:moveId/finish     runner.chatMoves.finish    the session token (CLI-6)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
@@ -68,7 +71,10 @@ import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
-import { RunnerChatMoveContentQuery, RunnerChatMoveParams } from './chat-moves.ts'
+import {
+  RunnerChatMoveBeginRequest, RunnerChatMoveBeginResponse, RunnerChatMoveContentQuery, RunnerChatMoveFinishResponse, RunnerChatMoveParams, RunnerChatMovePartParams,
+  RunnerChatMovePartQuery, RunnerChatMovePartResponse,
+} from './chat-moves.ts'
 import { RUNNER_PREVIEWS_ROUTE, RunnerPreviewRequest, RunnerPreviewResponse } from './runner-previews.ts'
 import {
   RunnerTransferClaimedRequest,
@@ -283,6 +289,40 @@ export const RUNNER_ROUTES = {
     response: { kind: 'stream', contentTypes: [TRANSFER_CONTENT_TYPE] },
     auth: 'runner',
     scope: 'none',
+  }),
+  // CLI-6: the file of a chat that a person brings to their computer, stored in parts.
+  'runner.chatMoves.begin': defineRoute({
+    id: 'runner.chatMoves.begin',
+    method: 'POST',
+    path: '/internal/v1/runner/chat-moves/:moveId/begin',
+    params: RunnerChatMoveParams,
+    body: RunnerChatMoveBeginRequest,
+    response: RunnerChatMoveBeginResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.chatMoves.part': defineRoute({
+    id: 'runner.chatMoves.part',
+    method: 'PUT',
+    path: '/internal/v1/runner/chat-moves/:moveId/parts/:part',
+    params: RunnerChatMovePartParams,
+    query: RunnerChatMovePartQuery,
+    response: RunnerChatMovePartResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: TRANSFER_PART_BYTES,
+    rawBody: { contentTypes: [TRANSFER_CONTENT_TYPE], timeoutSeconds: TRANSFER_PART_TIMEOUT_SECONDS },
+  }),
+  'runner.chatMoves.finish': defineRoute({
+    id: 'runner.chatMoves.finish',
+    method: 'POST',
+    path: '/internal/v1/runner/chat-moves/:moveId/finish',
+    params: RunnerChatMoveParams,
+    response: RunnerChatMoveFinishResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // SHW-2: an address for the app of a thread whose pull request is open (internal/runner-previews.ts).
   'runner.previews.create': defineRoute({

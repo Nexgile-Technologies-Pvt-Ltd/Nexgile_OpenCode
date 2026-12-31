@@ -3,6 +3,7 @@ import type { CopyRecord } from '../copy.ts'
 
 export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> = {
   apollo: async () => (await import('./apollo.json', { with: { type: 'json' } })).default,
+  arxiv: async () => (await import('./arxiv.json', { with: { type: 'json' } })).default,
   asana: async () => (await import('./asana.json', { with: { type: 'json' } })).default,
   box: async () => (await import('./box.json', { with: { type: 'json' } })).default,
   calendly: async () => (await import('./calendly.json', { with: { type: 'json' } })).default,
@@ -17,6 +18,7 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   github: async () => (await import('./github.json', { with: { type: 'json' } })).default,
   'google-maps': async () => (await import('./google-maps.json', { with: { type: 'json' } })).default,
   'google-workspace': async () => (await import('./google-workspace.json', { with: { type: 'json' } })).default,
+  'hacker-news': async () => (await import('./hacker-news.json', { with: { type: 'json' } })).default,
   hubspot: async () => (await import('./hubspot.json', { with: { type: 'json' } })).default,
   instagram: async () => (await import('./instagram.json', { with: { type: 'json' } })).default,
   instantly: async () => (await import('./instantly.json', { with: { type: 'json' } })).default,

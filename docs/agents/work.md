@@ -45,7 +45,7 @@ Every [start by hand](starts.md#for-people-who-are-no-operators) that a package 
 
 ## My cases
 
-Above stands what **waits for the person**, or for one of their roles: approvals and questions, the next deadline first. Below stand the **cases in their name** with their state, whom they wait for, and a search by the name or the number of the case. A case says in sentences what has happened so far. Values that the person may not see stay hidden, as in the Console.
+Above stands what **waits for the person**, or for one of their roles: approvals and questions, the next deadline first. Below stand the **cases in their name** with their state, whom they wait for, and a search by the name or the number of the case. A case says in sentences what has happened so far. Values that the person may not see stay hidden, as in the Console. An employee can also own a tool, a source of a rule or an [approved document](knowledge.md#who-approves-a-page): when one of them needs its owner, a line above everything says so and leads to its page.
 
 A message to an agent is no case. A request that comes from a conversation leads back to that conversation.
 

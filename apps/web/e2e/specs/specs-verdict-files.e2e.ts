@@ -203,6 +203,8 @@ test('EAS-6: a sample goes out as Excel, comes back, is decided, taken over and 
   // one is left out, and taken after all; the focus stays in its row
   const leave = rowOf(editor, unknown.words).locator('.verdicts-leave')
   await expect(leave).toHaveAccessibleName(w('ask.leaveOutOf', { rule: unknown.ref }))
+  // the numbers are new before the rows are read again, and a row cannot be decided until then
+  await expect(leave).toBeEnabled()
   await leave.focus()
   await editor.keyboard.press('Enter')
   await numbers(editor, { take: size - 3, left_out: 1 })

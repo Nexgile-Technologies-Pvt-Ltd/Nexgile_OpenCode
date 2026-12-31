@@ -66,7 +66,7 @@ describe('what the agent is told', () => {
     expect(pieces).toContain('through all 3 cases of the project: "Usual way", "Wrong input", "No right".')
     expect(pieces).toContain('with goesOn: true and the same type and title')
     expect(pieces).toContain('say in cases why')
-    expect(shallowNote({ ...NOTHING, few }, CASES, 'page')).not.toContain('in cases')
+    expect(shallowNote({ ...NOTHING, few }, CASES, 'page')).toContain('say in cases why')
     expect(shallowNote({ ...NOTHING, few, lines: [] }, CASES, 'page')).toContain('name this suggestion in insteadOf')
     const whole = shallowNote({ ...NOTHING, few, lines: ['Kept for 10 years.'] }, CASES, 'whole')
     expect(whole).toContain('This rule stands as a line of its own: "Kept for 10 years.".')

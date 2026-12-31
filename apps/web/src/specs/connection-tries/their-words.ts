@@ -18,6 +18,7 @@ const MICROSOFT: Words = {
   places_closed: 'accessDenied',
   transcripts_not_allowed: 'GraphAccessToTranscriptsDisabled',
   nobody_named: 'SpeakerAttributionNotAllowed',
+  policy_blocked: 'AADSTS53003: Access has been blocked by Conditional Access policies',
   account_lacks: 'MailboxNotEnabledForRESTAPI',
   unreachable: 'serviceNotAvailable',
   too_many_requests: 'activityLimitReached, tooManyRequests',

@@ -468,6 +468,9 @@ test.describe('the map of a system', () => {
       expect((await drawn(commenter)).boxes.find((b) => b.name === 'Web shop')!.line).toBe('Pages of the shop')
       await said(commenter).locator('[data-map-said-document]').click()
       await expect(commenter).toHaveURL(/\/design\/web-shop/)
+      // the words of today and the suggested ones stand below each other with one name: that is no name given twice (WLK-6)
+      await expect(commenter.locator('.spec-design-block').nth(1)).toBeVisible({ timeout: 30_000 })
+      await expect(commenter.locator('.spec-design-block-warning:visible')).toHaveCount(0)
     })
     await test.step('an editor: another name and line are in the document and on the map', async () => {
       const editor = team.people[EDDIE]!.page

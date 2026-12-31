@@ -549,7 +549,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       <CheckAtCaret editor={editor} />
       <OpenQuestions ctx={ctx} client={platform} />
       <CompleteCard ctx={ctx} client={platform} />
-      {!outside && !source && <PlaceFollower editor={editor} ctx={ctx} isOpen={checkedEditor === editor} />}
+      {!source && <PlaceFollower editor={editor} ctx={ctx} isOpen={checkedEditor === editor} />}
       {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
       {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
       {!outside && !source && documentInfo.kind === 'requirements' && <AiBehaviorHost ctx={ctx} orgSlug={orgSlug} projectKey={projectKey} />}

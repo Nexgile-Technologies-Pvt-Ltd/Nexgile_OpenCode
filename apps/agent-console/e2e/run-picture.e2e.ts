@@ -446,6 +446,7 @@ test('light and dark, wide and on a phone, in both languages, with less movement
 })
 
 test('an area without the part has the page of before, and none of the new addresses', async ({ bench, context }) => {
+  await bench.asWritten('finance')
   const { id } = await bench.tell('run', { isOfRefund: true, caseKey: 'letter-plain' })
   const page = await open(bench, context, `/${id}`, ['operator'], 'finance')
   await expect(main(page).getByRole('link', { name: 'Steps', exact: true })).toBeVisible()

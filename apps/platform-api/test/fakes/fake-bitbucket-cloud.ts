@@ -381,6 +381,8 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
     return { type: 'commit', hash: sha, date: new Date(c.committer.date).toISOString().replace('.000Z', '+00:00'), message: c.message, author: { type: 'author', raw: 'A Person <person@example.test>' }, parents: c.parents.map((p) => ({ type: 'commit', hash: p })), links: { html: { href: `https://${WEB_HOST}/${r.fullName}/commits/${sha}` } } }
   }
   const withStrategies = <T extends { branch: { name: string } }>(r: Repository, end: T, whole: boolean) => (whole ? { ...end, branch: { ...end.branch, merge_strategies: r.mergeStrategies, default_merge_strategy: r.mergeStrategies[0] } } : end)
+  /** The account of a token as it stands among the verdicts. */
+  const verdictOf = (p: FakeBitbucketPullRequest, who: FakeAccount) => [...p.verdicts.keys()].find((x) => x.uuid === who.uuid) ?? who
   const participantsOf = (p: FakeBitbucketPullRequest) => {
     const people = [...new Set([...p.reviewers, ...p.verdicts.keys(), ...p.comments.map((c) => c.user)])]
     return people.map((who) => ({ type: 'participant', user: accountJson(who), role: p.reviewers.includes(who) ? 'REVIEWER' : 'PARTICIPANT', approved: p.verdicts.get(who) === 'approved', state: p.verdicts.get(who) ?? null }))
@@ -795,20 +797,22 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       return method === 'DELETE' ? { status: 204 } : { status: 200, body: taskJson(task) }
     }
     if (at.sub === 'mergeability' && at.third === 'checks' && method === 'GET') return { status: 200, body: { values: mergeabilityOf(r, pr) } }
-    // PRQ-5: what somebody says of it as a whole (…/approve, …/request-changes: POST says so, DELETE takes it back), read 2026-12-31
+    // PRQ-5, PRQ-9: what somebody says of it as a whole (…/approve, …/request-changes: POST says so, DELETE takes it back;
+    // https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/, read 2026-12-31). That a second one is a 409 is not documented
     if ((at.sub === 'approve' || at.sub === 'request-changes') && !at.third) {
-      const verdict = at.sub === 'approve' ? 'approved' : 'changes_requested'
+      const [verdict, name] = at.sub === 'approve' ? (['approved', 'approved'] as const) : (['changes_requested', 'requested changes on'] as const)
+      const who = verdictOf(pr, token.account)
+      const has = pr.verdicts.get(who) === verdict
       if (method !== 'POST' && method !== 'DELETE') return error(405, 'Method not allowed')
-      if (token.kind !== 'person') return error(403, 'This is only for people.')
       if (pr.state !== 'OPEN') return error(400, 'This pull request is already closed.')
       if (method === 'DELETE') {
-        if (pr.verdicts.get(token.account) !== verdict) return error(404, 'You have not said so.')
-        pr.verdicts.delete(token.account)
+        if (!has) return error(404, `You have not ${name} this pull request.`)
+        pr.verdicts.delete(who)
         return { status: 204 }
       }
-      if (pr.verdicts.get(token.account) === verdict) return error(409, verdict === 'approved' ? 'You already approved this pull request.' : 'You already requested changes on this pull request.')
-      pr.verdicts.set(token.account, verdict)
-      return { status: 200, body: { type: 'participant', user: accountJson(token.account), role: 'PARTICIPANT', approved: verdict === 'approved', state: verdict } }
+      if (has) return error(409, `You already ${name} this pull request.`)
+      pr.verdicts.set(who, verdict)
+      return { status: 200, body: participantsOf(pr).find((x) => x.user.uuid === token.account.uuid) }
     }
     if (at.sub === 'merge') return merge(request, r, pr, at, body)
     return error(404, 'Resource not found')

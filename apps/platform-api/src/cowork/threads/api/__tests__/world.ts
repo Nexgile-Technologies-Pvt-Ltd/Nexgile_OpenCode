@@ -46,6 +46,8 @@ export interface ApiWorld extends ThreadsWorld {
   tell(threadId: string): Promise<void>
   /** Signs everybody in again: the clock went on. */
   again(): Promise<void>
+  /** Turns the switch of the feature for the organisation, as an operator does. `T.flags` turns it for the module of the threads alone. */
+  turn(isOn: boolean): Promise<void>
 }
 
 const isToken = (who: Who): who is Token => who !== null && !('cookie' in who)
@@ -58,10 +60,10 @@ export async function apiWorld(tag: string): Promise<ApiWorld> {
       insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.start_outside', ${{ enabled: true, allowOrgs: [org] }}::jsonb, now(), 'test')
       on conflict (key) do update set rules = jsonb_set(feature_flags.rules, '{allowOrgs}', (feature_flags.rules->'allowOrgs') || ${[org]}::jsonb)`
   }
-  // twice: the first one may be one that began before the switch was on
-  await w.deps.flags.refresh()
-  await w.deps.flags.refresh()
   const app = w.app()
+  // each app has switches of its own
+  const refresh = async () => void (await Promise.all([w.deps.flags.reread(), app.deps.flags.reread()]))
+  await refresh()
   const world = t as ApiWorld
   world.app = app
   world.heard = []
@@ -114,6 +116,10 @@ export async function apiWorld(tag: string): Promise<ApiWorld> {
   }
   world.again = async () => {
     for (const [name, person] of Object.entries(P) as Array<[keyof typeof P, Person]>) P[name] = await w.signIn(person.email)
+  }
+  world.turn = async (isOn) => {
+    await w.t.admin`update feature_flags set rules = jsonb_set(rules, '{denyOrgs}', ${isOn ? [] : [A]}::jsonb) where key = 'cloud.start_outside'`
+    await refresh()
   }
   const close = t.close.bind(t)
   world.close = async () => {

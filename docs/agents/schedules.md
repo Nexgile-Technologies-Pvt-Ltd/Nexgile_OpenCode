@@ -1,6 +1,6 @@
 # Schedules that people manage on a page
 
-What the clock starts stands in the package: [a start of the kind `schedule`](starts.md#the-clock). With this part, an administrator changes when it starts, on which days it does not, and with what, without a new release. The area can also have schedules of its own, for a workflow that a package has. Operators pause a schedule, let it go on and start it now. Everybody who looks after the area sees what became of each time.
+What the clock starts stands in the package: [a start of the kind `schedule`](starts.md#the-clock). With this part, an administrator changes when it starts, on which days it does not, and with what, without a new release. The area can also have schedules of its own, for a workflow that a package has. It can also have schedules that [call a web address](#call-a-web-address) by themselves, without any package. Operators pause a schedule, let it go on and start it now. Everybody who looks after the area sees what became of each time.
 
 This part is off until an administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or the settings file names it for an area:
 
@@ -22,6 +22,7 @@ The package keeps its say about everything else: a schedule gives no right. Whic
 | Would not start | A new release asks for a value that nobody gives, or one that is there does not fit any more. The page says which one, as soon as the release is active and not only when the time comes. Fill it in, and the schedule starts again |
 | Paused | Somebody has paused it. The page says who |
 | Held by a stop | A [stop](stops.md) holds its workflow, its release or the area. It goes on when the stop is lifted |
+| Its connection is missing | Only of one that [calls a web address](#call-a-web-address): the area has no connection of this name any more, or it leads to something else now. Nothing is called until there is one again |
 | Its workflow is gone | No active release has the workflow any more, or the clock cannot start it there. It goes on by itself when a release has it again |
 
 Press the title of a schedule, and what it says and its history open below the list. Times stand in the zone of the schedule. When your browser is in another zone, the page says beside it what that is for you.
@@ -60,6 +61,46 @@ Press **Keep** and write a reason for the record. It holds at once. **As the pac
 - **A case.** Whether two starts are the same case is decided by the `case_key` of the workflow, and by the one of the start for a schedule of a package. For a schedule of the area you can say that each start is a case of its own. When the first two of the next five belong to one case, the page says so, because the second one would begin nothing.
 - **When the package limits the start** with `at_once`, that holds too. An area can make the runs of a schedule wait for each other, and it cannot take away a limit of the package.
 - **When somebody else was faster**, the page says who changed what and why. What you wrote stays, and you choose which of the two holds.
+
+## Call a web address
+
+"Every working day at 06:30, send the report service the day before": for that nobody has to write a package. **New schedule**, and there **Call an address**, makes a schedule that sends one request each time.
+
+1. **Connection**: a [service over HTTP](http.md) of the area. It holds the host, the sign-in and the secret, so none of them stands in the schedule. A connection that signs in as [the person who works with it](person-access.md) cannot be chosen, because nobody is there when the clock calls, and neither can one whose sign-in stands inside of a SOAP message.
+2. **Method and path**. The path is what comes behind the address of the connection. Paste a whole address, and the form finds the connection and cuts it. It cannot lead out of the address of the connection. `GET` and `HEAD` only read. `POST`, `PUT`, `PATCH` and `DELETE` can change something over there, and need [a right of their own](#who-may-make-one).
+3. **Body**: any text up to 100,000 characters, JSON mostly. **Put into the body** writes a value of the planned time where the cursor is, such as `{{day_before}}`: the calendar is that of the schedule's zone, also on a day on which the clock changes. The same works in the path and in the headers. A name that is none of these values is refused, and other braces go out as they are.
+4. **When**, holidays, breaks and new tries, as for every schedule.
+5. **Expected answer**: from which status to which, 200 to 299 without it. Under **More** also words that a good answer has, looked for in its first 100 KB. Everything else is a call that went wrong, also a redirect, which is never followed.
+6. **At most**: so many seconds until the clock gives up, 1 to 300, 30 without it.
+
+**Call now** sends what stands in the form at once and once, before anybody keeps it. The dialog shows the whole request with the values of today. It is a real call.
+
+**Last calls** beside the form says of each one when it left, the status, how long it took and how the answer begins: its first 500 characters. Every secret that the Runtime knows, and what looks like one, stands there as dots. Whoever has the role auditor, approver or builder sees everything but the answer.
+
+**Tell somebody**: after so many calls in a row that went wrong, three without a word, and when a call took longer than so many seconds. The operators get one message until it works again, by email, or on the way of an [alert](alerts.md) of the kind `calls_wrong`.
+
+### When it goes wrong
+
+| What came | What happens |
+| --- | --- |
+| No connection was made, or 429 | It has not happened, so the same run tries it again after a pause, or after the time that the service names |
+| 401, 403, 404 and the other statuses from 400 to 499 | It has not happened. The run fails, and is [tried again](tries.md) when the schedule says so |
+| A failure of the service (500 to 599), a wrong answer, a redirect, no answer in time, or a line that broke, for `GET` and `HEAD` | Asking again harms nobody: the run fails, and is tried again when the schedule says so |
+| The same for a method that can change something | Nobody knows whether it happened. It does not go out again by itself: the run waits in the [Inbox](console.md#a-result-that-nobody-knows) until a person has looked over there and says so |
+| The same, and the schedule says that **the service can get the same call twice and does the work once** | It goes again, each time with the same key in the header `Idempotency-Key`, or in another header that you name |
+
+Several programs on one database call each time once. Killed at any place, a program that comes back finds what has left and does not send it a second time.
+
+### Who may make one
+
+An administrator makes, changes and tries one out. For a method that can change something they also need one of the roles of the [setting](area-settings.md) `callMakers`: `administrator` without a word, an empty list for nobody. It says who gives the Runtime work that no signed release has described, so a change of it always needs a second administrator. Whoever may only read cannot turn a `GET` into a `POST`. With `twoPeople: [schedules]` each schedule needs a second administrator too, who sees method, path, connection and times before they say yes.
+
+### It goes the way of every action
+
+Each call is a run, over the [gateway](gateway.md) like that of an agent. So these hold without a word in the schedule: the hosts of `connectionHosts` and the ban on addresses of the machine and of clouds, [stops](stops.md), limits of the area, [budgets](budgets.md), the [rules for content](content-rules.md) with a person who has to say yes, and the [record](record.md). The record has the request, the status and the time, not the answer.
+
+- **The connection is changed**: the next call goes over the new one. **It is deleted**: whoever removes it reads first which schedules call over it. These stop, their page says why, and the area hears it under Problems. They go on by themselves when there is one with the same name again. Times that came in between are over.
+- **What it cannot do**: use the answer. For that there is a workflow, which reads it and goes on. A call sends no file.
 
 ## When the workflow is gone
 
@@ -114,6 +155,20 @@ areas:
         whileRunning: wait                    # "start", "wait" or "leave_out"
         tryAgain: { times: 3, pause: 30m, longer: true, notAfter: "06:00" }   # see tries.md. "times: 0" is never
         case: each_time                       # "workflow" without it
+      call__p4r8b1cd:                         # one that calls a web address: "call__" and eight letters or digits
+        title: Send the turnover of the day
+        at: ["30 6 * * 1-5"]
+        timeZone: Europe/Berlin
+        call:
+          connection: shop                    # of the kind "http"
+          method: POST
+          path: /v2/reports/day
+          headers: { X-Kind: day }
+          body: '{ "day": "{{day_before}}" }'
+          expects: { from: 200, to: 204, contains: accepted }
+          within: 30                          # seconds
+          sameTwice: { header: X-Request-Id } # the service does the same call once. "{}" is Idempotency-Key
+          tell: { failed: 3, slowerThan: 10 } # "failed: 0" is never
     locked: [schedules.refunds_refund_nightly]   # no page changes this one
     twoPeople: [schedules]                    # each change needs a second administrator
 ```
@@ -122,7 +177,7 @@ The values of `time` are `day`, `day_before`, `week_start`, `last_week_start`, `
 
 - **Switched off**, the schedules are those of the packages again, as before, and those that the area has made start nothing. Its pages and routes are not there. What was said is kept, and holds again when the part is switched on. A schedule that somebody has paused stays paused, and the page Starts says so: let it go on before you switch the part off.
 - **In the record of the area**: `schedule.paused` and `schedule.went_on`, with who it was, and `setting.changed` for a new time or input. A run says whether the clock or a person has started it.
-- **In the database**: `triggers.by_area` is what the area says, and `schedule_starts` is the history. [database.md](database.md) has both.
+- **In the database**: `triggers.by_area` is what the area says, and `schedule_starts` is the history, and `schedule_calls` what came back from each call. [database.md](database.md) has them.
 - **In the log**: as for [every schedule](starts.md#in-the-log).
 
 | Route | Who | Does |
@@ -131,8 +186,10 @@ The values of `time` are `day`, `day_before`, `week_start`, `last_week_start`, `
 | `GET /schedules/{id}` and `/starts` | Everybody with a role of the area | One of them, and its history |
 | `POST /schedules/{id}/pause`, `/go-on`, `/start` | Operator, administrator | As the buttons. `Idempotency-Key` lets `start` be sent twice |
 | `GET /schedules/choices`, `POST /schedules/look` | Administrator | What a form offers, and what would come of a value. Both change nothing |
+| `PUT /schedules/calls/call__<name>`, `POST` there `/remove` | Administrator, also a key | Makes or changes [a call](#call-a-web-address), and takes it away |
+| `POST /schedules/calls/call__<name>/try` | Administrator, also a key | **Call now**. `Idempotency-Key` lets it be sent twice |
 | `PUT /settings/schedules.<name>` | Administrator | Changes one or makes one, as [every setting](area-settings.md) |
 
 All of them stand under `/api/v1/areas/<area>`, and [the API](runtime-openapi.json) has every field.
 
-The code is `packages/agent-runtime/src/schedules` (what an area can say, holidays), `packages/agent-runtime/src/triggers` (`schedule.ts` for the times, `schedules.ts` for the clock, `schedule-desk.ts` for the page) and `apps/agent-console/src/schedules`.
+The code is `packages/agent-runtime/src/schedules` (what an area can say, holidays), `packages/agent-runtime/src/triggers` (`schedule.ts` for the times, `schedules.ts` for the clock, `schedule-desk.ts` for the page), `call.ts` and `call-release.ts` for a call, and `apps/agent-console/src/schedules`.

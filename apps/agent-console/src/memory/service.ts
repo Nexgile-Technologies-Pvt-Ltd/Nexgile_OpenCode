@@ -63,13 +63,14 @@ export const isOptional = ({ optionalWith }: OfferField, signIn: SignInWay): boo
 /** Everybody has another address, or there is only the public one: somebody says it. For the others it comes out of the region. */
 export const needsAddress = ({ address, needsAddress: isOwn }: Offer): boolean => address !== null || isOwn
 
-export type DraftField = 'address' | 'key' | 'agreed' | OfferField['name']
-/** What a person has to fill in still, by its field. */
-export function missingIn(offer: Offer, { address, place, signIn, way, keys, named, isAgreed }: ServiceDraft): ReadonlyMap<DraftField, TextKey> {
+export type DraftField = 'address' | 'key' | 'join' | 'agreed' | OfferField['name']
+/** What a person has to fill in still, by its field. `hasJoined`: they have looked at the tools of the server, where it is one with tools. */
+export function missingIn(offer: Offer, { address, place, signIn, way, keys, named, isAgreed }: ServiceDraft, hasJoined = false): ReadonlyMap<DraftField, TextKey> {
   const missing = new Map<DraftField, TextKey>()
   if (needsAddress(offer) && address.trim() === '') missing.set('address', 'memoryService.address.missing')
   for (const field of fieldsOf(offer, signIn)) if (!isOptional(field, signIn) && !place[field.name]?.trim()) missing.set(field.name, 'memoryService.field.missing')
   if (signIn === 'key' && named === null && keys[way].trim() === '') missing.set('key', way === 'value' ? 'memoryService.key.missing' : 'memoryService.place.missing')
+  if (offer.joins && !hasJoined) missing.set('join', 'memoryService.lookFirst')
   if (!isAgreed) missing.set('agreed', 'memoryService.yes.missing')
   return missing
 }
@@ -86,7 +87,7 @@ export type KeyGiven = { value: string } | { vault: string } | { aws: string } |
 export const keyOf = ({ way, keys, named }: Pick<ServiceDraft, 'way' | 'keys' | 'named'>): KeyGiven => (named === null ? ({ [way]: keys[way].trim() } as KeyGiven) : { named })
 
 /** What it is called. A kind that no company sells has a name in the language of the page. */
-export const titleOf = ({ id, title, vendor }: Pick<Offer, 'id' | 'title' | 'vendor'>): { key: TextKey } | { title: string } => (vendor === null && id === 'own' ? { key: 'memoryService.kind.own' } : { title })
+export const titleOf = ({ id, title, vendor }: Pick<Offer, 'id' | 'title' | 'vendor'>): { key: TextKey } | { title: string } => (vendor === null && (id === 'own' || id === 'mcp') ? { key: `memoryService.kind.${id}` } : { title })
 
 /**
  * The calls that the service lacks now, when they are others than somebody has said: then it is asked for one that is not there, or not asked for one that

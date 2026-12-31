@@ -87,15 +87,16 @@ export interface FakeServerPullRequest {
   /** The head, once it is closed or its branch is gone. */
   head: string
   author: FakeServerUser
-  reviewers: Array<{ user: FakeServerUser; status: 'UNAPPROVED' | 'APPROVED' | 'NEEDS_WORK' }>
+  reviewers: Array<{ user: FakeServerUser; status: 'UNAPPROVED' | 'APPROVED' | 'NEEDS_WORK'; at?: string }>
+  /** Who said something without being asked. */
+  others?: Array<{ user: FakeServerUser; status: 'UNAPPROVED' | 'APPROVED' | 'NEEDS_WORK'; at?: string }>
   mergeCommit: string | null
   createdAt: number
   updatedAt: number
   closedAt: number | null
   comments: FakeServerComment[]
-  /** PRQ-5: how many messages those who follow it got; the commit that each one read last. */
+  /** PRQ-5: how many messages those who follow it got. */
   messages: number
-  lastReviewed: Map<FakeServerUser, string>
 }
 
 export interface FakeServerBuild {
@@ -252,13 +253,13 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   const baseOf = (r: FakeServerRepository, p: FakeServerPullRequest) => (p.mergeCommit ? r.git.commit(p.mergeCommit)!.parents[0]! : (r.git.head(p.target) ?? p.head))
   const pullRequestJson = (r: FakeServerRepository, p: FakeServerPullRequest) => {
     const ref = (branch: string, sha: string, repository: object) => ({ id: `refs/heads/${branch}`, displayId: branch, latestCommit: sha, type: 'BRANCH', repository })
-    const participant = (user: FakeServerUser, role: string, status = 'UNAPPROVED') => ({ user: userJson(user), role, approved: status === 'APPROVED', status })
+    const participant = (user: FakeServerUser, role: string, status = 'UNAPPROVED', at?: string) => ({ user: userJson(user), role, approved: status === 'APPROVED', status, ...(at ? { lastReviewedCommit: at } : {}) })
     const elsewhere = (fullName: string) => ({ slug: fullName.split('/')[1], id: 9_000_001, project: { key: fullName.split('/')[0] } })
     return {
       id: p.id, version: p.version, title: p.title, description: p.description, state: p.state, open: p.state === 'OPEN', closed: p.state !== 'OPEN', draft: p.draft, createdDate: p.createdAt, updatedDate: p.updatedAt,
       ...(p.closedAt === null ? {} : { closedDate: p.closedAt }), locked: false,
       fromRef: ref(p.source, headOf(r, p), p.fork === null ? repositoryJson(r) : elsewhere(p.fork)), toRef: ref(p.target, r.git.head(p.target) ?? p.head, p.into === null ? repositoryJson(r) : elsewhere(p.into)),
-      author: participant(p.author, 'AUTHOR'), reviewers: p.reviewers.map((x) => participant(x.user, 'REVIEWER', x.status)), participants: [],
+      author: participant(p.author, 'AUTHOR'), reviewers: p.reviewers.map((x) => participant(x.user, 'REVIEWER', x.status, x.at)), participants: (p.others ?? []).map((x) => participant(x.user, 'PARTICIPANT', x.status, x.at)),
       properties: { commentCount: p.comments.length, openTaskCount: 0, ...(p.mergeCommit ? { mergeCommit: { id: p.mergeCommit, displayId: p.mergeCommit.slice(0, 11) } } : {}) },
       links: { self: [{ href: `${baseUrl}/projects/${r.project}/repos/${r.slug}/pull-requests/${p.id}` }] },
     }
@@ -429,7 +430,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   function makePullRequest(r: FakeServerRepository, seed: Parameters<FakeServerRepository['pullRequest']>[0]): FakeServerPullRequest {
     const pr: FakeServerPullRequest = {
       id: pullsOf(r).length + 1, version: 0, title: seed.title ?? `Merge ${seed.source}`, description: seed.description ?? '', state: 'OPEN', draft: seed.draft ?? false, source: seed.source, target: seed.target ?? r.mainBranch, fork: seed.fork ?? null, into: seed.into ?? null,
-      head: r.git.head(seed.source)!, author: seed.author ?? ada(), reviewers: (seed.reviewers ?? []).map((user) => ({ user, status: 'UNAPPROVED' })), mergeCommit: null, messages: 0, lastReviewed: new Map(), createdAt: now(), updatedAt: now(), closedAt: null, comments: [],
+      head: r.git.head(seed.source)!, author: seed.author ?? ada(), reviewers: (seed.reviewers ?? []).map((user) => ({ user, status: 'UNAPPROVED' })), mergeCommit: null, messages: 0, createdAt: now(), updatedAt: now(), closedAt: null, comments: [],
     }
     pullsOf(r).push(pr)
     return pr
@@ -461,12 +462,15 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   }
 
   /** PRQ-5: what somebody says of a pull request as a whole; null: it is so now. */
-  function decide(pr: FakeServerPullRequest, user: FakeServerUser, status: unknown, commit: unknown): SourceAnswer | null {
+  function decide(r: FakeServerRepository, pr: FakeServerPullRequest, user: FakeServerUser, status: unknown, commit: unknown): SourceAnswer | null {
     if (status !== 'APPROVED' && status !== 'NEEDS_WORK' && status !== 'UNAPPROVED') return error(400, 'The status is invalid.', 'ArgumentValidationException')
     if (pr.state !== 'OPEN') return error(409, 'This pull request has already been closed.', 'pull.IllegalPullRequestStateException')
     if (pr.author === user) return error(409, 'Authors may not update their status.', 'pull.InvalidPullRequestParticipantStatusException')
-    pr.reviewers = [...pr.reviewers.filter((x) => x.user !== user), { user, status }]
-    if (typeof commit === 'string') pr.lastReviewed.set(user, commit)
+    if (commit !== undefined && commit !== headOf(r, pr)) return error(409, 'The pull request has changed.', 'pull.PullRequestOutOfDateException')
+    const own: FakeServerPullRequest['reviewers'][number] = [...pr.reviewers, ...(pr.others ?? [])].find((x) => x.user === user) ?? { user, status }
+    // whoever was not asked is a participant from then on
+    if (!pr.reviewers.includes(own) && !pr.others?.includes(own)) (pr.others ??= []).push(own)
+    Object.assign(own, { status, at: headOf(r, pr) })
     return null
   }
 
@@ -568,21 +572,28 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       if (method !== 'PUT') return error(405, 'Method not allowed', 'MethodNotAllowedException')
       if (pending.length === 0) return none('There is no review in progress.', 'pull.NoSuchPullRequestReviewException')
       const { commentText, lastReviewedCommit, participantStatus } = body()
-      const refused = participantStatus === undefined ? null : decide(pr, token.user, participantStatus, lastReviewedCommit)
+      const refused = participantStatus === undefined ? null : decide(r, pr, token.user, participantStatus, lastReviewedCommit)
       if (refused) return refused
       for (const c of pending) c.isPending = false
       if (commentText) pr.comments.push(makeComment(token.user, String(commentText)))
       pr.messages++
       return { status: 204 }
     }
-    if (at.sub === 'participants' && at.third) {
-      if (method !== 'PUT') return error(405, 'Method not allowed', 'MethodNotAllowedException')
-      if (at.third !== slugOf(token.user.name)) return error(409, 'You can only change your own status.', 'pull.InvalidPullRequestParticipantStatusException')
+    // PRQ-5, PRQ-9 (https://developer.atlassian.com/server/bitbucket/rest/v1002/api-group-pull-requests/, read 2026-12-31): one's own status, never of one's own pull request
+    if (at.sub === 'participants') {
+      const all = [...pr.reviewers, ...(pr.others ?? [])]
+      const roleOf = (user: FakeServerUser) => (user === pr.author ? 'AUTHOR' : pr.reviewers.some((x) => x.user === user) ? 'REVIEWER' : 'PARTICIPANT')
+      if (method === 'GET' && !at.third) return listOf(request, [pr.author, ...all.map((x) => x.user)].map((user) => {
+        const status = all.find((x) => x.user === user)?.status ?? 'UNAPPROVED'
+        return { user: userJson(user), role: roleOf(user), status, approved: status === 'APPROVED' }
+      }))
+      if (method !== 'PUT' || !at.third) return error(405, 'Method not allowed', 'MethodNotAllowedException')
+      if (at.third !== slugOf(token.user.name)) return error(400, 'The status of another user cannot be changed.', 'ArgumentValidationException')
       const { status, lastReviewedCommit } = body()
-      const refused = decide(pr, token.user, status, lastReviewedCommit)
+      const refused = decide(r, pr, token.user, status, lastReviewedCommit)
       if (refused) return refused
       pr.messages++
-      return { status: 200, body: { user: userJson(token.user), role: 'REVIEWER', approved: status === 'APPROVED', status, lastReviewedCommit } }
+      return { status: 200, body: { user: userJson(token.user), role: roleOf(token.user), approved: status === 'APPROVED', status, lastReviewedCommit: headOf(r, pr) } }
     }
     if (at.sub === 'merge') {
       if (pr.state !== 'OPEN') return error(409, 'This pull request has already been closed.', 'pull.IllegalPullRequestStateException')

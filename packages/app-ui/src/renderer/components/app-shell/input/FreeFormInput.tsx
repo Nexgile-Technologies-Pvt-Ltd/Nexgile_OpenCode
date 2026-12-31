@@ -1,7 +1,7 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
-import { useDictationHost, useRoleAllows } from '@/host'
+import { ownUseOfHost, useDictationHost, useRoleAllows } from '@/host'
 import type { HostDictation } from '@/dictation/source'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
@@ -412,6 +412,7 @@ export function FreeFormInput({
   onRequestExpand,
 }: FreeFormInputProps) {
   const { t } = useTranslation()
+  const OwnUseSign = ownUseOfHost()?.Sign
 
   // Default placeholders (i18n-aware). Desktop shows one plain prompt; compact (touch) layouts
   // rotate through tips that make sense there.
@@ -2580,6 +2581,9 @@ export function FreeFormInput({
 
           {/* The session's goal while one is in force (Claude Code's "◎ /goal active"); opens its status */}
           <GoalChip sessionId={sessionId} isProcessing={isProcessing} />
+
+          {/* How much is left of the person's budget, from its warning on (CTL-12) */}
+          {OwnUseSign && <OwnUseSign work="chat" isCompact={!!compactMode} isWorking={isProcessing} />}
 
           {/* Context usage meter, right of the permission chip: a quiet ring that opens the /context card
               (as Claude Code's), and from 80% the chip with the percent that compacts. Percent text is

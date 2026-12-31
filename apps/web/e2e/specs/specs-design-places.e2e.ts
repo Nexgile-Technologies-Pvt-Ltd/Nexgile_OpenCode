@@ -127,8 +127,9 @@ test('from a new feature to the first word of its design in two presses, and the
   // deleted with its feature, and there again with it
   const owner = clientOf(team)
   await openShown(page, team, shop.url('/design/vouchers'), text(page))
-  // the page asks for its comments, and for a place of that name, and there is neither
-  team.people[EDDIE]!.consoleGuard.allow(/\/comment-threads|\/feature-designs\/places\/vouchers/)
+  // the page asks once more for what stands beside it, and for a place of that name, and there is none of it
+  team.people[EDDIE]!.consoleGuard.allow(/\/feature-designs\/places\/vouchers/)
+  team.people[EDDIE]!.consoleGuard.allow(new RegExp(`/documents/${design!.id}/`))
   await owner.call('specs.projectDocs.delete', { params: { orgId: team.orgId, documentId: gift.id } })
   await expect(page.locator('main')).toContainText(en('web.shell.notFound.title'), { timeout: 30_000 })
   await owner.call('specs.projectDocs.restore', { params: { orgId: team.orgId, projectId: shop.id, documentId: gift.id } })

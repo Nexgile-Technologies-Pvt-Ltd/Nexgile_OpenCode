@@ -184,6 +184,8 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
   const usesAi = useFlag('cloud.ai', org.orgId)
   // WHL-6: it stands in the place of Get started, which would begin the same with other words; one that was begun stays
   const lacksPages = usesAi && !part && home.status === 'ready' && home.home.lacksWholeProduct === true
+  // while the home is on its way nobody knows which of the two stands there: a button that changes its words under the hand helps nobody
+  const holdsBack = lacksPages || (hasDepth && home.status === 'loading')
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
@@ -222,7 +224,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
         </div>
       </div>
       {lacksPages && <WholeProductBlock place={place} />}
-      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && !(lacksPages && runUnderWay(getStarted) === null) && (
+      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && !(holdsBack && runUnderWay(getStarted) === null) && (
         <GetStartedBlock
           view={getStarted}
           onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}

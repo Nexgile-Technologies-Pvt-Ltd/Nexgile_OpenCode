@@ -28,6 +28,7 @@ async function sumIn(page: Page, name: string): Promise<number> {
 }
 
 test('the days, the agents, the workflows and the models each add up to the calls in the record; a click on a day shows that day', async ({ context, bench }) => {
+  await bench.asWritten('garden')
   await bench.tell('bookings', { area: 'garden', sponsor: 'Paula Sponsor' })
   const { runId } = await bench.tell('book', { area: 'garden' })
   await bench.tell('book', { area: 'garden', workflow: 'phone' })
@@ -84,6 +85,7 @@ test('the days, the agents, the workflows and the models each add up to the call
 })
 
 test('a call without a price is said loudly, and so is a limit of which 80% is used', async ({ context, bench }) => {
+  await bench.asWritten('valley')
   await bench.tell('bookings', { area: 'valley', sponsor: 'Paula Sponsor', limit: '{ sum_of: "${input.amount}", currency: EUR, max: "500.00", per: day, for: agent }' })
   const { runId } = await bench.tell('book', { area: 'valley', amount: '390.00' })
   await bench.tell('called', { area: 'valley', runId, calls: [{ day: dayAgo(1), usd: null, model: 'too-new' }, { day: dayAgo(1), usd: null, model: 'too-new' }] })
@@ -106,6 +108,7 @@ test('a call without a price is said loudly, and so is a limit of which 80% is u
 })
 
 test('days that make no sense are said and not asked; days without a call are said too', async ({ context, bench }) => {
+  await bench.asWritten('desert')
   const page = await open(bench, context, 'desert')
   await expect(main(page).getByText('No model was called on these days.')).toBeVisible()
   await expect(main(page).getByRole('img')).toHaveCount(0)
@@ -129,6 +132,7 @@ test('days that make no sense are said and not asked; days without a call are sa
 })
 
 test('an auditor sees all of it without a button that stops, and an approver sees none of it', async ({ browser, bench }) => {
+  await bench.asWritten('canal')
   await bench.tell('bookings', { area: 'canal', sponsor: 'Paula Sponsor' })
   await bench.tell('book', { area: 'canal' })
   const [auditor, approver] = await Promise.all([browser.newContext(), browser.newContext()])

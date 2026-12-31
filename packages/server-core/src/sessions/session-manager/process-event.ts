@@ -23,6 +23,7 @@ import { noteLargeResultFileUse } from '../../decisions/large-results'
 import { countOpenTurn, countTurnUsage } from './turn-usage-count'
 import { stopTurnAtCostLimit } from './chat-cost-limit'
 import { noteToolOutcome } from './model-settings'
+import { stepEnded } from './moves'
 import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
 import { allowInvestigatorRecovery } from './investigator-recovery'
 import { getAgentKeyBroker } from '@nexgile/shared/agent/key-broker'
@@ -496,6 +497,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         const turn = managed.messages.findLast(m => m.role === 'user')?.id ?? ''
         const recover = inferredError && allowInvestigatorRecovery(managed, managed.modeSlug, turn, toolName, formattedResult)
         if (!recover) await noteToolOutcome.call(this, managed, inferredError)
+        await stepEnded.call(this, managed)
       }
       break
     }

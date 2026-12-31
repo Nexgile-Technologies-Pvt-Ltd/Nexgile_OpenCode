@@ -19,7 +19,12 @@ test.each(['staging', 'production', 'prod'])('NEXGILE_ENV=%s is refused before t
 
 describe('what a use may be', () => {
   test('only the amount is needed', () => {
-    expect(parseSeedSpendArgs(args([{ usd: 1.5 }]))).toEqual({ org: 'acme-dev', uses: [{ usd: 1.5, userId: null, work: 'chat', model: 'made-up-model', priced: true, minutesAgo: 0 }] })
+    expect(parseSeedSpendArgs(args([{ usd: 1.5 }]))).toEqual({ org: 'acme-dev', uses: [{ usd: 1.5, userId: null, work: 'chat', model: 'made-up-model', priced: true, minutesAgo: 0, chat: null }] })
+  })
+
+  test('with where it was: the workspace and the chat, what it is called and how long its agent worked', () => {
+    const workspaceId = '0197d1c0-0000-7000-8000-000000000001'
+    expect(parseSeedSpendArgs(args([{ usd: 1, chat: { workspaceId, sessionId: 's-1', title: 'Voucher', seconds: 90 } }])).uses[0]!.chat).toEqual({ workspaceId, sessionId: 's-1', threadId: null, runnerProjectId: null, title: 'Voucher', seconds: 90 })
   })
 
   test.each([
@@ -30,6 +35,8 @@ describe('what a use may be', () => {
     ['a kind of work that is not one', [{ usd: 1, work: 'sleep' }]],
     ['somebody who is no id', [{ usd: 1, userId: 'owner@acme.test' }]],
     ['a field too many', [{ usd: 1, price: 2 }]],
+    ['a chat without a workspace', [{ usd: 1, chat: { sessionId: 's-1' } }]],
+    ['a chat that took less than no time', [{ usd: 1, chat: { workspaceId: '0197d1c0-0000-7000-8000-000000000001', sessionId: 's-1', seconds: -1 } }]],
   ])('%s is refused', (_name, uses) => {
     expect(() => parseSeedSpendArgs(args(uses))).toThrow(SeedUsageError)
   })

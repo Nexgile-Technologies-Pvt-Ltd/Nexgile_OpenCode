@@ -127,10 +127,49 @@ person can stand over the end. A new image with an older platform counts nothing
 - **Settings, Usage and plan** (`apps/web/src/budgets/`): the organisation's month with its forecast, the budgets with what is
   used of each, who comes near, what a person reads at the end. Whoever may see the use reads it; Owners and Admins
   change it there. It is read again every half a minute.
-- **Account, Usage** (`apps/web/src/account/UsageTab.tsx`): one's own use in each space, today and this month, by kind of
-  work, and what is left.
+- **Account, Usage** (`apps/web/src/account/UsageTab.tsx`): one's own use, one space at a time: what is left and when it
+  begins anew, and [where it went](#what-a-person-used).
+- **The sign at the box where one writes** (`apps/web/src/budgets/OwnUse.tsx`): [below](#the-small-sign).
 - **Settings, AI**: the prices of the contract at each model of a connection, while the switch is on. With the switch off
   the fields are not there, and prices that were entered stay as they are.
+
+## What a person used
+
+Under **Account, Usage** each person sees what they used of their budgets, in money and in time (CTL-12): a day, a week or
+a month, back to 400 days ago, by day, by kind of work, by model, by workspace, and each chat and thread with its name. A name
+opens the chat. The same numbers come from the API with the person's own token (`budgets.use`, `budgets.places`).
+
+- **The rows are those that budgets count** (`spend_entries`), so every sum is that of the budgets, and the sum of a person's
+  month is the one that an administrator reads for them. What a workspace is using now and did not report yet is a part of the
+  sum, named as "being used right now": it gets its own line when the step ends.
+- **The time** is how long agents worked: the length of the turns that ended, as the workspace reports them (a row with
+  `work_ms` and no costs). It is counted from the version of the runner that sends it, and for whoever paid for the turn.
+- **Names of chats and threads** come with the end of a turn from their workspace, which takes secrets out of them
+  (`spend_places`). Only the person reads them: a name stays when the workspace is deleted, so that a line does not lose its
+  meaning, and goes with the person's account, or after 400 days.
+- **What has no chat of its own** is one line for each kind of work: quick chats without a workspace, dictation, the agents of
+  Specs and Studio, scans.
+- **Whoever sees the use of the organisation** reads one sum for each person and month ("What each person used this month"),
+  and never the names of their chats or how long they worked. There is no route that answers this about somebody else, and a
+  token of the organisation, which belongs to nobody, is refused (403 `person_needed`). An organisation that
+  [shows nobody what single people do](../agents/members.md#show-what-single-people-do) lists nobody there (`shown: false`).
+- The page of the use of the organisation ([usage and quotas](usage-and-quotas.md)) counts days of UTC and whoever asked;
+  budgets count days in the organisation's time zone and whoever pays. In an organisation in UTC in which nobody works in the
+  workspace of somebody else both say the same.
+- When the numbers cannot be read again, the old ones stay with "as of 9:40".
+
+**The cost of a chat, a thread and a project** in a workspace says beside it which part counts for the budget of whoever
+looks: in a shared chat each person pays for what they asked (`budgets.chat`). A workspace names the thread and the project
+with each cost (`usage.ai_tokens`), so all chats that a thread had count together. While the platform knows nothing of it
+(`isKnown: false`, as with a workspace of an older version), the line is not there: it would deny the cost beside it.
+
+### The small sign
+
+From the warning of a budget on, a small sign stands at the box where one writes: "5.60 left". A press opens the page above.
+It looks at the budgets that hold for what the box starts (a chat, the work of a project, Specs, Studio) and names the one
+that is nearest to its end. A person can switch it off on that page: then it comes only from 95 % on
+(`USE_SIGN_LATE_PERCENT`). The choice is the person's, on every device (`quietUseSign` of `PATCH /api/v1/me`). A guest has no
+sign, and the desktop app has none.
 
 ## Who is told
 
@@ -149,6 +188,10 @@ anew.
 | `GET /api/v1/orgs/:orgId/budgets` | `usage.read` (token: `usage:read`) | the budgets with used, forecast and state, the month by kind of work, who comes near, models without a price |
 | `GET …/budgets/people?q=&cursor=` | the same | the exceptions, 50 a page, searched by name or address |
 | `GET …/budgets/mine` | everybody in the organisation | one's own budgets, today and this month. Of a budget of the organisation only whether it is at its end |
+| `GET …/budgets/mine/use?period=day\|week\|month&at=2026-12-31` | everybody, about themself | the day, the week or the month that `at` is in (today when left out): sum, time, by day, kind of work, model and workspace |
+| `GET …/budgets/mine/places?period=&at=&q=&cursor=` | the same | the chats and threads of that time, the most expensive first, 50 a page, searched by the name of the chat or its workspace |
+| `GET …/budgets/mine/chat?workspaceId=&sessionId=\|threadId=\|runnerProjectId=` | the same | what one chat, thread or project used of their budget: altogether, today, this month |
+| `GET …/budgets/each?period=&at=&q=&cursor=` | `usage.read` (token: `usage:read`) | the sum of each person, the largest first, 50 a page |
 | `POST …/budgets`, `PATCH …/budgets/:id`, `DELETE …/budgets/:id?expectedVersion=` | `budget.manage`, in a browser session | add, change, take away |
 
 **The forecast** is what the period will have cost when it goes on like this: what was used, divided by the part of the
@@ -156,9 +199,9 @@ period that is over. It is left out while less than a twentieth of the period is
 
 ## Kept how long
 
-One row for each use 400 days, as the events of the page of the use; the sums 25 months; notices 13 months; settled
+One row for each use and the names of chats 400 days, as the events of the page of the use; the sums 25 months; notices 13 months; settled
 purses 31 days (`usage.retention`). When a person's account is deleted, their name goes from the rows, and their own
-sums and exceptions are deleted; what the organisation spent stays. The export of an organisation holds
+sums, exceptions and names of chats are deleted; what the organisation spent stays. The export of an organisation holds
 `spend_budgets`, `spend_entries` and `spend_buckets`.
 
 ## Looking after it

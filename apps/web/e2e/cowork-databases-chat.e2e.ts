@@ -5,17 +5,22 @@
  * - The panel Data opens beside the chat with the first question, shows what was asked and how it ended, and stays closed for whoever closes it.
  * - All rows are in a file that the agent can read in its sandbox. The password of the database is nowhere in the workspace.
  * - With the switch off a new chat has no such tool and no such view.
+ * - The container is killed in the middle of a question and right after one, and its line to the platform is away for a minute: each question has one end, none
+ *   is asked twice, and the chat goes on.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { allMessagesText, autoModeVerdict, isAutoModeReview, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
+import { allMessagesText, autoModeVerdict, isAutoModeReview, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { bodyOf, change, closeShop, connect, openShop, setDatabases, type Shop } from './support/databases.ts'
 import { inContainer } from './support/door.ts'
-import { expect, signInAs, test } from './support/fixtures.ts'
+import { containerOf, killRunner, withoutNetwork } from './support/killed-runner.ts'
+import { platformClient } from './support/platform.ts'
+import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { holds } from './support/waits.ts'
 import { allowFakeGithubFavicon, createReadyWorkspace, deleteWorkspaces, shareModel } from './support/workspace.ts'
 
 let shop: Shop | undefined
@@ -51,6 +56,10 @@ async function say(page: Page, text: string): Promise<void> {
   await page.keyboard.type(text)
   await page.keyboard.press('Enter')
 }
+/** As long as the connection lets it. */
+const MINUTES = 'SELECT count(*) AS n FROM sales.orders a CROSS JOIN sales.orders b CROSS JOIN (SELECT id FROM sales.orders LIMIT 1000) c'
+/** What was asked, the newest first. */
+const recordOf = async (page: Page, org: TestOrg, connectionId: string) => (await platformClient(page.request).call('data.questions', { params: { orgId: org.id, connectionId }, query: {} })).items
 async function shot(page: Page, name: string): Promise<void> {
   const folder = process.env.SHOTS
   if (folder) await page.screenshot({ path: `${folder}/${name}.png` })
@@ -156,4 +165,60 @@ test('@slow a chat asks a database, and the panel beside it shows what was asked
   await say(page, 'Question three: how many?')
   await expect(page.getByText('Question three is answered.').first()).toBeVisible({ timeout: 60_000 })
   expect(tools).toEqual([])
+})
+
+test('@slow a runner that is killed while it asks, and one whose line is away for a minute: each question has one end, and the chat goes on', async ({ page, org, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
+  test.setTimeout(600_000)
+  allowFakeGithubFavicon(consoleGuard)
+  requestGuard.allow('https://host.docker.internal:4112')
+  consoleGuard.allow(/WebSocket|ERR_|status of (404|409|5\d\d)/)
+  await setDatabases(page.request, org, true)
+  const { id } = await connect(page.request, org, bodyOf(shop!))
+  await change(page.request, org, id, { seen: { schemas: ['sales'], tables: [] }, limits: { bytes: 1e14, personDayBytes: 1e14, seconds: 60, rows: 100, asksWithoutEstimate: false } })
+  const questions = async (title: string) => (await recordOf(page, org, id)).filter((question) => question.title === title)
+  const stateOf = async (title: string) => (await questions(title)).map(({ state }) => state).join()
+
+  // `ask <title> quickly` or `slowly`: one question, and then what the agent heard of it
+  const heard: string[] = []
+  const scripted = await scriptedModel((body): FakeTurn | undefined => {
+    if (isAutoModeReview(body)) return { content: autoModeVerdict('allow') }
+    const [, title, how] = /ask (\w+) (quickly|slowly)/.exec(lastUserText(body)) ?? []
+    const tool = offeredToolName(body, /database_ask$/)
+    if (!title || !tool) return undefined
+    if (lastMessageRole(body) !== 'tool') return { toolCalls: [{ name: tool, arguments: { database: 'sales', title, sql: how === 'slowly' ? MINUTES : 'SELECT count(*) AS n FROM sales.orders' } }] }
+    heard.push(`${title}: ${toolResultTexts(body).at(-1)}`)
+    return { content: `${title} is over.` }
+  }, { reply: 'Ready.' })
+  await shareModel(org, scripted)
+  const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted, guard: consoleGuard }, { repository: 'shop-demo' })
+  const project = page.url()
+  const route = new URL(project).searchParams.get('route')!
+  /** In a chat of its own. */
+  const please = async (words: string) => (await newChat(page, project), await say(page, `Please ${words}`))
+  const isOver = (title: string) => expect(page.getByText(`${title} is over.`).first()).toBeVisible({ timeout: 120_000 })
+
+  // in the middle of a question: the platform hears that nobody waits, and stops it
+  await please('ask first slowly')
+  await expect.poll(() => stateOf('first'), { timeout: 60_000 }).toBe('running')
+  await killRunner(page, org, workspace.id, route)
+  await expect.poll(() => stateOf('first'), { timeout: 30_000 }).toBe('stopped')
+  await please('ask second quickly')
+  await isOver('second')
+  expect(await stateOf('second')).toBe('ok')
+
+  // right after the platform has given the rows
+  await please('ask third quickly')
+  await expect.poll(() => stateOf('third'), { timeout: 60_000, intervals: [50] }).toBe('ok')
+  await killRunner(page, org, workspace.id, route)
+
+  // its line is away for a minute: the agent hears that it broke, and does not ask again by itself
+  await please('ask fourth slowly')
+  await expect.poll(() => stateOf('fourth'), { timeout: 60_000 }).toBe('running')
+  const container = containerOf(workspace.id)
+  await withoutNetwork(workspace.id, () => holds(() => containerOf(workspace.id), container, 60_000, 'the container while its line is away'))
+  await expect.poll(() => stateOf('fourth'), { timeout: 60_000 }).toMatch(/^(stopped|failed)$/)
+  await expect.poll(() => heard.filter((line) => line.startsWith('fourth')).join('\n'), { timeout: 60_000 }).toMatch(/broke|stopped|limit/)
+  await please('ask fifth quickly')
+  await isOver('fifth')
+  expect((await recordOf(page, org, id)).map(({ title, state }) => `${title} ${state === 'failed' ? 'stopped' : state}`)).toEqual(['fifth ok', 'fourth stopped', 'third ok', 'second ok', 'first stopped'])
 })

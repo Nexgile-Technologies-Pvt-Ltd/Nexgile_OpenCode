@@ -35,7 +35,7 @@ type One = { orgId: string; repositoryId: string; number: number }
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 /** Somebody who types saves every few seconds. */
-const SAVES: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
+const SAVES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 /** Each writes at the Git host, or starts an agent. */
 const SENDS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 /** The whole answer of the host about a merge. */

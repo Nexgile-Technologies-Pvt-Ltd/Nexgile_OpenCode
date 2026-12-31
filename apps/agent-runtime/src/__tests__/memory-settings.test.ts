@@ -60,7 +60,7 @@ test('which memory services of other companies an area may use, and how long a s
   // none at all is something else than nothing said
   expect(read('{ services: [] }')[0]!.services).toEqual([])
   expect(read('{ services: null, waitSeconds: null }')[0]).toEqual(USUAL)
-  expect(problemOf('{ services: [zep] }')).toStartWith('memory.services.0 is none of the memory services that the Runtime knows: mem0, agentcore, azurefoundry, vertex, supermemory, own')
+  expect(problemOf('{ services: [zep] }')).toStartWith('memory.services.0 is none of the memory services that the Runtime knows: mem0, agentcore, azurefoundry, vertex, supermemory, own, mcp')
   expect(problemOf('{ services: agentcore }')).toStartWith('memory.services')
   for (const [seconds, says] of [[0.1, 'has to be 0.2 or more'], [31, 'has to be 30 or less'], [-1, 'has to be 0.2 or more']] as const) expect([seconds, problemOf(`{ waitSeconds: ${seconds} }`)]).toEqual([seconds, `memory.waitSeconds ${says}`])
 })

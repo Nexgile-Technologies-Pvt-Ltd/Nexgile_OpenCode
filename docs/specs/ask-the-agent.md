@@ -140,7 +140,7 @@ A question gets a short answer: 3 minutes and 0.50 USD. A request to write somet
 invoices", needs longer. With the rollout switch `specs.full_depth` on (TIM-1) such a request takes the time it needs:
 
 - **Which requests.** What you wrote says so, in any language of the app, or the agent begins to write or plans to. The runs that read a lot, such as
-  reverse engineering or a review, work the same way. A question stays a question, as fast and as cheap as before. It is for people who may suggest
+  reverse engineering or a review, work the same way, and so does the first draft of a new change once you agreed to its card. A question stays a question, as fast and as cheap as before. It is for people who may suggest
   changes in the project.
 - **It goes on by itself.** The answer is made in parts of at most 15 minutes, one after the other, up to an hour in all. You see one answer and one
   card for each new page.
@@ -165,6 +165,7 @@ The work ends when all that was planned is there. It ends earlier, and says why,
 | the agents of the organisation may not cost more today, or the plan has nothing left this month | the same, or wait for the next day |
 | you may no longer write in the project, or signed out on all devices | sign in again, or ask an admin of the project |
 | nothing new came of it, twice in a row | say what it should do differently |
+| its steps failed 20 times one after another, and nothing was written in between | **Go on**, or choose another model. The number is the "Error & Repetition Limit" of the AI connection, when it has one |
 | the AI model or the workspace did not answer several times | **Go on** later |
 
 **Go on** keeps the pages: the agent reads what is there and writes what is missing on the same card.
@@ -189,7 +190,7 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.
 - **Nothing is forgotten.** A chat with pages that you did not take over yet is a line under [Waits for you](getting-started.md#waits-for-you) on the project's home, with
-  the number of its pages; **Read** opens the list.
+  the number of its pages; **Read** opens the list. So is a run that wrote the whole product, for the person who started it.
 - **All without a flag at once** (BIG-3). **Accept all without a flag, 11 pages** takes over every page of the list that has no flag, without a dialog. "Without a
   flag" means: nothing contradicts the page, no question about it is open, nothing is missing in it, its sources can be opened, and no agent still looks at
   it. The words stand beside the button. Pages go in with parents before what is under them, and you can go on working meanwhile: a bar says how many are
@@ -738,7 +739,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
   document, and its name must differ from the project's other features' only. It goes under the feature the
   agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
-  Features page. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
+  Features page. Its card says how many requirements and criteria the page has, counted in the text that **Create** makes.
+  A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.

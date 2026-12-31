@@ -483,6 +483,12 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
     const push = isPushRequest(request.url.pathname, request.url.searchParams)
     if (push && (!may(user, project, repo, 'GenericContribute') || (!entra && !(personal ?? org.tokens.get(password))?.scopes.includes('vso.code_write')))) return { status: 403, headers: { 'content-type': 'text/plain' }, body: `TF401027: You need the Git 'GenericContribute' permission to perform this action. Details: identity '${user.identity}', scope 'repository'.` }
     if (repo.defaultBranch) repo.git.pointHeadAt(repo.defaultBranch)
+    // Azure DevOps keeps the merge of an open pull request at `refs/pull/<id>/merge`, and nothing at its head
+    for (const pr of repo.pullRequests) {
+      const [ref, target, head] = [`refs/pull/${pr.id}/merge`, repo.git.head(pr.target), repo.git.head(pr.source)]
+      const merge = pr.status === 'active' && target && head ? repo.git.merged(target, head, { message: `Merge pull request ${pr.id} from ${pr.source} into ${pr.target}` }) : null
+      if (merge) repo.git.setRef(ref, merge, repo.git.commitOf(ref))
+    }
     const { dir } = repo.git
     const answered = await gitHttpBackend(new Request(request.url.href, { method: request.method, headers: request.headers, ...(request.method === 'GET' ? {} : { body: request.body }) }), { gitRoot: dirname(dir), pathInfo: `/${basename(dir)}/${rest}`, remoteUser: user.identity })
     return { status: answered.status, headers: Object.fromEntries(answered.headers), body: new Uint8Array(await answered.arrayBuffer()) }
