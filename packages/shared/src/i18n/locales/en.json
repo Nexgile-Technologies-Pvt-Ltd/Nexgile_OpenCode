@@ -60311,6 +60311,7 @@
   "studio.pick.why.left": "Left over",
   "studio.pick.why.level": "No test has run with these models yet. Until then the prices and how hard the task is decide. The tests know it better.",
   "studio.pick.why.must": "What must be so",
+  "studio.pick.why.noneRight": "The tests ran, and none of them was right with any of these models, so they decide nothing. Until one is right, the prices and how hard the task is do. Run the tests under Release to read what goes wrong.",
   "studio.pick.why.of_one": "{{left}} of {{all}} model",
   "studio.pick.why.of_other": "{{left}} of {{all}} models",
   "studio.pick.why.old": "The last try was with version {{version}}. The agent or its tests are different now, so its results do not count.",
