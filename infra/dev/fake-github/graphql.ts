@@ -217,7 +217,7 @@ export async function handleGraphql(
       mergeCommit: p.mergeCommitSha ? commitNode(p.repo, p.mergeCommitSha) : null, potentialMergeCommit: null,
       commits: (args: Args) => {
         if (!state.canReadCommits(actor, p.repo)) throw new FakeGitHubError(403, 'Resource not accessible by integration')
-        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args)
+        return connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args, { totalCount: pullCounts(state, p, b).commits })
       },
       comments: (args: Args) => connection(p.comments.map(c => ({
         id: `IC_fake${c.id}`, databaseId: c.id, author: actorNode(c.author), authorAssociation: association(c.author), body: c.body, createdAt: c.createdAt,
@@ -227,7 +227,11 @@ export async function handleGraphql(
       reviews: (args: Args) => connection(reviews.filter(r => !(args.states as string[] | undefined)?.length || (args.states as string[]).includes(r.state as string)), args),
       latestReviews: (args: Args) => connection(latestByAuthor(false), args),
       latestOpinionatedReviews: (args: Args) => connection(latestByAuthor(true), args),
-      reviewRequests: empty, reviewThreads: (args: Args) => connection(threads, args), assignees: empty, labels: empty, milestone: null,
+      reviewRequests: (args: Args) => connection((p.asked ?? []).map((who) => ({
+        id: `RR_fake${p.id}_${who}`, asCodeOwner: false,
+        requestedReviewer: who.startsWith('team/') ? { __typename: 'Team', id: `T_fake${who}`, slug: who.slice(5), name: who.slice(5), organization: actorNode(p.repo.split('/')[0]!) } : actorNode(who),
+      })), args),
+      reviewThreads: (args: Args) => connection(threads, args), assignees: empty, labels: empty, milestone: null,
       projectCards: empty, projectItems: empty, closingIssuesReferences: empty, files: empty, reactionGroups: [],
     }
   }

@@ -155,6 +155,15 @@ function treeOf(dir: string, ref: string): string | null {
 /** GitHub lists at most this many files of a comparison (the first page). */
 export const COMPARE_MAX_FILES = 300
 
+/** Commits as a list of them has them. */
+function commitsJson(dir: string, shas: string[], api: string, web: string) {
+  const texts = shas.length > 0 ? commitTexts(dir, shas) : []
+  return shas.map((sha, i) => {
+    const { message, author, committer, tree, parents } = commitJson(dir, sha, api, web, texts[i])
+    return { sha, url: `${api}/commits/${sha}`, html_url: `${web}/commit/${sha}`, commit: { message, author, committer, tree }, parents }
+  })
+}
+
 /** `GET /repos/:owner/:repo/compare/:base...:head` (see the file comment). */
 function compareJson(s: FakeState, fullName: string, basehead: string, b: Bases, paging: { perPage: number; page: number } | null): Response {
   const dir = s.gitDir(fullName)
@@ -177,7 +186,8 @@ function compareJson(s: FakeState, fullName: string, basehead: string, b: Bases,
   const files = page <= 1 ? changedFilesJson(s, fullName, mergeBase, head, b, { patches: true }).slice(0, COMPARE_MAX_FILES) : []
   // the commits from the merge base, oldest first: the newest 250 without per_page or page, else that page of them
   const all = ok(dir, ['rev-list', '--reverse', ...(paging ? [] : ['--max-count=250']), `${mergeBase}..${head}`]).split('\n').filter(Boolean)
-  const commits = (paging ? all.slice((paging.page - 1) * paging.perPage, paging.page * paging.perPage) : all).map((sha) => ({ sha, url: `${api}/commits/${sha}` }))
+  const shown = paging ? all.slice((paging.page - 1) * paging.perPage, paging.page * paging.perPage) : all
+  const commits = commitsJson(dir, shown, api, web)
   return json({
     url: `${api}/compare/${basehead}`,
     html_url: `${web}/compare/${basehead}`,
@@ -209,12 +219,7 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const api = `${b.api}/repos/${fullName}`
     const web = `${b.web}/${fullName}`
     const shas = log.split('\n').filter(Boolean)
-    const texts = shas.length > 0 ? commitTexts(dir, shas) : []
-    const list = shas.map((sha, i) => {
-      const { message, author, committer, tree, parents } = commitJson(dir, sha, api, web, texts[i])
-      return { sha, url: `${api}/commits/${sha}`, html_url: `${web}/commit/${sha}`, commit: { message, author, committer, tree }, parents }
-    })
-    return json(list)
+    return json(commitsJson(dir, shas, api, web))
   }
 
   if (req.method === 'GET' && rest[0] === 'compare' && rest.length >= 2) {

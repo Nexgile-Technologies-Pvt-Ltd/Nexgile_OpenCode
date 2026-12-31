@@ -36,7 +36,7 @@
  * 300 characters).
  */
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
-import { azureChecks, azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureReview, azureStatusesOf } from '@nexgile/shared/threads/host-checks'
+import { AZURE_POLICY, azureChecks, azureLastIterationOf, azureNewestStatuses, azurePoliciesOf, azureReview, azureStatusesOf } from '@nexgile/shared/threads/host-checks'
 import { SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AzureBusyError, AzureRefusedError, errorCodeOf, itemsOf, objectOf, type AzureDevOpsApi, type AzureRequest } from '../../modules/git/azure-devops/api.ts'
 import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
@@ -47,6 +47,7 @@ import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, 
 import { branchesOf, CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, firstBranches, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type FirstCommit, type GitBranch, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost, rootsOf } from './gitlab-host-client.ts'
 import { folderOf } from './paths.ts'
+import { azureReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
 
@@ -250,7 +251,7 @@ export interface AzureComment {
   authorId: string | null
 }
 
-export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
+export class AzureDevOpsHostClient implements GitHostClient, FollowedHost, RequestsToRead {
   private access: Promise<AzureAccess> | null = null
   readTreePart?: NonNullable<GitHostClient['readTreePart']>
   private readonly maxTreeBytes: number
@@ -837,6 +838,77 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
     return out
   }
 
+  // ── PRQ-4: a pull request to read ────────────────────────────────────────
+
+  async openRequests(max: number): Promise<{ items: OpenRequest[]; isMore: boolean }> {
+    const items: OpenRequest[] = []
+    for (let skip = 0; items.length <= max; skip += REQUESTS_PAGE) {
+      const page = itemsOf(this.ok('pull_requests.list', await this.send('pull_requests.list', `/pullrequests?searchCriteria.status=active&$top=${REQUESTS_PAGE}&$skip=${skip}`)))
+      for (const item of page) {
+        const pr = pullRequestOf(item)
+        if (pr) items.push(openRequestOf(pr, item, (await this.pageOf(pr.number)).url))
+      }
+      if (page.length < REQUESTS_PAGE) return { items: items.slice(0, max), isMore: items.length > max }
+    }
+    return { items: items.slice(0, max), isMore: true }
+  }
+
+  /** The pull request with its statuses and branch policies, and how many files its last push changes. */
+  async requestToRead(number: number): Promise<RequestToRead | null> {
+    const found = await this.find('pull_requests.get', `/pullrequests/${number}`)
+    if (!found) return null
+    const pr = pullRequestOf(found)
+    if (!pr) throw new AzureHostRequestError('pull_requests.get', 200, 'Azure DevOps gave the pull request no state or branch.', false)
+    const project = text(obj(obj(found.repository).project).id) ?? (await this.projectOf())
+    const [all, last, policies, files, { url }] = await Promise.all([
+      this.send('statuses.list', `/pullRequests/${number}/statuses`).then((res) => azureStatusesOf(objectOf(this.ok('statuses.list', res)))),
+      this.lastIteration(number),
+      this.policiesOf(project, number),
+      this.listPullRequestFiles(number, COUNTED_FILES, 0),
+      this.pageOf(number),
+    ])
+    const reviewers = azureReviewersOf(found.reviewers)
+    const votes = (Array.isArray(found.reviewers) ? found.reviewers : []).map((r) => obj(r).vote).filter((v): v is number => typeof v === 'number')
+    const checks = azureChecks({ statuses: azureNewestStatuses(all, last?.id ?? 0), policies, url })
+    const wanted = policies.filter((p) => p.blocking && p.type === AZURE_POLICY.minimumReviewers && p.status !== 'approved' && p.status !== 'notApplicable').map((p) => count(p.settings.minimumApproverCount))
+    return {
+      ...openRequestOf(pr, found, url),
+      ...summaryOf(pr.state, pr.draft, checks, azureReview(votes, policies)),
+      headSha: pr.sha ?? last?.head ?? null,
+      body: pr.description,
+      baseSha: sha(obj(found.lastMergeTargetCommit).commitId),
+      checks: checks.map(checkOf),
+      reviewers,
+      approvalsMissing: wanted.length > 0 ? Math.max(1, Math.max(...wanted) - reviewers.filter((r) => r.state === 'approved').length) : null,
+      additions: null,
+      deletions: null,
+      files: files.files.length,
+      commits: null,
+      changedAt: pr.state === 'open' ? null : (whenOf(found.closedDate)?.toISOString() ?? null),
+      mergedAt: pr.mergedAt?.toISOString() ?? null,
+    }
+  }
+
+  /** `GET …/pullRequests/{id}/commits` (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-commits/get-pull-request-commits), the newest first. */
+  async commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }> {
+    const found: CommitToRead[] = []
+    for (let after = ''; ; ) {
+      const res = this.ok('pull_requests.commits', await this.send('pull_requests.commits', `/pullRequests/${number}/commits?$top=${Math.min(max + 1, COMMITS_PAGE)}${after ? `&continuationToken=${enc(after)}` : ''}`))
+      for (const c of itemsOf(res)) {
+        const id = sha(c.commitId)
+        if (id) found.push({ sha: id, title: (text(c.comment) ?? '').split('\n')[0]!, author: text(obj(c.author).name), at: whenOf(obj(c.author).date)?.toISOString() ?? null })
+      }
+      const next = res.headers.get('x-ms-continuationtoken') ?? ''
+      if (found.length > max || !next || next === after) return { commits: found.slice(0, max).reverse(), isMore: found.length > max }
+      after = next
+    }
+  }
+
+  async filesToRead(number: number, max: number): Promise<{ files: FileToRead[]; isMore: boolean }> {
+    const { files, truncated } = await this.listPullRequestFiles(number, max)
+    return { files: files.map((f) => fileOf(f, false)), isMore: truncated }
+  }
+
   // ── drift checks on pull requests ────────────────────────────────────────
 
   /** The pull request's last iteration (each push to its branch makes one) with its head commit; null when it has none. */
@@ -916,9 +988,23 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost {
   }
 }
 
+/** Files that are counted for the size of a pull request in a list. */
+const COUNTED_FILES = 2_000
+const COMMITS_PAGE = 1_000
+
+function openRequestOf(pr: AzurePullRequest, found: Record<string, unknown>, url: string): OpenRequest {
+  const by = obj(found.createdBy)
+  return {
+    number: pr.number, title: pr.title, state: pr.draft ? 'draft' : 'open', url, headRef: pr.sourceBranch, baseRef: pr.targetBranch, headSha: pr.sha,
+    author: personOf(by.id, by.uniqueName, by.displayName), isByProgram: byKindOfProgram(by),
+    openedAt: whenOf(found.creationDate)?.toISOString() ?? null, changedAt: null,
+  }
+}
+
 const NO_REF: RepoRef = { orgId: '', repositoryId: '', owner: '', name: '' }
 /** A build service or an app of the organisation wrote it, by the kind of its identity, or this platform did with a person's token. */
-const byProgram = (comment: Record<string, unknown>) => /^(?:svc|aadsp|s2s)\./.test(text(obj(comment.author).descriptor) ?? '') || String(comment.content).startsWith('<!-- nexgile-')
+const byKindOfProgram = (identity: Record<string, unknown>) => /^(?:svc|aadsp|s2s)\./.test(text(identity.descriptor) ?? '')
+const byProgram = (comment: Record<string, unknown>) => byKindOfProgram(obj(comment.author)) || String(comment.content).startsWith('<!-- nexgile-')
 const namesOf = (person: unknown) => [obj(person).displayName, obj(person).uniqueName].flatMap((name) => text(name) ?? [])
 const withoutIds = (v: unknown) => changeText(v).replace(MENTION, '@somebody')
 const description = (body: string) => shortened(body, AZURE_DESCRIPTION_MAX, '_This text is cut: Azure DevOps takes 4,000 characters here._')
