@@ -14,13 +14,14 @@ const OLGA = { kind: 'person', id: 'olga' } as const
 const CRM = { kind: 'access_key', id: 'key-crm' } as const
 const ALL = { read: ['customer'], write: ['customer'] }
 
-const PLACES: Array<[name: string, where: 'this database' | MemoryServiceName, ownOptions?: ServiceWorldOptions['ownOptions']]> = [
+const PLACES: Array<[name: string, where: 'this database' | MemoryServiceName, options?: Pick<ServiceWorldOptions, 'ownOptions' | 'toolsOptions'>]> = [
   ['this database', 'this database'],
   ...MEMORY_SERVICE_NAMES.map((name): [string, MemoryServiceName] => [name, name]),
-  ['own, which has no search, no list and forgets nobody at once, and calls its entries by numbers', 'own', { without: ['find', 'list', 'forget'], hasNumbers: true }],
+  ['own, which has no search, no list and forgets nobody at once, and calls its entries by numbers', 'own', { ownOptions: { without: ['find', 'list', 'forget'], hasNumbers: true } }],
+  ...(['notes', 'keys', 'facts'] as const).map((style): [string, MemoryServiceName, ServiceWorldOptions] => [`mcp, with the tools for ${style}`, 'mcp', { toolsOptions: { style } }]),
 ]
 
-describe.each(PLACES)('the memory is kept in %s', (_name, where, ownOptions) => {
+describe.each(PLACES)('the memory is kept in %s', (_name, where, options) => {
   const isOutside = where !== 'this database'
   let w: RecordWorld
   let one: ServiceWorld
@@ -29,7 +30,7 @@ describe.each(PLACES)('the memory is kept in %s', (_name, where, ownOptions) => 
   beforeAll(async () => {
     w = await recordWorld()
     scope = await w.newRun()
-    one = await serviceWorld(w, isOutside ? { kind: where, ...(ownOptions && { ownOptions }) } : {})
+    one = await serviceWorld(w, isOutside ? { kind: where, ...options } : {})
     if (!isOutside) return
     await one.connect()
     await one.round()

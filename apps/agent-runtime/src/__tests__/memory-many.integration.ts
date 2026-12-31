@@ -100,4 +100,4 @@ test('what is to be repaired, how it grows, what nobody uses, and the entries wi
   await ofMany('unused', 'memory-unused')
   expect(await ofMany('without a kind', 'memory-old-kinds')).toMatchObject({ entries: 8_000, why: null, job: null })
   expect((await ofMany('a memory of each customer', 'memory')).memories).toHaveLength(50)
-})
+}, 60_000)

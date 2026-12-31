@@ -17,25 +17,36 @@ import type { Trial } from './trial.ts'
 
 const SIDE_BY_SIDE = 16
 /** One that no service has. */
-const WRONG_KEY = 'a-key-that-nobody-has-given'
+export const WRONG_KEY = 'a-key-that-nobody-has-given'
 /** So long one answer of a check has time, to say how slow it is. */
 const PATIENCE_MS = 10_000
 
+/**
+ * What carries a call there and brings its answer: HTTP as the description says it, or the tools of an MCP server (`mcp/door.ts`). `as`: with the right
+ * key, with one that no service has, or with none. `mayBeThere`: an entry with this key can stand there already.
+ */
+export type MemoryDoor = (request: MemoryRequest, signal: AbortSignal, how?: { as?: 'right' | 'wrong' | 'none'; mayBeThere?: boolean }) => Promise<ServiceAnswer>
+
 export interface OwnServiceOptions {
-  address: string
-  /** Read for each call, so that another one holds at once. Rejects when nobody can read it. */
-  key(): Promise<string>
-  fetch: Fetch
+  door: MemoryDoor
   /** The calls that it does not have. */
   without: readonly CallToDoWithout[]
+  /** It finds within one owner alone. */
+  findsWithinOwner?: boolean
 }
 
-export function ownService({ address, key, fetch, without }: OwnServiceOptions): MemoryService {
+/** `key`: read for each call, so that another one holds at once. Rejects when nobody can read it. */
+export const overHttp = ({ address, key, fetch }: { address: string; key(): Promise<string>; fetch: Fetch }): MemoryDoor => async ({ method, path, body }, signal, { as = 'right' } = {}) => {
+  const authorization = as === 'none' ? null : `Bearer ${as === 'right' ? await key() : WRONG_KEY}`
+  return askService(fetch, { method, url: `${address}${path}`, ...(authorization !== null && { headers: { authorization } }), body }, signal)
+}
+
+export function ownService({ door, without }: OwnServiceOptions): MemoryService {
   const has = (call: CallToDoWithout): boolean => !without.includes(call)
 
-  async function send(request: MemoryRequest, signal: AbortSignal): Promise<ServiceAnswer> {
-    const { call, method, path, body } = request
-    const answer = await askService(fetch, { method, url: `${address}${path}`, headers: { authorization: `Bearer ${await key()}` }, body }, signal)
+  async function send(request: MemoryRequest, signal: AbortSignal, mayBeThere = false): Promise<ServiceAnswer> {
+    const { call } = request
+    const answer = await door(request, signal, { mayBeThere })
     const { status } = answer
     if (status >= 200 && status <= 299) return answer
     if (status === 402 || status === 507) throw noRoom(String(status))
@@ -47,8 +58,8 @@ export function ownService({ address, key, fetch, without }: OwnServiceOptions):
     throw problemOf(answer)
   }
   /** Null: 404. */
-  async function ask<T>(request: MemoryRequest, read: (json: unknown) => { ok: true; value: T } | { ok: false; problem: string }, signal: AbortSignal): Promise<T | null> {
-    const answer = await send(request, signal)
+  async function ask<T>(request: MemoryRequest, read: (json: unknown) => { ok: true; value: T } | { ok: false; problem: string }, signal: AbortSignal, mayBeThere = false): Promise<T | null> {
+    const answer = await send(request, signal, mayBeThere)
     if (answer.status === 404) return null
     const got = read(answer.json)
     if (!got.ok) throw new ServiceProblem('away', `Its answer to "${request.call}" is not as described. ${got.problem}`)
@@ -70,7 +81,7 @@ export function ownService({ address, key, fetch, without }: OwnServiceOptions):
       await forEachOf(ids, async (id) => void (await send(memoryCalls.delete(space, id), signal)), SIDE_BY_SIDE)
     },
     // the same key is the same entry, so nothing stands there twice
-    idOf: (space, entry, signal) => service.write(space, entry, signal),
+    idOf: async (space, entry, signal) => (await ask(memoryCalls.write(space, sentEntry(space, entry)), readMemoryId, signal, true))!,
   }
   if (has('find')) {
     service.find = async (where, question, most, signal) => (await ask(memoryCalls.find(where.space, question, most, within(where)), readFoundMemory, signal))!.slice(0, most)
@@ -112,12 +123,11 @@ function nextPlace({ next: before, seen, steps, most }: Place, next: string): Pl
 }
 
 /** What an answer means for the check, with the right key, another one or none. */
-const askerOf = ({ address, key, fetch }: Omit<OwnServiceOptions, 'without'>, signal: AbortSignal): MemoryAsk => async ({ method, path, body }, which): Promise<MemoryAnswer> => {
-  const authorization = which === 'none' ? null : `Bearer ${which === 'right' ? await key() : WRONG_KEY}`
+const askerOf = (door: MemoryDoor, signal: AbortSignal): MemoryAsk => async (request, as): Promise<MemoryAnswer> => {
   const began = performance.now()
   const took = (): number => performance.now() - began
   try {
-    const { status, json } = await askService(fetch, { method, url: `${address}${path}`, ...(authorization !== null && { headers: { authorization } }), body }, AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]))
+    const { status, json } = await door(request, AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]), { as, mayBeThere: true })
     return { status, json, ms: took() }
   } catch (error) {
     if (!(error instanceof ServiceProblem)) throw error
@@ -129,7 +139,7 @@ const askerOf = ({ address, key, fetch }: Omit<OwnServiceOptions, 'without'>, si
 /** The check, before an administrator connects it and when somebody asks for it again. `waitMs`: so long a step of the area waits. */
 export async function tryOwnService(options: OwnServiceOptions, { waitMs, clock, signal }: { waitMs: number; clock: Clock; signal: AbortSignal }): Promise<Trial> {
   try {
-    const { lines, stopped, slowestMs } = await checkMemory(askerOf(options, signal), { waitMs, signal, now: () => clock.now().getTime(), pause: (ms) => pause(clock, ms, signal) })
+    const { lines, stopped, slowestMs } = await checkMemory(askerOf(options.door, signal), { waitMs, signal, findsWithinOwner: options.findsWithinOwner === true, isLongAlways: options.findsWithinOwner === true, now: () => clock.now().getTime(), pause: (ms) => pause(clock, ms, signal) })
     if (stopped) return { ok: false, problem: stopped.because, message: `It ${stopped.problem.replace(/^It /, '').replace(/\.$/, '')}.` }
     const checked = lines.map(({ id, is, problem }) => ({ id, is, problem }))
     const wrong = lines.filter(({ is }) => is === 'wrong')

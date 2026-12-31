@@ -148831,6 +148831,9 @@
                                 },
                                 "client": {
                                   "type": "string"
+                                },
+                                "header": {
+                                  "type": "string"
                                 }
                               },
                               "additionalProperties": false
@@ -148913,6 +148916,258 @@
                                   "forget"
                                 ]
                               }
+                            },
+                            "join": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "write": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tool": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "digest": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "give": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          "additionalProperties": {}
+                                        }
+                                      },
+                                      "required": [
+                                        "tool",
+                                        "digest",
+                                        "give"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "list": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tool": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "digest": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "give": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          "additionalProperties": {}
+                                        },
+                                        "entries": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        },
+                                        "next": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        },
+                                        "none": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        },
+                                        "from": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 1
+                                        }
+                                      },
+                                      "required": [
+                                        "tool",
+                                        "digest",
+                                        "give"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "delete": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tool": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "digest": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "give": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          "additionalProperties": {}
+                                        }
+                                      },
+                                      "required": [
+                                        "tool",
+                                        "digest",
+                                        "give"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "change": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tool": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "digest": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "give": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          "additionalProperties": {}
+                                        }
+                                      },
+                                      "required": [
+                                        "tool",
+                                        "digest",
+                                        "give"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "read": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tool": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "digest": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "give": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          "additionalProperties": {}
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        }
+                                      },
+                                      "required": [
+                                        "tool",
+                                        "digest",
+                                        "give"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "find": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tool": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "digest": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "give": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          "additionalProperties": {}
+                                        },
+                                        "entries": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        },
+                                        "text": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        },
+                                        "likeness": {
+                                          "type": "string",
+                                          "maxLength": 300
+                                        }
+                                      },
+                                      "required": [
+                                        "tool",
+                                        "digest",
+                                        "give"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "forget": {
+                                      "type": "object",
+                                      "properties": {
+                                        "tool": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "digest": {
+                                          "type": "string",
+                                          "maxLength": 100
+                                        },
+                                        "give": {
+                                          "type": "object",
+                                          "propertyNames": {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          "additionalProperties": {}
+                                        }
+                                      },
+                                      "required": [
+                                        "tool",
+                                        "digest",
+                                        "give"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "write",
+                                    "list",
+                                    "delete"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "tried": {
                               "anyOf": [
@@ -149261,6 +149516,7 @@
                             "signIn",
                             "promises",
                             "without",
+                            "join",
                             "tried",
                             "state",
                             "since",
@@ -149319,6 +149575,9 @@
                                 "type": "string"
                               },
                               "client": {
+                                "type": "string"
+                              },
+                              "header": {
                                 "type": "string"
                               }
                             },
@@ -149402,6 +149661,258 @@
                                 "forget"
                               ]
                             }
+                          },
+                          "join": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "write": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tool": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "digest": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      "give": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "tool",
+                                      "digest",
+                                      "give"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "list": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tool": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "digest": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      "give": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "additionalProperties": {}
+                                      },
+                                      "entries": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "next": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "none": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "from": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      }
+                                    },
+                                    "required": [
+                                      "tool",
+                                      "digest",
+                                      "give"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "delete": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tool": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "digest": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      "give": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "tool",
+                                      "digest",
+                                      "give"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "change": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tool": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "digest": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      "give": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "tool",
+                                      "digest",
+                                      "give"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "read": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tool": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "digest": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      "give": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "additionalProperties": {}
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "tool",
+                                      "digest",
+                                      "give"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "find": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tool": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "digest": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      "give": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "additionalProperties": {}
+                                      },
+                                      "entries": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      },
+                                      "likeness": {
+                                        "type": "string",
+                                        "maxLength": 300
+                                      }
+                                    },
+                                    "required": [
+                                      "tool",
+                                      "digest",
+                                      "give"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "forget": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tool": {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      "digest": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                      },
+                                      "give": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 200
+                                        },
+                                        "additionalProperties": {}
+                                      }
+                                    },
+                                    "required": [
+                                      "tool",
+                                      "digest",
+                                      "give"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "write",
+                                  "list",
+                                  "delete"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "tried": {
                             "anyOf": [
@@ -149750,6 +150261,7 @@
                           "signIn",
                           "promises",
                           "without",
+                          "join",
                           "tried",
                           "state",
                           "since",
@@ -149844,7 +150356,8 @@
                                     "project",
                                     "engine",
                                     "tenant",
-                                    "client"
+                                    "client",
+                                    "header"
                                   ]
                                 },
                                 "example": {
@@ -149976,6 +150489,9 @@
                           "mayLack": {
                             "type": "boolean"
                           },
+                          "joins": {
+                            "type": "boolean"
+                          },
                           "talks": {
                             "anyOf": [
                               {
@@ -150035,6 +150551,7 @@
                           "keyForm",
                           "promises",
                           "mayLack",
+                          "joins",
                           "talks",
                           "change",
                           "whyNot",
@@ -150339,6 +150856,251 @@
                       ]
                     }
                   },
+                  "join": {
+                    "type": "object",
+                    "properties": {
+                      "write": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "digest": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "give": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "tool",
+                          "digest",
+                          "give"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "list": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "digest": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "give": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "additionalProperties": {}
+                          },
+                          "entries": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "id": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "next": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "none": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "from": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "tool",
+                          "digest",
+                          "give"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "delete": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "digest": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "give": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "tool",
+                          "digest",
+                          "give"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "change": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "digest": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "give": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "tool",
+                          "digest",
+                          "give"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "read": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "digest": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "give": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "additionalProperties": {}
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 300
+                          }
+                        },
+                        "required": [
+                          "tool",
+                          "digest",
+                          "give"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "find": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "digest": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "give": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "additionalProperties": {}
+                          },
+                          "entries": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "id": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "likeness": {
+                            "type": "string",
+                            "maxLength": 300
+                          }
+                        },
+                        "required": [
+                          "tool",
+                          "digest",
+                          "give"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "forget": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "digest": {
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "give": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "additionalProperties": {}
+                          }
+                        },
+                        "required": [
+                          "tool",
+                          "digest",
+                          "give"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "write",
+                      "list",
+                      "delete"
+                    ],
+                    "additionalProperties": false
+                  },
                   "textsLeaveTheNetwork": {
                     "type": "boolean",
                     "const": true
@@ -150399,6 +151161,633 @@
                   "required": [
                     "state",
                     "foundAfterMs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ],
+        "x-feature": "memory"
+      }
+    },
+    "/api/v1/areas/{area}/memory-service/{service}/tools": {
+      "post": {
+        "operationId": "memory.service_tools",
+        "summary": "Looks at the tools of an MCP server that is to keep the memory of the area, before anything is saved, and proposes which of them does which call of a memory service. Nothing is written there. What the server says about itself and its tools is shown as it is, and nobody has checked it.",
+        "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9]{1,40}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "place": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 500
+                    }
+                  },
+                  "key": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "value": {
+                            "type": "string",
+                            "maxLength": 20000
+                          }
+                        },
+                        "required": [
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "vault": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "required": [
+                          "vault"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "aws": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "required": [
+                          "aws"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "azure": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "required": [
+                          "azure"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "google": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
+                          }
+                        },
+                        "required": [
+                          "google"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "named": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                          }
+                        },
+                        "required": [
+                          "named"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "address"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "server": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "version"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "digest": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "problem": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "isRequired": {
+                                  "type": "boolean"
+                                },
+                                "kinds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "choices": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {}
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "description",
+                                "isRequired",
+                                "kinds",
+                                "choices"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "title",
+                          "description",
+                          "digest",
+                          "problem",
+                          "fields"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "proposal": {
+                      "type": "object",
+                      "properties": {
+                        "write": {
+                          "type": "object",
+                          "properties": {
+                            "tool": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "digest": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "give": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "tool",
+                            "digest",
+                            "give"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "find": {
+                          "type": "object",
+                          "properties": {
+                            "tool": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "digest": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "give": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "tool",
+                            "digest",
+                            "give"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "read": {
+                          "type": "object",
+                          "properties": {
+                            "tool": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "digest": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "give": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "tool",
+                            "digest",
+                            "give"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "change": {
+                          "type": "object",
+                          "properties": {
+                            "tool": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "digest": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "give": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "tool",
+                            "digest",
+                            "give"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "delete": {
+                          "type": "object",
+                          "properties": {
+                            "tool": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "digest": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "give": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "tool",
+                            "digest",
+                            "give"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "list": {
+                          "type": "object",
+                          "properties": {
+                            "tool": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "digest": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "give": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "tool",
+                            "digest",
+                            "give"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "forget": {
+                          "type": "object",
+                          "properties": {
+                            "tool": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "digest": {
+                              "type": "string",
+                              "maxLength": 100
+                            },
+                            "give": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string",
+                                "maxLength": 200
+                              },
+                              "additionalProperties": {}
+                            }
+                          },
+                          "required": [
+                            "tool",
+                            "digest",
+                            "give"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "words": {
+                      "type": "object",
+                      "properties": {
+                        "write": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "find": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "read": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "change": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "delete": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "list": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "forget": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "write",
+                        "find",
+                        "read",
+                        "change",
+                        "delete",
+                        "list",
+                        "forget"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "server",
+                    "tools",
+                    "proposal",
+                    "words"
                   ],
                   "additionalProperties": false
                 }

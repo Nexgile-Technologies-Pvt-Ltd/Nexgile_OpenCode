@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { fillMemory, type MemoryServiceName } from '@nexgile/agent-runtime/agent-memory'
-import { MADE_UP_CLOUD_MEMORIES, type MadeUpCloudMemory, madeUpSupermemory } from '@nexgile/agent-runtime/testing'
+import { MADE_UP_CLOUD_MEMORIES, type MadeUpCloudMemory, madeUpSupermemory, madeUpToolsMemory } from '@nexgile/agent-runtime/testing'
 import type { OrganizationRules } from '@nexgile/agent-spec/content-rules'
 import { rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import type { Program } from '../program.ts'
@@ -16,8 +16,8 @@ type Cloud = Exclude<MemoryServiceName, 'mem0' | 'own'>
 type Body = Record<string, unknown>
 const PATH = '/api/v1/areas/finance/memory-service'
 const DAY = 86_400_000
-const TITLES = { agentcore: 'Bedrock AgentCore', azurefoundry: 'Azure AI Foundry', vertex: 'Vertex AI Memory Bank', supermemory: 'Supermemory' } as const
-const FOUND_AFTER = { agentcore: 60, azurefoundry: null, vertex: null, supermemory: 60 } as const
+const TITLES = { agentcore: 'Bedrock AgentCore', azurefoundry: 'Azure AI Foundry', vertex: 'Vertex AI Memory Bank', supermemory: 'Supermemory', mcp: '127.0.0.1' } as const
+const FOUND_AFTER = { agentcore: 60, azurefoundry: null, vertex: null, supermemory: 60, mcp: null } as const
 let t: TestInstallation
 let program: Program
 let clouds: { [Name in Cloud]: Name extends keyof typeof MADE_UP_CLOUD_MEMORIES ? ReturnType<(typeof MADE_UP_CLOUD_MEMORIES)[Name]> : MadeUpCloudMemory }
@@ -30,7 +30,7 @@ const inFinance = (text: string): string => withFeatures('memory', 'settings')(t
 const PARTS: NonNullable<Parameters<TestInstallation['start']>[0]>['parts'] = ({ memoryServices, areaSettingsPart }) => [areaSettingsPart, memoryServices]
 const start = (more = '') => t.start({ parts: PARTS, fetch: undefined, env }, t.settings((text) => text.replace(/^( {2}finance:\n)/m, `$1${more}`)))
 beforeAll(async () => {
-  clouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex(), supermemory: madeUpSupermemory() }
+  clouds = { agentcore: MADE_UP_CLOUD_MEMORIES.agentcore(), azurefoundry: MADE_UP_CLOUD_MEMORIES.azurefoundry(), vertex: MADE_UP_CLOUD_MEMORIES.vertex(), supermemory: madeUpSupermemory(), mcp: madeUpToolsMemory() }
   for (const one of Object.values(clouds)) await one.service.open()
   t = await createInstallation(inFinance)
   env = Object.assign({}, t.env, ...Object.values(clouds).map((one) => one.env)) as Record<string, string>

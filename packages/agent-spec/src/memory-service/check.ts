@@ -65,6 +65,10 @@ export interface MemoryCheckOptions {
   waitMs: number
   pause(ms: number): Promise<unknown>
   now(): number
+  /** It finds within one owner alone, and is not asked about the whole area. */
+  findsWithinOwner?: boolean
+  /** It may give only so many entries and not say so: its long list is long in any case. */
+  isLongAlways?: boolean
   /** Ends it in the middle. What was written is deleted all the same. */
   signal?: AbortSignal
 }
@@ -247,6 +251,8 @@ class Checker {
     // the same owner in another area
     const elsewhere = await this.write(this.otherArea, this.entry(first, FIRST))
     if (hardId === null || other === null || elsewhere === null) return
+    // a service that shows an entry a little later has not lost it
+    await Promise.all([this.appears(other), this.appears(elsewhere, this.otherArea)])
     const now = { one: id, hard: hardId, other, elsewhere }
     await this.apart(now)
     await this.list(now, one)
@@ -256,7 +262,10 @@ class Checker {
     await this.delete(hardId, first)
     for (const key of ['wrong', 'none'] as const) await this.locked(key, id, one)
     const more = await this.write(this.area, this.entry(first, HARD))
-    if (more !== null) await this.forget({ ...now, more })
+    if (more !== null) {
+      await this.appears(more)
+      await this.forget({ ...now, more })
+    }
     for (const id of ['read', 'change', 'delete', 'owners', 'areas'] as const) this.right(id)
     this.time()
   }
@@ -285,6 +294,11 @@ class Checker {
     else if (shown.text !== text) this.wrong(check, `makes another text out of what it is given: ${otherText(text, shown.text)}`)
     else return true
     return false
+  }
+
+  /** Waits until an entry can be read. What does not come in time is a mistake of whatever is looked at next. */
+  private appears(id: string, area = this.area): Promise<boolean> {
+    return this.soon(async () => (await this.read(id, area)) !== 'gone')
   }
 
   private async twice(id: string, entry: NewMemory): Promise<void> {
@@ -344,7 +358,8 @@ class Checker {
     })
     if (ids === null) return
     if (!isFound) this.wrong('find', 'does not find an entry by a question that is about it')
-    const [few, everywhere, ofSecond] = [await finds(1, first), await finds(10), await finds(10, second)]
+    const isEverywhere = this.options.findsWithinOwner !== true
+    const [few, everywhere, ofSecond] = [await finds(1, first), isEverywhere ? await finds(10) : null, await finds(10, second)]
     for (const got of [ids as string[], idsOf(ofSecond)]) if (got.includes(now.elsewhere)) this.wrong('areas', '"find" finds an entry of another area')
     if ((ids as string[]).includes(now.other) || idsOf(ofSecond).includes(now.one)) this.wrong('owners', '"find" finds an entry of another owner')
     if (idsOf(few).length > 1) this.wrong('find', 'gives more entries than "most" says')
@@ -365,7 +380,7 @@ class Checker {
   private async pages(): Promise<void> {
     if (!this.has('list')) return void this.found.set('pages', { is: 'missing', problem: 'There is no list.' })
     const { third } = this.owners
-    const count = this.times.toSorted((one, other) => one - other)[this.times.length >> 1]! <= QUICK_MS ? MANY : FEW
+    const count = this.options.isLongAlways === true || this.times.toSorted((one, other) => one - other)[this.times.length >> 1]! <= QUICK_MS ? MANY : FEW
     const rest = Array.from({ length: count }, (_, at) => this.entry(third, `Fact ${at + 1} about a third made-up customer.`))
     const ids: string[] = []
     await Promise.all(Array.from({ length: SIDE_BY_SIDE }, async () => {
@@ -408,6 +423,8 @@ class Checker {
     ].filter(({ call }) => this.has(call))
     for (const request of calls) {
       const { status } = await this.ask(request, key)
+      // it does not have this call, and nobody has asked for it before
+      if (request.call === 'forget' && status !== null && isLeftOut('forget', status)) continue
       if (status !== 401 && status !== 403) this.wrong(check, `answers ${status ?? 'nothing'} to ${quoted(request.call)}${key === 'none' ? ' without a key' : ''}, must be 401`)
     }
     const after = await this.read(id)

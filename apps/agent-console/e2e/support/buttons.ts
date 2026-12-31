@@ -3667,7 +3667,11 @@ export const BUTTONS: Record<string, PressedButton> = {
       const before = (await now()).service.tried?.at
       const card = main(page).getByRole('region', { name: 'Mem0' })
       await settled(page)
-      return { page, button: () => card.getByRole('button', { name: 'Try it again' }), shows: () => expect(card).toContainText('It does what it should.'), count: async () => Number((await now()).service.tried?.at !== before) }
+      return {
+        page, button: () => card.getByRole('button', { name: 'Try it again' }),
+        // "Tried on ... It does what it should." stands there since it was connected: this is what is said after the press
+        shows: () => expect(card.getByText('It does what it should.', { exact: true })).toBeVisible(), count: async () => Number((await now()).service.tried?.at !== before),
+      }
     },
   },
   'conversations that are kept at a memory service too': {

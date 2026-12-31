@@ -18326,6 +18326,7 @@ export interface ApiRoutes {
           engine?: string
           tenant?: string
           client?: string
+          header?: string
         }
         signIn: "machine" | "workload" | "key" | null
         promises: {
@@ -18336,6 +18337,54 @@ export interface ApiRoutes {
           ownFacts: string | null
         } | null
         without: Array<"find" | "list" | "forget">
+        join: {
+          write: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          list: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            entries?: string
+            id?: string
+            text?: string
+            next?: string
+            none?: string
+            from?: number
+          }
+          delete: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          change?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          read?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            text?: string
+          }
+          find?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            entries?: string
+            id?: string
+            text?: string
+            likeness?: string
+          }
+          forget?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+        } | null
         tried: {
           at: string
           problem: string | null
@@ -18404,6 +18453,7 @@ export interface ApiRoutes {
           engine?: string
           tenant?: string
           client?: string
+          header?: string
         }
         signIn: "machine" | "workload" | "key" | null
         promises: {
@@ -18414,6 +18464,54 @@ export interface ApiRoutes {
           ownFacts: string | null
         } | null
         without: Array<"find" | "list" | "forget">
+        join: {
+          write: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          list: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            entries?: string
+            id?: string
+            text?: string
+            next?: string
+            none?: string
+            from?: number
+          }
+          delete: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          change?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+          read?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            text?: string
+          }
+          find?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+            entries?: string
+            id?: string
+            text?: string
+            likeness?: string
+          }
+          forget?: {
+            tool: string
+            digest: string
+            give: Record<string, unknown>
+          }
+        } | null
         tried: {
           at: string
           problem: string | null
@@ -18484,7 +18582,7 @@ export interface ApiRoutes {
         addressExample: string
         needsAddress: boolean
         fields: Array<{
-          name: "region" | "memory" | "store" | "project" | "engine" | "tenant" | "client"
+          name: "region" | "memory" | "store" | "project" | "engine" | "tenant" | "client" | "header"
           example: string
           choices: Array<string>
           onlyWith: Array<"machine" | "workload" | "key"> | null
@@ -18501,6 +18599,7 @@ export interface ApiRoutes {
           ownFacts: string | null
         }
         mayLack: boolean
+        joins: boolean
         talks: {
           title: string
         } | null
@@ -18545,6 +18644,54 @@ export interface ApiRoutes {
         named: string
       }
       without?: Array<"find" | "list" | "forget">
+      join?: {
+        write: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        list: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+          entries?: string
+          id?: string
+          text?: string
+          next?: string
+          none?: string
+          from?: number
+        }
+        delete: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        change?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        read?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+          text?: string
+        }
+        find?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+          entries?: string
+          id?: string
+          text?: string
+          likeness?: string
+        }
+        forget?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+      }
       textsLeaveTheNetwork: true
       replaces: number | null
       talks?: boolean
@@ -18553,6 +18700,97 @@ export interface ApiRoutes {
     answer: {
       state: "connected" | "waits"
       foundAfterMs: number | null
+    }
+  }
+  /** Looks at the tools of an MCP server that is to keep the memory of the area, before anything is saved, and proposes which of them does which call of a memory service. Nothing is written there. What the server says about itself and its tools is shown as it is, and nobody has checked it. */
+  'memory.service_tools': {
+    params: {
+      area: string
+      service: string
+    }
+    query: undefined
+    body: {
+      address: string
+      place?: Record<string, string>
+      key?: {
+        value: string
+      } | {
+        vault: string
+      } | {
+        aws: string
+      } | {
+        azure: string
+      } | {
+        google: string
+      } | {
+        named: string
+      }
+    }
+    answer: {
+      server: {
+        name: string | null
+        version: string | null
+      }
+      tools: Array<{
+        name: string
+        title: string | null
+        description: string | null
+        digest: string | null
+        problem: string | null
+        fields: Array<{
+          name: string
+          description: string | null
+          isRequired: boolean
+          kinds: Array<string>
+          choices: Array<unknown> | null
+        }>
+      }>
+      proposal: {
+        write?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        find?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        read?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        change?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        delete?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        list?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+        forget?: {
+          tool: string
+          digest: string
+          give: Record<string, unknown>
+        }
+      }
+      words: {
+        write: Array<string>
+        find: Array<string>
+        read: Array<string>
+        change: Array<string>
+        delete: Array<string>
+        list: Array<string>
+        forget: Array<string>
+      }
     }
   }
   /** Tries the memory service of the area once more, with made-up entries alone, and says what came out. The page keeps it. Nothing of the area is changed, and entries go on as before. */
@@ -32670,6 +32908,7 @@ memory.proposals ~/memory-proposals ou
 my_memory.refuse_proposal +~/my-memory/proposals/{proposal}/refuse -
 memory.service ~/memory-service oua
 .connect_service =~/memory-service/{service} a
+.service_tools +~/memory-service/{service}/tools a
 .try_service +~/memory-service/{service}/try a
 .service_talks =~/memory-service/{service}/talks a
 .give_service_key =~/memory-service-key a

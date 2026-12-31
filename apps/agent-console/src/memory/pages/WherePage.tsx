@@ -16,7 +16,8 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn } from '../../ui/time.ts'
 import { isServiceUsed, type Kept, type Offer, type Promised, promisesOf, servicesOf, titleOf, usedOf, type WhereKept as Known } from '../service.ts'
 import { CARD } from './AroundMemory.tsx'
-import { ConnectService } from './ServiceDialogs.tsx'
+import { ConnectService } from './ConnectService.tsx'
+import { ServerTools } from './ServerTools.tsx'
 import { LastTrial, OwnService, WithoutCalls } from './ServiceTrial.tsx'
 import { HowItIsNow, OnTheWay, useWhereKept } from './WhereKept.tsx'
 
@@ -54,6 +55,7 @@ export function WherePage({ area }: { area: AreaOfMe }) {
               <div className="space-y-6">
                 <HowItIsNow area={area} known={known} id={nowId} />
                 {offer?.id === 'own' && <OwnService area={area} known={known} now={data} offer={offer} />}
+                {offer?.joins && <ServerTools area={area} known={known} now={data} offer={offer} />}
               </div>
             </div>
           </>
@@ -113,7 +115,7 @@ function Places({ area, now, shown }: { area: string; now: Known; shown: string 
 /** On its tile: what it is called, and whose it is. */
 function namesOf(t: Texts['t'], offer: Offer): { title: string; below: string } {
   const named = titleOf(offer)
-  return { title: 'key' in named ? t(named.key) : visible(named.title), below: offer.vendor === null ? t('memoryService.own.calls') : offer.vendor === offer.title ? t('memoryService.place.cloud') : visible(offer.vendor) }
+  return { title: 'key' in named ? t(named.key) : visible(named.title), below: offer.vendor === null ? t(offer.joins ? 'memoryService.server.join' : 'memoryService.own.calls') : offer.vendor === offer.title ? t('memoryService.place.cloud') : visible(offer.vendor) }
 }
 
 function InTheRuntime({ isUsed }: { isUsed: boolean }) {
@@ -149,8 +151,8 @@ function OneService({ area, known, now, offer, toNow }: { area: AreaOfMe; known:
         {isWell ? <Pill tone={service.tried?.problem ? 'bad' : 'good'}>{t(service.tried?.problem ? 'memoryService.worksNot' : 'memoryService.works')}</Pill> : service ? null : <Pill>{t('memoryService.notConnected')}</Pill>}
       </div>
       {service && !service.isBroken && <Facts service={service} timeZone={now.timeZone} />}
-      {/* for one of the company's own it stands beside, with every line of the check */}
-      {service && offer.id !== 'own' && service.key !== 'missing' && <LastTrial area={area} known={known} service={service} timeZone={now.timeZone} />}
+      {/* for one that no company sells it stands beside, with every line of the check */}
+      {service && offer.vendor !== null && service.key !== 'missing' && <LastTrial area={area} known={known} service={service} timeZone={now.timeZone} />}
       {service && service.without.length > 0 && (
         <div className="space-y-1 text-label">
           <p>{t('memoryService.without')}</p>

@@ -5,6 +5,7 @@
 import type { CallToDoWithout, MemoryCheckLine } from '@nexgile/agent-spec/memory-service'
 import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
+import type { Join } from './mcp/join.ts'
 import { type MemoryService, type OutsideEntry, ServiceProblem } from './service.ts'
 import { talkId, type TalkService, USER } from './talks.ts'
 
@@ -19,6 +20,10 @@ export type TrialProblem = 'key' | 'away' | 'busy' | 'refused' | 'changes' | 'la
 /** What was looked at in a service of a company's own, and in the tools of an MCP server. */
 export interface TrialLooked {
   checked?: MemoryCheckLine[]
+  /** The tools of an MCP server, with what the trial has found out about their answers: this is what is saved. */
+  join?: Join
+  /** Where in the join something is wrong, such as `list`, `text`. */
+  at?: string[]
 }
 /** `foundAfterMs`: so long it took until the trial entry was found by a question. Null: it was not in the time of the trial, and the kind says that it needs longer. */
 export type Trial =

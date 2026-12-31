@@ -89,6 +89,8 @@ export const filePageRoutes = [
     }),
     async handle(ctx) {
       const { runtime, area, caller, request: { signal } } = ctx
+      // the limits of the area are shown beside the pages: another copy can have changed them a moment ago
+      await runtime.areaSettings.look()
       const found = await fileOf(ctx, ctx.params.file)
       const [pages, { count, isAway }, papers, mayChange] = await Promise.all([pagesOf(runtime, area, found), countOfPages(runtime, area, found, signal), papersOf(runtime, area, found, signal), mayCorrect(runtime, area, caller, found)])
       return { pages: pages.map(summaryOf), count: papers.length > 0 ? papers.reduce((sum, paper) => sum + paper.count, 0) : count, papers, isAway, reading: await readingOf(runtime, area, found.file.reading, pages, mayChange) }

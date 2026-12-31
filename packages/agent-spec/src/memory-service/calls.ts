@@ -50,6 +50,8 @@ export interface MemoryRequest {
   /** Below the address of the service. */
   path: string
   body: Record<string, unknown> | null
+  /** What of it stands in the path, once more in words: for whoever carries the call another way than over HTTP. */
+  of: Within & { area: string; id?: string; after?: string | null }
 }
 interface Within {
   owner?: string
@@ -60,18 +62,18 @@ const inArea = (area: string, rest: string): string => `/areas/${encodeURICompon
 const entryAt = (area: string, id: string): string => inArea(area, `/entries/${encodeURIComponent(id)}`)
 
 export const memoryCalls = {
-  write: (area: string, { key, owner, memory, agent, text, at, until }: NewMemory): MemoryRequest => ({ call: 'write', method: 'POST', path: inArea(area, '/entries'), body: { key, owner, memory, agent, text, at, until } }),
+  write: (area: string, { key, owner, memory, agent, text, at, until }: NewMemory): MemoryRequest => ({ call: 'write', method: 'POST', path: inArea(area, '/entries'), body: { key, owner, memory, agent, text, at, until }, of: { area, owner, memory } }),
   /** Without an owner: in the whole area. */
-  find: (area: string, question: string, most: number, { owner, memory }: Within = {}): MemoryRequest => ({ call: 'find', method: 'POST', path: inArea(area, '/find'), body: { question, most, ...(owner !== undefined && { owner }), ...(memory !== undefined && { memory }) } }),
-  read: (area: string, id: string): MemoryRequest => ({ call: 'read', method: 'GET', path: entryAt(area, id), body: null }),
-  change: (area: string, id: string, { text, until }: Pick<NewMemory, 'text' | 'until'>): MemoryRequest => ({ call: 'change', method: 'PUT', path: entryAt(area, id), body: { text, until } }),
-  delete: (area: string, id: string): MemoryRequest => ({ call: 'delete', method: 'DELETE', path: entryAt(area, id), body: null }),
+  find: (area: string, question: string, most: number, { owner, memory }: Within = {}): MemoryRequest => ({ call: 'find', method: 'POST', path: inArea(area, '/find'), body: { question, most, ...(owner !== undefined && { owner }), ...(memory !== undefined && { memory }) }, of: { area, owner, memory } }),
+  read: (area: string, id: string): MemoryRequest => ({ call: 'read', method: 'GET', path: entryAt(area, id), body: null, of: { area, id } }),
+  change: (area: string, id: string, { text, until }: Pick<NewMemory, 'text' | 'until'>): MemoryRequest => ({ call: 'change', method: 'PUT', path: entryAt(area, id), body: { text, until }, of: { area, id } }),
+  delete: (area: string, id: string): MemoryRequest => ({ call: 'delete', method: 'DELETE', path: entryAt(area, id), body: null, of: { area, id } }),
   /** `after`: what the page before has said with `next`. */
   list(area: string, { owner, memory }: Within = {}, after: string | null = null): MemoryRequest {
     const asked = new URLSearchParams({ ...(owner !== undefined && { owner }), ...(memory !== undefined && { memory }), ...(after !== null && { after }) }).toString()
-    return { call: 'list', method: 'GET', path: inArea(area, `/entries${asked && `?${asked}`}`), body: null }
+    return { call: 'list', method: 'GET', path: inArea(area, `/entries${asked && `?${asked}`}`), body: null, of: { area, owner, memory, after } }
   },
-  forget: (area: string, owner: string): MemoryRequest => ({ call: 'forget', method: 'DELETE', path: inArea(area, `/owners/${encodeURIComponent(owner)}`), body: null }),
+  forget: (area: string, owner: string): MemoryRequest => ({ call: 'forget', method: 'DELETE', path: inArea(area, `/owners/${encodeURIComponent(owner)}`), body: null, of: { area, owner } }),
 } as const satisfies Record<MemoryCall, unknown>
 
 /** The service says that it does not have this call. An answer to `read`, `change` and `delete` with 404 is about the entry. */

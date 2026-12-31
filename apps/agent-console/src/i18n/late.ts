@@ -113,6 +113,7 @@ export const LATE = [
   'memoryCalls',
   'memoryRepair',
   'memoryService',
+  'memoryService.join',
   'memoryTry',
   'models',
   'models.choose',
