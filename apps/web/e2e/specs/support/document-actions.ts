@@ -72,7 +72,8 @@ export async function documentAction(page: Page, id: string): Promise<Locator> {
       return (await agentTab(page).count()) > 0 ? agentTab(page) : phoneTabs(page)
     }
   }
-  const action = page.locator(`:is([data-document-toolbar], .frame-page-bar, [data-page-bar-entries], [role="menu"]) [data-document-action="${id}"]`)
+  // a button that found no room in the bar stays there, hidden, and stands in the menu
+  const action = page.locator(`:is([data-document-toolbar], .frame-page-bar, [data-page-bar-entries], [role="menu"]) [data-document-action="${id}"]`).filter({ visible: true })
   // some register a moment after the document is there
   await expect(async () => {
     const isThere = (await action.count()) > 0 || (await lookInto(page, async () => (await action.count()) > 0))

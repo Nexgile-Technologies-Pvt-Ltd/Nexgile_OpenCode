@@ -202,7 +202,9 @@ test.describe('the four tabs beside a document', () => {
     await expect(tab(page, 'history').locator('[data-tab-new]')).toBeVisible({ timeout: 20_000 })
     // two marks take their room from the space around the words, and not from the words
     expect(await wordsCut(page)).toEqual([])
-    for (const name of SIDE_TABS) expect((await tab(page, name).locator('.frame-tab-words').boundingBox())!.width, name).toBeGreaterThan(20)
+    // DPH-6: beside the tab of the cases, which comes first, the last two are pictures until they are open
+    const hasCases = (await tab(page, 'depth').count()) > 0
+    for (const name of SIDE_TABS.filter((each) => !hasCases || (each !== 'connections' && each !== 'history'))) expect((await tab(page, name).locator('.frame-tab-words').boundingBox())!.width, name).toBeGreaterThan(20)
     await showTab(page, 'history')
     await expect(section(page, 'history')).toContainText('Before the review')
     await expect(tab(page, 'history').locator('.frame-mark')).toHaveCount(0)
