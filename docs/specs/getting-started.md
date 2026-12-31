@@ -541,7 +541,7 @@ the depth of the specification (`specs.full_depth`) is on for your organisation.
 ![The page of a planned product: on the left what was read and the steps still to do; in the middle a question that is answered and the tree of the features, with who asks for each one and where two documents differ; on the right how many pages it will be, how long it takes and what it costs, and above it the button Approve and write everything](assets/new-product-tree.webp)
 
 1. **Choose it on the card.** The agent gives you the link to the page. (Without the agent: while there is no feature yet, the page **Features** has the
-   button **Write the whole product in one go** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
+   button **Write down what the product does** for whoever may plan it.) Accept what it suggested in the product documents first: the tree is
    made of what stands there.
 2. **Look at what will be read:** the description of the project, the product documents with text of their own, your answers, and
    [Knowledge](knowledge.md). What cannot be read is named with the reason. It also says in which language all of it is written, which is
