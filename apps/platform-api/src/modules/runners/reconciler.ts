@@ -780,8 +780,9 @@ export class Reconciler {
     // The machine of a build that ended before it was ready: the build takes a fresh one at once, instead of after the limit. One that
     // ended with 75 only found the platform away for a moment, which the limit is for.
     if (ws.kind === 'environment_build' && status.phase === 'failed' && status.exitCode !== TRY_LATER_EXIT) return this.fail(tx, ws, 'crash_loop', at)
-    // Nobody stands by the machine of a thread and presses Start, so one that was killed on its way starts again as a running one does
-    if (ws.threadOf && status.phase === 'failed') return this.crashed(tx, ws, inst, status, at)
+    // One that found the platform away has ended, and with it the token that it registers with once: only a new one goes on, and nobody has to press Start for
+    // that. Nobody stands by the machine of a thread at all, so there every one that was killed on its way starts again as a running one does
+    if (status.phase === 'failed' && (ws.threadOf || (status.exitCode === TRY_LATER_EXIT && ws.kind !== 'environment_build'))) return this.crashed(tx, ws, inst, status, at)
     // A provider that had no room for a thread's machine took none of its time.
     const since = ws.threadOf && inst.startedAt ? inst.startedAt : ws.stateChangedAt
     if (at.getTime() - since.getTime() >= this.startTimeoutFor(ws)) return this.fail(tx, ws, 'start_timeout', at)

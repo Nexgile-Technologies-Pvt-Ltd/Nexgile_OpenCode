@@ -27,7 +27,7 @@ import { runnerTunnelRoute } from '../../../relay/systems/sockets.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import type { DoorsDeps } from '../doors.ts'
 import { OWN_MACHINES_FLAG, OwnMachineServices } from '../index.ts'
-import { CallAnswer, HealthAnswer, MachineCall, MachineReport, readAs, type MachineSpec } from '../wire/messages.ts'
+import { CallAnswer, HealthAnswer, MachineCall, MachineReport, readAs, type MachineSpec, type Welcome } from '../wire/messages.ts'
 import type { MuxStream } from '../wire/mux.ts'
 import { TestNetwork } from './network.ts'
 
@@ -130,6 +130,8 @@ export interface TestProgram {
   identity: Identity
   calls: MachineCall[]
   refusals: string[]
+  /** What the platform said each time that it let it in. */
+  welcomes: Welcome[]
   logs: Array<Record<string, unknown>>
   self: MachineSelf
   snapshots: Map<string, { ref: SnapshotRef }>
@@ -259,7 +261,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
         identity = { machineId: paired.machineId, server: way.server, name: paired.name, organisation: paired.organisation, certificate: { ...paired.certificate, privateKey: own.privateKey }, before: null, next: null }
       }
       const stops: Array<() => void> = []
-      const program: TestProgram = { line: null!, identity, calls: [], refusals: [], logs: [], self, snapshots: new Map(), ask: null!, gatewayOf: null!, stop: () => (stops.splice(0).forEach((stop) => stop()), program.line.stop()) }
+      const program: TestProgram = { line: null!, identity, calls: [], refusals: [], welcomes: [], logs: [], self, snapshots: new Map(), ask: null!, gatewayOf: null!, stop: () => (stops.splice(0).forEach((stop) => stop()), program.line.stop()) }
       const say = (level: string) => (event: string, fields: Record<string, unknown> = {}) => void program.logs.push({ level, event, ...fields })
       const log = { info: say('info'), warn: say('warn') }
       let work: Work | null = null
@@ -319,6 +321,7 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
             },
           })
         },
+        onConnected: (welcome) => void program.welcomes.push(welcome),
         onRefused: (code) => void program.refusals.push(code),
         log,
         now: () => w.clock.now + (options.clockMs ?? 0),

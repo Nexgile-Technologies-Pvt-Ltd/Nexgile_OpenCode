@@ -491,6 +491,31 @@ describe('stop, start and crashes', () => {
     expect(metrics.runnerFailures.get({ reason: 'provider_error' })).toBeGreaterThanOrEqual(1)
   })
 
+  test('a runner that found the platform away while it started (exit 75) is replaced at once, three times; one that ended for another reason waits for the limit', async () => {
+    const ws = await newWorkspace()
+    fake.unhealthyNext(4)
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+    for (let i = 1; i <= 3; i++) {
+      fake.kill((await row(ws.id)).provider_ref, 75)
+      w.clock.now += 1_000
+      expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+      expect([(await row(ws.id)).state, (await row(ws.id)).state_reason, (await row(ws.id)).restart_count]).toEqual(['starting', 'crash_restart', i])
+      const all = await instances(ws.id)
+      expect([all.length, all.filter((one) => one.stopped_at === null).length]).toEqual([i + 1, 1])
+    }
+    fake.kill((await row(ws.id)).provider_ref, 75)
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('settled')
+    expect([(await row(ws.id)).state, (await row(ws.id)).state_reason]).toEqual(['failed', 'crash_loop'])
+
+    const other = await newWorkspace()
+    fake.unhealthyNext()
+    expect(await runners.reconciler!.reconcileOne(A(), other.id)).toBe('poll')
+    fake.kill((await row(other.id)).provider_ref, 78)
+    w.clock.now += 1_000
+    expect(await runners.reconciler!.reconcileOne(A(), other.id)).toBe('poll')
+    expect((await instances(other.id)).length).toBe(1)
+  })
+
   test('a runner that never becomes healthy ends failed with start_timeout', async () => {
     const ws = await newWorkspace()
     fake.unhealthyNext()

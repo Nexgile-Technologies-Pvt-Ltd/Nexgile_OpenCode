@@ -3,7 +3,8 @@
  * stop on its machine, at a moment that chance chooses, and started again. Afterwards nothing was done twice and nothing is lost: each runner began once, a workspace
  * that runs has one runner and one that is stopped has none, and everything that was written on its disk is still there.
  *
- * `KILLS` rounds (default 10) of three workspaces each. `KILLS_SEED` repeats the moments of a run, which it prints.
+ * `KILLS` rounds (default 10, at most 25: a workspace starts and stops thirty times an hour) of three workspaces each. `KILLS_SEED` repeats the moments of a run,
+ * which it prints.
  * Skipped with a printed reason without Docker or without the image (./real-program.ts).
  */
 import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
@@ -12,7 +13,7 @@ import { containerName, VOLUME_PREFIX } from '../../runners/providers/docker.ts'
 import { machinesWorld, until, type MachinesWorld } from './machines-world.ts'
 import { docker, Program, STUB_IMAGE_THAT_JOINS, stubImage } from './real-program.ts'
 
-const ROUNDS = Math.max(1, Number(process.env.KILLS ?? 10))
+const ROUNDS = Math.min(25, Math.max(1, Number(process.env.KILLS ?? 10)))
 const SEED = Number(process.env.KILLS_SEED ?? Math.floor(Math.random() * 1_000_000))
 /** Work of a round takes this long at most when nothing disturbs it; the moments lie within it. */
 const SPAN_MS = 5_000
@@ -92,6 +93,8 @@ test(`${ROUNDS * 3} runs, each killed at a random moment: nothing is done twice,
   try {
     for (let round = 0; round < ROUNDS; round++) {
       if (round > 0) {
+        // what stopped before the kill was done before the program is back, and nothing starts on a machine that is away
+        await until(async () => (await m!.shown(program!.machineId)).state === 'works', 60_000, `round ${round}: the program is back`, 250)
         for (const ws of workspaces) {
           ws.wants = ws.wants === 'running' ? 'stopped' : 'running'
           const asked = await app.call(editor, 'POST', path(ws.id, ws.wants === 'running' ? '/start' : '/stop'))
@@ -130,9 +133,11 @@ test(`${ROUNDS * 3} runs, each killed at a random moment: nothing is done twice,
     const work = lines((await inDisk(ws.id, 'cat /data/workspace/work')).stdout)
     expect(work, 'nothing that was written is lost').toEqual(ws.written)
     expect(new Set(began).size, 'no runner began twice').toBe(began.length)
-    const known = ((await w.t.admin`select id from runner_instances where workspace_id = ${ws.id}`) as Array<{ id: string }>).map((r) => r.id)
-    expect(known).toEqual(expect.arrayContaining(began))
-    expect(began.length, 'each time that it ran it had one runner').toBe(ws.written.length)
+    const known = (await w.t.admin`select id, created_at, started_at, stopped_at, stop_reason, exit_code from runner_instances where workspace_id = ${ws.id} order by created_at`) as Array<{ id: string; stop_reason: string | null; exit_code: number | null }>
+    // the platform took its registration and the answer was lost with the program: it ends before it did anything, and another one takes its place
+    const unheard = known.filter((r) => r.stop_reason === 'crash' && r.exit_code === 75).length
+    expect(known.map((r) => r.id)).toEqual(expect.arrayContaining(began))
+    expect(began.length, `each time that it ran it had one runner; the platform knows ${JSON.stringify(known)}`).toBe(ws.written.length + unheard)
     expect(lines((await docker('volume', 'ls', '-q', '--filter', `label=nexgile.workspace=${ws.id}`)).stdout)).toContain(`${VOLUME_PREFIX}${ws.id}`)
   }
 })

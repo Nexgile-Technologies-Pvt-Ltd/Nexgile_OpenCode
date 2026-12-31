@@ -312,6 +312,12 @@ async function networksOf(name: string): Promise<string[]> {
   return Object.keys(JSON.parse(out || '{}') as Record<string, unknown>)
 }
 
+/** Whether the gateway `name` is on the workspace's own network and on the one that leads out. */
+async function isBetween(name: string, externalNetwork: string): Promise<boolean> {
+  const networks = await networksOf(name)
+  return networks.includes(name) && networks.includes(externalNetwork)
+}
+
 export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): Promise<WorkspaceEgress> {
   const { onMachine } = opts
   if (opts.env.NEXGILE_ENV !== 'development' && !onMachine) {
@@ -348,10 +354,10 @@ export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): P
   const bind = opts.publish?.bindAddress ?? '127.0.0.1'
 
   const existing = await containerState(name)
-  if (existing && !(await gatewayMatches(name, opts.image, env, published, bind, dns, onMachine?.door ?? null))) {
+  if (existing && !((await gatewayMatches(name, opts.image, env, published, bind, dns, onMachine?.door ?? null)) && (await isBetween(name, opts.externalNetwork)))) {
     // Made with another allow-list, relays, DNS server or image (an organisation's egress hosts changed, a new runner
     // image): the gateway reads them only at start, so it is replaced while no runner uses it (PLT-07 starts it before
-    // the runner)
+    // the runner). Or whoever made it was killed before it was on both networks: no runner would find it
     await mustDocker(['rm', '-f', name], `replacing the egress gateway ${name}`)
   } else if (existing?.running) {
     return result
@@ -387,8 +393,8 @@ export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): P
     await docker(['rm', '-f', name])
     throw error
   }
-  const networks = await networksOf(name)
-  if (!networks.includes(name) || !networks.includes(opts.externalNetwork)) {
+  if (!(await isBetween(name, opts.externalNetwork))) {
+    const networks = await networksOf(name)
     await docker(['rm', '-f', name])
     throw new DockerEgressError(`the egress gateway ${name} is on ${networks.join(', ')}, not on ${opts.externalNetwork} and ${name}`)
   }
