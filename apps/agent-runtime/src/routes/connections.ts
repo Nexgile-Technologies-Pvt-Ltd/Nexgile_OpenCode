@@ -49,10 +49,10 @@ const Ready = z.object({
   app: z.string(),
   system: z.string(),
   /**
-   * How it signs in: with a key, as the bot of a channel, as a program, with the account of the area to which an administrator agreed, with the account of each person, or with
+   * How it signs in: `none`, because the system tells everybody the same; with a key, as the bot of a channel, as a program, with the account of the area to which an administrator agreed, with the account of each person, or with
    * a service account that works in the name of the people on a list.
    */
-  way: z.enum(['key', 'channel', 'program', 'certificate', 'area', 'person', 'service_account']),
+  way: z.enum(['none', 'key', 'channel', 'program', 'certificate', 'area', 'person', 'service_account']),
   /** It signs in as an app that somebody has installed over there. Its `way` is a certificate, because it signs a statement of its own too. */
   isInstalled: z.boolean(),
   /** Null: nobody agrees for the area here. `none`: nobody has yet. `over`: it has ended, and somebody has to connect it again. */

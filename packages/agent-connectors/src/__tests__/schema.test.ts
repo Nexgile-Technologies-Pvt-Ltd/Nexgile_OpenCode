@@ -17,6 +17,14 @@ test('the example is taken as it is', () => {
   expect(said(() => {})).toBe('taken')
 })
 
+/** A system that tells everybody the same. */
+function asNobody(app: any): void {
+  app.sign_in = { none: true }
+  app.rights = {}
+  delete app.account.name
+  for (const [id, action] of Object.entries<any>(app.actions)) if (action.changes) delete app.actions[id]; else action.right = []
+  delete app.starts
+}
 function withCertificate(app: Record<string, any>, as: 'client' | 'grant'): Record<string, any> {
   app.sign_in.certificate = { token_url: 'https://todoist.com/oauth/token', as, algorithm: 'RS256' }
   return app.sign_in.certificate
@@ -151,6 +159,15 @@ const REFUSED: Array<[string, Change, string]> = [
   ['words of a refusal behind it and beside it', (a) => { a.actions['read-task'].answer.says_no = { at: 'status', yes: 'OK', words: 'text', beside: 'message' } }, 'Say once where the words stand'],
   ['no address "api"', (a) => { a.addresses = { other: 'https://a.example.com' } }, 'One address has the name "api".'],
   ['no way to sign in', (a) => { a.sign_in = {} }, 'Say how somebody signs in'],
+  ['nobody who signs in, beside a key', (a) => { asNobody(a); a.sign_in.key = structuredClone((good as any).sign_in.key) }, 'sign_in.none: Nobody signs in, so there is no other way beside it.'],
+  ['nobody who signs in, who has a name', (a) => { asNobody(a); a.account.name = 'content' }, 'account.name: Nobody signs in, so there is no account that has a name.'],
+  ['nobody who signs in, who has rights', (a) => { asNobody(a); a.rights = structuredClone((good as any).rights) }, 'rights: Nobody signs in, so nobody has a right.'],
+  ['nobody who signs in, who changes something', (a) => { asNobody(a); a.actions['make-task'] = structuredClone((good as any).actions['make-task']) }, 'actions.make-task.changes: Nobody signs in, so nobody could say who has changed something.'],
+  ['an account without a name where somebody signs in', (a) => { delete a.account.name }, 'account.name: Say where the answer has it.'],
+  ['calls that count together at an address that is not there', (a) => { a.pace = { together: [{ at: ['files'], every: '3s' }] } }, 'pace.together.0.at: "addresses" has no "files".'],
+  ['calls that count together twice', (a) => { a.pace = { together: [{ at: ['api'], every: '3s' }, { at: ['api'], per_hour: 10 }] } }, 'pace.together.1.at: "api" is counted once more above.'],
+  ['calls that count together without a limit, and with two', (a) => { a.pace = { together: [{ at: ['api'] }] } }, 'Say either "every" or "per_hour".'],
+  ['calls that count together with two limits', (a) => { a.pace = { together: [{ at: ['api'], every: '3s', per_hour: 10 }] } }, 'Say either "every" or "per_hour".'],
   ['a right that nobody explains', (a) => { a.actions['make-task'].right = 'task:add' }, '"rights" does not say what "task:add" is.'],
   ['a right within itself', (a) => { a.rights['data:read'].includes = ['data:read'] }, 'There is no other right "data:read".'],
   ['a change that does not say how it is undone', (a) => { delete a.actions['make-task'].undo }, 'Name the action that takes it back, or write null.'],
@@ -397,6 +414,8 @@ const TAKEN: Array<[string, Change]> = [
   ['a key with a setting beside it', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'x' } }; a.sign_in.key.as = { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } }],
   ['a program that says for which company it asks, beside a key that does without', (a) => { withProgram(a, { kind: 'company', of: '${settings.company}' }); withCompany(a) }],
   ['a key that one address of the system takes behind "?" only', (a) => { a.addresses.old = 'https://old.example.com'; a.sign_in.key.as = { header: 'X-Key', in_address: { name: 'key', at: ['old'] } } }],
+  ['nobody who signs in', asNobody],
+  ['calls that count together, whoever makes them', (a) => { a.pace = { at_once: 1, together: [{ at: ['api'], every: '3s' }] } }],
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['a key that is a part of the address, and the bot of a channel, which never gets what only a person can have', (a) => { a.sign_in.key.as = { path: '/bot' }; a.sign_in.channel = true; a.rights['data:read'].of_program = null }],
   ['headings over the actions, and the day on which one came', (a) => { inParts(a); a.actions['delete-task'].added = '2026-12-30' }],

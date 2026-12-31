@@ -639,7 +639,7 @@ export interface ApiRoutes {
         ready?: {
           app: string
           system: string
-          way: "key" | "channel" | "program" | "certificate" | "area" | "person" | "service_account"
+          way: "none" | "key" | "channel" | "program" | "certificate" | "area" | "person" | "service_account"
           isInstalled: boolean
           account: {
             state: "none" | "ready" | "over" | "taken_back"
@@ -1011,7 +1011,7 @@ export interface ApiRoutes {
       ready?: {
         app: string
         system: string
-        way: "key" | "channel" | "program" | "certificate" | "area" | "person" | "service_account"
+        way: "none" | "key" | "channel" | "program" | "certificate" | "area" | "person" | "service_account"
         isInstalled: boolean
         account: {
           state: "none" | "ready" | "over" | "taken_back"

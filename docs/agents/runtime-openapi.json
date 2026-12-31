@@ -5016,6 +5016,7 @@
                               "way": {
                                 "type": "string",
                                 "enum": [
+                                  "none",
                                   "key",
                                   "channel",
                                   "program",
@@ -7735,6 +7736,7 @@
                         "way": {
                           "type": "string",
                           "enum": [
+                            "none",
                             "key",
                             "channel",
                             "program",

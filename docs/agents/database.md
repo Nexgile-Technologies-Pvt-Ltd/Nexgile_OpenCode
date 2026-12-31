@@ -57,7 +57,7 @@ An upgrade may skip versions: the migrations run in their order. Both are tested
 
 ## Areas
 
-An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `person_tours`, `receivers`, `studio_link`, `studio_trust`, `organization_rules`, `mail_designs`, `installation`, `encryption_keys`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
+An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `person_tours`, `receivers`, `studio_link`, `studio_trust`, `organization_rules`, `mail_designs`, `shared_paces`, `installation`, `encryption_keys`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
 
 1. Every function of the store works in a transaction of one area and names the area in its query. The functions over all areas are in one file, `admin.ts`.
 2. PostgreSQL shows a transaction only the rows of its area (row-level security on the setting `agent_runtime.area_id`). A query that forgets the area finds nothing. A row cannot point to a row of another area, because each foreign key holds the area too.
@@ -171,6 +171,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |
 | `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | Its values with their run. The key stays, so that no action is ever done a second time |
 | `turns` | Whose turn it is with a thing of another system that takes no condition with a change, such as a workbook of Excel ([one change after the other](ready-connections.md#one-change-after-the-other)). Two digests and a time: neither what it is nor which run | Gateway | When the change is done. What a killed program leaves behind goes after an hour |
+| `shared_paces` | When a system was asked last that knows us by our address on the internet and by no account, such as arXiv ([one pace for the whole Runtime](ready-connections.md#one-pace-for-the-whole-runtime)). One row for each such limit: its name and a time, nothing of an area or a call | Gateway, before and after each call | Never: there is one row for each limit |
 | `limit_counters`, `limit_reservations` | What each limit has reserved and spent in each window | Gateway | With the attempts |
 | `approvals`, `questions` | What waits for a person, and until when; for when somebody has said yes (`goes_at`); how it ended; whether the run has heard it. An answer holds signs in place of what the area hides | Gateway, interpreter, inbox | With their run |
 | `question_files` | Files in an answer: name, type, digest, who gave them, also somebody outside, whether it is only the text of a made-up one (`told`), and the kinds of personal data that were found in it (`personal`). The bytes lie in the object store | Inbox | With their run, or for the [`fileDays`](files.md#how-long-files-stay) of the area |

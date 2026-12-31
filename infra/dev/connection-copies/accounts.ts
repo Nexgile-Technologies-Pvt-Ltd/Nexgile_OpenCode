@@ -20,8 +20,9 @@ import { deskToken } from '../fake-apps/desk.ts'
 export interface CopySignIn {
   /** When this is another way to sign in to a system that stands here already. */
   system?: string
+  /** Empty where nobody signs in. */
   secret: string
-  sign_in?: JsonObject | 'key'
+  sign_in?: JsonObject | 'key' | 'none'
   fields?: Record<string, string>
   given?: Record<string, string>
   /** Where a token is only made when somebody asks for it. */
@@ -140,6 +141,9 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   },
   dynamics: { secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: { environment: DEV_DYNAMICS.environment, tenant: DEV_DYNAMICS.tenant }, token: async (apps) => ((await apps.do('dynamics', 'token', { person: 'mia' })) as { access_token: string }).access_token },
   salesforce: { secret: deskToken('salesforce', 'mia'), sign_in: { area: { client_id: DEV_SALESFORCE.clientId } }, fields: { site: DEV_SALESFORCE.site } },
+  // the made-up arXiv counts in real time, and a check of a copy in one of its own
+  arxiv: { secret: '', sign_in: 'none', before: async (apps) => apps.limits(false) },
+  'hacker-news': { service: 'hacker_news', secret: '', sign_in: 'none' },
   'google-maps': { service: 'google_maps', secret: googleMapsKey(), fields: { project: DEV_GOOGLE_MAPS.project }, given: { start: 'Hafenstraße 4, Köln', end: 'Industriestraße 12, Siegburg' } },
   apollo: { secret: apolloKey('fabrikam'), before: (apps) => apps.do('apollo', 'phones_after', { seconds: 30 }), given: { domain: 'northwind.test', phone: 'yes', sequence: 'After the fair in Bonn', mailbox: personOf('mia').email } },
   linkedin: { secret: linkedInToken('mia'), sign_in: { area: { client_id: DEV_LINKEDIN.clientId } }, given: { page: linkedInPage('fabrikam') }, person: (apps, does) => apps.do('linkedin', 'say', { post: /urn:li:\w+:\d+/.exec(does.link!)![0], text: markOf(does), as: 'kim' }) },

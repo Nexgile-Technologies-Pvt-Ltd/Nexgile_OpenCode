@@ -1326,3 +1326,47 @@ export async function listConnectionsWaitedFor(tx: AdminTx, tellAgain: Date): Pr
       order by 1, 2, 3`,
   )
 }
+
+// ── One pace for the whole Runtime (APP-3) ───────────────────────────
+// Some systems know us by our address on the internet and by no account. They see all areas, and all copies of the program, as one. The times are those of
+// the database, so the clocks of several machines do not matter.
+
+/** Null: the call may go now. Else: so many milliseconds until it is worth asking again. */
+export type PaceWait = number | null
+
+/** One call at a time, and `everyMs` between the end of one and the beginning of the next. It counts as open for `openMs` when nobody says that it is over. */
+export async function beginAlone(tx: AdminTx, { name, holder, everyMs, openMs }: { name: string; holder: string; everyMs: number; openMs: number }): Promise<PaceWait> {
+  const [began] = await sqlOf(tx)`
+    insert into shared_paces as p (name, holder, next_at) values (${name}, ${holder}, clock_timestamp() + ${openMs + everyMs}::int * interval '1 millisecond')
+    on conflict (name) do update set holder = excluded.holder, next_at = clock_timestamp() + ${openMs + everyMs}::int * interval '1 millisecond'
+    where p.next_at <= clock_timestamp()
+    returning name`
+  if (began) return null
+  const row = one(await sqlOf(tx)<{ isOpen: boolean; ms: number }>`
+    select holder is not null as "isOpen", greatest(0, extract(epoch from next_at - clock_timestamp()) * 1000)::int as ms from shared_paces where name = ${name}`)
+  // when the open one is over nobody knows, and then the pause begins
+  return !row ? 0 : row.isOpen ? Math.min(row.ms, everyMs) : row.ms
+}
+
+/** The call is over, and the pause begins. One that somebody else has taken over in the meantime stays theirs. */
+export async function endAlone(tx: AdminTx, { name, holder, everyMs }: { name: string; holder: string; everyMs: number }): Promise<void> {
+  await sqlOf(tx)`
+    update shared_paces set holder = null, next_at = clock_timestamp() + ${everyMs}::int * interval '1 millisecond'
+    where name = ${name} and holder = ${holder}`
+}
+
+/** A tenth of an hour's calls may come at once. The others come at an even pace, so that no hour has more than its number, whenever somebody begins to count. */
+const AT_ONCE = 0.1
+
+export async function countInHour(tx: AdminTx, { name, perHour }: { name: string; perHour: number }): Promise<PaceWait> {
+  const [each, ahead] = [3_600_000 / (perHour * (1 - AT_ONCE)), (3_600_000 * AT_ONCE) / (1 - AT_ONCE)]
+  const [counted] = await sqlOf(tx)`
+    insert into shared_paces as p (name, next_at) values (${name}, clock_timestamp() + ${each}::float8 * interval '1 millisecond')
+    on conflict (name) do update set next_at = greatest(p.next_at, clock_timestamp()) + ${each}::float8 * interval '1 millisecond'
+    where p.next_at <= clock_timestamp() + ${ahead - each}::float8 * interval '1 millisecond'
+    returning name`
+  if (counted) return null
+  const row = one(await sqlOf(tx)<{ ms: number }>`
+    select greatest(0, extract(epoch from next_at - clock_timestamp()) * 1000 - ${ahead - each}::float8)::int as ms from shared_paces where name = ${name}`)
+  return row?.ms ?? 0
+}

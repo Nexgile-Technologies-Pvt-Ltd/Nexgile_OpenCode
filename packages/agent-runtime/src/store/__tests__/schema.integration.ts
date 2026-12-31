@@ -364,7 +364,7 @@ describe('the rights of the program', () => {
         exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'area_id' and not a.attisdropped) as has_area,
         has_table_privilege(${PROGRAM_ROLE}, c.oid, 'update') as can_update, has_table_privilege(${PROGRAM_ROLE}, c.oid, 'delete') as can_delete, has_table_privilege(${PROGRAM_ROLE}, c.oid, 'truncate') as can_truncate
       from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' order by 1`) as Array<{ name: string; guarded: boolean; has_policy: boolean; first_key: string; has_area: boolean; can_update: boolean; can_delete: boolean; can_truncate: boolean }>
-    const ofTheRuntime = ['encryption_keys', 'installation', 'mail_designs', 'organization_rules', 'people', 'person_tours', 'program_versions', 'receivers', 'schema_migrations', 'sign_ins', 'studio_link', 'studio_trust']
+    const ofTheRuntime = ['encryption_keys', 'installation', 'mail_designs', 'organization_rules', 'people', 'person_tours', 'program_versions', 'receivers', 'schema_migrations', 'shared_paces', 'sign_ins', 'studio_link', 'studio_trust']
     expect(tables.filter((x) => !x.has_area && x.name !== 'areas').map((x) => x.name)).toEqual(ofTheRuntime)
     for (const table of tables.filter((x) => !ofTheRuntime.includes(x.name))) {
       expect([table.name, table.guarded, table.has_policy]).toEqual([table.name, true, true])
