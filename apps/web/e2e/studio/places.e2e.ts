@@ -118,7 +118,7 @@ test('the business map: with the entries that came after a press, from one view 
   await expect(page.locator('[data-map-entry]')).toHaveCount(0)
   await isAt(page, 'list', top)
   // Another page of the browser, and back from there
-  await page.goto('/account')
+  await page.goto('/unsubscribe')
   await page.goBack()
   await expect(rows).toHaveCount(count)
   await isAt(page, 'list', top)

@@ -26,7 +26,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, teamOf, testsOf } from './support/releases.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
+import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, othersAreDeleted, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -413,6 +413,7 @@ test('a second person hears that it waits, opens it from the inbox and approves 
   })
   // a phone, and the switches in the settings of the account
   await page.setViewportSize({ width: 320, height: 700 })
+  othersAreDeleted(consoleGuard, org)
   await page.goto('/account/notifications')
   for (const type of ['waits', 'decided']) await expect(page.getByText(en(`web.notifications.types.studio.release.${type}.title`), { exact: true }).first()).toBeVisible()
   await expectNoSidewaysScroll(page, 'the settings of the notifications')

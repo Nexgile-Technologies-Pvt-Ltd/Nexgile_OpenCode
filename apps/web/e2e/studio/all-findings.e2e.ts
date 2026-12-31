@@ -20,7 +20,7 @@ import { AREA, card, DAY_MS, findingOf, isListed, isOpen, mistake, repairs, stat
 import { serverAway } from './support/lost-answers.ts'
 import type { TextFile } from './support/projects.ts'
 import { ADMIN, as } from './support/releases.ts'
-import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, othersAreDeleted, setGaps, type StudioOrg, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -342,6 +342,7 @@ test('who is told, and how: what a person chooses, what is set for everybody, an
   await expect(fixed.locator('[data-saved]')).toHaveText('Saved.')
   await expect(way(mine, 'critical', 'email')).toBeDisabled()
   await expect(mine.locator('[data-news="critical"]')).toContainText('for everybody')
+  othersAreDeleted(consoleGuard, org)
   await page.goto('/account/notifications')
   const row = page.locator('[data-preferences-type="studio.finding.critical"]')
   await page.locator('[data-preferences-scope]').click()
@@ -540,6 +541,7 @@ test('with the switch off nothing of it is there, and what was found is still th
     await expect(page.locator('[data-findings-of-all], [data-findings], [data-findings-report], [data-findings-messages], [data-findings-audit]')).toHaveCount(0)
   }
   for (const path of ['findings/agents', 'findings/told', 'findings/report', 'findings/audit']) expect((await page.request.get(`/api/v1/orgs/${org.id}/studio/${path}`)).status(), path).toBe(403)
+  othersAreDeleted(consoleGuard, org)
   await page.goto('/account/notifications')
   await expect(page.locator('[data-preferences-category]').first()).toBeVisible()
   await page.locator('[data-preferences-scope]').click()
