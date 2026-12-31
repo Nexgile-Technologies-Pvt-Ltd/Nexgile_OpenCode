@@ -54,7 +54,14 @@ describe('the id', () => {
     expect(asked).toEqual(['t-7', 't-8'])
     const without = world({ shows: ({ text }, at) => ({ size: 100 + at, text }) })
     expect(await without.learned()).toMatchObject({ ok: false, call: 'list', path: 'id', problem: expect.stringContaining('list: no field of an entry looks like its id, and "delete" asks for one') })
-    expect(without.asked).toEqual([])
+    // `toEqual([])` takes a list of `undefined` for an empty one
+    expect(without.asked).toHaveLength(0)
+  })
+  test('that is not known is not left out: some tools then delete everything that they have, also what others keep there', async () => {
+    const all = ['of somebody else']
+    const { learned } = world({ shows: ({ text }) => ({ text }), tools: () => ({ delete: ({ id }) => { if (id === undefined) all.length = 0; return { ok: true } } }) })
+    expect(await learned()).toMatchObject({ ok: false, call: 'list', path: 'id', problem: expect.stringContaining('Two made-up entries of this trial may still stand there') })
+    expect(all).toEqual(['of somebody else'])
   })
 })
 
