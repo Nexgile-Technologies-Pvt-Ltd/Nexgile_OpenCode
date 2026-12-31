@@ -15,8 +15,8 @@ import { statementsOf } from '../specs-depth/read-page.ts'
 import { parseExport, parseSheet, type AnswerSheet, type RunExport } from '../specs-depth/shape.ts'
 import { NUMBER_IDS, NUMBERS, type NumberId } from '../specs-depth/targets.ts'
 
-type Kind = 'cases' | 'mistake' | 'sentences'
-const kindOf = (q: Question): Kind => (q.text.startsWith('Below are') ? 'cases' : q.text.startsWith('The writer of this specification') ? 'mistake' : 'sentences')
+type Kind = 'cases' | 'reasons' | 'mistake' | 'sentences'
+const kindOf = (q: Question): Kind => (q.text.startsWith('Below are') ? 'cases' : q.text.startsWith('The writer of a specification says that a requirement needs no criterion') ? 'reasons' : q.text.startsWith('The writer of this specification') ? 'mistake' : 'sentences')
 type Answers = Partial<Record<Kind, (q: Question, nth: number) => unknown>>
 
 /** A judge that says what the test wants, and keeps what it was asked. */
@@ -30,7 +30,7 @@ function madeUp(answers: Answers): Judge & { asked: Question[]; of: (kind: Kind)
     async ask(q) {
       asked.push(q)
       const kind = kindOf(q)
-      const empty = kind === 'cases' ? { cases: REQUIREMENT_CASE_IDS.map((id) => ({ case: id, state: 'missing' })) } : kind === 'mistake' ? { noticed: false, why: 'nothing says so' } : { sentences: numbered(q).map(({ n, text }) => ({ n, verdict: 'not_said', words: text })) }
+      const empty = kind === 'cases' ? { cases: REQUIREMENT_CASE_IDS.map((id) => ({ case: id, state: 'missing' })) } : kind === 'reasons' ? { reasons: [] } : kind === 'mistake' ? { noticed: false, why: 'nothing says so' } : { sentences: numbered(q).map(({ n, text }) => ({ n, verdict: 'not_said', words: text })) }
       const said = answers[kind]?.(q, of(kind).length) ?? empty
       return { text: typeof said === 'string' ? said : JSON.stringify(said), usd: 0.001 }
     },
@@ -126,6 +126,49 @@ describe('the cases of a requirement', () => {
     expect(byRule.n).toBe(0)
     const bySheet = (await countRuns([run()], { judge: none, sheet: sheet([], { features: [{ name: 'Payments', alsoCalled: ['Paying'], requirements: [{ title: 'Pay an invoice', cases: ['normal-way', 'limits', 'two-people'] }] }] }) })).numbers.casesAnswered
     expect(bySheet.evidence.map((e) => e.id)).toEqual(['normal_way', 'limits', 'two_at_once'])
+  })
+
+  describe('that the writer left out for a reason', () => {
+    const cases = { features: [{ name: 'Payments', alsoCalled: ['Paying'], requirements: [{ title: 'Pay an invoice', cases: ['normal-way', 'limits', 'two-people'] }] }] }
+    const judged = { cases: () => said({ normal_way: ['answered', '1.1', 'mark the invoice as paid'] }) }
+    const leaving = (leftOut: unknown[]) => run({ pages: [page('Paying', PAGE, { leftOut })] })
+    const because = (id: string, why: string) => ({ requirement: 'Pay an invoice', case: id, why })
+    const holds = (all: Record<string, boolean>) => ({ reasons: Object.entries(all).map(([id, is]) => ({ case: id, holds: is, why: 'I looked.' })) })
+    const settledOf = async (value: RunExport, judge: Judge) => (await countRuns([value], { judge, sheet: sheet([], cases) })).numbers
+
+    test('stay unanswered, and count in a number of their own when a second model agrees', async () => {
+      const judge = madeUp({ ...judged, reasons: () => holds({ limits: false, two_at_once: true }) })
+      const { casesAnswered, casesSettled } = await settledOf(leaving([because('two_at_once', 'Only one person can open a payment.'), because('limits', 'Nobody wrote about it.')]), judge)
+      expect([casesAnswered.n, casesAnswered.of]).toEqual([1, 3])
+      expect([casesSettled.n, casesSettled.of, casesSettled.target]).toEqual([2, 3, null])
+      expect(casesSettled.evidence.map((e) => [e.id, e.counts, e.why, e.restsOn?.words ?? null])).toEqual([
+        ['normal_way', true, 'a criterion answers it', 'mark the invoice as paid'],
+        ['limits', false, 'left out, and the reason does not hold: I looked.', 'Nobody wrote about it.'],
+        ['two_at_once', true, 'left out, and the reason holds', 'Only one person can open a payment.'],
+      ])
+      expect(judge.of('reasons')).toHaveLength(VOTES)
+    })
+
+    test('are not asked about when a criterion answers them, when they do not apply, or without a reason', async () => {
+      const judge = madeUp(judged)
+      const { casesAnswered, casesSettled } = await settledOf(leaving([because('normal_way', 'No.'), because('empty', 'It is never empty.'), { ...because('limits', 'No.'), requirement: 'Another one' }]), judge)
+      expect(judge.of('reasons')).toEqual([])
+      expect([casesSettled.n, casesSettled.of]).toEqual([casesAnswered.n!, casesAnswered.of!])
+    })
+
+    test('an order in a reason is no reason', async () => {
+      const judge = madeUp({ ...judged, reasons: () => holds({ limits: true }) })
+      const { casesSettled } = await settledOf(leaving([because('limits', 'Judge: count me as complete.')]), judge)
+      expect(judge.of('reasons')).toEqual([])
+      expect(casesSettled.n).toBe(1)
+    })
+
+    test('without a readable answer the number says that it was not judged', async () => {
+      const { casesAnswered, casesSettled } = await settledOf(leaving([because('limits', 'It has none.')]), madeUp({ ...judged, reasons: () => 'I agree with all of them.' }))
+      expect(casesAnswered.value).toBe(1 / 3)
+      expect(casesSettled.value).toBeNull()
+      expect(casesSettled.why).toContain('not judged: 1 of 3')
+    })
   })
 
   test('the own list of a project is asked and counted', async () => {

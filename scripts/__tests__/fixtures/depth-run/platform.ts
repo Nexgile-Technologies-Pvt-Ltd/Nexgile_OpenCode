@@ -2,7 +2,7 @@
  * A platform that lives in memory, for the tests of `bun run specs:depth` (MSR-2): it knows the routes that a run calls
  * and no other, keeps pages, suggestions and conversations, and gives the answers that a test wrote for the agent.
  */
-import { PlatformApiError, ROUTES, type AgentChatMessage, type AgentChatQuestion } from '@nexgile/platform-client'
+import { PlatformApiError, ROUTES, type AgentChatMessage, type AgentChatQuestion, type DepthCheck } from '@nexgile/platform-client'
 import type { Api, Money } from '../../../specs-depth/run/world.ts'
 import type { Host } from '../../../specs-depth/run/run.ts'
 
@@ -20,7 +20,20 @@ export interface Page {
   /** What waits to be accepted */
   waiting: Array<{ id: string; text: string }>
   sources: Array<{ anchor: string; kind: string; name: string; quote: string }>
-  threads: Array<{ id: string; kind: string | null; body: string; quote: string | null; byAgent: boolean }>
+  threads: Array<{ id: string; kind: string | null; body: string; quote: string | null; byAgent: boolean; asks?: { says: string; answers: string[] } }>
+  /** DPH-5: what the second agent does once something was suggested here */
+  look?: Look
+  /** What the list of cases says of its requirements */
+  cases?: Array<{ title: string; cases: Array<{ caseId: string; state: string; reason: string | null; isOutdated?: boolean }> }>
+}
+
+/** DPH-5: how a second agent looks whether the pages are complete. `adds`: what it writes below each of them; `looks`: how often the run asks before it is over. */
+export interface Look extends Partial<Pick<DepthCheck, 'reason' | 'added' | 'questions' | 'missing' | 'notLooked'>> {
+  ends?: DepthCheck['state']
+  adds?: string
+  looks?: number
+  seconds?: number
+  usd?: number
 }
 
 export interface Answer extends Partial<Omit<AgentChatMessage, 'questions' | 'proposals'>> {
@@ -31,6 +44,7 @@ export interface Answer extends Partial<Omit<AgentChatMessage, 'questions' | 'pr
   withText?: boolean
   /** How often the run looks before the answer is over */
   looks?: number
+  look?: Look
   /** The step of Get started that it saves */
   step?: string
   usd?: number
@@ -86,6 +100,8 @@ export class MadeUpPlatform {
   before: (id: string, input: never) => void = () => {}
   private readonly chats = new Map<string, AgentChatMessage[]>()
   private readonly looks = new Map<string, number>()
+  /** The newest look at each page */
+  private readonly lookOf = new Map<string, string>()
   private run: { state: string; started: boolean; budgetUsd: number } | null = null
   private meetingState: 'none' | 'reading' | 'stopped' | 'done' = 'none'
   private casesState: 'waiting' | 'looking' | 'stopped' | 'done' = 'waiting'
@@ -102,6 +118,25 @@ export class MadeUpPlatform {
     return made
   }
 
+  /** The looks of the second agent, each with what it writes once it is over */
+  private readonly checks = new Map<string, { check: DepthCheck; look: Look; left: number; writes: (text: string) => void }>()
+  private begin(look: Look, writes: (text: string) => void): string {
+    const id = this.id('check')
+    const { added = look.adds ? 1 : 0, questions = 0, missing = 0, notLooked = 0 } = look
+    this.checks.set(id, { look, left: look.looks ?? 2, writes, check: { id, state: 'working', reason: null, pages: 1, requirements: 1, added: 0, changed: 0, questions: 0, told: 0, missing: 0, notLooked: 0, costUsd: null, startedAt: new Date(this.now).toISOString(), endedAt: null } })
+    this.checks.get(id)!.look = { ...look, added, questions, missing, notLooked }
+    return id
+  }
+  private endCheck(id: string, state: DepthCheck['state']): DepthCheck {
+    const one = this.checks.get(id)!
+    if (one.check.endedAt) return one.check
+    const { reason = null, added = 0, questions = 0, missing = 0, notLooked = 0, adds, usd = 0, seconds = 40 } = one.look
+    this.usd += usd
+    if (adds && state === 'done') one.writes(adds)
+    one.check = { ...one.check, state, reason, ...(state === 'done' ? { added, questions, missing } : {}), notLooked, costUsd: usd, endedAt: new Date(Date.parse(one.check.startedAt) + seconds * 1_000).toISOString() }
+    return one.check
+  }
+
   private message(chatId: string, a: Answer): AgentChatMessage {
     this.usd += a.usd ?? 0
     const id = this.id('answer')
@@ -109,9 +144,9 @@ export class MadeUpPlatform {
     const finishedAt = new Date(this.now + (a.seconds ?? 30) * 1_000).toISOString()
     this.looks.set(id, a.looks ?? 1)
     if (a.step) this.step = a.step
-    const { pages = [], withText = false, looks: _looks, step: _step, usd, seconds: _seconds, ...rest } = a
+    const { pages = [], withText = false, looks: _looks, step: _step, look, usd, seconds: _seconds, ...rest } = a
     const proposals = pages.map((p, i) => ({ id: `p${i + 1}`, kind: 'document', summary: p.title, title: p.title, markdown: p.markdown, documentType: p.kind === 'requirements' ? 'spec' : p.kind, applied: null, _: { ...p, withText } }))
-    return { id, chatId, role: 'agent', text: 'Here it is.', status: 'done', errorCode: null, seq: 1, proposals, createdAt, finishedAt, stepCount: 1, costUsd: usd ?? 0, ...rest } as unknown as AgentChatMessage
+    return { id, chatId, role: 'agent', text: 'Here it is.', status: 'done', errorCode: null, seq: 1, proposals, createdAt, finishedAt, stepCount: 1, costUsd: usd ?? 0, ...rest, ...(look ? { look: this.begin(look, (text) => proposals.forEach((p) => (p._.markdown += text))) } : {}) } as unknown as AgentChatMessage
   }
 
   private messageOf(chatId: string, id: string) {
@@ -131,7 +166,10 @@ export class MadeUpPlatform {
       messages: this.chats.get(params.chatId!)!.map((m) => {
         const left = this.looks.get(m.id) ?? 0
         this.looks.set(m.id, left - 1)
-        return left > 0 && m.status !== 'canceled' ? { ...m, status: 'streaming', proposals: [], questions: undefined, finishedAt: null, costUsd: null } : m
+        if (left > 0 && m.status !== 'canceled') return { ...m, status: 'streaming', proposals: [], questions: undefined, finishedAt: null, costUsd: null }
+        const { look } = m as { look?: string }
+        // it begins a moment after the answer
+        return look && left < 0 ? { ...m, depth: this.checks.get(look)!.check } : m
       }),
     }),
     'specs.agentChats.send': ({ params, body }) => {
@@ -147,6 +185,22 @@ export class MadeUpPlatform {
       Object.assign(last, { status: 'canceled', questions: undefined, proposals: [] })
       return { canceled: true, message: last }
     },
+    'specs.depthCheck.get': ({ params }) => {
+      const one = this.checks.get(params.checkId!)!
+      return { check: one.left-- > 0 ? one.check : this.endCheck(params.checkId!, one.look.ends ?? 'done'), pages: [] }
+    },
+    'specs.depthCheck.stop': ({ params }) => this.endCheck(params.checkId!, 'stopped'),
+    'specs.depthCheck.ofDocument': ({ params }) => {
+      if (!this.hasDepth()) throw refused(403, 'feature_disabled', 'This feature is off.')
+      const page = this.pages.find((p) => p.id === params.documentId)!
+      if (page.look && page.waiting.length > 0) {
+        this.lookOf.set(page.id, this.begin(page.look, (text) => page.waiting.push({ id: this.id('suggestion'), text })))
+        delete page.look
+      }
+      const check = this.lookOf.get(page.id)
+      return { check: check ? this.checks.get(check)!.check : null, cases: [], gaps: 0, requirements: 1, mayStart: true, mayStop: false }
+    },
+    'specs.caseStates.get': ({ params }) => ({ enabled: this.hasDepth(), revision: 1, cases: [], requirements: (this.hasDepth() ? this.pages.find((p) => p.id === params.documentId)!.cases : undefined) ?? [] }),
     'specs.agentChats.steps': () => ({ items: [{ position: 1, name: 'Read brief.md', kind: 'read', state: 'done' }], nextCursor: null }),
     'specs.agentChats.apply': ({ params, body }) => {
       const p = this.messageOf(params.chatId!, params.messageId!).proposals.find((x) => x.id === body.proposalId) as unknown as { applied: unknown; _: { title: string; kind: string; markdown: string; spec?: string; refuse?: string; withText: boolean } }
@@ -251,7 +305,7 @@ export class MadeUpPlatform {
     'specs.document.get': ({ params }) => this.pages.find((p) => p.id === params.documentId)!,
     'specs.sources.list': ({ params }) => ({ items: this.pages.find((p) => p.id === params.documentId)!.sources.map((s) => ({ ...s, anchorGone: false, code: null })), nextCursor: null }),
     'specs.comments.listThreads': ({ params }) => ({
-      items: this.pages.find((p) => p.id === params.documentId)!.threads.map((t) => ({ id: t.id, kind: t.kind, byAgent: t.byAgent, comments: [{ body: t.body, deletedAt: null }], anchor: t.quote ? { type: 'range', quote: { exact: t.quote } } : { type: 'document' } })),
+      items: this.pages.find((p) => p.id === params.documentId)!.threads.map((t) => ({ id: t.id, kind: t.kind, byAgent: t.byAgent, ...(t.asks ? { flag: { says: t.asks.says, wrote: '', kept: false, question: t.asks.answers.length === 0 ? null : { answers: t.asks.answers.map((title) => ({ title })) } } } : {}), comments: [{ body: t.body, deletedAt: null }], anchor: t.quote ? { type: 'range', quote: { exact: t.quote } } : { type: 'document' } })),
       nextCursor: null,
     }),
     'specs.openPoints.list': () => ({ items: this.points, nextCursor: null }),

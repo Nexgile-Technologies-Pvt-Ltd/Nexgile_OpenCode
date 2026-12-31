@@ -110,6 +110,9 @@ the model and on what the agent does that day. Counting it afterwards costs abou
 - **The questions of the agent get answers from a fixed list** ([`answers.ts`](../../../scripts/specs-depth/run/answers.ts)), else
   the one that the agent recommends, else "I do not know. Write it down as an open point." Each question about the product
   is an open question of the export, with the answer it was told.
+- **The run waits for the second agent** that looks whether the pages are complete ([DPH-5](../../specs/checks.md#is-it-complete)), as a
+  person does who reads the page then: before it presses **Create** on the cards, and before it accepts what was suggested in a page. Each look is a
+  request of its own (`check:…`) with its time and its cost. That of a long run is in the cost of its areas' run.
 - **`--budget=2.50`** is the most that a run may cost, in US dollars, with what it spent before it was stopped. The program
   between the application and the provider refuses the request that would cost more, so no dollar goes beyond it.
 - **`--from=existing:write`** goes on where a run ended: after Ctrl+C, a limit, a mistake or a machine that went off. It takes the

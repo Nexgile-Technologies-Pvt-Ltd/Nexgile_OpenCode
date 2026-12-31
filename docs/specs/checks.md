@@ -295,7 +295,7 @@ When an agent has written requirements, a second agent looks whether something i
 It is behind the switch `specs.full_depth`. While that is off nothing is looked at, and a check that is at work ends.
 
 **When.** By itself after an answer of the agent that made a new page with requirements, after each area of a long run, and after everything else that an
-agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together. A person can
+agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together, also when somebody accepts it at once. A person can
 have a page looked at with **Fill the gaps** under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
 
 **What.** Two readers go over the page, beside each other:

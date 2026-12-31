@@ -6,6 +6,7 @@ import type { AgentChatMessage, AgentChatErrorCode, SendAgentChatMessageBody } f
 import { answerProblemKey, isEmptyAnswer } from '../../../apps/web/src/specs/agent/chat/model.ts'
 import { canGoOn, goOnRequest } from '../../../apps/web/src/specs/agent/chat/progress.ts'
 import { answerCard, cardKey, type CardAnswer } from './answers.ts'
+import { untilLookedAt } from './looks.ts'
 import type { RunRequest } from './state.ts'
 import { all } from '../all-pages.ts'
 import { Failed, goOn, modelProblem, Stopped, wordsOf, type World } from './world.ts'
@@ -52,7 +53,7 @@ export async function untilOver(w: World, chatId: string, messageId: string, wha
     if (answer.status !== 'streaming' && answer.status !== 'queued') {
       await keep(w, chatId, answer, what)
       if (stop) throw stop
-      return answer
+      return untilLookedAt(w, chatId, answer)
     }
     try {
       if (!stop) {
@@ -118,9 +119,9 @@ export async function answerQuestions(w: World, chatId: string, answer: AgentCha
 export async function lastAnswer(w: World, chatId: string, what: string): Promise<AgentChatMessage | null> {
   const last = (await chatOf(w, chatId)).messages.findLast((m) => m.role === 'agent' && !m.summary)
   if (!last) return null
-  const answer = last.status === 'streaming' ? await untilOver(w, chatId, last.id, what) : last
-  if (last.status !== 'streaming') await keep(w, chatId, last, what)
-  return answer
+  if (last.status === 'streaming') return untilOver(w, chatId, last.id, what)
+  await keep(w, chatId, last, what)
+  return untilLookedAt(w, chatId, last)
 }
 
 /** An answer that a limit or a mistake ended is asked again so many times before the part gives up. */
@@ -132,6 +133,6 @@ export function orGiveUp(w: World, answer: AgentChatMessage, tries: number): voi
   if (ended !== 'failed' && ended !== 'stopped') return
   goOn(w)
   if (tries < TRIES) return
-  const why = w.part.requests.at(-1)?.why ?? wordsOf('specs.agent.errors.turnFailed')
+  const why = w.part.requests.find((r) => r.id === answer.id)?.why ?? wordsOf('specs.agent.errors.turnFailed')
   throw ended === 'stopped' ? new Stopped(why) : new Failed(why)
 }

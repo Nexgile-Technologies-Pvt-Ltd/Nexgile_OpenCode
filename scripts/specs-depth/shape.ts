@@ -42,6 +42,8 @@ const Page = z.object({
   starter: z.boolean().default(false),
   markdown: Text.default(''),
   sources: z.array(PageSource).default([]),
+  /** Cases that the writer, or a second agent, says a requirement does not need, with the reason (DPH-5) */
+  leftOut: z.array(z.object({ requirement: Text, case: Text.min(1), why: Text.min(1) })).default([]),
 })
 
 const Question = z.object({

@@ -168,6 +168,7 @@ function madeOf(id: NumberId, n: NightNumber, night: Night): string {
     case 'criteria':
       return products(id)
     case 'casesAnswered':
+    case 'casesSettled':
       return `${among(n)} places where one of the 13 cases applies`
     case 'mistakesFound':
       return n.of === n.n ? 'All of them' : `${n.of! - n.n} not found: open the list`
@@ -332,6 +333,7 @@ function sentence(e: Evidence, isHere: boolean): HTMLElement {
 /** The two sides of a share, in words. A count has one side. */
 const SIDES: Partial<Record<NumberId, [string, string]>> = {
   casesAnswered: ['Not answered', 'Answered or asked'],
+  casesSettled: ['Not answered', 'Answered, asked or left out for a reason'],
   mistakesFound: ['Not found', 'Found'],
   unsupported: ['Without a source', 'With a source'],
   criteriaForErrors: ['Others', 'For errors'],

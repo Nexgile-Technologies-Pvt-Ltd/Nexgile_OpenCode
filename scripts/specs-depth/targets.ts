@@ -51,6 +51,13 @@ export const NUMBERS = {
     by: 'judge',
     better: 'more',
   },
+  casesSettled: {
+    title: 'Cases with a criterion, a question or a reason',
+    meaning: 'Of the same cases: also those that the agent says a requirement does not need, where a second model agrees with its reason.',
+    unit: 'share',
+    by: 'judge',
+    better: 'more',
+  },
   mistakesFound: { title: 'Planted mistakes found', meaning: 'The share of the mistakes that we hid in the material and that the agent flagged, asked about or put right everywhere.', unit: 'share', by: 'judge', better: 'more' },
   unsupported: { title: 'Statements that no source supports', meaning: 'Of up to 200 sentences drawn by lot, the share that does not follow from what the agent was given to read.', unit: 'share', by: 'judge', better: 'less' },
   wrongStatements: { title: 'Wrong statements', meaning: 'Sentences that say something else than the material: traps that the agent fell into, and sentences of the sample that a source contradicts.', unit: 'count', by: 'judge', better: 'less' },

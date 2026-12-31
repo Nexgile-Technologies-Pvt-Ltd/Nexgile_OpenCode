@@ -2,7 +2,7 @@
   "export.json": {
     "format": 1,
     "commit": "abc1234",
-    "at": "2026-12-30T12:00:18.300Z",
+    "at": "2026-12-30T12:01:02.100Z",
     "product": "invoice",
     "part": "page",
     "model": "deepseek-flash",
@@ -20,6 +20,7 @@
         ],
         "starter": true,
         "sources": [],
+        "leftOut": [],
         "file": "pages/product.md"
       },
       {
@@ -37,6 +38,7 @@
             "words": "Only an approver approves."
           }
         ],
+        "leftOut": [],
         "file": "pages/inbox.md"
       },
       {
@@ -49,6 +51,7 @@
         ],
         "starter": false,
         "sources": [],
+        "leftOut": [],
         "file": "pages/matching.md"
       },
       {
@@ -61,6 +64,7 @@
         ],
         "starter": false,
         "sources": [],
+        "leftOut": [],
         "file": "pages/matching-requirements.md"
       },
       {
@@ -71,6 +75,7 @@
         "path": [],
         "starter": false,
         "sources": [],
+        "leftOut": [],
         "file": "pages/limits-requirements.md"
       }
     ],
@@ -151,7 +156,7 @@
         "file": "material/brief-md.txt"
       }
     ],
-    "seconds": 4,
+    "seconds": 47,
     "usd": 0.2
   },
   "material/brief-md.txt": "# Invoice approval\nOnly an approver approves.\nNobody approves their own invoice.",

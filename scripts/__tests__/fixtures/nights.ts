@@ -26,6 +26,7 @@ const GOOD: Required<Amounts> = {
   cost: [[1.1, null], [6.2, null]],
   time: [[8, null], [52, null]],
   casesAnswered: [[480, 500], [960, 1000]],
+  casesSettled: [[490, 500], [980, 1000]],
   mistakesFound: [[18, 20], [19, 20]],
   unsupported: [[1, 80], [1, 120]],
   wrongStatements: [[1, null], [2, null]],

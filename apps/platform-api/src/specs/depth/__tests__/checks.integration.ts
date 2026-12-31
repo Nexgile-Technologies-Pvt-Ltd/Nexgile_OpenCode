@@ -27,7 +27,7 @@ import { readLiveDocument } from '../../collab/index.ts'
 import { aRecoveryRun } from '../../agents-at-work/__tests__/world.ts'
 import { whatModelsDid } from '../../recovery/run-models.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { blocksWriter, createWrittenSuggestion, decideSuggestion, suggestionsEnv, type SuggestionActor } from '../../suggestions.ts'
+import { blocksWriter, createSuggestion, createWrittenSuggestion, decideSuggestion, suggestionsEnv, type SuggestionActor } from '../../suggestions.ts'
 import { depthCheckEnv, startDepthChecks } from '../check-env.ts'
 import { answerWrote, DEPTH_PLACE_JOB, DEPTH_START_JOB } from '../check-queue.ts'
 import { startForAnswer } from '../check-start.ts'
@@ -413,6 +413,34 @@ describe('a document', () => {
     expect(now).toMatchObject({ requirements: 2, check: { id: check!.id } })
     // the old requirement was not looked at: its cases that come up are gaps
     expect(now.gaps).toBeGreaterThan(0)
+  })
+
+  test('accepted before the check began, it is looked at all the same, and still nothing else', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(requirement(1, 'Old words of a person', [FULL[0]!]), requirement(2, 'Give back', ['WHEN 3 days are over THE SYSTEM SHALL give the money back (case normal_way).'])))
+    await adds(documentId, VOUCHERS.replace('Requirement 1', 'Requirement 3'))
+    const few = await createSuggestion(env(), theAgent(), A, documentId, { kind: 'replace', anchor: { quote: { exact: '3 days' } }, text: '5 days' })
+    for (const { id } of await suggestionsOf(documentId)) await decideSuggestion(env(), person(), A, id, 'accept')
+    expect(few.status).toBe('pending')
+    await settle()
+    const [check, ...more] = await checksOf(p.id)
+    expect(more).toEqual([])
+    expect(check).toMatchObject({ began: 'job', state: 'done', counts: { requirements: 2 } })
+    expect(check!.pages[0]!.look!.toSorted().map((key) => /redeem|give back|old words/i.exec(key)?.[0])).toEqual(['give back', 'redeem'])
+    // what the check added is accepted at once too, and is no reason to look again
+    for (const { id, status } of await suggestionsOf(documentId)) if (status === 'pending') await decideSuggestion(env(), person(), A, id, 'accept')
+    await settle()
+    expect(await checksOf(p.id)).toHaveLength(1)
+  })
+
+  test('what a person suggested and somebody accepted is looked at by nobody', async () => {
+    const p = await newProject()
+    const documentId = await newDocument(p.id, pageOf(requirement(1, 'Give back', ['WHEN 3 days are over THE SYSTEM SHALL give the money back (case normal_way).'])))
+    const { id } = await createSuggestion(env(), person(P.carla), A, documentId, { kind: 'replace', anchor: { quote: { exact: '3 days' } }, text: '5 days' })
+    await decideSuggestion(env(), person(), A, id, 'accept')
+    await settle()
+    expect(await checksOf(p.id)).toEqual([])
+    expect(agent.requests).toEqual([])
   })
 
   test('a person has the whole page looked at: what they wrote stays letter by letter, the gaps are suggestions, and the same words are paid for once', async () => {

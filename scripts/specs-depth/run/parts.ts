@@ -10,6 +10,7 @@ import { GET_STARTED_SOURCE } from '../../../packages/spec-model/src/skills/rubr
 import { all } from '../all-pages.ts'
 import type { RunPart } from '../shape.ts'
 import { answerQuestions, ask, endedAs, goOnBody, lastAnswer, newChat, orGiveUp, TRIES } from './ask.ts'
+import { untilPagesLookedAt } from './looks.ts'
 import type { RunRequest, STEPS } from './state.ts'
 import { acceptAll, changeEverywhere, note, takeProposals } from './take.ts'
 import { Failed, goOn, modelProblem, refusalOf, Stopped, wordsOf, type World } from './world.ts'
@@ -54,6 +55,7 @@ const answersCard = (answer: AgentChatMessage): boolean => answer.status === 'do
 
 async function takeOver(w: World, chatId: string, answer: AgentChatMessage): Promise<number> {
   const taken = await takeProposals(w, chatId, answer)
+  await untilPagesLookedAt(w, projectOf(w))
   return taken + (await acceptAll(w, projectOf(w)))
 }
 
@@ -367,6 +369,7 @@ async function takeMeeting(w: World): Promise<void> {
     const page = p.place?.type === 'page' ? p.place.documentId : null
     for (const q of questionsIn([p], 'open')) if (!w.part.questions.some((one) => one.id === q.id)) w.part.questions.push({ id: q.id, page, text: `${p.short}: ${q.text}` })
   }
+  await untilPagesLookedAt(w, projectOf(w))
   const taken = await acceptAll(w, projectOf(w))
   const criteria = wanted.flatMap((p) => p.criteria).length
   w.say(`${wanted.length} of ${points.length} points suggested${criteria > 0 ? ` with ${criteria} criteria` : ''}, ${taken} suggestions accepted`)
