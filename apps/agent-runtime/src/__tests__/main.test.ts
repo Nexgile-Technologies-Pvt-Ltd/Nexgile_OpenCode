@@ -159,6 +159,13 @@ describe('the program', () => {
     expect(err[0]).toContain('/not/there.yaml: cannot be read (ENOENT)')
   })
 
+  test('run: a certificate that the settings name and that is not there is told by its field, and is not taken for the one of the database', async () => {
+    const path = file(`${SOUND}network: { certificates: [./gone/authority.pem] }\n`)
+    expect(await run(['run', '--settings', path], ENV)).toEqual({
+      code: 2, out: [], err: [`${path}: a setting is wrong.\nnetwork.certificates.0: the file ./gone/authority.pem cannot be read`],
+    })
+  })
+
   test('migrate: needs the login of the owner', async () => {
     const settings = file(SOUND.replace(/ {2}ownerUrl.*\n/, ''))
     const { code, err } = await run(['migrate', '--settings', settings], ENV)
