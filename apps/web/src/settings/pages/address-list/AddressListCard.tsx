@@ -33,6 +33,8 @@ const ICON_BUTTON = 'inline-grid size-9 place-items-center rounded-md text-secon
 /** So many rows at first and with each "Load more": a thousand at once would make each letter of the search slow. */
 export const ROWS_SHOWN = 50
 const SEARCH_MS = 150
+/** Every IPv4 range and the usual networks of IPv6; a longer one breaks its line */
+const RANGE_IN_ONE_LINE = 24
 /** From so many on there is a search. */
 const SEARCH_FROM = 8
 
@@ -133,11 +135,11 @@ export function AddressListCard({ orgId, list, save }: { orgId: string } & ListA
           </span>
         </Notice>
       )}
+      <Refusals orgId={orgId} list={list} onAdd={add} />
       <GroupBoxes
         legend={t('web.settings.addresses.anywhere')} hint={t('web.settings.addresses.anywhereHint')} chosen={list.anywhere} disabled={isBusy} name="anywhere"
         onToggle={(group, isOn) => void now(withAnywhere(group, isOn), t('web.settings.addresses.said.saved'))}
       />
-      <Refusals orgId={orgId} list={list} onAdd={add} />
       <p className="text-label-sm">
         <a href={guidePath('allowed-addresses')} target="_blank" rel="noreferrer noopener" className={LINK} data-address-guide="">{t('web.settings.addresses.guide')}</a>
       </p>
@@ -211,30 +213,30 @@ function Entries({ list, locale, onOpen }: { list: AddressList; locale: string; 
     {
       key: 'range',
       header: t('web.settings.addresses.range'),
-      className: 'align-top',
-      cell: (one) => (
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span dir="ltr" className="font-mono wrap-anywhere rtl:text-end">{shownRange(one.range)}</span>
-          {isInside(one.range) && <span className="text-secondary" data-address-inside="">{t('web.settings.addresses.inside')}</span>}
-        </span>
-      ),
+      cell: (one) => {
+        const range = shownRange(one.range)
+        return (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span dir="ltr" className={`font-mono rtl:text-end ${range.length <= RANGE_IN_ONE_LINE ? 'whitespace-nowrap' : 'wrap-anywhere'}`}>{range}</span>
+            {isInside(one.range) && <span className="text-secondary" data-address-inside="">{t('web.settings.addresses.inside')}</span>}
+            {/* a phone has room for one column */}
+            <bdi className="wrap-anywhere @lg:hidden">{one.name}</bdi>
+            <span className="text-secondary @lg:hidden">{groupNames(one.for, t, locale)}</span>
+          </span>
+        )
+      },
     },
     {
       key: 'name',
       header: t('web.settings.addresses.name'),
-      className: 'align-top',
-      cell: (one) => (
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <bdi className="wrap-anywhere">{one.name}</bdi>
-          <span className="text-secondary @lg:hidden">{groupNames(one.for, t, locale)}</span>
-        </span>
-      ),
+      wideOnly: 'small-table',
+      cell: (one) => <bdi className="wrap-anywhere">{one.name}</bdi>,
     },
-    { key: 'for', header: t('web.settings.addresses.for'), className: 'align-top @max-lg:!hidden', cell: (one) => groupNames(one.for, t, locale) },
+    { key: 'for', header: t('web.settings.addresses.for'), wideOnly: 'small-table', cell: (one) => groupNames(one.for, t, locale) },
     {
       key: 'do',
       header: <span className="sr-only">{t('web.settings.addresses.actions')}</span>,
-      className: 'whitespace-nowrap py-1 text-end align-top',
+      className: 'whitespace-nowrap py-1 text-end',
       cell: (one) => (
         <>
           <button type="button" className={ICON_BUTTON} aria-label={t('web.settings.addresses.changeOf', { name: one.name, range: shownRange(one.range) })} title={t('web.settings.addresses.change')} onClick={() => latest.current({ kind: 'change', entry: one })} data-address-change={one.range}>
