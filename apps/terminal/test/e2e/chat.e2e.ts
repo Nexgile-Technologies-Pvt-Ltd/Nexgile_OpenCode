@@ -84,6 +84,31 @@ describe('the chat in a terminal', () => {
     expect(text).toContain('> Write both')
   })
 
+  it('goes on with a chat in the mode, the effort and the limit that the call says, from the first message on', async () => {
+    const world = await World.make({ script: [bash('touch one'), reply('One is there.'), bash('touch two'), reply('Two would come next.')] })
+    const first = world.terminal(['--mode', 'bypass', 'Make one'])
+    expect(await first.see('One is there.', STARTS_WITHIN)).toContain('Bypass')
+    first.send(KEY.ctrl('d'))
+    await first.exited
+    expect(world.has('one')).toBe(true)
+
+    const second = world.terminal(['--continue', '--mode', 'plan', '--effort', 'high', '--max-cost', '2', 'Make two'])
+    // Whatever the chat was allowed before: with the mode of the call the agent has to ask
+    const text = await second.see('Allow this command?  touch two', STARTS_WITHIN)
+    expect(text.split('\n')[0]).toMatch(/, high · Plan .*of 2\.00 US dollars/)
+    expect(world.has('two')).toBe(false)
+
+    // What changes in a chat that is there shows at the head of each of its windows
+    const beside = world.terminal(['--continue'])
+    await beside.see(/, high · Plan .*of 2\.00 US dollars/, STARTS_WITHIN)
+    await Bun.sleep(SETTLES_MS + 50)
+    beside.send(KEY.backtab)
+    for (const one of [beside, second]) await one.see(/, high · Auto /)
+    await beside.say('/effort low')
+    await beside.say('/limit 3')
+    for (const one of [beside, second]) await one.see(/, low · Auto .*of 3\.00 US dollars/)
+  })
+
   it('has one engine for two windows, and each sees what the other does', async () => {
     const world = await World.make({ script: [reply('First answer.'), reply('Second answer.')] })
     const one = world.terminal()

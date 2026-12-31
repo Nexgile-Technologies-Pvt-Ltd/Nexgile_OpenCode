@@ -33,6 +33,7 @@ export function talkOf(here: Here, args: Args): Talk {
     branch: here.branch,
     env: here.env,
     wishes: wishesOf(args),
+    isGoingOn: args.command === 'resume' || args.resume !== undefined,
     history: openHistory(here.configDir, here.folder),
     isTrusting: args.isTrusted,
     openPage,

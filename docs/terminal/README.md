@@ -89,6 +89,9 @@ the agent needs your yes it says what for, and shows a change to a file line by 
 `/rewind` (back to before a message, with the files), `/limit` (what the chat has cost, and where it stops), `/sources`, `/trust`, `/rename`, `/copy`, `/doctor`, `/help`,
 `/quit`, and the ones of the app such as `/compact`.
 
+`nexgile --continue` goes on with the newest chat of the folder. `--model`, `--mode`, `--effort`, `--max-cost` and `--source` are then for that chat too, before
+anything is sent to it.
+
 **When you leave, the chat stays.** An agent that still works goes on without the window, and `nexgile resume` shows you where it is. A message that you
 wrote while the engine was away stays in the box or waits, and goes out when the engine answers again.
 

@@ -60,7 +60,8 @@ export async function runPrint(here: Here, args: Args, output: Output): Promise<
     if (args.thinking) await api.sessionCommand(id, { type: 'setThinkingLevel', level: args.thinking })
     if (args.maxCostUsd !== undefined) await api.sessionCommand(id, { type: 'setCostLimit', usd: args.maxCostUsd })
     if (model?.found) await api.setSessionModel(id, workspaceId, model.found.model, model.found.connection)
-    if (sources.length) await api.sessionCommand(id, { type: 'setSources', sourceSlugs: sources })
+    // Beside those that the chat has
+    if (sources.length) await api.sessionCommand(id, { type: 'setSources', sourceSlugs: [...new Set([...(await api.getSessionMessages(id))?.enabledSourceSlugs ?? [], ...sources])] })
   } else {
     const settings = await api.getWorkspaceSettings(workspaceId)
     const wanted: CreateSessionOptions = {
