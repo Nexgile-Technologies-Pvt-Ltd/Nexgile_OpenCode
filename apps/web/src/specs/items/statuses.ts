@@ -10,6 +10,7 @@
  */
 import {
   noBidiControls,
+  statusNameKey,
   WORK_ITEM_DEFAULT_CATEGORIES,
   WORK_ITEM_STATUS_LIMITS,
   WORK_ITEM_STATUSES,
@@ -208,7 +209,7 @@ export function draftProblem(draft: StatusDraft): DraftProblem | null {
     // characters as the server counts them (code points: an emoji is one)
     if (chars(name) > WORK_ITEM_STATUS_LIMITS.nameChars) return { kind: 'tooLong', key: r.key }
     if (!noBidiControls(name)) return { kind: 'turned', key: r.key }
-    const lower = name.toLowerCase()
+    const lower = statusNameKey(name)
     if (seen.has(lower)) return { kind: 'repeated', key: r.key }
     seen.add(lower)
   }
@@ -249,9 +250,9 @@ export function statusesBody(draft: StatusDraft): ReplaceWorkItemStatusesBody {
 
 /** A name no row has yet (case aside): `base`, else `base 2`, `base 3`, … */
 export function freshName(draft: StatusDraft, base: string): string {
-  const taken = new Set(draft.rows.map((r) => r.name.trim().toLowerCase()))
-  if (!taken.has(base.toLowerCase())) return base
-  for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`
+  const taken = new Set(draft.rows.map((r) => statusNameKey(r.name)))
+  if (!taken.has(statusNameKey(base))) return base
+  for (let n = 2; ; n++) if (!taken.has(statusNameKey(`${base} ${n}`))) return `${base} ${n}`
 }
 
 /** A status of the list read that the draft leaves out: its items and the status they move to on Save. */

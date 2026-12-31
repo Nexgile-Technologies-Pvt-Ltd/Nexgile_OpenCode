@@ -16,7 +16,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContextPicker, type ContextTargetSearch } from './ContextPicker'
 import { contextProblem, documentWords, pickerKinds } from './context-model'
-import type { WorkItemProblem } from './errors'
+import { unlessGone, type WorkItemProblem } from './errors'
 
 
 /** A document picked for the Context, waiting for its heading (null: its headings are being read). */
@@ -240,7 +240,7 @@ export function useItemContext({ orgId, projectId, itemKey, canWrite, knowledge 
     onUnlink: (link) => {
       setBusy(true)
       setProblem(null)
-      client.call('specs.workItems.removeContext', { params: { ...params, linkId: link.id } }).then(
+      unlessGone(client.call('specs.workItems.removeContext', { params: { ...params, linkId: link.id } })).then(
         async () => {
           if (!alive.current) return
           setContext((before) => (before ? { links: before.links.filter((l) => l.id !== link.id), notShared: before.notShared.filter((l) => l.id !== link.id), total: Math.max(0, before.total - 1) } : before))

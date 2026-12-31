@@ -297,8 +297,8 @@ threads or web addresses is not deleted: **Unlink** them first (restore a cancel
 takes the line out. To keep a record, cancel the item and leave it.
 
 **Link a web address** (WI-7) links the item to something outside Nexgile: a Jira ticket being migrated, a support
-case, a design file. The address must start with `https://` and may not hold a user name or password (`http:` and
-`javascript:` addresses are refused); the title is optional. The link shows its title (or the address) and its host
+case, a design file. An address without a beginning, such as `example.com/plan`, gets `https://`. It may not hold a user name or
+password, and `http:` and `javascript:` addresses are refused; the title is optional. The link shows its title (or the address) and its host
 and opens in a new tab; Nexgile never opens or reads the address itself. The same address is linked once (typed
 another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unlink** removes it.
 

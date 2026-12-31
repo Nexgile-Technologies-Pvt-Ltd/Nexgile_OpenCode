@@ -18,7 +18,7 @@
  * AC8 at 43 to 66 ms, and a 4-CPU cloud session 52 to 61 ms before the change below and 31 to 42 ms after it; CI then
  * measured 51 and 99 ms, and since remote carets wait while the person types (`CARET_TYPING`, presence.ts) and typing no
  * longer walks a document without suggestions for them (`mayAddSuggestions`), the cloud session measures 30 to 38 ms).
- * AC16 was at 3.0 to 3.7 s for the first open of a browser by 31 Dec: the text was drawn, opened for writing and styled in full four times over.
+ * AC16 was at 3.0 to 3.7 s for the first open of a browser by 31 Dec: the text was drawn, opened for writing and styled in full three times over.
  * Drawn and opened in one step (`flushSync` in useCollabDocument.ts), it takes 2.5 to 2.8 s, and 2.0 s with the files in the browser.
  * Locally, run the `@perf` tests against `cloud:dev --web=dist`.
  *

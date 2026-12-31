@@ -51,7 +51,7 @@ import { hasSteps, pullRequestStateOf } from './run/run-model'
 import { triedKey } from './run/try-model'
 import { AskProjectDialog } from '../requests/AskProject'
 import { RecordUrgentFixDialog } from '../urgent/RecordUrgentFix'
-import { workItemProblem, type WorkItemProblem } from './errors'
+import { unlessGone, workItemProblem, type WorkItemProblem } from './errors'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
 import { useMayAsk } from '../agent/may-ask'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
@@ -378,7 +378,10 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       done()
       return changed
     }),
-    onRemoveDependency: key => void run(() => client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } })),
+    onRemoveDependency: key => void run(async () => {
+      await unlessGone(client.call('specs.workItems.removeDependency', { params: { ...params, otherKey: key } }))
+      return load()
+    }),
     findItems,
     onAddLink: (url, done) => void run(async () => {
       await client.call('specs.workItems.addLink', { params, body: { kind: 'pull_request', url } })
@@ -391,7 +394,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       return load()
     }),
     onUnlink: linkId => void run(async () => {
-      await client.call('specs.workItems.removeLink', { params: { ...params, linkId } })
+      await unlessGone(client.call('specs.workItems.removeLink', { params: { ...params, linkId } }))
       return load()
     }),
     ticketsSent: syncOn && sendingOn,

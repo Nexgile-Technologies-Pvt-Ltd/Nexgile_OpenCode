@@ -72,6 +72,15 @@ function detailArray(error: unknown, key: string): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 }
 
+/** For something that is taken away: somebody else took it away already, and that is what was wanted. Whether the item is there says the next read of it. */
+export async function unlessGone(taken: Promise<unknown>): Promise<void> {
+  try {
+    await taken
+  } catch (error) {
+    if (codeOf(error) !== 'not_found') throw error
+  }
+}
+
 /** WRK-3: somebody changed the words of the line that was ticked, or that a test was linked to. */
 export const isReworded = (error: unknown): boolean => codeOf(error) === 'conflict' && reasonOf(error) === 'reworded'
 
