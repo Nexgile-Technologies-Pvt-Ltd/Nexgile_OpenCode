@@ -120,6 +120,14 @@ export async function workspace(repositories = 1): Promise<Running & { repositor
   return { ...(await workspaceWith(repositoryIds)), repositoryIds }
 }
 
+/** The machine of a thread of that workspace (MCH-1), with a runner of its own. */
+export async function machineOfThread(of: string): Promise<Running> {
+  const machine = await workspace()
+  await w.t.admin`delete from workspace_repositories where workspace_id = ${machine.id}`
+  await w.t.admin`update workspaces set kind = 'thread', thread_of = ${of} where id = ${machine.id}`
+  return machine
+}
+
 // ── the two ends ─────────────────────────────────────────────────────────────
 
 const streamOver = (url: string, headers: Record<string, string>, first?: string): Promise<TunnelStream> =>

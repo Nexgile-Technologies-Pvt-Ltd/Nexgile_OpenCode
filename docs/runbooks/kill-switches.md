@@ -312,6 +312,22 @@ for an organisation, its Owners and Admins choose the repositories in Settings, 
   Settings and the findings on the cards of pull requests are gone. Comments that stand on GitHub stay there.
 - **What keeps working**: `/review` in a chat, the drift checks of Specs, and everything else of pull requests.
 - **Back on**: `--allow-org <slug>` again. Pull requests are reviewed from their next commit on, or when somebody asks for it (Re-run on the check).
+### cloud.thread_machines
+
+Not a kill switch: the rollout of the machines of threads (MCH-1, [ADR 0045](../adr/0045-a-thread-machine-is-a-hidden-workspace.md)), off by default. While it is
+on for an organisation, a thread in a workspace can get a machine of its own ([the guide](../cloud/workspaces-and-runners.md#a-machine-for-a-thread)).
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.thread_machines --allow-org <slug> …`. Its workspaces need the runner image of this
+  version: one that runs since before says `runner_outdated` until it is restarted. Set `RUNNER_HOUR_PRICES_USD` first, so that people see what a thread costs.
+- **When to take it away**: the hosts have no room for the machines of threads (`runner_provider_errors_total`), copies stop workspaces for long
+  (`thread_copy_ready` with a high `held_ms`), or something of one machine reached another. `bun run admin flags kill cloud.thread_machines …`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What people see**: a start answers 403 `feature_disabled`, and the thread does not offer a machine.
+- **What keeps working**: machines that are there work until they are stopped. They can be seen, stopped, kept and deleted, and go 6 hours after their thread is
+  over. To stop those of a workspace at once, suspend the workspace, or stop them one by one with an API token (`POST …/thread-machines/:machineId/stop`).
+- **Back on**: `--allow-org <slug>` again. A machine that sleeps starts with its disk.
+- **Before an older version of the platform is deployed**: turn it off and end every machine first. A version from before MCH-1 does not know the kind `thread` and
+  does not delete their disks.
 
 ### cloud.person_budgets
 

@@ -51,8 +51,8 @@ export function networkHandlers(deps: AppDeps): Handlers<typeof NETWORK_ROUTES> 
       rateLimit: { key: 'runner', limit: 900, windowSeconds: 3600 },
       audit: null,
       async handle(ctx) {
-        const { orgId, workspaceId } = runnerPrincipal(ctx)
-        const list = await deps.db.withOrg(orgId, (tx) => systems().forRunner(tx, workspaceId), { name: 'systems.runner' })
+        const { orgId, homeWorkspaceId } = runnerPrincipal(ctx)
+        const list = await deps.db.withOrg(orgId, (tx) => systems().forRunner(tx, homeWorkspaceId), { name: 'systems.runner' })
         if (!list) throw new ApiError('not_found')
         return list
       },

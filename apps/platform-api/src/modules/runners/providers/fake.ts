@@ -92,6 +92,7 @@ export class FakeRunnerProvider implements RunnerProvider {
     return {
       holdMaxMs: 2_000,
       neededUntil,
+      copiesBlocks: neededUntil === 'started',
       begin: async (copyRef, source) => {
         await this.enter('beginCopy')
         checkCopyRef(copyRef)
@@ -156,6 +157,11 @@ export class FakeRunnerProvider implements RunnerProvider {
   hang(method: FakeProviderMethod): this {
     this.hanging.add(method)
     return this
+  }
+
+  /** Whether a call of `method` hangs now. */
+  waitsAt(method: FakeProviderMethod): boolean {
+    return (this.hangs.get(method)?.length ?? 0) > 0
   }
 
   release(method: FakeProviderMethod): void {

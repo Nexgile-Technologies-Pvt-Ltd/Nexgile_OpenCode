@@ -174,7 +174,7 @@ function runnerApp(): WorldApp {
           if (!m) throw new ApiError('unauthenticated', 'The runner credential was refused.', { details: { reason: 'token_invalid' } })
           const key = `${m[1]}:${m[2]}`
           if (!instances.has(key)) instances.set(key, Bun.randomUUIDv7())
-          return { kind: 'runner', runnerInstanceId: instances.get(key)!, orgId: m[1]!, workspaceId: m[2]!, credentialId: `c-${key}`, credential: 'session' } satisfies RunnerPrincipal
+          return { kind: 'runner', runnerInstanceId: instances.get(key)!, orgId: m[1]!, workspaceId: m[2]!, homeWorkspaceId: m[2]!, credentialId: `c-${key}`, credential: 'session' } satisfies RunnerPrincipal
         },
       }
     },

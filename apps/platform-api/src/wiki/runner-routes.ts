@@ -37,7 +37,7 @@ export function wikiRunnerHandlers(deps: AppDeps): { 'runner.repositoryWiki': Ha
       rateLimit: { key: 'runner', limit: 1_200, windowSeconds: 3600 },
       audit: { none: 'it changes nothing: a session reads pages about the code that it has checked out' },
       async handle(ctx, { body }): Promise<RunnerWiki> {
-        const { orgId, workspaceId, runnerInstanceId } = runnerPrincipal(ctx)
+        const { orgId, homeWorkspaceId: workspaceId, runnerInstanceId } = runnerPrincipal(ctx)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         if (!deps.flags.isEnabled(WIKI_FLAG, { orgId })) return NOTHING
         const all = await deps.db.withOrg(orgId, (tx) => repositoriesOf(tx, workspaceId, body.repository ?? null), { name: 'wiki.of_workspace' })

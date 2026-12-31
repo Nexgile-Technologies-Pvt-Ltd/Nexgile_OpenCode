@@ -48,6 +48,8 @@ export const WorkspaceWorkRef = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('studio'), studioProjectId: Id, chatId: Id, messageId: Id }),
   z.strictObject({ type: z.literal('cloud_run'), projectId: Id, runId: Id }),
   z.strictObject({ type: z.literal('workspace'), workspaceId: Id }),
+  /** The machine of a thread (MCH-1) of the workspace; `threadMachines.stop` stops it, or takes it out of the line. */
+  z.strictObject({ type: z.literal('thread_machine'), workspaceId: Id, machineId: Id }),
 ])
 
 const Person = z.strictObject({ userId: Id, displayName: z.string().nullable() })
@@ -79,13 +81,18 @@ export const WorkspaceWork = z.strictObject({
 export const BusyWorkspace = z.strictObject({
   /** Says nothing about the workspace: to ask its people. */
   workspaceId: Id,
-  /** `build`: a machine that builds an environment (MCH-3); nobody works in it. */
-  of: z.enum(['agent', 'studio', 'person', 'build']),
+  /**
+   * `build`: a machine that builds an environment (MCH-3); nobody works in it. `thread`: the machine of a thread (MCH-1); its name and owner are those of the
+   * workspace that the thread belongs to.
+   */
+  of: z.enum(['agent', 'studio', 'person', 'build', 'thread']),
   state: z.enum(['works', 'rests', 'stops']),
   since: Timestamp,
   /** Of a workspace in Cowork that the person may open: its name, and whose it is. */
   name: Short.nullable(),
   owner: Person.nullable(),
+  /** The workspace of a thread's machine, for a person who may open it. */
+  threadOf: Id.optional(),
   project: Project.nullable(),
   mine: z.boolean(),
   work: z.array(WorkspaceWork).max(WORKSPACE_LINE_LIMITS.work),

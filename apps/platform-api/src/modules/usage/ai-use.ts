@@ -61,7 +61,7 @@ async function countedFor(tx: OrgTx, use: AiUse, now: Date): Promise<Counted> {
   const from = new Date(now.getTime() - OLDEST_REPORT_MS)
   if (use.workspaceId === null) return { userId: use.userId, work: use.work ?? 'chat', from, purseId: null }
   const [workspace] = await tx.named('spend.workspace_kind')<{ kind: string }>`select kind from workspaces where org_id = ${tx.orgId} and id = ${use.workspaceId}`
-  const usual: SpendWork = workspace?.kind === 'specs_agent' ? 'specs' : workspace?.kind === 'studio_agent' ? 'studio' : workspace?.kind === 'review_agent' ? 'review' : use.threadId ? 'thread' : 'chat'
+  const usual: SpendWork = workspace?.kind === 'specs_agent' ? 'specs' : workspace?.kind === 'studio_agent' ? 'studio' : workspace?.kind === 'review_agent' ? 'review' : use.threadId || workspace?.kind === 'thread' ? 'thread' : 'chat'
   return { userId: await payerIn(tx, use.workspaceId, use.payer ?? use.userId), work: use.work ?? usual, from, purseId: null }
 }
 

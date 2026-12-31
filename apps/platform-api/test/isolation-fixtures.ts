@@ -575,6 +575,30 @@ const environmentCase = (more: { params?: Record<string, unknown>; body?: Record
   }
 }
 
+/** A machine of a thread of A's workspace (MCH-1): asleep, started by A's owner. */
+async function aThreadMachine(ctx: TwoOrgContext): Promise<{ wsId: string; name: string; id: string; threadId: string }> {
+  const ws = await aWorkspace(ctx)
+  const id = Bun.randomUUIDv7()
+  const threadId = `a-secret-thread-${++n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into workspaces (id, org_id, name, owner_user_id, kind, thread_of, desired_state, state, state_changed_at, provider, created_at)
+    values (${id}, ${ctx.orgA.id}, ${ws.name}, ${ctx.members.A.owner.userId}, 'thread', ${ws.id}, 'stopped', 'stopped', ${now}, 'fake', ${now})`
+  await ctx.world.t.admin`
+    insert into thread_machines (workspace_id, org_id, parent_id, thread_id, started_by, created_at)
+    values (${id}, ${ctx.orgA.id}, ${ws.id}, ${threadId}, ${ctx.members.A.owner.userId}, ${now})`
+  return { wsId: ws.id, name: ws.name, id, threadId }
+}
+
+/** The fixture of a route of one such machine. */
+const threadMachine = (body?: object): IsolationFixture => ({
+  setup: async (ctx) => {
+    const m = await aThreadMachine(ctx)
+    const params = { orgId: A(ctx), workspaceId: m.wsId, machineId: m.id }
+    return { input: { params, ...(body && { body }) }, ids: [m.id, m.wsId, m.threadId, m.name], mixed: { params: { ...params, orgId: B(ctx) }, ...(body && { body }) } }
+  },
+})
+
 /** An access row of A's workspace for one of A's members, as the owner's `PUT …/access/:userId` would write it. */
 async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, role: 'editor' | 'viewer'): Promise<void> {
   await ctx.world.t.admin`
@@ -6369,6 +6393,27 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
     },
   },
+  // MCH-1: the machines of the threads of a workspace
+  'threadMachines.list': {
+    setup: async (ctx) => {
+      const m = await aThreadMachine(ctx)
+      const params = { orgId: A(ctx), workspaceId: m.wsId }
+      return { input: { params }, ids: [m.id, m.wsId, m.threadId, m.name], mixed: { params: { ...params, orgId: B(ctx) } } }
+    },
+  },
+  'threadMachines.start': {
+    setup: async (ctx) => {
+      const m = await aThreadMachine(ctx)
+      const params = { orgId: A(ctx), workspaceId: m.wsId }
+      const body = { threadId: m.threadId }
+      return { input: { params, body }, ids: [m.id, m.wsId, m.name], mixed: { params: { ...params, orgId: B(ctx) }, body } }
+    },
+  },
+  'threadMachines.get': threadMachine(),
+  'threadMachines.load': threadMachine(),
+  'threadMachines.stop': threadMachine(),
+  'threadMachines.update': threadMachine({ keep: true }),
+  'threadMachines.end': threadMachine({ now: true }),
   'workspaces.rpc': {
     exempt:
       "a WebSocket upgrade the gateway answers, not the route binder; another organisation's workspace, a mixed orgId/workspaceId pair and a person without access are 404 there, no cookie, a bad cookie and a revoked session 401 (gateway.integration.ts)",
@@ -6968,6 +7013,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => {
       const budgetId = await aBudget(ctx)
       return { input: { params: { orgId: A(ctx), budgetId }, query: { expectedVersion: '1' } }, ids: [budgetId] }
+    },
+  },
+  'usage.threads': {
+    setup: async (ctx) => {
+      const m = await aThreadMachine(ctx)
+      const now = ctx.world.clock.now
+      await ctx.world.t.admin`
+        insert into runner_instances (id, org_id, workspace_id, image, resource_class, started_at, stopped_at, created_at)
+        values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${m.id}, 'fake', 'small', ${new Date(now - 60_000)}, ${new Date(now)}, ${new Date(now - 60_000)})`
+      return { input: { params: { orgId: A(ctx) }, query: {} }, ids: [m.id, m.wsId, m.name] }
     },
   },
   'usage.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: usageDay(ctx, -1), to: usageDay(ctx, 1) } }, ids: [await aUsageRow(ctx)] }) },

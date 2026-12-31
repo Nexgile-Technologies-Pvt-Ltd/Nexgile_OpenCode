@@ -2288,9 +2288,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `tasks.messages.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.messages.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId/messages/:messageId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | `tasks.read` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/tasks/:taskId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | AUT-1 |
+| `threadMachines.end` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threadMachines.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threadMachines.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threadMachines.load` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId/load) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threadMachines.start` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threadMachines.stop` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
+| `threadMachines.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/thread-machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.summary` (GET /api/v1/orgs/:orgId/usage/summary) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
+| `usage.threads` (GET /api/v1/orgs/:orgId/usage/threads) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `waitlist.join` (POST /api/v1/waitlist) | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `waitlist.join` (POST /api/v1/waitlist) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `webhooks.azure_boards` (POST /api/v1/webhooks/azure-boards/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
@@ -2395,6 +2403,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `workspaces.create`: workspaces created, people's own left out (as many as it may have, when its plan gives it more than the default) | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
+| `threadMachines.start`: starts of the machines of its threads | workspace | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-1 |
 | `sso.domains.create`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.verify`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.delete`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -2655,6 +2664,7 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Specs agent jobs (`specs.agent_jobs.daily`) | organisation | none on `default` | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `specs.agent_jobs.daily`): new agent jobs refused | PLT-11 |
 | Active service tokens (`api_tokens.service.max`) | organisation | 50 on `default` | at once | 402 `quota_exceeded` (`details.limitKey`: `api_tokens.service.max`): a new service token refused | PLT-11 |
 | How far past 100 % a monthly limit goes before running workspaces stop (`quota.grace_percent`) | organisation | 10 % on `default` | — | running workspaces stop 10 min after the final notice | PLT-11 |
+| Machines of its threads ([a machine for a thread](workspaces-and-runners.md#a-machine-for-a-thread)), those that wait to be deleted included | workspace | 20 | at once | the one that is over for the longest time is deleted for a new one; when none is over, 409 `conflict` (`too_many_thread_machines`) | MCH-1 |
 | Repositories of one workspace | workspace | 5 | — | 400 `validation_failed` | PLT-07 |
 | Hosts on the egress allow list | organisation | 200 | — | 400 `validation_failed` | RUN-09 |
 | The value of one secret | secret | 64 KiB | — | 400 `validation_failed` | PLT-09 |

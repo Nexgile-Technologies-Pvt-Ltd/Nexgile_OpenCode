@@ -414,7 +414,7 @@ export async function devNotify(deps: { db: Db; notifier: Notifier }, args: DevN
       if (needsWorkspace(args.type) && args.data.workspaceId === undefined) {
         const rows = await tx.named('notifications.dev_workspace')<{ id: string; name: string }>`
           select w.id, w.name from workspaces w
-          where w.org_id = ${orgId} and w.deleted_at is null and w.kind <> 'environment_build'
+          where w.org_id = ${orgId} and w.deleted_at is null and w.kind not in ('environment_build', 'thread')
             and (w.owner_user_id = ${userId} or exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${userId}))
           order by w.created_at, w.id limit 1`
         workspace = rows[0] ?? null

@@ -46,6 +46,8 @@ export interface VolumeCopies {
   /** The longest time `cut` may need the workspace to stand still. */
   readonly holdMaxMs: number
   readonly neededUntil: 'volume_deleted' | 'started'
+  /** The host copies what is on its disk, not what the kernel of the machine still keeps in memory: the runner writes that first. */
+  readonly copiesBlocks: boolean
   begin(copyRef: string, source: CopySource): Promise<StartedCopy>
   deleteCopy(copyRef: string): Promise<void>
   listCopies(): Promise<CopyRef[]>

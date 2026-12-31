@@ -162,7 +162,11 @@ async function isHere(tx: OrgTx, userId: string): Promise<boolean> {
  * around a budget. Somebody who left costs the organisation, and nobody else.
  */
 export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | null): Promise<string | null> {
-  const [workspace] = await tx.named('spend.payer_workspace')<{ kind: string; ownerId: string }>`select kind, owner_user_id::text as "ownerId" from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
+  // The machine of a thread (MCH-1) works for the people of its workspace
+  const [workspace] = await tx.named('spend.payer_workspace')<{ id: string; kind: string; ownerId: string }>`
+    select home.id::text as id, home.kind, home.owner_user_id::text as "ownerId"
+    from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+    where w.org_id = ${tx.orgId} and w.id = ${workspaceId}`
   let named = payer
   if (payer?.startsWith('automation:')) {
     const id = payer.slice('automation:'.length)
@@ -171,7 +175,7 @@ export async function payerIn(tx: OrgTx, workspaceId: string, payer: string | nu
   }
   const isOwn = workspace?.kind === 'interactive'
   if (named && isUuid(named)) {
-    if (await (isOwn ? workspaceRoleFor(tx, workspaceId, named) : isHere(tx, named))) return named
+    if (await (isOwn ? workspaceRoleFor(tx, workspace.id, named) : isHere(tx, named))) return named
     const [was] = await tx.named('spend.payer_left')`select 1 from spend_entries where org_id = ${tx.orgId} and user_id = ${named} limit 1`
     if (was && !(await isHere(tx, named))) return null
   }

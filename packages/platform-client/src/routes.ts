@@ -212,6 +212,7 @@ import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
+import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -247,6 +248,7 @@ export const ROUTES = {
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
   ...ENVIRONMENT_ROUTES,
+  ...THREAD_MACHINE_ROUTES,
   ...CODE_INDEX_ROUTES,
   ...CODE_REPOSITORIES_ROUTES,
   ...SPECS_ROUTES,

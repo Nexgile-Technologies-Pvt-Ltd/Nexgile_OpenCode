@@ -156,20 +156,21 @@ const step = (name: string, run: DeletionStepFn): StepDef => ({ name, run })
 
 const system = <T>(deps: DeletionDeps, fn: (tx: Tx) => Promise<T>, name: string) => deps.db.system('privacy.deletion', fn, { name })
 
-/** The workspaces a request covers: those recorded when it was made, and those the organisation has now. */
+/** The workspaces a request covers, a workspace with the machines of its threads (MCH-1): those recorded when it was made, and those the organisation has now. */
 async function workspacesOf(ctx: DeletionStepContext): Promise<Array<{ orgId: string; workspaceId: string; ownMachineId: string | null; volumeRefs: string[]; providerRefs: string[] }>> {
   const { request, deps } = ctx
   const orgId = request.subjectOrgId as string
+  const only = request.subjectType === 'workspace' ? request.subjectId : null
   const current = await deps.db.withOrg(
     orgId,
     async (tx) => {
       const ws = await tx.named('privacy.workspaces_now')<{ id: string; volume_ref: string | null; provider_ref: string | null; own_machine_id: string | null }>`
         select id, volume_ref, provider_ref, own_machine_id from workspaces
-        where org_id = ${orgId} and (${request.subjectType === 'workspace' ? request.subjectId : null}::uuid is null or id = ${request.subjectType === 'workspace' ? request.subjectId : null}::uuid)`
+        where org_id = ${orgId} and (${only}::uuid is null or ${only}::uuid in (id, thread_of))`
       const instances = await tx.named('privacy.instances_now')<{ workspace_id: string; provider_ref: string }>`
         select workspace_id, provider_ref from runner_instances
         where org_id = ${orgId} and provider_ref is not null and stopped_at is null
-          and (${request.subjectType === 'workspace' ? request.subjectId : null}::uuid is null or workspace_id = ${request.subjectType === 'workspace' ? request.subjectId : null}::uuid)`
+          and (${only}::uuid is null or workspace_id in (select id from workspaces where ${only}::uuid in (id, thread_of)))`
       return { ws, instances }
     },
     { name: 'privacy.workspaces_now' },
@@ -196,8 +197,21 @@ async function workspacesOf(ctx: DeletionStepContext): Promise<Array<{ orgId: st
   return [...byId.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([workspaceId, e]) => ({ orgId, workspaceId, ownMachineId: machineOf.get(workspaceId) ?? null, volumeRefs: [...e.volumeRefs].sort(), providerRefs: [...e.providerRefs].sort() }))
 }
 
+/** The copies at the provider that the disks of threads are made from (MCH-1). */
+async function copiesOf(ctx: DeletionStepContext): Promise<string[]> {
+  const { request, deps } = ctx
+  const only = request.subjectType === 'workspace' ? request.subjectId : null
+  const rows = await deps.db.withOrg(
+    request.subjectOrgId as string,
+    (tx) => tx.named('privacy.workspace_copies')<{ ref: string }>`select copy_ref as ref from workspace_copies where org_id = ${tx.orgId} and copy_ref is not null and (${only}::uuid is null or workspace_id = ${only}::uuid) order by id`,
+    { name: 'privacy.workspace_copies' },
+  )
+  return rows.map((r) => r.ref)
+}
+
 /**
- * 1. Runners, their resources, every snapshot (with its copies in other regions) and the volumes. MCH-9: those on a machine of the organisation go now, or as
+ * 1. Runners, their resources, every snapshot (with its copies in other regions) and the volumes, then the copies
+ * that volumes were made from. MCH-9: those on a machine of the organisation go now, or as
  * soon as it is back: only the end of the organisation waits for that, and not for ever. One that was removed is not asked.
  */
 async function runnersStep(ctx: DeletionStepContext): Promise<StepResult> {
@@ -235,6 +249,7 @@ async function runnersStep(ctx: DeletionStepContext): Promise<StepResult> {
       volumes++
     }
   }
+  if (provider.copies) for (const ref of await copiesOf(ctx)) await provider.copies.deleteCopy(ref)
   ctx.log.info('Runners, snapshots and volumes deleted', { event: 'privacy_deletion_runners', workspaces: workspaces.length, runners, snapshots, volumes, ...there.waits })
   return { workspaces: workspaces.length, runners, snapshots, volumes, ...there.waits }
 }
@@ -265,12 +280,13 @@ async function onMachines(ctx: DeletionStepContext, workspaces: Awaited<ReturnTy
 async function objectsStep(ctx: DeletionStepContext): Promise<StepResult> {
   const { request: r, deps } = ctx
   const before = await objectsBefore(ctx)
-  const counts =
-    r.subjectType === 'org'
-      ? await deps.storageDeletion.deleteForOrg(r.subjectId)
-      : r.subjectType === 'workspace'
-        ? await deps.storageDeletion.deleteForWorkspace(r.subjectOrgId as string, r.subjectId)
-        : await deps.storageDeletion.deleteForUser(r.subjectId)
+  const counts = { objects: 0, versions: 0, replicaVersions: 0, rows: 0 }
+  // What a thread's machine (MCH-1) sent has the machine's id
+  const parts = r.subjectType !== 'workspace' ? [r.subjectId] : [...new Set([r.subjectId, ...(await workspacesOf(ctx)).map((w) => w.workspaceId)])]
+  for (const id of parts) {
+    const part = await (r.subjectType === 'org' ? deps.storageDeletion.deleteForOrg(id) : r.subjectType === 'workspace' ? deps.storageDeletion.deleteForWorkspace(r.subjectOrgId as string, id) : deps.storageDeletion.deleteForUser(id))
+    for (const key of Object.keys(counts) as Array<keyof typeof counts>) counts[key] += part[key]
+  }
   return { objects_before: before, objects: counts.objects, versions: counts.versions, replica_versions: counts.replicaVersions, rows: counts.rows }
 }
 
@@ -285,7 +301,7 @@ async function objectsBefore(ctx: DeletionStepContext): Promise<number> {
       select count(*)::int as n from objects
       where case ${r.subjectType}::text
         when 'org' then org_id = ${r.subjectId}::uuid
-        when 'workspace' then org_id = ${r.subjectOrgId}::uuid and workspace_id = ${r.subjectId}::uuid
+        when 'workspace' then org_id = ${r.subjectOrgId}::uuid and workspace_id in (select id from workspaces where ${r.subjectId}::uuid in (id, thread_of))
         else (org_id is null and owner_user_id = ${r.subjectId}::uuid) or (class = 'export' and created_by = ${r.subjectId}::uuid) end`,
     'privacy.objects_before',
   )
@@ -410,16 +426,17 @@ async function orgRowsStep(ctx: DeletionStepContext): Promise<StepResult> {
   )
 }
 
-/** 5 (workspace). Its rows: the workspace (its children cascade) and the rows that name it without a foreign key. */
+/** 5 (workspace). Its rows: the workspace (its children cascade, the machines of its threads too) and the rows that name one of these without a foreign key. */
 async function workspaceRowsStep(ctx: DeletionStepContext): Promise<StepResult> {
   const { request: r, deps } = ctx
   const orgId = r.subjectOrgId as string
   return deps.db.withOrg(
     orgId,
     async (tx) => {
-      const events = await tx.named('privacy.ws_events')`delete from workspace_events where org_id = ${orgId} and workspace_id = ${r.subjectId} returning id`
-      const watches = await tx.named('privacy.ws_watches')`delete from runner_watches where org_id = ${orgId} and workspace_id = ${r.subjectId} returning workspace_id`
-      const connections = await tx.named('privacy.ws_connections')`delete from gateway_connections where org_id = ${orgId} and workspace_id = ${r.subjectId} returning id`
+      const all = tx.fragment`select id from workspaces where org_id = ${orgId} and ${r.subjectId}::uuid in (id, thread_of)`
+      const events = await tx.named('privacy.ws_events')`delete from workspace_events where org_id = ${orgId} and workspace_id in (${all}) returning id`
+      const watches = await tx.named('privacy.ws_watches')`delete from runner_watches where org_id = ${orgId} and workspace_id in (${all}) returning workspace_id`
+      const connections = await tx.named('privacy.ws_connections')`delete from gateway_connections where org_id = ${orgId} and workspace_id in (${all}) returning id`
       const ws = await tx.named('privacy.ws_delete')`delete from workspaces where org_id = ${orgId} and id = ${r.subjectId} returning id`
       return { workspaces: ws.length, events: events.length, watches: watches.length, connections: connections.length }
     },
@@ -454,7 +471,8 @@ async function userWorkspacesStep(ctx: DeletionStepContext): Promise<StepResult>
   let requested = 0
   let transferred = 0
   for (const ws of owned) {
-    if (ws.org_deleting) continue
+    // The machines of threads (MCH-1) go with their workspace
+    if (ws.org_deleting || ws.kind === 'thread') continue
     if (ws.kind !== 'interactive') {
       const live = await deps.db.withOrg(ws.org_id, async (tx) => {
         const w = await getWorkspace(tx, ws.id)

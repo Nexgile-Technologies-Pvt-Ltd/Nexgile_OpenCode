@@ -2332,6 +2332,10 @@ The base tables:
   repository with a wiki and what people set for it; `repository_wiki_pages` and `repository_wiki_sections`, the pages and their parts, with fingerprints of the lines
   that each sentence names and never the code itself; `repository_wiki_runs`, each time that pages were written, with what it cost; and `org_wiki_settings`. They go
   with the repository. Expand only: new tables.
+- `0641_thread_machines.sql` and `0642_thread_machines_index.sql` (MCH-1, [a machine for a thread](workspaces-and-runners.md#a-machine-for-a-thread)) add two
+  tables on the tenant convention: `thread_machines`, one row beside the row in `workspaces` for each machine of a thread, with whose thread it is and when it
+  goes, and `workspace_copies`, the copies of a workspace's disk that the disks of those machines are made from. `workspaces` gets the kind `thread` and
+  `thread_of`, the workspace that such a machine belongs to, with an index of its own. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

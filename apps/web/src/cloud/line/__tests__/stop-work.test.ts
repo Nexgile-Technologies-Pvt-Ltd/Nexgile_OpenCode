@@ -13,6 +13,7 @@ const WORK: ReadonlyArray<[WorkspaceWorkRef, string, Record<string, string>]> = 
   [{ type: 'studio', studioProjectId: 's', chatId: 'c' } as WorkspaceWorkRef, 'studio.assistant.stop', { projectId: 's', chatId: 'c' }],
   [{ type: 'cloud_run', runId: 'r' } as WorkspaceWorkRef, 'specs.cloudRuns.stop', { runId: 'r' }],
   [{ type: 'workspace', workspaceId: 'w' }, 'workspaces.stop', { workspaceId: 'w' }],
+  [{ type: 'thread_machine', workspaceId: 'w', machineId: 'm' }, 'threadMachines.stop', { workspaceId: 'w', machineId: 'm' }],
 ]
 
 test('every kind is ended with the route that it has', async () => {

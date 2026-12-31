@@ -134,7 +134,8 @@ export function copyOverdue(snapshots: readonly SnapshotRef[], at: Date, backupR
 
 /**
  * Every workspace that may hold a volume worth a snapshot (ids, state, volume ref, last change). The disk of one on a customer's machine (MCH-9) is in the
- * customer's own backups, never in ours: its code does not leave the machine.
+ * customer's own backups, never in ours: its code does not leave the machine. The disk of a thread's machine (MCH-1) is a copy that goes some hours after
+ * its thread is over: what it is for is on the thread's branch.
  */
 export async function snapshotWorkspaces(db: Db): Promise<SnapshotWorkspace[]> {
   return db.system(
@@ -142,7 +143,7 @@ export async function snapshotWorkspaces(db: Db): Promise<SnapshotWorkspace[]> {
     async (tx: Tx) => {
       const rows = await tx.named('backups.snapshot_workspaces')<{ org_id: string; id: string; state: string; volume_ref: string | null; state_changed_at: Date }>`
         select org_id, id, state, volume_ref, state_changed_at from workspaces
-        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null and own_machine_id is null and kind <> 'environment_build'
+        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null and own_machine_id is null and kind not in ('environment_build', 'thread')
         order by id`
       return rows.map((r) => ({ orgId: r.org_id, id: r.id, state: r.state, volumeRef: r.volume_ref, stateChangedAt: new Date(r.state_changed_at) }))
     },

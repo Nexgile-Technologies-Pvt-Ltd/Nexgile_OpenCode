@@ -74,7 +74,7 @@ function appWith(o: { bytesMax?: number } = {}): WorldApp {
         async authenticate({ request }: { request: Request }) {
           const m = /^Bearer runner-session:([0-9a-f-]{36}):([0-9a-f-]{36})$/.exec(request.headers.get('authorization') ?? '')
           if (!m) throw new ApiError('unauthenticated')
-          return { kind: 'runner', runnerInstanceId: m[2]!, orgId: m[1]!, workspaceId: m[2]!, credentialId: 'c', credential: 'session' } satisfies RunnerPrincipal
+          return { kind: 'runner', runnerInstanceId: m[2]!, orgId: m[1]!, workspaceId: m[2]!, homeWorkspaceId: m[2]!, credentialId: 'c', credential: 'session' } satisfies RunnerPrincipal
         },
       }
     },

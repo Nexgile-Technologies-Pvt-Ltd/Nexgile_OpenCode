@@ -598,7 +598,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'bitbucket_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'bitbucket_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse', 'thread_over'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -1509,6 +1509,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ version: z.string().max(20), stays: z.string().max(20), reason: z.enum(['signature', 'did_not_start']) }),
     description: 'MCH-9: a machine did not take a new version of the program: it is not signed by us or is another file than was signed (`signature`), or it did not start and the machine went back by itself (`did_not_start`). `stays`: the version that works there.',
     sample: { version: '1.1.0', stays: '1.0.0', reason: 'did_not_start' },
+  },
+  // MCH-1: the machines of threads. The target is the workspace; `machine_id` is the machine, which has rows of its own for its starts, stops and failures.
+  'thread_machine.started': {
+    targetType: 'workspace',
+    details: z.strictObject({ machine_id: Uuid, resource_class: ResourceClass, is_new: z.boolean() }),
+    description: "Someone asked for a machine for a thread of the workspace: a new one with a copy of the workspace's disk, or the one that the thread has. It starts when there is room for it.",
+    sample: { machine_id: '01a2273d-97a2-7000-9e62-918f72541c84', resource_class: 'medium', is_new: true },
+  },
+  'thread_machine.stopped': {
+    targetType: 'workspace',
+    details: z.strictObject({ machine_id: Uuid, reason: WorkspaceReason }),
+    description: "The machine of a thread was told to stop, or left the line. Its disk stays.",
+    sample: { machine_id: '01a2273d-97a2-7000-9e62-918f72541c84', reason: 'api_stop' },
+  },
+  'thread_machine.kept': {
+    targetType: 'workspace',
+    details: z.strictObject({ machine_id: Uuid, is_kept: z.boolean() }),
+    description: 'Someone keeps the machine of a thread, and its disk, longer after the thread is over, or does not any more.',
+    sample: { machine_id: '01a2273d-97a2-7000-9e62-918f72541c84', is_kept: true },
+  },
+  'thread_machine.ended': {
+    targetType: 'workspace',
+    details: z.strictObject({ machine_id: Uuid }),
+    description: 'A thread is over: its machine stops, and is deleted with its disk some hours later.',
+    sample: { machine_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
+  'thread_machine.deleted': {
+    targetType: 'workspace',
+    details: z.strictObject({ machine_id: Uuid }),
+    description: 'The machine of a thread is deleted with its disk: by a person, by its time, or with its workspace.',
+    sample: { machine_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
   },
   'workspace.access_granted': {
     targetType: 'workspace',

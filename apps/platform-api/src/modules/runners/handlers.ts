@@ -117,7 +117,7 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, 
  * or its creator (service). The person owns what is created and is named in workspace events; the audit row names the
  * token (`actor_type = 'api_token'`).
  */
-function actorOf(ctx: RequestContext): { userId: string; tokenId: string | null; requestId: string; ip: string; userAgent: string | null } {
+export function actorOf(ctx: RequestContext): { userId: string; tokenId: string | null; requestId: string; ip: string; userAgent: string | null } {
   const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
   if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
   // HND-05: the desktop's `/api` token lists the workspaces its person may open (`workspaces:connect` reaches only
@@ -161,6 +161,7 @@ const AGENT_HAS_NO_LIST: Record<Exclude<MachineKind, 'interactive'>, string> = {
   studio_agent: "The workspace of Studio's assistant has no access list: nobody connects to it.",
   review_agent: 'A workspace of the automatic review has no access list: nobody connects to it.',
   environment_build: 'The machine of a build has no access list: nobody connects to it.',
+  thread: 'The machine of a thread has no access list of its own: it is open to whoever may open its workspace.',
 }
 const agentConflict = (kind: Exclude<MachineKind, 'interactive'>) => new ApiError('conflict', AGENT_HAS_NO_LIST[kind], { details: { reason: kind } })
 

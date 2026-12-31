@@ -27,6 +27,7 @@ import { registerCoworkThreadsExportPart } from '../../cowork/threads/privacy.ts
 import { registerTaskAddressesExportPart } from '../../cowork/task-starts/privacy.ts'
 import { registerWorkspaceLineExportPart } from '../../modules/runners/line/privacy.ts'
 import { registerInnerSystemsExportPart } from '../../relay/systems/privacy.ts'
+import { registerThreadMachinesExportPart } from '../../modules/runners/threads/privacy.ts'
 import { registerArrivingMeetingsExportPart } from '../../knowledge/meetings/export.ts'
 import { registerKnowledgeWordsExportPart } from '../../knowledge/own-words-export.ts'
 import { registerPrivateAreaExportPart } from '../../knowledge/private/export.ts'
@@ -92,6 +93,7 @@ beforeAll(async () => {
   registerWorkspaceLineExportPart()
   registerTaskAddressesExportPart()
   registerInnerSystemsExportPart()
+  registerThreadMachinesExportPart()
   registerTestsExportPart()
   registerQuestionAnswersExportPart()
   registerPlanWordsExportPart()

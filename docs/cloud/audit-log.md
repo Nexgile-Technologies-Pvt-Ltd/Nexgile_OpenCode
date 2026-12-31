@@ -436,6 +436,11 @@ audit rows until retention or OPS-07 removes them.
 | `machine.certificate_renewed` | `machine` | `certificate_id` |  | MCH-9: a connected machine got a certificate for a new key of its own. The one before it ends when the new one is used. |
 | `machine.program_changed` | `machine` | `from`, `to` |  | MCH-9: another version of the program runs on a machine. |
 | `machine.update_failed` | `machine` | `version`, `stays`, `reason` |  | MCH-9: a machine did not take a new version of the program: it is not signed by us or is another file than was signed (`signature`), or it did not start and the machine went back by itself (`did_not_start`). `stays`: the version that works there. |
+| `thread_machine.started` | `workspace` | `machine_id`, `resource_class`, `is_new` |  | Someone asked for a machine for a thread of the workspace: a new one with a copy of the workspace's disk, or the one that the thread has. It starts when there is room for it. |
+| `thread_machine.stopped` | `workspace` | `machine_id`, `reason` |  | The machine of a thread was told to stop, or left the line. Its disk stays. |
+| `thread_machine.kept` | `workspace` | `machine_id`, `is_kept` |  | Someone keeps the machine of a thread, and its disk, longer after the thread is over, or does not any more. |
+| `thread_machine.ended` | `workspace` | `machine_id` |  | A thread is over: its machine stops, and is deleted with its disk some hours later. |
+| `thread_machine.deleted` | `workspace` | `machine_id` |  | The machine of a thread is deleted with its disk: by a person, by its time, or with its workspace. |
 | `workspace.access_granted` | `workspace` | `user_id`, `role`, `previous_role` |  | The owner added a member to a workspace as editor or viewer, or changed their role. |
 | `workspace.access_revoked` | `workspace` | `user_id`, `role`, `reason` |  | A member's workspace access was removed, by the owner or because they left the organisation. |
 | `workspace.transferred` | `workspace` | `from_user_id`, `to_user_id` |  | An admin gave a workspace whose owner left the organisation to a new owner. |

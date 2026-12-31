@@ -30,6 +30,7 @@ export class DockerVolumeCopies implements VolumeCopies {
   /** The last pass, with room for a slow disk. The runner lets go by itself after this. */
   readonly holdMaxMs = 8_000
   readonly neededUntil = 'volume_deleted'
+  readonly copiesBlocks = false
 
   constructor(private readonly o: { exec: DockerExec; image: string; talk?: DockerTalker }) {}
 

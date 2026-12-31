@@ -8,7 +8,7 @@
  * - `workspaceRpcUrl` and `GATEWAY_CLOSE_CODES` of the runner gateway (PLT-08);
  * - secrets and their name rules (`SECRET_ROUTES`, `secretNameProblem`) and the platform's public keys (`Jwks`, PLT-09);
  * - GitHub App installations and repositories (`GIT_ROUTES`, `REPOSITORY_ROUTES`, `GIT_INSTALL_ERRORS`, PLT-05);
- * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07), and the line for a free one (`WORKSPACE_LINE_ROUTES`, TIM-4);
+ * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07), and the line for a free one (`WORKSPACE_LINE_ROUTES`, TIM-4), and the machines of threads (`THREAD_MACHINE_ROUTES`, MCH-1);
  * - the automatic review of pull requests (`REVIEW_ROUTES`, PRQ-1);
  * - what starts a task of a Cowork workspace from outside: its address and the messages to it (`TASK_START_ROUTES`, `TASK_START_LIMITS`, AUT-1);
  * - the code index of a workspace's repositories (`CODE_INDEX_ROUTES`, `CODE_INDEX_STATES`, SAG-07);
@@ -408,4 +408,5 @@ export * from './schemas/specs-standards.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/task-starts.ts'
 export * from './schemas/workspace-line.ts'
+export * from './schemas/thread-machines.ts'
 export * from './schemas/workspaces.ts'
