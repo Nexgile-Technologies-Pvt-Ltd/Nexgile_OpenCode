@@ -8,7 +8,7 @@ import { type Caller, isProgramKey } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
-import { type Found, GivenFile, givenFile, savedAs, viewOfFile } from '../inbox/given-file.ts'
+import { fileIsShut, type Found, GivenFile, givenFile, isShut, savedAs, viewOfFile } from '../inbox/given-file.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -156,7 +156,9 @@ export const fileRoutes = [
 ]
 
 /** The file itself, for whoever may have it: that is asked before. */
-export async function fileAnswer(runtime: Runtime, area: string, { kind, file }: Found): Promise<Response> {
+export async function fileAnswer(runtime: Runtime, area: string, found: Found): Promise<Response> {
+  const { kind, file } = found
+  if (isShut(found)) throw fileIsShut()
   const body = kind === 'start' ? await contentOf(runtime, area, file) : await loadFile(runtime.store.objects, area, file)
   if (body === null) {
     runtime.log.error('given_file_lost', { area, run: file.runId, file: file.id })

@@ -1,6 +1,6 @@
 /** What the page about the content rules says, without React (SAF-1). */
 import type { TFunction } from 'i18next'
-import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
+import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type KindForPeople, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
 import { type FactWords, findLawSet, isLawSetId, KNOWN_MEMORY_SERVICES, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, type Severity, USUAL_FOLLOWS, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
 import { type MakerOfRules, MAKERS_OF_RULES, nameOfMaker } from '@nexgile/agent-spec/model-makers'
 import { written } from '@nexgile/agent-spec/signs'
@@ -20,7 +20,7 @@ export const ruleWord = (t: TFunction, rule: string): string => (rule === 'let_t
 const inSentence = (word: string): string => (word === '' || /^\p{Lu}{2}/u.test(word) ? word : word[0]!.toLowerCase() + word.slice(1))
 
 /** "Names of people, postal addresses, IP addresses": a list in a sentence. */
-export function kindsInWords(t: TFunction, kinds: readonly ContentShape[]): string {
+export function kindsInWords(t: TFunction, kinds: readonly KindForPeople[]): string {
   return formatList(kinds.map((kind, at) => (at === 0 ? kindWord(t, kind) : inSentence(kindWord(t, kind)))), { style: 'narrow' })
 }
 /** "All texts", or "What comes in, documents and systems". */

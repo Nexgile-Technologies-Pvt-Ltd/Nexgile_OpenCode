@@ -1,0 +1,30 @@
+id: confirm-salaries
+title: Confirm the sums of a month
+object: salary-month
+connection: provider
+call: { method: POST, path: /confirmations }
+input:
+  type: object
+  properties:
+    month: { type: string, minLength: 7, maxLength: 7 }
+    people: { type: integer, minimum: 0 }
+    gross: { type: string, format: decimal, currency: EUR }
+    net: { type: string, format: decimal, currency: EUR }
+    signature: { type: string, maxLength: 1000 }
+  required: [month, people, gross, net, signature]
+output:
+  type: object
+  properties:
+    status: { type: string }
+  required: [status]
+effect: final            # the provider pays with it
+undo: null
+key: ["${input.month}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-confirmation, expect: "${output.status} == 'confirmed'" }
+limit: { count_of: actions, max: 2, per: day, for: workflow }
+approval: { when: never, reason: "It says only what the provider has sent, and changes no salary." }
+state: approved
+source: { kind: person, ref: Mia Berg }
+owner: role:payroll-lead
+valid: { from: 2027-01-01, until: null }

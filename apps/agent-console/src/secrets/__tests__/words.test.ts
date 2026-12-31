@@ -86,7 +86,7 @@ describe('a form', () => {
     expect(aboutOf(EMPTY)).toEqual({ place: 'stored' })
     const all = draft({ name: 'shop-key', about: ' For orders ', owner: 'operator', place: 'vault', reference: ' kv/finance/shop#key ', renewBy: '2027-06-03' })
     expect(aboutOf(all)).toEqual({ title: 'Shop key', about: 'For orders', owner: 'operator', renewBy: '2027-06-03', place: { vault: 'kv/finance/shop#key' } })
-    expect(draftOf({ title: null, name: 'shop-key', about: null, owner: null, place: null, renewBy: null })).toEqual({ ...EMPTY, name: 'shop-key' })
+    expect(draftOf({ title: null, name: 'shop-key', about: null, owner: null, place: null, renewBy: null, purposes: null })).toEqual({ ...EMPTY, name: 'shop-key' })
     expect([nameOfDraft(draft()), nameOfDraft(draft({ name: ' own ' }))]).toEqual(['shop-key', 'own'])
   })
 })

@@ -24,8 +24,8 @@ import { type Doing, wasDone } from '../lost.ts'
 import { bodyOf, lackingIn, ValueFields } from './ValueFields.tsx'
 
 /** Of a day, of a week, and of whoever has systems that somebody else changes. */
-const KEEP_HOURS = [0, 1, 24, 48, 168, 720, 2160] as const
-const USUAL_HOURS = 24
+export const KEEP_HOURS = [0, 1, 24, 48, 168, 720, 2160] as const
+export const USUAL_HOURS = 24
 /** Every place that uses it is asked, and each may take half a minute. */
 const TEST_MS = 60_000
 

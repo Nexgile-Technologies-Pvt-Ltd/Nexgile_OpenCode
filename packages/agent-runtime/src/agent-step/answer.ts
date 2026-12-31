@@ -6,6 +6,7 @@
 
 import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
+import { isOpenedSign } from '@nexgile/agent-spec/expr'
 import { checkData, type DataSchema, TEXT_FORMATS, type TextFormat } from '@nexgile/agent-spec/schema'
 import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
 import { signsIn } from '../content-checks/signs.ts'
@@ -31,6 +32,9 @@ const SIGN_FORMATS = Object.fromEntries(
 /** What a sign cannot fulfil in the place of its value. The gateway checks the input of an action again, with the true value. */
 const FORM_OF_A_TEXT = new Set(['format', 'pattern', 'minLength', 'maxLength', 'enum', 'const'])
 
+/** What a step has opened can be a number, or yes or no, and its sign is a text all the same. */
+const holdsOpenedAlone = (value: unknown): boolean => typeof value === 'string' && isOpenedSign(value)
+
 /** Compiles a schema once. A reference that names nothing is an error of the package, so it throws here. */
 export function compileSchema(schema: JsonSchema): Validator {
   return compile(schema, { formats: SIGN_FORMATS })
@@ -38,7 +42,10 @@ export function compileSchema(schema: JsonSchema): Validator {
 
 /** The errors of a value as lines a model and a person understand, or an empty list when the value fits. */
 export function schemaErrors(validator: Validator, value: unknown): string[] {
-  const errors = validator.errors(value).filter(({ path, keyword }) => !(FORM_OF_A_TEXT.has(keyword) && holdsSign(valueAt(value, path))))
+  const errors = validator.errors(value).filter(({ path, keyword, message }) => {
+    const at = valueAt(value, path)
+    return !(FORM_OF_A_TEXT.has(keyword) && holdsSign(at)) && !(keyword === 'type' && holdsOpenedAlone(at) && !/object|array/.test(message))
+  })
   const lines = errors.slice(0, MAX_ERRORS_SHOWN).map((error) => `${readablePath(error.path)}: ${error.message}`)
   if (errors.length > MAX_ERRORS_SHOWN) lines.push(`and ${errors.length - MAX_ERRORS_SHOWN} more`)
   return lines

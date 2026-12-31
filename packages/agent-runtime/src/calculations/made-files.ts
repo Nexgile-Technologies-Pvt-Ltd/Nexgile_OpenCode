@@ -3,7 +3,7 @@
  * content, and whether a virus is in it.
  */
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
-import type { BoxFile, Clock, RunScope } from '../contracts/index.ts'
+import type { BoxFile, Clock, RunScope, OpenedMark } from '../contracts/index.ts'
 import { fileName, type Files, FileParts, MOST_OF_A_FILE } from '../files/index.ts'
 import { newFileKey, PART_BYTES } from '../files/parts.ts'
 import { ScannerAway } from '../files/viruses/index.ts'
@@ -23,6 +23,8 @@ export interface MadeBy {
   step: string
   /** The program that wrote it. */
   requestKey: string
+  /** What a step has opened stood in the program, so it can stand in the file. */
+  opened?: OpenedMark
 }
 
 /** What became of a file of a program. `why`: a sentence for the model, and for whoever reads the run. */
@@ -36,7 +38,7 @@ export class MadeFiles {
   }
 
   /** The same file of the same program is made once, however often it comes. `isAsked`: the agent itself says that people get it, so it may be of any kind. */
-  async add({ scope, agentId, step, requestKey }: MadeBy, { name: path, bytes }: BoxFile, { isAsked = false, most = MOST_MADE }: { isAsked?: boolean; most?: number } = {}): Promise<Made> {
+  async add({ scope, agentId, step, requestKey, opened }: MadeBy, { name: path, bytes }: BoxFile, { isAsked = false, most = MOST_MADE }: { isAsked?: boolean; most?: number } = {}): Promise<Made> {
     const { store, keys, clock, files } = this.deps
     const { areaId, runId, caseId } = scope
     const name = fileName(path.replaceAll('/', ' - '))
@@ -65,7 +67,7 @@ export class MadeFiles {
     const parts: FilePart[] = []
     for (let at = 0; at < bytes.length; at += PART_BYTES) parts.push(await this.parts.write(areaId, row, at, bytes.subarray(at, at + PART_BYTES)))
     await store.inArea(areaId, (tx) => addMadeFile(tx, {
-      ...row, name, type: found.type, size: bytes.length, digest, hasPassword: found.hasPassword, parts, lookedBy: found.lookedBy, givenBy: by, addedAt: clock.now(), runId, caseId, step, requestKey,
+      ...row, name, type: found.type, size: bytes.length, digest, hasPassword: found.hasPassword, parts, lookedBy: found.lookedBy, givenBy: by, addedAt: clock.now(), runId, caseId, step, requestKey, ...(opened && { opened }),
     }), 'files.made')
     return made(found)
   }

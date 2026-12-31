@@ -46,4 +46,4 @@ export function useAbout(area: string, first: Draft, { isNew, isOpen }: { isNew:
     },
   }
 }
-const OWN = ['title', 'name', 'about', 'owner', 'renewBy', 'place', 'reference', 'value']
+const OWN = ['title', 'name', 'about', 'owner', 'renewBy', 'place', 'reference', 'value', 'purposes', 'user', 'until']

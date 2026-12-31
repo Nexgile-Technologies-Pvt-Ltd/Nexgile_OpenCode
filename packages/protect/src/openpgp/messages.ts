@@ -3,9 +3,9 @@ import { constants, createHash, diffieHellman, generateKeyPairSync, hkdfSync, pr
 import { pipeline, Readable } from 'node:stream'
 import { createInflate, createInflateRaw } from 'node:zlib'
 import type { SignatureProblem } from '@nexgile/agent-spec/protect'
-import { asText, joined, number, utf8 } from '../encode.ts'
+import { asText, joined, number, once, utf8 } from '../encode.ts'
 import { cannotOpen, ProtectProblem } from '../problem.ts'
-import { withoutArmor } from './armor.ts'
+import { armored, withoutArmor } from './armor.ts'
 import { broken, ByteReader, Fields } from './bytes.ts'
 import { AES_256, keySize, lockCfb, openCfb, openPieces, unwrapped, wrapped } from './ciphers.ts'
 import { keyOfPoint, pointOfKey } from './keys.ts'
@@ -363,12 +363,20 @@ function lockedSessionKey(session: Uint8Array, part: PgpPart): Uint8Array {
   return joined(head, mpi(pointOfKey(part.curve!, pair.publicKey)), number(long.length, 1), long)
 }
 
-/** The signatures of a text, to go beside it. */
-export async function signBeside(text: AsyncIterable<Uint8Array>, by: readonly PgpKey[], now: Date): Promise<Uint8Array> {
+/** The signatures of a text, to go beside it. `isLetter`: they are the same whatever a program does at the end of a line. */
+export async function signBeside(text: AsyncIterable<Uint8Array>, by: readonly PgpKey[], now: Date, isLetter = false): Promise<Uint8Array> {
   const overs = by.map((key) => {
     const part = secretPart(partFor(key, 'sign', now))
-    return new Over(part, hashFor(part), TYPE.file, true)
+    return new Over(part, hashFor(part), isLetter ? TYPE.text : TYPE.file, true)
   })
   for await (const piece of text) for (const over of overs) over.update(piece)
   return joined(...overs.map((over) => over.sign({ at: now })))
+}
+
+/** A letter that people can read, with its signature below: the form of the usual programs for a mail. Spaces at the end of a line are taken away, as they do. */
+export async function signLetter(text: string, by: readonly PgpKey[], now: Date): Promise<string> {
+  const lines = text.split(/\r?\n/).map((line) => line.replace(/[ \t]+$/, ''))
+  const signature = await signBeside(once(utf8(lines.join('\n'))), by, now, true)
+  const hashes = [...new Set(by.map((key) => HASHES[hashFor(partFor(key, 'sign', now))]!.toUpperCase()))]
+  return `-----BEGIN PGP SIGNED MESSAGE-----\nHash: ${hashes.join(',')}\n\n${lines.map((line) => (line.startsWith('-') ? `- ${line}` : line)).join('\n')}\n${armored(signature, 'SIGNATURE')}`
 }
