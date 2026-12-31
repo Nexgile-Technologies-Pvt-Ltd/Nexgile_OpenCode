@@ -15,7 +15,7 @@ import { CreateGroupBudgetBody } from './budget-groups.ts'
 import { CreateBudgetBody } from './budgets.ts'
 import { UpdateChatRoomBody } from './chat-programs.ts'
 import { SetCodeFindingSettingsBody } from './code-findings.ts'
-import { SetCodeSearchSettingsBody } from './code-searches.ts'
+import { CODE_SEARCHES, SetCodeSearchSettingsBody } from './code-searches.ts'
 import { Id, Timestamp } from './common.ts'
 import { SetDomainJoinBody } from './company.ts'
 import { SetOrgContainersBody } from './containers.ts'
@@ -90,6 +90,8 @@ export interface SettingsKindInfo {
   one?: true
   /** Its ids are names that are the same in every organisation, and no UUIDs. */
   named?: true
+  /** Its ids are a UUID and one of these words: `<repository>-<search>`. */
+  words?: readonly string[]
   /** What can be done; read and list always. */
   may: readonly ('create' | 'change' | 'delete')[]
   /** The page asks for a fresh sign-in for a change, or for some of them: then a token needs `settings_protected:write` too. */
@@ -198,7 +200,7 @@ export const SETTINGS_KINDS = {
   'security-sources': { area: 'rules', page: 'security', may: all, fixed: ['kind', 'address', 'account'], writeOnly: ['key'] },
   'security-projects': { area: 'rules', page: 'security', may: change, key: 'about.name', refs: { repositoryId: 'repositories' } },
   'public-code': { area: 'rules', page: 'security', one: true, may: change, sets: ['allowed'] },
-  'security-searches': { area: 'rules', page: 'security', may: change, key: 'about.repository' },
+  'security-searches': { area: 'rules', page: 'security', words: CODE_SEARCHES, may: change, key: 'about.name' },
   environments: { area: 'workspaces', page: 'environments', may: all, fixed: ['repositoryId', 'folder'], refs: { repositoryId: 'repositories' } },
   'machine-pools': { area: 'workspaces', page: 'machines', may: all, key: 'name', refs: { repositoryIds: 'repositories', userIds: 'members' }, sets: ['repositoryIds', 'userIds'], writeOnly: ['accepted'] },
   'automation-pause': { area: 'workspaces', page: 'automations', one: true, may: change },

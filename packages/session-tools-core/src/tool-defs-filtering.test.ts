@@ -183,7 +183,7 @@ describe('session tool filtering helpers', () => {
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeMeasure: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
       expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
       // The agent that tries out what has no window does not get the screen (MCH-7)
       expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
@@ -210,6 +210,11 @@ describe('session tool filtering helpers', () => {
       expect(names({ includeIncident: true })).not.toContain('report_incident');
       expect(names({ includeThreadReport: true, includeIncident: true, forThread: true })).toContain('report_incident');
       expect(SESSION_TOOL_DEFS.find(d => d.name === 'report_incident')?.safeMode).toBe('allow');
+      // SCN-5: measure only where a thread's repair is proved by a number. It only reads and records.
+      expect(names({ includeThreadReport: true, includeIncident: true })).not.toContain('measure');
+      expect(names({ includeMeasure: true })).not.toContain('measure');
+      expect(names({ includeThreadReport: true, includeMeasure: true, forThread: true })).toContain('measure');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'measure')?.safeMode).toBe('allow');
       // CWK-4: try_it_out only where a thread's change can be tried out, and what records it only for the agent that tries.
       expect(names({ includeThreadReport: true, includeRunSteps: true })).not.toContain('try_it_out');
       expect(names({ includeTryItOut: true })).not.toContain('try_it_out');

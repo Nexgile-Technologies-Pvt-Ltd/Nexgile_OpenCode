@@ -24,6 +24,7 @@ import { MESSAGE_FOUND_KINDS, MESSAGE_OUTCOMES, MESSAGE_PLACES, MESSAGE_RULE_LIM
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
+import { CodeMeasurement } from '../schemas/code-findings.ts'
 import { UsageSpendFields } from './spend.ts'
 import { TASK_LIMITED_BY, TASK_RUN_STATES } from '../schemas/task-starts.ts'
 
@@ -252,6 +253,24 @@ export const OutsideThreadChangedData = z.strictObject({
   plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
   /** AUT-6: what it found out about an alarm, only of a thread that was started with `tellIncident`. */
   incident: IncidentReport.optional(),
+  /** SCN-5: the numbers of its repair, before it and after it, only of a thread that was started with `tellMeasured`. */
+  measured: z
+    .array(
+      z.strictObject({
+        finding: z.int().min(1).max(20),
+        moment: CodeMeasurement.shape.moment,
+        way: CodeMeasurement.shape.way,
+        value: CodeMeasurement.shape.value,
+        unit: CodeMeasurement.shape.unit,
+        of: CodeMeasurement.shape.of,
+        by: CodeMeasurement.shape.by,
+        passed: CodeMeasurement.shape.passed,
+        missing: CodeMeasurement.shape.missing,
+        at: iso,
+      }),
+    )
+    .max(40)
+    .optional(),
   spentUsd: z.number().min(0).finite(),
   /** DOR-3: its model has no price, so what it cost is not known, and its budget does not stop it. */
   withoutPrice: z.literal(true).optional(),

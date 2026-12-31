@@ -7,10 +7,12 @@
  *
  * In: what a tool reports as failed and nobody suppressed there. A tool may say little: every part but the message can be missing.
  */
-import type { CodeFindingConfidence, CodeFindingSeverity } from '@nexgile/platform-client'
+import type { CodeAmount, CodeFindingConfidence, CodeFindingSeverity } from '@nexgile/platform-client'
 import type { CodeWindow } from '@nexgile/shared/security-scan/fingerprint'
+import { isQualityArea, QUALITY_KINDS } from '@nexgile/shared/security-scan/quality-kinds'
 import { WEAKNESS_KINDS, type WeaknessKind } from '@nexgile/shared/security-scan/weakness-kinds'
 import { ApiError } from '../../http/errors.ts'
+import { wordsOf } from './repair-words.ts'
 import { isOpen, isQuiet } from './states.ts'
 import type { FileRow } from './store.ts'
 import type { IncomingFinding } from './types.ts'
@@ -83,14 +85,16 @@ function resultOf(f: FileRow, ruleIndex: number, page: string): Json {
           ],
         }),
     partialFingerprints: { [OWN_PRINT]: f.id, ...(f.printExact ? { 'nexgileCode/v1': f.printExact } : {}) },
-    ...(f.steps.length > 0 ? { codeFlows: [{ message: { text: 'How somebody gets in' }, threadFlows: [{ locations: f.steps.map((step) => ({ location: { message: { text: step } } })) }] }] } : {}),
+    ...(f.steps.length > 0 ? { codeFlows: [{ message: { text: wordsOf(f.area)?.way ?? 'How somebody gets in' }, threadFlows: [{ locations: f.steps.map((step) => ({ location: { message: { text: step } } })) }] }] } : {}),
     ...(isQuiet(f.state) ? { suppressions: [{ kind: 'external', status: 'accepted', ...(f.stateReason ? { justification: f.stateReason } : {}) }] } : {}),
     ...(f.state === 'repaired' ? { baselineState: 'absent' } : {}),
     ...(f.commit ? { provenance: { firstDetectionTimeUtc: f.firstSeenAt.toISOString(), lastDetectionTimeUtc: f.lastSeenAt.toISOString() } } : {}),
     hostedViewerUri: page,
     properties: {
-      'security-severity': NUMBER[f.severity], precision: PRECISION[f.confidence], severity: f.severity, state: f.state, isOpen: isOpen(f.state), foundBy: f.foundBy.map(({ kind, name }) => (name === kind ? kind : name)),
+      // by this number other programs take a result for a weakness
+      ...(isQualityArea(f.area) ? {} : { 'security-severity': NUMBER[f.severity] }), precision: PRECISION[f.confidence], severity: f.severity, state: f.state, isOpen: isOpen(f.state), foundBy: f.foundBy.map(({ kind, name }) => (name === kind ? kind : name)),
       ...(f.acceptedUntil ? { acceptedUntil: f.acceptedUntil } : {}), ...(f.advisories.length > 0 ? { advisories: f.advisories } : {}),
+      ...(f.amount ? { counted: f.amount } : {}),
       ...(f.dependency ? { package: { ecosystem: f.dependency.ecosystem, name: f.dependency.name, version: f.dependency.version, fixedIn: f.dependency.fixedIn ?? null } } : {}),
     },
   }
@@ -314,6 +318,16 @@ function advice(help: Json): string | null {
   return part || words
 }
 
+const isOurFile = ({ run }: Pick<RunContext, 'run'>): boolean => text(obj(obj(run.tool).driver).name) === OWN_TOOL
+
+/** What our other searches found (SCN-5) says so in its rule, `speed/query_in_loop`, and is none about security in another list either. */
+function ofOurs(id: string | null, result: Json, { run }: RunContext): Pick<IncomingFinding, 'area' | 'kind' | 'amount'> | null {
+  const [area, kind] = (id ?? '').split('/')
+  if (!isOurFile({ run }) || !area || !kind || !isQualityArea(area) || !(QUALITY_KINDS[area] as readonly string[]).includes(kind)) return null
+  const { value, unit, of } = obj(obj(result.properties).counted)
+  return { area, kind, amount: typeof value === 'number' && typeof unit === 'string' ? { value, unit: unit as CodeAmount['unit'], of: text(of) } : null }
+}
+
 function readResult(result: Json, context: RunContext): IncomingFinding {
   const { id, rule, component } = ruleOf(result, context)
   const message = messageOf(obj(result.message), rule, component)
@@ -321,10 +335,11 @@ function readResult(result: Json, context: RunContext): IncomingFinding {
   const full = text(obj(rule.fullDescription).text)
   const place = obj(obj(list(result.locations)[0]).physicalLocation)
   const region = obj(place.region)
-  // some tools name each finding by its rule alone ("Semgrep Finding: …"): then the message says more
-  const says = short && !(id && short.includes(id)) ? short : (message ?? short ?? full)
+  // some tools name each finding by its rule alone ("Semgrep Finding: …"): then the message says more, as in a file of our own, where a rule is a kind
+  const says = short && !(id && short.includes(id)) && !isOurFile(context) ? short : (message ?? short ?? full)
   const title = says?.split(/\n|(?<=[.!?])(?<!\b(?:e\.g|i\.e|etc|vs)\.) (?![a-z])/)[0]?.trim().replace(/\.$/, '') || text(rule.name) || id || 'A finding without a name'
-  const told = [message, full].filter((words, i, all): words is string => words !== null && words.trim().replace(/\.$/, '') !== title && all.indexOf(words) === i)
+  const explains = isOurFile(context) && message?.startsWith(`${title}\n`) ? message.slice(title.length).trim() : message
+  const told = [explains, full].filter((words, i, all): words is string => words !== null && words.trim().replace(/\.$/, '') !== title && all.indexOf(words) === i)
   const flow = obj(list(obj(list(result.codeFlows)[0]).threadFlows)[0])
   const steps = list(flow.locations).flatMap((one) => {
     const location = obj(obj(one).location)
@@ -340,6 +355,6 @@ function readResult(result: Json, context: RunContext): IncomingFinding {
     description: told.join('\n\n') || null, steps, proposal: text(obj(obj(list(result.fixes)[0]).description).text) ?? advice(obj(rule.help)),
     path: pathOf(obj(place.artifactLocation), context), startLine: count(region.startLine) || null, endLine: count(region.endLine) || null, code: codeOf(obj(place.contextRegion)) ?? codeOf(region),
     advisories: [...new Set([id ?? '', ...list(obj(rule.properties).tags).filter((tag) => typeof tag === 'string')].flatMap((words) => words.match(/\b(?:CVE-\d{4}-\d{4,}|GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})\b/gi) ?? []))],
-    url: text(result.hostedViewerUri) ?? text(rule.helpUri),
+    url: text(result.hostedViewerUri) ?? text(rule.helpUri), ...ofOurs(id, result, context),
   }
 }

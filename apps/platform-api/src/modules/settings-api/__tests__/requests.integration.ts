@@ -1,9 +1,10 @@
 /** What a request to the settings API can go wrong with (CLI-10): two at once, twice, a wrong body, a right that was taken away, a switch that is off, against PostgreSQL. */
 import { describe, expect, test } from 'bun:test'
-import { SETTINGS_KIND_NAMES, type ManagedSetting, type SettingsItem } from '@nexgile/platform-client'
+import { CODE_SEARCHES, SETTINGS_KIND_NAMES, type ManagedSetting, type SettingsItem } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { uniqueEmail } from '../../../../test/helpers/two-orgs.ts'
+import { repository } from './samples.ts'
 import { A, app, ask, change, create, ctx, events, every, everything, EVERYTHING, FLAG, member, openSettingsWorld, read, remove, token, tryChange, tryCreate, turn, w, type Token } from './settings-world.ts'
 
 openSettingsWorld()
@@ -173,6 +174,29 @@ test('five hundred variables are read page by page, each one once, also while on
   expect(pages).toBeGreaterThanOrEqual(5)
   expect(new Set(seen).size).toBe(seen.length)
   expect(seen.filter((name) => name.startsWith('PAGE_')).length).toBe(480)
+})
+
+test('the searches of a repository have settings of their own, and a small page begins in the middle of one', async () => {
+  const who = await everything()
+  for (const flag of ['cloud.findings', 'cloud.weakness_search'] as const) await turn(flag, true)
+  const { id } = await repository()
+  await repository()
+  const all = await every(who, 'security-searches')
+  expect(all.filter((s) => s.id.startsWith(id)).map((s) => s.id)).toEqual(CODE_SEARCHES.map((search) => `${id}-${search}`))
+  for (const limit of [1, 3, 5, 7, 100]) {
+    const seen: string[] = []
+    for (let cursor: string | null = '', pages = 0; cursor !== null && pages < 100; pages++) {
+      const { status, body }: { status: number; body: any } = await ask(who, 'GET', `/security-searches?limit=${limit}${cursor && `&cursor=${encodeURIComponent(cursor)}`}`)
+      expect([limit, status, body.items.length <= limit]).toEqual([limit, 200, true])
+      seen.push(...body.items.map((s: SettingsItem) => s.id))
+      cursor = body.nextCursor
+    }
+    expect({ limit, seen }).toEqual({ limit, seen: all.map((s) => s.id) })
+  }
+  expect((await ask(who, 'GET', '/security-searches?cursor=garbage')).status).toBe(400)
+  await change(who, 'security-searches', `${id}-barriers`, { eachMonth: true })
+  expect((await every(who, 'security-searches')).filter((s) => s.value.eachMonth).map((s) => [s.id, s.about?.name])).toEqual([[`${id}-barriers`, expect.stringMatching(/\/repo barriers$/)]])
+  for (const other of [id, `${id}-colours`, `${'x'.repeat(36)}-barriers`, `${crypto.randomUUID()}-barriers`]) expect([other, (await ask(who, 'GET', `/security-searches/${other}`)).status]).toEqual([other, 404])
 })
 
 describe('a right that was taken away', () => {

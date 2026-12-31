@@ -1,6 +1,7 @@
 /** The list as a table for a spreadsheet (SCN-1), with the words of the page. */
 import { type CsvSeparator, csvFile } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
+import { amountText } from './rows.ts'
 import type { FileRow } from './store.ts'
 
 const W = 'web.security'
@@ -26,6 +27,7 @@ const COLUMNS: readonly Column[] = [
   ['fixedIn', (f) => f.dependency?.fixedIn],
   ['advisories', (f) => f.advisories.join(', ')],
   ['foundBy', (f, words) => f.foundBy.map(({ kind, name, ref }) => [name === kind ? words(`${W}.source.${kind}`) : name, ref].filter((part) => part).join(' ')).join(', ')],
+  ['amount', (f) => f.amount && amountText(f.amount)],
   ['confidence', (f, words) => words(`${W}.confidence.${f.confidence}`)],
   ['state', (f, words) => words(`${W}.state.${f.state}`)],
   ['acceptedUntil', (f) => f.acceptedUntil],

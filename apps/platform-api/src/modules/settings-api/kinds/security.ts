@@ -1,5 +1,5 @@
 /** Settings: Secrets, Network access, Previews, and Sign-in and data; and the findings in the code. */
-import type { RouteResponse, Routes } from '@nexgile/platform-client'
+import { CODE_SEARCHES, type CodeSearchKind, type RouteResponse, type Routes } from '@nexgile/platform-client'
 import type { SettingsValue } from '@nexgile/platform-client/schemas/settings-kinds'
 import { driver, everyPage, only, those, type Calls, type Found } from '../driver.ts'
 import { needed, said } from './shared.ts'
@@ -31,11 +31,19 @@ const source = (s: Source): Found<SettingsValue<'security-sources'>> => ({
   seen: s.version,
 })
 
-async function search(c: Calls, repositoryId: string): Promise<Found<SettingsValue<'security-searches'>>> {
+/** Each kind of search of a repository has settings of its own: `<repository>-<search>`. */
+const searchOf = (id: string) => ({ repositoryId: id.slice(0, 36), search: id.slice(37) as CodeSearchKind })
+async function searchesOf(c: Calls, repositoryId: string): Promise<Found<SettingsValue<'security-searches'>>[]> {
   const { repository, searches } = await c.call('codeSearches.of', { params: { repositoryId } })
-  const { version, changedAt, nextAt, ...value } = searches.find((s) => s.search === 'weaknesses')!.settings
-  return { id: repositoryId, value, about: { repository: repository.fullName, changedAt, nextAt }, seen: version }
+  return searches.map(({ search, settings: { version, changedAt, nextAt, ...value } }) => ({
+    id: `${repositoryId}-${search}`,
+    value,
+    about: { name: `${repository.fullName} ${search}`, repository: repository.fullName, search, changedAt, nextAt },
+    seen: version,
+  }))
 }
+/** A page of repositories has several for each of them, so a cursor also says how many of the first repository were given. */
+const SEARCHES_CURSOR = /^(\d)\.(.*)$/s
 
 export const security = [
   driver('secrets', {
@@ -159,12 +167,16 @@ export const security = [
   driver('security-searches', {
     routes: { read: ['repositories.list', 'codeSearches.of'], change: ['codeSearches.settings'] },
     async list(c, page) {
-      const { items, nextCursor } = await c.call('repositories.list', { query: page })
+      const [, given = '0', cursor = ''] = SEARCHES_CURSOR.exec(page.cursor ?? '0.') ?? [undefined, '0', page.cursor]
+      const skipped = Number(given)
+      const limit = Math.max(1, Math.floor((page.limit + skipped) / CODE_SEARCHES.length))
+      const { items, nextCursor } = await c.call('repositories.list', { query: { limit, ...(cursor && { cursor }) } })
       const found: Found<SettingsValue<'security-searches'>>[] = []
-      for (const r of items) found.push(await search(c, r.id))
-      return { items: found, nextCursor }
+      for (const r of items) found.push(...(await searchesOf(c, r.id)))
+      const end = skipped + page.limit
+      return { items: found.slice(skipped, end), nextCursor: found.length > end ? `${end}.${cursor}` : nextCursor && `0.${nextCursor}` }
     },
-    find: search,
-    change: async (c, was, value) => void (await c.call('codeSearches.settings', { params: { repositoryId: was.id, search: 'weaknesses' }, body: { ...value, version: was.seen as number } })),
+    find: async (c, id) => (await searchesOf(c, searchOf(id).repositoryId)).find((s) => s.id === id) ?? null,
+    change: async (c, was, value) => void (await c.call('codeSearches.settings', { params: searchOf(was.id), body: { ...value, version: was.seen as number } })),
   }),
 ]

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><title>Courses</title></head>
+<body>
+<h1>Courses of this term</h1>
+<table>
+  <thead><tr><th>Course</th><th>Teacher</th><th>Pupils</th></tr></thead>
+  <tbody>
+  {% for course in courses %}
+    <tr>
+      <td><a href="{% url 'course' course.id %}">{{ course.title }}</a></td>
+      <td>{{ course.teacher.name }}</td>
+      <td>{{ course.pupils.count }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</body>
+</html>

@@ -65,9 +65,10 @@ import { handleCreateTask } from './handlers/create-task.ts';
 import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-memory.ts';
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { ReportIncidentSchema } from './incident-report.ts';
+import { MeasureSchema } from './measure.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleReportIncident, handleReportStep, handleTryCommand, handleTryItOut, handleTryResult, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleMeasure, handleReportIncident, handleReportStep, handleTryCommand, handleTryItOut, handleTryResult, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -1731,6 +1732,7 @@ Lead with the result. Keep each field short and concrete; state only what you ch
   done_when_progress: `Show the person where you are in your "Done when" lines: the one you work on now (working_on, its number, 1 for the first) and those you have met so far (met). Your thread's checklist shows it as you go: a check for each met line, a ring on the one you are on, the others still open. Call it when you start on a line and when you meet one; it does not end your turn, and your report still says, for each line, whether it is met and how you checked. When the person asks for more or changes what they asked for, pass lines: your whole list as it now stands, so the checklist shows the work as it is.`,
   report_step: `Say that a step of this run is over: "plan", "build" or "tests". People follow the run by its steps, and your summary is what they read. The app looks itself whether the step is done (two sub-tasks read and answered, files changed, the last run of the tests passed and nothing changed after it) and answers what is missing when it is not. Report a step again when its result changed, such as the tests after another change. It does not end your turn. The pull request is found by the app: there is nothing to report for it.`,
   report_incident: `Say what you found out about the alarm that this thread looks into: what is broken since when, at most three possible causes with what speaks for and against each, what a person should do now, and what you could not look at. People read it on their phone at night, in the channel of the incident and on its page, and the app draws the time line from it. Give each fact its source: where you saw it, and its address when the source gave you one. When the facts do not show the cause, set cause_found to false and say so. Call it again when you know more, or when a later message says that the alarm changed: the last one counts. It does not end your turn: call report_to_project after it.`,
+  measure: `Have a number of your repair kept, before it and after it, so that people see what it changed: questions to the database, coverage, barriers on a page, or whether the tests are green. You do not give the number. The app reads it from what a program said in this chat: a line \`MEASURED <number> <unit>\` that a test or a script printed (units: questions, requests, rounds, rows, kilobytes, milliseconds, lines), a coverage file, your last check-accessibility with browser_tool, or your last run of the tests. Measure on the code as you found it first (moment "before"), then repair, then in the same way again ("after"). When it cannot be measured, say with \`missing\` what was missing, and go on.`,
   try_it_out: `Have your change tried out in the running application, once its tests pass. The app starts the application from your checkout, and another agent, which does not know what you changed, tries each "Done when" line as a user would. You wait for it (a few minutes). The answer says which lines do not hold: find the cause, repair it, run the tests again, and call this again. When the answer says that all is well or that it cannot be tried here, go on with the pull request.`,
   try_result: `Record what you found out about one line, or about one thing that a user would do wrong. Do something in the application first: a result without anything done since the last one is refused. Record a line again when you see something else later; the last result counts.`,
   try_command: `Run a command to try out what was built, as somebody who uses it would. It runs in the folder of the code, which cannot be changed, without a network; it is stopped after two minutes. You see the end of what it wrote and how it ended.`,
@@ -2040,6 +2042,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'message_project', description: TOOL_DESCRIPTIONS.message_project, inputSchema: MessageProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageProject },
   { name: 'done_when_progress', description: TOOL_DESCRIPTIONS.done_when_progress, inputSchema: DoneWhenProgressSchema, executionMode: 'registry', safeMode: 'allow', handler: handleDoneWhenProgress },
   { name: 'report_incident', description: TOOL_DESCRIPTIONS.report_incident, inputSchema: ReportIncidentSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportIncident },
+  { name: 'measure', description: TOOL_DESCRIPTIONS.measure, inputSchema: MeasureSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMeasure },
   { name: 'report_step', description: TOOL_DESCRIPTIONS.report_step, inputSchema: ReportStepSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportStep },
   { name: 'try_it_out', description: TOOL_DESCRIPTIONS.try_it_out, inputSchema: TryItOutSchema, executionMode: 'registry', safeMode: 'block', handler: handleTryItOut },
   { name: 'try_result', description: TOOL_DESCRIPTIONS.try_result, inputSchema: TryResultSchema, executionMode: 'registry', safeMode: 'allow', handler: handleTryResult },
@@ -2209,6 +2212,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   done_when_progress: 'project',
   report_step: 'project',
   report_incident: 'project',
+  measure: 'project',
   try_it_out: 'project',
   try_result: 'always',
   try_command: 'always',
@@ -2242,7 +2246,7 @@ export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_
 export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
 
 /** THR-04 / THR-10 / THR-13 / THR-14: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
-export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'report_step', 'report_incident', 'try_it_out', 'request_folder', 'run_app']);
+export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'report_step', 'report_incident', 'measure', 'try_it_out', 'request_folder', 'run_app']);
 
 /** CWK-4: tools offered only to the agent that tries a thread's change out (`includeTryOut`). */
 export const TRY_OUT_ONLY_TOOLS: ReadonlySet<string> = new Set(['try_result', 'try_command']);
@@ -2308,6 +2312,8 @@ export interface SessionToolFilterOptions {
   includeRunSteps?: boolean;
   /** Include `report_incident` (AUT-6), with `includeThreadReport`. Defaults to FALSE: offered only to a thread that looks into an alarm. */
   includeIncident?: boolean;
+  /** Include `measure` (SCN-5), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose repair is proved by a number. */
+  includeMeasure?: boolean;
   /** Include `try_it_out` (CWK-4), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose change can be tried out here. */
   includeTryItOut?: boolean;
   /** Include `try_result` (CWK-4), with `commands` `try_command`, and with `windows` `computer_use` in place of the browser. Absent: the session does not try a change out. */
@@ -2480,6 +2486,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeIncident && def.name === 'report_incident') {
+      return false;
+    }
+    if (!options?.includeMeasure && def.name === 'measure') {
       return false;
     }
     if (!options?.includeTryItOut && def.name === 'try_it_out') {

@@ -2,7 +2,7 @@
  * What a source of findings gives and gets (SCN-1, docs/cloud/security-findings.md#for-developers). Every source comes in through
  * `addFindings` (service.ts): our own scan, the review of a pull request, another scanner, an advisory, an attack test.
  */
-import type { CodeFindingConfidence, CodeFindingSeverity, CodeFindingSourceKind, CodeFindingState } from '@nexgile/platform-client'
+import type { CodeAmount, CodeFindingConfidence, CodeFindingSeverity, CodeFindingSourceKind, CodeFindingState } from '@nexgile/platform-client'
 import type { CodeWindow } from '@nexgile/shared/security-scan/fingerprint'
 import type { AuditActorType } from '../../audit/sink.ts'
 
@@ -55,6 +55,8 @@ export interface IncomingFinding {
    */
   code?: CodeWindow | null
   dependency?: Dependency | null
+  /** How much of it there is, where that can be counted (SCN-5). */
+  amount?: CodeAmount | null
   /** `CVE-2026-1234`, `GHSA-…`. */
   advisories?: readonly string[]
   /** Its page at the source. */

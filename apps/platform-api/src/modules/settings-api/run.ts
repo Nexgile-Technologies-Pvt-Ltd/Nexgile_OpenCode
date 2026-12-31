@@ -42,8 +42,9 @@ const cannot = (kind: SettingsKind, what: Doing) => new ApiError('method_not_all
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export function canBeId(kind: SettingsKind, id: string): boolean {
-  const { one, named } = settingsKind(kind)
-  return one ? id === SETTINGS_ONE : named === true || UUID.test(id)
+  const { one, named, words } = settingsKind(kind)
+  if (one) return id === SETTINGS_ONE
+  return named === true || (words ? words.some((word) => id.slice(36) === `-${word}`) && UUID.test(id.slice(0, 36)) : UUID.test(id))
 }
 
 /** Everything that was tried goes with the transaction. */

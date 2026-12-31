@@ -8,6 +8,7 @@
  */
 
 import type { ReportIncidentToolInput } from './incident-report.ts';
+import type { MeasureToolInput } from './measure.ts';
 import type {
   AuthRequest,
   ToolResult,
@@ -1478,6 +1479,8 @@ export interface ThreadReportToolCallbacks {
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
   /** AUT-6: `report_incident`: what the thread found out about its alarm. Absent: it looks into none. */
   incident?(input: ReportIncidentToolInput): Promise<{ message: string }>;
+  /** SCN-5: `measure`: a number of the thread's repair, before it or after it. Absent: it repairs nothing that is measured. */
+  measure?(input: MeasureToolInput): Promise<{ message: string }>;
   /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
   /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */

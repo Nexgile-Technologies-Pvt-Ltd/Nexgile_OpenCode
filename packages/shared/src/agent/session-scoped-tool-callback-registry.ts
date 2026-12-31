@@ -254,6 +254,11 @@ export function threadLooksIntoAlarm(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.incident !== undefined;
 }
 
+/** Whether the session runs a thread whose repair is proved by a number (SCN-5: it is offered `measure`). */
+export function threadMeasures(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.get(sessionId)?.measure !== undefined;
+}
+
 /** Whether the session runs a thread whose change can be tried out in the running application (CWK-4: it is offered `try_it_out`). */
 export function threadTriesOut(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.tryOut !== undefined;

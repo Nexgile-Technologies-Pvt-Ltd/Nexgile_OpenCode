@@ -13,11 +13,14 @@
  * - `outsidePlanOf`: the agent's to-do list as the steps of its plan, for a door that shows them (DOR-7: a ticket). It goes only to a
  *   platform that asked for it with the start (`tellPlan`), so that one of before gets no field that it does not know;
  * - `incident`: what the thread found out about an alarm (AUT-6), of a thread that was started to look into one (`tellIncident`). Such a
- *   thread gets the tool `report_incident`, and its commands get only the secrets that the start names (`secrets`).
+ *   thread gets the tool `report_incident`, and its commands get only the secrets that the start names (`secrets`);
+ * - `measured`: the numbers of a repair, before it and after it (SCN-5), of a thread that was started with `tellMeasured`. It gets the tool
+ *   `measure`, and the runner reads each number from what a program said in its chat.
  *
  * Pure and browser-safe.
  */
 import { z } from 'zod'
+import { MEASURE_RULE, type Measurement } from '../security-scan/measure.ts'
 import { redactSecretsInText } from '../utils/redaction.ts'
 import { INCIDENT_RULE, type IncidentReport } from './incident-report.ts'
 import { openThreadQuestion, stateToTell, type ThreadState } from './state.ts'
@@ -115,6 +118,8 @@ export interface StartOutsideThreadRequest extends OutsideOrigin {
   tellPlan?: boolean
   /** AUT-6: it looks into an alarm. It reports with `report_incident`, and its changes hold that report. */
   tellIncident?: boolean
+  /** SCN-5: it repairs what can be counted. It has numbers kept with `measure`, and its changes hold them. */
+  tellMeasured?: boolean
   /** The only secrets of the workspace that its commands get, by name; absent: all that the commands of a thread get. */
   secrets?: readonly string[]
   /** Commands that only read, such as `kubectl logs`, which a thread in the mode `safe` may run besides those that every such thread may. */
@@ -175,6 +180,7 @@ const startRequest = z.object({
   sources: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
   tellPlan: z.boolean().optional(),
   tellIncident: z.boolean().optional(),
+  tellMeasured: z.boolean().optional(),
   secrets: z.array(z.string().min(1).max(200)).max(100).optional(),
   readCommands: z.array(z.string().trim().max(OUTSIDE_READ_COMMAND_MAX).regex(OUTSIDE_READ_COMMAND)).max(OUTSIDE_READ_COMMANDS_MAX).optional(),
 })
@@ -276,7 +282,7 @@ export const landsOnBase = (input: Pick<StartOutsideThreadRequest, 'baseBranch' 
   input.ontoBase === true && !!input.baseBranch && input.openPullRequest !== false && input.permissionMode !== 'safe'
 
 /** `files`: where what came along lies now. */
-export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' | 'person' | 'from' | 'service' | 'task' | 'context' | 'repository' | 'baseBranch' | 'openPullRequest' | 'ontoBase' | 'permissionMode' | 'tellPlan' | 'tellIncident' | 'readCommands'>, files: readonly string[] = []): string {
+export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' | 'person' | 'from' | 'service' | 'task' | 'context' | 'repository' | 'baseBranch' | 'openPullRequest' | 'ontoBase' | 'permissionMode' | 'tellPlan' | 'tellIncident' | 'tellMeasured' | 'readCommands'>, files: readonly string[] = []): string {
   const person = who(input)
   const base = input.baseBranch ? oneLine(input.baseBranch) : ''
   const readOnly = input.permissionMode === 'safe'
@@ -302,6 +308,7 @@ export function outsideThreadTask(input: Pick<StartOutsideThreadRequest, 'door' 
     `- Your report is read there too: say in its summary what you did and what is left, so that it can be understood without the code.`,
     ...(input.tellPlan ? [PLAN_RULE] : []),
     ...(input.tellIncident ? [INCIDENT_RULE] : []),
+    ...(input.tellMeasured ? [MEASURE_RULE] : []),
     ...(input.readCommands?.length ? [`- These commands read what this is about, and you may run them: ${input.readCommands.map((command) => `\`${command}\``).join(', ')}.`] : []),
   )
   return lines.join('\n')
@@ -364,6 +371,8 @@ export interface OutsideThreadChange {
   plan?: OutsidePlanStep[]
   /** What it found out about the alarm that it looks into. */
   incident?: IncidentReport
+  /** The numbers of its repair, the oldest first. */
+  measured?: Measurement[]
   spentUsd: number
   /** Its model has no price: what it cost is not known, and its budget does not stop it. */
   withoutPrice?: true
@@ -452,6 +461,7 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
     ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
     ...(thread.outside.tellsPlan && thread.outside.plan?.length ? { plan: thread.outside.plan } : {}),
     ...(thread.outside.tellsIncident && thread.outside.incident ? { incident: thread.outside.incident } : {}),
+    ...(thread.outside.tellsMeasured && thread.outside.measured?.length ? { measured: thread.outside.measured } : {}),
     spentUsd: usd(thread.budget?.spentUsd ?? 0, 4),
     ...(thread.budget?.withoutPrice ? { withoutPrice: true as const } : {}),
     ...(thread.budget && thread.budget.usd > thread.budget.base ? { budgetUsd: usd(thread.budget.usd, 2) } : {}),
@@ -461,7 +471,7 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
 
 /** Two changes with the same key say the same, but for the cost. */
 export function outsideThreadChangeKey(change: OutsideThreadChange): string {
-  return JSON.stringify([change.state, change.question?.needs, change.question?.text, change.question?.choices, change.report, change.stopReason, change.pr?.url, change.pr?.state, change.pr?.checks, change.landed?.commit, change.branch, change.budgetUsd, change.changedNothing, change.withoutPrice, ...(change.plan ? [change.plan.map((step) => [step.state, step.text])] : []), ...(change.incident ? [change.incident] : [])])
+  return JSON.stringify([change.state, change.question?.needs, change.question?.text, change.question?.choices, change.report, change.stopReason, change.pr?.url, change.pr?.state, change.pr?.checks, change.landed?.commit, change.branch, change.budgetUsd, change.changedNothing, change.withoutPrice, ...(change.plan ? [change.plan.map((step) => [step.state, step.text])] : []), ...(change.incident ? [change.incident] : []), ...(change.measured ? [change.measured] : [])])
 }
 
 /** The change as an event of at most `max` bytes of JSON: the steps of the plan are cut first, then the report, then the question. */

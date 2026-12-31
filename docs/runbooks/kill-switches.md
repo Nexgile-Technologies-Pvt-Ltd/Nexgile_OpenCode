@@ -3530,13 +3530,14 @@ owner or an admin of it turned the check on, too.
 
 Off by default until the owner turns it on (`set cloud.weakness_search --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.findings` too.
 
-- **When**: [searches of whole repositories](../cloud/code-searches.md) cost more than they should, take the places of other work, put many wrong findings into the list, or an
+- **When**: [searches of whole repositories](../cloud/code-searches.md), for weaknesses or [for speed, unused code, tests and barriers](../cloud/quality-searches.md), cost more than they should, take the places of other work, put many wrong findings into the list, or an
   agent of theirs reaches something that it must not (then also tell the security contact).
 - **Command and back on**: `set cloud.weakness_search --enabled false`, or `set cloud.weakness_search --deny-org <slug>` for one organisation, then
   `set cloud.weakness_search --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: the page Searches is not in Cowork, and "Scan now" is not on the page Security. Programs get 403 `feature_disabled`. A search that runs ends its questions within some
   seconds and stands still; what it cost by then is counted.
-- **What keeps working**: everything else. The list of findings with everything that searches found, reviews and scanners.
+- **What keeps working**: everything else. The list of findings with everything that searches found, reviews and scanners. The views of the four other searches stay as long as something of theirs is open.
+- **Only one of the five**: turn its schedule off in the settings of each repository. Taking away `cloud.code_graph` stops the search for unused code alone.
 - **After it is on again**: nobody has to do anything for the nights. A search that stood still goes on when somebody presses **Go on**, at the same place.
 
 ### cloud.incident_agent

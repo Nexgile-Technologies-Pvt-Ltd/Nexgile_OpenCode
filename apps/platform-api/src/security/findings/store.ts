@@ -4,11 +4,12 @@ import {
   CODE_FINDING_LIMITS, type CodeFinding, type CodeFindingEvent, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingSettings, type CodeFindingSeverity, type CodeFindingSourceKind,
   type CodeFindingEntry, type CodeFindingState, CODE_FINDING_SEVERITIES,
 } from '@nexgile/platform-client'
+import { isQualityArea } from '@nexgile/shared/security-scan/quality-kinds'
 import { ApiError } from '../../http/errors.ts'
 import { filePage } from '../../specs/repo-sync/host-pages.ts'
 import type { OpenRepositories } from './access.ts'
 import { readRepair } from './repair.ts'
-import { foundBy, inOpenRepository, listedColumns, type ListedRow, openFindings, personOf, type PersonRef, rowJson } from './rows.ts'
+import { foundBy, inArea, inOpenRepository, listedColumns, type ListedRow, openFindings, personOf, type PersonRef, rowJson } from './rows.ts'
 import type { CodeWindow } from '@nexgile/shared/security-scan/fingerprint'
 
 type Fragment = ReturnType<OrgTx['fragment']>
@@ -31,7 +32,7 @@ function chosen(tx: OrgTx, f: Filter, userId: string | null): Fragment {
   if (f.state === 'open') all.push(tx.fragment`f.is_open`)
   else if (f.state !== 'all') all.push(tx.fragment`f.state = ${f.state}`)
   if (f.repositoryId) all.push(tx.fragment`f.repository_id = ${f.repositoryId}`)
-  if (f.area) all.push(tx.fragment`f.area = ${f.area}`)
+  all.push(inArea(tx, tx.fragment`f.area`, f.area))
   if (f.kind) all.push(tx.fragment`f.kind = ${f.kind}`)
   if (f.group) all.push(tx.fragment`f.group_key = ${f.group}`)
   if (f.severity) all.push(tx.fragment`f.severity = ${f.severity}`)
@@ -282,7 +283,9 @@ export interface MayDo {
 const WEEK = 7 * 86_400_000
 const MONTH = 30 * 86_400_000
 
-export async function readNumbers(tx: OrgTx, open: OpenRepositories, now: Date, may: MayDo): Promise<CodeFindingNumbers> {
+/** Of everything about security, or of one area. */
+export async function readNumbers(tx: OrgTx, open: OpenRepositories, now: Date, may: MayDo, area?: string): Promise<CodeFindingNumbers> {
+  const mine = inArea(tx, tx.fragment`f.area`, area)
   const [week, month] = [new Date(now.getTime() - WEEK), new Date(now.getTime() - MONTH)]
   const [n] = await tx.named('security.numbers')<{
     open: Record<CodeFindingSeverity, number>
@@ -303,7 +306,7 @@ export async function readNumbers(tx: OrgTx, open: OpenRepositories, now: Date, 
     listed as (
       select f.id, f.severity, f.state, f.is_open, f.repository_id, f.first_seen_at, f.opened_at, f.closed_at,
         f.state = 'repaired' and f.closed_at > ${month} and not exists (select 1 from dropped d where d.finding_id = f.id and d.at = f.closed_at) as is_repaired
-      from ${openFindings(tx, open)}),
+      from ${openFindings(tx, open)} and ${mine}),
     mine as (
       select l.*, l.first_seen_at <= ${week} and coalesce(p.from_state, l.state) in ('new', 'confirmed', 'in_repair') as was_open from listed l left join past p on p.finding_id = l.id),
     counted as (select severity, count(*) filter (where is_open)::integer as open, count(*) filter (where was_open)::integer as before from mine group by severity)
@@ -315,9 +318,9 @@ export async function readNumbers(tx: OrgTx, open: OpenRepositories, now: Date, 
   const areas = await tx.named('security.areas')<{ area: string; open: number }>`
     select f.area, count(*) filter (where f.is_open)::integer as open from ${openFindings(tx, open)} group by f.area order by f.area = 'security' desc, f.area limit 50`
   const found = await tx.named('security.found')<{ id: string; fullName: string; open: number }>`
-    select r.id, r.full_name as "fullName", count(*) filter (where f.is_open)::integer as open from ${openFindings(tx, open)} group by r.id, r.full_name order by r.full_name limit 1000`
+    select r.id, r.full_name as "fullName", count(*) filter (where f.is_open)::integer as open from ${openFindings(tx, open)} and ${mine} group by r.id, r.full_name order by r.full_name limit 1000`
   const [asked] = await tx.named('security.asked')<{ was: boolean }>`select exists (
-      select 1 from security_takes t where t.org_id = ${tx.orgId} and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)}) as was`
+      select 1 from security_takes t where t.org_id = ${tx.orgId} and t.area is not distinct from ${area !== undefined && isQualityArea(area) ? area : null}::text and ${inOpenRepository(tx, tx.fragment`t.repository_id`, open)}) as was`
   const settings = await readSettings(tx)
   const each = (counts: Partial<Record<CodeFindingSeverity, number>>) => ({ critical: counts.critical ?? 0, high: counts.high ?? 0, medium: counts.medium ?? 0, low: counts.low ?? 0 })
   return {

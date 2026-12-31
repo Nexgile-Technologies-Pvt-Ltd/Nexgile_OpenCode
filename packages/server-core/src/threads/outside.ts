@@ -236,6 +236,7 @@ export class OutsideThreads {
           ...(request.permissionMode ? { permissionMode: request.permissionMode } : {}),
           ...(request.tellPlan ? { tellsPlan: true } : {}),
           ...(request.tellIncident ? { tellsIncident: true } : {}),
+          ...(request.tellMeasured ? { tellsMeasured: true } : {}),
           ...(request.secrets ? { secrets: [...new Set(request.secrets)] } : {}),
           ...(readOnly && request.readCommands?.length ? { readCommands: [...request.readCommands] } : {}),
         },

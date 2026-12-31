@@ -18,6 +18,7 @@ const REASONS: Readonly<Record<string, SecurityProblem>> = {
   in_repair: { key: 'web.security.problem.inRepair', isOld: true },
   not_open: { key: 'web.security.problem.notOpen', isOld: true },
   different_branches: { key: 'web.security.problem.differentBranches' },
+  different_areas: { key: 'web.security.problem.differentAreas' },
   accept_needs_admin: { key: 'web.security.problem.acceptNeedsAdmin', isOld: true },
   // of the groups and the scanners (SCN-3)
   nothing_left: { key: 'web.security.problem.nothingLeft', isOld: true },

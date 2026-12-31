@@ -54,7 +54,7 @@ import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { loadWorkspaceProjects, saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { builtinSkillsDir, invalidateSkillsCache, offerIncidentSkill } from '@nexgile/shared/skills'
+import { builtinSkillsDir, invalidateSkillsCache, offerIncidentSkill, offerMeasuringSkills } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
 import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
 import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText, outsidePlanOf } from '@nexgile/shared/threads/outside'
@@ -170,6 +170,8 @@ import {
 } from '@nexgile/shared/threads/folders'
 import { placeRunContracts } from './contract-files'
 import { RunStepsKeeper, type RunStepCheckRequest } from './run-steps'
+import { Measures } from './measures'
+import { withMeasurement } from '@nexgile/shared/security-scan/measure'
 import { runCheckOfChange, wantedOf, type RunCheckAsk } from './run-check'
 import { RUN_SUMMARY_SYSTEM, runSummaryQuestion, writeRunSummary } from './run-summary'
 import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
@@ -408,6 +410,8 @@ interface ThreadSession {
    * (`done_when_progress`) and whether it was reminded to.
    */
   checklist?: { steps: number; said?: boolean; reminded?: boolean }
+  /** SCN-5: numbers of its repair are kept (`measure`). */
+  isMeasured?: boolean
   /** Its "Done when" lines that were met when this turn began. */
   metBefore?: readonly string[]
   /** Its turn ended without a word and without a report, and it was asked to go on (`GO_ON_MESSAGE`). */
@@ -701,6 +705,8 @@ export class ThreadRunner {
   readonly review: ThreadReviewGit
   /** CWK-2: the steps of the threads of cloud runs. */
   readonly runSteps: RunStepsKeeper
+  /** SCN-5: what the chats of threads saw programs count. */
+  private readonly measures = new Measures()
   /** CWK-4: tries the changes of cloud runs out in the running application. */
   readonly tryOuts: TryOuts
   /** Where a thread with steps is, by its id (`runSteps` knows threads only). */
@@ -1463,6 +1469,8 @@ export class ThreadRunner {
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
     if (thread.outside?.tellsIncident && offerIncidentSkill()) invalidateSkillsCache()
+    live.isMeasured = thread.outside?.tellsMeasured === true
+    if (live.isMeasured && offerMeasuringSkills()) invalidateSkillsCache()
     // AUT-6: only the secrets, and the commands that read, which were named with its start; one that looks into an alarm asks nobody. They stay when it ends.
     if (thread.outside) setSessionLimits(sessionId, { secrets: thread.outside.secrets, readCommands: thread.outside.readCommands, asksNobody: thread.outside.tellsIncident })
     setThreadReportCallbacks(sessionId, {
@@ -1491,6 +1499,7 @@ export class ThreadRunner {
       shownRecordings: () => this.shownRecordings(sessionId),
       ...(thread.runSteps ? { step: input => this.runSteps.report(live.threadId, input) } : {}),
       ...(thread.outside?.tellsIncident ? { incident: async input => this.incidentFound(live, input) } : {}),
+      ...(thread.outside?.tellsMeasured ? { measure: async input => this.measured(live, input) } : {}),
       ...(this.triesOut(thread) ? { tryOut: input => this.tryOuts.fromAgent(live.threadId, input) } : {}),
     })
     try {
@@ -4150,6 +4159,7 @@ export class ThreadRunner {
     // CTL-1: somebody had it go on in its own chat, with a model that costs nothing
     if (event && HEARD_EVENTS.has(event.type) && this.budgetWaits.clear(`${live.projectId}/${live.threadId}`)) this.requestAnswered(live)
     if (event && this.withSteps.has(live.threadId)) this.runSteps.heard(live.threadId, sessionId, event)
+    if (event && live.isMeasured) this.measures.heard(live.threadId, event)
     if (event?.type === 'tool_start' && !live.subtaskChecks && startsSubtasks(event.toolName)) {
       live.subtaskChecks = setInterval(() => this.checkWaiting(sessionId), SUBTASK_CHECK_MS)
       live.subtaskChecks.unref?.()
@@ -4216,6 +4226,16 @@ export class ThreadRunner {
     this.patch(project, live.threadId, th => { if (th.outside) th.outside.incident = report })
     this.host.changed(live.workspaceId, live.projectId)
     return { message: `Taken. People read it now${report.found ? '' : ', and that the cause is not known'}. Call report_incident again when you know more; else report with report_to_project and end your turn.` }
+  }
+
+  /** SCN-5: a number of the thread's repair, read from what a program said in its chat: kept with the thread, and with the platform by its next change. */
+  private measured(live: ThreadSession, input: unknown): { message: string } {
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const thread = this.threadOf(project, live.threadId)
+    const kept = this.measures.take(live.threadId, input, thread.outside?.measured ?? [], { folder: thread.worktree, now: new Date() })
+    this.patch(project, live.threadId, th => { if (th.outside) th.outside.measured = withMeasurement(th.outside.measured ?? [], kept) })
+    this.host.changed(live.workspaceId, live.projectId)
+    return { message: Measures.said(kept) }
   }
 
   /**

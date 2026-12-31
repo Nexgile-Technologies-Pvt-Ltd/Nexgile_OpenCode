@@ -9,6 +9,7 @@
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { CoworkThread } from '@nexgile/platform-client'
 import { RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
+import type { Measurement } from '@nexgile/shared/security-scan/measure'
 import type { IncidentReport } from '@nexgile/shared/threads/incident-report'
 import { outsideThreadChange, type OutsidePlanStep, type SendToOutsideThreadRequest, type StartOutsideThreadRequest } from '@nexgile/shared/threads/outside'
 import type { ReadOutsideThreadRequest, ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
@@ -35,7 +36,7 @@ export interface RunnerThread extends ThreadSays {
   id: string
   workspaceId: string
   sessionId: string
-  outside: { id: string; tellsPlan?: true; plan?: OutsidePlanStep[]; tellsIncident?: true; incident?: IncidentReport }
+  outside: { id: string; tellsPlan?: true; plan?: OutsidePlanStep[]; tellsIncident?: true; incident?: IncidentReport; tellsMeasured?: true; measured?: Measurement[] }
   /** What it was told, the task first. */
   told: string[]
   taken: string[]
@@ -164,7 +165,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     if (!thread) {
       const id = `${tag}-thread-${at.size + 1}`
       thread = {
-        id, workspaceId: call.target.workspaceId, sessionId: `session-${id}`, outside: { id: req.id, ...(req.tellPlan ? { tellsPlan: true as const } : {}), ...(req.tellIncident ? { tellsIncident: true as const } : {}) }, told: [req.task], taken: [], running: true, branch: `nexgile/thread-runner/${id}`,
+        id, workspaceId: call.target.workspaceId, sessionId: `session-${id}`, outside: { id: req.id, ...(req.tellPlan ? { tellsPlan: true as const } : {}), ...(req.tellIncident ? { tellsIncident: true as const } : {}), ...(req.tellMeasured ? { tellsMeasured: true as const, measured: [] } : {}) }, told: [req.task], taken: [], running: true, branch: `nexgile/thread-runner/${id}`,
         budget: { usd: req.budgetUsd, base: req.budgetUsd, spentUsd: 0 } as RunnerThread['budget'],
       }
       at.set(req.id, thread)

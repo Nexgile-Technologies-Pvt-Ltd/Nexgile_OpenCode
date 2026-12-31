@@ -280,7 +280,7 @@ Scopes: `settings_rules:read` and `settings_rules:write`.
 | `security-sources` | Scanners whose findings are read. A key can be written and never read (several) | read, make, change, delete | `key` | nothing |
 | `security-projects` | Which projects of a scanner are read, and which repository each one is (several) | read, change | nothing | The projects are what the scanner shows. |
 | `public-code` | What happens when new code is like public code, by the kind of its licence, and whose code may be used | read, change | nothing | nothing |
-| `security-searches` | How often a repository is searched for weaknesses (several) | read, change | nothing | Every repository has these settings from the start. |
+| `security-searches` | How often a repository is searched for weaknesses, slow places, code that nobody uses, missing tests and barriers (several) | read, change | nothing | Every repository has these settings from the start. |
 
 ### Environments, machines and automations
 

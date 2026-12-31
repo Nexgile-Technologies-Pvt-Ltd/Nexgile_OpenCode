@@ -115,7 +115,7 @@ export const OUTSIDE: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   },
   'security-sources': async () => ({ create: { kind: 'sonarqube', address: 'https://sonar.fabrikam.test', key: KEYS.sonar }, change: { isPaused: true } }),
   'security-projects': async () => ({ id: (await thereFor('security.sources.project')).projectId!, change: { isOn: false } }),
-  'security-searches': async () => ({ id: (await repository()).id, change: { atNight: true, limitUsd: 9 } }),
+  'security-searches': async () => ({ id: `${(await repository()).id}-slow_places`, change: { atNight: true, limitUsd: 9 } }),
   'incident-agents': async () => {
     const repositoryIds = [(await repository()).id]
     return {

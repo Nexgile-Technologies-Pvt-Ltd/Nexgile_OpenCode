@@ -33,6 +33,7 @@ import type {
   ThreadActionToolResult,
 } from '../context.ts';
 import type { ReportIncidentToolInput } from '../incident-report.ts';
+import type { MeasureToolInput } from '../measure.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse, successResponse } from '../response.ts';
 
@@ -132,6 +133,18 @@ export async function handleReportIncident(ctx: SessionToolContext, args: Report
     return successResponse(result.message);
   } catch (error) {
     return errorResponse(`report_incident refused: ${toError(error)}`);
+  }
+}
+
+/** SCN-5: `measure`: a thread has a number of its repair kept, which the app read from what a program said; the answer says what to do when there is none. */
+export async function handleMeasure(ctx: SessionToolContext, args: MeasureToolInput): Promise<ToolResult> {
+  const measure = ctx.threadReport?.measure;
+  if (!measure) return errorResponse('measure is only available to a thread that repairs a finding of a search for speed, tests, unused code or accessibility.');
+  try {
+    const result = await measure.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`measure refused: ${toError(error)}`);
   }
 }
 

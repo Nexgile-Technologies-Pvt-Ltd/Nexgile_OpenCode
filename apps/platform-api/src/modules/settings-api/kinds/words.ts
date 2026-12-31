@@ -87,7 +87,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   security: { title: 'How findings in the code are repaired by agents' },
   'security-sources': { title: 'Scanners whose findings are read. A key can be written and never read' },
   'security-projects': { title: 'Which projects of a scanner are read, and which repository each one is', why: 'the projects are what the scanner shows' },
-  'security-searches': { title: 'How often a repository is searched for weaknesses', why: 'every repository has these settings from the start' },
+  'security-searches': { title: 'How often a repository is searched for weaknesses, slow places, code that nobody uses, missing tests and barriers', why: 'every repository has these settings from the start' },
   environments: { title: 'What is made ready for the workspaces of a repository' },
   'machine-pools': { title: 'Who may use which of the organisation’s own machines' },
   'automation-pause': { title: 'Whether all automations are paused' },

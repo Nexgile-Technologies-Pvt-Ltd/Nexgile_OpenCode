@@ -4,7 +4,7 @@ import type { CodeFindingSourceKind, RepairBatch, RepairBatchPiece } from '@nexg
 import { linkOf, type ThreadRow } from '../../cowork/threads/store.ts'
 import { placeFor } from '../../modules/runners/access.ts'
 import type { OpenRepositories } from '../findings/access.ts'
-import { inOpenRepository, openFindings, personOf, type PersonRef } from '../findings/rows.ts'
+import { inArea, inOpenRepository, openFindings, personOf, type PersonRef } from '../findings/rows.ts'
 import type { Groupable, Piece } from './groups.ts'
 
 const MOST_ROWS = 20_000
@@ -12,8 +12,8 @@ const MOST_ROWS = 20_000
 /** One start at a time in an organisation, and one after the other whoever begins the next pull request. */
 export const holdBatches = (tx: OrgTx): Promise<unknown> => tx.named('security.batches_hold')`select pg_advisory_xact_lock(hashtextextended(${`security_batches:${tx.orgId}`}, 0))`
 
-/** Findings on the default branch that are open, that nobody repairs, and that no start has taken. */
-export async function groupable(tx: OrgTx, open: OpenRepositories): Promise<Groupable[]> {
+/** Findings on the default branch that are open, that nobody repairs, and that no start has taken: of one area, or without one what is about security. */
+export async function groupable(tx: OrgTx, open: OpenRepositories, area?: string): Promise<Groupable[]> {
   const rows = await tx.named('security.groupable')<Omit<Groupable, 'repository' | 'fixes'> & { repositoryId: string; repositoryName: string; fixes: string[] }>`
     with taken as (
       select unnest(p.findings) as id from security_batch_pieces p join security_batches b on b.org_id = p.org_id and b.id = p.batch_id where p.org_id = ${tx.orgId} and b.ended_at is null and p.state <> 'ended')
@@ -25,7 +25,7 @@ export async function groupable(tx: OrgTx, open: OpenRepositories): Promise<Grou
         select jsonb_agg(jsonb_build_object('kind', 'scanner', 'name', n.name, 'entries', n.entries)) from (
           select s.name, count(*) as entries from security_source_entries e join security_source_projects p on p.org_id = e.org_id and p.id = e.project_id join security_sources s on s.org_id = p.org_id and s.id = p.source_id
           where e.org_id = f.org_id and e.finding_id = f.id and e.state = 'open' group by s.name) n), '[]') as "seenBy"
-    from (select f.* from ${openFindings(tx, open)} and f.state in ('new', 'confirmed') and f.id not in (select id from taken) order by f.severity_rank, f.id limit ${MOST_ROWS}) f
+    from (select f.* from ${openFindings(tx, open)} and ${inArea(tx, tx.fragment`f.area`, area)} and f.state in ('new', 'confirmed') and f.id not in (select id from taken) order by f.severity_rank, f.id limit ${MOST_ROWS}) f
       join repositories r on r.org_id = f.org_id and r.id = f.repository_id
       cross join lateral (
         select min(p.source_rule) as rule, count(*) as n, coalesce(jsonb_agg(jsonb_build_object('kind', p.source_kind, 'name', p.source_name, 'entries', 1)) filter (where not exists (
@@ -160,10 +160,10 @@ function stateOf({ state, outcome, threadState, isWorkspaceDown, threadPullReque
   return pr.state === 'draft' || pr.checks === 'failing' ? 'tests_fail' : 'ready'
 }
 
-export async function shownBatches(tx: OrgTx, open: OpenRepositories, viewer: { userId: string | null; publicUrl: string; mayStop: boolean }, id?: string): Promise<RepairBatch[]> {
+export async function shownBatches(tx: OrgTx, open: OpenRepositories, viewer: { userId: string | null; publicUrl: string; mayStop: boolean }, which: { id: string } | { area: string | undefined }): Promise<RepairBatch[]> {
   const batches = await tx.named('security.batches')<Omit<BatchRow, 'askedBy' | 'note'> & { askedBy: PersonRef | null; askedAt: Date; endedAt: Date | null; isStopped: boolean; heldBy: RepairBatch['heldBy'] }>`
     select b.id, b.kind as what, b.group_key as "groupKey", b.area, b.finding_kind as kind, b.rule, ${personOf(tx, tx.fragment`b.asked_by`)} as "askedBy", b.asked_at as "askedAt", b.ended_at as "endedAt", b.stopped_at is not null as "isStopped", b.held_by as "heldBy"
-    from security_batches b where b.org_id = ${tx.orgId} ${id ? tx.fragment`and b.id = ${id}` : tx.fragment``} order by b.ended_at is null desc, b.asked_at desc, b.id desc limit 20`
+    from security_batches b where b.org_id = ${tx.orgId} and ${'id' in which ? tx.fragment`b.id = ${which.id}` : inArea(tx, tx.fragment`coalesce(b.area, '')`, which.area)} order by b.ended_at is null desc, b.asked_at desc, b.id desc limit 20`
   const pieces = await tx.named('security.batch_pieces')<ShownPiece>`
     select p.batch_id as "batchId", p.n, p.repository_id as "repositoryId", r.full_name as "repositoryName", ${inOpenRepository(tx, tx.fragment`p.repository_id`, open)} as "isOpen", p.state, p.outcome, p.why, p.packages, cardinality(p.findings) as findings,
       s.pr_number as "prNumber", s.pr_url as "prUrl", t.state as "threadState", exists (select 1 from workspaces w where w.org_id = t.org_id and w.id = t.workspace_id and w.state = 'failed') as "isWorkspaceDown", case when t.pr_url is null then null else json_build_object('state', coalesce(t.pr_state, 'open'), 'checks', coalesce(t.pr_checks, 'none')) end as "threadPullRequest", t.report, t.workspace_id as "workspaceId", (select o.slug from organizations o where o.id = p.org_id) as "orgSlug",

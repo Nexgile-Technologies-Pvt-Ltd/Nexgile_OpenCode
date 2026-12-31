@@ -162,6 +162,7 @@ export function getToolDisplayName(name: string): string {
     'done_when_progress': 'Update Checklist',
     'report_step': 'Report a Step',
     'report_incident': 'Report on the Alarm',
+    'measure': 'Keep a Number',
     'try_it_out': 'Try It Out',
     'try_result': 'Record a Result',
     'try_command': 'Try a Command',

@@ -6,6 +6,9 @@ one list of it (SCN-1), with one entry for each weakness however often it is fou
 It is not the list of [Specs](../specs/security-findings.md): that one holds what the Specs agent comes across, for a few named people of a
 project. This one belongs to the repositories.
 
+The same list holds what the [other four searches](quality-searches.md) find: slow places, unused code, missing tests and barriers. They are views of their own with their own numbers. Security shows none of them,
+and every answer of the interface that names no `area` holds only what is about security.
+
 The switch is `cloud.findings`, off by default ([kill-switches.md](../runbooks/kill-switches.md#cloudfindings)).
 
 ## One entry for one weakness
@@ -148,7 +151,7 @@ const taken = await deps.db.withOrg(orgId, (tx) =>
   before on this branch and does not find now is gone. Say it only when the search came to its end.
 - **`code`** decides whether the finding is known again after a change. Without it, only the file and line, or `key` (how the source itself knows it
   again), are left.
-- **`area`**: `security`, or a word of your own for another kind of search, such as `speed`.
+- **`area`**: `security`, or one of `speed`, `unused`, `tests`, `accessibility` ([quality-searches.md](quality-searches.md)). `amount` says how much it is.
 - **`kind`** may be left out: it is read out of the CWE numbers, the rule and the title (`packages/shared/src/security-scan/weakness-kinds.ts`).
 - **The answer** has one entry for each finding given, in the same order: its id, whether it is new or back, its state, and `isQuiet` when somebody
   said that it is no problem or accepted. A review does not write a comment about a quiet one.

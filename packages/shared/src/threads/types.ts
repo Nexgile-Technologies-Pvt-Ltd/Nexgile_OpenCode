@@ -27,6 +27,7 @@ import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
 import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
 import { incidentReportSchema } from './incident-report.ts'
+import { MEASURE_LIMITS, measurementSchema } from '../security-scan/measure.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
@@ -741,6 +742,9 @@ export const threadRecordSchema = z.object({
     /** AUT-6: it looks into an alarm, and what it found out so far (`readIncidentReport`). */
     tellsIncident: z.boolean().optional().catch(undefined),
     incident: incidentReportSchema.optional().catch(undefined),
+    /** SCN-5: its repair is proved by numbers, and those that it has so far (`withMeasurement`). */
+    tellsMeasured: z.boolean().optional().catch(undefined),
+    measured: z.array(measurementSchema).max(MEASURE_LIMITS.kept).optional().catch(undefined),
     /** The only secrets that its commands get, by name. One that cannot be read is none at all. */
     secrets: z.array(nonEmpty).optional().catch([]),
     /** Commands that only read, which it may run in the mode `safe` too. */

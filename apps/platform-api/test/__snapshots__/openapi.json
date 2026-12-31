@@ -10346,7 +10346,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "weaknesses"
+                "weaknesses",
+                "slow_places",
+                "unused_code",
+                "missing_tests",
+                "barriers"
               ]
             }
           },
@@ -10413,7 +10417,11 @@
                           "search": {
                             "type": "string",
                             "enum": [
-                              "weaknesses"
+                              "weaknesses",
+                              "slow_places",
+                              "unused_code",
+                              "missing_tests",
+                              "barriers"
                             ]
                           },
                           "scope": {
@@ -10526,7 +10534,10 @@
                                   "too_many_files",
                                   "limit_reached",
                                   "interrupted",
-                                  "internal"
+                                  "internal",
+                                  "code_graph_off",
+                                  "code_graph_failed",
+                                  "language_unknown"
                                 ]
                               },
                               {
@@ -10547,7 +10558,7 @@
                             ]
                           },
                           "stages": {
-                            "minItems": 5,
+                            "minItems": 3,
                             "maxItems": 5,
                             "type": "array",
                             "items": {
@@ -10560,7 +10571,18 @@
                                     "decide",
                                     "follow",
                                     "disprove",
-                                    "write"
+                                    "write",
+                                    "count_work",
+                                    "decide_busy",
+                                    "follow_work",
+                                    "ask_graph",
+                                    "seek_users",
+                                    "match_tests",
+                                    "decide_untested",
+                                    "read_behaviour",
+                                    "list_pages",
+                                    "decide_pages",
+                                    "walk_pages"
                                   ]
                                 },
                                 "state": {
@@ -10894,7 +10916,11 @@
                     "search": {
                       "type": "string",
                       "enum": [
-                        "weaknesses"
+                        "weaknesses",
+                        "slow_places",
+                        "unused_code",
+                        "missing_tests",
+                        "barriers"
                       ]
                     },
                     "scope": {
@@ -11007,7 +11033,10 @@
                             "too_many_files",
                             "limit_reached",
                             "interrupted",
-                            "internal"
+                            "internal",
+                            "code_graph_off",
+                            "code_graph_failed",
+                            "language_unknown"
                           ]
                         },
                         {
@@ -11028,7 +11057,7 @@
                       ]
                     },
                     "stages": {
-                      "minItems": 5,
+                      "minItems": 3,
                       "maxItems": 5,
                       "type": "array",
                       "items": {
@@ -11041,7 +11070,18 @@
                               "decide",
                               "follow",
                               "disprove",
-                              "write"
+                              "write",
+                              "count_work",
+                              "decide_busy",
+                              "follow_work",
+                              "ask_graph",
+                              "seek_users",
+                              "match_tests",
+                              "decide_untested",
+                              "read_behaviour",
+                              "list_pages",
+                              "decide_pages",
+                              "walk_pages"
                             ]
                           },
                           "state": {
@@ -11364,6 +11404,75 @@
                         "page"
                       ],
                       "additionalProperties": false
+                    },
+                    "unknownLanguages": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 100
+                      }
+                    },
+                    "tests": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "coverage": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "percent": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    "file": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "percent",
+                                    "file",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "files",
+                            "coverage"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -11395,7 +11504,9 @@
                     "notReadParts",
                     "leftOut",
                     "picture",
-                    "notes"
+                    "notes",
+                    "unknownLanguages",
+                    "tests"
                   ],
                   "additionalProperties": false
                 }
@@ -11438,7 +11549,11 @@
                   "search": {
                     "type": "string",
                     "enum": [
-                      "weaknesses"
+                      "weaknesses",
+                      "slow_places",
+                      "unused_code",
+                      "missing_tests",
+                      "barriers"
                     ]
                   },
                   "scope": {
@@ -11545,7 +11660,11 @@
                     "search": {
                       "type": "string",
                       "enum": [
-                        "weaknesses"
+                        "weaknesses",
+                        "slow_places",
+                        "unused_code",
+                        "missing_tests",
+                        "barriers"
                       ]
                     },
                     "scope": {
@@ -11658,7 +11777,10 @@
                             "too_many_files",
                             "limit_reached",
                             "interrupted",
-                            "internal"
+                            "internal",
+                            "code_graph_off",
+                            "code_graph_failed",
+                            "language_unknown"
                           ]
                         },
                         {
@@ -11679,7 +11801,7 @@
                       ]
                     },
                     "stages": {
-                      "minItems": 5,
+                      "minItems": 3,
                       "maxItems": 5,
                       "type": "array",
                       "items": {
@@ -11692,7 +11814,18 @@
                               "decide",
                               "follow",
                               "disprove",
-                              "write"
+                              "write",
+                              "count_work",
+                              "decide_busy",
+                              "follow_work",
+                              "ask_graph",
+                              "seek_users",
+                              "match_tests",
+                              "decide_untested",
+                              "read_behaviour",
+                              "list_pages",
+                              "decide_pages",
+                              "walk_pages"
                             ]
                           },
                           "state": {
@@ -12015,6 +12148,75 @@
                         "page"
                       ],
                       "additionalProperties": false
+                    },
+                    "unknownLanguages": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 100
+                      }
+                    },
+                    "tests": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "coverage": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "percent": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    "file": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "percent",
+                                    "file",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "files",
+                            "coverage"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -12046,7 +12248,9 @@
                     "notReadParts",
                     "leftOut",
                     "picture",
-                    "notes"
+                    "notes",
+                    "unknownLanguages",
+                    "tests"
                   ],
                   "additionalProperties": false
                 }
@@ -12146,7 +12350,11 @@
                     "search": {
                       "type": "string",
                       "enum": [
-                        "weaknesses"
+                        "weaknesses",
+                        "slow_places",
+                        "unused_code",
+                        "missing_tests",
+                        "barriers"
                       ]
                     },
                     "scope": {
@@ -12259,7 +12467,10 @@
                             "too_many_files",
                             "limit_reached",
                             "interrupted",
-                            "internal"
+                            "internal",
+                            "code_graph_off",
+                            "code_graph_failed",
+                            "language_unknown"
                           ]
                         },
                         {
@@ -12280,7 +12491,7 @@
                       ]
                     },
                     "stages": {
-                      "minItems": 5,
+                      "minItems": 3,
                       "maxItems": 5,
                       "type": "array",
                       "items": {
@@ -12293,7 +12504,18 @@
                               "decide",
                               "follow",
                               "disprove",
-                              "write"
+                              "write",
+                              "count_work",
+                              "decide_busy",
+                              "follow_work",
+                              "ask_graph",
+                              "seek_users",
+                              "match_tests",
+                              "decide_untested",
+                              "read_behaviour",
+                              "list_pages",
+                              "decide_pages",
+                              "walk_pages"
                             ]
                           },
                           "state": {
@@ -12616,6 +12838,75 @@
                         "page"
                       ],
                       "additionalProperties": false
+                    },
+                    "unknownLanguages": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 100
+                      }
+                    },
+                    "tests": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "coverage": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "percent": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    "file": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "percent",
+                                    "file",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "files",
+                            "coverage"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -12647,7 +12938,9 @@
                     "notReadParts",
                     "leftOut",
                     "picture",
-                    "notes"
+                    "notes",
+                    "unknownLanguages",
+                    "tests"
                   ],
                   "additionalProperties": false
                 }
@@ -12767,7 +13060,11 @@
                     "search": {
                       "type": "string",
                       "enum": [
-                        "weaknesses"
+                        "weaknesses",
+                        "slow_places",
+                        "unused_code",
+                        "missing_tests",
+                        "barriers"
                       ]
                     },
                     "scope": {
@@ -12880,7 +13177,10 @@
                             "too_many_files",
                             "limit_reached",
                             "interrupted",
-                            "internal"
+                            "internal",
+                            "code_graph_off",
+                            "code_graph_failed",
+                            "language_unknown"
                           ]
                         },
                         {
@@ -12901,7 +13201,7 @@
                       ]
                     },
                     "stages": {
-                      "minItems": 5,
+                      "minItems": 3,
                       "maxItems": 5,
                       "type": "array",
                       "items": {
@@ -12914,7 +13214,18 @@
                               "decide",
                               "follow",
                               "disprove",
-                              "write"
+                              "write",
+                              "count_work",
+                              "decide_busy",
+                              "follow_work",
+                              "ask_graph",
+                              "seek_users",
+                              "match_tests",
+                              "decide_untested",
+                              "read_behaviour",
+                              "list_pages",
+                              "decide_pages",
+                              "walk_pages"
                             ]
                           },
                           "state": {
@@ -13237,6 +13548,75 @@
                         "page"
                       ],
                       "additionalProperties": false
+                    },
+                    "unknownLanguages": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 100
+                      }
+                    },
+                    "tests": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "files": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "coverage": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "percent": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 100
+                                    },
+                                    "file": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "at": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "percent",
+                                    "file",
+                                    "at"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "files",
+                            "coverage"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -13268,7 +13648,9 @@
                     "notReadParts",
                     "leftOut",
                     "picture",
-                    "notes"
+                    "notes",
+                    "unknownLanguages",
+                    "tests"
                   ],
                   "additionalProperties": false
                 }
@@ -13445,7 +13827,11 @@
                   "search": {
                     "type": "string",
                     "enum": [
-                      "weaknesses"
+                      "weaknesses",
+                      "slow_places",
+                      "unused_code",
+                      "missing_tests",
+                      "barriers"
                     ]
                   },
                   "scope": {
@@ -13557,7 +13943,11 @@
                           "search": {
                             "type": "string",
                             "enum": [
-                              "weaknesses"
+                              "weaknesses",
+                              "slow_places",
+                              "unused_code",
+                              "missing_tests",
+                              "barriers"
                             ]
                           },
                           "settings": {
@@ -13675,7 +14065,11 @@
                                   "search": {
                                     "type": "string",
                                     "enum": [
-                                      "weaknesses"
+                                      "weaknesses",
+                                      "slow_places",
+                                      "unused_code",
+                                      "missing_tests",
+                                      "barriers"
                                     ]
                                   },
                                   "scope": {
@@ -13788,7 +14182,10 @@
                                           "too_many_files",
                                           "limit_reached",
                                           "interrupted",
-                                          "internal"
+                                          "internal",
+                                          "code_graph_off",
+                                          "code_graph_failed",
+                                          "language_unknown"
                                         ]
                                       },
                                       {
@@ -13809,7 +14206,7 @@
                                     ]
                                   },
                                   "stages": {
-                                    "minItems": 5,
+                                    "minItems": 3,
                                     "maxItems": 5,
                                     "type": "array",
                                     "items": {
@@ -13822,7 +14219,18 @@
                                             "decide",
                                             "follow",
                                             "disprove",
-                                            "write"
+                                            "write",
+                                            "count_work",
+                                            "decide_busy",
+                                            "follow_work",
+                                            "ask_graph",
+                                            "seek_users",
+                                            "match_tests",
+                                            "decide_untested",
+                                            "read_behaviour",
+                                            "list_pages",
+                                            "decide_pages",
+                                            "walk_pages"
                                           ]
                                         },
                                         "state": {
@@ -14145,6 +14553,75 @@
                                       "page"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  "unknownLanguages": {
+                                    "maxItems": 30,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 100
+                                    }
+                                  },
+                                  "tests": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "files": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "coverage": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "percent": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "maximum": 100
+                                                  },
+                                                  "file": {
+                                                    "type": "string",
+                                                    "maxLength": 1000
+                                                  },
+                                                  "at": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "string",
+                                                        "format": "date-time",
+                                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "percent",
+                                                  "file",
+                                                  "at"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "files",
+                                          "coverage"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -14176,7 +14653,9 @@
                                   "notReadParts",
                                   "leftOut",
                                   "picture",
-                                  "notes"
+                                  "notes",
+                                  "unknownLanguages",
+                                  "tests"
                                 ],
                                 "additionalProperties": false
                               },
@@ -14196,13 +14675,157 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "open": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "findings": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "files": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "worst": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "value": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 1000000000000
+                                          },
+                                          "unit": {
+                                            "type": "string",
+                                            "enum": [
+                                              "questions",
+                                              "requests",
+                                              "rounds",
+                                              "rows",
+                                              "kilobytes",
+                                              "milliseconds",
+                                              "percent",
+                                              "barriers",
+                                              "lines"
+                                            ]
+                                          },
+                                          "of": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "maxLength": 200
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "value",
+                                          "unit",
+                                          "of"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "lines": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "coverage": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "percent": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 100
+                                          },
+                                          "file": {
+                                            "type": "string",
+                                            "maxLength": 1000
+                                          },
+                                          "at": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "percent",
+                                          "file",
+                                          "at"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "findings",
+                                  "files",
+                                  "worst",
+                                  "lines",
+                                  "coverage"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "notReady": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "no_code_graph"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
                           "search",
                           "settings",
                           "latest",
-                          "lastAt"
+                          "lastAt",
+                          "open",
+                          "notReady"
                         ],
                         "additionalProperties": false
                       }
@@ -83745,6 +84368,15 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            }
           }
         ],
         "responses": {
@@ -85185,6 +85817,54 @@
                               }
                             ]
                           },
+                          "amount": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000
+                                  },
+                                  "unit": {
+                                    "type": "string",
+                                    "enum": [
+                                      "questions",
+                                      "requests",
+                                      "rounds",
+                                      "rows",
+                                      "kilobytes",
+                                      "milliseconds",
+                                      "percent",
+                                      "barriers",
+                                      "lines"
+                                    ]
+                                  },
+                                  "of": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "unit",
+                                  "of"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "state": {
                             "type": "string",
                             "enum": [
@@ -85337,6 +86017,7 @@
                           "path",
                           "startLine",
                           "dependency",
+                          "amount",
                           "state",
                           "acceptedUntil",
                           "pullRequest",
@@ -85570,6 +86251,54 @@
                         }
                       ]
                     },
+                    "amount": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "questions",
+                                "requests",
+                                "rounds",
+                                "rows",
+                                "kilobytes",
+                                "milliseconds",
+                                "percent",
+                                "barriers",
+                                "lines"
+                              ]
+                            },
+                            "of": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit",
+                            "of"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
@@ -86453,6 +87182,54 @@
                                   }
                                 ]
                               },
+                              "amount": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "value": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1000000000000
+                                      },
+                                      "unit": {
+                                        "type": "string",
+                                        "enum": [
+                                          "questions",
+                                          "requests",
+                                          "rounds",
+                                          "rows",
+                                          "kilobytes",
+                                          "milliseconds",
+                                          "percent",
+                                          "barriers",
+                                          "lines"
+                                        ]
+                                      },
+                                      "of": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "unit",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "state": {
                                 "type": "string",
                                 "enum": [
@@ -86605,6 +87382,7 @@
                               "path",
                               "startLine",
                               "dependency",
+                              "amount",
                               "state",
                               "acceptedUntil",
                               "pullRequest",
@@ -86787,6 +87565,133 @@
                               "type": "integer",
                               "exclusiveMinimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "measured": {
+                              "maxItems": 40,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "findingId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "moment": {
+                                    "type": "string",
+                                    "enum": [
+                                      "before",
+                                      "after"
+                                    ]
+                                  },
+                                  "way": {
+                                    "type": "string",
+                                    "enum": [
+                                      "command",
+                                      "coverage",
+                                      "page",
+                                      "checks"
+                                    ]
+                                  },
+                                  "value": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1000000000000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "unit": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "questions",
+                                          "requests",
+                                          "rounds",
+                                          "rows",
+                                          "kilobytes",
+                                          "milliseconds",
+                                          "percent",
+                                          "barriers",
+                                          "lines"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "of": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "by": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 400
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "passed": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "missing": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 400
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "findingId",
+                                  "moment",
+                                  "way",
+                                  "value",
+                                  "unit",
+                                  "of",
+                                  "by",
+                                  "passed",
+                                  "missing",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -86798,7 +87703,8 @@
                             "askedBy",
                             "askedAt",
                             "ended",
-                            "findings"
+                            "findings",
+                            "measured"
                           ],
                           "additionalProperties": false
                         },
@@ -86947,6 +87853,7 @@
                     "path",
                     "startLine",
                     "dependency",
+                    "amount",
                     "state",
                     "acceptedUntil",
                     "pullRequest",
@@ -87173,6 +88080,54 @@
                         }
                       ]
                     },
+                    "amount": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "questions",
+                                "requests",
+                                "rounds",
+                                "rows",
+                                "kilobytes",
+                                "milliseconds",
+                                "percent",
+                                "barriers",
+                                "lines"
+                              ]
+                            },
+                            "of": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit",
+                            "of"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
@@ -88056,6 +89011,54 @@
                                   }
                                 ]
                               },
+                              "amount": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "value": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1000000000000
+                                      },
+                                      "unit": {
+                                        "type": "string",
+                                        "enum": [
+                                          "questions",
+                                          "requests",
+                                          "rounds",
+                                          "rows",
+                                          "kilobytes",
+                                          "milliseconds",
+                                          "percent",
+                                          "barriers",
+                                          "lines"
+                                        ]
+                                      },
+                                      "of": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "unit",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "state": {
                                 "type": "string",
                                 "enum": [
@@ -88208,6 +89211,7 @@
                               "path",
                               "startLine",
                               "dependency",
+                              "amount",
                               "state",
                               "acceptedUntil",
                               "pullRequest",
@@ -88390,6 +89394,133 @@
                               "type": "integer",
                               "exclusiveMinimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "measured": {
+                              "maxItems": 40,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "findingId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "moment": {
+                                    "type": "string",
+                                    "enum": [
+                                      "before",
+                                      "after"
+                                    ]
+                                  },
+                                  "way": {
+                                    "type": "string",
+                                    "enum": [
+                                      "command",
+                                      "coverage",
+                                      "page",
+                                      "checks"
+                                    ]
+                                  },
+                                  "value": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1000000000000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "unit": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "questions",
+                                          "requests",
+                                          "rounds",
+                                          "rows",
+                                          "kilobytes",
+                                          "milliseconds",
+                                          "percent",
+                                          "barriers",
+                                          "lines"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "of": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "by": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 400
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "passed": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "missing": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 400
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "findingId",
+                                  "moment",
+                                  "way",
+                                  "value",
+                                  "unit",
+                                  "of",
+                                  "by",
+                                  "passed",
+                                  "missing",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -88401,7 +89532,8 @@
                             "askedBy",
                             "askedAt",
                             "ended",
-                            "findings"
+                            "findings",
+                            "measured"
                           ],
                           "additionalProperties": false
                         },
@@ -88550,6 +89682,7 @@
                     "path",
                     "startLine",
                     "dependency",
+                    "amount",
                     "state",
                     "acceptedUntil",
                     "pullRequest",
@@ -88810,6 +89943,54 @@
                         }
                       ]
                     },
+                    "amount": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1000000000000
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "questions",
+                                "requests",
+                                "rounds",
+                                "rows",
+                                "kilobytes",
+                                "milliseconds",
+                                "percent",
+                                "barriers",
+                                "lines"
+                              ]
+                            },
+                            "of": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "unit",
+                            "of"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "state": {
                       "type": "string",
                       "enum": [
@@ -89693,6 +90874,54 @@
                                   }
                                 ]
                               },
+                              "amount": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "value": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1000000000000
+                                      },
+                                      "unit": {
+                                        "type": "string",
+                                        "enum": [
+                                          "questions",
+                                          "requests",
+                                          "rounds",
+                                          "rows",
+                                          "kilobytes",
+                                          "milliseconds",
+                                          "percent",
+                                          "barriers",
+                                          "lines"
+                                        ]
+                                      },
+                                      "of": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "value",
+                                      "unit",
+                                      "of"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "state": {
                                 "type": "string",
                                 "enum": [
@@ -89845,6 +91074,7 @@
                               "path",
                               "startLine",
                               "dependency",
+                              "amount",
                               "state",
                               "acceptedUntil",
                               "pullRequest",
@@ -90027,6 +91257,133 @@
                               "type": "integer",
                               "exclusiveMinimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "measured": {
+                              "maxItems": 40,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "findingId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "moment": {
+                                    "type": "string",
+                                    "enum": [
+                                      "before",
+                                      "after"
+                                    ]
+                                  },
+                                  "way": {
+                                    "type": "string",
+                                    "enum": [
+                                      "command",
+                                      "coverage",
+                                      "page",
+                                      "checks"
+                                    ]
+                                  },
+                                  "value": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1000000000000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "unit": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "questions",
+                                          "requests",
+                                          "rounds",
+                                          "rows",
+                                          "kilobytes",
+                                          "milliseconds",
+                                          "percent",
+                                          "barriers",
+                                          "lines"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "of": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "by": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 400
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "passed": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  },
+                                  "missing": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 400
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  }
+                                },
+                                "required": [
+                                  "findingId",
+                                  "moment",
+                                  "way",
+                                  "value",
+                                  "unit",
+                                  "of",
+                                  "by",
+                                  "passed",
+                                  "missing",
+                                  "at"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -90038,7 +91395,8 @@
                             "askedBy",
                             "askedAt",
                             "ended",
-                            "findings"
+                            "findings",
+                            "measured"
                           ],
                           "additionalProperties": false
                         },
@@ -90187,6 +91545,7 @@
                     "path",
                     "startLine",
                     "dependency",
+                    "amount",
                     "state",
                     "acceptedUntil",
                     "pullRequest",
@@ -90445,6 +91804,54 @@
                               }
                             ]
                           },
+                          "amount": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1000000000000
+                                  },
+                                  "unit": {
+                                    "type": "string",
+                                    "enum": [
+                                      "questions",
+                                      "requests",
+                                      "rounds",
+                                      "rows",
+                                      "kilobytes",
+                                      "milliseconds",
+                                      "percent",
+                                      "barriers",
+                                      "lines"
+                                    ]
+                                  },
+                                  "of": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "unit",
+                                  "of"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "state": {
                             "type": "string",
                             "enum": [
@@ -90597,6 +92004,7 @@
                           "path",
                           "startLine",
                           "dependency",
+                          "amount",
                           "state",
                           "acceptedUntil",
                           "pullRequest",
@@ -91046,6 +92454,15 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+            }
           }
         ],
         "responses": {
@@ -91336,6 +92753,15 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 400
+            }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,39}$"
             }
           }
         ],
@@ -362874,7 +364300,7 @@
     "/api/v1/orgs/{orgId}/config/security-searches": {
       "get": {
         "operationId": "settingsApi.list.security-searches",
-        "summary": "How often a repository is searched for weaknesses: read page by page",
+        "summary": "How often a repository is searched for weaknesses, slow places, code that nobody uses, missing tests and barriers: read page by page",
         "description": "Not here: every repository has these settings from the start.",
         "security": [
           {
@@ -362982,7 +364408,7 @@
     "/api/v1/orgs/{orgId}/config/security-searches/{id}": {
       "get": {
         "operationId": "settingsApi.get.security-searches",
-        "summary": "How often a repository is searched for weaknesses: read one",
+        "summary": "How often a repository is searched for weaknesses, slow places, code that nobody uses, missing tests and barriers: read one",
         "description": "Not here: every repository has these settings from the start.",
         "security": [
           {
@@ -363057,7 +364483,7 @@
       },
       "patch": {
         "operationId": "settingsApi.change.security-searches",
-        "summary": "How often a repository is searched for weaknesses: change the fields that are given",
+        "summary": "How often a repository is searched for weaknesses, slow places, code that nobody uses, missing tests and barriers: change the fields that are given",
         "description": "Not here: every repository has these settings from the start.",
         "security": [
           {
