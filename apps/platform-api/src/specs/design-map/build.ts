@@ -166,7 +166,7 @@ export function kindOfWords(...words: ReadonlyArray<string | null>): ComponentPa
   return STORE_WORDS.test(text) ? 'store' : JOB_WORDS.test(text) ? 'job' : APPLICATION_WORDS.test(text) ? 'application' : 'service'
 }
 
-const documentJson = (d: MapDocument): DesignMapDocument => ({ id: d.id, title: d.title, scope: d.scope, name: d.scope === null ? null : d.name, spec: d.spec })
+export const documentJson = (d: MapDocument): DesignMapDocument => ({ id: d.id, title: d.title, scope: d.scope, name: d.scope === null ? null : d.name, spec: d.spec })
 /** Stands with its id for the name of a repository that the reader may not know: places in it are compared, and the name is not answered. No name begins so. */
 export const HIDDEN_REPOSITORY = '#'
 const shownRepository = (name: string | null): string | null => (name?.startsWith(HIDDEN_REPOSITORY) ? null : name)
@@ -602,19 +602,31 @@ const boxesOfPoint = (boxes: readonly MapBox[], { places, documents }: Pick<MapP
 
 /** The boxes whose code holds one of these places: of several, the one that names it most closely. */
 export function markedBoxes(boxes: readonly MapBox[], places: ReadonlyArray<Place>): string[] {
-  const out = new Set<string>()
-  for (const place of places) {
-    let most = -1
-    let best: string[] = []
-    for (const b of boxes) {
-      for (const at of b.code) {
-        if (at.path === '' || !lies(place, at) || at.path.length < most) continue
-        if (at.path.length > most) best = []
-        most = at.path.length
-        if (!best.includes(b.id)) best.push(b.id)
-      }
+  const boxesAt = boxFinder(boxes)
+  return [...new Set(places.flatMap(boxesAt))]
+}
+
+/**
+ * Finds the boxes that name a place most closely, by going up from it: as fast for a thousand boxes as for one. A box that is a whole repository
+ * holds nothing here, unless `whole`: then it has what no other box names, where it is the only one for its repository.
+ */
+export function boxFinder(boxes: readonly MapBox[], options: { whole?: boolean } = {}): (place: Place) => string[] {
+  const at = new Map<string, string[]>()
+  for (const b of boxes) {
+    for (const p of b.code) {
+      const key = placeKey(p)
+      const there = at.get(key)
+      if (!there) at.set(key, [b.id])
+      else if (!there.includes(b.id)) there.push(b.id)
     }
-    for (const id of best) out.add(id)
   }
-  return [...out]
+  return (place) => {
+    const repository = place.repository?.toLowerCase() ?? ''
+    for (let path = place.path; path !== ''; path = path.slice(0, Math.max(path.lastIndexOf('/'), 0))) {
+      const found = at.get(`${repository}//${path}`)
+      if (found) return found
+    }
+    const all = options.whole ? (at.get(`${repository}//`) ?? []) : []
+    return all.length === 1 ? all : []
+  }
 }

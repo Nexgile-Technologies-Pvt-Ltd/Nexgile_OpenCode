@@ -576,7 +576,7 @@ export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | 
   const columns = (await admin`
     select c.table_name as "table", c.column_name as "column" from information_schema.columns c
     where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${TELLING}::jsonb))
-      and exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id')
+      and exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id' and p.data_type = 'uuid')
       and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
   const parts = columns
     .filter((c) => !NOT_OUTSIDE.has(c.table))

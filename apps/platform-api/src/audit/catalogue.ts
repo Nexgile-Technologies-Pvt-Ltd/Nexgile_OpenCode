@@ -3401,6 +3401,13 @@ export const AUDIT_ACTIONS = {
     description: 'A feature document was moved in the feature tree: the level it is at now, whether it is at the top, and whether its siblings got new order keys.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'feature', level: 2, top: false, spread: false },
   },
+  // DGN-4: a person's word about where a feature lives on the map of the system (how many boxes, never their names)
+  'specs.feature.placed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, added: z.number().int().min(0).max(100), removed: z.number().int().min(0).max(100) }),
+    description: 'A person said where a feature lives on the map of the system: on how many boxes it was put, and from how many it was taken.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', added: 1, removed: 0 },
+  },
   'specs.project_document.deleted': {
     targetType: 'spec_document',
     details: z.strictObject({ project_id: Uuid, kind: ProjectDocKind }),

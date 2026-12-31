@@ -1068,6 +1068,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.lostPrograms.updateNote` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/notes/:noteId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
 | `specs.lostPrograms.updateScreen` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens/:screenId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
 | `specs.lostPrograms.writeDocument` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/document) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.mapFeatures.about` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/about) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.mapFeatures.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/features) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.mapFeatures.place` (PUT /api/v1/orgs/:orgId/documents/:documentId/map-places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.measurements.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-8 |

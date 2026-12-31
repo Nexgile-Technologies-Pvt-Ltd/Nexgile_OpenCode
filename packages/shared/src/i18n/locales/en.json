@@ -29434,6 +29434,7 @@
   "specs.project.activity.expertInterviewSent": "{{actor}} sent questions to an expert",
   "specs.project.activity.expertInterviewStarted": "{{actor}} had the agent write questions to an expert",
   "specs.project.activity.expertInterviewStopped": "{{actor}} stopped the questions to an expert",
+  "specs.project.activity.featurePlaced": "{{actor}} said where a feature lives on the map",
   "specs.project.activity.featureRecheckChanged": "{{actor}} worked on what changed in the code",
   "specs.project.activity.feedbackAlarmsChanged": "{{actor}} turned alarms from production on or off",
   "specs.project.activity.feedbackAlarmsMade": "{{actor}} made an address for alarms from production",

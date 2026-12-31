@@ -280,6 +280,9 @@
   "feature_rule_prefixes": {
     "optional": true
   },
+  "feature_map_places": {
+    "optional": true
+  },
   "feature_place_changes": {
     "optional": true
   },

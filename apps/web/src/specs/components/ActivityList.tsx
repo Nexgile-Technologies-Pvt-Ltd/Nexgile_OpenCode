@@ -199,6 +199,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.restored': 'specs.project.activity.projectDocRestored',
   // DOC-2.1: a feature moved in the feature tree
   'specs.project_document.moved': 'specs.project.activity.projectDocMoved',
+  // DGN-4: where a feature lives on the map
+  'specs.feature.placed': 'specs.project.activity.featurePlaced',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
   // SPC-07: approvals (named by the phase's file)
   // SGN-4.2: what a programme alone has

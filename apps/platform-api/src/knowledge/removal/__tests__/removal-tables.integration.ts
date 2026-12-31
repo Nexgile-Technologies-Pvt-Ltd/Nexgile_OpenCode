@@ -459,6 +459,7 @@ describe('what the report reads', () => {
     requirement_case_lists: '',
     requirement_case_states: 'anchor case_id state source gone_sha text_sha',
     requirement_scope: 'anchor importance effort_size cut_from',
+    feature_map_places: '',
     project_goals: '',
     goal_changes: '',
     requirement_goals: 'anchor status source outcome outcome_sha importance_before',
