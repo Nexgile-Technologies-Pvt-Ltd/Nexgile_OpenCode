@@ -506,6 +506,9 @@ describe('taken over', () => {
     expect((await get(s)).items.takenOver).toBe(0)
     await corrected(s, { change: 'take_out', items: [seen(titled(await items(s), 'Search'))] })
     expect((await takenOver(s)).items).toBe(3)
+    // and the other way round: twenty thousand from the past take no room from the work of today, which has 19,997 of its 20,000
+    const made = await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/work-items`, { title: 'Work of today' })
+    expect([made.status, made.body.title ?? made.body]).toEqual([201, 'Work of today'])
   })
 
   test('thousands at once, and the page of them stays quick', async () => {
@@ -649,8 +652,9 @@ describe('what an agent is told', () => {
 
 describe('what is left to build', () => {
   test('criteria without code become work items, once', async () => {
-    const s = await small()
-    const [basket, prices, ideas] = [await feature(s, 'Basket'), await feature(s, 'Prices'), await feature(s, 'Ideas')]
+    const empty = await project()
+    const [basket, prices, ideas] = [await feature(empty, 'Basket'), await feature(empty, 'Prices'), await feature(empty, 'Ideas')]
+    const s = await past(empty, SMALL.map((i) => (i.phase === 'Prices' ? { ...i, feature: { id: prices, name: 'Prices' } } : i)))
     const kept = await requirement(s, basket, 'REQ-BSK-001', 'A basket is kept', [{ text: 'It is there after a month', code: ['basket/a.ts'] }, { text: 'It is there on the phone' }, { text: 'It is there after a new sign-in' }])
     await requirement(s, basket, 'REQ-BSK-002', 'A basket can be shared', [{ text: 'It has an address', code: ['basket/share.ts'] }])
     const tax = await requirement(s, prices, 'REQ-PRC-001', 'Prices have tax', [{ text: 'It is rounded', code: ['price/a.ts'] }, { text: 'It is named on the invoice' }])
@@ -665,6 +669,12 @@ describe('what is left to build', () => {
         { id: tax, name: 'REQ-PRC-001', text: 'Prices have tax', feature: { id: prices, name: 'Prices' }, criteria: 2, without: 1 },
       ],
     })
+    // finished work of the past is no plan for what is missing: neither the item that names the requirement, nor the one that is called like it
+    await takenOver(s)
+    await w.t.admin`update work_items set requirement_ids = array['REQ-BSK-001'] where project_id = ${s.projectId} and title = 'Keep a basket'`
+    await w.t.admin`update work_items set title = 'Prices have tax' where project_id = ${s.projectId} and title = 'Prices with tax'`
+    expect(await count(w.t.admin`select count(*)::int as n from work_items i join work_item_context_links l on l.item_id = i.id and l.document_id = ${prices} where i.project_id = ${s.projectId} and i.title = 'Prices have tax' and i.from_past`)).toBe(1)
+    expect(PastWorkLeft.parse(ok(await app.call(P.viewer, 'GET', `${s.url}/left-to-build`)))).toEqual(left)
     const press = (ids: string[], who = P.editor) => app.call(who, 'POST', `${s.url}/left-to-build`, { requirements: ids })
     const both = await Promise.all([press([kept, tax]), press([kept, tax], P.second)])
     expect(both.map((r) => r.body.items.length).sort()).toEqual([0, 2])
