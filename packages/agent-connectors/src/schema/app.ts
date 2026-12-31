@@ -207,10 +207,11 @@ const RefusalsSchema = z.strictObject({
   details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}". Without it, what stands there is the text itself.').optional() })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
   says_no: SaysNoSchema.describe('For a system that answers every question of one kind with a good status, such as in GraphQL: it holds where an answer has no "says_no" of its own, and for each question of a function.').optional(),
   resets: z.array(z.strictObject({
-    header: HeaderNameSchema,
-    in: z.enum(['seconds', 'milliseconds', 'seconds_from_now']).describe('The header has the time as that many since 1970, or says how many seconds are left.'),
+    header: HeaderNameSchema.optional(),
+    at: PlaceSchema.describe('In place of a header: where the answer itself says it.').optional(),
+    in: z.enum(['seconds', 'milliseconds', 'seconds_from_now']).describe('It is the time as that many since 1970, or how many seconds are left.'),
     while: z.strictObject({ header: HeaderNameSchema, is: line(100) }).describe('Only when this header says this, such as that no call is left.').optional(),
-  })).min(1).max(3).describe('Headers with the time at which a limit ends, for a system that does not send "Retry-After".').optional(),
+  }).refine(({ header, at }) => (header === undefined) !== (at === undefined), { error: 'Say where the time stands: in a "header", or in the answer with "at".' })).min(1).max(3).describe('Where the time stands at which a limit ends, for a system that does not send "Retry-After".').optional(),
 })
 export type Refusals = z.infer<typeof RefusalsSchema>
 
@@ -258,7 +259,8 @@ const CodesSchema = z.record(FieldNameSchema, z.record(line(200), z.union([line(
 const BoundSchema = z.strictObject({
   of: z.enum(['values', 'mail_domains', 'paths']).describe('"values": only the listed ones. "mail_domains": only addresses of the listed domains. "paths": only the listed files and folders, and everything in those folders.'),
   needed: z.literal(true).describe('Without a list in the settings of the area, nothing goes.').optional(),
-})
+  within: IdSchema.describe('For one with "values": the function of the system that says in what a value lies, such as a thread in its channel and a channel in its category. When one of those is on the list, the value may go too.').optional(),
+}).refine(({ of, within }) => within === undefined || of === 'values', { path: ['within'], error: 'Only values of a list can lie in one another. Folders and files do so by themselves.' })
 
 /** Fields that a company has added over there. No description can name them, so the package does. */
 const OwnFieldsSchema = z
@@ -641,6 +643,7 @@ export const AppDescriptionSchema = z
       .optional(),
     parts: z.record(IdSchema, WordsSchema).refine((value) => Object.keys(value).length > 1, { error: 'One heading over everything says nothing. Write two or more, or none.' }).describe('The headings under which the pages show the actions, in this order: { cells: { en: Cells, de: Zellen } }. For a system with many actions.').optional(),
     actions: z.record(IdSchema, ActionDescriptionSchema),
+    not_here: z.record(IdSchema, WordsSchema).describe('Actions of a sister system that this one offers to no program, each with a sentence that says so and what helps instead. The page of the system shows it, and whoever names such an action reads it.').optional(),
     older: z.record(IdSchema, z.array(ActionDescriptionSchema).min(1)).describe('Versions before, for releases that name them.').optional(),
     starts: z.record(IdSchema, StartDescriptionSchema).optional(),
     older_starts: z.record(IdSchema, z.array(StartDescriptionSchema).min(1)).describe('The same for the starts.').optional(),
@@ -777,6 +780,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   if ((app.tried_with === 'real_account') !== (app.tried !== undefined)) say(['tried'], app.tried === undefined ? 'Say when somebody saw it work with a real account: { on: 2027-01-04, version: v1 }. "bun run connection:prove" writes it.' : 'Nobody has tried it with a real account, says "tried_with".')
   for (const [index, name] of (app.tried?.without ?? []).entries()) if (!Object.hasOwn(app.actions, name) && !Object.hasOwn(app.starts ?? {}, name)) say(['tried', 'without', index], `There is no action and no start "${name}".`)
   const each = [...Object.entries(app.actions).map(([id, one]) => ({ path: ['actions', id], one })), ...Object.entries(app.older ?? {}).flatMap(([id, olds]) => olds.map((one, index) => ({ path: ['older', id, index], one })))]
+  for (const id of Object.keys(app.not_here ?? {})) if (Object.hasOwn(app.actions, id)) say(['not_here', id], `There is an action "${id}".`)
   if (!app.leaves_record) for (const { path, one } of each) if (one.leaves_record) say([...path, 'leaves_record'], 'Say it for the system first, with the page of the vendor and a sentence for people.')
   for (const { path, names, outputs } of [
     { path: ['leaves_record'], names: app.leaves_record?.stays, outputs: each.filter(({ one }) => !one.changes).map(({ one }) => one.output) },

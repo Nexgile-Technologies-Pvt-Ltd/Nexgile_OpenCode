@@ -2,10 +2,10 @@
  * What the texts of all systems share. A text that a system wrote is read into the tree of `@nexgile/agent-spec/text-tree`. What Markdown cannot say,
  * such as a macro or a file between two paragraphs, stands there by its name and its number, and goes back to where it was when the text is written.
  */
-import { type Block, type Inline, type ListItem, markdownOf, partOf, partText, treeOf } from '@nexgile/agent-spec/text-tree'
+import { type Block, type Box, type Has, type Inline, type ListItem, markdownOf, partOf, partText, type Tone, treeOf } from '@nexgile/agent-spec/text-tree'
 import { BadInput } from '../../calls/fill.ts'
 
-export type { Block, Inline, ListItem }
+export type { Block, Box, Has, Inline, ListItem, Tone }
 export { markdownOf, treeOf }
 
 /** `raw`: as the system wrote it. `isLine`: it stands between words, and not between paragraphs. */
@@ -16,6 +16,11 @@ export class There<Raw> {
   readonly parts = new Map<string, Part<Raw>>()
   /** What a text cannot say and cannot name either, in the words of people: "colours". It is gone when somebody writes the whole text anew. */
   readonly lost = new Set<string>()
+  /** What this system has beside the usual, in our words. */
+  readonly has: Has
+  constructor(has: Has = {}) {
+    this.has = has
+  }
 
   /** `known`: by what it is known again, where the system writes the same thing in another way each time, such as with a new link for an hour. */
   part(what: string, raw: Raw, isLine: boolean, known?: string): Inline & Block {
@@ -34,7 +39,7 @@ export function rawOf<Raw>(parts: Parts<Raw> | undefined, { what, id }: { what: 
 }
 
 /** What would be gone if this text took the place of the one that is there. `BadInput` says so, unless somebody wants it. */
-export function losesNothing<Raw>(there: There<Raw>, blocks: readonly Block[], { isAllowed, instead }: { isAllowed: boolean; instead: string }): void {
+export function losesNothing<Raw>(there: Pick<There<Raw>, 'parts' | 'lost'>, blocks: readonly Block[], { isAllowed, instead }: { isAllowed: boolean; instead: string }): void {
   if (isAllowed) return
   const named = new Set(partsIn(blocks))
   const gone = [...[...there.parts].filter(([id]) => !named.has(id)).map(([, { what }]) => what), ...there.lost]

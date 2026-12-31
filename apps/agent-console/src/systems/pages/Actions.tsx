@@ -22,7 +22,7 @@ import { linesOf } from '../fields.ts'
 import { Right } from '../parts.tsx'
 import { askedBefore, isAllowed, type PackageUse } from '../state.ts'
 import type { TryItProps } from '../tries/TryIt.tsx'
-import { Leaves, LetIn } from './Facts.tsx'
+import { Leaves, LetIn, NotHere } from './Facts.tsx'
 import { Lacks } from './Lacks.tsx'
 import type { OfSystemProps } from './SystemPage.tsx'
 
@@ -157,6 +157,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
             })}
           />
         )}
+        {found === null && <NotHere app={app} />}
       </div>
       <div className={`w-full min-w-0 space-y-4 xl:shrink-0 ${isTried ? 'xl:w-96 2xl:w-112' : 'xl:w-80 2xl:w-96'}`}>
         {connection?.ready.lacks && <Lacks app={app} connection={connection.name} lacks={connection.ready.lacks} />}
@@ -463,7 +464,7 @@ function Fields({ title, about, of, none }: { title: string; about?: string | un
           <dl className="divide-y divide-subtle">
             {lines.map(({ name, title: called, kind, isNeeded }) => (
               <div key={name} className="flex flex-wrap gap-x-3 py-1">
-                <dt className="w-24 shrink-0 font-mono text-mono-ui break-all">{name}</dt>
+                <dt className="max-w-full min-w-24 shrink-0 font-mono text-mono-ui wrap-anywhere">{name}</dt>
                 <dd className="min-w-0 flex-1 basis-40 break-words">
                   {kind}
                   {isNeeded && <span className="text-secondary"> · {texts.t('connections.actions.needed')}</span>}

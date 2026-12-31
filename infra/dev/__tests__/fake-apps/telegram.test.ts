@@ -1,7 +1,7 @@
-/** The made-up Telegram (BAS-3, #1982). Each refusal of its guide has a test here; the documents are named in `infra/dev/fake-apps/telegram.ts`. */
+/** The made-up Telegram (BAS-3, #1982, and ACT-11, #2145). Each refusal of its guide has a test here; the documents are named in `infra/dev/fake-apps/telegram.ts`. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { DEV_TELEGRAM_BOT, PEOPLE, startFakeApps, telegramUser, type FakeApps } from '../../fake-apps.ts'
-import { parseMarkup } from '../../fake-apps/telegram.ts'
+import { GROUP, parseMarkup } from '../../fake-apps/telegram.ts'
 import { ask, form, LONG_TEXT, notRefused, startApp, type TestApp, type Wrong } from './help.ts'
 
 const SECRET = 'made-up_webhook-secret'
@@ -393,4 +393,98 @@ it('says what is wrong in a call', async () => {
   expect(() => parseMarkup('*a _b* c_', 'MarkdownV2')).toThrow()
   await apps.do('telegram', 'group', { person: 'mia', add: false })
   expect(await no(bot('sendMessage', { chat_id: group, text: 'x' }))).toEqual([403, 'Forbidden: bot is not a member of the supergroup chat'])
+})
+
+describe('the group, its polls and its invitations (ACT-11)', () => {
+  const there = { chat_id: GROUP.id }
+  const bad = (what: string) => [400, `Bad Request: ${what}`] as const
+  beforeEach(async () => {
+    await apps.do('telegram', 'group', { person: 'adam', add: true })
+  })
+  const POLL = { ...there, question: 'When shall the lorry come?', options: [{ text: 'At eight' }, { text: 'At ten' }], is_anonymous: false }
+
+  it('tells who has voted what, until the poll is over', async () => {
+    const { message_id, poll } = (await bot('sendPoll', POLL)).body.result
+    await apps.do('telegram', 'vote', { person: 'mia', message_id, choices: [1] })
+    expect(app.seen.at(-1)!.body.poll_answer).toMatchObject({ poll_id: poll.id, user: { id: id('mia') }, option_ids: [1] })
+    await apps.do('telegram', 'vote', { person: 'eddie', message_id, choices: [0] })
+    await apps.do('telegram', 'vote', { person: 'eddie', message_id, choices: [] })
+    expect((await bot('stopPoll', { ...there, message_id })).body.result).toMatchObject({ is_closed: true, total_voter_count: 1, options: [{ voter_count: 0 }, { voter_count: 1 }] })
+    expect(await no(bot('stopPoll', { ...there, message_id }))).toEqual(bad('poll has already been closed'))
+    await expect(apps.do('telegram', 'vote', { person: 'olivia', message_id, choices: [0] })).rejects.toThrow('the poll is over')
+  })
+  it('says nothing about who has voted in a poll without names', async () => {
+    const { message_id } = (await bot('sendPoll', { ...POLL, is_anonymous: true })).body.result
+    app.seen.length = 0
+    await apps.do('telegram', 'vote', { person: 'mia', message_id, choices: [1] })
+    expect(app.seen.map(({ body }) => Object.keys(body).filter((key) => key !== 'update_id'))).toEqual([['poll']])
+  })
+  it('refuses a poll with too much in it, or with an end that is too near or too far', async () => {
+    for (const [more, what] of [
+      [{ question: 'x'.repeat(301) }, 'poll question must be 1-300 characters'], [{ options: Array.from({ length: 13 }, (_, index) => ({ text: `${index}` })) }, 'poll must have at least 1 and at most 12 options'],
+      [{ options: [{ text: 'x'.repeat(101) }] }, 'poll options must be 1-100 characters'], [{ close_date: Math.floor(Date.now() / 1000) + 2 }, 'wrong poll close date specified'], [{ close_date: Math.floor(Date.now() / 1000) + 2_700_000 }, 'wrong poll close date specified'],
+    ] as const) expect(await no(bot('sendPoll', { ...POLL, ...more }))).toEqual(bad(what))
+    const text = (await bot('sendMessage', { ...there, text: 'x' })).body.result.message_id
+    expect(await no(bot('stopPoll', { ...there, message_id: text }))).toEqual(bad('message with poll to stop not found'))
+  })
+  it('names its new number for the one that it had before', async () => {
+    expect((await bot('sendMessage', { chat_id: -700_000_001, text: 'x' })).body).toMatchObject({ error_code: 400, parameters: { migrate_to_chat_id: GROUP.id } })
+  })
+  it('lets only an administrator pin and invite', async () => {
+    const { message_id } = (await bot('sendMessage', { ...there, text: 'The new plan' })).body.result
+    for (const [method, more] of [['pinChatMessage', { message_id }], ['unpinChatMessage', { message_id }], ['createChatInviteLink', {}], ['revokeChatInviteLink', { invite_link: 'x' }]] as const) expect((await no(bot(method, { ...there, ...more })))[1]).toContain('not enough rights')
+    await apps.do('telegram', 'admin', {})
+    expect((await bot('pinChatMessage', { ...there, message_id })).body.result).toBe(true)
+    expect((await bot('getChat', there)).body.result.pinned_message).toMatchObject({ message_id })
+    await bot('unpinChatMessage', { ...there, message_id })
+    expect((await bot('getChat', there)).body.result.pinned_message).toBeUndefined()
+    const { invite_link } = (await bot('createChatInviteLink', { ...there, name: 'Drivers', member_limit: 1 })).body.result
+    expect((await bot('revokeChatInviteLink', { ...there, invite_link })).body.result).toMatchObject({ invite_link, is_revoked: true })
+    for (const [more, what] of [[{ name: 'x'.repeat(33) }, 'invite link name is too long'], [{ member_limit: 100_000 }, 'wrong member limit specified'], [{ member_limit: 1, creates_join_request: true }, "member limit can't be specified for links requiring administrator approval"]] as const) expect(await no(bot('createChatInviteLink', { ...there, ...more }))).toEqual(bad(what))
+    expect(await no(bot('createChatInviteLink', mia()))).toEqual([403, "Forbidden: bot can't initiate conversation with a user"])
+  })
+  it('counts its members and names its administrators', async () => {
+    const count = (await bot('getChatMemberCount', there)).body.result as number
+    expect(count).toBe(PEOPLE.filter(({ email }) => email.endsWith('@acme.test')).length + 1)
+    const admins = async () => (await bot('getChatAdministrators', there)).body.result.map((one: { user: { id: number } }) => one.user.id)
+    expect(await admins()).toEqual([id('olivia'), id('adam')])
+    await apps.do('telegram', 'admin', { may: ['can_pin_messages'] })
+    expect(await admins()).toEqual([id('olivia'), id('adam'), DEV_TELEGRAM_BOT.id])
+  })
+  it('gives a message to another chat, a place, and changes the words below a file', async () => {
+    await say({ text: 'hello' })
+    const { message_id } = (await bot('sendMessage', { ...mia(), text: 'Gate 4 is open' })).body.result
+    expect((await bot('forwardMessage', { ...there, from_chat_id: id('mia'), message_id })).body.result).toMatchObject({ text: 'Gate 4 is open', chat: { id: GROUP.id }, forward_origin: { type: 'user' } })
+    expect((await no(bot('forwardMessage', { ...there, from_chat_id: id('mia'), message_id: 999_999 })))[0]).toBe(400)
+    expect((await bot('sendLocation', { ...there, latitude: 52.5, longitude: 13.4 })).body.result.location).toMatchObject({ latitude: 52.5, longitude: 13.4 })
+    expect((await bot('sendVenue', { ...there, latitude: 52.5, longitude: 13.4, title: 'Gate 4', address: 'Hafenstr. 1' })).body.result.venue).toMatchObject({ title: 'Gate 4', address: 'Hafenstr. 1' })
+    expect((await no(bot('sendLocation', { ...there, latitude: 91, longitude: 13.4 })))[0]).toBe(400)
+    const sent = (caption: string, bytes = 10) => {
+      const upload = new FormData()
+      for (const [name, value] of Object.entries({ chat_id: String(GROUP.id), caption })) upload.set(name, value)
+      upload.set('photo', new Blob([new Uint8Array(bytes)]), 'gate.png')
+      return ask(`${apps.at('api.telegram.org')}/bot${DEV_TELEGRAM_BOT.token}/sendPhoto`, 'POST', upload)
+    }
+    const photo = (await sent('Gate 4')).body.result
+    expect((await bot('editMessageCaption', { ...there, message_id: photo.message_id, caption: 'Gate 5' })).body.result.caption).toBe('Gate 5')
+    expect(await no(bot('editMessageCaption', { ...there, message_id: photo.message_id, caption: 'x'.repeat(1025) }))).toEqual(bad('message caption is too long'))
+    expect((await sent('x'.repeat(1025))).status).toBe(400)
+    expect((await sent('Gate 4', 10 * 1024 * 1024 + 1)).status).toBe(413)
+  })
+  it('gives the news to one program at a time, and to none while they are sent to an address', async () => {
+    expect((await no(bot('getUpdates')))[0]).toBe(409)
+    await bot('deleteWebhook')
+    const { message_id } = (await bot('sendPoll', POLL)).body.result
+    for (const [person, choice] of [['mia', 0], ['eddie', 1]] as const) await apps.do('telegram', 'vote', { person, message_id, choices: [choice] })
+    const news = async (more = {}) => (await bot('getUpdates', { allowed_updates: ['poll', 'poll_answer'], ...more })).body.result as Array<{ update_id: number }>
+    const all = await news()
+    // whoever asks without a number leaves everything there
+    expect(await news()).toEqual(all)
+    // "All previous updates will be forgotten"
+    expect(await news({ offset: -1 })).toEqual(all.slice(-1))
+    expect(await news()).toEqual(all.slice(-1))
+    await apps.do('telegram', 'elsewhere', { times: 1 })
+    expect((await no(bot('getUpdates')))[0]).toBe(409)
+    expect((await bot('getUpdates')).body.ok).toBe(true)
+  })
 })

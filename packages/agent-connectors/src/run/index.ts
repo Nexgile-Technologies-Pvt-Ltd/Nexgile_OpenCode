@@ -57,6 +57,7 @@ export { signsOf } from './x.ts'
 export * from './fields.ts'
 
 export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
+export { isNotThere } from './common.ts'
 export { inParts, wholeOf } from './files.ts'
 export { type AppShows, MOST_SHOWN, type Show, type ShownBefore, type ShownPart, type ShowParts } from './shown.ts'
 
@@ -223,6 +224,12 @@ export interface Choice {
 /** Says what there is to choose from. `within`: which one of another choice they are of, as `within` of the description says. An empty list: there is nothing. */
 export type ChoiceReader = (parts: Pick<PrepareParts, 'ask' | 'settings'> & { within: Readonly<Record<string, string>> }) => Promise<Choice[]>
 
+/**
+ * Says in what a value lies, from the nearest to the farthest: a thread in its channel, and that one in its category. Whoever allows one of these
+ * allows what lies in it, also what is made there later. An empty list: in nothing.
+ */
+export type PlaceReader = (value: string, parts: Pick<PrepareParts, 'ask' | 'settings'>) => Promise<string[]>
+
 /** By the id of the system and the name in `code`. */
 export type AppFunctions = Readonly<Record<string, Readonly<Record<string, AppFunction>>>>
 /** By the id of the system and the name in `prepare`. */
@@ -230,12 +237,15 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { algolia: algolia.RUN, apollo: apollo.RUN, arxiv: arxiv.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, contentful: contentful.RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, 'hacker-news': hackerNews.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, n8n: n8n.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, trello: trello.RUN, workday: workday.RUN, x: x.RUN, youtube: youtube.RUN, instagram: instagram.RUN, instantly: instantly.RUN }
+export const FUNCTIONS: AppFunctions = { algolia: algolia.RUN, apollo: apollo.RUN, arxiv: arxiv.RUN, asana: asana.RUN, box: box.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, contentful: contentful.RUN, discord: discord.RUN, docusign: docusign.RUN, dropbox: dropbox.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-maps': googleMaps.RUN, 'google-workspace': google.RUN, 'hacker-news': hackerNews.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, linkedin: linkedin.RUN, 'microsoft-365': microsoft.RUN, n8n: n8n.RUN, notion: notion.RUN, salesforce: salesforce.RUN, 'sap-s4hana': sap.RUN, shopify: shopify.RUN, slack: slack.RUN, stripe: stripe.RUN, successfactors: successfactors.RUN, telegram: telegram.RUN, trello: trello.RUN, workday: workday.RUN, x: x.RUN, youtube: youtube.RUN, instagram: instagram.RUN, instantly: instantly.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, 'google-maps': googleMaps.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
 /** By the id of the system and the name in `shows`. */
-export const SHOWS: AppShows = { algolia: algolia.SHOW, apollo: apollo.SHOW, asana: asana.SHOW, contentful: contentful.SHOW, github: github.SHOW, hubspot: hubspot.SHOW, jira: jira.SHOWS, 'jira-data-center': jira.OWN_SHOWS, 'google-workspace': google.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, n8n: n8n.SHOW, salesforce: salesforce.SHOW, trello: trello.SHOW, x: x.SHOW, youtube: youtube.SHOW, instagram: instagram.SHOW, instantly: instantly.SHOW }
+export const SHOWS: AppShows = { algolia: algolia.SHOW, apollo: apollo.SHOW, asana: asana.SHOW, confluence: confluence.SHOWS, 'confluence-data-center': confluence.OWN_SHOWS, contentful: contentful.SHOW, discord: discord.SHOWS, github: github.SHOW, hubspot: hubspot.SHOW, jira: jira.SHOWS, 'jira-data-center': jira.OWN_SHOWS, 'google-workspace': google.SHOW, linkedin: linkedin.SHOW, 'microsoft-365': microsoft.SHOW, n8n: n8n.SHOW, notion: notion.SHOWS, salesforce: salesforce.SHOW, trello: trello.SHOW, x: x.SHOW, youtube: youtube.SHOW, instagram: instagram.SHOW, instantly: instantly.SHOW }
 /** By the id of the system and the name in `choices`. */
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 
 export const CHOICE_READERS: ChoiceReaders = { algolia: algolia.CHOICES, apollo: apollo.CHOICES, arxiv: arxiv.CHOICES, asana: asana.CHOICES, clickup: clickup.CHOICES, confluence: confluence.CHOICES, 'confluence-data-center': confluence.OWN_CHOICES, contentful: contentful.CHOICES, docusign: docusign.CHOICES, github: github.CHOICES, hubspot: hubspot.CHOICES, instantly: instantly.CHOICES, jira: jira.CHOICES, 'jira-data-center': jira.OWN_CHOICES, linear: linear.CHOICES, n8n: n8n.CHOICES, notion: notion.CHOICES, shopify: shopify.CHOICES, successfactors: successfactors.CHOICES, trello: trello.CHOICES, workday: workday.CHOICES }
+/** By the id of the system and the name in `within` of a bound. */
+export type PlaceReaders = Readonly<Record<string, Readonly<Record<string, PlaceReader>>>>
+export const PLACE_READERS: PlaceReaders = { discord: discord.PLACES }
 export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, 'microsoft-365': microsoft.FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, workday: workday.FIELDS, zendesk: zendesk.FIELDS }

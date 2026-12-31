@@ -34,7 +34,8 @@ describe('the service', () => {
     expect(most).toBeLessThan(14)
   }, 20_000)
 
-  test.each([['todoist', 9], ['todoist', 13], ['jira', 30], ['notion', 40]] as const)('%s is away for a minute at request %d: it goes on, and nothing is there twice', async (name, at) => {
+  // a personal token of Notion never sees who the people are, so here it is a connection of the company
+  test.each([['todoist', 9], ['todoist', 13], ['jira', 30], ['notion-connection', 40]] as const)('%s is away for a minute at request %d: it goes on, and nothing is there twice', async (name, at) => {
     let count = 0
     let until = 0
     const { run } = await world.check(name, {

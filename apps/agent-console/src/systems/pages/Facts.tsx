@@ -73,6 +73,24 @@ export function Leaves({ app }: { app: AppDescription }) {
   )
 }
 
+/** What a sister system does for a program and this one does not: nobody has to look for it. */
+export function NotHere({ app }: { app: AppDescription }) {
+  const { t, language } = useTexts()
+  if (!app.not_here) return null
+  return (
+    <section aria-labelledby="not-here">
+      <h2 id="not-here" className="mb-2 text-title">
+        {t('connections.actions.notHere', { system: app.name })}
+      </h2>
+      <ul className="list-disc space-y-1 ps-5">
+        {Object.entries(app.not_here).map(([id, why]) => (
+          <li key={id}>{why[language]}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** What an action costs over there, which the person reads before they say yes. */
 export function Costs({ app }: { app: AppDescription }) {
   const { t } = useTexts()

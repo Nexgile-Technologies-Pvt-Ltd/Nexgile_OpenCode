@@ -112,8 +112,7 @@ function writtenValue({ name, type, choices = [], most }: RecordField, value: Js
     const text = String(value)
     if (typeof value === 'boolean' || !DECIMAL.test(text) || (type === 'integer' && text.includes('.'))) throw bad(type === 'integer' ? 'has to be a whole number' : 'has to be a number')
     const number = Number(text)
-    // an amount is a text here, and JSON would round one with many digits
-    if (Number.isInteger(number) ? BigInt(number) !== BigInt(text.split('.')[0]!) || /\.0*[1-9]/.test(text) : withoutZeros(String(number)) !== withoutZeros(text)) throw bad('has more digits than a number can hold')
+    if (!isHeldAsNumber(text)) throw bad('has more digits than a number can hold')
     return number
   }
   const text = String(value)
@@ -126,5 +125,11 @@ function writtenValue({ name, type, choices = [], most }: RecordField, value: Js
   return text
 }
 const withoutZeros = (text: string): string => (text.includes('.') ? text.replace(/\.?0+$/, '') : text)
+/** An amount is a text here, and JSON would round one with many digits. Whether every digit of this one stays. */
+export function isHeldAsNumber(text: string): boolean {
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return false
+  const number = Number(text)
+  return Number.isInteger(number) ? BigInt(number) === BigInt(text.split('.')[0]!) && !/\.0*[1-9]/.test(text) : withoutZeros(String(number)) === withoutZeros(text)
+}
 const MOST_NAMED = 20
 const choiceWords = (choices: readonly { value: string }[]): string => `has to be one of ${named(choices.slice(0, MOST_NAMED).map(({ value }) => value))}${choices.length > MOST_NAMED ? ` and ${choices.length - MOST_NAMED} more` : ''}`

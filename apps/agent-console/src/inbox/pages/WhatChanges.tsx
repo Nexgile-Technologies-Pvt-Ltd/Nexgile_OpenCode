@@ -1,6 +1,6 @@
 /** What a change makes of the rights or of the version of something: tables of before and after, on the page of the approval and in a conversation. */
 import { useMemo, useState } from 'react'
-import type { May } from '@nexgile/agent-spec/shown-before'
+import type { May, StandsFor } from '@nexgile/agent-spec/shown-before'
 import type { TextKey } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -18,6 +18,8 @@ export interface WhatChangesProps extends Pick<Comes, 'rights' | 'versions'> {
 /** So many names at first, when a right changes for fewer. */
 const FIRST_NAMES = 10
 const MAY = { read: 'inbox.comes.rights.may.read', change: 'inbox.comes.rights.may.change', own: 'inbox.comes.rights.may.own' } as const satisfies Record<May, TextKey>
+/** One that is not simply a person, such as everybody who may open a space. */
+const STANDS_FOR = { everybody: 'inbox.comes.rights.for.everybody', us: 'inbox.comes.rights.for.us', group: 'inbox.comes.rights.for.group' } as const satisfies Record<StandsFor, TextKey>
 
 export function WhatChanges({ rights, versions, times }: WhatChangesProps) {
   return (
@@ -59,10 +61,10 @@ function Rights({ rights: { rows, more, moreChanges } }: { rights: NonNullable<C
   return (
     <div className="space-y-2">
       <Table label={t('inbox.comes.rights.title')} columns={columns} look="short">
-        {shown.map(({ who, about, before, after }, index) => (
+        {shown.map(({ who, about, standsFor, before, after }, index) => (
           <Row key={index}>
             <RowName>
-              <bdi className="font-medium">{visible(who)}</bdi>
+              <bdi className="font-medium">{standsFor === undefined ? visible(who) : t(STANDS_FOR[standsFor], { who: visible(who) })}</bdi>
               {about !== null && <bdi className="block text-secondary">{visible(about)}</bdi>}
             </RowName>
             <Cell of="before"><bdi>{words(before)}</bdi></Cell>
