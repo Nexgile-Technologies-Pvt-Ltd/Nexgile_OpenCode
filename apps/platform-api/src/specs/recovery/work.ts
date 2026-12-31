@@ -169,10 +169,18 @@ export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string
   let { starts, stops, draws } = await inOrg('look', (tx) => look(env, tx, runId))
   // the hosts are read for it, so it is in no transaction; what starts after it is seen by another look
   if (draws && (await drawRunMap(env.map, orgId, runId))) ({ starts, stops } = await inOrg('look', (tx) => look(env, tx, runId)))
-  for (const messageId of stops) await stopAnswer(env.chat, orgId, messageId, { status: 'canceled' })
-  // each start hands its turn to the runner and comes back; the answer's end has the run looked at again
-  for (const turn of starts) await startStoredTurn(env.chat, turn)
-  if (stops.length > 0) await inOrg('settle', async (tx) => void (await look(env, tx, runId)))
+  const stopped = new Set<string>()
+  for (;;) {
+    for (const messageId of stops) await stopAnswer(env.chat, orgId, messageId, { status: 'canceled' })
+    // each start hands its turn to the runner and comes back; the answer's end has the run looked at again
+    for (const turn of starts) await startStoredTurn(env.chat, turn)
+    stops.forEach((messageId) => stopped.add(messageId))
+    if (stops.length === 0) break
+    // what a stopped answer leaves free is given to the next one at once
+    const next = await inOrg('settle', (tx) => look(env, tx, runId))
+    starts = next.starts
+    stops = next.stops.filter((messageId) => !stopped.has(messageId))
+  }
   if (env.verdicts) await workRules(env.verdicts, orgId, runId, rules)
 }
 

@@ -301,6 +301,23 @@ describe('the money of six branches (WHL-3)', () => {
     expect(timesAccepted().every((n) => n === 1)).toBe(true)
   })
 
+  test('what a stopped branch leaves free is given to the next one at once, and that one is written', async () => {
+    const ids = await started(families(8, 4))
+    await b.go(ids, { minutes: 3 })
+    expect((await areaOf(ids, 'Doing F7')).state).toBe('waiting')
+    b.ok(await change(ids, await areaOf(ids, 'Doing F3'), { stopped: true }))
+    await b.settle(ids)
+    // it does not only say that it is written: an agent has it, and nobody waits for a lease to run out
+    expect((await areaOf(ids, 'Doing F7')).state).toBe('running')
+    expect(b.working().map((t) => t.features[0])).toContain('Doing F7')
+    const running = (await b.jobs(ids)).filter((j) => j.state === 'running')
+    expect([running.length, b.working().length]).toEqual([6, 6])
+    await b.go(ids)
+    expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { done: 7, failed: 1 } })
+    expect((await b.jobs(ids)).filter((j) => j.error === 'lost')).toEqual([])
+    expect(b.problems).toEqual([])
+  })
+
   test('a limit while it writes holds for its next answer; an amount that is none is refused with its field', async () => {
     const ids = await started(families(2, 4))
     await b.go(ids, { minutes: 4 })

@@ -134,7 +134,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
                 {!page && button('change', t('specs.recovery.change.button'))}
                 {!page && !isBranch && area.paths.length > 1 && button('split', t('specs.recovery.split.button'))}
                 {!page && !isBranch && button('join', t('specs.recovery.join.button'))}
-                {isBranch && area.state === 'waiting' && button('limit', t('specs.recovery.branch.limit.button'))}
+                {isBranch && (area.state === 'waiting' || (area.state === 'failed' && area.lastError !== 'branch_budget')) && button('limit', t('specs.recovery.branch.limit.button'))}
                 {area.state !== 'left_out' && button('leave_out', t('specs.recovery.leave.button'))}
               </div>
             )}
