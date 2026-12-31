@@ -28,7 +28,7 @@ interface SetFormProps {
 interface Written { title: string; tested: string; owner: string }
 const isWritten = (kept: unknown): kept is Written => isTyped(kept) && ['title', 'tested', 'owner'].every((name) => isText(kept[name]))
 
-const nameOf = ({ kind, id }: StudioTested) => `${kind}/${id}`
+const nameOf = ({ kind, id }: Pick<StudioTestSet['tests'], 'kind' | 'id'>) => `${kind}/${id}`
 
 export function SetForm({ client, params, heading, tests, set, onDone }: SetFormProps) {
   const { t } = useTranslation()

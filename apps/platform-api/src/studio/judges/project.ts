@@ -19,7 +19,7 @@ import { readAgentFiles, readFiles, versionJson, type ProjectRow } from '../proj
 import { lastReport, lastPublished, type Published } from '../releases/store.ts'
 import { listRuntimes } from '../runtimes/store.ts'
 import { runTests } from '../tests/run.ts'
-import { casesAsTests } from '../tests/service.ts'
+import { casesOfRelease } from '../tests/service.ts'
 import type { Judging, Texts } from '../tests/tasks.ts'
 import { countsOf, OF_PROJECT, pathOf, readJudge, readyOf, writeJudge, type Fields } from './file.ts'
 import { conflict, fromLibrary, type FromLibrary, record, type Writer } from './library.ts'
@@ -35,7 +35,7 @@ async function filesOf(tx: OrgTx, project: ProjectRow): Promise<Texts> {
 /** What the judges of this project say about themselves, and how much they are going to judge. Null when the package is too large for it. */
 async function judgingOf(tx: OrgTx, project: ProjectRow, files: Texts, released: Published | undefined): Promise<Judging | null> {
   const last = await lastReport(tx, project)
-  const { locked } = await casesAsTests(tx, project)
+  const { locked } = await casesOfRelease(tx, project)
   const before = released && (await readAgentFiles(tx, released.projectId, released.projectVersion)).map(({ path, content }): Texts[number] => [path, content])
   return runTests({ task: 'judging', files, locked, report: last?.report.report ?? null, hasActive: released !== undefined, before: before ?? null })
 }

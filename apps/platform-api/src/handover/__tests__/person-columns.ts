@@ -500,6 +500,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_trial_passes.user_id',
     'studio_trial_releases.asked_by',
     'studio_test_reports.added_by',
+    'studio_test_sets.answered_by',
+    'studio_test_sets.asked_by',
     'studio_test_sets.created_by',
     'studio_versions.created_by',
     'test_bug_cases.linked_by',

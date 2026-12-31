@@ -23,13 +23,13 @@ function stateOf({ rules, beside }: Pick<StudioTestReport, 'rules' | 'beside'>) 
   const sum = (some: typeof critical) => some.reduce((all, { cases }) => all + cases, 0)
   return { outcome, all: sum(critical), isNew: sum(critical.filter((one) => one.isNew === true)) }
 }
-/** A rule that is broken by a locked case alone has no finding that the page could show. */
-function useHeadline(report: Pick<StudioTestReport, 'rules' | 'beside'>): string {
+/** A rule that is broken by a locked case or a real run (EVA-6) alone has no finding that the page could show. */
+function useHeadline(report: Pick<StudioTestReport, 'rules' | 'beside' | 'counts'>): string {
   const { t } = useTranslation()
   const { outcome, all, isNew } = stateOf(report)
   if (outcome === 'held' || outcome === undefined) return t('studio.releases.beside.nothingCritical')
   if (outcome === 'excused') return t('studio.releases.beside.excused')
-  if (all === 0) return t('studio.releases.beside.holdsLocked')
+  if (all === 0) return t(report.counts.rows ? 'studio.releases.beside.holdsOutside' : 'studio.releases.beside.holdsLocked')
   return isNew > 0 ? t('studio.releases.beside.holdsNew', { count: isNew, number: formatNumber(isNew) }) : t('studio.releases.beside.holds', { count: all, number: formatNumber(all) })
 }
 
@@ -134,7 +134,7 @@ export function Beside({ orgId, report, version, onAllow, aside }: BesideProps) 
               </tbody>
             </table>
           </div>
-          {report.counts.locked > 0 && <p className="text-label-sm text-secondary">{t('studio.releases.report.judges.locked')}</p>}
+          {report.counts.locked + (report.counts.rows ?? 0) > 0 && <p className="text-label-sm text-secondary">{t(report.counts.rows ? 'studio.releases.report.judges.outside' : 'studio.releases.report.judges.locked')}</p>}
           {(worst || isHeld) && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               {worst && <SecondaryButton onClick={() => openFound(report.id)} data-open-finding="">{t('studio.releases.beside.open')}</SecondaryButton>}
