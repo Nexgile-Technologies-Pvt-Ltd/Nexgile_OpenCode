@@ -482,6 +482,8 @@ describe('bun run db:migrate', () => {
       'rule_reason_pairs',
       'rule_reason_repositories',
       'rule_reason_rules',
+      'rule_sample_file_rows',
+      'rule_sample_files',
       'rule_sample_grades',
       'rule_sample_layers',
       'rule_sample_people',

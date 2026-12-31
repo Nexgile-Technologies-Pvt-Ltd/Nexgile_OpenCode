@@ -48,6 +48,7 @@ import { newPieces } from '../src/specs/code-sorts/pieces.ts'
 import { insertSystem, readSystem, setRepositories as setSystemRepositories, writeSystem } from '../src/specs/old-system/store.ts'
 import { insertPublication, takePublication, writeReady } from '../src/specs/old-system-files/store.ts'
 import { hold, insertSample, placesOf as drawnPlacesOf, setGraders } from '../src/specs/rule-samples/store.ts'
+import { insertFile as insertVerdictFile, insertRows as insertVerdictRows } from '../src/specs/rule-samples/verdict-files/store.ts'
 import { answerPairs as answerReasonPairs, insertCheck as insertReasonCheck, pairsOf as reasonPairsOf, putPairs as putReasonPairs, putRequests as putReasonRequests, readCheck as readReasonCheck, writeCheck as writeReasonCheck, writeRules as writeReasonRules } from '../src/specs/rule-reasons/store.ts'
 import { insertRepositories as insertSortRepositories, insertSort, readRepository as readSortRepository, readSort, writeFiles as writeSortFiles, writePieces, writeRepository as writeSortRepository, writeSort } from '../src/specs/code-sorts/store.ts'
 import { addRepositories as addPastWorkRepositories, insertItems as insertPastWorkItems, insertPastWork, insertPhases as insertPastWorkPhases, insertSources as insertPastWorkSources, putIntoPhases as putPastWorkIntoPhases, readPastWork, repositoriesOf as pastWorkRepositoriesOf, writeJoined as writePastWorkJoined, writePastWork } from '../src/specs/past-work/store.ts'
@@ -1166,14 +1167,14 @@ function ruleCheckFixture(make: (c: { projectId: string; featureId: string; chec
 }
 
 /** OLD-5: a sample of the rules of A's old system, with a rule that its owner has before them. */
-function ruleSampleFixture(make: (c: { projectId: string; systemId: string; sampleId: string; ruleId: string; userId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+function ruleSampleFixture(make: (c: { projectId: string; systemId: string; sampleId: string; ruleId: string; userId: string; fileId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aSpecProject(ctx, { repository: true })
       const userId = ctx.members.A.owner.userId
       const at = new Date(ctx.world.clock.now)
       const system = { id: Bun.randomUUIDv7(), projectId: p.projectId, name: 'A secret old system with a sample' }
-      const [sampleId, text] = [Bun.randomUUIDv7(), 'A secret rule that was drawn by chance']
+      const [sampleId, fileId, text] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), 'A secret rule that was drawn by chance']
       const ruleId = await ctx.world.t.db.withOrg(
         ctx.orgA.id,
         async (tx) => {
@@ -1189,12 +1190,16 @@ function ruleSampleFixture(make: (c: { projectId: string; systemId: string; samp
           await setGraders(tx, { id: sampleId, projectId: p.projectId }, [userId], userId, at)
           const { id } = (await drawnPlacesOf(tx, sampleId))[0]!
           await hold(tx, sampleId, userId, { ruleId: id, until: at })
+          // EAS-6: what an expert without an account said of it, in a file
+          const file = { id: fileId, projectId: p.projectId, sampleId, name: 'secret-verdicts.xlsx', expert: 'A secret expert', doubled: 0 }
+          await insertVerdictFile(tx, { ...file, sha256: 'd'.repeat(64), by: userId, at })
+          await insertVerdictRows(tx, file, [{ sheet: 'Verdicts', row: 2, sampleRuleId: id, expert: null, said: 'Right', words: null, answer: 'right', right: null, sure: null, remark: 'A secret remark', problem: null }])
           return id
         },
         { userId },
       )
-      const input = make({ projectId: p.projectId, systemId: system.id, sampleId, ruleId, userId }, ctx)
-      return { input, ids: [...p.ids, system.id, sampleId, ruleId, text], mixed: underB(ctx, input) }
+      const input = make({ projectId: p.projectId, systemId: system.id, sampleId, ruleId, userId, fileId }, ctx)
+      return { input, ids: [...p.ids, system.id, sampleId, ruleId, fileId, text, 'secret-verdicts.xlsx', 'A secret expert', 'A secret remark'], mixed: underB(ctx, input) }
     },
   }
 }
@@ -7146,6 +7151,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleSamples.next': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
   'specs.ruleSamples.grade': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, ruleId: p.ruleId }, body: { answer: 'right' } })),
   'specs.ruleSamples.rules': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
+  'specs.ruleSamples.workbook': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
+  'specs.ruleSamples.files': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId } })),
+  'specs.ruleSamples.bringFile': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId }, query: { name: 'verdicts.xlsx' } })),
+  'specs.ruleSamples.file': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, fileId: p.fileId } })),
+  'specs.ruleSamples.decideFile': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, fileId: p.fileId }, body: { expert: 'Somebody' } })),
+  'specs.ruleSamples.takeFile': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, fileId: p.fileId }, body: { seen: 'e'.repeat(64) } })),
+  'specs.ruleSamples.takeFileBack': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, fileId: p.fileId } })),
+  'specs.ruleSamples.dropFile': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, sampleId: p.sampleId, fileId: p.fileId } })),
   'specs.valueChanges.list': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.valueChanges.get': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } })),
   'specs.valueChanges.change': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { placeIds: [p.placeId] } })),

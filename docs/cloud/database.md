@@ -2463,6 +2463,12 @@ The base tables:
   of Studio has: who may not open the project gets nothing of them, also not in the export of the organisation. Expand only: two policies.
 - `0691_pull_request_explanations.sql` (PRQ-4) adds `pull_request_explanations`, what the model of the organisation wrote about one commit of a pull request, who asked for it and what
   it cost, on the tenant convention. It goes with the pull request, and when the one of a newer commit is written. Expand only: a new table.
+- `0692_verdict_files.sql` and `0693_verdict_files_indexes.sql` (EAS-6, [verdicts in Excel](../specs/rule-checks.md#verdicts-in-excel)) add two tables on the tenant convention
+  with `area_limit`: `rule_sample_files`, a table with verdicts that somebody brought back for a sample of rules (its name, a SHA-256 of its bytes and where it stands, not the
+  file), and `rule_sample_file_rows`, its rows: what stood in them, what that means, and what became of it at the rule. `rule_sample_grades` and `rule_checks` get the name of an
+  expert who has no account (`expert_name`, and `expert_key` to know them again), `rule_sample_grades` also the file, how sure the expert is and a remark, `rule_checks` who brought
+  the verdict, `feature_rules` whose verdict confirmed the rule. The files go with their sample, and one that was not taken over can be deleted with every name in it. `0693`
+  builds the indexes on the tables that were there, concurrently. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

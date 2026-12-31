@@ -74,17 +74,20 @@ async function answer(tx: OrgTx, documentId: string, ruleId: string): Promise<Co
   return { ruleId, certainty: certaintyOf(row), counts: countsOf(rows) }
 }
 
-/** Confirms the rule in its present words in a person's name. `actor`: who made the change, null for the platform itself (RUL-3: a correction that landed). */
-export async function writeConfirmation(tx: OrgTx, events: SpecsEventContext, doc: Pick<FeatureDocumentRow, 'id' | 'projectId'>, ruleId: string, personId: string, actor: SpecsChangeActor | null, now: Date): Promise<void> {
+/**
+ * Confirms the rule in its present words in a person's name. `actor`: who made the change, null for the platform itself (RUL-3: a correction that
+ * landed). `expert`: the name of somebody without an account who said so in a table, for whom the person vouches (EAS-6).
+ */
+export async function writeConfirmation(tx: OrgTx, events: SpecsEventContext, doc: Pick<FeatureDocumentRow, 'id' | 'projectId'>, ruleId: string, personId: string, actor: SpecsChangeActor | null, now: Date, expert?: string): Promise<void> {
   await tx.named('specs.rule_confirmations.confirm')`
-    update feature_rules set confirmed_at = ${now}, confirmed_by = ${personId}, confirmed_text = text, confirmed_key = text_key, updated_at = ${now}
+    update feature_rules set confirmed_at = ${now}, confirmed_by = ${personId}, confirmed_expert = ${expert ?? null}, confirmed_text = text, confirmed_key = text_key, updated_at = ${now}
     where org_id = ${tx.orgId} and id = ${ruleId}`
   await recordSpecsEvent(tx, events, event(doc, ruleId, actor, 'specs.rule.confirmed'))
 }
 
 export async function takeConfirmationBack(tx: OrgTx, events: SpecsEventContext, doc: Pick<FeatureDocumentRow, 'id' | 'projectId'>, ruleId: string, actor: SpecsChangeActor | null, now: Date): Promise<void> {
   await tx.named('specs.rule_confirmations.unconfirm')`
-    update feature_rules set confirmed_at = null, confirmed_by = null, confirmed_text = null, confirmed_key = null, unconfirmed_at = ${now}, updated_at = ${now}
+    update feature_rules set confirmed_at = null, confirmed_by = null, confirmed_expert = null, confirmed_text = null, confirmed_key = null, unconfirmed_at = ${now}, updated_at = ${now}
     where org_id = ${tx.orgId} and id = ${ruleId}`
   await recordSpecsEvent(tx, events, event(doc, ruleId, actor, 'specs.rule.unconfirmed'))
 }
@@ -211,7 +214,7 @@ export async function importConfirmations(tx: OrgTx, events: SpecsEventContext, 
   for (const { rule, entry } of plan) {
     const by = entry.by && members.has(entry.by.toLowerCase()) ? entry.by.toLowerCase() : null
     await tx.named('specs.rule_confirmations.take_over')`
-      update feature_rules set confirmed_at = ${new Date(entry.at)}, confirmed_by = ${by}, confirmed_text = ${entry.text}, confirmed_key = ${wordingKey(entry.text)}, updated_at = ${now}
+      update feature_rules set confirmed_at = ${new Date(entry.at)}, confirmed_by = ${by}, confirmed_expert = null, confirmed_text = ${entry.text}, confirmed_key = ${wordingKey(entry.text)}, updated_at = ${now}
       where org_id = ${tx.orgId} and id = ${rule.id}`
     await recordSpecsEvent(tx, events, event(doc, rule.id, actor, 'specs.rule.confirmed', true))
   }

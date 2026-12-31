@@ -271,15 +271,17 @@ export const SCANS: readonly Scan[] = [
       from old_spec_decisions x where x.org_id = ${tx.orgId} and x.id > ${after}::uuid order by x.id limit ${limit}`,
   },
   {
-    // OLD-5: the rules of an old system as they were drawn, and what experts said is right; one place for a sample
+    // OLD-5: the rules of an old system as they were drawn, and what experts said is right, on the page or in a table (EAS-6); one place for a sample
     kind: 'rule_sample',
-    tables: ['rule_samples', 'rule_sample_layers', 'rule_sample_rules', 'rule_sample_grades'],
+    tables: ['rule_samples', 'rule_sample_layers', 'rule_sample_rules', 'rule_sample_grades', 'rule_sample_files', 'rule_sample_file_rows'],
     rows: 5,
     read: (tx, after, limit) => tx.named('knowledge.places.rule_samples')<ScanRow>`
       select s.id::text as id, s.id::text as object, s.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(
         (select jsonb_agg(l.title) from rule_sample_layers l where l.org_id = s.org_id and l.sample_id = s.id),
         (select jsonb_agg(jsonb_build_array(r.title, r.heading, r.rule_text)) from rule_sample_rules r where r.org_id = s.org_id and r.sample_id = s.id),
-        (select jsonb_agg(g.right_text) from rule_sample_grades g where g.org_id = s.org_id and g.sample_id = s.id)) as text
+        (select jsonb_agg(jsonb_build_array(g.right_text, g.remark)) from rule_sample_grades g where g.org_id = s.org_id and g.sample_id = s.id),
+        (select jsonb_agg(jsonb_build_array(w.words, w.right_text, w.remark)) from rule_sample_files f join rule_sample_file_rows w on w.org_id = f.org_id and w.file_id = f.id
+          where f.org_id = s.org_id and f.sample_id = s.id)) as text
       from rule_samples s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
   {

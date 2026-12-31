@@ -451,13 +451,13 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'document_id', 'rule_id', 'expert_user_id', 'state', 'needed', 'wording', 'right_text', 'code_wrong',
       'suggestion_id', 'landed_at', 'open_point_id', 'sent_by', 'sent_at', 'passed_by', 'answered_at', 'created_at', 'updated_at', 'proposal_id',
-      'proposal_text', 'proposal_why',
+      'proposal_text', 'proposal_why', 'expert_name', 'brought_by',
     ],
     pageRows: 200,
     page: (tx, after, limit) => tx.named('privacy.export_t_rule_checks')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.rule_id, t.expert_user_id, t.state, t.needed, t.wording, t.right_text, t.code_wrong,
           t.suggestion_id, t.landed_at, t.open_point_id, t.sent_by, t.sent_at, t.passed_by, t.answered_at, t.created_at, t.updated_at, t.proposal_id,
-          t.proposal_text, t.proposal_why
+          t.proposal_text, t.proposal_why, t.expert_name, t.brought_by
         from rule_checks t
         where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -539,10 +539,39 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
   rule_sample_grades: {
     columns: [
       'id', 'org_id', 'project_id', 'sample_id', 'sample_rule_id', 'user_id', 'nth', 'answer', 'right_text', 'check_id', 'graded_at', 'replaced_at',
+      'expert_name', 'file_id', 'sure', 'remark', 'late',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_rule_sample_grades')<Row>`
-        select t.id, t.org_id, t.project_id, t.sample_id, t.sample_rule_id, t.user_id, t.nth, t.answer, t.right_text, t.check_id, t.graded_at, t.replaced_at
+        select t.id, t.org_id, t.project_id, t.sample_id, t.sample_rule_id, t.user_id, t.nth, t.answer, t.right_text, t.check_id, t.graded_at, t.replaced_at,
+          t.expert_name, t.file_id, t.sure, t.remark, t.late
         from rule_sample_grades t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  rule_sample_files: {
+    columns: [
+      'id', 'org_id', 'project_id', 'sample_id', 'number', 'name', 'sha256', 'expert', 'state', 'doubled', 'brought_by', 'brought_at', 'taken_by',
+      'taken_at', 'taken_back_by', 'taken_back_at', 'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_rule_sample_files')<Row>`
+        select t.id, t.org_id, t.project_id, t.sample_id, t.number, t.name, t.sha256, t.expert, t.state, t.doubled, t.brought_by, t.brought_at, t.taken_by,
+          t.taken_at, t.taken_back_by, t.taken_back_at, t.updated_at
+        from rule_sample_files t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  rule_sample_file_rows: {
+    columns: [
+      'id', 'org_id', 'project_id', 'file_id', 'position', 'sheet', 'row_number', 'sample_rule_id', 'expert', 'said', 'words', 'answer', 'right_text',
+      'sure', 'remark', 'problem', 'decided', 'left_out', 'grade_id', 'check_id', 'effect', 'point',
+    ],
+    pageRows: 200,
+    page: (tx, after, limit) => tx.named('privacy.export_t_rule_sample_file_rows')<Row>`
+        select t.id, t.org_id, t.project_id, t.file_id, t.position, t.sheet, t.row_number, t.sample_rule_id, t.expert, t.said, t.words, t.answer,
+          t.right_text, t.sure, t.remark, t.problem, t.decided, t.left_out, t.grade_id, t.check_id, t.effect, t.point
+        from rule_sample_file_rows t
         where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,

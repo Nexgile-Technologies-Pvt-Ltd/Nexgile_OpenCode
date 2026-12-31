@@ -1421,11 +1421,22 @@ stop a run of the kind `check`, too.
 | `POST …/:sampleId/next` | `specs.ruleSamples.next` | `specs.document.suggest`, and asked to grade |
 | `POST …/:sampleId/rules/:ruleId/grade` | `specs.ruleSamples.grade` | the same, and the rule was given to the caller |
 | `GET …/:sampleId/rules?show=` | `specs.ruleSamples.rules` | `specs.document.read`; answers of others only with `specs.document.edit` |
+| `GET …/:sampleId/workbook?rules=&code=&language=` | `specs.ruleSamples.workbook` | `specs.document.suggest` |
+| `GET …/:sampleId/files` | `specs.ruleSamples.files` | `specs.document.edit` |
+| `POST …/:sampleId/files?name=&expert=` | `specs.ruleSamples.bringFile` | `specs.document.edit`; the body is the file |
+| `GET …/:sampleId/files/:fileId?show=` | `specs.ruleSamples.file` | `specs.document.edit` |
+| `PATCH …/:sampleId/files/:fileId` | `specs.ruleSamples.decideFile` | `specs.document.edit` |
+| `POST …/:sampleId/files/:fileId/take` | `specs.ruleSamples.takeFile` | `specs.document.edit` |
+| `POST …/:sampleId/files/:fileId/take-back` | `specs.ruleSamples.takeFileBack` | `specs.document.edit` |
+| `DELETE …/:sampleId/files/:fileId` | `specs.ruleSamples.dropFile` | `specs.document.edit` |
 
 - **The draw and the figure** are pure, in `packages/spec-model/src/rule-samples.ts`; `draw.ts` gives it the rules and the ranks (a digest of seed and rule).
   `turn.ts` is pure too: who gets which rule, and when it is enough. `store.ts` has the rows; whoever changes a sample holds its row.
 - **What a grade does** in the project is the answer to a check of the rule (`rule-checks/service.ts`), in transactions of its own after the grade is
   kept, and only while the rule has the words of the draw.
+- **Verdicts in Excel** (EAS-6, `verdict-files/`, migrations `0674_verdict_files.sql` and `0675_verdict_files_indexes.sql`,
+  [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md#verdicts-in-excel)): `send.ts` writes the table, `read-file.ts` reads one that came back,
+  `place.ts` (pure) says what each row means, `look.ts` what would become of it, `files.ts` takes it over and back, and `effects.ts` does at the rules what it asks for.
 - **Events** `specs.rule_sample.changed`: ids, counts and codes. Kill switch `specs.rule_samples`. Tests: `rule-samples/__tests__/`,
   `packages/spec-model/src/__tests__/rule-samples.test.ts` (1,000 simulated samples).
 

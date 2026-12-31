@@ -2587,9 +2587,9 @@ export const AUDIT_ACTIONS = {
   },
   'specs.rule_sample.changed': {
     targetType: 'rule_sample',
-    details: z.strictObject({ project_id: Uuid, change: z.enum(RULE_SAMPLE_CHANGES), sample: z.number().int().min(1), rules: Count.optional(), people: Count.optional(), place: Count.optional(), answer: z.enum(RULE_GRADES).optional() }),
+    details: z.strictObject({ project_id: Uuid, change: z.enum(RULE_SAMPLE_CHANGES), sample: z.number().int().min(1), rules: Count.optional(), people: Count.optional(), place: Count.optional(), answer: z.enum(RULE_GRADES).optional(), file: Count.optional() }),
     description:
-      'A sample of the rules of an old system (OLD-5): somebody had the server draw it (`drawn`, with how many `rules` its goal asks for and how many `people` grade it), said who grades it (`people`) or ended it (`ended`); an expert graded a rule (`graded`, the `answer`, and the `place` of the rule in the draw); or the sample was finished with that grade, because it is `enough` for its goal or `all` rules are graded. `sample`: its number in the project. The entry holds nothing of a rule.',
+      'A sample of the rules of an old system (OLD-5): somebody had the server draw it (`drawn`, with how many `rules` its goal asks for and how many `people` grade it), said who grades it (`people`) or ended it (`ended`); an expert graded a rule (`graded`, the `answer`, and the `place` of the rule in the draw); or the sample was finished with that grade, because it is `enough` for its goal or `all` rules are graded. Verdicts that experts without an account gave in a table (EAS-6) were taken over (`file_taken`, how many `rules`, and the number of the `file` in the sample) or taken back (`file_taken_back`), after which a sample that they had finished is graded again (`reopened`). `sample`: its number in the project. The entry holds nothing of a rule, no expert\'s name and no name of a file.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'graded', sample: 1, place: 12, answer: 'right' },
   },
   'specs.old_system.published': {

@@ -1202,6 +1202,12 @@
   "rule_sample_grades": {
     "optional": true
   },
+  "rule_sample_files": {
+    "optional": true
+  },
+  "rule_sample_file_rows": {
+    "optional": true
+  },
   "rule_sample_layers": {
     "optional": true
   },

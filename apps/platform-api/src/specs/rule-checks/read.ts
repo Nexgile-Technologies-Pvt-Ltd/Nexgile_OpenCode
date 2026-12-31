@@ -184,6 +184,7 @@ interface LightCheck extends Said, Placed {
   textKey: string
   confirmedKey: string | null
   confirmedBy: string | null
+  confirmedExpert: string | null
   suggestionStatus: CheckRow['suggestionStatus']
   /** Its answer went into an open point, and that is decided or dismissed. */
   settled: boolean
@@ -192,8 +193,8 @@ interface LightCheck extends Said, Placed {
 }
 
 const lightChecks = (tx: OrgTx, projectId: string) => tx.named('specs.rule_checks.light')<LightCheck>`
-  select c.document_id as "documentId", c.rule_id as "ruleId", c.expert_user_id as "expertId", left(u.display_name, 200) as "expertName", c.state, c.needed, c.wording_key as "wordingKey", c.right_key as "rightKey",
-         c.sent_by as "sentBy", r.position, r.text_key as "textKey", r.confirmed_key as "confirmedKey", r.confirmed_by as "confirmedBy", s.status as "suggestionStatus",
+  select c.document_id as "documentId", c.rule_id as "ruleId", c.expert_user_id as "expertId", c.expert_key as "expertKey", coalesce(c.expert_name, left(u.display_name, 200)) as "expertName", c.state, c.needed, c.wording_key as "wordingKey", c.right_key as "rightKey",
+         c.sent_by as "sentBy", r.position, r.text_key as "textKey", r.confirmed_key as "confirmedKey", r.confirmed_by as "confirmedBy", r.confirmed_expert as "confirmedExpert", s.status as "suggestionStatus",
          coalesce(o.state not in ('proposed', 'open'), false) as settled,
          exists (select 1 from spec_suggestions p where p.org_id = c.org_id and p.id = c.proposal_id and p.status = 'pending') as proposed
   from rule_checks c
@@ -265,7 +266,7 @@ function add(counts: RuleCheckCounts, c: LightCheck): void {
 export async function progressOf(tx: OrgTx, project: SpecsProjectRef, userId: string, by: 'me' | 'everyone'): Promise<RuleCheckProgress> {
   const [rules, order, people] = [await askedRules(tx, project.id, by, userId), await orderOf(tx, project.id), await projectPeople(tx, project)]
   const all = noCounts()
-  const byPerson = new Map<string | null, { name: string | null; counts: RuleCheckCounts }>()
+  const byPerson = new Map<string | null, { id: string | null; name: string | null; isOutside: boolean; counts: RuleCheckCounts }>()
   const byArea = new Map<string, { rules: number; confirmed: number; counts: RuleCheckCounts }>()
   for (const rule of rules) {
     const area = byArea.get(rule.documentId) ?? { rules: 0, confirmed: 0, counts: noCounts() }
@@ -273,8 +274,9 @@ export async function progressOf(tx: OrgTx, project: SpecsProjectRef, userId: st
     area.rules++
     if (rule.confirmed) area.confirmed++
     for (const c of rule.checks) {
-      const who = byPerson.get(c.expertId) ?? { name: c.expertName, counts: noCounts() }
-      byPerson.set(c.expertId, who)
+      const key = c.expertKey === null ? c.expertId : `outside ${c.expertKey}`
+      const who = byPerson.get(key) ?? { id: c.expertId, name: c.expertName, isOutside: c.expertKey !== null, counts: noCounts() }
+      byPerson.set(key, who)
       for (const counts of [all, area.counts, who.counts]) add(counts, c)
     }
   }
@@ -283,8 +285,8 @@ export async function progressOf(tx: OrgTx, project: SpecsProjectRef, userId: st
     rules: rules.length,
     confirmed: count((r) => r.confirmed),
     counts: all,
-    people: [...byPerson]
-      .map(([id, p]) => ({ id, name: p.name, active: id !== null && mayAnswer(people.get(id)), counts: p.counts }))
+    people: [...byPerson.values()]
+      .map(({ id, name, isOutside, counts }) => ({ id, name, active: id !== null && mayAnswer(people.get(id)), ...(isOutside ? { isOutside } : {}), counts }))
       .sort((a, b) => b.counts.waiting - a.counts.waiting || (a.name ?? '').localeCompare(b.name ?? '', 'en') || ((a.id ?? '') < (b.id ?? '') ? -1 : 1)),
     areas: order.features.flatMap((f) => (byArea.has(f.id) ? [{ feature: featureJson(f), ...byArea.get(f.id)! }] : [])),
     attention: { nobody: count((r) => r.nobody), wrong: count((r) => r.wrong), disagree: count((r) => r.disagree) },
@@ -297,7 +299,7 @@ export async function rulesList(tx: OrgTx, project: SpecsProjectRef, userId: str
   const list = asked
     .filter((r) => (query.show === 'all' || r[query.show]) && (query.documentId === undefined || r.documentId === query.documentId))
     // who waits, when it is asked what waits for somebody
-    .filter((r) => personId === undefined || r.checks.some((c) => c.expertId === personId && (query.show !== 'waiting' || waits(c))))
+    .filter((r) => personId === undefined || r.checks.some((c) => c.expertId === personId && c.expertKey === null && (query.show !== 'waiting' || waits(c))))
     .sort((a, b) => compare(order, a, b))
   let from = 0
   if (query.cursor !== undefined) {
@@ -319,7 +321,7 @@ export async function rulesList(tx: OrgTx, project: SpecsProjectRef, userId: str
       const feature = features.get(r.documentId)
       if (!rule || !feature) return []
       const mine = checks.filter((c) => c.ruleId === r.ruleId)
-      const waiting = new Set(r.checks.filter(waits).map((c) => c.expertId))
+      const waiting = new Set(r.checks.filter(waits).map((c) => c.expertKey ?? c.expertId))
       return [
         {
           rule: { id: rule.id, ref: rule.ref, text: rule.text },
@@ -331,9 +333,10 @@ export async function rulesList(tx: OrgTx, project: SpecsProjectRef, userId: str
           checks: mine.slice(0, 200).map((c) => ({
             id: c.id,
             person: person(c.expertId, c.expertName),
+            ...(c.expertKey === null ? {} : { outside: { name: c.expertName!, broughtBy: c.broughtBy } }),
             active: c.expertId !== null && mayAnswer(people.get(c.expertId)),
             state: c.state,
-            waits: waiting.has(c.expertId),
+            waits: waiting.has(c.expertKey ?? c.expertId),
             sentAt: c.sentAt.toISOString(),
             earlierWording: c.state !== 'waiting' && c.wordingKey !== rule.textKey && c.rightKey !== rule.textKey,
             passedBy: person(c.passedBy, c.passedByName),

@@ -401,12 +401,12 @@ export const REPLACEMENT_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'org_id', 'project_id', 'document_id', 'ref', 'text', 'section', 'heading', 'position', 'live_since', 'live_spec_id', 'gone_at',
       'retired_at', 'retired_reason', 'retired_spec_id', 'replaced_by', 'created_at', 'updated_at', 'confirmed_at', 'confirmed_by', 'confirmed_text',
-      'unconfirmed_at', 'read_text', 'kind', 'requirement_id', 'has_criteria',
+      'unconfirmed_at', 'read_text', 'kind', 'requirement_id', 'has_criteria', 'confirmed_expert',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_feature_rules')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.ref, t.text, t.section, t.heading, t.position, t.live_since, t.live_spec_id, t.gone_at,
         t.retired_at, t.retired_reason, t.retired_spec_id, t.replaced_by, t.created_at, t.updated_at, t.confirmed_at, t.confirmed_by,
-        t.confirmed_text, t.unconfirmed_at, t.read_text, t.kind, t.requirement_id, t.has_criteria
+        t.confirmed_text, t.unconfirmed_at, t.read_text, t.kind, t.requirement_id, t.has_criteria, t.confirmed_expert
         from feature_rules t
         where t.org_id = ${tx.orgId}
           and exists (select 1 from spec_projects p where p.org_id = t.org_id and p.id = t.project_id)

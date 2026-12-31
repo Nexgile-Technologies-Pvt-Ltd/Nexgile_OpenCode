@@ -105,6 +105,8 @@ import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-reche
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
 import { registerPastWorkJobs, startPastWork } from './specs/past-work/index.ts'
 import { registerRuleReasonsJobs, startRuleReasons } from './specs/rule-reasons/index.ts'
+import { ruleSamplesEnv } from './specs/rule-samples/routes.ts'
+import { registerVerdictFileJobs } from './specs/rule-samples/verdict-files/effects.ts'
 import { ruleVerdictsEnv, startRuleVerdicts } from './specs/rule-verdicts/env.ts'
 import { startReading } from './specs/recovery/reading.ts'
 import { registerRuleVerdictJobs } from './specs/rule-verdicts/take-back.ts'
@@ -1590,6 +1592,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPastWorkJobs(registry, deps)
     // SOU-5: what was asked for, compared with the rules of the features
     registerRuleReasonsJobs(registry, deps)
+    registerVerdictFileJobs(registry, () => ruleSamplesEnv(deps))
     registerOldSystemJobs(registry, deps)
     registerOldSystemFilesJobs(registry, () => oldSystemFilesEnv(deps))
     registerProductForkJobs(registry, deps)

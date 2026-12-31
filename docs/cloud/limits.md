@@ -1591,13 +1591,21 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleReasons.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
 | `specs.ruleReasons.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
 | `specs.ruleReasons.wishes` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-reasons/wishes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SOU-5 |
+| `specs.ruleSamples.bringFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.decideFile` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.dropFile` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.files` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.grade` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/rules/:ruleId/grade) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.next` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/next) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.plan` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.takeFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId/take) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.takeFileBack` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/files/:fileId/back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleSamples.workbook` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/workbook) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleVerdicts.code` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/code) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleVerdicts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleVerdicts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
@@ -2765,6 +2773,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.requirementCases.put` | request | 512 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.returnedFiles.add` | request | 8 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
+| A request body of `specs.ruleSamples.bringFile` | request | 10 MiB | — | 413 `payload_too_large` | OLD-5 |
 | A request body of `specs.sentPages.send` | request | 256 KiB | — | 413 `payload_too_large` | BIG-3 |
 | A request body of `specs.sentPages.take` | request | 1 MiB | — | 413 `payload_too_large` | BIG-3 |
 | A request body of `specs.severalAnswers.offer` | request | 512 KiB | — | 413 `payload_too_large` | NXT-2 |
@@ -3050,6 +3059,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reminders of rules that wait | person and project | 2, after 5 and 10 working days | — | no more is sent | RUL-3 |
 | Rules drawn for a sample of an old system; people who grade one | sample | 2,500; 100 | — | a sample never asks for more rules; 400 `validation_failed` for more people | OLD-5 |
 | A drawn rule that is kept for the person who has it before them | person and sample | one rule | 15 minutes | somebody else gets it; the answer of the first person still counts as a second one | OLD-5 |
+| A table with verdicts of experts that somebody brings back; its rows with something in them | request | 10 MiB; 5,000 | — | refused, with what to do (`details.reason`) | EAS-6 |
+| Tables with verdicts that one sample keeps | sample | 200 | — | 409 `conflict` with `details.reason` `file_many` | EAS-6 |
 | Characters of a meeting that are read at once for what was decided | agent job | 32,000 | — | the next part is a job of its own | KNW-4 |
 | Parts of a meeting that are read | file and project | 16 | — | the rest is not read, and the panel says so | KNW-4 |
 | Decisions, things to do and what was only talked about of a meeting | file and project | 400, 40 of one part | — | the rest is left out, and the panel says how many | KNW-4 |
