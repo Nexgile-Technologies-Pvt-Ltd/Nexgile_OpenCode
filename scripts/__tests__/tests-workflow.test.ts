@@ -68,9 +68,25 @@ describe('test.yml', () => {
   test('the Windows unit job type checks every package in the nightly run and by hand, after the tests, also when they failed', () => {
     const typecheck = step('unit', 'Type check every package (Windows, nightly and by hand)')
     expect(typecheck.run).toBe('bun run typecheck:all')
-    expect(typecheck.if).toBe("${{ !cancelled() && runner.os == 'Windows' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
+    expect(typecheck.if).toBe("${{ !cancelled() && runner.os == 'Windows' && matrix.part == 2 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
     const steps = workflow.jobs.unit!.steps!
-    expect(steps.indexOf(typecheck)).toBeGreaterThan(steps.indexOf(step('unit', 'Run full test suite')))
+    expect(steps.indexOf(typecheck)).toBeGreaterThan(steps.indexOf(step('unit', 'Run this part of the tests')))
+  })
+
+  // Run 52878227212 (31 Dec): the one Linux job was stopped at 60 minutes with 956 of 6,811 files done
+  test('the unit tests run in parts: the job name, the list of parts and the step name the same count, on arm64 too', () => {
+    const arm64 = (yaml.load(readFileSync(join(ROOT, '.github/workflows/linux-packages.yml'), 'utf8')) as { jobs: Record<string, unknown> }).jobs['unit-arm64']
+    for (const [job, name, run] of [
+      [workflow.jobs.unit, 'Unit tests (${{ matrix.os }}, part ${{ matrix.part }}/6)', step('unit', 'Run this part of the tests').run],
+      [arm64, 'Unit tests (ubuntu-24.04-arm, part ${{ matrix.part }}/6)', (arm64 as { steps: Step[] }).steps.find(s => s.name === 'Unit tests')?.run],
+    ] as const) {
+      const unit = job as { name: string; 'timeout-minutes': number; strategy: { 'fail-fast': boolean; matrix: { part: number[] } } }
+      expect(unit).toMatchObject({ name, 'timeout-minutes': 60, strategy: { 'fail-fast': false, matrix: { part: [1, 2, 3, 4, 5, 6] } } })
+      // a pipe into the saved output must not hide the exit code
+      expect(run).toMatch(/set -o pipefail\nbun scripts\/ci\/unit-part\.ts \$\{\{ matrix\.part \}\}\/6 2>&1 \| tee /)
+    }
+    // Two parts of one system must not write over each other's list of what is red
+    expect(workflow.jobs.unit!.steps!.find(s => s.name === 'Upload the failing test files')!.with).toMatchObject({ name: 'unit-failures-${{ matrix.os }}-${{ matrix.part }}' })
   })
 
   test('LNG-1: the score of the Knowledge search is measured in the nightly run and by hand, with the real model and the database of infra/compose.yaml', () => {

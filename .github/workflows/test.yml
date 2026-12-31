@@ -1,7 +1,7 @@
 name: Tests
 
 # Full unit suite (bun test, then each *.isolated.ts file on its own) on Linux,
-# macOS and Windows, and the desktop app's Playwright end-to-end tests in shards,
+# macOS and Windows, in six parts each, and the desktop app's Playwright end-to-end tests in shards,
 # including the accessibility targets and performance budgets (docs/quality.md),
 # and the performance trend report per OS (perf-report, DSK-10). End-to-end runs
 # on Linux and Windows for every push and pull request, and on macOS as well in
@@ -45,11 +45,10 @@ concurrency:
 
 jobs:
   unit:
-    name: Unit tests (${{ matrix.os }})
+    name: Unit tests (${{ matrix.os }}, part ${{ matrix.part }}/6)
     runs-on: ${{ matrix.os }}
-    # The Linux run is stopped at 30 minutes: 1,356 of about 1,770 files by then on 736d5909 (run 46539894602), and
-    # ~35 minutes for the whole suite on a 4-CPU machine. Windows is slower still: its first full list of failures
-    # needs one run that ends (DSK-06, DSK-13)
+    # In one job the suite came to no end any more: on 31 Dec 2026 the Linux job was stopped at 60 minutes with 956 of
+    # 6,811 files done (run 52878227212), and what was red behind them was seen by nobody (docs/ci.md, "Tests")
     timeout-minutes: 60
     # macOS fails the run like Linux since three runs in a row passed (DSK-12: 47055776031, 47056042801,
     # 47069073631 on 3 Dec 2026). Windows stays advisory until it passes on Bun 1.4.4: Bun 1.3.10 crashed there
@@ -59,6 +58,8 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.unit-os && inputs.unit-os != 'all' && format('["{0}"]', inputs.unit-os) || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        # The job's name and "Run this part of the tests" name the same count
+        part: [1, 2, 3, 4, 5, 6]
 
     steps:
       - name: Checkout
@@ -105,11 +106,11 @@ jobs:
       # uv runs the Office tools (docx_tool.py, xlsx_tool.py) that the export tests call; without it they skip
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Run full test suite
+      - name: Run this part of the tests
         shell: bash
         run: |
           set -o pipefail
-          bun run test 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
+          bun scripts/ci/unit-part.ts ${{ matrix.part }}/6 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
 
       # The list DSK-06 (Windows), DSK-12 (macOS) and DSK-11 (Linux) work from.
       - name: List failing test files
@@ -117,7 +118,7 @@ jobs:
         shell: bash
         run: |
           {
-            echo "### Failing test files (${{ matrix.os }})"
+            echo "### Failing test files (${{ matrix.os }}, part ${{ matrix.part }})"
             echo ""
             bun scripts/ci/failing-test-files.ts "$RUNNER_TEMP/unit-output.txt" | sed 's/^/- /'
           } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -127,7 +128,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-failures-${{ matrix.os }}
+          name: unit-failures-${{ matrix.os }}-${{ matrix.part }}
           path: |
             ${{ runner.temp }}/failing-test-files.txt
             ${{ runner.temp }}/unit-output.txt
@@ -136,8 +137,9 @@ jobs:
       # FND-02: on Windows `bun run` runs package.json scripts with Bun Shell (docs/ci.md, "Scripts that run on
       # Windows"), so typecheck:all is run there too, after the tests and also when they failed. Nightly and by
       # hand only: it takes about 8 minutes on a 4-core Linux machine, and the guard checks the scripts on every push.
+      # In part 2, since part 1 has the isolated tests on top.
       - name: Type check every package (Windows, nightly and by hand)
-        if: ${{ !cancelled() && runner.os == 'Windows' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        if: ${{ !cancelled() && runner.os == 'Windows' && matrix.part == 2 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
         shell: bash
         run: bun run typecheck:all
 

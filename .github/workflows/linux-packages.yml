@@ -431,12 +431,16 @@ jobs:
         run: bun scripts/ci/linux-signature-checks.ts "$RUNNER_TEMP/pkgs/a"
 
   unit-arm64:
-    name: Unit tests (ubuntu-24.04-arm)
+    name: Unit tests (ubuntu-24.04-arm, part ${{ matrix.part }}/6)
     if: ${{ !inputs.release-artifacts }}
     runs-on: ubuntu-24.04-arm
-    # The whole suite, as test.yml's unit job, which has 60 minutes for it: on 10 Dec 2026 this job took 28 min 57 s
-    # and 29 min 58 s, and run 48615624217 (617e092cc) reached 30 minutes with about three quarters of the tests run
+    # The whole suite in six parts, as test.yml's unit job, which has 60 minutes for each: in one job it came to no end
+    # any more (docs/ci.md, "Tests")
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -460,13 +464,13 @@ jobs:
         run: |
           uname -m
           set -o pipefail
-          bun run test 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
+          bun scripts/ci/unit-part.ts ${{ matrix.part }}/6 2>&1 | tee "$RUNNER_TEMP/unit-output.txt"
 
       - name: List the failing test files
         if: ${{ failure() }}
         run: |
           {
-            echo "### Failing test files on arm64 (compare with the x64 unit job of the same commit)"
+            echo "### Failing test files on arm64 (part ${{ matrix.part }}; compare with the x64 unit jobs of the same commit)"
             echo
             bun scripts/ci/failing-test-files.ts "$RUNNER_TEMP/unit-output.txt" | sed 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"

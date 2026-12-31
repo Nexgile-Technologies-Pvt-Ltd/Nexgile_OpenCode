@@ -35,6 +35,11 @@ describe('failingTestFiles', () => {
     expect(failingTestFiles(output)).toEqual(['packages/shared/src/win.test.ts'])
   })
 
+  it('reads the header of a file as Bun prints it on GitHub', () => {
+    const output = ['::group::packages/shared/src/a.test.ts:', '(pass) a > works [0.1ms]', '::endgroup::', '', '::group::packages/shared/src/b.test.ts:', '(fail) b > breaks [0.2ms]', '::endgroup::'].join('\n')
+    expect(failingTestFiles(output)).toEqual(['packages/shared/src/b.test.ts'])
+  })
+
   it('reads the isolated runs that follow the main run, each with its own header', () => {
     const output = [
       'packages/a/x.test.ts:',

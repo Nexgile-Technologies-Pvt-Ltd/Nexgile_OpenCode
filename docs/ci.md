@@ -17,7 +17,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Workflow | File | Runs on | Jobs |
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
-| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 10 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `windows-spaced-profile` (DSK-08); `merge-reports` per OS; `search-score` nightly and by hand (LNG-1) |
+| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | six parts of `unit` on each of Linux, macOS and Windows; `e2e-build` and 10 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `windows-spaced-profile` (DSK-08); `merge-reports` per OS; `search-score` nightly and by hand (LNG-1) |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
 | Runbook review | `runbook-review.yml` | the 1st of each month 06:17 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Runbooks due for review" issue, listing the runbooks whose last review is more than 90 days old (OPS-09, [`docs/runbooks/README.md`](runbooks/README.md#reviews)) |
@@ -96,18 +96,23 @@ Each job that installs packages (`unit`, `e2e-build`, `e2e`) gives `bun install 
 when that try fails or runs out, a second one: Bun 1.3.10's install has hung at "Resolving dependencies" until the
 job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 47039238647).
 
-- **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, 60 minutes,
-  `fail-fast: false`): uv (for the Office export tools), then `bun run test`, which
-  builds the Pi agent bundle, runs `bun test` and then
-  `scripts/run-isolated-tests.ts` (each `*.isolated.ts` file in its own `bun
-  test ./<file>` process). The Linux and macOS jobs fail the run (macOS since
+- **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, in six parts each, 60 minutes for a part,
+  `fail-fast: false`): uv (for the Office export tools), then `bun scripts/ci/unit-part.ts <part>/6`, which
+  builds the Pi agent bundle and runs `bun test --parallel --shard=<part>/6`: each processor takes a file at a time,
+  and each file has its own globals. Part 1 then also runs `scripts/run-isolated-tests.ts` (each `*.isolated.ts`
+  file in its own `bun test ./<file>` process), also when a file before was red. In one job, one file after the
+  other, the suite came to no end any more: on 31 Dec 2026 the Linux job was stopped at 60 minutes with 956 of 6,811
+  files done (run 52878227212), and `main` had red tests behind them that nobody saw. To see what one part of GitHub
+  did, run the same command here; `bun run test` still runs everything in one process. When the parts come near
+  their 60 minutes, raise the count in `test.yml` and `linux-packages.yml` (the job's name, the list and the step;
+  `scripts/__tests__/tests-workflow.test.ts` keeps them the same). The Linux and macOS jobs fail the run (macOS since
   3 Dec 2026, after three runs in a row passed, DSK-12); the Windows job has
   `continue-on-error: true` until DSK-06 is done and it passes on Bun 1.4.4
   (Bun 1.3.10 crashed there partway through the suite). When the job fails it
   lists the failing test files in
-  the job summary and uploads them (`unit-failures-<os>`, 14 days), using
+  the job summary and uploads them (`unit-failures-<os>-<part>`, 14 days), using
   `scripts/ci/failing-test-files.ts` on the saved output. In the nightly run and
-  runs by hand the Windows job then runs `bun run typecheck:all`, also when the
+  runs by hand part 2 on Windows then runs `bun run typecheck:all`, also when the
   tests failed: `bun run` goes through Bun Shell on Windows (see
   [Scripts that run on Windows](#ci-guards)). A run started by hand
   with the **unit-os** input (`macos-15-intel` for DSK-12's Intel run,
@@ -773,7 +778,7 @@ Rulesets → New branch ruleset, target `main`, "Require status checks to pass")
 that requires these checks, picked by the names GitHub lists:
 
 - `Validate / validate` and `Validate / lint`
-- `Tests / Unit tests (ubuntu-latest)`
+- `Tests / Unit tests (ubuntu-latest, part 1/6)` to `part 6/6`
 - `Tests / End-to-end (ubuntu-latest, shard 1/10)` to `shard 10/10`
 
 Team also gives the two other rulesets this plan relies on: the promotion pull
