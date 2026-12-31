@@ -1,5 +1,5 @@
 # The cloud runner image (RUN-02, infra/runner/README.md): build linux/amd64 and linux/arm64 with the GitHub
-# Actions cache, smoke test the amd64 image (RUN-02's smoke test, RUN-06's browser smoke), scan both for secrets
+# Actions cache, smoke test the amd64 image (RUN-02's smoke test, RUN-06's browser smoke, MCH-7's screen smoke), scan both for secrets
 # and vulnerabilities, make an SPDX SBOM of each, and check each size against infra/runner/image-size.json (10%
 # growth budget). Publishing is OPS-03.
 # The security job checks RUN-09's runner security profile (infra/runner/security/README.md), and the breakout
@@ -553,3 +553,14 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           sudo infra/runner/security/load-apparmor.sh --require
           bash infra/runner/browser-smoke.sh
+
+      # MCH-7: the workspace's screen in the image with programs in Java, GTK, Qt and Electron and LibreOffice, driven as
+      # the Screen panel does it, under the same AppArmor profile (loaded by the step before).
+      - name: Screen smoke
+        if: matrix.arch == 'amd64'
+        env:
+          RUNNER_IMAGE: ${{ env.IMAGE }}
+          SCREEN_SMOKE_DOCKER_ARGS: --security-opt apparmor=nexgile-runner
+        run: |
+          docker buildx build --load -t nexgile/screen-programs:dev infra/runner/screen-programs
+          bun infra/runner/screen-smoke.ts

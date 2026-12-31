@@ -192,7 +192,7 @@ describe.skipIf(!!skipReason)('PRQ-6 on a running runner', () => {
     })
     platform.route('POST', '/internal/v1/runner/person-git/push', async (request) => {
       const asked = (await request.json()) as RunnerPersonPushRequest
-      expect([asked.userId, [REPO_ID, GITLAB_ID].includes(asked.repositoryId)]).toEqual([OLIVIA, true])
+      expect([asked.userId, ([REPO_ID, GITLAB_ID] as string[]).includes(asked.repositoryId)]).toEqual([OLIVIA, true])
       accesses.push(`npp_${randomUUID()}`)
       return Response.json({ username: 'nexgile-person', token: accesses.at(-1)!, expiresAt: new Date(Date.now() + 600_000).toISOString() })
     })

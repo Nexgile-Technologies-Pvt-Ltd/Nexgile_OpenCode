@@ -18,7 +18,7 @@ export const EVENT = { SelectionClear: 29, SelectionRequest: 30, SelectionNotify
 const OP = {
   CreateWindow: 1, ChangeWindowAttributes: 2, GetWindowAttributes: 3, KillClient: 113, ConfigureWindow: 12, GetGeometry: 14, QueryTree: 15, InternAtom: 16,
   ChangeProperty: 18, DeleteProperty: 19, GetProperty: 20, SetSelectionOwner: 22, GetSelectionOwner: 23, ConvertSelection: 24,
-  SendEvent: 25, QueryPointer: 38, TranslateCoordinates: 40, SetInputFocus: 42, GetInputFocus: 43, QueryExtension: 98,
+  SendEvent: 25, GrabServer: 36, UngrabServer: 37, QueryPointer: 38, TranslateCoordinates: 40, SetInputFocus: 42, GetInputFocus: 43, QueryExtension: 98,
   ChangeKeyboardMapping: 100, GetKeyboardMapping: 101, ChangeKeyboardControl: 102,
 } as const
 
@@ -183,6 +183,15 @@ export class XConnection {
   }
 
   /** Resolves once the server has done everything asked of it until now. */
+  /** From now on the server answers this connection alone; the others wait until `letOthersGoOn`, or until this one ends. */
+  holdOthers(): void {
+    this.tell(OP.GrabServer, 0)
+  }
+
+  letOthersGoOn(): void {
+    this.tell(OP.UngrabServer, 0)
+  }
+
   async sync(): Promise<void> {
     await this.ask(OP.GetInputFocus, 0)
   }

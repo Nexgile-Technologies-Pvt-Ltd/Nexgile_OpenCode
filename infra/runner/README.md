@@ -238,7 +238,8 @@ programs come from a second image, which it needs built first:
 LibreOffice; behind a proxy as in "Building behind a proxy"). From a terminal it opens each of the five, types into it with a
 person's keyboard, and copies text out; it checks who may drive (a viewer, a second member, the owner), 100 clicks to the
 changed picture, the memory of the empty screen, that a command can neither take the socket away nor see the server or the
-picture, and that turning the switch off ends the screen. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`.
+picture, and that turning the switch off ends the screen. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`. The
+`image` job of `cloud-runner.yml` runs it for amd64.
 
 | Option or variable | Default | What |
 |---|---|---|

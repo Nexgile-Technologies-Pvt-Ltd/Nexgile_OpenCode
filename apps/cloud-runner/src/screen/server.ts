@@ -9,7 +9,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as pause } from 'node:timers/promises'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
@@ -30,6 +30,9 @@ const WINDOW_MANAGER_CONFIG = '/opt/nexgile/etc/screen/blackboxrc'
 /** The sandbox of its own that the server and the window manager share. */
 const SANDBOX_NAME = 'screen'
 const START_LIMIT_MS = 15_000
+/** The programs wait at most this long for the window manager's process, and then a moment for its first requests. */
+const HOLD_LIMIT_MS = 500
+const HOLD_AFTER_MS = 10
 /** A server that failed this often in a row is not offered again until a person starts it. */
 const FAILURES_IN_A_ROW = 3
 
@@ -69,6 +72,16 @@ function memoryOf(pid: number): number {
   } catch {
     return 0
   }
+}
+
+function runsBelow(pid: number, name: string): boolean {
+  return pidsBelow(pid).some((one) => {
+    try {
+      return readFileSync(`/proc/${one}/comm`, 'utf8').trim() === name
+    } catch {
+      return false
+    }
+  })
 }
 
 export class ScreenServer {
@@ -207,21 +220,29 @@ export class ScreenServer {
     this.options.onStarting()
     await this.hold()
     const x = await XConnection.open(this.socket, START_LIMIT_MS)
+    // The program that started the screen waits until the window manager is on its way: Java lays its first window out wrong without one
+    x.holdOthers()
     const { width, height } = this.options.size()
     // Before anything else: the program that started the screen asks for its size next
     await x.setSize(width, height)
     const driver = await ScreenDriver.open(x)
     const picture = new ScreenPicture(join(this.pictureDir, PICTURE_FILE))
     this.running = { x, driver, picture }
-    await this.startManager()
+    await this.startManager(0, () => x.letOthersGoOn())
     this.failures = 0
     logEvent('screen.started', { ms: Math.round(performance.now() - at), width, height })
     this.options.onRunning(this.running)
   }
 
-  private async startManager(restarts = 0): Promise<void> {
+  private async startManager(restarts = 0, onItsWay: () => void = () => undefined): Promise<void> {
     const running = this.running
-    const manager = await this.launch(this.windowManager, ['-rc', WINDOW_MANAGER_CONFIG])
+    let manager: ChildProcess
+    try {
+      manager = await this.launch(this.windowManager, ['-rc', WINDOW_MANAGER_CONFIG])
+    } catch (error) {
+      onItsWay()
+      throw error
+    }
     if (this.running !== running) {
       manager.kill('SIGKILL')
       return
@@ -238,6 +259,10 @@ export class ScreenServer {
     }
     manager.once('exit', ended)
     manager.once('error', ended)
+    const name = basename(this.windowManager)
+    for (let waited = 0; waited < HOLD_LIMIT_MS && !gone && !(manager.pid && runsBelow(manager.pid, name)); waited += 5) await pause(5)
+    if (!gone) await pause(HOLD_AFTER_MS)
+    onItsWay()
     for (let waited = 0; waited < 2_000 && !gone && running && !(await running.driver.managed()); waited += 20) await pause(20)
     if (running && !gone) void this.giveKeyboard(running.driver).catch(() => undefined)
   }
