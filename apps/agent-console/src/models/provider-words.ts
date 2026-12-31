@@ -1,6 +1,6 @@
 /** The words for each provider, each way to sign in, each field and each secret. A test holds them beside the settings (`scripts/__tests__/model-provider-page.test.ts`). */
 import type { TextKey } from '../i18n/index.ts'
-import type { FieldName, PartName, Problem, Provider, Way } from './provider.ts'
+import { type Draft, type FieldName, makerOfDraft, type PartName, type Problem, type Provider, type Way } from './provider.ts'
 
 export interface Words {
   label: TextKey
@@ -9,6 +9,7 @@ export interface Words {
 
 export const PROVIDER_NAMES: Readonly<Record<Provider, TextKey>> = {
   'azure-openai': 'models.provider.kind.azure', 'google-vertex': 'models.provider.kind.vertex', 'amazon-bedrock': 'models.provider.kind.bedrock', anthropic: 'models.provider.kind.anthropic', 'openai-compatible': 'models.provider.kind.compatible',
+  'google-gemini': 'models.provider.kind.gemini',
 }
 
 const WAYS: Readonly<Record<Provider, Partial<Record<Way, Words>>>> = {
@@ -25,6 +26,7 @@ const WAYS: Readonly<Record<Provider, Partial<Record<Way, Words>>>> = {
   },
   anthropic: { key: { label: 'models.provider.way.key', hint: 'models.provider.way.key.anthropic.hint' } },
   'openai-compatible': { key: { label: 'models.provider.way.key' }, none: { label: 'models.provider.way.none', hint: 'models.provider.way.none.hint' } },
+  'google-gemini': { key: { label: 'models.provider.way.key' } },
 }
 export const wayWords = (kind: Provider, way: Way): Words => WAYS[kind][way] ?? { label: 'models.provider.way.none' }
 
@@ -48,11 +50,15 @@ const FIELDS: Readonly<Record<FieldName, Words>> = {
   nextPieceWithin: { label: 'models.provider.nextPieceWithin' },
 }
 const ADDRESS_HINTS: Partial<Record<Provider, TextKey>> = { 'azure-openai': 'models.provider.address.azure.hint', 'openai-compatible': 'models.provider.address.compatible.hint', anthropic: 'models.provider.address.anthropic.hint' }
-export const fieldWords = (kind: Provider, name: FieldName): Words => (name === 'address' ? { ...FIELDS.address, hint: ADDRESS_HINTS[kind] ?? FIELDS.address.hint } : FIELDS[name])
+type Which = Pick<Draft, 'kind' | 'maker'>
+export function fieldWords(draft: Which, name: FieldName): Words {
+  if (name !== 'address') return FIELDS[name]
+  return { ...FIELDS.address, hint: makerOfDraft(draft) ? 'models.provider.address.maker.hint' : (ADDRESS_HINTS[draft.kind] ?? FIELDS.address.hint!) }
+}
 
 const CHOICES: Readonly<Record<string, TextKey>> = { chat: 'models.provider.api.chat', messages: 'models.provider.api.messages', responses: 'models.provider.api.responses', secret: 'models.provider.proof.secret', certificate: 'models.provider.proof.certificate' }
 const CHOICES_COMPATIBLE: Readonly<Record<string, TextKey>> = { chat: 'models.provider.api.chat.usual', responses: 'models.provider.api.responses.usual' }
-export const choiceWords = (kind: Provider, choice: string): TextKey => (kind === 'openai-compatible' ? CHOICES_COMPATIBLE[choice] : undefined) ?? CHOICES[choice]!
+export const choiceWords = ({ kind }: Which, choice: string): TextKey => (kind === 'openai-compatible' ? CHOICES_COMPATIBLE[choice] : undefined) ?? CHOICES[choice]!
 
 export const PARTS: Readonly<Record<PartName, Words>> = {
   key: { label: 'models.provider.part.key' },

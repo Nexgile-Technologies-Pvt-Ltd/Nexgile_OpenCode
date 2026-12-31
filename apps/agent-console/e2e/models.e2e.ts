@@ -609,7 +609,8 @@ test.describe('the whole way: a new provider with a key, its test, the role “m
       const answers: string[] = []
       const { page, saved } = await open(bench, context, area)
       page.on('response', async (response) => void (response.url().includes('/api/') && answers.push(await response.text().catch(() => ''))))
-      await main(page).getByRole('button', { name: '+ Add a provider' }).press('Enter')
+      await main(page).getByRole('link', { name: '+ Add a provider' }).press('Enter')
+      await main(page).getByRole('button', { name: 'Fill it in by hand' }).press('Enter')
       await dialog(page).getByLabel('Name', { exact: true }).fill(name)
       await dialog(page).getByLabel('Address', { exact: true }).fill(address)
       await dialog(page).getByRole('radio', { name: 'Key', exact: true }).press('Space')

@@ -122,6 +122,7 @@ place that says what each of them does.
 - **`notIn`** names parts of the world: `eu`, `us`, `canada`, `china`, `others`, and `unknown` for an address of which nobody has said where it is. What a maker says about its service is in the [list of the makers](models.md#makers-that-are-ready-to-choose), Amazon Bedrock and Google Vertex say it with their region, and a server of your own with a [label](models.md#labels) such as `eu` in the settings file.
 - **It counts who can get a text, and where it can go.** OpenRouter and Hugging Face send a request on to others. So a version that keeps every text from Groq also stops a model at OpenRouter that Groq can answer for, and lets one through that only its maker and the large clouds have. At Hugging Face, the name of a provider behind the model (`openai/gpt-oss-120b:cerebras`) says who answers.
 - A model that is not allowed gets nothing, in a run that goes on too, and nobody can choose it. The page "Models" says why.
+- Nobody adds a provider that is forbidden, or gives one that is there an address that is. Its card on the page [Add a provider](models.md#add-a-provider) says so before anybody types a key. A provider from before the rule stays in the list, so that somebody can take it away, and gets no text.
 - A Runtime that is older than these two fields holds everything else and says on the page of the rules that it does not know them.
 
 ## How the rules join

@@ -102,7 +102,7 @@ import { modelsForTests } from './models-for-tests.ts'
 import { modelEnds } from './model-ends.ts'
 import { hasName } from './area-settings/names.ts'
 import { namesGoneIn } from './names-gone.ts'
-import { asksOneModel, asPromised, createModels, createModelTests, createPictures, modelRulesOf, type ModelsBase, openOutside, type Environment } from './models-part.ts'
+import { asksOneModel, asPromised, createModels, createModelTests, createPictures, modelRulesOf, type ModelsBase, openOutside, placeRulesOf, type Environment } from './models-part.ts'
 import { createOrganizationRules } from './organization-rules-part.ts'
 import { objectsOf } from './objects-part.ts'
 import { withOwnParts } from './new-parts/now.ts'
@@ -545,7 +545,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const { studioTrust, part: studioTrustPart } = await createStudioTrust({ settings, store, clock, log })
     const { organizationRules, connect: connectRules } = await createOrganizationRules({ settings, store, clock, pageKeys: studioTrust, log })
     const memoryAbove: OrganizationAbove = (service) => whyNotThisMemory(organizationRules.held?.memory ?? null, service)
-    const { areaSettings, settingsDesk, secretUses, newParts, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, memoryAbove, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), activeReleases: (area) => releases.activeReleases(area), modelRules: modelRulesOf(settings, () => organizationRules.held?.models ?? null), bring: (area, name, after) => savedConnections.bring(area, name, after), look: (...args) => lookOutside({ secrets, uses: secretUses, areaSettings, folder: settings.folder })(...args) }, schedules: { look: async (area, name, value) => (await schedules.look(area, name, value)).problems }, eventAddresses: { look: (area, name, value) => eventAddresses.problems(area, name, value) }, aroundParts: { boxes: async () => (await boxes?.state()) ?? null, inUse: (area) => releases.inUseWithState(area) } })
+    const { areaSettings, settingsDesk, secretUses, newParts, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, memoryAbove, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), activeReleases: (area) => releases.activeReleases(area), modelRules: modelRulesOf(settings, () => organizationRules.held?.models ?? null), placeRules: placeRulesOf(settings, () => organizationRules.held?.models ?? null), bring: (area, name, after) => savedConnections.bring(area, name, after), look: (...args) => lookOutside({ secrets, uses: secretUses, areaSettings, folder: settings.folder })(...args) }, schedules: { look: async (area, name, value) => (await schedules.look(area, name, value)).problems }, eventAddresses: { look: (area, name, value) => eventAddresses.problems(area, name, value) }, aroundParts: { boxes: async () => (await boxes?.state()) ?? null, inUse: (area) => releases.inUseWithState(area) } })
     // now it is known which areas have a part because a page turned it on
     await noteSettingsFiles({ settings, inFile: (area) => newParts.inFile(area), store, clock, log })
     const organizationRulesPart = connectRules(areaSettings)

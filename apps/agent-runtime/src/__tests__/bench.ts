@@ -28,12 +28,13 @@ import { madeUpPart, testKey, testRelease } from '@nexgile/agent-runtime/release
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { readTool } from '@nexgile/agent-spec/mcp'
+import type { MakerId } from '@nexgile/agent-spec/model-makers'
 import { partsFromStart } from '@nexgile/agent-spec/parts'
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import { readPublicKey, verifyRelease } from '@nexgile/agent-spec/release'
 import { addAreaEvent, type AreaEventInput, deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { goodAtTheTest, handbookFiles, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
+import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
@@ -102,6 +103,8 @@ import { startFakeWeb } from '../../../../infra/dev/fake-web.ts'
 import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../../../../infra/dev/fake-web/searches.ts'
 import { startDocumentCompany } from '../../../../infra/dev/fake-document-company.ts'
 import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../../../../infra/dev/fake-document-company/connections.ts'
+import { MODEL_MAKER_HOSTS } from '../../../../infra/dev/fake-model-makers/hosts.ts'
+import { startModelMakers } from '../../../../infra/dev/fake-model-makers.ts'
 import { drawnSite } from '../../../../infra/dev/fake-drawn-site.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER, type FakeWebsite, helpSite, ODD_ROBOTS, startFakeWebsite } from '../../../../infra/dev/fake-website.ts'
 import { foundInText, JUDGED_RULE_AREAS, JUDGED_RULE_MODELS, JUDGED_RULE_PARTS, judgedRuleSettings, startRulesJudges } from './judged-bench.ts'
@@ -413,6 +416,11 @@ Object.assign(MODEL_AREAS, {
   crucible: { is: `${OWN_PROVIDERS}    twoPeople: [modelConnections]\n`, roles: '{}' },
   bloomery: { is: `${OWN_PROVIDERS}    locked: [modelConnections]\n`, roles: `{ ${MAIN_LIST} }` },
   trove: { is: OWN_PROVIDERS, roles: '{}' },
+  // the makers that are ready to choose (BLD-1): of the target picture and the way into a role, what goes wrong, what the buttons do, and one in which nobody has added anything
+  minting: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  assaying: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  casting: { is: OWN_PROVIDERS, roles: `{ ${MAIN_LIST} }` },
+  alloying: { is: OWN_PROVIDERS, roles: '{}' },
 })
 const THOUSAND_PROVIDERS = `  areaConnections:
     trove: { ${Array.from({ length: 1000 }, (_, i) => `provider-${String(i + 1).padStart(4, '0')}: { kind: openai-compatible, address: '${foundry.address}/v1/${i + 1}', key: none }`).join(', ')} }
@@ -573,6 +581,9 @@ const sitesIn = (area: string): string => (area === SITE_AREA ? `      members: 
 /** Its bases also read the made-up document systems (KBS-8), each test a library, a drive or a space of its own there. */
 const companyFolder = mkdtempSync(join(tmpdir(), 'bench-documents-'))
 const company = await startDocumentCompany({ folder: companyFolder })
+/** The makers of models that are ready to choose, under their real names (BLD-1). */
+const makersFolder = mkdtempSync(join(tmpdir(), 'made-up-makers-'))
+const modelMakers = await startModelMakers({ folder: makersFolder })
 const documentsIn = Object.entries(COMPANY_CONNECTIONS).map(([name, { settings, file }]) => `      ${name}: { kind: document_system, settings: ${JSON.stringify(settings)}, secret: { file: '${join(companyFolder, file)}' } }\n`).join('')
 // and those in which an administrator connects an account there on a page (KBS-8), one for each test
 const ACCOUNT_AREAS = ['gristmill', 'haystack', 'tileworks']
@@ -890,7 +901,7 @@ const installation = await createInstallation(
       .replace('https://sign-in.example.com', service.issuer)
       .replace(/^( {2})issuer: .*\n/m, '$&$1programs: { audience: "https://agents.acme.test", scopes: [agents.ask] }\n')
       // the made-up document systems have their real names, and are reached through a proxy with an authority of its own
-      .replace(/^network: \{ (noProxy: .*) \}\n/m, (_, before: string) => `network: { ${before}, otherProxies: [{ hosts: [${COMPANY_HOSTS.join(', ')}], proxy: '${company.url}' }], certificates: ['${join(companyFolder, 'authority.pem')}'] }\n`)
+      .replace(/^network: \{ (noProxy: .*) \}\n/m, (_, before: string) => `network: { ${before}, otherProxies: [{ hosts: [${COMPANY_HOSTS.join(', ')}], proxy: '${company.url}' }, { hosts: [${MODEL_MAKER_HOSTS.join(', ')}], proxy: '${modelMakers.url}' }], certificates: ['${join(companyFolder, 'authority.pem')}', '${join(makersFolder, 'authority.pem')}'] }\n`)
       .replace(/^areas:\n/m, `${grpcPart(grpcPorts, certificates, { isMutual: true, programs: ['{ area: buoy, key: erp, certificate: "spiffe://acme.test/erp" }', '{ area: buoy, key: letters, certificate: letters.acme.test }'] })}telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}office: { address: "${office.url}", requireTls: false, key: { file: office-key } }\nareas:\n`),
 )
 await Bun.write(join(installation.folder, 'office-key'), OFFICE_KEY)
@@ -2624,6 +2635,13 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { count: models.seen.length }
   },
   /** A made-up resource in Azure, another one each time, and what somebody gives to get in there with a key. `identity`: from now on the machine is somebody else there, or has other roles, until it is told nothing. */
+  /** A made-up maker of models (BLD-1): its key, its models, and why it refused requests. `what`: what its next requests get. `list`: `{ status }` in place of its list, `{ more }` models more, `{}` as before. */
+  async maker({ maker, what = [], list }: { maker: MakerId; what?: Parameters<MadeUpMakers['plan']>[1][]; list?: { status?: number; more?: number } }) {
+    const { makers, url } = modelMakers
+    makers.plan(maker, ...what)
+    if (list) await fetch(`${url}/_dev/list`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ maker, ...list }) })
+    return { key: makers.keyOf(maker), models: madeUpModelsOf(maker), address: makers.addressOf(maker), refused: makers.refused, refusedHosts: modelMakers.refused }
+  },
   async cloud({ identity }: { identity?: { name?: string; roles?: string[] } }) {
     const machine = cloud.identities[0]!
     // its name stands in the token. Its roles stand at the resource, so a token that it has already gets them too
@@ -2997,6 +3015,8 @@ await embeddings.close()
 await drawing.close()
 await Promise.all([...websites.values()].map((site) => site.stop()))
 await company.close()
+await modelMakers.close()
+rmSync(makersFolder, { recursive: true, force: true })
 rmSync(companyFolder, { recursive: true, force: true })
 await collector.stop(true)
 await bookings.stop()

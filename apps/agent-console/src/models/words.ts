@@ -1,5 +1,5 @@
 /** What the page of the models says, in the words of the reader. */
-import { isOld } from '@nexgile/agent-spec/model-makers'
+import { isOld, makerAt, nameOfMaker } from '@nexgile/agent-spec/model-makers'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import { dateIn, dayIn } from '../ui/time.ts'
@@ -21,6 +21,9 @@ const KINDS: Readonly<Record<string, TextKey>> = {
 /** `Azure, example.openai.azure.com`. */
 export function whereOf({ t }: Pick<Texts, 't'>, connection: Connection | undefined): string {
   if (!connection) return ''
+  // the host says whose it is, and the maker is what a person knows
+  const its = connection.kind === 'openai-compatible' ? makerAt(`https://${connection.at}`) : null
+  if (its) return `${nameOfMaker(its.maker)}, ${visible(connection.at)}`
   const kind = KINDS[connection.kind]
   return kind ? t(kind, { at: visible(connection.at) }) : visible(connection.at)
 }
