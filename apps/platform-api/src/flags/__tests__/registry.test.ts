@@ -951,6 +951,7 @@ describe('the registry', () => {
       'security.findings.state',
       'security.groups.list',
       'security.numbers.get',
+      'security.repairs.start',
       'security.settings.get',
       'security.settings.set',
       'skills.library.meInstall',

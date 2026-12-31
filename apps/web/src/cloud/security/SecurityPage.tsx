@@ -10,7 +10,7 @@ import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { flagsStore } from '../../shell/flags'
@@ -32,6 +32,7 @@ import { FindingSettings } from './FindingSettings'
 import { Groups } from './Groups'
 import { CARD, FIELD, FOCUS, LABEL, LINK, NotRead, Refused } from './parts'
 import { securityProblem } from './problems'
+import { canRepair, RepairDialog } from './RepairDialog'
 import { SayAccepted, SayAssignee, SayNoProblem, SaySeverity, type Said } from './SayDialogs'
 import { useStep } from './use-step'
 import { useFinding, useFindingList, useGroups, useNumbers, type SecurityClient } from './use-findings'
@@ -116,7 +117,7 @@ function Filters({ asked, numbers, onAsked }: { asked: Asked; numbers: CodeFindi
   )
 }
 
-type Dialog = { kind: 'take' | 'write' | 'settings' } | { kind: 'severity' | 'assignee' } | { kind: 'not_a_problem' | 'accepted'; rows: readonly Pick<CodeFindingRow, 'id' | 'version'>[]; isOne: boolean }
+type Dialog = { kind: 'take' | 'write' | 'settings' } | { kind: 'repair'; rows: readonly CodeFindingRow[] } | { kind: 'severity' | 'assignee' } | { kind: 'not_a_problem' | 'accepted'; rows: readonly Pick<CodeFindingRow, 'id' | 'version'>[]; isOne: boolean }
 
 function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClient; openId: string | null; isWrongAddress: boolean }) {
   const { t } = useTranslation()
@@ -165,7 +166,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   }, [anyError, orgId])
   if (anyError) return <FeatureDisabledPage flag="cloud.findings" />
 
-  const mayWrite = numbers.value?.mayWrite ?? false
+  const [mayWrite, mayRepair] = [numbers.value?.mayWrite ?? false, numbers.value?.mayRepair ?? false]
   const onAsked = (next: Asked) => navigateShell(securityPath(slug, next), { replace: true })
   const hrefOf = (id: string) => securityPath(slug, asked, id)
   const after = (answer: readonly CodeFindingRow[], words: string) => {
@@ -187,6 +188,15 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
     const { items } = await freshOnOld(client.call('security.findings.state', { params: { orgId }, body: { ...what, findings: about.map(({ id, version }) => ({ id, version })) } }))
     after(items, t('web.security.say.done', { count: items.length, number: formatNumber(items.length), state: stateWord(t, what.state) }))
   }
+  /** One thread after the other: when one is refused, those before it work already. */
+  const repair = async (repairs: readonly CodeFindingRow[][], note: string) => {
+    let started = 0
+    for (const part of repairs) {
+      const { items } = await freshOnOld(client.call('security.repairs.start', { params: { orgId }, body: { findings: part.map(({ id, version }) => ({ id, version })), ...(note && { note }) } }))
+      started += items.length
+      after(items, t('web.security.repair.done', { count: started, number: formatNumber(started) }))
+    }
+  }
   const finding = detail.value
   const assign = async (userId: string | null) => {
     const next = await freshOnOld(client.call('security.findings.assign', { params: { orgId, findingId: finding!.id }, body: { userId, version: finding!.version } }))
@@ -203,6 +213,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
     stay()
     step.clear()
     if (what === 'assignee' || what === 'severity') setDialog({ kind: what })
+    else if (what === 'repair') setDialog({ kind: 'repair', rows: [finding] })
     else if (what === 'not_a_problem' || what === 'accepted') setDialog({ kind: what, rows: [finding], isOne: true })
     else step.run(() => say([finding], { state: what }))
   }
@@ -220,7 +231,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
       {!finding && detail.error === null && shownId !== null && <div className={`${CARD} p-5`}><LoadingRows label={t('web.security.detail.reading')} /></div>}
       {finding && (
         <FindingDetail
-          key={finding.id} finding={finding} isOther={detail.isOther} mayWrite={mayWrite && !detail.isOther} isPersonal={personal} myId={myId} busy={step.busy} heading={detailHeading} onStep={onStep}
+          key={finding.id} finding={finding} isOther={detail.isOther} mayWrite={mayWrite && !detail.isOther} mayRepair={mayRepair} isPersonal={personal} myId={myId} busy={step.busy} heading={detailHeading} onStep={onStep}
           hrefOf={hrefOf} likeHref={securityPath(slug, { group: finding.groupKey, state: 'all' })} onTake={() => { stay(); step.run(() => assign(myId)) }}
         />
       )}
@@ -276,6 +287,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
                 {chosenRows.length > 0 && (
                   <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border bg-sunken px-3 py-2 sm:px-4" role="group" aria-label={t('web.security.chosen.label')} data-chosen={chosenRows.length}>
                     <span className="me-2 text-label-sm font-medium" role="status">{t(chosenRows.length >= L.atOnce ? 'web.security.chosen.most' : 'web.security.chosen.count', { count: chosenRows.length, number: formatNumber(chosenRows.length) })}</span>
+                    {mayRepair && chosenRows.some(canRepair) && <PrimaryButton disabled={step.busy} onClick={() => { step.clear(); setDialog({ kind: 'repair', rows: chosenRows }) }} data-chosen-step="repair">{t('web.security.repair.button')}</PrimaryButton>}
                     <SecondaryButton disabled={step.busy} onClick={() => sayChosen('confirmed')} data-chosen-step="confirmed">{t('web.security.step.confirm')}</SecondaryButton>
                     <SecondaryButton disabled={step.busy} onClick={() => { step.clear(); setDialog({ kind: 'not_a_problem', rows: chosenRows, isOne: false }) }} data-chosen-step="not_a_problem">{t('web.security.step.notAProblem')}</SecondaryButton>
                     {numbers.value?.mayAccept && <SecondaryButton disabled={step.busy} onClick={() => { step.clear(); setDialog({ kind: 'accepted', rows: chosenRows, isOne: false }) }} data-chosen-step="accepted">{t('web.security.step.accept')}</SecondaryButton>}
@@ -300,7 +312,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
                         <div aria-hidden="true" className={`hidden border-y border-border bg-sunken px-4 py-1.5 text-label-sm font-medium text-secondary ${COLUMNS} ${mayWrite ? 'ps-12' : ''}`}><span>{t('web.security.list.finding')}</span><span>{t('web.security.list.foundBy')}</span><span>{t('web.security.list.state')}</span></div>
                         <FindingList
                           rows={list.items} total={list.total} isMore={list.next !== null && !read.isOther} moreFailed={read.moreFailed} onMore={read.more} hrefOf={hrefOf} openId={shownId}
-                          chosen={mayWrite ? chosen : null} onChosen={setChosen} most={L.atOnce} className={isWide ? 'max-h-[max(26rem,calc(100dvh-13rem))] overflow-y-auto overscroll-contain rounded-b-xl' : ''}
+                          chosen={mayWrite ? chosen : null} onChosen={setChosen} onRepair={mayRepair ? (id) => { const one = list.items.find((row) => row.id === id); if (one) { step.clear(); setDialog({ kind: 'repair', rows: [one] }) } } : null} most={L.atOnce} className={isWide ? 'max-h-[max(26rem,calc(100dvh-13rem))] overflow-y-auto overscroll-contain rounded-b-xl' : ''}
                         />
                       </div>
                     )}
@@ -315,6 +327,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
       {dialog?.kind === 'take' && <TakeFile client={client} orgId={orgId} repositoryId={asked.repository} onClose={() => setDialog(null)} onTaken={() => { read.again(true); numbersAgain(); detailAgain(); groupsAgain() }} />}
       {dialog?.kind === 'write' && list && <WriteFile client={client} orgId={orgId} asked={asked} total={list.total} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'settings' && <FindingSettings client={client} orgId={orgId} isPersonal={personal} onClose={() => setDialog(null)} onSaved={() => { numbersAgain(); setSaid(t('web.security.settings.saved')) }} />}
+      {dialog?.kind === 'repair' && <RepairDialog rows={dialog.rows} about={dialog.rows.length === 1 ? dialog.rows[0]!.id : chosenName} onClose={() => setDialog(null)} onStart={async (repairs, note) => { await repair(repairs, note); setChosen(new Set()); setDialog(null) }} />}
       {dialog?.kind === 'not_a_problem' && <SayNoProblem count={dialog.rows.length} about={dialog.isOne ? dialog.rows[0]!.id : chosenName} onClose={() => setDialog(null)} onSay={async (what) => { await say(dialog.rows, what); setChosen(new Set()); setDialog(null) }} />}
       {dialog?.kind === 'accepted' && <SayAccepted count={dialog.rows.length} about={dialog.isOne ? dialog.rows[0]!.id : chosenName} onClose={() => setDialog(null)} onSay={async (what) => { await say(dialog.rows, what); setChosen(new Set()); setDialog(null) }} />}
       {dialog?.kind === 'severity' && finding && (
@@ -333,8 +346,8 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
 }
 
 /** The part of a finding that the list shows. */
-const rowOf = ({ id, repository, area, kind, cwe, severity, confidence, title, path, startLine, dependency, state, acceptedUntil, assignee, foundBy, openedAt, lastSeenAt, version }: CodeFindingRow): CodeFindingRow =>
-  ({ id, repository, area, kind, cwe, severity, confidence, title, path, startLine, dependency, state, acceptedUntil, assignee, foundBy, openedAt, lastSeenAt, version })
+const rowOf = ({ id, repository, area, kind, cwe, severity, confidence, title, path, startLine, dependency, state, acceptedUntil, pullRequest, assignee, foundBy, openedAt, lastSeenAt, version }: CodeFindingRow): CodeFindingRow =>
+  ({ id, repository, area, kind, cwe, severity, confidence, title, path, startLine, dependency, state, acceptedUntil, pullRequest, assignee, foundBy, openedAt, lastSeenAt, version })
 
 const asGroup = (group: CodeFindingGroup): Partial<Asked> => (group.repository ? { repository: group.repository.id } : { group: group.key })
 function Nothing({ isFiltered: isSome, orgSlug }: { isFiltered: boolean; orgSlug: string }) {

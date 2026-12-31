@@ -8,6 +8,7 @@ import { CODE_FINDING_LIMITS, type CodeFindingSaidState, type CodeFindingSetting
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { OpenRepositories } from './access.ts'
+import { leaveRepair } from './repair.ts'
 import { openFindings } from './rows.ts'
 import { endOfDay, isOpen, isQuiet } from './states.ts'
 import { readSettings } from './store.ts'
@@ -82,7 +83,7 @@ export async function sayState(tx: OrgTx, env: FindingsEnv, actor: FindingActor,
     const isSaid = row.state === said.state && (!isQuiet(said.state) || (row.stateReason === (said.reason ?? null) && row.acceptedUntil === (said.until ?? null)))
     if (isSaid) continue
     if (row.version !== version) throw changed(id, row.version)
-    if (row.state === 'in_repair' && isOpen(said.state)) throw new ApiError('conflict', 'A thread repairs this finding now.', { details: { reason: 'in_repair', findingId: id } })
+    if (row.state === 'in_repair' && isOpen(said.state)) await leaveRepair(tx, now, id)
     await tx.named('security.say')`
       update security_findings set state = ${said.state}, open_state = ${said.state === 'new' || said.state === 'confirmed' ? said.state : row.openState}, state_reason = ${said.reason ?? null},
         state_by = ${actor.userId}, state_at = ${now}, accepted_until = ${ends ? said.until! : null}::date, accepted_ends_at = ${ends}, closed_at = ${said.state === 'repaired' ? now : null},

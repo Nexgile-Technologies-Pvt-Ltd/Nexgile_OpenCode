@@ -369,6 +369,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `security.findings.state` (POST /api/v1/orgs/:orgId/security/findings/state) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.groups.list` (GET /api/v1/orgs/:orgId/security/groups) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.numbers.get` (GET /api/v1/orgs/:orgId/security/numbers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
+| `security.repairs.start` (POST /api/v1/orgs/:orgId/security/repairs) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.get` (GET /api/v1/orgs/:orgId/security/settings) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `security.settings.set` (PUT /api/v1/orgs/:orgId/security/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-1 |
 | `setupHandovers.accept` (POST /api/v1/setup-handovers/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |

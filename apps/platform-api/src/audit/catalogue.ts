@@ -4680,6 +4680,12 @@ export const AUDIT_ACTIONS = {
     description: 'Someone said how bad a security finding is. From then on no scanner changes it.',
     sample: { repositoryId: '01a2273d-97a2-7000-9e62-918f72541c95', from: 'high', to: 'medium' },
   },
+  'security.repair_started': {
+    targetType: 'repository',
+    details: z.strictObject({ repairId: Uuid, threadId: Uuid, findings: Count }),
+    description: 'Someone let an agent repair security findings of a repository: which thread does it, and how many findings it is about. What the thread does has its own rows.',
+    sample: { repairId: '01a2273d-97a2-7000-9e62-918f72541d21', threadId: '01a2273d-97a2-7000-9e62-918f72541d22', findings: 3 },
+  },
   'security.findings_exported': {
     targetType: 'organization',
     details: z.strictObject({ format: z.enum(['sarif', 'csv']), findings: Count, repositories: Count }),

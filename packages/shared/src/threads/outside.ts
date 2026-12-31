@@ -188,6 +188,7 @@ const DOORS: Readonly<Record<string, string>> = {
   teams: 'from Teams',
   comment: 'with a comment on a pull request',
   cli: 'from the terminal',
+  security: 'from the page Security',
 }
 
 /** "through the API with the token "build"", "from Slack, in #shop". */

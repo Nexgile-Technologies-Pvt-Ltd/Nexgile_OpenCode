@@ -2152,6 +2152,12 @@
   "security_findings": {
     "optional": true
   },
+  "security_repairs": {
+    "optional": true
+  },
+  "security_repair_findings": {
+    "optional": true
+  },
   "security_settings": {
     "optional": true
   },

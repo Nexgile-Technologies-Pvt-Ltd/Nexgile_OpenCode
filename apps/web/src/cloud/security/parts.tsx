@@ -29,7 +29,7 @@ const STATE: Readonly<Record<CodeFindingState, { icon: LucideIcon; look: string 
   new: { icon: CircleDot, look: 'bg-accent-tint text-accent' }, confirmed: { icon: ShieldAlert, look: 'bg-info-tint text-info' }, in_repair: { icon: Wrench, look: 'bg-accent-tint text-accent' },
   repaired: { icon: CircleCheck, look: 'bg-success-tint text-success' }, not_a_problem: { icon: CircleSlash, look: 'bg-sunken text-secondary' }, accepted: { icon: Clock, look: 'bg-sunken text-secondary' },
 }
-export function StateMark({ finding }: { finding: Pick<CodeFindingRow, 'state' | 'acceptedUntil'> }) {
+export function StateMark({ finding }: { finding: Pick<CodeFindingRow, 'state' | 'acceptedUntil' | 'pullRequest'> }) {
   const { t } = useTranslation()
   const { icon: Icon, look } = STATE[finding.state]
   return <span className={`${MARK} ${look}`} data-state={finding.state}><Icon aria-hidden="true" className="size-3.5 shrink-0" />{stateWords(t, finding)}</span>

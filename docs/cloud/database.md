@@ -2339,6 +2339,9 @@ The base tables:
 - `0643_feature_map_places.sql` (DGN-4, [the features on the map](../specs/design-documents.md#the-features-on-the-map)) adds `feature_map_places` on the tenant convention, with
   the policy for people who have a role on a part of a project: on which boxes of the map a person put a feature (`lives`), and on which of those that its code or its design names it does not
   live (`not_here`), one row for a feature. What the code and the designs say is worked out when the map is read, and no table has it. Expand only: a new table.
+- `0644_security_repairs.sql` (SCN-1, [security findings of the code](security-findings.md)) adds two tables on the tenant convention: `security_repairs`, one row
+  for each thread that repairs findings of a repository, with its branch, its pull request and how it ended, and `security_repair_findings`, which findings those
+  are. They go with the repository and with the finding; a thread that is deleted leaves its row without it. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

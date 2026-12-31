@@ -138,7 +138,7 @@ test('10,000 results are read at once', () => {
 describe('our own file', () => {
   const row = (more: Partial<FileRow> = {}): FileRow => ({
     id: Bun.randomUUIDv7(), repositoryId: '01934f5e-7a1b-7c3d-8e9f-0000000000d2', repositoryName: 'acme/shop', area: 'security', kind: 'sql_injection', cwe: [89], severity: 'high', severityRank: 1, confidence: 'sure', title: 'A query out of texts',
-    path: 'src/größe/a b#1.ts', startLine: 4, endLine: 5, dependency: null, state: 'new', acceptedUntil: null, assignee: null, foundBy: [{ kind: 'own_scan', name: 'own_scan', ref: null }], openedAt: new Date(0), lastSeenAt: new Date(0), version: 1,
+    path: 'src/größe/a b#1.ts', startLine: 4, endLine: 5, dependency: null, state: 'new', acceptedUntil: null, pullRequest: null, assignee: null, foundBy: [{ kind: 'own_scan', name: 'own_scan', ref: null }], openedAt: new Date(0), lastSeenAt: new Date(0), version: 1,
     description: 'Words', steps: ['first', 'second'], proposal: 'Do that', code: { startLine: 3, lines: ['a', 'b', 'c', 'd'] }, advisories: [], printExact: 'p', stateReason: null, firstSeenAt: new Date(0), closedAt: null,
     repositoryUrl: 'https://github.com/acme/shop', defaultBranch: 'main', commit: 'a'.repeat(40), ...more,
   })

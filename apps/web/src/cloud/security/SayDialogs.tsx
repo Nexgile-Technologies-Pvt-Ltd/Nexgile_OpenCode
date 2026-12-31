@@ -26,17 +26,19 @@ interface FrameProps {
   about: string
   save: string
   busy: boolean
+  /** There is nothing that it could be about. */
+  isOff?: boolean
   error: unknown
   onClose(): void
   onSave(): void
   children: ReactNode
 }
-function Frame({ name, title, about, save, busy, error, onClose, onSave, children }: FrameProps) {
+export function Frame({ name, title, about, save, busy, isOff = false, error, onClose, onSave, children }: FrameProps) {
   const { t } = useTranslation()
   return (
     <SettingsDialog
       name={name} wide busy={busy} title={title} description={<p>{about}</p>} onClose={onClose} onSubmit={onSave}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-save="">{save}</PrimaryButton></>}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || isOff} data-save="">{save}</PrimaryButton></>}
     >
       {children}
       <Refused error={error} />

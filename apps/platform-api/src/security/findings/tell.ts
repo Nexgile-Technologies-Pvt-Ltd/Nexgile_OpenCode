@@ -12,6 +12,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import { openOf } from './access.ts'
+import { endLostRepairs } from './repair.ts'
 import { endAccepted } from './service.ts'
 import { readSettings } from './store.ts'
 import type { FindingsEnv, NewFindings } from './take.ts'
@@ -98,12 +99,18 @@ export function registerSecurityFindingJobs(registry: JobRegistry, deps: AppDeps
       const orgs = await deps.db.system(
         'security.findings',
         (tx) => tx.named('security.accepted_over_orgs')<{ orgId: string }>`
-          select distinct org_id as "orgId" from security_findings where state = 'accepted' and accepted_ends_at <= ${new Date(env.now())} order by org_id limit 1000`,
+          select org_id as "orgId" from security_findings where state = 'accepted' and accepted_ends_at <= ${new Date(env.now())}
+          union select org_id from security_repairs where ended_at is null and thread_id is null and pr_number is null order by 1 limit 1000`,
         { name: 'security.accepted_over_orgs' },
       )
-      let ended = 0
-      for (const { orgId } of orgs) if (env.isOn(orgId)) ended += await deps.db.withOrg(orgId, (tx) => endAccepted(tx, env), { name: 'security.accepted_over' })
+      let [ended, left] = [0, 0]
+      for (const { orgId } of orgs) {
+        if (!env.isOn(orgId)) continue
+        ended += await deps.db.withOrg(orgId, (tx) => endAccepted(tx, env), { name: 'security.accepted_over' })
+        left += await deps.db.withOrg(orgId, (tx) => endLostRepairs(tx, new Date(env.now())), { name: 'security.repairs_lost' })
+      }
       if (ended > 0) ctx.log.info('Findings are not accepted any more', { event: OVER_JOB, findings: ended })
+      if (left > 0) ctx.log.info('The threads that repaired findings are gone', { event: OVER_JOB, findings: left })
     },
   })
 }

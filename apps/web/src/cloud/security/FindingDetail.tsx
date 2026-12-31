@@ -3,15 +3,16 @@ import { useId, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
-import type { CodeFinding, CodeFindingSaidState } from '@nexgile/platform-client'
+import { isEndedCoworkThread, type CodeFinding, type CodeFindingSaidState } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK, SeverityMark, StateMark } from './parts'
-import { cweWords, eventWords, foundByWord, foundByWords, kindWord, placeWords } from './words'
+import { canRepair } from './RepairDialog'
+import { cweWords, eventWords, foundByWord, foundByWords, kindWord, placeWords, repairWords } from './words'
 
 /** What a press on one of the buttons asks for. */
-export type DetailStep = CodeFindingSaidState | 'assignee' | 'severity'
+export type DetailStep = CodeFindingSaidState | 'assignee' | 'severity' | 'repair'
 
 const EVENTS_SHOWN = 5
 const PLACES_SHOWN = 4
@@ -46,11 +47,36 @@ function CodeLines({ code, startLine, endLine }: { code: NonNullable<CodeFinding
   )
 }
 
+/** What an agent does about it, or did: with the way to its thread and to its pull request. */
+function RepairStands({ repair }: { repair: NonNullable<CodeFinding['repair']> }) {
+  const { t } = useTranslation()
+  const { pullRequest, thread, askedBy, askedAt, ended, findings } = repair
+  const by = askedBy?.displayName ? written(askedBy.displayName) : t('web.security.somebody')
+  return (
+    <div className={`flex min-w-0 flex-col gap-1 rounded-lg px-3 py-2 text-label-sm ${ended ? 'bg-sunken' : 'bg-accent-tint'}`} data-repair={ended ?? thread?.state ?? 'waits'}>
+      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{repairWords(t, repair)}</span>
+        {pullRequest && (
+          <a href={pullRequest.url} target="_blank" rel="noreferrer" className={`${LINK} inline-flex items-center gap-1`} data-repair-pull-request={pullRequest.number}>
+            {t('web.security.repair.pullRequest', { number: pullRequest.number })}<ExternalLink aria-hidden="true" className="size-3 shrink-0" /><span className="sr-only">{t('web.security.detail.newTab')}</span>
+          </a>
+        )}
+        {thread?.link && <a href={thread.link} className={LINK} data-repair-thread="">{t('web.security.repair.thread')}</a>}
+      </p>
+      <p dir="auto" className="text-secondary wrap-anywhere">
+        {t('web.security.repair.asked', { name: by, time: formatDateTime(askedAt) })}{findings > 1 && ` ${t('web.security.repair.together', { count: findings - 1, number: formatNumber(findings - 1) })}`}
+      </p>
+    </div>
+  )
+}
+
 export interface FindingDetailProps {
   finding: CodeFinding
   /** Another one is on its way. */
   isOther: boolean
   mayWrite: boolean
+  /** An agent of theirs may repair it. */
+  mayRepair: boolean
   /** Of one person alone: nobody else could look after it. */
   isPersonal: boolean
   myId: string | null
@@ -60,17 +86,16 @@ export interface FindingDetailProps {
   heading?: RefObject<HTMLHeadingElement>
   onStep(step: DetailStep): void
   onTake(): void
-  children?: ReactNode
 }
 
-export function FindingDetail({ finding, isOther, mayWrite, isPersonal, myId, busy, hrefOf, likeHref, heading, onStep, onTake, children }: FindingDetailProps) {
+export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersonal, myId, busy, hrefOf, likeHref, heading, onStep, onTake }: FindingDetailProps) {
   const { t } = useTranslation()
   const id = useId()
   const [all, setAll] = useState({ events: false, places: false })
-  const { state, places, events, similar, dependency, assignee, mayAccept } = finding
+  const { state, places, events, similar, dependency, assignee, mayAccept, repair } = finding
   const place = placeWords(finding)
   const isLeft = state === 'not_a_problem' || state === 'accepted'
-  const isOpen = state === 'new' || state === 'confirmed' || state === 'in_repair'
+  const isOpen = canRepair(finding)
   const step = (name: DetailStep, words: string, isMain = false) => {
     const Button = isMain ? PrimaryButton : SecondaryButton
     return <Button onClick={() => onStep(name)} disabled={busy} className="min-h-9" data-step={name}>{words}</Button>
@@ -111,14 +136,17 @@ export function FindingDetail({ finding, isOther, mayWrite, isPersonal, myId, bu
           </Section>
         )}
         {finding.proposal && <Section title={t('web.security.detail.proposal')} name="proposal"><p dir="auto" className="text-label wrap-anywhere whitespace-pre-wrap">{written(finding.proposal)}</p></Section>}
+        {repair && <RepairStands repair={repair} />}
         {mayWrite && (
-          <div className="flex flex-wrap gap-2" data-finding-steps="">
-            {children}
-            {state === 'new' && step('confirmed', t('web.security.step.confirm'), !children)}
+          <div className="flex flex-wrap gap-2 empty:hidden" data-finding-steps="">
+            {isOpen && mayRepair && step('repair', t('web.security.repair.button'), true)}
+            {state === 'new' && step('confirmed', t('web.security.step.confirm'), !mayRepair)}
             {isLeft || state === 'repaired' ? step('new', t('web.security.step.openAgain')) : null}
-            {isOpen && state !== 'in_repair' && step('not_a_problem', t('web.security.step.notAProblem'))}
-            {isOpen && state !== 'in_repair' && mayAccept && step('accepted', t('web.security.step.accept'))}
-            {isOpen && state !== 'in_repair' && step('repaired', t('web.security.step.repaired'))}
+            {/* the thread is over, and nobody wants to wait for its pull request */}
+            {state === 'in_repair' && (!repair?.thread || isEndedCoworkThread(repair.thread.state)) && step('new', t('web.security.step.openAgain'))}
+            {(isOpen || state === 'in_repair') && step('not_a_problem', t('web.security.step.notAProblem'))}
+            {(isOpen || state === 'in_repair') && mayAccept && step('accepted', t('web.security.step.accept'))}
+            {(isOpen || state === 'in_repair') && step('repaired', t('web.security.step.repaired'))}
           </div>
         )}
         {(mayWrite || !isPersonal) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-label-sm">

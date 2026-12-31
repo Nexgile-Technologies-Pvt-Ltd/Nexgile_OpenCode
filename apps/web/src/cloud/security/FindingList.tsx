@@ -3,7 +3,7 @@
  * thousand. The next ones are read before the end of the list comes into view.
  *
  * With the keyboard: up and down, Page Up and Page Down, Home and End go from row to row. Enter opens a finding, Space chooses it, with Shift all
- * between.
+ * between, and Tab goes to the button of the row.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,10 +11,11 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/rea
 import { written } from '@nexgile/agent-spec/signs'
 import type { CodeFindingRow } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { useListInPage } from '../../specs/components/long-list'
 import { SeverityMark, StateMark } from './parts'
+import { canRepair } from './RepairDialog'
 import { cweWords, foundByWords, placeWords } from './words'
 
 const ROW_HEIGHT = 72
@@ -22,7 +23,7 @@ const ROW_HEIGHT = 72
 const AHEAD = 60
 const PAGE_OF_ROWS = 10
 
-export const COLUMNS = 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_minmax(0,12rem)] md:gap-x-4'
+export const COLUMNS = 'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,9rem)_minmax(0,11rem)_4.75rem] md:gap-x-4'
 
 /** Where a key takes the focus from row `at` of `count`; null when the list does not move with it. */
 export function nextRow(key: string, at: number, count: number): number | null {
@@ -47,10 +48,12 @@ interface RowProps {
   isStop: boolean
   isChosen: boolean
   mayChoose: boolean
+  mayRepair: boolean
   onPick(id: string, isRange: boolean): void
+  onRepair(id: string): void
 }
 
-const Row = memo(function Row({ row, href, index, isOpen, isStop, isChosen, mayChoose, onPick }: RowProps) {
+const Row = memo(function Row({ row, href, index, isOpen, isStop, isChosen, mayChoose, mayRepair, onPick, onRepair }: RowProps) {
   const { t } = useTranslation()
   const place = placeWords(row)
   return (
@@ -69,6 +72,10 @@ const Row = memo(function Row({ row, href, index, isOpen, isStop, isChosen, mayC
         </div>
         <p dir="auto" className="min-w-0 text-label-sm text-secondary wrap-anywhere md:text-label md:text-foreground"><span className="md:sr-only">{t('web.security.list.foundBy')}: </span>{foundByWords(t, row.foundBy)}</p>
         <p className="flex min-w-0 flex-wrap items-start gap-1.5"><SeverityMark severity={row.severity} /><StateMark finding={row} /></p>
+        {mayRepair && canRepair(row)
+          ? <PrimaryButton onClick={() => onRepair(row.id)} tabIndex={isStop ? 0 : -1} className="relative z-10 min-h-8 self-start !px-3 max-md:hidden" aria-label={t('web.security.repair.ofRow', { title: written(row.title) })} data-repair-row="">{t('web.security.repair.short')}</PrimaryButton>
+          // the whole row opens the finding: this only looks like the button that people expect here
+          : <span aria-hidden="true" className="inline-flex min-h-8 items-center justify-self-start rounded-md border border-border px-3 text-label-sm font-medium max-md:hidden">{t('web.security.list.open')}</span>}
       </div>
     </div>
   )
@@ -85,11 +92,13 @@ export interface FindingListProps {
   /** Null: this person changes nothing. */
   chosen: ReadonlySet<string> | null
   onChosen(chosen: ReadonlySet<string>): void
+  /** Null: no agent of theirs may repair one. */
+  onRepair: ((id: string) => void) | null
   most: number
   className?: string
 }
 
-export function FindingList({ rows, total, isMore, moreFailed, onMore, hrefOf, openId, chosen, onChosen, most, className = '' }: FindingListProps) {
+export function FindingList({ rows, total, isMore, moreFailed, onMore, hrefOf, openId, chosen, onChosen, onRepair, most, className = '' }: FindingListProps) {
   const { t } = useTranslation()
   const region = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState(0)
@@ -117,8 +126,8 @@ export function FindingList({ rows, total, isMore, moreFailed, onMore, hrefOf, o
     if (isMore && !moreFailed && lastInView >= rows.length - AHEAD) onMore()
   }, [isMore, moreFailed, lastInView, rows.length, onMore])
 
-  const latest = useRef({ rows, chosen, onChosen })
-  latest.current = { rows, chosen, onChosen }
+  const latest = useRef({ rows, chosen, onChosen, onRepair })
+  latest.current = { rows, chosen, onChosen, onRepair }
   const anchor = useRef<string | null>(null)
   const pick = useCallback((id: string, isRange: boolean) => {
     const { rows, chosen, onChosen } = latest.current
@@ -126,6 +135,8 @@ export function FindingList({ rows, total, isMore, moreFailed, onMore, hrefOf, o
     onChosen(chosenAfter(rows.map((row) => row.id), chosen, id, isRange ? anchor.current : null, most))
     anchor.current = id
   }, [most])
+
+  const repair = useCallback((id: string) => latest.current.onRepair?.(id), [])
 
   useLayoutEffect(() => {
     if (!wantsFocus.current) return
@@ -161,7 +172,7 @@ export function FindingList({ rows, total, isMore, moreFailed, onMore, hrefOf, o
           const row = rows[index]!
           return (
             <li key={key} ref={virtualizer.measureElement} data-index={index} aria-setsize={total} aria-posinset={index + 1} className="absolute inset-x-0 top-0" style={{ transform: `translateY(${start - page.margin}px)` }}>
-              <Row row={row} href={hrefOf(row.id)} index={index} isOpen={row.id === openId} isStop={index === stop} isChosen={chosen?.has(row.id) ?? false} mayChoose={chosen !== null} onPick={pick} />
+              <Row row={row} href={hrefOf(row.id)} index={index} isOpen={row.id === openId} isStop={index === stop} isChosen={chosen?.has(row.id) ?? false} mayChoose={chosen !== null} mayRepair={onRepair !== null} onPick={pick} onRepair={repair} />
             </li>
           )
         })}

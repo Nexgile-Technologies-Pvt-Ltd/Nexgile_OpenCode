@@ -1,7 +1,7 @@
 /** The words of the findings (SCN-1), as the file for a spreadsheet and the messages have them. */
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import type { CodeFindingEvent, CodeFindingFoundBy, CodeFindingNumbers, CodeFindingRow, CodeFindingSeverity, CodeFindingState } from '@nexgile/platform-client'
+import type { CodeFinding, CodeFindingEvent, CodeFindingFoundBy, CodeFindingNumbers, CodeFindingRow, CodeFindingSeverity, CodeFindingState } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import { formatDay, formatList, formatNumber } from '../../format'
 
@@ -27,8 +27,21 @@ export const placeWords = ({ path, startLine, dependency }: Pick<CodeFindingRow,
 
 export const cweWords = (cwe: readonly number[]): string => cwe.map((number) => `CWE-${number}`).join(', ')
 
-export const stateWords = (t: TFunction, { state, acceptedUntil }: Pick<CodeFindingRow, 'state' | 'acceptedUntil'>): string =>
-  state === 'accepted' && acceptedUntil ? t('web.security.acceptedUntil', { day: formatDay(acceptedUntil) }) : stateWord(t, state)
+export function stateWords(t: TFunction, { state, acceptedUntil, pullRequest }: Pick<CodeFindingRow, 'state' | 'acceptedUntil' | 'pullRequest'>): string {
+  if (state === 'accepted' && acceptedUntil) return t('web.security.acceptedUntil', { day: formatDay(acceptedUntil) })
+  return state === 'in_repair' && pullRequest ? t('web.security.inRepairWith', { number: pullRequest.number }) : stateWord(t, state)
+}
+
+/** Where the repair of an agent stands. */
+export function repairWords(t: TFunction, { thread, pullRequest, ended, branch }: NonNullable<CodeFinding['repair']>): string {
+  if (ended === 'merged') return t('web.security.repair.stands.merged', { branch: written(branch) })
+  if (ended === 'closed') return t('web.security.repair.stands.closed')
+  if (ended === 'no_change') return t(thread?.state === 'failed' ? 'web.security.repair.stands.failed' : thread?.state === 'stopped' ? 'web.security.repair.stands.stopped' : 'web.security.repair.stands.noChange')
+  if (thread?.state === 'needs_you') return t('web.security.repair.stands.asks')
+  if (thread?.state === 'working') return t('web.security.repair.stands.works')
+  if (thread?.state === 'queued' || thread?.state === 'starting') return t('web.security.repair.stands.begins')
+  return t(pullRequest ? 'web.security.repair.stands.waits' : 'web.security.repair.stands.over')
+}
 
 /** "2 less than last week". */
 export function weekWords(t: TFunction, { open, weekAgo }: Pick<CodeFindingNumbers, 'open' | 'weekAgo'>): string {
@@ -69,7 +82,7 @@ export function eventWords(t: TFunction, event: CodeFindingEvent): string {
     case 'state': {
       const state = until ? t('web.security.acceptedUntil', { day: formatDay(until) }) : stateWord(t, to as CodeFindingState)
       if (by) return t('web.security.history.stateBy', { by, state })
-      const why = { seen: 'web.security.history.because.seen', not_seen: 'web.security.history.because.notSeen', merged: 'web.security.history.because.merged', branch: 'web.security.history.because.branch', accepted_over: 'web.security.history.because.acceptedOver', repair_ended: 'web.security.history.because.repairEnded' }
+      const why = { seen: 'web.security.history.because.seen', not_seen: 'web.security.history.because.notSeen', merged: 'web.security.history.because.merged', branch: 'web.security.history.because.branch', accepted_over: 'web.security.history.because.acceptedOver', repair_ended: 'web.security.history.because.repairEnded', repair_goes_on: 'web.security.history.because.repairGoesOn' }
       return because ? t(why[because], { state, ...at }) : t('web.security.history.state', { state })
     }
   }

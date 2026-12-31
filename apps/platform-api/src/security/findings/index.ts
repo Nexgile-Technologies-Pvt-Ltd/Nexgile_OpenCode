@@ -4,6 +4,7 @@ import { FINDINGS_FLAG, type FindingsEnv } from './take.ts'
 import { tellBy } from './tell.ts'
 
 export { mayOpenRepository, openRepositories, type OpenRepositories } from './access.ts'
+export { watchRepairs } from './repair.ts'
 export { addFindings, FINDINGS_FLAG, type FindingsEnv } from './take.ts'
 export type { Dependency, FindingActor, IncomingFinding, Source, TakeIn, TakenFinding, TakenIn } from './types.ts'
 
