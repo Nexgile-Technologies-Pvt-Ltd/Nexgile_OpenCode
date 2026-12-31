@@ -137,6 +137,8 @@ test.describe('why a check failed, on GitLab @gitlab', () => {
       await expect(unit.getByTestId('pr-job-log')).toContainText(REASON, { timeout: 30_000 })
       await expect(unit.getByTestId('pr-job-log')).not.toContainText(password)
       await expect(unit.getByTestId('pr-job-log')).not.toContainText(ESC)
+      // open at the failure, not at the tests that went well before it
+      await expect(unit.getByTestId('pr-job-log').getByText('× price > takes the voucher off')).toBeInViewport()
       const shot = testInfo.outputPath('failed-jobs.png')
       await card.screenshot({ path: shot })
       await testInfo.attach('failed-jobs', { path: shot, contentType: 'image/png' })

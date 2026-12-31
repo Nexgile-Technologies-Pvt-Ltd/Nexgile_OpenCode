@@ -31,7 +31,7 @@ function agent(profile: 'coding' | 'default' = 'coding', provider: 'anthropic' |
 }
 
 /** Fake PR watcher callbacks for the session; merged after the agent registered its own. */
-function prWatch(result: { ok: boolean; skipped?: 'branch-pr'; underTemplate?: true } = { ok: true }) {
+function prWatch(result: { ok: boolean; skipped?: 'branch-pr'; underTemplate?: string } = { ok: true }) {
   const binds: Array<{ ref: string; skipBranchPr?: boolean; opened?: boolean }> = []
   mergeSessionScopedToolCallbacks(SESSION, {
     prWatch: {
@@ -87,10 +87,10 @@ describe('post-tool hook: pin the PR gh pr create opened', () => {
   })
   it("says that the description follows the team's template now, also when the pull request is the folder's own", async () => {
     const claude = agent()
-    prWatch({ ok: true, underTemplate: true })
+    prWatch({ ok: true, underTemplate: '.github/pull_request_template.md' })
     const out = await claude.pinCreatedPrHook(bash('gh pr create --fill', PR_URL))
     expect(out.hookSpecificOutput?.additionalContext).toContain('template')
-    prWatch({ ok: true, skipped: 'branch-pr', underTemplate: true })
+    prWatch({ ok: true, skipped: 'branch-pr', underTemplate: '.github/pull_request_template.md' })
     const own = await claude.pinCreatedPrHook(bash('gh pr create --fill', PR_URL))
     expect(own.hookSpecificOutput?.additionalContext).toContain('template')
   })

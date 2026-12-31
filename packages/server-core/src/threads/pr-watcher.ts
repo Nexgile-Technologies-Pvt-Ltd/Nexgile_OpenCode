@@ -325,14 +325,15 @@ export class ThreadPrWatcher {
       // Open again on its host: its next end is news
       delete entry.ended
       // once for each PR, the first time that it is seen; one that a person changes later stays as they wrote it
-      if (entry.templateTries !== undefined) {
+      const tries = entry.templateTries
+      if (tries !== undefined) {
         try {
           await this.host.followTemplate?.(workspaceId, projectId, thread.id, target, view.baseRefName)
           delete entry.templateTries
         } catch (error) {
           this.host.log?.warn(`[threads] ${project.config.slug}: the description of #${pr.number} was not put under the team's template: ${errorText(error)}`)
-          entry.templateTries++
-          if (entry.templateTries >= TEMPLATE_TRIES) delete entry.templateTries
+          if (tries + 1 < TEMPLATE_TRIES) entry.templateTries = tries + 1
+          else delete entry.templateTries
         }
       }
       const saved = this.save(workspaceId, project, thread.id, target, summary) ?? thread
