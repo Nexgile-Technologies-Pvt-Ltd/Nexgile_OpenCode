@@ -48,7 +48,7 @@ export const PIECE_KEYS: Readonly<Record<RepairBatchPiece['state'], string>> = {
 }
 export const LEFT_OUT_KEYS: Readonly<Record<NonNullable<RepairBatchPiece['why']>, string>> = {
   no_right: 'web.security.batch.leftOut.noRight', no_repository: 'web.security.batch.leftOut.noRepository', not_open: 'web.security.batch.leftOut.notOpen',
-  limit: 'web.security.batch.leftOut.limit', refused: 'web.security.batch.leftOut.refused', stopped: 'web.security.batch.leftOut.stopped',
+  limit: 'web.security.batch.leftOut.limit', refused: 'web.security.batch.leftOut.refused', stopped: 'web.security.batch.leftOut.stopped', failing: 'web.security.batch.leftOut.failing',
 }
 const HELD_KEYS: Readonly<Record<NonNullable<RepairBatch['heldBy']>, string>> = { open: 'web.security.batch.held.open', limit: 'web.security.batch.held.limit', refused: 'web.security.batch.held.refused' }
 

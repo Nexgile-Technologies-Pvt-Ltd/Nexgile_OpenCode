@@ -64,7 +64,7 @@ describe('what a scanner wrote', () => {
 
 describe('the repair by an agent', () => {
   const repair = (over: Partial<NonNullable<CodeFinding['repair']>> = {}): CodeFinding['repair'] => ({
-    id: id(70), thread: { id: id(71), state: 'working', link: 'https://app.example.test/o/acme/agents/w/1', error: null }, pullRequest: null, branch: 'main', askedBy: { userId: id(5), displayName: 'Ann' }, askedAt: AT, ended: null, findings: 1, ...over,
+    id: id(70), thread: { id: id(71), state: 'working', link: 'https://app.example.test/o/acme/agents/w/1', error: null }, pullRequest: null, isUnfinished: false, branch: 'main', askedBy: { userId: id(5), displayName: 'Ann' }, askedAt: AT, ended: null, findings: 1, ...over,
   })
   const thread = (state: NonNullable<NonNullable<CodeFinding['repair']>['thread']>['state'], error: string | null = null) => ({ id: id(71), state, link: null, error })
   const PR = { number: 218, url: 'https://git.example.test/shop/web/pull/218' }
@@ -91,6 +91,7 @@ describe('the repair by an agent', () => {
     expect(words({ thread: thread('queued') })).toStartWith('An agent begins with the repair. Ann')
     expect(words({ thread: thread('needs_you') })).toStartWith('The agent that repairs it has a question.')
     expect(words({ thread: thread('finished'), pullRequest: PR, findings: 3 })).toMatch(/^The repair is ready\. A person looks at it and merges it\. Pull request #218 .* It is about 2 other findings too\.$/)
+    expect(words({ thread: thread('finished'), pullRequest: PR, isUnfinished: true })).toStartWith('The repair is not finished: its pull request is a draft, or its checks fail. The thread says why. Pull request #218')
     expect(words({ thread: thread('finished') })).toStartWith('The agent is done. Its pull request comes in a moment, if it made one.')
     expect(words({ thread: null, pullRequest: null })).toStartWith('The thread that repaired it was deleted.')
     expect(words({ ended: 'merged', pullRequest: PR }, 'repaired')).toStartWith('An agent repaired it in main. Pull request #218')

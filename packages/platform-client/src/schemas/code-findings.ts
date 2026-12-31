@@ -166,6 +166,8 @@ export const CodeFindingRepair = z.strictObject({
   /** Null: the thread was deleted. */
   thread: z.strictObject({ id: Id, state: z.enum(COWORK_THREAD_STATES), /** Its page in the app; null until it is there. */ link: z.string().max(2048).nullable(), /** Why it failed, for whoever may open it. */ error: z.string().max(2_000).nullable() }).nullable(),
   pullRequest: PullRequestRef.nullable(),
+  /** The thread is over, and its pull request is a draft or its checks fail: nobody can merge it as it is. */
+  isUnfinished: z.boolean(),
   /** The branch into which the pull request goes. */
   branch: z.string().max(255),
   askedBy: PersonRef.nullable(),

@@ -59,7 +59,7 @@ describe('SonarQube', () => {
     const found = await list()
     expect(found.map(({ title, severity, kind, path, startLine, state }) => ({ title, severity, kind, path, startLine, state }))).toEqual([
       { title: 'Queries should not be put together out of texts', severity: 'high', kind: 'sql_injection', path: 'src/search.ts', startLine: 31, state: 'new' },
-      { title: 'Make sure this weak hash is not used for something secret.', severity: 'low', kind: expect.any(String), path: 'src/login.ts', startLine: 4, state: 'new' },
+      { title: 'Make sure this weak hash is not used for something secret.', severity: 'low', kind: 'weak_cryptography', path: 'src/login.ts', startLine: 4, state: 'new' },
     ])
     const one = (await s.ask(P().editor, 'GET', `/findings/${found[0]!.id}`)).body as CodeFinding
     expect(one.entries).toEqual([{ source: 'SonarQube', number: 'typescript:S2077', url: `${SONAR}/project/issues?id=${p.key}&open=${issue.key}&issues=${issue.key}`, state: 'open', isWaiting: false, lastSeenAt: expect.any(String), refused: null }] as never)

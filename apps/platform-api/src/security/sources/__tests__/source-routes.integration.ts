@@ -222,8 +222,10 @@ describe('a scanner is changed', () => {
     expect([refused.status, refused.text.includes('body.key'), refused.text.includes('not-this-one')]).toEqual([400, true, false])
     s.f.after(3_700_000)
     expect((await s.ask(P().admin, 'POST', `/sources/${sourceId}/reading`)).status).toBe(202)
+    // it is said to be read from the press on, not only once a copy of the platform has begun
+    expect((await s.ask(P().viewer, 'GET', '/sources')).body.items[0]).toMatchObject({ isReading: true })
     expect(await s.jobs()).toEqual([])
-    expect((await s.ask(P().admin, 'GET', '/sources')).body.items[0]).toMatchObject({ problem: null, version: 1 })
+    expect((await s.ask(P().admin, 'GET', '/sources')).body.items[0]).toMatchObject({ problem: null, version: 1, isReading: false })
   })
 
   test('paused: nothing is read, not by hand either, until somebody lets it go on', async () => {

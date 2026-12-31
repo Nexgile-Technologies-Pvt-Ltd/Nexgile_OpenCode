@@ -375,6 +375,7 @@ interface ShownRow {
   threadId: string | null
   threadState: NonNullable<CodeFindingRepair['thread']>['state'] | null
   threadError: string | null
+  isUnfinished: boolean
   orgSlug: string
   workspaceId: string | null
   runnerProjectSlug: string | null
@@ -388,7 +389,7 @@ export async function readRepair(tx: OrgTx, which: { findingId: string } | { id:
   const [row] = await tx.named('security.repair_shown')<ShownRow>`
     select s.id, s.branch, s.pr_number as "prNumber", s.pr_url as "prUrl", ${personOf(tx, tx.fragment`s.asked_by`)} as "askedBy", s.asked_at as "askedAt", s.ended_why as ended,
       (select count(*)::integer from security_repair_findings l where l.org_id = s.org_id and l.repair_id = s.id) as findings,
-      t.id as "threadId", t.state as "threadState", t.error_message as "threadError", (select o.slug from organizations o where o.id = s.org_id) as "orgSlug", t.workspace_id as "workspaceId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId"
+      t.id as "threadId", t.state as "threadState", t.error_message as "threadError", coalesce(t.state in ('finished', 'failed', 'stopped') and (t.pr_state = 'draft' or t.pr_checks = 'failing'), false) as "isUnfinished", (select o.slug from organizations o where o.id = s.org_id) as "orgSlug", t.workspace_id as "workspaceId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId"
     from security_repairs s left join cowork_threads t on t.org_id = s.org_id and t.id = s.thread_id where s.org_id = ${tx.orgId} and ${one}`
   if (!row) return null
   const { threadId, workspaceId } = row
@@ -397,6 +398,7 @@ export async function readRepair(tx: OrgTx, which: { findingId: string } | { id:
     id: row.id,
     thread: threadId === null ? null : { id: threadId, state: row.threadState!, link: mayOpen ? linkOf({ state: row.threadState!, orgSlug: row.orgSlug, workspaceId: workspaceId!, runnerProjectSlug: row.runnerProjectSlug, runnerThreadId: row.runnerThreadId }, viewer.publicUrl) : null, error: mayOpen && row.threadState === 'failed' ? row.threadError?.slice(0, 2_000) || null : null },
     pullRequest: row.prNumber === null ? null : { number: row.prNumber, url: row.prUrl! },
+    isUnfinished: row.ended === null && row.prNumber !== null && row.isUnfinished,
     branch: row.branch,
     askedBy: row.askedBy,
     askedAt: row.askedAt.toISOString(),

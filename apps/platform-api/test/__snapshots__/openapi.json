@@ -56427,7 +56427,8 @@
                                         "not_open",
                                         "limit",
                                         "refused",
-                                        "stopped"
+                                        "stopped",
+                                        "failing"
                                       ]
                                     },
                                     {
@@ -56838,7 +56839,8 @@
                                   "not_open",
                                   "limit",
                                   "refused",
-                                  "stopped"
+                                  "stopped",
+                                  "failing"
                                 ]
                               },
                               {
@@ -59104,6 +59106,9 @@
                                 }
                               ]
                             },
+                            "isUnfinished": {
+                              "type": "boolean"
+                            },
                             "branch": {
                               "type": "string",
                               "maxLength": 255
@@ -59171,6 +59176,7 @@
                             "id",
                             "thread",
                             "pullRequest",
+                            "isUnfinished",
                             "branch",
                             "askedBy",
                             "askedAt",
@@ -60703,6 +60709,9 @@
                                 }
                               ]
                             },
+                            "isUnfinished": {
+                              "type": "boolean"
+                            },
                             "branch": {
                               "type": "string",
                               "maxLength": 255
@@ -60770,6 +60779,7 @@
                             "id",
                             "thread",
                             "pullRequest",
+                            "isUnfinished",
                             "branch",
                             "askedBy",
                             "askedAt",
@@ -62336,6 +62346,9 @@
                                 }
                               ]
                             },
+                            "isUnfinished": {
+                              "type": "boolean"
+                            },
                             "branch": {
                               "type": "string",
                               "maxLength": 255
@@ -62403,6 +62416,7 @@
                             "id",
                             "thread",
                             "pullRequest",
+                            "isUnfinished",
                             "branch",
                             "askedBy",
                             "askedAt",

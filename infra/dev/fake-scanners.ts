@@ -35,7 +35,7 @@ export function startFakeScanners(): FakeScanners {
     for (const repository of ['shop', 'billing']) {
       const { key } = sonar.project(`fabrikam_${repository}`, { name: repository, url: `https://github.com/fabrikam/${repository}` })
       sonar.issue(key, { rule: 'typescript:S5131', message: 'Change this code to not reflect user-controlled data.', file: 'src/search.ts', line: 31, severity: 'CRITICAL' })
-      sonar.hotspot(key, { rule: 'typescript:S2077', message: 'Make sure using a dynamically formatted SQL query is safe here.', file: 'src/orders.ts', line: 52, probability: 'HIGH' })
+      sonar.hotspot(key, { rule: 'typescript:S2077', category: 'sql-injection', message: 'Make sure using a dynamically formatted SQL query is safe here.', file: 'src/orders.ts', line: 52, probability: 'HIGH' })
     }
   }
   scanners.snyk.token(DEV_SCANNERS.snyk.key, { orgs: [DEV_SCANNERS.snyk.organization], write: true })

@@ -62,6 +62,7 @@ Below the list stands what one start can repair:
 Then the pull requests are made one after the other:
 
 - At most five are open at once (Settings of the page: 1 to 20). The next one begins when one is merged or closed. This number holds for the organisation, not for each group.
+- When three fail after one another, the others of that start do not begin: what keeps those from being done, such as an AI provider without credit, would keep the others from it too. Nothing is lost; start the group again.
 - Each one is made by a thread of Cowork in a workspace of whoever started it, with their rights and the limits of the organisation, like [any other repair](security-findings.md#an-agent-repairs-it).
 - The agent raises the package with the tool of its ecosystem and the registry that the repository is set up with, also a private one, reads what changed, repairs what breaks and runs the tests.
 - **The pull request names the entries that it closes**, with their links. The platform adds this list itself, not the agent.

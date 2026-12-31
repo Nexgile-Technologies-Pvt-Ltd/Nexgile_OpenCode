@@ -33,13 +33,14 @@ export function stateWords(t: TFunction, { state, acceptedUntil, pullRequest }: 
 }
 
 /** Where the repair of an agent stands. */
-export function repairWords(t: TFunction, { thread, pullRequest, ended, branch }: NonNullable<CodeFinding['repair']>): string {
+export function repairWords(t: TFunction, { thread, pullRequest, isUnfinished, ended, branch }: NonNullable<CodeFinding['repair']>): string {
   if (ended === 'merged') return t('web.security.repair.stands.merged', { branch: written(branch) })
   if (ended === 'closed') return t('web.security.repair.stands.closed')
   if (ended === 'no_change') return t(thread?.state === 'failed' ? 'web.security.repair.stands.failed' : thread?.state === 'stopped' ? 'web.security.repair.stands.stopped' : 'web.security.repair.stands.noChange')
   if (thread?.state === 'needs_you') return t('web.security.repair.stands.asks')
   if (thread?.state === 'working') return t('web.security.repair.stands.works')
   if (thread?.state === 'queued' || thread?.state === 'starting') return t('web.security.repair.stands.begins')
+  if (isUnfinished) return t('web.security.repair.stands.unfinished')
   return t(pullRequest ? 'web.security.repair.stands.waits' : thread ? 'web.security.repair.stands.done' : 'web.security.repair.stands.over')
 }
 

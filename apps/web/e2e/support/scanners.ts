@@ -47,7 +47,7 @@ export const LODASH = { key: 'SNYK-JS-LODASH-1040724', title: 'Command Injection
 export const MINIMIST = { key: 'SNYK-JS-MINIMIST-559764', title: 'Prototype Pollution', severity: 'medium', cwe: [1321], problems: ['CVE-2020-7598'], dependency: { name: 'minimist', version: '1.2.0', fixedIn: '1.2.2' } }
 export const NO_FIX = { key: 'SNYK-JS-REQUEST-3361831', title: 'Server-side Request Forgery', severity: 'medium', cwe: [918], problems: ['CVE-2023-28155'], dependency: { name: 'request', version: '2.88.2', fixedIn: null } }
 export const XSS = { rule: 'typescript:S5131', message: 'Change this code to not reflect user-controlled data.', file: 'src/search.ts', line: 31, severity: 'CRITICAL' }
-export const HOTSPOT = { rule: 'typescript:S2077', message: 'Make sure using a dynamically formatted SQL query is safe here.', file: 'src/orders.ts', line: 52, probability: 'HIGH' }
+export const HOTSPOT = { rule: 'typescript:S2077', category: 'sql-injection', message: 'Make sure using a dynamically formatted SQL query is safe here.', file: 'src/orders.ts', line: 52, probability: 'HIGH' }
 
 const sources = async (request: APIRequestContext, org: FindingsOrg): Promise<FindingSource[]> => (await platformClient(request).call('security.sources.list', { params: { orgId: org.id } })).items
 /** Waits until the reading that somebody asked for is over. */

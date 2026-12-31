@@ -88,6 +88,13 @@ export async function followRepairs(tx: OrgTx, now: Date): Promise<void> {
       and (p.state <> case when s.ended_at is null then 'working' else 'ended' end or p.outcome is distinct from s.ended_why)`
   // the repair was deleted with its repository or by somebody
   await tx.named('security.batch_pieces_lost')`update security_batch_pieces set state = 'ended', outcome = 'no_change', changed_at = ${now} where org_id = ${tx.orgId} and state = 'working' and repair_id is null`
+  // what keeps one after the other from being done, such as an AI provider without credit, keeps the others from it too
+  await tx.named('security.batches_failing')`
+    update security_batch_pieces p set state = 'ended', outcome = 'left_out', why = 'failing', changed_at = ${now} where p.org_id = ${tx.orgId} and p.state = 'waiting' and (
+      select count(*) = ${FAILS_TO_STOP} and bool_and(last.failed) from (
+        select o.state = 'ended' and o.outcome = 'no_change' and coalesce(t.state = 'failed', false) as failed from security_batch_pieces o
+          join security_repairs s on s.org_id = o.org_id and s.id = o.repair_id left join cowork_threads t on t.org_id = s.org_id and t.id = s.thread_id
+        where o.org_id = p.org_id and o.batch_id = p.batch_id and o.state = 'ended' order by o.changed_at desc, o.n desc limit ${FAILS_TO_STOP}) last)`
   await tx.named('security.batches_end')`
     update security_batches b set ended_at = ${now}, held_by = null where b.org_id = ${tx.orgId} and b.ended_at is null and not exists (
       select 1 from security_batch_pieces p where p.org_id = b.org_id and p.batch_id = b.id and p.state <> 'ended')`
@@ -95,6 +102,8 @@ export async function followRepairs(tx: OrgTx, now: Date): Promise<void> {
     update security_batches b set ended_at = null where b.org_id = ${tx.orgId} and b.ended_at is not null and b.asked_at > ${new Date(now.getTime() - FOLLOWED_MS)} and exists (
       select 1 from security_batch_pieces p where p.org_id = b.org_id and p.batch_id = b.id and p.state <> 'ended')`
 }
+/** So many that failed after one another end a start: the others would only cost time and money. */
+const FAILS_TO_STOP = 3
 /** A thread may go on after its end; so long the group hears of it. */
 const FOLLOWED_MS = 90 * 86_400_000
 

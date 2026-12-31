@@ -32,6 +32,8 @@ export interface SonarIssue {
 export interface SonarHotspot {
   key: string
   rule: string
+  /** What it is about, as `hotspots/search` calls it: `sql-injection`, `weak-cryptography`, `insecure-conf`, … */
+  category: string
   message: string
   file: string
   line: number
@@ -171,7 +173,7 @@ export function createFakeSonar({ host, organization = null, now = Date.now }: {
           status: 200,
           body: {
             paging: paging(rows.length), components: componentsOf(project, now.map(({ file }) => file)),
-            hotspots: now.map((one) => ({ key: one.key, component: `${project.key}:${one.file}`, project: project.key, securityCategory: 'sql-injection', vulnerabilityProbability: one.probability, status: one.status, ...(one.resolution ? { resolution: one.resolution } : {}), line: one.line, message: one.message, ruleKey: one.rule, textRange: { startLine: one.line, endLine: one.line, startOffset: 0, endOffset: 4 }, flows: [] })),
+            hotspots: now.map((one) => ({ key: one.key, component: `${project.key}:${one.file}`, project: project.key, securityCategory: one.category, vulnerabilityProbability: one.probability, status: one.status, ...(one.resolution ? { resolution: one.resolution } : {}), line: one.line, message: one.message, ruleKey: one.rule, textRange: { startLine: one.line, endLine: one.line, startOffset: 0, endOffset: 4 }, flows: [] })),
           },
         }
       }
@@ -219,7 +221,7 @@ export function createFakeSonar({ host, organization = null, now = Date.now }: {
       return made
     },
     hotspot(project, more = {}) {
-      const made: SonarHotspot = { key: `AH-${String(++n).padStart(6, '0')}`, rule: 'typescript:S4790', message: 'Make sure this weak hash is not used for something secret.', file: 'src/index.ts', line: 1, probability: 'LOW', status: 'TO_REVIEW', resolution: null, comments: [], ...more }
+      const made: SonarHotspot = { key: `AH-${String(++n).padStart(6, '0')}`, rule: 'typescript:S4790', category: 'weak-cryptography', message: 'Make sure this weak hash is not used for something secret.', file: 'src/index.ts', line: 1, probability: 'LOW', status: 'TO_REVIEW', resolution: null, comments: [], ...more }
       of(project).hotspots.push(made)
       return made
     },

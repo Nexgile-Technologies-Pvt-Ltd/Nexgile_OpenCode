@@ -131,9 +131,11 @@ export function sonarQube({ address, key, account, rules }: SonarQubeOptions): S
         const spot = text(row, 'key')
         if (!spot) return []
         const rule = text(row, 'ruleKey')
+        const category = text(row, 'securityCategory')
+        const cwe = SPOT_CWE[category ?? '']
         const finding: IncomingFinding = {
-          rule: rule ?? text(row, 'securityCategory'), key: `${HOTSPOT}${spot}`, severity: severityOf(text(row, 'vulnerabilityProbability')), confidence: 'unsure', title: text(row, 'message') ?? 'A place to look at',
-          description: text(row, 'securityCategory'), path: pathOf(json, text(row, 'component')), startLine: lineOf(row, 'textRange', 'startLine') ?? lineOf(row, 'line'), endLine: lineOf(row, 'textRange', 'endLine') ?? lineOf(row, 'line'),
+          rule: rule ?? category, key: `${HOTSPOT}${spot}`, severity: severityOf(text(row, 'vulnerabilityProbability')), confidence: 'unsure', title: text(row, 'message') ?? 'A place to look at',
+          ...(cwe ? { cwe: [cwe] } : {}), path: pathOf(json, text(row, 'component')), startLine: lineOf(row, 'textRange', 'startLine') ?? lineOf(row, 'line'), endLine: lineOf(row, 'textRange', 'endLine') ?? lineOf(row, 'line'),
           url: pageOf(project.key, spot, true), lookedAt: looked,
         }
         return [{ key: `${HOTSPOT}${spot}`, number: rule, url: finding.url!, finding }]
@@ -188,6 +190,12 @@ export function sonarQube({ address, key, account, rules }: SonarQubeOptions): S
     const host = text(json, 'alm')
     return host === 'gitlab' ? `${GITLAB_ID}${repository}` : host?.startsWith('bitbucket') && slug ? `${repository}/${slug}` : repository
   }
+}
+
+/** What a place to look at is about, by the server's own word for it, where that names one kind of weakness: the search answers with the word, not with the CWE. */
+const SPOT_CWE: Readonly<Record<string, number>> = {
+  'buffer-overflow': 120, 'command-injection': 78, csrf: 352, 'encrypt-data': 319, 'http-response-splitting': 113, 'ldap-injection': 90, 'log-injection': 117, 'object-injection': 502, 'open-redirect': 601,
+  'path-traversal-injection': 22, rce: 94, 'sql-injection': 89, ssrf: 918, 'weak-cryptography': 327, 'xpath-injection': 643, xss: 79, xxe: 611,
 }
 
 /** The numbers in the text of a rule: `CWE-89`. */

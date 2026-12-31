@@ -15,7 +15,7 @@ import { byWhom, holdRepository } from '../findings/take.ts'
 import type { FindingActor } from '../findings/types.ts'
 import type { SourcesEnv } from './env.ts'
 import { readableStreams } from './github.ts'
-import { askForReading } from './read.ts'
+import { askForReading, READ_JOB } from './read.ts'
 import { askForWriting } from './said.ts'
 import { SourceTrouble } from './scanner.ts'
 import { SONAR_CLOUD } from './sonarqube.ts'
@@ -231,10 +231,12 @@ const seenProjects = (tx: OrgTx, { open, mayManage }: SeesProjects) => tx.fragme
 
 type ShownRow = SourceRow & { on: number; all: number; unplaced: number; troubled: number; open: number; toWrite: number; refused: number; isReading: boolean }
 
+/** A reading that was asked for counts as one: the page shows it from the press on, and looks again soon. */
 export async function shownSources(tx: OrgTx, now: Date, sees: SeesProjects, id?: string): Promise<FindingSource[]> {
   const rows = await tx.named('security.sources_shown')<ShownRow>`
     select s.id, s.kind, s.name, s.address, s.account, s.settings, s.credential is not null as "hasKey", s.takes_new as "takesNew", s.writes_back as "writesBack", s.is_paused as "isPaused", s.problem, s.problem_at as "problemAt",
-      s.last_read_at as "lastReadAt", s.next_read_at as "nextReadAt", s.version, coalesce(s.reading_until > ${now}, false) as "isReading", n.*, e.*
+      s.last_read_at as "lastReadAt", s.next_read_at as "nextReadAt", s.version, coalesce(s.reading_until > ${now}, false) or (not s.is_paused and s.id::text in (
+        select j.payload->>'sourceId' from jobs j where j.org_id = ${tx.orgId} and j.kind = ${READ_JOB} and j.status in ('queued', 'running') and j.run_at <= ${new Date(now.getTime() + 5_000)})) as "isReading", n.*, e.*
     from security_sources s
       cross join lateral (
         select count(*) filter (where p.is_on and p.is_there and p.repository_id is not null)::int as "on", count(*) filter (where p.is_there)::int as "all", count(*) filter (where p.is_there and p.is_on and p.repository_id is null)::int as unplaced,

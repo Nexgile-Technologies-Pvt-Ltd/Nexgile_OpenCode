@@ -216,7 +216,7 @@ export const RepairBatchPiece = z.strictObject({
   /** The page of its thread, for whoever may open it. */
   link: z.string().max(2_048).nullable(),
   /** Why it was left out: a word. */
-  why: z.enum(['no_right', 'no_repository', 'not_open', 'limit', 'refused', 'stopped']).nullable(),
+  why: z.enum(['no_right', 'no_repository', 'not_open', 'limit', 'refused', 'stopped', 'failing']).nullable(),
   /** What the thread said at its end, when it changed nothing. */
   said: z.string().max(2_000).nullable(),
 })

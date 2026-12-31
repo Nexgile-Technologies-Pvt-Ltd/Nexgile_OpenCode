@@ -225,6 +225,9 @@ describe('one after the other', () => {
     await threads.say(thread!, { ...threads.report('finished', 'Two tests fail with the new version.'), pr: pr('draft', 'failing') })
     expect(await s.jobs()).toEqual([])
     expect(states(await batch(id))).toEqual(['tests_fail', 'waiting'])
+    // the finding says the same, and not that a person can merge it
+    const [weakOne] = (await finding((await batch(id)).pieces[0]!.repository!.id))
+    expect((await s.ask(P().editor, 'GET', `/findings/${weakOne!.id}`)).body.repair).toMatchObject({ isUnfinished: true, ended: null })
     // somebody repairs it, and it is ready
     await threads.say(thread!, { pr: pr('open', 'passing', number) })
     expect(states(await batch(id))).toEqual(['ready', 'waiting'])
@@ -236,6 +239,17 @@ describe('one after the other', () => {
     expect(await packages()).toMatchObject({ findings: 4, pullRequests: 1 })
   })
 
+  /** The jobs that look at a repair whose thread is over. */
+  const repairsOver = async () => {
+    const { registerSecurityFindingJobs } = await import('../../findings/tell.ts')
+    const { JobRegistry } = await import('../../../jobs/registry.ts')
+    const registry = new JobRegistry()
+    registerSecurityFindingJobs(registry, s.f.w.deps, s.f.env)
+    for (const { kind, payload } of (await db()`delete from jobs where kind = 'security.repair_over' returning kind, payload`) as Array<{ kind: string; payload: unknown }>) {
+      await registry.get(kind)!.handler(payload as never, { orgId: s.f.org, jobId: 'x', attempt: 1, log: s.f.w.deps.logger } as never)
+    }
+  }
+
   test('the thread ends without a pull request: it says why, and the next one begins', async () => {
     weak(await repositories(2))
     await s.snykSource()
@@ -245,16 +259,30 @@ describe('one after the other', () => {
     await work(thread!)
     await threads.say(thread!, threads.report('finished', 'The registry does not have the version.'))
     s.f.after(20 * 60_000)
-    const { registerSecurityFindingJobs } = await import('../../findings/tell.ts')
-    const { JobRegistry } = await import('../../../jobs/registry.ts')
-    const registry = new JobRegistry()
-    registerSecurityFindingJobs(registry, s.f.w.deps, s.f.env)
-    for (const { kind, payload } of (await db()`delete from jobs where kind = 'security.repair_over' returning kind, payload`) as Array<{ kind: string; payload: unknown }>) {
-      await registry.get(kind)!.handler(payload as never, { orgId: s.f.org, jobId: 'x', attempt: 1, log: s.f.w.deps.logger } as never)
-    }
+    await repairsOver()
     expect(await s.jobs()).toEqual([])
     expect(states(await batch(id))).toEqual(['no_change', 'working'])
     expect((await batch(id)).pieces[0]!.said).toContain('The registry does not have the version.')
+  })
+
+  test('three that fail after one another end the start: the others do not begin, and say why; one that went well in between does not count', async () => {
+    weak(await repositories(6))
+    await s.snykSource()
+    await atOnce(1)
+    const { id } = await start()
+    for (const how of ['failed', 'finished', 'failed', 'failed', 'failed'] as const) {
+      const thread = (await threadIds()).at(-1)!
+      await work(thread)
+      await threads.say(thread, how === 'failed' ? threads.report('failed', 'The AI provider has no credit left.') : { ...threads.report('finished', 'Raised.'), pr: pr('merged') })
+      s.f.after(20 * 60_000)
+      await repairsOver()
+      expect(await s.jobs()).toEqual([])
+    }
+    const over = await batch(id)
+    expect([states(over), over.pieces.at(-1)!.why, over.endedAt !== null]).toEqual([['no_change', 'merged', 'no_change', 'no_change', 'no_change', 'left_out'], 'failing', true])
+    // nothing of it is lost: the same can be started again
+    const again = await start()
+    expect((await batch(again.id)).pieces).toHaveLength(5)
   })
 
   test('its pull request names the entries that it closes, once, whatever the agent wrote', async () => {

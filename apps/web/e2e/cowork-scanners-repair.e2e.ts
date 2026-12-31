@@ -52,11 +52,11 @@ test('@slow two packages are raised: one is merged and closed at the scanner, on
     const [edit, bash] = [offeredToolName(body, /(^|_)edit$/)!, offeredToolName(body, /(^|_)bash$/)!]
     const run = (command: string): FakeTurn => ({ toolCalls: [{ name: bash, arguments: { command } }] })
     if (results.length === 0) tasks.push(lastUserText(body))
-    const isSmall = JSON.stringify(body).includes('lodash 4.17.15')
+    const isSmall = JSON.stringify(body).includes('4.17.21')
     const [name, from, to] = isSmall ? ['lodash', '4.17.15', '4.17.21'] : ['fastify', '3.29.0', '4.10.2']
     switch (results.length) {
       case 0: return { toolCalls: [{ name: edit, arguments: { path: 'package.json', edits: [{ oldText: `"${name}": "${from}"`, newText: `"${name}": "${to}"` }] } }] }
-      case 1: return run('npm test 2>&1; echo "tests ended with $?"')
+      case 1: return run('bun run test 2>&1; echo "tests ended with $?"')
       case 2: tested.push(results[1]!); return run(`git add -A && git commit -m "Raise ${name} to ${to}" && ${SHOW_BRANCH}`)
       case 3: return run(landingPush(body))
       case 4: return run(isSmall
@@ -83,7 +83,7 @@ test('@slow two packages are raised: one is merged and closed at the scanner, on
   await expect(page.locator('[data-group-chosen="2"]')).toBeVisible()
   await page.getByRole('dialog').locator('[data-save]').click()
   const piece = (n: number) => page.locator(`[data-piece="${n}"]`)
-  await expect(piece(1)).toHaveAttribute('data-piece-state', 'working', { timeout: 60_000 })
+  await expect(piece(1)).toHaveAttribute('data-piece-state', /^(working|ready)$/, { timeout: 60_000 })
   await expect(piece(2)).toHaveAttribute('data-piece-state', 'waiting')
   await expect(piece(1)).toHaveAttribute('data-piece-state', 'ready', { timeout: 180_000 })
   // nobody hears the wish of a scanner as an order: what it wrote came along as text
