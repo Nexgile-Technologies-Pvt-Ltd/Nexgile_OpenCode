@@ -1,6 +1,7 @@
 /** The chat programs in which agents of the area answer: how each is, who answers there, and a test message to the one who looks. */
 import type { ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import type { Tone } from '../../runs/sentence.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
@@ -32,6 +33,7 @@ export function ChannelList({ area, pathTo }: ChannelListProps) {
   const { t } = useTexts()
   const known = useAnswer('channels.list', { params: { area: area.id } })
   const { data } = known
+  const mayChange = maySee({ needs: 'channels.save' }, area.roles)
   return (
     <section aria-labelledby="channels" className="min-w-0 xl:col-span-2">
       <h2 id="channels" className="sr-only">
@@ -39,7 +41,7 @@ export function ChannelList({ area, pathTo }: ChannelListProps) {
       </h2>
       <KnownPart known={known}>
         {data?.channels.length === 0 ? (
-          <Notice title={t('channels.none')}>{t(data.others.length > 0 && maySee({ needs: 'channels.save' }, area.roles) ? 'channels.none.add' : 'channels.none.more')}</Notice>
+          <Notice title={t('channels.none')}>{!mayChange || area.features?.includes('settings') ? t(data.others.length > 0 && mayChange ? 'channels.none.add' : 'channels.none.more') : <SettingsOff area={area} says="channels.none.off" />}</Notice>
         ) : (
           <div className="rounded-lg border bg-paper">
             <div aria-hidden className={`hidden border-b border-subtle px-4 py-2 text-label text-secondary ${COLUMNS}`}>
