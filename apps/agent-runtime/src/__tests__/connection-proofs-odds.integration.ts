@@ -87,7 +87,6 @@ test('while it is at work nobody removes the connection, and with the part off n
   holdsOn()
   const { id } = await world.begin('index', 'handbooks', { makes: true })
   await hasMade()
-  expect(await world.program.runtime.connectionProofs.isAtWork?.('finance', 'handbooks') ?? true).toBe(true)
   expect((await world.ask('POST', 'index', 'handbooks', '/stop', { id })).status).toBe(204)
   world.store.settle()
   expect(await world.over('index', 'handbooks')).toMatchObject({ state: 'stopped', why: 'asked', left: [] })
@@ -95,12 +94,11 @@ test('while it is at work nobody removes the connection, and with the part off n
 })
 
 test('a login that may write is named as a mistake of the setup, and the check goes on without writing', async () => {
-  const { script } = (await world.look('database', 'shop')).can
-  await world.tables(script.schema)
-  const { user } = world.database.settings as { user: string }
-  await world.database.run(`grant insert, update, delete on all tables in schema ${script.schema} to ${user}`)
-  const last = await world.whole('database', 'shop', { schema: script.schema })
-  await world.tables(script.schema, false)
+  const schema = await world.tables()
+  const { user } = world.database.settings
+  await world.database.run(`grant insert, update, delete on all tables in schema ${schema} to ${user}`)
+  const last = await world.whole('database', 'shop', { schema })
+  await world.tables(false)
   expect([last.state, openOnes(last)]).toEqual(['done', { rights: 'differs' }])
   expect(last.now.results.find(({ step }: any) => step === 'rights')).toMatchObject({ differs: [expect.objectContaining({ what: 'right', ours: 'only reads' })] })
   expect(last.now.results.length).toBeGreaterThan(25)

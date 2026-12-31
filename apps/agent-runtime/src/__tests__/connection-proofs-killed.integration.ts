@@ -19,8 +19,7 @@ let schema = ''
 const running = new Set<OwnProcess>()
 beforeAll(async () => {
   world = await ProofsWorld.open()
-  schema = (await world.look('database', 'shop')).can.script.schema
-  await world.tables(schema)
+  schema = await world.tables()
   await world.program.stop()
 }, 120_000)
 afterAll(async () => {

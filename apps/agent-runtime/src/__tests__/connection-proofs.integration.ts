@@ -48,12 +48,12 @@ test('a database is only read, and nothing of the tables needs a schema that som
 test('with the script of the page run, a database is checked with its tables, and they stay for the next time', async () => {
   const { script } = (await world.look('database', 'shop')).can
   expect(script.make.join('\n')).toContain(script.schema)
-  await world.tables(script.schema)
+  await world.tables()
   const last = await world.whole('database', 'shop', { schema: script.schema })
   expect([last.state, openOnes(last)]).toEqual(['done', {}])
   expect(last.now.results.length).toBeGreaterThan(25)
   expect(factsOf(last, 'rows')).toMatchObject({ rows: 100_000 })
-  await world.tables(script.schema, false)
+  await world.tables(false)
   // the name is the same one each time, so that nobody is left with a schema of yesterday
   expect((await world.look('database', 'shop')).can.script.schema).toBe(script.schema)
   for (const schema of ['Nexgile', 'a b', 'x"; drop schema public', '']) expect([schema, refusal(await world.begin('database', 'shop', { schema }))]).toEqual([schema, [400, 'bad_schema']])

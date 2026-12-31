@@ -1,11 +1,8 @@
 /** An installation with a database, indexes, models and services that look at texts, for "Check everything" of each (RDY-4): what a page asks, and what stands over there afterwards. */
-import type { SqlSettings } from '@nexgile/agent-runtime/connectors/sql'
 import type { ProofKind } from '@nexgile/agent-runtime/proof'
-import { MADE_UP_KEY, startContentVendors, startVendors } from '@nexgile/agent-runtime/testing'
+import { CONTEXT_TO_PROVE, MADE_UP_KEY, modelThatDoesAllWell, startContentVendors, startVendors } from '@nexgile/agent-runtime/testing'
+import { SQL } from 'bun'
 import { startQdrant } from '../../../../infra/dev/fake-indexes/index.ts'
-import { statementsToDrop, statementsToMake } from '../../../../packages/agent-runtime/src/connectors/sql/proof/index.ts'
-import { type DatabaseToProve, openDatabaseToProve } from '../../../../packages/agent-runtime/src/proof/__tests__/to-prove/databases.ts'
-import { CONTEXT, goodModel } from '../../../../packages/agent-runtime/src/proof/__tests__/to-prove/models.ts'
 import type { Program, ProgramOptions } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { type OwnProcess, startProcess } from './own-process.ts'
@@ -13,6 +10,35 @@ import { createInstallation, type TestInstallation, withFeatures } from './test-
 import { until } from './test-runs.ts'
 
 const KEY = 'Key-MARKER-of-the-store'
+
+/** A database with nothing in it, and a login that may only read. The script of a page names the same schema each time, so each test has one of its own. */
+interface OwnDatabase {
+  settings: { user: string }
+  password: string
+  /** Has the administrator of the server run something. */
+  run(statement: string): Promise<unknown>
+  close(): Promise<void>
+}
+async function openDatabase(): Promise<OwnDatabase> {
+  const url = new URL(process.env.TEST_DATABASE_URL!)
+  const server = new SQL(url.href, { max: 1 })
+  const own = crypto.randomUUID().slice(0, 8)
+  const [user, database, password] = [`nexgile_check_reader_${own}`, `nexgile_proof_${own}`, `Px9!${crypto.randomUUID()}`]
+  await server.unsafe(`create database ${database}`)
+  url.pathname = `/${database}`
+  const admin = new SQL(url.href, { max: 1 })
+  await admin.unsafe(`create role ${user} login password '${password}'`)
+  return {
+    settings: { system: 'postgresql', host: url.hostname, port: Number(url.port || 5432), database, tls: 'off', user, time_zone: 'Europe/Berlin' } as { user: string }, password,
+    run: (statement) => admin.unsafe(statement),
+    async close() {
+      await admin.end()
+      await server.unsafe(`drop database ${database} with (force)`)
+      await server.unsafe(`drop role ${user}`)
+      await server.end()
+    },
+  }
+}
 /** What a check may ask for. */
 export interface Given {
   makes?: boolean
@@ -25,7 +51,7 @@ export class ProofsWorld {
   t!: TestInstallation
   program!: Program
   ada!: TestCaller
-  database!: DatabaseToProve
+  database!: OwnDatabase
   store!: Awaited<ReturnType<typeof startQdrant>>
   vendors!: Awaited<ReturnType<typeof startVendors>>
   services!: Awaited<ReturnType<typeof startContentVendors>>
@@ -34,8 +60,8 @@ export class ProofsWorld {
   /** `finance` is there for tests, `sales` for real work. Both have the same connections: `shop`, a database, and three indexes. `handbooks` and `notes` are the Runtime's own to make, `notes` for real work, and `library` is one of the company, which it only reads. */
   static async open(options: ProgramOptions = {}): Promise<ProofsWorld> {
     const world = new ProofsWorld()
-    ;[world.database, world.store, world.vendors, world.services] = await Promise.all([openDatabaseToProve('postgresql'), startQdrant({ key: KEY }), startVendors(), startContentVendors()])
-    world.vendors.otherwise = goodModel
+    ;[world.database, world.store, world.vendors, world.services] = await Promise.all([openDatabase(), startQdrant({ key: KEY }), startVendors(), startContentVendors()])
+    world.vendors.otherwise = modelThatDoesAllWell
     const its = JSON.stringify(world.database.settings)
     const index = (more: object, isForTests: boolean): string => JSON.stringify({ kind: 'index', settings: { store: 'qdrant', url: world.store.url, tls: 'off', sign_in: 'key', ...more }, secret: { env: 'STORE_KEY' }, ...(isForTests && { test: true }) })
     const lines = (isForTests: boolean): string => `    connections:
@@ -43,7 +69,7 @@ export class ProofsWorld {
       handbooks: ${index({ base: 'handbook', use: 'write' }, isForTests)}
       notes: ${index({ base: 'notes', use: 'write' }, false)}
       library: ${index({ base: 'library', use: 'read', index: 'none-there', fields: { text: 'content' }, open_to_all: { reason: 'Everybody reads the library.' } }, false)}\n`
-    const model = `{ connection: cloud, model: good-model, sees: true, contextTokens: ${CONTEXT}, maxOutputTokens: 1000, prices: { input: "3.00", output: "15.00" } }`
+    const model = `{ connection: cloud, model: good-model, sees: true, contextTokens: ${CONTEXT_TO_PROVE}, maxOutputTokens: 1000, prices: { input: "3.00", output: "15.00" } }`
     world.t = await createInstallation((text) => (world.text = `${withFeatures('connections', 'knowledge', 'outside_index', 'models')(text)
       .replace(/^( {2}finance:\n)/m, `$1    forTests: true\n${lines(true)}`)
       .replace(/^( {2}sales:\n)/m, `$1${lines(false)}`)}checks:
@@ -100,9 +126,10 @@ models:
   }
 
   /** What an administrator of the database does with the script of the page. */
-  async tables(schema: string, isThere = true): Promise<void> {
-    const { system, user } = this.database.settings as SqlSettings & { user: string }
-    for (const statement of isThere ? statementsToMake({ system, name: schema, reader: user }) : statementsToDrop({ system, name: schema })) await this.database.run(statement)
+  async tables(isThere = true): Promise<string> {
+    const { script } = (await this.look('database', 'shop')).can
+    for (const statement of isThere ? script.make : script.drop) await this.database.run(statement)
+    return script.schema
   }
   /** The names of what is in the store of the indexes. */
   async there(): Promise<string[]> {
