@@ -3546,7 +3546,7 @@ const WorkflowStateOutput = z.strictObject({
    */
   codeDrift: z.strictObject({ on: z.array(z.string()).max(100), off: z.array(z.string()).max(100), cannot: z.array(z.string()).max(100) }).optional(),
   /**
-   * WHL-7: with get_started of a new product: the page on which the person has the whole product written in one go, and where
+   * WHL-7: with get_started, but for a product partly built, and WHL-6: with reverse_engineering while it is at no part: the page on which the person has the whole product written in one go, and where
    * that stands (`state` null: nobody began it). Absent when the person may not start it, or it is switched off.
    */
   wholeProduct: z.strictObject({ url: z.string().max(2_000), state: z.enum(RECOVERY_RUN_STATES).nullable() }).optional(),

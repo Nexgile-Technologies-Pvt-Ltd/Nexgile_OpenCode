@@ -514,6 +514,7 @@ const WHY_KEYS = {
   failed: 'specs.recovery.tree.read.failed',
   no_text: 'specs.recovery.tree.read.noText',
   stopped: 'specs.recovery.tree.read.stopped',
+  left_out: 'specs.recovery.tree.read.leftOut',
 } as const satisfies Record<NonNullable<RecoveryTreeRead['why']>, string>
 
 /** WHL-7: of a product without code the newer of two documents holds, so its day is said as exactly as the document says it. */

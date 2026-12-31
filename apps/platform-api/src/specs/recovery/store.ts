@@ -10,6 +10,12 @@ import { uuidArray } from '../work-items/rules.ts'
 import type { RunMap } from './run-map.ts'
 import type { AwayModel, RunModels } from './step-models.ts'
 
+/** Files of Knowledge, and sources with all of their files. */
+export interface LeftOutOfRun {
+  files: string[]
+  sources: string[]
+}
+
 export interface RunRow {
   id: string
   projectId: string
@@ -30,6 +36,8 @@ export interface RunRow {
   withSources: boolean
   /** The connections a person chose; null: all. */
   repositoryIds: string[] | null
+  /** WHL-6: what of Knowledge a person said that it does not read (left-out.ts); null: nothing. */
+  leftOut: LeftOutOfRun | null
   budgetUsd: number | null
   /** What one area may cost at most, where somebody said what all steps of an old system may cost together (OLD-1); null: what the installation says. */
   areaMaxUsd: number | null
@@ -123,7 +131,7 @@ export interface AreaRow {
 }
 
 const RUN = (tx: OrgTx) => tx.fragment`
-  id, project_id as "projectId", kind, way, is_new as "isNew", state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds",
+  id, project_id as "projectId", kind, way, is_new as "isNew", state, pause, error, files_per_area as "filesPerArea", with_covered as "withCovered", with_tests as "withTests", with_unused as "withUnused", with_sources as "withSources", repository_ids::text[] as "repositoryIds", left_out as "leftOut",
   budget_usd::float8 as "budgetUsd", area_max_usd::float8 as "areaMaxUsd", spent_usd::float8 as "spentUsd", created_by as "createdBy", started_by as "startedBy", failures, ready_told_at as "readyToldAt", budget_told_usd::float8 as "budgetToldUsd", day_told as "dayTold", tree_version as "treeVersion", model_word as "modelWord", models, away, may_be_weaker as "mayBeWeaker", map ->> 'state' as "mapState", (map ->> 'pages') is not null as "hasPages", coalesce((map ->> 'toWrite')::int, 0) as "pagesToWrite", created_at as "createdAt", read_at as "readAt", started_at as "startedAt", ended_at as "endedAt"`
 
 /** The runs of a project, the newest first. */
@@ -148,10 +156,10 @@ export async function readRun(tx: OrgTx, runId: string, opts: { projectId?: stri
 }
 
 /** Adds the run unless the project has one that has not ended. */
-export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'way' | 'state' | 'isNew'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string; withSources?: boolean } & Partial<Pick<RunRow, 'modelWord' | 'mayBeWeaker'>>): Promise<boolean> {
+export async function insertRun(tx: OrgTx, run: Partial<Pick<RunRow, 'kind' | 'way' | 'state' | 'isNew' | 'leftOut'>> & Pick<RunRow, 'id' | 'projectId' | 'filesPerArea' | 'withCovered' | 'withTests' | 'withUnused' | 'repositoryIds' | 'budgetUsd' | 'createdAt'> & { createdBy: string; withSources?: boolean } & Partial<Pick<RunRow, 'modelWord' | 'mayBeWeaker'>>): Promise<boolean> {
   const rows = await tx.named('specs.recovery.run_insert')<{ id: string }>`
-    insert into recovery_runs (id, org_id, project_id, kind, way, is_new, started_by, state, files_per_area, with_covered, with_tests, with_unused, with_sources, repository_ids, budget_usd, model_word, may_be_weaker, created_by, created_at, updated_at)
-    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.way ?? 'areas'}, ${run.isNew ?? false}, ${run.way === 'tree' ? run.createdBy : null}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.withSources ?? false}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], ${run.budgetUsd}, ${run.modelWord ?? null}, ${run.mayBeWeaker ?? false}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
+    insert into recovery_runs (id, org_id, project_id, kind, way, is_new, started_by, state, files_per_area, with_covered, with_tests, with_unused, with_sources, repository_ids, left_out, budget_usd, model_word, may_be_weaker, created_by, created_at, updated_at)
+    values (${run.id}, ${tx.orgId}, ${run.projectId}, ${run.kind ?? 'write'}, ${run.way ?? 'areas'}, ${run.isNew ?? false}, ${run.way === 'tree' ? run.createdBy : null}, ${run.state ?? 'planning'}, ${run.filesPerArea}, ${run.withCovered}, ${run.withTests}, ${run.withUnused}, ${run.withSources ?? false}, ${run.repositoryIds === null ? null : uuidArray(run.repositoryIds)}::uuid[], nullif((${{ v: run.leftOut ?? null }}::jsonb) -> 'v', 'null'::jsonb), ${run.budgetUsd}, ${run.modelWord ?? null}, ${run.mayBeWeaker ?? false}, ${run.createdBy}, ${run.createdAt}, ${run.createdAt})
     on conflict (org_id, project_id) where ended_at is null do nothing
     returning id`
   return rows.length > 0

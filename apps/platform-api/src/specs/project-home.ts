@@ -112,6 +112,8 @@ import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
 import { expertInterviewsOn } from './expert-interviews/env.ts'
 import { openedHandlers } from './opened.ts'
 import { questionSetsOn } from './question-sets/flag.ts'
+import { RECOVERY_FLAG } from './recovery/service.ts'
+import { lacksWholeProduct } from './recovery/whole-product.ts'
 import { ruleChecksOn } from './rule-checks/service.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
@@ -324,6 +326,8 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
           if (!role) throw new ApiError('not_found')
           return { project, role, allowed: new Set(allowed), areas, guest }
         }, { userId, name: 'specs.projects.home.person' })
+        // WHL-6: the one start of the whole product, for who may start a run
+        const offersStart = !areas && !guest && project.kind !== 'programme' && allowed.has('document.edit') && fullDepthOn(deps.flags, orgId, userId) && deps.flags.isEnabled(RECOVERY_FLAG, { orgId, userId })
         const read = async (tx: OrgTx) => {
           // `waits` names a list that cannot be read, so with it the home is there without that list
           const list = <T>(read: () => Promise<HomeList<T>>) => orEmpty(ctx.log, tx, read)
@@ -347,6 +351,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             areas: allowed.has('document.suggest') && deps.flags.isEnabled(AREAS_FLAG, { orgId, userId }) ? await areaStepsFor(tx, project.id) : null,
             rules: deps.flags.isEnabled(RULE_CERTAINTY_FLAG, { orgId, userId }) ? await markedRules(tx, project.id, new Date(deps.now())) : null,
             sources: coverageOn(deps.flags, orgId, userId) ? await sourceCounts(tx, project.id) : null,
+            ...(offersStart && (await lacksWholeProduct(tx, project.id)) ? { lacksWholeProduct: true as const } : {}),
           }
         }
         const env = { db: deps.db, now: deps.now, logger: ctx.log }

@@ -20,6 +20,7 @@ import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
+import { filesLeftOut } from '../recovery/left-out.ts'
 import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted, type AwayModel, type ChooseStep, type StepModel } from '../recovery/step-models.ts'
 import { readRun, writeRun, type RunRow } from '../recovery/store.ts'
 import { enqueueWork, lockOrgRecovery, readJobs } from '../recovery/work-store.ts'
@@ -211,7 +212,7 @@ async function startOne(env: RuleVerdictsEnv, tx: OrgTx, runId: string, rules: R
   let job: { id: string }
   try {
     await refuseWhenNotReady(tx, run.projectId, env.hostedModel)
-    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: VERDICT_KINDS[next.step], requestedBy: run.startedBy, source: 'automation', maxCostUsd, ruleCheck: { runId, rules: next.rows.length } })
+    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: VERDICT_KINDS[next.step], requestedBy: run.startedBy, source: 'automation', maxCostUsd, leftOutFiles: await filesLeftOut(tx, run), ruleCheck: { runId, rules: next.rows.length } })
   } catch (err) {
     if (err instanceof ApiError) throw new Refused(err)
     throw err

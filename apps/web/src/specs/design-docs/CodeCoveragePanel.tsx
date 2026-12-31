@@ -23,10 +23,12 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { PartlyIndexed } from '../code/IndexedPart'
 import { Submodules } from '../code/Submodules'
 import { unknownFiles, type LeftOutRow } from '../code/left-out'
+import { useSetFlag } from '../../shell/flags'
 import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeAreasPath, codeFoldersPath, projectSettingsPath, recoveryPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { START_TITLE } from '../recovery/start-words'
 import { ReleaseCodeSelect } from '../releases/ReleaseCodeSelect'
 import { useReleasesWithCode } from '../releases/with-code'
 import { LeftOutFiles, ManyUnknownNote, type ReadLeftOutFiles } from './LeftOutFiles'
@@ -250,6 +252,7 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
+  const isInDepth = useSetFlag('specs.full_depth', orgId)
   const releases = useReleasesWithCode(client, orgId, projectId, releasesOn)
   const [release, setRelease] = useState<string | null>(null)
   const round = useRef(0)
@@ -325,8 +328,8 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
         {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} readLeftOut={readLeftOut} note={note} />}
         {recoveryOn && release === null && state.status === 'ready' && state.coverage.repositories.length > 0 && (
           <p className="mt-3 text-label-sm" data-recovery-entry="">
-            {t('specs.recovery.entry.text')}{' '}
-            <ShellLink href={recoveryPath(orgSlug, projectKey)} className="font-medium text-accent underline underline-offset-4">{t('specs.recovery.entry.link')}</ShellLink>
+            {t(isInDepth ? 'specs.recovery.entry.whole' : 'specs.recovery.entry.text')}{' '}
+            <ShellLink href={recoveryPath(orgSlug, projectKey)} className="font-medium text-accent underline underline-offset-4">{t(isInDepth ? START_TITLE : 'specs.recovery.entry.link')}</ShellLink>
           </p>
         )}
       </div>

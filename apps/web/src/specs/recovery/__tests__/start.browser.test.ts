@@ -1,0 +1,227 @@
+/** WHL-6: the start of a run over the whole product, in Chromium with a service in memory: what it asks, what it does not ask, and what it sends. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import type { BrowserContextOptions, Page } from '@playwright/test'
+import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
+import { APP_CODE, DOCUMENTS, OLD_CODE, SHOP_CODE } from './start-fixtures'
+
+const fixture = await browserPage(join(import.meta.dir, 'browser/start-entry.tsx'))
+interface Made {
+  sent: Array<{ name: string; body: Record<string, unknown>; key?: string }>
+  before?: () => unknown
+  letGo?: () => void
+}
+type InPage = Window & { made: Made }
+
+describe.skipIf(fixture.isMissing)('the one start', () => {
+  beforeAll(fixture.start, 120_000)
+  afterAll(fixture.stop, 30_000)
+
+  const open = (query: string, work: (page: Page) => Promise<void>, options: BrowserContextOptions = {}) =>
+    fixture.open(async (page) => {
+      const faults: string[] = []
+      page.on('pageerror', (error) => faults.push(String(error)))
+      await page.goto(new URL(query, page.url()).href)
+      await page.locator('[data-start-form], [data-start-reader]').waitFor()
+      await work(page)
+      expect(faults).toEqual([])
+    }, options)
+  const sent = (page: Page) => page.evaluate(() => (window as unknown as InPage).made.sent)
+  const go = (page: Page) => page.locator('[data-start-go]').click()
+  const said = (page: Page, word: string) => page.locator('[data-said]').filter({ hasText: word }).waitFor()
+  const labels = (page: Page) => page.locator('main input, main textarea, main select, main [role="combobox"]').evaluateAll((all) => all.filter((one) => !one.closest('details:not([open])')).map((one) => (one as HTMLInputElement).type))
+
+  test('one repository and nothing else: it says what it reads and asks for the purpose and the budget only', async () => {
+    await open('/', async (page) => {
+      expect(await page.locator('[data-start-known]').getAttribute('data-start-known')).toBe(SHOP_CODE.fullName)
+      expect(await labels(page)).toEqual(['radio', 'radio', 'text'])
+      expect(await page.locator('[data-start-does] li').count()).toBe(4)
+      await go(page)
+      await said(page, 'started')
+      const [one] = await sent(page)
+      expect(one).toMatchObject({ name: 'specs.recovery.create', body: { withTests: false, withCovered: false } })
+      expect(one!.key).toBeTruthy()
+    })
+  })
+
+  test('several repositories: the code of the old system is not ticked, and what is ticked is sent with the documents that are not', async () => {
+    await open('/?of=several&words', async (page) => {
+      const ticks = () => page.locator('[data-start-repository]').evaluateAll((all) => all.map((one) => [(one as HTMLElement).dataset.startRepository, (one.matches('input') ? (one as HTMLInputElement) : one.querySelector('input')!).checked]))
+      expect(await ticks()).toEqual([[APP_CODE.fullName, true], [OLD_CODE.fullName, false], [SHOP_CODE.fullName, true]])
+      // the scan cannot be read and the description is always read: neither has a box
+      expect(await page.locator('[data-start-document]').count()).toBe(DOCUMENTS.length)
+      expect(await page.locator('[data-start-why]').getAttribute('data-start-why')).toBe('no_text')
+      await page.getByRole('checkbox', { name: APP_CODE.fullName }).click()
+      await page.getByRole('checkbox', { name: /Handbook\.pdf/ }).click()
+      await page.getByRole('checkbox', { name: /Meeting of 10 December/ }).click()
+      await page.getByRole('textbox').first().fill('12.5')
+      await go(page)
+      await said(page, 'started')
+      expect((await sent(page))[0]!.body).toEqual({
+        withTests: false, withCovered: false, withUnused: false, repositoryIds: [SHOP_CODE.id], leaveOut: { files: [DOCUMENTS[1]!.id], sources: [DOCUMENTS[2]!.id] },
+        budgetUsd: 12.5, model: 'recommended', mayBeWeaker: false,
+      })
+    })
+  })
+
+  test('it says before the press that nothing is written yet and what reading may cost, in no word of the machinery', async () => {
+    await open('/?words', async (page) => {
+      const text = await page.locator('main').innerText()
+      for (const words of ['Without a budget it stops at $2.00 to $25.00', 'Nothing is written before you say so']) expect(text).toContain(words)
+      expect(text).not.toMatch(/\bareas?\b|\brecover|\breverse/i)
+      await page.locator('[data-model-word-choice]').click()
+      await page.locator('[data-model-word-menu] [data-model-word="strong"]').click()
+      await page.locator('[data-recovery-weaker]').check()
+      await go(page)
+      await said(page, 'started')
+      expect((await sent(page))[0]!.body).toMatchObject({ model: 'strong', mayBeWeaker: true })
+    })
+  })
+
+  test('nothing ticked: it says so at the code, moves the focus there and sends nothing', async () => {
+    await open('/?of=several', async (page) => {
+      for (const name of [APP_CODE.fullName, SHOP_CODE.fullName]) await page.getByRole('checkbox', { name }).click()
+      await go(page)
+      await page.locator('[data-start-code] .text-destructive').waitFor()
+      expect(await page.evaluate(() => document.activeElement?.closest('[data-start-code]') !== null)).toBe(true)
+      expect(await sent(page)).toEqual([])
+      await page.getByRole('checkbox', { name: SHOP_CODE.fullName }).click()
+      await go(page)
+      await said(page, 'started')
+    })
+  })
+
+  test('for a system that is replaced: a name, the code that has none, and no budget', async () => {
+    await open('/?of=several', async (page) => {
+      await page.locator('[data-start-for="old"]').click()
+      expect(await page.locator('[data-start-repository]').evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.startRepository))).toEqual([APP_CODE.fullName, SHOP_CODE.fullName])
+      expect(await page.locator('[data-start-old] a').innerText()).toBe('Order desk')
+      expect(await page.locator('[data-start-text], [data-recovery-amount]').count()).toBe(0)
+      await go(page)
+      expect(await sent(page)).toEqual([])
+      const name = page.locator('input[aria-invalid="true"]')
+      await name.fill('Till of 1994')
+      await page.getByRole('checkbox', { name: APP_CODE.fullName }).click()
+      await go(page)
+      await page.waitForFunction(() => window.location.pathname.includes('/old-systems/') || window.location.pathname.includes('old'))
+      expect(await sent(page)).toEqual([expect.objectContaining({ name: 'specs.oldSystem.create', body: { name: 'Till of 1994', repositoryIds: [SHOP_CODE.id] } })])
+    })
+  })
+
+  test('a product without code: documents alone, nothing of an old system', async () => {
+    await open('/?of=new', async (page) => {
+      expect(await page.locator('[data-start-purpose], [data-start-more]').count()).toBe(0)
+      await page.getByRole('checkbox', { name: /Brief\.md/ }).click()
+      await go(page)
+      await said(page, 'started')
+      expect((await sent(page))[0]!.body).toEqual({ leaveOut: { files: [DOCUMENTS[0]!.id], sources: [] } })
+    })
+  })
+
+  test('nothing connected, no agent, no machine: each is named with the way to get it, and there is no button that would fail', async () => {
+    for (const [of, missing, links] of [
+      ['nothing', 'source', ['[data-start-connect]', '[data-start-add]', '[data-start-describe]']],
+      ['noAgent', 'agent', []],
+      ['noMachines', 'machines', []],
+      ['allMissing', 'source agent', ['[data-start-connect]']],
+    ] as const) {
+      await open(`/?of=${of}`, async (page) => {
+        expect(await page.locator('[data-start-missing]').getAttribute('data-start-missing')).toBe(missing)
+        expect(await page.locator('[data-start-go]').count()).toBe(0)
+        for (const link of links) expect(await page.locator(`[data-start-missing] ${link}`).count()).toBe(1)
+        if (missing.includes('agent')) expect(await page.locator('[data-start-missing]').innerText()).toContain('AI')
+      })
+    }
+    // who may not connect code is not sent to a page that refuses
+    await open('/?of=nothing&as=editor', async (page) => {
+      expect(await page.locator('[data-start-connect], [data-start-describe]').count()).toBe(0)
+      expect(await page.locator('[data-start-add]').count()).toBeGreaterThan(0)
+    })
+  })
+
+  test('an editor is not asked for an amount; who may start none reads what it does and who may', async () => {
+    await open('/?as=editor', async (page) => expect(await labels(page)).toEqual(['radio', 'radio']))
+    await open('/?as=viewer', async (page) => {
+      expect(await page.locator('[data-start-does] li').count()).toBe(4)
+      expect(await page.locator('[data-start-who]').innerText()).toContain('Eddie or Olivia')
+      expect(await page.locator('button, input').count()).toBe(0)
+    })
+    await open('/?as=viewer&nobody', async (page) => expect(await page.locator('[data-start-who]').getAttribute('data-start-who')).toBe('0'))
+  })
+
+  test('thirty documents: the first of them, a search, and the rest at once', async () => {
+    await open('/?of=many', async (page) => {
+      const rows = page.locator('[data-start-read]')
+      expect(await rows.count()).toBe(8)
+      await page.locator('[data-start-search]').fill('page 3')
+      await rows.nth(2).waitFor({ state: 'detached' })
+      expect(await rows.count()).toBe(2)
+      // the buttons count for what is found
+      await page.locator('[data-start-take="none"]').click()
+      await page.locator('[data-start-search]').fill('')
+      await page.locator('[data-start-all]').click()
+      expect(await rows.count()).toBe(30)
+      expect(await page.locator('[data-start-document]').evaluateAll((all) => all.filter((one) => !(one.matches('input') ? (one as HTMLInputElement) : one.querySelector('input')!).checked).length)).toBe(2)
+      await page.waitForFunction(() => document.activeElement?.closest('[data-start-read]') !== null)
+      await page.locator('[data-start-search]').fill('nothing like this')
+      await page.getByRole('status').filter({ hasText: /./ }).waitFor()
+      expect(await rows.count()).toBe(0)
+    })
+  })
+
+  test('a double press starts one run; an answer that got lost is asked for with the same key; somebody was faster', async () => {
+    await open('/', async (page) => {
+      await page.evaluate(() => { const { made } = window as unknown as InPage; made.before = () => new Promise<void>((resolve) => { made.letGo = resolve }) })
+      await page.locator('[data-start-go]').dblclick()
+      expect(await page.locator('[data-start-go]').isDisabled()).toBe(true)
+      expect((await sent(page)).length).toBe(1)
+      await page.evaluate(() => { const { made } = window as unknown as InPage; made.before = undefined; made.letGo?.() })
+      await said(page, 'started')
+    })
+    await open('/', async (page) => {
+      await page.evaluate(() => { const { made } = window as unknown as InPage; made.before = () => { made.before = undefined; throw Object.assign(new Error('no line'), { code: 'network', status: 0 }) } })
+      await go(page)
+      await page.locator('[role="alert"]').waitFor()
+      await go(page)
+      await said(page, 'started')
+      const [one, two] = await sent(page)
+      expect(two!.key).toBe(one!.key!)
+    })
+    await open('/?refused', async (page) => {
+      await go(page)
+      await said(page, 'stale')
+      expect(await page.locator('[role="alert"]').innerText()).toContain('run')
+    })
+  })
+
+  test('what was typed is there after a reload, and gone once it was sent', async () => {
+    await open('/?of=several', async (page) => {
+      await page.getByRole('checkbox', { name: OLD_CODE.fullName }).click()
+      await page.locator('[data-recovery-amount]').fill('9')
+      await page.reload()
+      await page.locator('[data-start-form]').waitFor()
+      expect(await page.locator('[data-recovery-amount]').inputValue()).toBe('9')
+      expect(await page.getByRole('checkbox', { name: OLD_CODE.fullName }).isChecked()).toBe(true)
+      await go(page)
+      await said(page, 'started')
+      await page.reload()
+      await page.locator('[data-start-form]').waitFor()
+      expect(await page.locator('[data-recovery-amount]').inputValue()).toBe('')
+    })
+  })
+
+  test('with the keys alone, from the first question to the start', async () => {
+    await open('/?of=several', async (page) => {
+      await page.locator('[data-start-for="product"]').focus()
+      for (const name of [APP_CODE.fullName, OLD_CODE.fullName]) {
+        await page.keyboard.press('Tab')
+        expect(await page.evaluate(() => (document.activeElement as HTMLInputElement).labels?.[0]?.textContent ?? '')).toContain(name)
+      }
+      await page.keyboard.press('Space')
+      await page.locator('[data-recovery-amount]').focus()
+      await page.keyboard.press('Enter')
+      await said(page, 'started')
+      expect((await sent(page))[0]!.body).not.toHaveProperty('repositoryIds')
+    })
+  })
+})

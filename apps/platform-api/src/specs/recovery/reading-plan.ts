@@ -19,6 +19,7 @@ import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
 import { unusedFiles } from '../unused-code/service.ts'
 import { errorOrWait, planFiles, type RecoveryPlanEnv } from './jobs.ts'
+import { filesLeftOut } from './left-out.ts'
 import { LeftOutFiles } from './plan.ts'
 import { codeParts, sortFiles, type CodeFileToRead, type DocumentToRead, type UnreadKind } from './read-parts.ts'
 import { guidesOf, knowledgeToRead } from './reading-documents.ts'
@@ -123,7 +124,7 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
   const written = isNew ? await env.db.withOrg(orgId, (tx) => writtenForProduct(tx, { userId, projectId: run.projectId }), { name: 'specs.recovery.new_product', userId }) : []
   const guides = listed.flatMap((l) => l.guides)
   const knowledge = env.knowledgeOn({ orgId, userId })
-    ? await env.db.withOrg(orgId, (tx) => knowledgeToRead(tx, userId, run.projectId), { name: 'specs.recovery.knowledge', userId })
+    ? await env.db.withOrg(orgId, async (tx) => knowledgeToRead(tx, userId, run.projectId, new Set(await filesLeftOut(tx, run))), { name: 'specs.recovery.knowledge', userId })
     : { documents: [], files: [], closed: 0 }
   const documents = documentsToRead(written, knowledge, guides)
   if (isNew && documents.parts.length === 0) return { repositories, readings: [], read, leftOut, isNew, error: isWithout ? 'no_source' : 'no_code' }

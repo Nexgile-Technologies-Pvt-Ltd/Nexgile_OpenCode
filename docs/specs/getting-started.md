@@ -268,6 +268,8 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
 
   For a new product, press **Start planning** ([Start with the agent](#start-with-the-agent)), or choose the **Get
   started** skill (type "/" in the agent's box) and ask "Get started".
+- **Nothing says yet what this product does.** With `specs.full_depth`, while the project has code and no feature has a page, Editors and above see here
+  **Write down what the product does**, the [one start](recovery-runs.md#the-start) for the whole product.
 - **Suggested next steps.** Up to six buttons for what the project needs next. Each one shows only to people with the
   right to act on it.
 
@@ -412,7 +414,8 @@ the team from what the project already knows to the first work items, one step a
 
 1. It reads the project's knowledge notes and the files attached to the question, names each note it read, and asks
    whether this is a new product, an existing one with code, or partly built, partly new. An existing product is
-   pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)); for the third answer see
+   pointed to Reverse engineering ([reverse-engineering.md](reverse-engineering.md)), or with `specs.full_depth` to
+   [the one start](recovery-runs.md#the-start) of the whole product; for the third answer see
    [Partly built, partly new](#partly-built-partly-new).
 2. It interviews you for the five product documents (Product, Problem and goals, Users and journeys, Measures of
    success, Constraints and non-goals) and suggests the text of each section.

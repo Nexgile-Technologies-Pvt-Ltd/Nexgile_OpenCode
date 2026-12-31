@@ -32,6 +32,7 @@ import type { OpenPointRow } from '../open-points/store.ts'
 import { sourcesByPart, type SourceOfText } from '../requirement-sources.ts'
 import { settledFeatureText } from '../rule-ids.ts'
 import { withdrawSuggestion } from '../suggestions.ts'
+import { filesLeftOut } from './left-out.ts'
 import { isWaiting } from './report-lines.ts'
 import { clearLineChanges, lockReport, setLineChanges } from './report-store.ts'
 import { changeJobs, pagesOfLine, REPORT_CHANGE_KIND } from './report-change-view.ts'
@@ -73,7 +74,7 @@ export async function changePage(env: WeighEnv, tx: OrgTx, projectId: string, ru
     return job !== undefined && l.decided?.text && job.waiting > 0 && job.by === userId && job.documentId !== null && job.documentId === documentId
   })
   const same = [line, ...again].slice(0, DECISIONS)
-  const job = await createAgentJobWith(env.jobs(), tx, { projectId, kind: REPORT_CHANGE_KIND, reportChange: { runId, documentId, pageId, same: same.map((l) => l.same) }, requestedBy: userId, source: 'person', ...(run.modelWord ? { model: run.modelWord } : {}) })
+  const job = await createAgentJobWith(env.jobs(), tx, { projectId, kind: REPORT_CHANGE_KIND, reportChange: { runId, documentId, pageId, same: same.map((l) => l.same) }, requestedBy: userId, source: 'person', leftOutFiles: await filesLeftOut(tx, run), ...(run.modelWord ? { model: run.modelWord } : {}) })
   await setLineChanges(tx, projectId, [line], job.id, new Date(env.jobs().now()))
   return run
 }

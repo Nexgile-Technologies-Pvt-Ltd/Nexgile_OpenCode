@@ -244,6 +244,8 @@ export interface CreateAgentJobInput {
   sources?: readonly AgentJobSource[]
   /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */
   again?: { sources: readonly StoredReference[]; leftOutFiles: readonly string[] }
+  /** WHL-6: files of Knowledge that a job of a long run does not get, because whoever started the run left them out (never taken from a request body). */
+  leftOutFiles?: readonly string[]
   /** CWK-7: how hard the person who made the automation, or who asks (TIM-2), said it is; absent: nobody was asked, and the job runs on the default model. */
   model?: ModelWord
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
@@ -534,7 +536,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   const actor: SpecsActor = { userId: input.requestedBy, source: input.source === 'automation' ? 'automation' : 'person' }
   const target = await kind.authorize(tx, actor, input, env)
   // GRN-6.1: each source checked with the person's rights before anything is queued or counted
-  const leftOut = input.again?.leftOutFiles ?? []
+  const leftOut = input.again?.leftOutFiles ?? input.leftOutFiles ?? []
   const same = (input.again?.sources ?? []).filter((s) => s.kind !== 'knowledgeFile' || !leftOut.includes(s.id))
   let sources: Awaited<ReturnType<typeof checkedJobSources>> | null = same.length > 0 ? [...same] : null
   if (input.sources?.length) {

@@ -9,7 +9,7 @@
  * own files come first. The organisation's own may be about anything, so only a part of what a run reads is theirs.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CHAT_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, TRACKER_CONNECTION_KINDS, type RecoverySourceKind, type RecoveryTreeRead } from '@nexgile/platform-client'
+import { CHAT_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, TRACKER_CONNECTION_KINDS, type RecoverySourceKind, type RecoveryStartRead, type RecoveryTreeRead } from '@nexgile/platform-client'
 import { standingOf } from '@nexgile/spec-model/source-trust'
 import { isOpenTo, knowledgeReadScopes, NOBODY } from '../../knowledge/authz.ts'
 import { modelOfJobs } from '../../knowledge/labels/model.ts'
@@ -46,13 +46,15 @@ export interface KnowledgeToRead {
   files: KnowledgeFileToRead[]
   /** How many more the person who started the run could open, and the tree does not know: they are for some people, or not for this model. */
   closed: number
+  /** WHL-6: those of `files` that the person who started the run left out. */
+  leftOut?: ReadonlySet<string>
 }
 
 /** `knowledge_files` rows (`f`) that no list and no source keeps from anybody who reads the files of their place. */
 const isOpenToAll = (tx: OrgTx) => tx.fragment`f.access_state = 'open' and ${isOpenTo(tx, NOBODY)}`
 
 /** The files of Knowledge that count in the project, for the person who started the run and for the model of the agents' jobs. */
-export async function knowledgeToRead(tx: OrgTx, userId: string, projectId: string): Promise<KnowledgeToRead> {
+export async function knowledgeToRead(tx: OrgTx, userId: string, projectId: string, leftOut: ReadonlySet<string> = new Set()): Promise<KnowledgeToRead> {
   const scopes = await knowledgeReadScopes(tx, userId, projectId)
   if (!scopes.org && !scopes.projectId) return { documents: [], files: [], closed: 0 }
   const counting = tx.fragment`f.org_id = ${tx.orgId} and f.status = 'ready' and f.withdrawn_at is null and ${inScopes(tx, scopes, projectId)} and ${isOpenTo(tx, userId)}
@@ -72,30 +74,35 @@ export async function knowledgeToRead(tx: OrgTx, userId: string, projectId: stri
   const files = open.filter((f) => standingOf(told.get(f.id)?.told ?? { kind: 'file' }) !== 'set_aside')
   let room = READ_LIMITS.documentChars * ORG_PART
   const documents = files.flatMap((f): DocumentToRead[] => {
-    if (f.chars === 0) return []
+    if (f.chars === 0 || leftOut.has(f.id)) return []
     if (!f.isOwn) {
       if (f.chars > room) return []
       room -= f.chars
     }
     return [{ kind: 'knowledge', id: f.id, title: f.title, chars: f.chars }]
   })
-  return { documents, files, closed: open.length < FILES ? Math.max(0, all!.files - open.length) : 0 }
+  return { documents, files, leftOut, closed: open.length < FILES ? Math.max(0, all!.files - open.length) : 0 }
 }
 
 /** Files of Knowledge that the tree names one by one. */
 const NAMED = 60
 
 /** What the tree says of the files of Knowledge: each one that a person added, and each source that others are copied from. `read`: those that somebody read. */
-export function knowledgeRead({ files, closed }: Pick<KnowledgeToRead, 'files' | 'closed'>, read: ReadonlySet<string>): RecoveryTreeRead[] {
+export const knowledgeRead = (knowledge: Pick<KnowledgeToRead, 'files' | 'closed' | 'leftOut'>, read: ReadonlySet<string>): RecoveryTreeRead[] => knowledgeRows(knowledge, read, NAMED).map(({ leave: _, ...row }) => row)
+
+/** WHL-6: the same before a run is there, with how a person says that something is not read. `named`: files that stand there one by one. */
+export function knowledgeRows({ files, closed, leftOut = new Set() }: Pick<KnowledgeToRead, 'files' | 'closed' | 'leftOut'>, read: ReadonlySet<string>, named: number): RecoveryStartRead[] {
   const whyNot = (of: readonly KnowledgeFileToRead[]): RecoveryTreeRead['why'] => {
     const left = of.filter((f) => !read.has(f.id))
-    return left.length === 0 ? null : left.every((f) => f.chars === 0) ? 'no_text' : 'too_many'
+    return left.length === 0 ? null : left.every((f) => leftOut.has(f.id)) ? 'left_out' : left.every((f) => f.chars === 0) ? 'no_text' : 'too_many'
   }
-  const together = (kind: 'knowledge' | 'documents' | 'tickets', name: string, of: readonly KnowledgeFileToRead[]): RecoveryTreeRead => ({ kind, id: null, name: name.slice(0, 300), files: of.length, read: of.filter((f) => read.has(f.id)).length, why: whyNot(of) })
+  const together = (kind: 'knowledge' | 'documents' | 'tickets', name: string, of: readonly KnowledgeFileToRead[], source: string | null): RecoveryStartRead => ({
+    kind, id: null, name: name.slice(0, 300), files: of.length, read: of.filter((f) => read.has(f.id)).length, why: whyNot(of), leave: source === null ? null : { kind: 'source', id: source },
+  })
   const single = files.filter((f) => f.source === null)
   const copied = Map.groupBy(files.filter((f) => f.source !== null), (f) => f.source!.id)
   return [
-    ...single.slice(0, NAMED).map((f): RecoveryTreeRead => ({
+    ...single.slice(0, named).map((f): RecoveryStartRead => ({
       kind: 'knowledge',
       id: f.id,
       name: f.title.slice(0, 300),
@@ -104,10 +111,11 @@ export function knowledgeRead({ files, closed }: Pick<KnowledgeToRead, 'files' |
       why: whyNot([f]),
       ...(f.seconds ? { amount: { unit: 'minutes' as const, count: Math.max(1, Math.round(f.seconds / 60)) } } : f.pages ? { amount: { unit: 'pages' as const, count: f.pages } } : {}),
       ...(f.date ? { date: f.date } : {}),
+      leave: f.chars === 0 ? null : { kind: 'file', id: f.id },
     })),
-    ...(single.length > NAMED ? [together('knowledge', 'Knowledge', single.slice(NAMED))] : []),
-    ...[...copied.values()].map((of) => together(of[0]!.source!.isTracker ? 'tickets' : 'documents', of[0]!.source!.name, of)),
-    ...(closed > 0 ? [{ kind: 'knowledge' as const, id: null, name: 'Knowledge', files: closed, read: 0, why: 'no_access' as const }] : []),
+    ...(single.length > named ? [together('knowledge', 'Knowledge', single.slice(named), null)] : []),
+    ...[...copied].map(([source, of]) => together(of[0]!.source!.isTracker ? 'tickets' : 'documents', of[0]!.source!.name, of, source)),
+    ...(closed > 0 ? [{ kind: 'knowledge' as const, id: null, name: 'Knowledge', files: closed, read: 0, why: 'no_access' as const, leave: null }] : []),
   ]
 }
 

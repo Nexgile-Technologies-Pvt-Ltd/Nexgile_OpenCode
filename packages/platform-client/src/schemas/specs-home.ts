@@ -624,6 +624,8 @@ export const ProjectHome = z.strictObject({
   agentsAtWork: AgentsAtWork.optional(),
   /** DPH-6: how complete the pages of the features are. Absent: the switch `specs.full_depth` is off, or it could not be counted. */
   depth: ProjectDepth.optional(),
+  /** WHL-6: the project has code, no page says what it does, and the person may have an agent write it all down. */
+  lacksWholeProduct: z.literal(true).optional(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']

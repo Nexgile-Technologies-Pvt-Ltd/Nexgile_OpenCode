@@ -15,6 +15,7 @@ import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import type { DocumentProposal } from '../agent-chat/proposals.ts'
 import { readMessage } from '../agent-chat/store.ts'
+import { filesLeftOut } from '../recovery/left-out.ts'
 import { modelsOfRun, type WorkModel } from '../recovery/step-models.ts'
 import { costsOfWords } from '../recovery/run-estimate.ts'
 import { readRun, type RunRow } from '../recovery/store.ts'
@@ -109,8 +110,8 @@ async function begun(env: DepthCheckEnv, tx: OrgTx, want: Wanted, isAsked: boole
   const maxCostUsd = usd(Math.min(mostUsd, Math.max(CHECK_LEAST_USD, share, inRun), room))
   const check = rowOf(want, { agentJobId: null, maxCostUsd, model: chosen?.model ?? null })
   const job = await createAgentJobWith(jobs, tx, {
-    projectId: want.projectId, kind: DEPTH_KIND, requestedBy: want.userId, source: isAsked ? 'person' : 'automation', maxCostUsd,
-    depthCheck: { checkId: check.id, documentId: want.documentId, requirements: want.requirements, mostUsd },
+      projectId: want.projectId, kind: DEPTH_KIND, requestedBy: want.userId, source: isAsked ? 'person' : 'automation', maxCostUsd, leftOutFiles: await filesLeftOut(tx, run),
+      depthCheck: { checkId: check.id, documentId: want.documentId, requirements: want.requirements, mostUsd },
   })
   if (!(await insertCheck(tx, { ...check, agentJobId: job.id }, new Date(env.now())))) throw new AtWork()
   return shown(tx, check.id)

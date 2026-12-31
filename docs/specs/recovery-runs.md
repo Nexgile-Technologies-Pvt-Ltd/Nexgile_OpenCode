@@ -7,7 +7,46 @@ somebody who says "continue". Nothing it makes becomes part of your documents by
 person accepts.
 
 You find it on the project's page **Designs**, under the code coverage, or when you ask the agent for the documents of a large
-product: when 500 files or more have none, it offers a long run before it starts on one area.
+product: when 500 files or more have none, it offers a long run before it starts on one area. With the switch `specs.full_depth` it has
+[one start](#the-start).
+
+## The start
+
+*Behind the switch `specs.full_depth`.* One page starts it: **Write down what the product does**, `/o/<org>/specs/<KEY>/recovery`. Everything that is about the
+whole product leads there, in the same words:
+
+| Where | What it was before |
+| --- | --- |
+| The project's home, while the project has code and nothing says what the product does | the first line of the next steps, or the card of Get started |
+| The project's menu, under planning | nothing; it was only on the page **Designs**, under the code coverage |
+| The empty page **Requirements** | nothing |
+| **Get started** in the menu, and the first card of the agent's panel, when code is there already | the skill *Reverse engineering*, one area at a time in a chat |
+| The page **Designs**, under the code coverage | **Recover the rest**, with a dialog |
+
+For **one part** of the product there is still the chat: **New change**, **From the code** asks which folder, and the skill *Reverse engineering* works on the area that you name. An agent
+that is asked in a chat for the documents of the whole product does not begin with an area: it links this page.
+
+The page knows what it can find out by itself and asks only the rest (`GET …/recovery-start`, `specs/recovery/whole-product.ts`):
+
+| | It says | It asks |
+| --- | --- | --- |
+| Code | the repository, when there is one | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
+| Documents of Knowledge | what cannot be read, and why; what the project says of itself, for a product without code | which of them it leaves out |
+| What it is for | nothing | our product, or an old system that is replaced: that one goes on at [the page of old systems](old-systems.md) |
+| What it may cost | what reading costs without a limit | a budget, from the project's owners and admins only |
+| How strong the models are | nothing | only when the project [has a choice](#which-model-does-what) |
+
+**What is missing is named there, with the way to get it:** something to read (connect a repository, add documents, describe the product), an AI connection, a machine for
+the workspaces. Then there is no button that would fail. Whoever may start none reads what it does and who may.
+
+**What you leave out** is read by none of the run's agents, not by those that write and not by the second one that looks whether a page is complete
+(`recovery/left-out.ts`). A file is meant with every newer version of it, and a source of Knowledge with every file that is copied from it later. The tree says so
+under what was read. At most 500 files and 100 sources can be left out.
+
+**After a run** the page shows it. **Go on with what is new** plans the next one, which looks for what changed since then; **Go on with what is left** goes on after a run that ended early. What
+you typed stays in this tab until you send it, also when you sign in again.
+
+A project whose only code belongs to an old system can start no run for a product of its own before it has code of that product or its old system is removed.
 
 ## Who
 
@@ -904,7 +943,8 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read. Of a branch also `stopped: true` while it is written, and `maxCostUsd` (null: no limit of its own), 409 `recovery_branch_budget` when it has cost as much |
 | | a [page of the design](#the-pages-of-the-design) is an area with `page` (`kind`: `overview`, `part`, `piece`, or `features` for the designs of the features of one area, `name`, `documentId`, `suggested`); only `leftOut` can change there, else 409 `recovery_page` |
 | `GET /:runId/pages`, `GET /:runId/pages/:messageId/:proposalId` | the pages that it wrote, and the whole text of one, for everybody who reads the run (`mayRead`); behind `specs.full_depth` |
-| `GET …/recovery-new-product` (beside `recovery-runs`) | what a run of yours would read of [a product without code](#a-product-without-code), before one begins; `product` null: the project has a repository |
+| `GET …/recovery-start` (beside `recovery-runs`) | what a run of yours would find, before one begins: the repositories, each with its old system; what of Knowledge it would read; whether there is something to read, an agent and a machine; and where the last run ended. `start` null: the switch is off or you may start none, and `starters` has the first names of the people who may |
+| `POST …/recovery-runs` with `leaveOut` | the files (at most 500) and sources (at most 100) of Knowledge that the run does not read |
 | `GET /:runId/tree` | [the tree of the product](#the-tree-of-the-product); 409 `tree_missing` while the run has none |
 | `POST /:runId/tree/changes` (`Idempotency-Key`), `/undo`, `/asks` (202, `Idempotency-Key`) | up to 50 changes, all of them or none; take the last one back; say it in words. Each answers the tree |
 | `POST /:runId/tree/answers` (202) | answer one of the `questions` of [a product without code](#a-product-without-code): `questionId` with `option`, its place from 0, or `text`. Answers the tree; 409 `tree_question_gone` |

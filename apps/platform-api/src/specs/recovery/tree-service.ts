@@ -81,7 +81,7 @@ async function askJson(tx: OrgTx, runId: string): Promise<RecoveryTreeAsk | null
 }
 
 /** The first names of the people who may do something on the project. */
-async function whoMay(tx: OrgTx, projectId: string, action: SpecsAction): Promise<string[]> {
+export async function whoMay(tx: OrgTx, projectId: string, action: SpecsAction): Promise<string[]> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return []
   return [...(await projectPeople(tx, project)).values()]

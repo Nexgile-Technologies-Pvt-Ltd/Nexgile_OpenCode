@@ -36,7 +36,7 @@ export function Card({ title, children, className = '', ...data }: { title: Reac
 }
 
 /** The name of a source with how many files it has. The guides of a repository have its id, beside the row of its code. */
-const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
+export const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
   if (r.kind === 'description' || r.kind === 'answers') return sourceTitle({ kind: r.kind, title: r.name }, t)
   if (r.kind === 'page') return t('specs.recovery.tree.read.page', { name: r.name })
   const said = { name: r.name, count: r.files, number: formatNumber(r.files) }
@@ -45,13 +45,13 @@ const sourceName = (r: RecoveryTreeRead, t: TFunction): string => {
   return r.files > (r.kind === 'repository' ? 0 : 1) ? t('specs.recovery.tree.read.withFiles', said) : r.name
 }
 
-const iconOf = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig, page: NotebookText, description: Text, answers: MessageSquare }[kind])
+export const sourceIcon = ({ kind, amount }: RecoveryTreeRead): LucideIcon => (amount?.unit === 'minutes' ? Mic : { repository: CodeXml, documents: BookOpen, knowledge: FileText, tickets: SquareCheckBig, page: NotebookText, description: Text, answers: MessageSquare }[kind])
 
 /** Each source, with how much of it is read; `isBefore`: nobody read it yet, so only what will not be read has a word. */
 export function SourceRows({ read, isNew = false, isBefore = false }: { read: readonly RecoveryTreeRead[]; isNew?: boolean; isBefore?: boolean }) {
   const { t } = useTranslation()
   const line = (r: RecoveryTreeRead, i: number) => {
-    const Icon = iconOf(r)
+    const Icon = sourceIcon(r)
     const { much, why } = readWords(r, t, isNew)
     return (
       <li key={i} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5" data-tree-read={r.kind}>

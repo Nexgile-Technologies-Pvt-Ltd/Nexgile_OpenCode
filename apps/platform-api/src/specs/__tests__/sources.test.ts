@@ -862,7 +862,7 @@ describe('the specs module sources', () => {
         'specs.recovery.setBudget specs.project.manage spec_project',
         'specs.recovery.setModel specs.document.edit spec_project',
         'specs.recovery.start specs.document.edit spec_project',
-        'specs.recovery.newProduct specs.document.read spec_project',
+        'specs.recovery.known specs.document.read spec_project',
         'specs.recovery.pause specs.document.edit spec_project',
         'specs.recovery.continue specs.document.edit spec_project',
         'specs.recovery.stop specs.document.edit spec_project',

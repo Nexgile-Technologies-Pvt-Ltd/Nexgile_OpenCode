@@ -42,6 +42,7 @@ import { useContents } from '../contents/useContents'
 import { useViewState, type SpecsView } from '../contents/view-state'
 import { ViewSwitcher } from '../contents/ViewSwitcher'
 import { NothingFound } from '../help/NothingFound'
+import { useProjectPlaces } from '../components/use-project-places'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useAgentDrafts } from '../help/useAskAgent'
 import type { SpecsClient, useProjectSpecs } from '../hooks/useSpecsProject'
@@ -52,6 +53,7 @@ import { BegunSays, useBegunChange } from '../new-change/BegunSays'
 import { useFeaturePairs } from '../one-page/useFeaturePairs'
 import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
+import { START_TITLE } from '../recovery/start-words'
 import { flowWords, PHASE_FILTERS, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { useRepoEntries } from '../repo/repo-entries'
@@ -430,6 +432,9 @@ function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite
   const agentDrafts = useAgentDrafts(org.orgId, project)
   const features = useFeatureCount(client, org.orgId, project.id)
   const withAgent = onWrite !== null && agentDrafts
+  // WHL-6: the one start over the whole product, beside the ways to a single page
+  const { places } = useProjectPlaces(project)
+  const whole = onWrite !== null && projectAllows(project, 'document.edit') ? (places.find((place) => place.id === 'wholeProduct')?.path(org.slug, project) ?? null) : null
   // "Draft it with me" alone would read as beginning again, while what they wrote and what the agent proposed is there
   const kept = useBegunChange({ project })
   const begun = onWrite === null ? null : kept
@@ -445,7 +450,8 @@ function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite
         features > 0 && { label: t('specs.project.rules.open'), href: featuresPath(org.slug, project.key), data: { 'data-open-features': '' } },
         withAgent && !begun && { label: t('specs.help.empty.requirements.draft'), href: startChangePath(org.slug, project.key) },
         onWrite && { label: t('specs.help.empty.requirements.write'), onPress: onWrite, data: { 'data-new-spec': '' } },
-        withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
+        whole && features === 0 && { label: t(START_TITLE), href: whole, data: { 'data-whole-product': '' } },
+        !whole && withAgent && features === 0 && { label: t('specs.help.empty.requirements.fromCode'), href: startChangePath(org.slug, project.key, { isFromCode: true }) },
       ]}
     />
   )

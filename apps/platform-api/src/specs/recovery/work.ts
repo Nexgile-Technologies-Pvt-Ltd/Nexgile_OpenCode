@@ -70,6 +70,7 @@ import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
 import { branchesNow, mayBegin, moneyOf, mostOf, pageUsd, readyBranches, settleBranch, type BranchEnv } from './branch-work.ts'
 import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
+import { leaveOutInChat } from './left-out.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
 import { MAP_CHAT_TITLE, MAP_TEXT, mapAnswerOf } from './run-map.ts'
 import { endRun, RECOVERY_FLAG, said, type DayLimit } from './service.ts'
@@ -352,6 +353,7 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
     })
     // the person asks something in the chat of this area right now
     if (!turn) continue
+    await leaveOutInChat(tx, run, turn.chatId, at)
     await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: typeof work === 'string' ? work : 'area', areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap, model: model.model }, at)
     const begun = withStarted(run, model, at)
     if (begun !== run) await writeRun(tx, (run = begun), at)

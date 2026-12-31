@@ -421,7 +421,7 @@ async function leftOutOfJob(env: AgentJobsEnv, orgId: string | null, jobId: stri
     async (tx) => {
       const all = await tx.named('specs.agent_jobs.files_at_hand')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and status <> 'deleted' and (project_id = ${row.projectId} or project_id is null)`
       const about = (await agentJobKind(row.kind)?.aboutFile?.(tx, row)) ?? null
-      const files = (await restrictedAmong(tx, row.projectId, await peopleOf(tx, row.projectId), all.map((f) => f.id).filter((id) => id !== about))).map((f) => f.id)
+      const files = [...new Set([...row.files, ...(await restrictedAmong(tx, row.projectId, await peopleOf(tx, row.projectId), all.map((f) => f.id).filter((id) => id !== about))).map((f) => f.id)])]
       if (files.length > 0) await tx.named('specs.agent_jobs.leave_out')`update agent_jobs set left_out_files = ${textArray(files)}::uuid[] where org_id = ${tx.orgId} and id = ${jobId}`
       return files
     },

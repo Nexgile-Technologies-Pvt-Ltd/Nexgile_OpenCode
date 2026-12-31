@@ -51,8 +51,8 @@ import { sourcesOfRun } from './source-view.ts'
 import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
 import { cutTree } from './cut.ts'
 import { answerTree, askTree, treeAskEnv } from './tree-ask.ts'
-import { approveTree, changeRunTree, treeJson, treePlace, undoTree, type TreeViewer } from './tree-service.ts'
-import { newProductOf } from './whole-product.ts'
+import { approveTree, changeRunTree, treeJson, treePlace, undoTree, whoMay, type TreeViewer } from './tree-service.ts'
+import { startOf } from './whole-product.ts'
 
 type R = typeof SPECS_RECOVERY_ROUTES & typeof SPECS_RECOVERY_TREE_ROUTES & typeof SPECS_RECOVERY_REPORT_ROUTES & typeof SPECS_RECOVERY_WORK_ROUTES
 
@@ -280,11 +280,16 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
         return report(ctx, params.projectId, await changePage(weighEnv(deps), orgScope(ctx).tx, params.projectId, params.runId, body, actorOf(ctx).userId))
       },
     },
-    'specs.recovery.newProduct': {
+    'specs.recovery.known': {
       ...read,
       handle: async (ctx, { params }) => {
-        const { enabled } = await viewer(ctx, params.projectId)
-        return { product: enabled ? await newProductOf((key, who) => deps.flags.isEnabled(key, who), orgScope(ctx).tx, { userId: actorOf(ctx).userId, projectId: params.projectId }) : null }
+        const { mayPlan, enabled, treeOn, userId } = await viewer(ctx, params.projectId)
+        const { tx } = orgScope(ctx)
+        const installed = { hosted: hostedModelGate(deps), hasMachines: deps.config.runners.provider !== null }
+        return {
+          start: mayPlan ? await startOf((key, who) => deps.flags.isEnabled(key, who), tx, { userId, projectId: params.projectId }, installed) : null,
+          starters: enabled && treeOn && !mayPlan ? await whoMay(tx, params.projectId, 'document.edit') : [],
+        }
       },
     },
     // the files are read at the Git host, outside of the transaction

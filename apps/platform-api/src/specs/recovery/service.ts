@@ -56,6 +56,7 @@ import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { branchesJson, dropLostLinks, dropUnfinished } from './branch-pages.ts'
 import { isBranchSpent, type BranchesAtOnce } from './course.ts'
 import { estimateOf, RULES_MEASURED_FROM, timeLeftOf, withChecks, withPages } from './estimate.ts'
+import { leftOutOfBody } from './left-out.ts'
 import { ENDED_TOLD_MS, tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { designIdsOf, isOfSystem } from './page-docs.ts'
 import { areaName } from './plan.ts'
@@ -408,6 +409,7 @@ export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: Spe
     withTests: body.withTests ?? false,
     withUnused: body.withUnused ?? false,
     repositoryIds: chosen,
+    leftOut: makesTree ? await leftOutOfBody(tx, { userId: actor.userId, projectId }, body.leaveOut) : null,
     budgetUsd: body.budgetUsd ?? null,
     ...(viewer.hasWords ? { modelWord: body.model ?? 'recommended', mayBeWeaker: body.mayBeWeaker ?? false } : {}),
     createdBy: actor.userId,

@@ -28,6 +28,7 @@ import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { ruleVerdictsEnv, type RuleVerdictsEnv } from '../rule-verdicts/env.ts'
 import { jobsHaveRoom, type RunRules } from '../rule-verdicts/work.ts'
+import { filesLeftOut } from './left-out.ts'
 import { READING_KINDS, readingKind, stepOf } from './reading-kind.ts'
 import { endedJobs, insertReadings, readingOfJob, readReadings, writeReading, type EndedJob, type NewReading, type ReadingPart, type ReadingRow } from './reading-store.ts'
 import { openSources } from './reading-documents.ts'
@@ -216,7 +217,7 @@ async function goOn(env: ReadingEnv, tx: OrgTx, runId: string, rules: RunRules):
   const maxCostUsd = Math.min(most, room, today)
   let job: { id: string }
   try {
-    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: READING_KINDS[kind], requestedBy: run.startedBy, source: 'automation', maxCostUsd, productReading: { runId, items: itemsOf(next.part), mostUsd: most } })
+    job = await createAgentJobWith(jobs, tx, { projectId: run.projectId, kind: READING_KINDS[kind], requestedBy: run.startedBy, source: 'automation', maxCostUsd, leftOutFiles: await filesLeftOut(tx, run), productReading: { runId, items: itemsOf(next.part), mostUsd: most } })
   } catch (err) {
     if (err instanceof ApiError) throw new Refused(err)
     throw err

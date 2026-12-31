@@ -66,9 +66,9 @@ export function AmountInput({ id, value, busy, fault, hint, onChange }: { id: st
 
 // ---- a plan ----
 
-export const RECOMMENDED: WorkModelChoice = { word: 'recommended', mayBeWeaker: false }
-/** TIM-3: of a new run, how strong its models are; nothing where there is nothing to choose. */
-export const modelOfBody = (words: ProjectModelWords | null, { word, mayBeWeaker }: WorkModelChoice) => (mayChooseModel(words) ? { model: word, mayBeWeaker } : {})
+const RECOMMENDED: WorkModelChoice = { word: 'recommended', mayBeWeaker: false }
+/** TIM-3: of a run that checks rules, how strong its models are; nothing where there is nothing to choose. */
+const modelOfBody = (words: ProjectModelWords | null, { word, mayBeWeaker }: WorkModelChoice) => (mayChooseModel(words) ? { model: word, mayBeWeaker } : {})
 
 export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }: DialogProps & { params: ProjectParams; may: Pick<RecoveryRunList, 'maySetBudget'>; onPlanned(run: RecoveryRun): void }) {
   const { t } = useTranslation()
@@ -83,16 +83,11 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
   const [withCovered, setWithCovered] = useState(false)
   const [withUnused, setWithUnused] = useState(false)
   const [budget, setBudget] = useState('')
-  const [model, setModel] = useState(RECOMMENDED)
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()
   const { orgId, projectId } = params
   // DBR-8: while it is off nothing is left out for being unused
   const unusedOn = useFlag('specs.unused_code', orgId)
-  // WHL-1: the agent reads the product and makes its tree, which costs something; how much code a helper gets follows the tree
-  const treeOn = useSetFlag('specs.full_depth', orgId)
-  // TIM-3: how strong the models are
-  const words = useModelWords(client, orgId, treeOn ? projectId : null, 'agent')
   useEffect(() => {
     let open = true
     usesRepositories(client, orgId, projectId).then(
@@ -122,7 +117,6 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         ...(unusedOn ? { withUnused } : {}),
         ...(left.size > 0 ? { repositoryIds: chosen.map((r) => r.id) } : {}),
         ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }),
-        ...modelOfBody(words, model),
       }
       onPlanned(await client.call('specs.recovery.create', { params, body }, { idempotencyKey: key }))
     })
@@ -131,7 +125,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
     <SettingsDialog
       name="recovery-plan"
       title={t('specs.recovery.plan.title')}
-      description={<p>{t(treeOn ? 'specs.recovery.plan.textTree' : 'specs.recovery.plan.text')}</p>}
+      description={<p>{t('specs.recovery.plan.text')}</p>}
       wide
       scrollBody
       busy={busy}
@@ -141,7 +135,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         if (wrong) return void document.getElementById(`${id}-${wrong}`)?.focus()
         if (repositories && !none) void plan()
       }}
-      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t(treeOn ? 'specs.recovery.plan.saveTree' : 'specs.recovery.plan.save')} />}
+      actions={none || !repositories ? <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton> : <Buttons busy={busy} onClose={onClose} save={t('specs.recovery.plan.save')} />}
     >
       {!repositories && !unread && <SkeletonRows rows={3} label={t('specs.recovery.plan.reading')} />}
       <SpecsProblemNotice problem={unread} />
@@ -159,22 +153,19 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
               {shown('repositories') && <p id={`${id}-repositories-fault`} className="text-label-sm text-destructive">{faults.repositories}</p>}
             </fieldset>
           )}
-          {!treeOn && (
-            <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
-              <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
-            </Field>
-          )}
+          <Field id={`${id}-files`} label={t('specs.recovery.plan.files')} hint={t('specs.recovery.plan.filesHint')} fault={shown('files')}>
+            <input id={`${id}-files`} inputMode="numeric" autoComplete="off" className={SPECS_FIELD} value={files} disabled={busy} onChange={(event) => setFiles(event.target.value)} aria-invalid={shown('files') ? true : undefined} aria-describedby={describedBy(`${id}-files`, true, shown('files') !== null)} data-recovery-files="" />
+          </Field>
           <div className="flex min-w-0 flex-col">
             <Tick checked={withTests} busy={busy} onChange={setWithTests} data-recovery-with-tests="">{t('specs.recovery.plan.withTests')}</Tick>
             <Tick checked={withCovered} busy={busy} onChange={setWithCovered} data-recovery-with-covered="">{t('specs.recovery.plan.withCovered')}</Tick>
             {unusedOn && <Tick checked={withUnused} busy={busy} onChange={setWithUnused} data-recovery-with-unused="">{t('specs.recovery.plan.withUnused')}</Tick>}
           </div>
           {may.maySetBudget && (
-            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={treeOn ? t('specs.recovery.plan.budgetHintTree', { low: usd(RECOVERY_LIMITS.readingLeastUsd), high: usd(RECOVERY_LIMITS.readingMostUsd) }) : t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
+            <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
               <AmountInput id={`${id}-budget`} value={budget} busy={busy} fault={shown('budget')} hint onChange={setBudget} />
             </Field>
           )}
-          <WorkModelField words={words} value={model} busy={busy} onChange={setModel} />
         </>
       )}
       <SpecsProblemNotice problem={problem} />

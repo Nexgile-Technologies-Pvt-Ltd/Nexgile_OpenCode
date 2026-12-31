@@ -84,6 +84,7 @@ import { readRecent } from '../home/recent'
 import { useAgentsAtWork, useClock } from '../home/use-agents-at-work'
 import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
 import { WaitsForYou } from '../home/WaitsForYou'
+import { WholeProductBlock } from '../home/WholeProductBlock'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
 import { addressOfNewKey, projectPath, searchPath, specsHomePath } from '../paths'
@@ -178,6 +179,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const locale = i18n.language || 'en'
   const mayAsk = useMayAsk(org, project.id)
   const usesAi = useFlag('cloud.ai', org.orgId)
+  // WHL-6: it stands in the place of Get started, which would begin the same with other words; one that was begun stays
+  const lacksPages = usesAi && !part && home.status === 'ready' && home.home.lacksWholeProduct === true
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
@@ -214,7 +217,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
           </div>
         </div>
       </div>
-      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && (
+      {lacksPages && <WholeProductBlock place={place} />}
+      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && !(lacksPages && runUnderWay(getStarted) === null) && (
         <GetStartedBlock
           view={getStarted}
           onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}

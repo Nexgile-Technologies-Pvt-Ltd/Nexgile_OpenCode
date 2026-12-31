@@ -1450,6 +1450,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {props.starters && !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
         <SpecStarters
           draft={state.draft}
+          place={props.place ?? null}
           onDraft={(text) => {
             props.onDraft(text)
             // the box has the request once this press was rendered: the caret goes to its end, where the person goes on
