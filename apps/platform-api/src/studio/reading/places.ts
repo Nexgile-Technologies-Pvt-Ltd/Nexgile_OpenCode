@@ -149,7 +149,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.decisionTables.create', 'studio.decisionTables.effect', 'studio.decisionTables.ofProject', 'studio.decisionTables.take', 'studio.decisionTables.write',
   'studio.findings.agents',
   'studio.improve.get', 'studio.improve.look', 'studio.improve.start', 'studio.improve.take',
-  'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity',
+  'studio.judges.ofProject', 'studio.judges.use', 'studio.judges.takeAll', 'studio.judges.setSeverity', 'studio.judges.propose', 'studio.judges.try',
   'studio.map.approve', 'studio.map.checks', 'studio.map.compare', 'studio.map.decide', 'studio.map.drafts', 'studio.map.get', 'studio.map.list', 'studio.map.settings', 'studio.map.source',
   'studio.modelChoice.ask', 'studio.modelChoice.get', 'studio.modelChoice.hints', 'studio.modelChoice.take', 'studio.modelChoice.try',
   'studio.pipeline.check', 'studio.pipeline.send',

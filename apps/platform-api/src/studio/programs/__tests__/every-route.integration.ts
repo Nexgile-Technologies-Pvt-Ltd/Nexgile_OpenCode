@@ -25,7 +25,7 @@ const rightOf = (id: string) => routeOf(id).scopes![0] as StudioScope
 /** What only a person does, as docs/agents/studio-for-programs.md says it. A route leaves this list only on purpose. */
 const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   approve_release: 'releases.approve releases.refuse releases.allow releases.statement releases.sign releases.takeBack contentRules.approve contentRules.refuse contentRules.statement contentRules.sign',
-  approve_rule: 'map.settings map.decide map.approve decisionTables.decide',
+  approve_rule: 'map.settings map.decide map.approve decisionTables.decide judges.decide',
   signing_key: 'signing.setKey signing.update',
   members: `
     access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn access.people access.person access.personProjects
@@ -45,7 +45,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   git: 'git.connect git.disconnect git.owners git.make git.decide',
   assistant: `
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
-    improve.take improve.refuse improve.allow`,
+    improve.take improve.refuse improve.allow toolTexts.estimate toolTexts.start toolTexts.work toolTexts.take toolTexts.leave`,
   settings: 'registry.settings builders.setPeople skills.allow parts.stops parts.turn parts.ask judges.severity contentRules.file contentRules.save contentRules.goBack contentRules.discard contentRules.ask contentRules.withdraw contentRules.addExample contentRules.changeExample contentRules.deleteExample contentRules.begin mailDesigns.create mailDesigns.delete mailDesigns.save mailDesigns.discard mailDesigns.goBack mailDesigns.test mailDesigns.use mailDesigns.statement mailDesigns.sign mailDesigns.withdraw mailDesigns.allowFront mailDesigns.removeFront findings.told findings.setTold findings.fixTold findings.addChat findings.changeChat findings.deleteChat findings.tryChat',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */

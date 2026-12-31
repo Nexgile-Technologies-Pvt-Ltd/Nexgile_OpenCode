@@ -16,11 +16,12 @@
 -- only: two new tables, and columns that a version of before leaves alone.
 alter table studio_judge_versions
   add column code text check (octet_length(code) between 1 and 262144),
-  add column language text check (language in ('python', 'javascript') and code is not null),
+  add column language text check (language in ('python', 'javascript')),
   add column state text not null default 'open' check (state in ('waits', 'open', 'refused')),
   add column decided_by uuid references users(id) on delete set null,
   add column decided_at timestamptz,
   add column reason text not null default '' check (length(reason) <= 500);
+alter table studio_judge_versions add constraint studio_judge_versions_program_check check ((code is null) = (language is null)) not valid;
 
 create table studio_judge_tries (
   org_id uuid not null,

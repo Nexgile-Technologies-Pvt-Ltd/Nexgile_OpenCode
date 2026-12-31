@@ -2477,6 +2477,10 @@ The base tables:
   once for each change (`unique (org_id, address, kind, change_id)`); `ticket_agent_runs`, an agent at work on a ticket, one for each ticket at a time
   (the index `ticket_agent_runs_one_idx`); and `ticket_agent_comments`, its own comments. All of it goes with the project of the tracker, a run also
   with its thread. Expand only.
+- `0696_judges_with_programs.sql` (EVA-5, [a judge that is a program](../agents/judges.md#a-program-of-your-own)) gives `studio_judge_versions` the text of the
+  program and its language, whether somebody else has approved it, who that was, when and why; every version of before is open, as it was. It adds two tables on
+  the tenant convention with `project_access`: `studio_judge_tries`, on which runs somebody tried such a judge and what it said, both encrypted, and
+  `studio_judged_runs`, what a judge could look at in the last tests of a project, encrypted. The rows of both go after 30 days, and with their project. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

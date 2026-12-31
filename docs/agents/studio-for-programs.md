@@ -52,7 +52,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Only people | Why the program has to stop here |
 | --- | --- |
 | Approve, refuse, sign or take back a release, or allow an exception from the rules of its tests. Approve, refuse or sign [content rules](content-rules.md#in-studio) of the organisation | A second person says yes to what works for real |
-| Approve or refuse an entry of the business map or a version of a [table in the library](decision-tables.md#the-library-of-the-organisation), and say how the map is reviewed | Whoever knows the business says what is right |
+| Approve or refuse an entry of the business map, a version of a [table in the library](decision-tables.md#the-library-of-the-organisation) or the [program of a judge](judges.md#a-program-of-your-own), and say how the map is reviewed | Whoever knows the business says what is right |
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
 | Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name or to whom a [finding](improve.md#give-a-finding-to-somebody) can be given | A program could give itself more, and has no need for a list of people |
 | Lock and unlock tests, say that a case is right, and accept or decline [real runs](test-sets.md#sets-of-real-runs) for the project | A program could take away the test that it fails, or let one in that nobody has looked at |

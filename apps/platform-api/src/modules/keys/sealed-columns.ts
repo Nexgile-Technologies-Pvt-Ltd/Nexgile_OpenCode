@@ -238,6 +238,33 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_judge_measurements set reasons_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and reasons_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_judge_tries.rows_encrypted',
+    label: 'studio-judge-try-rows',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judge_try_rows_read')<SealedRow>`
+      select id::text as id, rows_encrypted as value from studio_judge_tries
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(rows_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judge_try_rows_write')`
+      update studio_judge_tries set rows_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and rows_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_judge_tries.results_encrypted',
+    label: 'studio-judge-try-results',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judge_try_results_read')<SealedRow>`
+      select id::text as id, results_encrypted as value from studio_judge_tries
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(results_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judge_try_results_write')`
+      update studio_judge_tries set results_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and results_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_judged_runs.content_encrypted',
+    label: 'studio-judged-runs',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_judged_runs_read')<SealedRow>`
+      select order_id::text as id, content_encrypted as value from studio_judged_runs
+      where org_id = ${tx.orgId} and order_id::text > ${after} and substring(content_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_judged_runs_write')`
+      update studio_judged_runs set content_encrypted = ${next} where org_id = ${tx.orgId} and order_id = ${r.id}::uuid and content_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_class_cases.about_encrypted',
     label: 'studio-class-case-about',
     read: (tx, before, after, limit) => tx.named('keys.sealed_class_about_read')<SealedRow>`

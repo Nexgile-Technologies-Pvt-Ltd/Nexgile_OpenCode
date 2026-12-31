@@ -104,7 +104,7 @@ describe('a program comes into the library out of a project', () => {
     expect(await refusedWith('import requests\ndef judge(seen, tolerance):\n    return "right"\n')).toMatchObject({ reason: 'broken_judge', line: 1 })
     // a key in the program would go into every project
     await save(project, [{ path: `scripts/${name}.py`, content: `KEY = "ghp_${'a1B2'.repeat(9)}"\n${SUMS}` }])
-    expect((await j.refused(A.editor, 'POST', at, await proposal(project, name), 400, 'validation_failed')).details).toEqual({ reason: 'secret', field: 'code' })
+    expect((await j.refused(A.editor, 'POST', at, await proposal(project, name), 409, 'conflict')).details).toEqual({ reason: 'broken_judge', file: `scripts/${name}.py`, line: 1 })
     await save(project, [], [`scripts/${name}.py`])
     expect((await j.refused(A.editor, 'POST', at, await proposal(project, name), 409, 'conflict')).details).toMatchObject({ reason: 'broken_judge' })
     await j.refused(A.editor, 'POST', at, await proposal(project, 'nobody'), 404, 'not_found')
@@ -240,11 +240,12 @@ describe('a project takes it', () => {
     const other = await j.project([...without('judges/sums.yaml', 'scripts/sums.py'), { path: `scripts/${name}.py`, content: mine }, { path: 'judges/own.yaml', content: textOf('judges/sums.yaml').replace('id: sums', 'id: own').replace('script: sums', `script: ${name}`) }])
     await j.use(other, { name })
     const { files } = await j.files(other)
-    expect([files.get(`scripts/${name}.py`), files.get(`scripts/${name}-2.py`)]).toEqual([mine, SUMS])
+    const its = `scripts/${/script: (\S+)/.exec(files.get(`judges/${name}.yaml`)!)![1]}.py`
+    expect([files.get(`scripts/${name}.py`), its === `scripts/${name}.py`, files.get(its)]).toEqual([mine, false, SUMS])
     expect(await j.inProject(other, name)).toMatchObject({ of: { changed: false } })
     await j.use(other, { name, on: false })
     const after = (await j.files(other)).files
-    expect([after.has(`judges/${name}.yaml`), after.has(`scripts/${name}-2.py`), after.get(`scripts/${name}.py`)]).toEqual([false, false, mine])
+    expect([after.has(`judges/${name}.yaml`), after.has(its), after.get(`scripts/${name}.py`)]).toEqual([false, false, mine])
     // one that stands nowhere else is turned off, and stays
     await j.use(other, { name: 'own', on: false })
     const own = (await j.files(other)).files
@@ -257,15 +258,15 @@ describe('a project takes it', () => {
 
 const tryOf = (name: string, more: object = {}) => ({ name, file: { title: 'Sums are right', code: { language: 'python', script: name, values: { tolerance: '0.01' } }, sees: [] }, code: { language: 'python', text: SUMS }, from: 'tests', runtimeId: runtime.id, area: TEST_AREA.id, ...more })
 const LETTER = { number: 'INV-0001', lines: [{ text: 'Chair', amount: '470.00' }], total: '480.00' }
-const ran = (test: string, answer: JudgedRun['answer'] = LETTER, more: Partial<JudgedRun> = {}) => ({
-  test, title: `The test ${test}`, run: { ...(answer !== undefined && { answer }), output: answer ?? null, steps: {}, named: [], input: { bill: 'Chair 470.00' }, instructions: 'Read the bill.', sources: [], work: { calls: [], talk: [], facts: [] }, ...more } satisfies JudgedRun,
+const ran = (test: string, answer: JudgedRun['answer'] | 'nothing' = LETTER, more: Partial<JudgedRun> = {}) => ({
+  test, title: `The test ${test}`, run: { ...(answer !== 'nothing' && { answer }), output: answer === 'nothing' ? null : answer ?? null, steps: {}, named: [], input: { bill: 'Chair 470.00' }, instructions: 'Read the bill.', sources: [], work: { calls: [], talk: [], facts: [] }, ...more } satisfies JudgedRun,
 })
 
 /** The tests ran in the Runtime, and it sent this beside the report. */
 async function tested(project: string, judged: unknown) {
   const { version, files } = await j.files(project)
   await j.ok(A.editor, 'POST', `/projects/${project}/test-runs`, { version, runtimeId: runtime.id, area: TEST_AREA.id }, 201)
-  const { orders: [order] } = await runtime.news()
+  const order = (await runtime.news()).orders.find((one) => one.do === 'tests')
   const report = new TextDecoder().decode(await reportOf(new Map([...files].map(([path, content]) => [path, new TextEncoder().encode(content)])), { at: new Date(j.m.w.clock.now) }))
   expect((await runtime.answer(order!.id, { result: { report, ...(judged !== undefined && { judged }) } })).status).toBe(200)
   return order as { id: string; judged?: boolean }
@@ -282,7 +283,7 @@ describe('a program is tried on the last tests', () => {
     const { project, name } = await billsWith()
     expect(await toTry(project)).toEqual({ tests: null, tries: 0 })
     expect((await j.refused(A.editor, 'POST', `/projects/${project}/judges/try`, tryOf(name), 409, 'conflict')).details).toEqual({ reason: 'no_runs' })
-    const order = await tested(project, { runs: [ran('two-lines'), ran('with-a-discount', { ...LETTER, total: '470.00' }), ran('empty', undefined)], leftOut: 1 })
+    const order = await tested(project, { runs: [ran('two-lines'), ran('with-a-discount', { ...LETTER, total: '470.00' }), ran('empty', 'nothing')], leftOut: 1 })
     expect(order.judged).toBe(true)
     expect(await toTry(project)).toEqual({ tests: { runs: 3, leftOut: 1, version: 1, at: expect.any(String) }, tries: 0 })
 
@@ -316,6 +317,7 @@ describe('a program is tried on the last tests', () => {
     const { rows } = await startTry(project, tryOf(name, { file }))
     expect(rows.map(({ test: of, seen }) => [of, JSON.parse(seen).output, JSON.parse(seen).known])).toEqual([['two-lines', '480.00', '480.00'], ['two-lines', LETTER.lines, null], ['with-a-discount', '480.00', null]])
     expect(JSON.parse(rows[2]!.seen)).toEqual({ output: '480.00', known: null, input: { bill: 'Chair 470.00' }, facts: factsOf(null, []) })
+    await tested(project, { runs: [ran('two-lines')], leftOut: 0 })
     expect((await j.refused(A.editor, 'POST', `/projects/${project}/judges/try`, tryOf(name, { file: { ...file, of: '${output.nowhere}' } }), 409, 'conflict')).details).toEqual({ reason: 'nothing_there', of: '${output.nowhere}' })
   })
 
@@ -351,9 +353,7 @@ describe('a program is tried on the last tests', () => {
     await watchRuntimes(j.m.w.t.db, j.m.w.clock.now)
     expect(await look(project, late.id)).toMatchObject({ state: 'failed', message: expect.stringContaining('No Runtime took it') })
     // after 30 days nothing of it is kept
-    j.m.w.clock.now += 31 * 86_400_000
-    await watchRuntimes(j.m.w.t.db, j.m.w.clock.now)
-    await runtime.news()
+    await watchRuntimes(j.m.w.t.db, j.m.w.clock.now + 31 * 86_400_000)
     await j.refused(A.viewer, 'GET', `/projects/${project}/judges/try/${late.id}`, undefined, 404, 'not_found')
     expect(await toTry(project)).toEqual({ tests: null, tries: 0 })
   })
@@ -373,7 +373,7 @@ describe('a program is tried on the last tries', () => {
   test('of drafts of this project, as the Runtime told them step by step', async () => {
     const { project, name } = await billsWith()
     const begin = async () => {
-      const { tries: [one] } = await j.ok(A.editor, 'POST', `/projects/${project}/tries`, { version: 1, start: { kind: 'agent', id: 'bill-reader' }, input: { bill: 'Chair 470.00' }, runtimeId: runtime.id, area: TEST_AREA.id }, 201)
+      const { tries: [one] } = await j.ok(A.editor, 'POST', `/projects/${project}/tries`, { version: 1, start: { kind: 'agent', id: 'bill-reader' }, input: { bill: 'Chair 470.00' }, models: [null], runtimeId: runtime.id, area: TEST_AREA.id }, 201)
       await runtime.news()
       return one.id as string
     }

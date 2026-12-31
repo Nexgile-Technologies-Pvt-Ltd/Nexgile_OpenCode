@@ -95,7 +95,7 @@ export async function startTry(env: JudgeEnv, tx: OrgTx, by: Writer, projectId: 
   if (input.from === 'tests') {
     const kept = await db.runsOfTests(tx, projectId)
     if (!kept) throw conflict('no_runs', 'No Runtime has sent what the agents wrote in the last tests of this project. Run the tests once, then try the judge.')
-    const { runs } = StudioLinkJudgedRuns.parse(await unseal(env, tx, JUDGED_RUNS_LABEL, `${projectId}:${kept.orderId}`, kept.content))
+    const { runs } = StudioLinkJudgedRuns.parse(await unseal(env, tx, JUDGED_RUNS_LABEL, kept.orderId, kept.content))
     leftOut = kept.leftOut
     found = await runTests({ task: 'judge_tests', files, looks, runs })
   } else {
@@ -181,5 +181,5 @@ export async function keepJudgedRuns(env: Pick<JudgeEnv, 'encryptForOrg' | 'now'
   const judged = StudioLinkJudgedRuns.safeParse(sent)
   if (!judged.success) return
   const { runs, leftOut } = judged.data
-  await db.keepRuns(tx, { projectId, orderId: id, version, runs: runs.length, leftOut, content: await seal(env, tx, JUDGED_RUNS_LABEL, `${projectId}:${id}`, { runs, leftOut }), at: new Date(env.now()) })
+  await db.keepRuns(tx, { projectId, orderId: id, version, runs: runs.length, leftOut, content: await seal(env, tx, JUDGED_RUNS_LABEL, id, { runs, leftOut }), at: new Date(env.now()) })
 }

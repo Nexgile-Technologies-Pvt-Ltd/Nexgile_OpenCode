@@ -603,7 +603,7 @@ export const SCANS: readonly Scan[] = [
       select j.id::text as id, j.id::text as object, null::uuid as "projectId", null::uuid as "documentId", v.text, v.old
       from studio_judges j cross join lateral (
         select jsonb_agg(v.words) filter (where not v.has_newer) as text, jsonb_agg(v.words) filter (where v.has_newer) as old
-        from (select jsonb_build_array(v.title, v.about, v.note, v.file) as words,
+        from (select jsonb_build_array(v.title, v.about, v.note, v.file, v.code, v.reason) as words,
             exists (select 1 from studio_judge_versions n where n.org_id = v.org_id and n.judge_id = v.judge_id and n.version > v.version) as has_newer
           from studio_judge_versions v where v.org_id = j.org_id and v.judge_id = j.id) v) v
       where j.org_id = ${tx.orgId} and j.id > ${after}::uuid order by j.id limit ${limit}`,

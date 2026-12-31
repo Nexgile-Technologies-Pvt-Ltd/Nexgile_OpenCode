@@ -5138,6 +5138,39 @@ function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | '
   }
 }
 
+/** EVA-5: a fixture of a route of a judge of A that is a program: a version waits in the library, the project has it, the last tests left what it can look at, and somebody tried it. */
+function studioProgramJudgeFixture(request: { of: 'library' | 'project' | 'try'; body?: (name: string) => unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [judgeId, tryId, orderId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const [name, title, code] = [`a-secret-program-${++n}`, `A secret program ${n}`, 'def judge(seen):\n    return "right"  # a secret line\n']
+      const [{ userId }, admin, db] = [ctx.members.A.editor, ctx.members.A.admin.userId, ctx.world.t.admin]
+      const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
+      const files = [{ path: `judges/${name}.yaml`, content: `id: ${name}\ntitle: ${title}\nversion: 1\ncode: { language: python, script: ${name} }\n` }, { path: `scripts/${name}.py`, content: `${code}# of the project\n` }]
+      await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => saveStudioVersion(studioEnv(ctx.world.deps), tx, actor, p.projectId, { base: 2, message: '', files, deleted: [] }), { userId })
+      await db`delete from studio_judges where org_id = ${A(ctx)} and id not in (select id from studio_judges where org_id = ${A(ctx)} order by id desc limit 20)`
+      await db`insert into studio_judges (id, org_id, name, version, created_by) values (${judgeId}, ${A(ctx)}, ${name}, 1, ${userId})`
+      await db`
+        insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_by, written_at, code, language, state)
+        values (${A(ctx)}, ${judgeId}, 1, ${title}, '', ${files[0]!.content}, 'yes_no', 0, 1, 1, 'a secret note', ${userId}, now(), ${code}, 'python', 'waits')`
+      const seal = (label: string, id: string, value: unknown) => ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label, id }, JSON.stringify(value))))
+      const rows = { from: 'tests', runtime: 'a-secret-runtime', area: 'secret-area', scale: { least: 0, most: 1, goodFrom: 1 }, leftOut: 0, rows: [{ title: 'A secret test', test: 'secret-test', tryId: null, missing: null, seen: 'a secret answer' }] }
+      await db`
+        insert into studio_judge_tries (org_id, id, project_id, created_by, rows_encrypted, state, ended_at, results_encrypted) values (${A(ctx)}, ${tryId}, ${p.projectId}, ${admin}, ${await seal('studio-judge-try-rows', tryId, rows)}, 'done', now(),
+          ${await seal('studio-judge-try-results', tryId, { 0: { mark: 1, reason: 'a secret reason', line: null, printed: '', ms: 1, aroundMs: 2 } })})`
+      await db`
+        insert into studio_judged_runs (org_id, project_id, order_id, version, runs, left_out, content_encrypted, at)
+        values (${A(ctx)}, ${p.projectId}, ${orderId}, 2, 0, 0, ${await seal('studio-judged-runs', orderId, { runs: [], leftOut: 0 })}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(request.of === 'library' ? { judgeId, version: '1' } : { projectId: p.projectId }), ...(request.of === 'try' && { id: tryId }) },
+        ...(request.body && { body: request.body(name) }),
+      })
+      return { input: make(A(ctx)), ids: [...p.ids, judgeId, tryId, orderId, name, title, 'a secret line', 'a secret note', 'a-secret-runtime', 'secret-area', 'A secret test', 'a secret answer', 'a secret reason'], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STP-3: a fixture of a route of a design for emails of A. Version 1 is in use, and there is a draft, or a version that waits for its signature. */
 function studioMailDesignFixture(request: { of?: 'version'; waits?: true; body?: (of: { keyId: string }) => unknown } = {}): IsolationFixture {
   return {
@@ -9418,6 +9451,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.judges.severity': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx), judgeId: 'tone' }, body: { severity: { critical: 1 }, was: { medium: 1, low: 3 } } }, ids: [A(ctx)] }) },
   'studio.judges.measure': studioJudgeFixture({ of: 'measure', body: () => ({ version: 1, runtimeId: Bun.randomUUIDv7(), area: 'finance' }) }),
   'studio.judges.stop': studioJudgeFixture({ of: 'measurement' }),
+  'studio.judges.propose': studioProgramJudgeFixture({ of: 'project', body: (name) => ({ name, base: 3, was: 1 }) }),
+  'studio.judges.decide': studioProgramJudgeFixture({ of: 'library', body: () => ({ decision: 'approve' }) }),
+  'studio.judges.runs': studioProgramJudgeFixture({ of: 'project' }),
+  'studio.judges.try': studioProgramJudgeFixture({
+    of: 'project',
+    body: (name) => ({ name, file: { title: 'By B', code: { language: 'python', script: 'by-b' } }, code: { language: 'python', text: 'def judge(seen):\n    return "right"\n' }, from: 'tests', runtimeId: Bun.randomUUIDv7(), area: 'finance' }),
+  }),
+  'studio.judges.tried': studioProgramJudgeFixture({ of: 'try' }),
+  'studio.judges.stopTry': studioProgramJudgeFixture({ of: 'try' }),
   'studio.classes.list': studioClassFixture({ of: 'project' }),
   'studio.classes.get': studioClassFixture(),
   'studio.classes.add': studioClassFixture({ body: () => ({ cases: [{ of: 'By B.', class: 'order' }] }) }),
