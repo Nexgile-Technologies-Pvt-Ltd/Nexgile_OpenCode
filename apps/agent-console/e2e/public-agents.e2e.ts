@@ -162,6 +162,45 @@ test('what somebody else has changed in the meantime is not overwritten', async 
   await expect(main(page).getByText(/^Last changed by Adam Admin, /)).toBeVisible()
 })
 
+test('programs of others talk with an agent from the moment an administrator lets them, and no longer than that', async ({ context, bench }) => {
+  await bench.tell('forget', { agent: 'bulbs' })
+  await bench.open({ agent: 'bulbs', name: 'bulbs' })
+  const page = await inConsole(context, bench, ['administrator'])
+  const card = main(page).getByRole('region', { name: 'All about bulbs' })
+  await expect(card.getByRole('listitem').filter({ hasText: 'A2A without a key: not chosen' })).toBeVisible()
+  await card.getByRole('link', { name: 'All about bulbs' }).click()
+  const at = `${bench.address}/talk/finance/bulbs/a2a`
+  const cardOfAgent = async () => (await fetch(`${at}/.well-known/agent-card.json`)).status
+  expect(await cardOfAgent()).toBe(404)
+
+  const change = async (isOn: boolean) => {
+    await main(page).getByRole('button', { name: /^Change …/ }).click()
+    const door = dialog(page).getByRole('checkbox', { name: 'For programs of others, over A2A without a key' })
+    await expect(door).toBeChecked({ checked: !isOn })
+    await door.setChecked(isOn)
+    await dialog(page).getByLabel('Reason, for the record').fill('For a test')
+    if (isOn) await expectAccessible(page)
+    await dialog(page).getByRole('button', { name: 'Change it' }).click()
+    await expect(dialog(page)).toHaveCount(0)
+  }
+  await change(true)
+  await expect(main(page).getByRole('listitem').filter({ hasText: 'A2A without a key ✓' })).toBeVisible()
+  await expect(main(page).getByText(`${at}/.well-known/agent-card.json`)).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'How a program does it' })).toHaveAttribute('href', /public-agents\.md#for-programs-over-a2a$/)
+  await looksRight(page)
+  expect(await cardOfAgent()).toBe(200)
+  const answered = await fetch(at, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'a2a-version': '1.0', 'x-forwarded-for': '198.51.100.77' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'SendMessage', params: { message: { messageId: crypto.randomUUID(), role: 'ROLE_USER', parts: [{ text: 'Hello from a program' }] } } }),
+  })
+  expect((await answered.json()).result.task).toMatchObject({ status: { state: 'TASK_STATE_COMPLETED' }, artifacts: [{ artifactId: 'answer', parts: [{ text: expect.stringContaining('You said: Hello from a program') }] }] })
+
+  await change(false)
+  await expect(main(page).getByText(`${at}/.well-known/agent-card.json`)).toHaveCount(0)
+  expect(await cardOfAgent()).toBe(404)
+  await bench.tell('forget', { agent: 'bulbs' })
+})
+
 test('closed at once: whoever talks reads it, and an administrator opens it again as it was', async ({ context, bench }) => {
   const guest = await visitor(await context.newPage())
   await guest.goto(`${bench.address}/talk/finance/help`)

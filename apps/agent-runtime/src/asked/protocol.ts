@@ -58,6 +58,8 @@ export interface CallBackConfig {
 /** What goes over an open line and to a call back: exactly one of them. */
 export type StreamEvent =
   | { task: Task }
+  /** An answer without a task, alone on its line. */
+  | { message: Message }
   | { statusUpdate: { taskId: string; contextId: string; status: TaskStatus } }
   | { artifactUpdate: { taskId: string; contextId: string; artifact: Artifact; append?: boolean; lastChunk?: boolean } }
 
@@ -195,6 +197,7 @@ const OF_PROTOCOL = {
   PUSH_NOTIFICATION_NOT_SUPPORTED: [-32003, 400, 'FAILED_PRECONDITION'],
   UNSUPPORTED_OPERATION: [-32004, 400, 'FAILED_PRECONDITION'],
   CONTENT_TYPE_NOT_SUPPORTED: [-32005, 400, 'INVALID_ARGUMENT'],
+  EXTENSION_SUPPORT_REQUIRED: [-32008, 400, 'FAILED_PRECONDITION'],
   VERSION_NOT_SUPPORTED: [-32009, 400, 'FAILED_PRECONDITION'],
   PARSE_ERROR: [-32700, 400, 'INVALID_ARGUMENT'],
   INVALID_REQUEST: [-32600, 400, 'INVALID_ARGUMENT'],

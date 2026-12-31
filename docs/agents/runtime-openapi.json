@@ -272183,7 +272183,8 @@
                                 "no_harm_check",
                                 "few_at_once",
                                 "plain_http",
-                                "proxy_unsaid"
+                                "proxy_unsaid",
+                                "no_a2a"
                               ]
                             }
                           },
@@ -272438,6 +272439,9 @@
                     "address": {
                       "type": "string"
                     },
+                    "hasA2a": {
+                      "type": "boolean"
+                    },
                     "usual": {
                       "type": "object",
                       "properties": {
@@ -272473,6 +272477,7 @@
                     "agents",
                     "choices",
                     "address",
+                    "hasA2a",
                     "usual"
                   ],
                   "additionalProperties": false
@@ -275661,7 +275666,8 @@
               "type": "string",
               "enum": [
                 "page",
-                "window"
+                "window",
+                "a2a"
               ]
             }
           },
@@ -275755,6 +275761,431 @@
                 }
               }
             }
+          }
+        },
+        "security": []
+      }
+    },
+    "/talk/{place}/{name}/a2a/.well-known/agent-card.json": {
+      "get": {
+        "operationId": "a2a_visitors.card",
+        "summary": "The card of an agent that is opened for everybody, signed, in the language of `accept-language`. It names no way to sign in, because there is none.",
+        "description": "Needs no sign-in: an administrator has opened this one agent for everybody, also for programs, and nothing else can be reached here.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card (A2A 1.0)."
+          },
+          "304": {
+            "description": "It is still the one of `if-none-match`"
+          },
+          "404": {
+            "description": "There is no agent at this address"
+          },
+          "429": {
+            "description": "Too many requests from this network"
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/talk/{place}/{name}/a2a/keys": {
+      "get": {
+        "operationId": "a2a_visitors.keys",
+        "summary": "The keys (JWKS) with which somebody checks the signature of this card. They are those of `/a2a/keys`, which people outside may not reach.",
+        "description": "Needs no sign-in: the public halves of the keys with which the cards of agents are signed.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A JSON Web Key Set."
+          },
+          "404": {
+            "description": "There is no agent at this address"
+          },
+          "429": {
+            "description": "Too many requests from this network"
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/talk/{place}/{name}/a2a": {
+      "post": {
+        "operationId": "a2a_visitors.call",
+        "summary": "Talks with an opened agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks of one context, CancelTask and SubscribeToTask. Nobody signs in: the `contextId` of the first answer says who goes on.",
+        "description": "Needs no sign-in: an administrator has opened this one agent for everybody, also for programs, and nothing else can be reached here.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`)."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field; or the riddle before a talk begins"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many messages, or a budget is used up"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The agent cannot answer now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/talk/{place}/{name}/a2a/message:send": {
+      "post": {
+        "operationId": "a2a_visitors.send",
+        "summary": "Says something to the agent, proves who the visitor is, or leaves a message for a person of the company.",
+        "description": "Needs no sign-in: an administrator has opened this one agent for everybody, also for programs, and nothing else can be reached here.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"task\" }` when the answer is there, or after 50 seconds, at once with `returnImmediately`; or `{ \"message\" }` when nothing has to be waited for."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field; or the riddle before a talk begins"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many messages, or a budget is used up"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The agent cannot answer now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/talk/{place}/{name}/a2a/message:stream": {
+      "post": {
+        "operationId": "a2a_visitors.stream",
+        "summary": "The same, over a line that stays open until the answer is there.",
+        "description": "Needs no sign-in: an administrator has opened this one agent for everybody, also for programs, and nothing else can be reached here.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stream (`text/event-stream`): first the task, then the answer as it is written."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field; or the riddle before a talk begins"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many messages, or a budget is used up"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The agent cannot answer now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/talk/{place}/{name}/a2a/tasks": {
+      "get": {
+        "operationId": "a2a_visitors.tasks",
+        "summary": "The messages of one talk, the newest first. `contextId` has to be there.",
+        "description": "Needs no sign-in: an administrator has opened this one agent for everybody, also for programs, and nothing else can be reached here.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "`{ \"tasks\", \"nextPageToken\", \"pageSize\", \"totalSize\" }`"
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field; or the riddle before a talk begins"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many messages, or a budget is used up"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The agent cannot answer now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      }
+    },
+    "/talk/{place}/{name}/a2a/tasks/{task}": {
+      "get": {
+        "operationId": "a2a_visitors.task",
+        "summary": "A message and its answer as they are now. With `:subscribe` after its number: a line that stays open.",
+        "description": "Needs no sign-in: an administrator has opened this one agent for everybody, also for programs, and nothing else can be reached here.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task, or a stream."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field; or the riddle before a talk begins"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many messages, or a budget is used up"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The agent cannot answer now: `retry-after` says when to come again"
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "operationId": "a2a_visitors.change_task",
+        "summary": "With `:cancel` after the number of a task: ends the answer that is being written. With `:subscribe`: a line that stays open.",
+        "description": "Needs no sign-in: an administrator has opened this one agent for everybody, also for programs, and nothing else can be reached here.",
+        "parameters": [
+          {
+            "name": "place",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task, or a stream."
+          },
+          "400": {
+            "description": "The error of the protocol, as google.rpc.Status: what does not fit, with each field; or the riddle before a talk begins"
+          },
+          "404": {
+            "description": "There is no such agent, or no such task"
+          },
+          "413": {
+            "description": "The message is too large"
+          },
+          "429": {
+            "description": "Too many messages, or a budget is used up"
+          },
+          "500": {
+            "description": "Something went wrong here"
+          },
+          "503": {
+            "description": "The agent cannot answer now: `retry-after` says when to come again"
           }
         },
         "security": []

@@ -33028,7 +33028,7 @@ export interface ApiRoutes {
           maxTurns: number
           keepDays: number
         } | null
-        troubles: Array<"gone" | "not_public" | "release_revoked" | "stopped" | "no_mail" | "no_harm_check" | "few_at_once" | "plain_http" | "proxy_unsaid">
+        troubles: Array<"gone" | "not_public" | "release_revoked" | "stopped" | "no_mail" | "no_harm_check" | "few_at_once" | "plain_http" | "proxy_unsaid" | "no_a2a">
         atOnce: number | null
         kept: number
         today: {
@@ -33066,6 +33066,7 @@ export interface ApiRoutes {
         keepDays: number
       }>
       address: string
+      hasA2a: boolean
       usual: {
         perVisitor: number
         perNetwork: number
@@ -34708,7 +34709,7 @@ export interface OtherRoutes {
       name: string
     }
     query: {
-      door?: "page" | "window"
+      door?: "page" | "window" | "a2a"
       site?: string
       language?: string
     }

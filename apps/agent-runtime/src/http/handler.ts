@@ -75,10 +75,11 @@ function pathBelow(pathname: string, base: string): string {
 }
 
 /**
- * How the clients of a protocol write the same address: with a slash at its end, or with a sign of the path in its other form. Only below /a2a,
- * where the protocol says what the addresses are.
+ * How the clients of a protocol write the same address: with a slash at its end, or with a sign of the path in its other form. Only below /a2a
+ * and where an agent for everybody speaks it, because there the protocol says what the addresses are.
  */
-const asOfProtocol = (path: string): string => (path.startsWith('/a2a/') ? path.replace(/%3a/gi, ':').replace(/(.)\/$/, '$1') : path)
+const OF_PROTOCOL = /^\/a2a\/|^\/talk\/[^/]+\/[^/]+\/a2a(?:\/|$)/
+const asOfProtocol = (path: string): string => (OF_PROTOCOL.test(path) ? path.replace(/%3a/gi, ':').replace(/(.)\/$/, '$1') : path)
 
 /**
  * A browser sends the session with requests that another site has made, too. So a request that changes something with a session

@@ -54,10 +54,11 @@ export async function getTask(asking: Asking, { id, historyLength }: Requests['G
   return (await seenTask(asking, await taskRow(asking, id))).task
 }
 
-function assertLength(length: number | undefined, field: string): void {
+export function assertLength(length: number | undefined, field: string): void {
   if (length !== undefined && length < 0) throw invalid([{ field, description: 'is less than 0' }])
 }
-const assertId = (id: string | undefined, field: string): void => {
+/** What a caller names itself: at most 200 signs. */
+export const assertId = (id: string | undefined, field: string): void => {
   if (id !== undefined && (id.length > LONGEST_ID || /\p{Cc}/u.test(id) || !id.isWellFormed())) throw invalid([{ field, description: `is not a name of 1 to ${LONGEST_ID} signs that everybody can see` }])
 }
 

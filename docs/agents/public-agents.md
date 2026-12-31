@@ -128,6 +128,51 @@ The page of the agent has one line. Put it into every page that should have the 
 
 The page with a link needs none of this: `https://agents.example.com/talk/shop/help` works in an email, in a letter or as a QR code, and also where a browser forbids frames.
 
+## For programs, over A2A
+
+An agent of somebody else can talk with yours, as a person does: `byA2a` opens this door, and in the Console it is **For programs of others, over A2A without a key**. The part `a2a` of the area has to be on. Whoever asks for the employees of a company signs in instead: [Let agents of other platforms ask ours](asked-by-others.md).
+
+The card of the agent stands at `https://agents.example.com/talk/shop/help/a2a/.well-known/agent-card.json`. It is signed, it comes in the language of `accept-language`, and it names no way to sign in, because there is none. The protocol is [A2A 1.0](https://a2a-protocol.org/v1.0.1/specification/), over JSON-RPC and over HTTP. This begins a talk:
+
+```sh
+curl -sS "$RUNTIME/talk/shop/help/a2a" \
+  -H 'content-type: application/json' -H 'a2a-version: 1.0' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"SendMessage","params":{"message":{"messageId":"first-1","role":"ROLE_USER","parts":[{"text":"How do I change a bulb?"}]}}}'
+```
+
+| What the program does | How |
+| --- | --- |
+| Goes on with a talk | It takes the `contextId` of the first answer into every message. The answer to each message is a task of its own, and its text is the artifact `answer` |
+| Reads an answer again, lists or ends one | `GetTask`, `CancelTask`, and `ListTasks` with the `contextId` |
+| Reads an answer while it is written | `SendStreamingMessage`, or `SubscribeToTask` for one that is on its way |
+| Proves who the person is | When the agent needs it, the task has a second artifact, `proofs`, with the `id` of each. The next message of the context answers with a part `data`: `{"proof": "<id>", "answer": "419 123"}`. For a code, the six digits as a text are enough. `{"proof": "<id>", "again": true}` sends another code |
+| Reaches a person of the company | A part `data` with `{"contact": "nora@example.com", "message": "Please call me."}`. The answer is a message and no task |
+| Deletes everything | `DELETE /api/v1/public/shop/help/visitor?door=a2a` with the `contextId` in the header `X-Visitor`. The protocol has no word for it |
+
+- **The `contextId` is a secret.** Nobody signs in here, so whoever knows it reads this one talk and goes on with it. The Runtime makes it, 32 random bytes, and takes none that a program has made up. The number of a task has it inside: over HTTP it stands in the address, and so in the log of a proxy. Over JSON-RPC it stands in no address.
+- **One context for each person.** What one of them has proven opens the data for the whole context.
+- **All [walls](#the-walls) are the same.** The network is that of the program. When it talks for many people, raise `perNetwork`.
+- **The riddle** is asked here too, from the fifth new talk of a network in a day on. The first message is refused with `EXTENSION_SUPPORT_REQUIRED` (`-32008`), and `text` and `bits` stand in the details. The program counts until the SHA-256 of `<text>:<answer>` begins with so many zero bits. Then it sends the message again, with the answer in its `metadata`:
+
+  ```js
+  import { createHash } from 'node:crypto'
+
+  function solve({ text, bits }) {
+    for (let n = 0; ; n++) {
+      const digest = createHash('sha256').update(`${text}:${n.toString(36)}`).digest()
+      if (Math.clz32(digest.readUInt32BE(0)) >= Number(bits)) return { text, answer: n.toString(36) }
+    }
+  }
+  // message.metadata = { 'urn:nexgile:a2a:riddle:1': solve(details) }
+  ```
+- **The same `messageId` is the same message,** so a program that lost an answer sends it again. That holds inside of a context: a first message has none yet, and sent twice it begins two talks.
+- **It calls nobody back,** takes no files and has no longer card.
+- **The kit for JavaScript** wants the address of the agent with a slash at its end, `…/a2a/`, or it looks for the card one step too high.
+
+The kits of the protocol for JavaScript (1.3) and Python (1.4) were tried with it, each over both ways: the card, messages, open lines, lists, and refusals.
+
+## What has to be reachable
+
 **What a proxy has to let through** when the rest of the Runtime stays inside your network: `/talk/`, `/api/v1/public/` and `/assets/`, with the path of your Runtime in front. Nothing else is needed from outside.
 
 ## The walls
@@ -148,7 +193,7 @@ They stand around every opened agent, and nobody can switch them off. The first 
 
 A visitor is a number, not a person: the record of a run has a number that is made for this one talk, and no address of a network stands anywhere in it. No cookie is set.
 
-A program of yours can talk with the agent as the window does: every request has a secret of the visitor in the header `X-Visitor`, 32 random bytes that the program makes by itself. The [API](runtime-openapi.json) has the addresses under `/api/v1/public/`.
+A program of yours can also talk with the agent as the window does: every request has a secret of the visitor in the header `X-Visitor`, 32 random bytes that the program makes by itself. The [API](runtime-openapi.json) has the addresses under `/api/v1/public/`.
 
 ## What the check refuses
 

@@ -103,7 +103,7 @@ export function routesText(api: OpenApi): string {
   const table: Array<[string, ApiRoute]> = []
   for (const [path, methods] of Object.entries(api.paths)) {
     // where agents of other platforms ask ours: no page calls that
-    if (path.startsWith('/a2a/')) continue
+    if (/^\/(?:talk\/[^/]+\/[^/]+\/)?a2a(?:\/|$)/.test(path)) continue
     for (const [method, operation] of Object.entries(methods)) {
       const { operationId: id, summary, parameters = [], requestBody, responses } = operation
       const fields = (place: 'path' | 'query') => {
