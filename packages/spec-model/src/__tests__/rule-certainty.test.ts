@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'bun:test';
 import { SPEC_LANGUAGES } from '../ears-languages.ts';
-import { isNoSourceNamed, NO_SOURCE_NAMED, RULE_REASON_MAX_CHARS } from '../rule-certainty.ts';
+import { followsFromPage, isNoSourceNamed, NO_SOURCE_NAMED, RULE_REASON_MAX_CHARS } from '../rule-certainty.ts';
+
+describe('DPH-5: the reason beside a criterion that follows from the page', () => {
+  it('names the words in every language of a document, in one line, and fits where a reason is kept', () => {
+    expect(followsFromPage(' the clerk\n may approve ', 'en')).toBe('It follows from “the clerk may approve” on this page.');
+    for (const language of SPEC_LANGUAGES) {
+      const long = followsFromPage('ä'.repeat(1_000), language);
+      expect([Array.from(long).length, long.includes('ä…')]).toEqual([RULE_REASON_MAX_CHARS, true]);
+      expect(isNoSourceNamed(followsFromPage('x', language))).toBe(false);
+    }
+  });
+});
 
 describe('DPH-4: the reason beside a rule for which no source was named', () => {
   it('stands in every language of a document, each its own, and fits where a reason is kept', () => {

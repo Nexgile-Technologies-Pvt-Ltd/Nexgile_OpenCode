@@ -450,9 +450,10 @@ describe('the commands', () => {
   test('gate: 1 when it waits, 0 with a sentence, and it writes the same into the summary', async () => {
     const nights = join(dir, 'nights')
     const today = new Date().toISOString()
-    keepNight(madeUpNight({ at: new Date(Date.now() - 2 * 86_400_000).toISOString() }), nights)
     keepNight(madeUpNight({ at: today, amounts: { criteriaPerRequirement: [[300, 100], [300, 100]] } }), nights)
     const since = new Date(Date.now() - 86_400_000).toISOString()
+    // a second before the release: the gate reads the runs of results.json too, and none of them may lie between
+    keepNight(madeUpNight({ at: new Date(Date.parse(since) - 1_000).toISOString() }), nights)
     const summary = join(dir, 'summary.md')
     const run = (...more: string[]) => quiet(['gate', `--nights=${nights}`, `--since=${since}`, `--summary=${summary}`, ...more])
     expect((await run()).code).toBe(1)

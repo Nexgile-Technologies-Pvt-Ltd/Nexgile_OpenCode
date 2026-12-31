@@ -14,6 +14,7 @@ import { isStrictEars, parseEarsStatement, parseRequirementsMd, type EarsStateme
 import { designPageSections } from '../../packages/spec-model/src/design-pages.ts'
 import { criterionLanguage, documentLanguage, isTranslatedCriteriaLabel, isTranslatedHeading, SPEC_LANGUAGES, translatedUserStory, type SpecLanguage } from '../../packages/spec-model/src/ears-languages.ts'
 import { featureRuleSectionOf, parseFeatureRules, plainRuleText, ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
+import { isOutsideHeading } from '../../packages/spec-model/src/feature-template.ts'
 import { findTemplatePlaceholders } from '../../packages/spec-model/src/placeholders.ts'
 import { sentencePieces } from '../../packages/spec-model/src/quote-pieces.ts'
 import { withoutOrders } from './orders.ts'
@@ -351,17 +352,20 @@ const NOT_KNOWN = new Set(SPEC_LANGUAGES.map((language) => designPageSections('p
 /** What such a page writes where nobody says why ("“Reason not known” where nothing says it"). */
 const NO_REASON = /^(?:reason not known|grund nicht bekannt|raison inconnue)\b|\bis not (?:said|known|written)(?: anywhere)?\.$/i
 
-/** The lines that stand below a heading "Not known". */
-function linesNotKnown(lines: readonly string[]): ReadonlySet<number> {
+/** The lines that stand below such a heading. */
+function linesBelow(lines: readonly string[], isHeading: (title: string) => boolean): ReadonlySet<number> {
   const out = new Set<number>()
   let level = 0
   lines.forEach((line, i) => {
     const heading = HEADING.exec(line)
-    if (heading && (level === 0 || heading[1]!.length <= level)) level = NOT_KNOWN.has(plainRuleText(line.replace(/^\s*#+\s*/, '')).toLowerCase()) ? heading[1]!.length : 0
+    if (heading && (level === 0 || heading[1]!.length <= level)) level = isHeading(plainRuleText(line.replace(/^\s*#+\s*/, ''))) ? heading[1]!.length : 0
     else if (level > 0) out.add(i + 1)
   })
   return out
 }
+
+/** The lines of a page that say what it leaves out ("Not part of this"). */
+export const linesOutside = (markdown: string): ReadonlySet<number> => linesBelow(visibleLines(markdown), isOutsideHeading)
 
 /**
  * The sentences of a page that say something: criteria, rules, rows of a table and prose. Left out are headings, the head
@@ -371,7 +375,7 @@ function linesNotKnown(lines: readonly string[]): ReadonlySet<number> {
 export function statementsOf(markdown: string): Statement[] {
   const lines = visibleLines(markdown)
   const heads = new Set(lines.flatMap((line, i) => (ROW.test(line) && FRAME.test(lines[i + 1] ?? '') && /-/.test(lines[i + 1] ?? '') ? [i + 1] : [])))
-  const notKnown = linesNotKnown(lines)
+  const notKnown = linesBelow(lines, (title) => NOT_KNOWN.has(title.toLowerCase()))
   const out: Statement[] = []
   for (const s of sentencesBetween(lines, 0, lines.length)) {
     if (heads.has(s.line) || notKnown.has(s.line) || storyIn(lines[s.line - 1]!) || isCriteriaLabel(lines[s.line - 1]!)) continue

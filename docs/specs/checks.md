@@ -319,6 +319,11 @@ The writing agent then closes what they found, with a new criterion, with the wo
 the first reader looks again at what is new. A rule of the page that holds for everything ("of two changes the first is saved") answers its case for each requirement.
 That happens three times at most.
 
+Last, on a page of a feature that is still a card, the agent holds each criterion that names a source against all sources once more. A writer goes one step further than the
+source in about one of five without saying so: the brief says "reminded after three working days", and the criterion says from which day they count. Such a criterion
+stays as it is and keeps its source, and is marked as **concluded**, with what the sources say and what they leave open. So a person sees what is still theirs to decide. A
+criterion that this check wrote because it follows from another one of the page says that too. What a person decided is not looked at.
+
 **What becomes of it.**
 
 - On a card of the chat the new criteria stand in the text of the page. In a document they are suggestions; nothing that a person wrote is changed.
