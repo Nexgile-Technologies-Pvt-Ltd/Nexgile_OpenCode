@@ -1,11 +1,12 @@
 /**
  * What was read from the scans and photos among the files of a case (FIL-2), for whoever may open the file (`given-file.ts`): the words of a page with
- * their places, and the page as a picture that is drawn anew. Somebody who works on the case says what a word is when it was read wrongly.
+ * their places, and the page as a picture that is drawn anew. Somebody who works on the case says what a word is when it was read wrongly. The same for
+ * the files of a knowledge base (`readable-file.ts`), where whoever changes its documents says so.
  */
 import { NotNow } from '@nexgile/agent-runtime/contracts'
 import { type Paper, paperOf, type PrintedForLook } from '@nexgile/agent-runtime/documents'
 import { FileLost } from '@nexgile/agent-runtime/files'
-import { type Corrected, formOfFile, type KeptWord, linesOfPage, type OwnerOfFile, type PageOfFile, type PagesAsked, type PieceContent, type PieceCorrected, usedOf } from '@nexgile/agent-runtime/recognition'
+import { type Corrected, formOfFile, type KeptWord, linesOfPage, type Owner, type OwnerOfFile, type PageOfFile, type PagesAsked, type PieceContent, type PieceCorrected, usedOf } from '@nexgile/agent-runtime/recognition'
 import { keepPages, listPrintsOf, loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
@@ -61,7 +62,8 @@ export const FilePage = FilePageSummary.extend({
 })
 type FilePage = z.input<typeof FilePage>
 
-const ownerOf = (area: string, { file }: Found): OwnerOfFile | null => (file.runId === null || file.caseId === null ? null : { areaId: area, runId: file.runId, caseId: file.caseId, reading: file.reading })
+const caseOf = (area: string, { file }: Found): OwnerOfFile | null => (file.runId === null || file.caseId === null ? null : { areaId: area, runId: file.runId, caseId: file.caseId, reading: file.reading })
+const ownerOf = (area: string, found: Found): Owner | null => (found.kind === 'start' && found.ofBase ? { areaId: area, file: found.file, reading: found.file.reading } : caseOf(area, found))
 
 /** The pages that were read as pictures, in their order. */
 export async function pagesOf(runtime: Runtime, area: string, found: Found): Promise<PageOfFile[]> {
@@ -71,7 +73,7 @@ export async function pagesOf(runtime: Runtime, area: string, found: Found): Pro
 export const summaryOf = (page: PageOfFile): z.input<typeof FilePageSummary> => ({ page: page.page, state: stateOf(page), words: page.words, unsure: page.unsure, found: foundSummary(page) })
 
 /** The photos, scans and PDFs in the file, or the file itself. None: no page of it can be shown. */
-const papersIn = async (runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<readonly Paper[]> =>
+export const papersIn = async (runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<readonly Paper[]> =>
   isPrinted(runtime.files, found.file) ? [{ name: '', inside: null, form: 'pdf', first: 1, count: Infinity, scans: [] }] : runtime.files.papers.of(area, found.file, () => bytesOf(runtime, area, found), signal)
 
 /**
@@ -146,8 +148,12 @@ export async function viewOfPage(runtime: Runtime, area: string, page: PageOfFil
   }
 }
 
-/** A person who works on the case: an operator, and whoever is asked something that names the file or has given it with an answer. An auditor only looks. */
+/**
+ * A person who works on the case: an operator, and whoever is asked something that names the file or has given it with an answer. An auditor only looks. Of a
+ * knowledge base: whoever changes its documents.
+ */
 export async function mayCorrect(runtime: Runtime, area: string, caller: Caller, found: Found): Promise<boolean> {
+  if (found.kind === 'start' && found.ofBase) return caller.kind === 'person' && found.ofBase.mayChange
   if (caller.kind !== 'person' || found.file.runId === null) return false
   return rolesOf(caller, area).has('operator') || (await askedAboutFile(runtime, area, caller.id, found))
 }
@@ -164,11 +170,11 @@ export const correctPiece = async (runtime: Runtime, area: string, by: string, f
 
 /** Somebody says how much is read of the file from now on, or wants one page read with everything on it. The pages are read at once, and nobody waits for them. */
 export async function askForReading(runtime: Runtime, area: string, by: string, found: Found, what: { was: ReadingLevel | null; level: ReadingLevel } | { page: number }): Promise<PagesAsked> {
-  const owner = ownerOf(area, found)
-  if (!owner) return { kind: 'unknown' }
   const { asks } = runtime.files
   const fileId = found.file.id
-  const asked = 'page' in what ? await asks.page(owner, { fileId, by, ...what }) : await asks.level(owner, { fileId, by, ...what })
+  const [owner, ofCase] = [ownerOf(area, found), caseOf(area, found)]
+  const asked = 'page' in what ? owner && (await asks.page(owner, { fileId, by, ...what })) : ofCase && (await asks.level(ofCase, { fileId, by, ...what }))
+  if (asked === null) return { kind: 'unknown' }
   if (asked.kind === 'done' && asked.pages > 0) runtime.readPagesNext(area, fileId)
   return asked
 }

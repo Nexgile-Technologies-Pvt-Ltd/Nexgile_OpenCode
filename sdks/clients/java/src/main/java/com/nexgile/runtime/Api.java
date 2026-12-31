@@ -159,6 +159,8 @@ public final class Api {
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+        knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
         knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
         knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
         knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
@@ -1119,6 +1121,26 @@ public final class Api {
 
     /**
      * Of {@code files.get}.
+     */
+    public record FileInfoBaseDocument(String name, String title, Long version, Boolean isNow) {
+        static FileInfoBaseDocument of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new FileInfoBaseDocument(As.read(it, "name", As::text), As.read(it, "title", As::text), As.read(it, "version", As::whole), As.read(it, "isNow", As::flag));
+        }
+    }
+
+    /**
+     * Of {@code files.get}.
+     */
+    public record FileInfoBase(String id, String title, FileInfoBaseDocument document) {
+        static FileInfoBase of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new FileInfoBase(As.read(it, "id", As::text), As.read(it, "title", As::text), As.read(it, "document", FileInfoBaseDocument::of));
+        }
+    }
+
+    /**
+     * Of {@code files.get}.
      * @param givenBy can be null
      * @param madeBy can be null
      * @param question can be null
@@ -1131,11 +1153,12 @@ public final class Api {
      * @param written can be null
      * @param read can be null
      * @param recognised can be null
+     * @param base can be null
      */
-    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures) {
+    public record FileInfo(String id, String name, String type, Long size, String givenBy, FileInfoMadeBy madeBy, OffsetDateTime addedAt, String question, String state, Long received, String digest, FileInfoProblem problem, Boolean hasPassword, String lookedBy, OffsetDateTime until, String run, FileInfoWritten written, FileInfoRead read, FileInfoRecognised recognised, Boolean hasPictures, FileInfoBase base) {
         static FileInfo of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag));
+            return new FileInfo(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "type", As::text), As.read(it, "size", As::whole), As.read(it, "givenBy", As::text), As.read(it, "madeBy", FileInfoMadeBy::of), As.read(it, "addedAt", As::time), As.read(it, "question", As::text), As.read(it, "state", As::text), As.read(it, "received", As::whole), As.read(it, "digest", As::text), As.read(it, "problem", FileInfoProblem::of), As.read(it, "hasPassword", As::flag), As.read(it, "lookedBy", As::text), As.read(it, "until", As::time), As.read(it, "run", As::text), As.read(it, "written", FileInfoWritten::of), As.read(it, "read", FileInfoRead::of), As.read(it, "recognised", FileInfoRecognised::of), As.read(it, "hasPictures", As::flag), As.read(it, "base", FileInfoBase::of));
         }
     }
 

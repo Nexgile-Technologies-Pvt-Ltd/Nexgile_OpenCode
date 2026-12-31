@@ -5039,6 +5039,23 @@ export const BUTTONS: Record<string, PressedButton> = {
       }, count: async () => (await its()).latest - 1 }
     },
   },
+  'how much is read on the scans of a knowledge base': {
+    route: 'knowledge_bases.set',
+    hears: /^Chosen: Everything on the page\.$/,
+    async open(bench, context) {
+      const { page, its } = await ofBase(bench, context, '/how', { area: 'colophon' })
+      const scans = main(page).getByRole('region', { name: 'Scans and photos' })
+      await scans.getByRole('radio', { name: 'Everything on the page' }).check()
+      await settled(page)
+      return {
+        page, button: () => scans.getByRole('button', { name: 'Choose it' }), count: async () => ((await its()).reading === 'everything' ? 1 : 0),
+        async shows() {
+          await expect(scans.getByRole('button')).toHaveCount(0)
+          await expect(scans.getByRole('radio', { name: 'Everything on the page' })).toBeChecked()
+        },
+      }
+    },
+  },
   'documents of an older version that are read again': {
     route: 'knowledge_bases.read_again',
     hears: /^The older documents are being read again now\./,

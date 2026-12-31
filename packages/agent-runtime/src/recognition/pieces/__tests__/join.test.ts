@@ -26,6 +26,19 @@ describe('what stands on the page twice is said once', () => {
     ])
   })
 
+  test('the question beside a box to tick and the title above a chart are said once, by the box and by the chart, and the box is no letter', () => {
+    const tick = (text: string, y = 1) => at(y, { kind: 'tick', isOn: true, text }, { x: 30, w: 60 })
+    expect(say(pageOf('Delivered today', 'M One box is broken yes', 'Thank you'), tick('One box is broken'))).toEqual(['Delivered today', '[x] One box is broken', 'yes', 'Thank you'])
+    // the same words further away are other words, and what the box says otherwise is said twice rather than lost
+    expect(say(pageOf('One box is broken', 'M One box is open', 'one', 'One box is broken'), tick('One box is broken'))).toEqual(['One box is broken', '[x] One box is broken', 'One box is open', 'one', 'One box is broken'])
+    const chart = at(2, { kind: 'chart', chart: { form: 'bars', title: 'Pieces by week', series: [''], rows: [{ name: 'W1', values: [40] }], scale: 'axis' } }, { x: 200, w: 400, h: 60 })
+    expect(say(pageOf('Report', 'Pieces by week', '40 20', 'Pieces by week'), chart)).toEqual(['Report', '[chart, read from a picture: its values are not exact] Pieces by week', 'W1 | about 40 [read from a picture]', 'Pieces by week'])
+    // what a person has put right stays where it is
+    const corrected = pageOf('Report', 'M One box is broken')
+    corrected.lines[1]![0]![2]!.corrected = { from: 'b0x', by: 'person-1', at: '2026-01-01T00:00:00.000Z' } as never
+    expect(say(corrected, tick('One box is broken'))).toContain('box')
+  })
+
   test('writing across print: the print stays, and the note stands beside it', () => {
     expect(say(pageOf('Delivered 118 of 120 seal rings'), hand(0, '2 missing!', { x: 250, w: 200 }))).toEqual(['[written by hand] 2 missing!', 'Delivered 118 of 120 seal rings'])
   })

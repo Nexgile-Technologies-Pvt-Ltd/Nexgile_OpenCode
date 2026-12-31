@@ -73,7 +73,7 @@ function made({ finder = new Finder(), plan = {}, level = AREA_SAYS, clock = sys
       },
     },
   })
-  return { pieces, pages, finder, asked, asks: new AskedPages({ store: t.store, clock, record, pages, pieces }) }
+  return { pieces, pages, finder, asked, asks: new AskedPages({ store: t.store, keys: KEYS, clock, record, pages, pieces }) }
 }
 let count = 0
 const newFile = () => ({ id: `file-${++count}-with-pieces`, form: 'pdf' as const, bytes: new Uint8Array(1) })

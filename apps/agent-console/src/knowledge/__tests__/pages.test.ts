@@ -17,9 +17,11 @@ describe('the page of a document', () => {
 
   test('reads its name and its version, and a version that is none counts as the one that answers', () => {
     const asked = (words: string) => documentOf(new URLSearchParams(words))
-    expect(asked('name=night+limits%2F%C3%BC.md&version=3')).toEqual({ name: 'night limits/ü.md', version: 3, from: null, part: null })
+    expect(asked('name=night+limits%2F%C3%BC.md&version=3')).toEqual({ name: 'night limits/ü.md', version: 3, from: null, part: null, at: null })
+    expect(asked('name=a&part=4&at=12-40,55-80')).toMatchObject({ part: 4, at: '12-40,55-80' })
+    for (const at of ['', '5', '5-', '1-2;3-4', '1-2,', '1'.repeat(1200)]) expect({ at, is: asked(`name=a&at=${at}`).at }).toEqual({ at, is: null })
     for (const version of ['', '0', '-1', '1.5', 'x', 'NaN', '1e400', '9007199254740993']) expect({ version, is: asked(`name=a&version=${version}`).version }).toEqual({ version, is: null })
-    expect(asked('')).toEqual({ name: '', version: null, from: null, part: null })
+    expect(asked('')).toEqual({ name: '', version: null, from: null, part: null, at: null })
   })
 })
 

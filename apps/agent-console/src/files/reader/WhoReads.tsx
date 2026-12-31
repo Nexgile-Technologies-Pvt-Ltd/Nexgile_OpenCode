@@ -12,7 +12,7 @@ import { visible } from '../../ui/outside.ts'
 import type { PageReading } from './known.ts'
 import { goesIn, readerName } from './words.ts'
 
-const CHANGE = { path: 'files/reader/change', load: async () => (await withLateTexts(import('./ChangeReading.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'paper', 'pieces', 'reads', 'setting')).ChangeReading }
+const CHANGE = { path: 'files/reader/change', load: async () => (await withLateTexts(import('./ChangeReading.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.problem', 'pieces', 'reads', 'setting')).ChangeReading }
 
 export function WhoReads({ area, me, known, now }: { area: AreaOfMe; me: { id: string }; known: Shown<PageReading>; now: PageReading }) {
   const texts = useTexts()

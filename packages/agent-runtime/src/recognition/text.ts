@@ -15,11 +15,17 @@ export interface PageOfFile {
   certainty: number
   /** Null: there are no words, or nobody can open them any more. */
   content: KeptPage | null
+  /** So often a person has put one of its words right. Left out: never. */
+  corrections?: number
   /** Everything else that was looked for on it (BLD-4): what is written by hand, charts, stamps and more. Left out: nobody wants it here. */
   pieces?: PiecesOfPage
   /** What is known of an earlier look for them that nobody gets now, because somebody has said that only the words of this file are read, or nobody is there who could go on. */
-  unused?: Pick<PiecesOfPage, 'state' | 'why' | 'costUsd'>
+  unused?: Pick<PiecesOfPage, 'state' | 'why' | 'costUsd' | 'isKept' | 'version'>
 }
+
+/** A number that grows with everything that somebody finds on these pages or puts right there, whether or not an agent gets it. As `countPiecesSeen` of the store. */
+export const seenOn = (pages: Iterable<PageOfFile>): number =>
+  [...pages].reduce((sum, { corrections = 0, pieces, unused }) => sum + corrections + [pieces, unused].reduce((all, one) => all + (one?.isKept ? one.version : 0), 0), 0)
 
 /** Whether somebody can say what stands on the page. */
 export const isReadable = (page: PageOfFile): boolean => page.state === 'read' && (page.content !== null || (page.pieces?.found ?? null) !== null) && !isUnclear(page)

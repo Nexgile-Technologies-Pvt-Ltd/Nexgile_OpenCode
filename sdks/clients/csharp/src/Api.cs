@@ -156,6 +156,8 @@ internal static class Api
         knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
         knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
+        knowledge_bases.scans GET /api/v1/areas/{area}/knowledge-bases/{base}/scans
+        knowledge_bases.document_place GET /api/v1/areas/{area}/knowledge-bases/{base}/document/place
         knowledge_facts.differences GET /api/v1/areas/{area}/knowledge-bases/{base}/graph/differences
         knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
         knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
@@ -975,6 +977,23 @@ public sealed record FileInfoRecognised
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoBaseDocument
+{
+    [JsonPropertyName("name")] public string Name { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("version")] public long Version { get; init; }
+    [JsonPropertyName("isNow")] public bool IsNow { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoBase
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = null!;
+    [JsonPropertyName("title")] public string Title { get; init; } = null!;
+    [JsonPropertyName("document")] public FileInfoBaseDocument Document { get; init; } = null!;
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfo
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -998,6 +1017,7 @@ public sealed record FileInfo
     [JsonPropertyName("read")] public FileInfoRead? Read { get; init; }
     [JsonPropertyName("recognised")] public FileInfoRecognised? Recognised { get; init; }
     [JsonPropertyName("hasPictures")] public bool HasPictures { get; init; }
+    [JsonPropertyName("base")] public FileInfoBase? Base { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>

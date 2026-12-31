@@ -100,7 +100,9 @@ export async function countPiecesOfFile(tx: AreaTx, fileId: string): Promise<num
 
 /** Another number: something was found on the pages of this file since, or put right. */
 export async function countPiecesSeen(tx: AreaTx, fileId: string): Promise<number> {
-  return one(await sqlOf(tx)<{ seen: number }>`select coalesce(sum(version), 0)::int as seen from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and content is not null`)!.seen
+  return one(await sqlOf(tx)<{ seen: number }>`
+    select ((select coalesce(sum(version), 0) from page_pieces where area_id = ${tx.area} and file_id = ${fileId} and content is not null)
+      + (select coalesce(sum(version - 1), 0) from read_pages where area_id = ${tx.area} and file_id = ${fileId} and content is not null))::int as seen`)!.seen
 }
 
 /** `was`: the end of the time that we have now. False: the reading is not ours any more. */

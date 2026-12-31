@@ -110,7 +110,7 @@ export function withPieces(
   return { ...page, ...(content !== null && { state: 'read', why: null, words, unsure, certainty }), pieces }
 }
 
-const unusedOf = ({ state, why, costUsd }: PagePiecesRow): PageOfFile['unused'] => ({ state, why, costUsd })
+const unusedOf = ({ state, why, costUsd, content, version }: PagePiecesRow): PageOfFile['unused'] => ({ state, why, costUsd, isKept: content !== null, version })
 
 /** How much stands on a page, after both readings. */
 export function countsOf(content: KeptPage | null, found: KeptPieces): Pick<PagePiecesRow, 'pieces' | 'unsurePieces' | 'words' | 'unsure' | 'certainty'> {

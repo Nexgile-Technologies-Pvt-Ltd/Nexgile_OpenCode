@@ -174,7 +174,7 @@ export function PartCard({ area, base, bases = [], question, version, part, plac
         <h3 id={id} className="min-w-0 text-label wrap-anywhere">
           <span className="font-semibold">
             {place}.{' '}
-            <Link to={documentPath(area, base.id, { name: document.name, version: version === base.inUse || version === 0 ? null : version })} className="underline-offset-2 hover:underline">
+            <Link to={documentPath(area, base.id, { name: document.name, version: version === base.inUse || version === 0 ? null : version, ...(version !== 0 && { part: part.number }) })} className="underline-offset-2 hover:underline">
               <bdi>{visible(document.title)}</bdi>
             </Link>
           </span>{' '}
