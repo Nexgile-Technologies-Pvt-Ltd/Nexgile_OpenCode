@@ -1,0 +1,22 @@
+id: get-issue
+title: Read an issue
+connection: code
+call: { git: issue }
+input:
+  type: object
+  properties:
+    repository: { type: string, title: Repository }
+    issue: { type: string, title: Address or number of the issue }
+  required: [repository, issue]
+output:
+  type: object
+  properties:
+    number: { type: string }
+    title: { type: string }
+    text: { type: string }
+    address: { type: string }
+  required: [number, title, text, address]
+state: approved
+source: { kind: person, ref: "role:dev-team" }
+owner: role:dev-team
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: repair-mistake
+version: "1.0.0"
+title: Repair a small mistake
+description: Somebody writes an issue. An agent reads it, and a small mistake is repaired on a branch of its own, with a test that shows it. A person sees every changed line before a pull request is opened, and nothing is ever merged by itself. What is larger than a small mistake, or what nobody can find out, goes to the team.
+owner: role:dev-team

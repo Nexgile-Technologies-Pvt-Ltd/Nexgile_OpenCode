@@ -13,9 +13,11 @@ const changed = (files: PackageFiles, path: string, change: (text: string) => st
 
 /** What stands in their systems when a trial begins says each made-up copy itself: their tests give the answers and no records. */
 const OWN_DATA: readonly ReadyId[] = ['prepare-visit', 'answer-comments']
+/** An agent at a shell needs the sealed box of a Runtime, and a trial has none. */
+const NEEDS_A_BOX: ReadyId[] = ['repair-mistake']
 
 describe('the ready projects', () => {
-  test.each([...READY_IDS])('%s can be active in a trial, and somebody can start it by hand with an example, or talk with it', async (id) => {
+  test.each(READY_IDS.filter((id) => !NEEDS_A_BOX.includes(id)))('%s can be active in a trial, and somebody can start it by hand with an example, or talk with it', async (id) => {
     const pkg = read(await filesOfReady(id))
     const { systems, obstacles, starts, chats } = trialOf(pkg)
     expect(obstacles).toEqual([])
@@ -26,6 +28,10 @@ describe('the ready projects', () => {
     // a knowledge base begins with the documents of the package, and a system of the catalogue with what stands there already
     expect(Object.keys(start)).toEqual(OWN_DATA.includes(id) ? [] : systems.filter(({ madeUp }) => madeUp !== 'knowledge').map(({ name }) => name))
     for (const { id: of, workflow, input } of examples) expect(pkg.tests[of]).toMatchObject({ workflow, input })
+  })
+
+  test.each(NEEDS_A_BOX)('%s works at a shell, and Studio says before a trial that it cannot be tried there', async (id) => {
+    expect(trialOf(read(await filesOfReady(id))).obstacles).toEqual(['code'])
   })
 })
 

@@ -1,0 +1,22 @@
+id: words-of-the-team
+title: What the agent hears from the team
+description: What a colleague has added to the issue, or that nobody was asked.
+input:
+  type: object
+  properties:
+    words: { type: string, title: What somebody has added, nullable: true }
+  required: [words]
+output:
+  type: object
+  properties:
+    words: { type: string }
+  required: [words]
+table:
+  fits: first
+  rows:
+    - { id: nothing, when: { words: { expr: "is_missing(${input.words})" } }, then: { words: Nobody has added anything. } }
+  otherwise: { words: "${input.words}" }
+state: approved
+source: { kind: person, ref: "role:dev-lead" }
+owner: role:dev-lead
+valid: { from: 2026-01-01, until: null }
