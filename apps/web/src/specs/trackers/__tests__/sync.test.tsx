@@ -10,7 +10,7 @@ import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_WEBHOOK_PROBLE
 import { en, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { FIELD_KEYS } from '../../items/model'
 import { PEOPLE_STEP, SyncForm, SyncOwners, type SyncFormProps } from '../SyncForm'
-import { bodyOf, differs, draftOf, labelsProblem, nobodyYet, sameNames, savedKey, sendingProblem, syncAsked, syncPath, syncProblem, USUAL_OWNERS, WEBHOOK_PROBLEM_KEYS } from '../sync-model'
+import { asksForSecret, bodyOf, differs, draftOf, isSigningSecret, labelsProblem, nobodyYet, sameNames, savedKey, sendingProblem, syncAsked, syncPath, syncProblem, USUAL_OWNERS, WEBHOOK_PROBLEM_KEYS } from '../sync-model'
 import { changeWords, ROWS, SyncSending, type SyncSendingProps } from '../SyncSending'
 import { SyncWebhook, type SyncWebhookProps } from '../SyncWebhook'
 
@@ -39,12 +39,13 @@ const view = (over: Partial<TrackerSync> = {}): TrackerSync =>
 const AZURE = { ...view().tracker, kind: 'azure_devops' as const }
 const GITHUB = { ...view().tracker, kind: 'github_issues' as const, key: 'shop' }
 const GITLAB = { ...view().tracker, kind: 'gitlab_issues' as const, key: 'contoso/shop' }
+const LINEAR = { ...view().tracker, kind: 'linear' as const, key: 'ENG' }
 const form = (over: Partial<TrackerSync> = {}, props: Partial<SyncFormProps> = {}) => {
   const shown = view(over)
   const all: SyncFormProps = { view: shown, draft: draftOf(shown), members: MEMBERS, busy: false, locale: 'en', onChange: nothing, ...props }
   return render(<><SyncOwners {...all} /><SyncForm {...all} /></>)
 }
-const webhook = (over: Partial<TrackerSync> = {}, props: Partial<SyncWebhookProps> = {}) => render(<SyncWebhook view={view(over)} secret={null} busy={false} locale="en" now={NOW} onMake={nothing} onRemove={nothing} {...props} />)
+const webhook = (over: Partial<TrackerSync> = {}, props: Partial<SyncWebhookProps> = {}) => render(<SyncWebhook view={view(over)} secret={null} busy={false} locale="en" now={NOW} onMake={nothing} onSecret={nothing} onRemove={nothing} {...props} />)
 const section = (html: string, name: string) => new RegExp(`<section[^>]*data-mapping-section="${name}"[^>]*>([\\s\\S]*?)</section>`).exec(html)?.[1] ?? ''
 const row = (html: string, name: string) => new RegExp(`<li[^>]*data-mapping-row="${name}"[^>]*>([\\s\\S]*?)</li>`).exec(html)?.[1] ?? ''
 const chosen = (html: string) => /<option[^>]*selected=""[^>]*>([^<]*)</.exec(html)?.[1] ?? null
@@ -388,9 +389,42 @@ describe('the webhook', () => {
     }
   })
 
-  test('the form and the sending of GitHub and GitLab name no other tracker', () => {
+  test('DOR-8: Linear makes the secret itself: the page tells the address, the team and the events, and asks for the secret until it has the right one', () => {
+    const waits = { tracker: LINEAR, webhook: hook({ madeBy: 'person', problem: 'secret_needed' }) } as const
+    const html = webhook(waits)
+    expect([...html.matchAll(/data-told="(\w+)"/g)].map((match) => match[1])).toEqual(['url', 'team', 'events'])
+    for (const part of ['Settings, Administration, API, New webhook', 'Issues, Comments', 'ENG', 'Signing secret', 'Until it is entered here, Nexgile takes no message.', 'by hand, with the address from']) expect(textOf(html)).toContain(part)
+    // the secret goes only one way: none is told
+    expect(textOf(html)).not.toContain('The secret is shown only now')
+    expect(html).toMatch(/<input[^>]*type="password"[^>]*autoComplete="off"/)
+    expect(actions(html)).toEqual(['secret', 'nexgile', 'person', 'remove'])
+    expect(textOf(html)).toContain('New address')
+    // another one than the webhook's is asked for again; one that works, one that Nexgile made and one of another tracker are not
+    expect(asksForSecret(view({ ...waits, webhook: hook({ madeBy: 'person', problem: 'signature_wrong' }) }))).toBe(true)
+    for (const over of [{ ...waits, webhook: hook({ madeBy: 'person', heardAt: '2026-12-23T11:58:00.000Z' }) }, { ...waits, webhook: hook({ madeBy: 'nexgile', problem: 'signature_wrong' as const }) }, { ...waits, webhook: null }, { webhook: hook({ madeBy: 'person', problem: 'signature_wrong' as const }) }]) {
+      expect(asksForSecret(view(over))).toBe(false)
+      expect(webhook(over)).not.toContain('type="password"')
+    }
+    // nobody but who may use it
+    for (const over of [{ ...waits, canManage: false, webhook: hook({ madeBy: 'person', problem: 'secret_needed', url: null }) }, { ...waits, enabled: false }]) expect(webhook(over)).not.toMatch(/type="password"|data-told/)
+    for (const [text, fine] of [['lin_wh_made_up_secret_1', true], [' lin_wh_made_up_secret_1\n', true], ['too-short', false], ['two words in a secret', false], ['', false], ['x'.repeat(257), false]] as const) expect([text, isSigningSecret(text)]).toEqual([text, fine])
+    // an app may make none: then there is the way by hand alone
+    expect(actions(webhook({ tracker: LINEAR, canMakeWebhook: false }))).toEqual(['person'])
+    for (const over of [{}, { webhook: hook() }, ...TRACKER_WEBHOOK_PROBLEMS.map((problem) => ({ webhook: hook({ problem }) }))]) expect(textOf(webhook({ ...over, tracker: LINEAR }))).not.toMatch(/Jira|JQL|Azure|GitHub|\{\{/)
+    expect(en(syncProblem({ code: 'conflict', details: { reason: 'not_allowed' } }, 'linear').key)).toStartWith('Linear lets only an admin make webhooks.')
+  })
+
+  test('DOR-8: Linear has a priority for none, so nothing says that it is not sent', () => {
+    const owners = { ...view().owners, priority: 'nexgile' as const, labels: 'nexgile' as const }
+    expect(textOf(row(form({ owners }), 'priority'))).toContain(s('hint.prioritySent'))
+    const linear = form({ owners, tracker: LINEAR })
+    expect(textOf(row(linear, 'priority'))).not.toContain('None is not sent')
+    expect(textOf(row(linear, 'labels'))).toContain('A label that is not in Linear yet is made in the team')
+  })
+
+  test('the form and the sending of GitHub, GitLab and Linear name no other tracker', () => {
     const owners = { ...view().owners, labels: 'nexgile' as const, title: 'nexgile' as const, status: 'nexgile' as const }
-    for (const [of, name] of [[GITHUB, 'GitHub'], [GITLAB, 'GitLab']] as const) for (const over of [{}, { owners }, { canManage: false, owners }]) {
+    for (const [of, name] of [[GITHUB, 'GitHub'], [GITLAB, 'GitLab'], [LINEAR, 'Linear']] as const) for (const over of [{}, { owners }, { canManage: false, owners }]) {
       const text = textOf(form({ ...over, tracker: of }))
       expect(text).toContain(`When somebody changes in ${name} what Specs sets`)
       expect(text).not.toMatch(/Jira|Azure|\{\{/)

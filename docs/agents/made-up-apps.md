@@ -1428,21 +1428,37 @@ It follows these documents, read on 2026-12-30: [docs.github.com/en/enterprise-s
 | More than 250 entries on a page | 200 with errors: INVALID_INPUT | [linear.app](https://linear.app/developers/pagination) |
 | A question of more than 10,000 points | 400 | [linear.app](https://linear.app/developers/rate-limiting#maximum-complexity) |
 | More calls in an hour than 2,500 with a personal key, or 5,000 of a program | 429 RATELIMITED with Retry-After | [linear.app](https://linear.app/developers/rate-limiting#api-request-limits) |
+| A webhook made, seen or deleted by somebody who is no administrator, by a key without the scope admin, or by a program | 200 with errors: FORBIDDEN | [linear.app](https://linear.app/developers/webhooks) |
+| A webhook without a team and without allPublicTeams, for something that is not told, with an address that is not https, or a second one with the same address | 200 with errors | [linear.app](https://linear.app/developers/webhooks) |
+| A program that signs in for itself, when that is turned off for it | 400 "Client does not support the client_credentials grant type" | [linear.app](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens) |
+| A token of a program after it asked for one with other scopes | 401 | [linear.app](https://linear.app/developers/oauth-2-0-authentication#client-credentials-tokens) |
+| A program as the person who has an issue, or as its agent without the scope app:assignable | 200 with errors: INVALID_INPUT | [linear.app](https://linear.app/developers/agents) |
+| What an agent says without a session of its own, in a form that is none, or with a signal that does not go with it | 200 with errors | [linear.app](https://linear.app/developers/agent-interaction) |
+| A second label with a name that the team or the workspace has | 200 with errors: "duplicate label name" | [github.com](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql) |
 | A file without the sign-in | 401 | [linear.app](https://linear.app/developers/file-storage-authentication) |
 
-It does not play: documents, initiatives, project updates, customers and releases; templates, and what a team does by itself, such as closing an old issue; the upload of a file; agent sessions; changes in the history that are put together; an old refresh token that is taken once more for 30 minutes.
+It does not play: documents, initiatives, project updates, customers and releases; templates, and what a team does by itself, such as closing an old issue; the upload of a file; the webhook of an app itself, with its AgentSessionEvent: an agent finds its sessions by asking; changes in the history that are put together; an old refresh token that is taken once more for 30 minutes.
 
 It follows these documents, read on 2026-12-28: [linear.app/developers/graphql](https://linear.app/developers/graphql), [linear.app/developers/filtering](https://linear.app/developers/filtering), [linear.app/developers/pagination](https://linear.app/developers/pagination), [linear.app/developers/oauth-2-0-authentication](https://linear.app/developers/oauth-2-0-authentication), [linear.app/developers/oauth-actor-authorization](https://linear.app/developers/oauth-actor-authorization), [linear.app/developers/webhooks](https://linear.app/developers/webhooks), [linear.app/developers/file-storage-authentication](https://linear.app/developers/file-storage-authentication), [linear.app/developers/rate-limiting](https://linear.app/developers/rate-limiting).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/linear/issue` | `{ "title": "…", "team"?: "ENG", "person"?: "eddie", "text"?, "state"?: "Todo", "assignee"?: "mia", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` makes an issue as a person |
-| `POST /_dev/linear/change` | `{ "issue": "ENG-2", "person"?: "eddie", "team"?: "OPS", "title"?, "text"?, "state"?: "Todo", "assignee"?: "mia", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` changes an issue as a person. A change in its first three minutes is not in its history |
+| `POST /_dev/linear/issue` | `{ "title": "…", "team"?: "ENG", "person"?: "eddie", "text"?, "state"?: "Todo", "assignee"?: "mia", "agent"?: "acme-agents", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` makes an issue as a person |
+| `POST /_dev/linear/change` | `{ "issue": "ENG-2", "person"?: "eddie", "team"?: "OPS", "title"?, "text"?, "state"?: "Todo", "assignee"?: "mia", "agent"?: "acme-agents", "labels"?: ["Bug"], "priority"?: 1, "due"?, "estimate"?, "parent"?: "ENG-1", "project"?, "cycle"?: 12 }` changes an issue as a person. A change in its first three minutes is not in its history |
 | `POST /_dev/linear/delete` | `{ "issue": "ENG-3", "person"?: "eddie" }` puts an issue into the trash |
+| `POST /_dev/linear/restore` | `{ "issue": "ENG-3", "person"?: "eddie" }` takes it out of the trash again |
+| `POST /_dev/linear/archive` | `{ "issue": "ENG-3", "person"?: "eddie", "in"?: false }` puts an issue away, or brings it back. Linear does that by itself with what was closed long ago |
+| `POST /_dev/linear/new_team` | `{ "key": "WEB", "name": "Web", "private"?: true }` makes a team |
+| `POST /_dev/linear/rename_team` | { "team": "ENG", "to": "PLAT", "name"?: "Platform" }: the key of a team, and of all its issues, is another one. The old one still finds them |
+| `POST /_dev/linear/edit_comment` | `{ "comment": "its number", "text"?: "…" }` changes a comment as the person who wrote it. Without a text it is deleted |
+| `POST /_dev/linear/stop` | { "issue": "ENG-2", "person"?: "mia" }: a person presses Stop at the agent of an issue |
 | `POST /_dev/linear/comment` | `{ "issue": "ENG-2", "text": "…", "person"?: "mia", "parent"?: "its number" }` comments on an issue as a person |
 | `POST /_dev/linear/member` | `{ "person": "mia", "team"?: "PAY", "in"?: false }` takes a person into a team, or out of it. A private team is seen by its members only. With "has_left": true, the person has left the company |
 | `POST /_dev/linear/state` | `{ "team": "ENG", "name": "Todo", "to": "Ready" }` gives a state of a team another name |
-| `POST /_dev/linear/webhook` | { "request_url": "http://127.0.0.1:…", "secret": "…", "team"?: "ENG" }: an administrator enters a webhook, without a team for all public ones. An empty address: there is none any more |
+| `POST /_dev/linear/webhook` | { "request_url": "http://127.0.0.1:…", "secret"?: "…", "team"?: "ENG" }: an administrator enters a webhook, without a team for all public ones. Linear thinks of the secret, and tells it, where none is given. An empty address: there is none any more |
+| `POST /_dev/linear/webhook_off` | nothing: Linear turns off every webhook, as it does with one whose address never answers |
+| `POST /_dev/linear/key` | `{ "person": "eddie", "scopes": ["read"], "teams"?: ["ENG"], "key"?: "…" }` makes a personal key that may do less than the person, also with a text of your own. The usual one has every scope: `made-up-linear-token-of-<person>` |
+| `POST /_dev/linear/client_credentials` | { "on": false }: whether the program can sign in for itself. That is turned on in its settings |
 | `POST /_dev/linear/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/linear/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/linear/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |

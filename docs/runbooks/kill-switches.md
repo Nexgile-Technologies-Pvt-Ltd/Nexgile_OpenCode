@@ -180,6 +180,8 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
 - **Command**: `bun run admin flags set cloud.ticket_agents --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.ticket_agents …` for all.
 - **What people see**: the page Automations of the organisation has no part "Starts from a ticket". Nothing answers a ticket that is
   assigned to the agent, and nobody is told so there.
+- **Linear** cannot be connected as a tracker while it is off, and the pages do not offer it. A connection that is there goes on: its tickets
+  are read and changed as before ([Tickets from Linear](../specs/linear.md)).
 - **What keeps working**: the label "build-it"; agents that work on a ticket go on, stop when it is closed or taken away, and write
   their report. To stop those too, stop their threads, or use `cloud.tasks.start`.
 - **Back on**: `bun run admin flags set cloud.ticket_agents --enabled true --allow-org <slug> …`; the settings are as they were.

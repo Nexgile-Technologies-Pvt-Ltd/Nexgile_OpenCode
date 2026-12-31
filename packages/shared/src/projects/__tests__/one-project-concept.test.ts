@@ -165,8 +165,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isBitbucketKey = (key: string) => key.startsWith('web.settings.git.bitbucket.') || key === 'web.settings.git.type.bitbucketProject';
   // #1134: GitLab calls a repository's home a project, and its access tokens are of a project or a group; the web app's page of Git says so
   const isGitLabKey = (key: string) => key.startsWith('web.settings.git.gitlab.');
-  // the same of GitLab's issues on the page of Connections; and of GitHub's that their repositories are chosen in a Specs project
-  const isIssuesKey = (key: string) => ['web.settings.connections.gitlabIssues.', 'web.settings.connections.right.gitlab', 'web.settings.connections.githubIssues.next'].some((start) => key.startsWith(start));
+  // the same of GitLab's issues on the page of Connections; and of GitHub's that their repositories are chosen in a Specs project, as the teams of Linear are
+  const isIssuesKey = (key: string) => ['web.settings.connections.gitlabIssues.', 'web.settings.connections.right.gitlab', 'web.settings.connections.githubIssues.next', 'web.settings.connections.linear.next'].some((start) => key.startsWith(start));
   // SGN-10: the email that invites somebody from outside to a whole Specs project says so, and not which (the address may be mistyped)
   const isGuestInvitationKey = (key: string) => key.startsWith('web.notifications.email.guest.invitation_received.');
   // SGN-9 (#1865): whoever leaves a Specs project or deletes their account leaves work there, and the web app says to whom it falls

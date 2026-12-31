@@ -1,6 +1,6 @@
 /**
  * JSY-4 (#1093): what each tracker brings to the copying (`read.ts`), to keeping both sides in step (`sync/`) and to the
- * sending of changes (`send/`). Everything that differs between Jira, Azure DevOps Boards, GitHub Issues and GitLab Issues is
+ * sending of changes (`send/`). Everything that differs between Jira, Azure DevOps Boards, GitHub Issues, GitLab Issues and Linear is
  * behind this table; nothing else in `trackers/` asks which of them it is.
  */
 import type { TrackerConnectionKind, WorkItemTicketField } from '@nexgile/platform-client'
@@ -24,6 +24,10 @@ import { jiraTalk } from './jira/talk.ts'
 import { jiraWebhooks } from './jira/webhooks.ts'
 import { jiraWriter, rightsFor } from './jira/writer.ts'
 import type { LevelWords } from './levels/rules.ts'
+import { linearClient } from './linear/client.ts'
+import { thereAndBack as thereAndBackInLinear } from './linear/texts.ts'
+import { linearWebhooks } from './linear/webhooks.ts'
+import { LINEAR_WRITER_ACCESS, LINEAR_WRITER_SCOPE, linearWriter } from './linear/writer.ts'
 import type { TrackerTalk } from './talk.ts'
 import type { TrackerWebhooks } from './webhooks.ts'
 import type { TicketWriter } from './writer.ts'
@@ -98,6 +102,15 @@ const PRODUCTS: Readonly<Record<TrackerConnectionKind, TrackerProduct>> = {
     forms: { label: (label) => oneLine(label.replace(/,+/g, ' ')), thereAndBack: (markdown) => [thereAndBack(markdown)], noReasons: true },
     levels: { epics: ['Epic'], nests: false },
     writerRights: () => [GITLAB_WRITER_SCOPE, GITLAB_WRITER_ROLE],
+  },
+  linear: {
+    client: linearClient,
+    writer: linearWriter,
+    webhooks: linearWebhooks,
+    talk: null,
+    forms: { label: oneLine, thereAndBack: thereAndBackInLinear, noReasons: true },
+    levels: { epics: ['Issue with sub-issues'], nests: true },
+    writerRights: () => [LINEAR_WRITER_SCOPE, LINEAR_WRITER_ACCESS],
   },
 }
 export const productOf = (kind: TrackerConnectionKind): TrackerProduct => PRODUCTS[kind]

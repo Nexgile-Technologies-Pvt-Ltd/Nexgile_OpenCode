@@ -935,4 +935,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.types.studio.given.decided.description': 'team',
   'web.notifications.types.studio.given.waits.description': 'otherSpace',
   'web.pullRequests.reviewer.team': 'otherTeam',
+  // DOR-8 (#2313): the team and the admins of a workspace of Linear
+  'specs.trackers.sync.errors.notAllowedLinear': 'thirdParty',
+  'specs.trackers.sync.hint.labelsSentLinear': 'thirdParty',
+  'specs.trackers.sync.webhook.stepsLinear': 'thirdParty',
 }

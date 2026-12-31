@@ -517,6 +517,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['webhooks.azure_boards', 'JSY-4'],
   ['webhooks.github_issues', 'JSY-4'],
   ['webhooks.gitlab_issues', 'JSY-4'],
+  ['webhooks.linear', 'DOR-8'],
   ['webhooks.figma', 'DSI-5'],
   ['webhooks.mail', 'SRC-13'],
   ['specs.knowledgeMail.*', 'SRC-13'],

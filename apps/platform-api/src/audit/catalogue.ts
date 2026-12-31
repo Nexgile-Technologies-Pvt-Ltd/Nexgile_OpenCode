@@ -5977,8 +5977,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.tracker.webhook_refused': {
     targetType: 'tracker_project',
-    details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid']) }),
-    description: "JSY-2: a message of a project's webhook was refused with 401, because its signature or secret is missing or wrong (at most one row per webhook a minute).",
+    details: z.strictObject({ reason: z.enum(['missing', 'malformed', 'invalid', 'old']) }),
+    description: "JSY-2: a message of a project's webhook was refused with 401, because its signature or secret is missing or wrong, or because it was signed more than a minute ago (`old`, Linear; at most one row per webhook a minute).",
     sample: { reason: 'invalid' },
   },
   // DSI-5: files in Figma whose frames requirements show (ids and counts; never a name or an address).

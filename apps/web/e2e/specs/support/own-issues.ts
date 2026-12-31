@@ -1,13 +1,13 @@
 /**
- * The local stack's made-up GitHub and GitLab with issues (`infra/dev/fake-issues.ts`) for a test: an organisation or group of
- * the test's own with a repository or project, an account that may read its issues and one that may change them, each with a
- * token. Both have the same few things to ask for, so that one test can go through both.
+ * The local stack's made-up GitHub, GitLab and Linear with issues (`infra/dev/fake-issues.ts`) for a test: an organisation or group of
+ * the test's own with a repository or project, or a team, an account that may read its issues and one that may change them, each with a
+ * token. All have the same few things to ask for, so that one test can go through them.
  */
 import { randomUUID } from 'node:crypto'
 import { stack } from '../../support/stack.ts'
 import { clientOf, expect, type SpecsTeam } from './specs-fixtures.ts'
 
-async function order<T = Record<string, unknown>>(command: 'github' | 'githubissue' | 'gitlab' | 'gitlabissue', body: Record<string, unknown>): Promise<T> {
+async function order<T = Record<string, unknown>>(command: 'github' | 'githubissue' | 'gitlab' | 'gitlabissue' | 'linear' | 'linearissue', body: Record<string, unknown>): Promise<T> {
   const answer = await fetch(`${stack.fakeDocuments}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
   if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
   return (await answer.json()) as T
@@ -33,12 +33,16 @@ export interface IssueThere {
   comments: string[]
 }
 export interface Issues {
-  kind: 'github_issues' | 'gitlab_issues'
-  tracker: 'GitHub' | 'GitLab'
-  /** What a person enters: the organisation in GitHub, the whole GitLab. */
+  kind: 'github_issues' | 'gitlab_issues' | 'linear'
+  tracker: 'GitHub' | 'GitLab' | 'Linear'
+  /** The organisation in GitHub, the whole GitLab, the workspace of Linear. */
   address: string
-  /** What a person enters as the only place, and how it is called afterwards. */
+  /** What a person enters to connect it: an app of Linear has an id and a secret, and no address is asked for. */
+  entered: Partial<Record<'address' | 'token' | 'clientId' | 'secret', string>>
+  /** What a person enters as the only place. */
   place: string
+  /** What it is called afterwards, and its page. */
+  project: { name: string; page: string }
   tokens: { reader: string; writer: string }
   /** The names of its statuses, from the first to the last. */
   statuses: { ready: string; doing: string; done: string }
@@ -51,7 +55,8 @@ export interface Issues {
   see(key: string): Promise<IssueThere>
   /** Its page there. */
   page(key: string): string
-  hook(webhook: { url: string; secret: string }): Promise<void>
+  /** Makes the webhook there with this address; Linear thinks of the secret itself and answers it. */
+  hook(webhook: { url: string; secret: string }): Promise<string>
 }
 
 export async function ownGithub(): Promise<Issues> {
@@ -74,6 +79,8 @@ export async function ownGithub(): Promise<Issues> {
   const sent = ({ text, priority, parent, ...says }: IssueSays) => ({ ...says, ...(text === undefined ? {} : { body: text }), ...(priority ? { fields: { Priority: priority } } : {}), ...(parent ? { parent: numberOf(parent) } : {}) })
   return {
     kind: 'github_issues', tracker: 'GitHub', address: `https://github.com/${owner}`, place: repository, tokens,
+    entered: { address: `https://github.com/${owner}`, token: tokens.reader },
+    project: { name: repository, page: `https://github.com/${path}/issues` },
     statuses: { ready: 'Ready', doing: 'In progress', done: 'Done' },
     levels: { epic: 'Feature', story: 'Feature', task: 'Task' },
     add: async (says) => `${repository}#${(await order<{ number: number }>('githubissue', { repository: path, ...sent(says) })).number}`,
@@ -84,7 +91,7 @@ export async function ownGithub(): Promise<Issues> {
       return { ...seen, open: seen.state === 'open' }
     },
     page: (key) => `https://github.com/${path}/issues/${numberOf(key)}`,
-    hook: async (webhook) => void (await order('github', { repository: path, webhook })),
+    hook: async (webhook) => (await order('github', { repository: path, webhook }), webhook.secret),
   }
 }
 
@@ -105,6 +112,8 @@ export async function ownGitlab(): Promise<Issues> {
   const sent = async ({ priority, parent, ...says }: IssueSays) => ({ ...says, ...(priority ? { fields: { Priority: priority } } : {}), ...(parent ? { parent: (await order<{ id: number }>('gitlabissue', { key: parent })).id } : {}) })
   return {
     kind: 'gitlab_issues', tracker: 'GitLab', address: 'https://gitlab.com', place: project, tokens,
+    entered: { address: 'https://gitlab.com', token: tokens.reader },
+    project: { name: 'shop', page: `https://gitlab.com/${project}/-/issues` },
     statuses: { ready: 'To do', doing: 'In progress', done: 'Done' },
     levels: { epic: 'Epic', story: 'Issue', task: 'Task' },
     add: async (says) => (await order<{ key: string }>('gitlabissue', { project: says.type === 'Epic' ? group : project, ...(await sent(says)) })).key,
@@ -112,7 +121,35 @@ export async function ownGitlab(): Promise<Issues> {
     comment: async (key, text) => void (await order('gitlabissue', { key, comment: text })),
     see: (key) => order<IssueThere>('gitlabissue', { key }),
     page: (key) => (key.includes('&') ? `https://gitlab.com/groups/${key.replace('&', '/-/epics/')}` : `https://gitlab.com/${key.replace('#', '/-/issues/')}`),
-    hook: async (webhook) => void (await order('gitlab', { project, webhook })),
+    hook: async (webhook) => (await order('gitlab', { project, webhook }), webhook.secret),
+  }
+}
+
+/** The keys are of people of its one workspace; the app in `entered` is of the workspace and shared by all tests, which therefore never let it write. */
+export async function ownLinear(): Promise<Issues> {
+  const tag = randomUUID().slice(0, 6).toUpperCase()
+  const [team, name] = [`S${tag}`, `Shop ${tag}`]
+  const tokens = { reader: `made-up-${randomUUID()}`, writer: `made-up-${randomUUID()}` }
+  const { address } = await order<{ address: string }>('linear', { team, name, keys: { [tokens.reader]: { person: 'gus', scopes: ['read'] }, [tokens.writer]: { person: 'gus', scopes: ['read', 'write'] } } })
+  const PRIORITIES = ['None', 'Urgent', 'High', 'Medium', 'Low']
+  // what it holds makes an issue an epic there, so nothing is said of its type
+  const sent = ({ status, priority, type: _, ...says }: IssueSays) => ({ ...says, ...(status ? { state: status } : {}), ...(priority ? { priority: PRIORITIES.indexOf(priority) } : {}) })
+  const { app } = ((await (await fetch(`${stack.fakeDocuments}/_dev`)).json()) as { linear: { app: { clientId: string; clientSecret: string } } }).linear
+  return {
+    kind: 'linear', tracker: 'Linear', address, place: team, tokens,
+    entered: { clientId: app.clientId, secret: app.clientSecret },
+    project: { name, page: `${address}/team/${team}/all` },
+    statuses: { ready: 'Todo', doing: 'In Progress', done: 'Done' },
+    levels: { epic: 'Issue with sub-issues', story: 'Issue', task: 'Issue' },
+    add: async (says) => (await order<{ issue: string }>('linearissue', { team, ...sent(says) })).issue,
+    change: async (key, says) => void (await order('linearissue', { issue: key, ...sent(says) })),
+    comment: async (key, text) => void (await order('linearissue', { issue: key, comment: text })),
+    see: async (key) => {
+      const seen = await order<{ title: string; state: string; labels: string[]; parent: string | null; comments: Array<{ body: string }> }>('linearissue', { issue: key })
+      return { title: seen.title, type: seen.labels.includes('Bug') ? 'Bug' : 'Issue', status: seen.state, open: !['Done', 'Canceled', 'Duplicate'].includes(seen.state), labels: seen.labels, parent: seen.parent, comments: seen.comments.map((c) => c.body) }
+    },
+    page: (key) => `${address}/issue/${key}`,
+    hook: async ({ url }) => (await order<{ secret: string }>('linear', { team, webhook: { url } })).secret,
   }
 }
 
@@ -120,7 +157,7 @@ export async function ownGitlab(): Promise<Issues> {
 export async function copiedIssues(team: SpecsTeam, projectId: string, issues: Issues, tickets: number): Promise<string> {
   const { orgId } = team
   const client = clientOf(team)
-  const { connection } = await client.call('specs.knowledgeConnections.create', { params: { orgId }, body: { kind: issues.kind, name: `Our ${issues.tracker}`, address: issues.address, credential: { token: issues.tokens.reader }, places: [issues.place] } }, { idempotencyKey: randomUUID() })
+  const { connection } = await client.call('specs.knowledgeConnections.create', { params: { orgId }, body: { ...(issues.kind === 'linear' ? { kind: issues.kind } : { kind: issues.kind, address: issues.address }), name: `Our ${issues.tracker}`, credential: { token: issues.tokens.reader }, places: [issues.place] } }, { idempotencyKey: randomUUID() })
   const { projects } = await client.call('specs.trackers.choices', { params: { orgId, connectionId: connection.id } })
   const { tracker } = await client.call('specs.trackers.add', { params: { orgId, projectId }, body: { connectionId: connection.id, externalId: projects[0]!.externalId } }, { idempotencyKey: randomUUID() })
   await expect(async () => {

@@ -284,7 +284,7 @@ export const FLAGS = [
   {
     key: 'cloud.ticket_agents',
     description:
-      'An agent in the tickets of a tracker that Specs follows (DOR-7): a ticket that is assigned to the account of the connection, or a comment that mentions it, starts a thread of Cowork, which answers in the ticket. Off: nothing starts from a ticket and no comment is taken; the label starts work as before; agents that work go on, stop with their ticket, and write their report.',
+      'An agent in the tickets of a tracker that Specs follows (DOR-7): a ticket that is assigned to the account of the connection, or a comment that mentions it, starts a thread of Cowork, which answers in the ticket. Off: nothing starts from a ticket and no comment is taken; the label starts work as before; agents that work go on, stop with their ticket, and write their report. Linear is connected as a tracker (DOR-8) only while it is on: off, no new connection to it is made, and one that is there goes on.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,

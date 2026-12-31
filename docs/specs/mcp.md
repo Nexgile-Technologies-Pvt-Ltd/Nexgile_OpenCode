@@ -960,7 +960,7 @@ none: it is too long) and `url`.
 ### `list_tracker_items`
 
 Read (JSY-1, `specs:read`, every client, the Ask the agent chat's included). The tickets of the organisation's Jira
-([jira.md](jira.md)), Azure DevOps ([azure-boards.md](azure-boards.md)), GitHub or GitLab ([github-gitlab-issues.md](github-gitlab-issues.md))
+([jira.md](jira.md)), Azure DevOps ([azure-boards.md](azure-boards.md)), GitHub or GitLab ([github-gitlab-issues.md](github-gitlab-issues.md)), or Linear ([linear.md](linear.md))
 that are copied into a project, for an import. It reads the copy: nothing calls the tracker, and nothing there changes.
 
 `project` is needed; `tracker` (the key, name or id of the project there) only when several are copied. `trackers` says of each its

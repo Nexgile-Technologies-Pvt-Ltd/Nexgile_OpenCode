@@ -3,7 +3,7 @@
  * The document systems of the local stack (SRC-2.2, service `fake-documents`, port 4140): a made-up Microsoft tenant
  * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), a Figma
  * (DSI-5), a Google with shared drives and a workspace of Notion (SRC-12), a workspace of Slack and teams of
- * Microsoft Teams (SRC-13), the issues of a GitHub and a GitLab (`fake-issues.ts`), and a library of policies that is
+ * Microsoft Teams (SRC-13), the issues of a GitHub, a GitLab and a Linear (`fake-issues.ts`), and a library of policies that is
  * reached over MCP (docs/specs/other-systems.md), the files of a service (`fake-service-files.ts`), and the push service of a browser
  * (`fake-push-service.ts`, EVR-1). Development and tests only:
  * with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing, except
@@ -1214,7 +1214,7 @@ async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-documents')
   const { port } = parseArgs(process.argv.slice(2))
   const docs = await startFakeDocuments({ port })
-  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a GitHub, a GitLab, a Figma, a Google, a Notion, a Slack and a Teams (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
+  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, a GitHub, a GitLab, a Linear, a Figma, a Google, a Notion, a Slack and a Teams (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
   const stop = async () => {
     await docs.server.stop()
     process.exit(0)

@@ -2557,6 +2557,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab_issues` (POST /api/v1/webhooks/gitlab-issues/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
 | `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
+| `webhooks.linear` (POST /api/v1/webhooks/linear/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | DOR-8 |
 | `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `webhooks.teams` (POST /api/v1/webhooks/teams) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
@@ -2643,6 +2644,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `webhooks.azure_boards`: messages of the service hooks of one project of Azure DevOps | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
 | `webhooks.github_issues`: messages of the webhook of the issues of one GitHub repository | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-4 |
 | `webhooks.gitlab_issues`: messages of the webhook of the issues of one GitLab project | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
+| `webhooks.linear`: messages of the webhook of one team in Linear | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 50 | 1 s | 200 and dropped (Linear takes nothing else for an answer), and the next reading finds the change; counted once the signature is good | DOR-8 |
 | `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
 | `webhooks.mail`: emails to the addresses of one organisation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 60 | 1 min | 202 and dropped, with `later: true`: the mail service has the sender's server try again | SRC-13 |
 | `webhooks.slack`: messages of the app of one connected Slack workspace | GitHub installation, connection to GitLab or Azure DevOps, or webhook of a tracker or of Figma | 120 | 1 min | 200 and dropped (Slack takes no other answer for received): the person sees no dialog and tries again; counted once the signature is good | SRC-13 |
@@ -2906,6 +2908,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab_issues` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
 | A request body of `webhooks.jira` | request | 5 MiB | — | 413 `payload_too_large` | JSY-2 |
+| A request body of `webhooks.linear` | request | 5 MiB | — | 413 `payload_too_large` | DOR-8 |
 | A request body of `webhooks.mail` | request | 25 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `webhooks.slack` | request | 1 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `webhooks.teams` | request | 1 MiB | — | 413 `payload_too_large` | SRC-13 |

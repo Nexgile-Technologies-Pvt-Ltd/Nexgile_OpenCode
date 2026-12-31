@@ -141,7 +141,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'From spec to merged code: work items, trackers, cloud runs, pull requests, releases',
     pages: [
       'specs/work-items', 'specs/work-item-views', 'specs/jira', 'specs/azure-boards', 'specs/github-gitlab-issues', 'specs/connect-jira', 'specs/connect-azure-boards',
-      'specs/connect-github-issues', 'specs/connect-gitlab-issues', 'specs/outside-actions', 'specs/outside-actions-decision', 'specs/run-in-cloud',
+      'specs/connect-github-issues', 'specs/connect-gitlab-issues', 'specs/linear', 'specs/connect-linear', 'specs/outside-actions', 'specs/outside-actions-decision', 'specs/run-in-cloud',
       'specs/pull-requests', 'cloud/automatic-review', 'cloud/pull-request-templates', 'specs/drift-checks', 'specs/releases', 'specs/release-fixes', 'specs/urgent-fixes', 'specs/scope', 'specs/impact', 'specs/connections', 'specs/overlaps',
     ],
     routes: [
