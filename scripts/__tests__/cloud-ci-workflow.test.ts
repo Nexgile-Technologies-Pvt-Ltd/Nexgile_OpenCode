@@ -169,14 +169,14 @@ describe('cloud-ci.yml', () => {
     // other browser's.
     for (const name of ['Stack suite, @smoke', 'Stack suite']) {
       const run = jobs.stack!.steps!.find((s) => s.name === name)?.run ?? ''
-      expect(run, name).toContain(`\${{ matrix.projects }} --shard=\${{ matrix.shard }}/${shards.length}`)
+      expect(run, name).toStartWith(`bun apps/web/e2e/scripts/stack-part.ts \${{ matrix.shard }}/${shards.length} \${{ matrix.projects }} `)
     }
     // The stack jobs serve the built app; the pages that only a development build has run on Vite's server, in the same
     // three browsers, and nothing else does
     const runs = (job: string) => jobs[job]!.steps!.map((s) => s.run ?? '')
     expect(runs('stack')).toContain('bun run cloud:dev --detach --web=dist')
     expect(runs('development')).toContain('bun run cloud:dev --detach')
-    for (const run of runs('stack').filter((r) => r.includes('test:e2e:web'))) expect(run).toMatch(/--grep-invert "[^"]*@development\b/)
+    for (const run of runs('stack').filter((r) => r.includes('stack-part.ts'))) expect(run).toMatch(/--grep-invert "[^"]*@development\b/)
     const development = runs('development').filter((r) => r.includes('test:e2e:web'))
     expect(development).toEqual(['bun run test:e2e:web -- --project=chromium --project=firefox --project=webkit --grep @development --grep-invert "@nightly|@quarantine"'])
     const include = strategy?.matrix?.include ?? []

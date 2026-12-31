@@ -2,8 +2,9 @@
 # change that can break the cloud and on every push to main; by itself it runs only by hand, since both together ran
 # each test twice for each commit. In parallel jobs: `dev-runner` runs WEB-01's development-runner suite (its own servers
 # on 9100, 9101 and 5180) in Chromium, Firefox and WebKit; `stack` starts the local stack (OPS-01's `cloud:dev`) with the
-# built app, the one that people get, and runs the stack suite, one job per browser and twenty-fourth (Playwright's
-# `--shard`): the @smoke tests first, then the rest except @nightly, @quarantine, @security and @development;
+# built app, the one that people get, and runs the stack suite, one job per browser and twenty-fourth (the files shared
+# out by the time they take, apps/web/e2e/scripts/stack-part.ts): the @smoke tests first, then the rest except @nightly,
+# @quarantine, @security and @development;
 # `development` runs the few tests of what only a development build has (@development) on Vite's server, in the three
 # browsers. Each job scans its report, traces and stack logs and fails when any of them holds a secret value, then
 # uploads them. The `security` job (WEB-10) runs beside them: the stack with the built
@@ -121,11 +122,10 @@ jobs:
           retention-days: 14
 
   stack:
-    # One browser and a twenty-fourth of its tests per job. The suite has about 2,800 tests in each browser. On 30 December
-    # 2026, on Vite's development server, eleven of the fourteen twelfths that ended were stopped at their 80 minutes; by
-    # the tests that they had done they would have taken 34 to 197, 116 on average. On the built app the same tests take
-    # 45 % less time, so a twenty-fourth takes about 32 minutes on average, and the slowest perhaps 70. A job's own setup
-    # takes about 5, two of them the build of the app
+    # One browser and a twenty-fourth of its tests per job. On 31 December 2026 (run 52878227243) about 3,200 tests in each
+    # browser took 13 to 95 minutes in a job, 43 on average, about 10 of them setup: Playwright's `--shard`
+    # counts tests, and the long ones stand beside each other. There are 4,080 now. Shared out by the time they take, a
+    # twenty-fourth takes about 50 to 65 minutes, by the browser and the machine
     name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/24)
     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
     runs-on: ubuntu-latest
@@ -209,13 +209,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/24 --grep @smoke --grep-invert "@nightly|@quarantine|@perf|@development" --pass-with-no-tests
+        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/24 ${{ matrix.projects }} --grep @smoke --grep-invert "@nightly|@quarantine|@perf|@development" --pass-with-no-tests
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/24 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4|@development" --pass-with-no-tests
+        run: bun apps/web/e2e/scripts/stack-part.ts ${{ matrix.shard }}/24 ${{ matrix.projects }} --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4|@development" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack

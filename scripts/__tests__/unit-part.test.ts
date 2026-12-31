@@ -3,18 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MOST_AGAIN, readPart, type Run, runPart } from '../ci/unit-part'
-
-describe('readPart', () => {
-  test('a part of a whole', () => {
-    expect(readPart('1/6')).toEqual({ part: 1, parts: 6 })
-    expect(readPart('12/12')).toEqual({ part: 12, parts: 12 })
-  })
-
-  test('anything else is refused, so a job never runs nothing or everything by mistake', () => {
-    for (const text of [undefined, '', '1', '0/6', '7/6', '6', '/6', '1/', '1/0', '-1/6', '1/6/2', '01/6', '1 / 6', '${{ matrix.part }}/6']) expect({ text, is: readPart(text) }).toEqual({ text, is: null })
-  })
-})
+import { MOST_AGAIN, type Run, runPart } from '../ci/unit-part'
 
 describe('runPart', () => {
   const END = 'Ran 9 tests across 4 files. [1.00s]'

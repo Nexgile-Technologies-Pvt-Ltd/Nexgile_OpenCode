@@ -213,16 +213,16 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 that touches the web app, the shared packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and
 on every push to `main` (OPS-03's deploy gate); by itself it runs only by hand (`gh workflow run "Web end-to-end" --ref <branch>`).
 On `ubuntu-latest`, in parallel jobs: `dev-runner` runs the development-runner suite in the three browsers; `stack` runs once
-per browser and twenty-fourth of the suite (`--project=<browser> --shard=<n>/24`, 72 jobs): `cloud:dev --detach --web=dist`,
+per browser and twenty-fourth of the suite (72 jobs; [`scripts/stack-part.ts`](scripts/stack-part.ts) shares the files out by the time they take): `cloud:dev --detach --web=dist`,
 so the built app that people get, the `@smoke` tests, then the rest without `@nightly`, `@quarantine`, `@security`, `@perf`,
 `@phase4` and `@development`; `development` runs the `@development` tests in the three browsers on `cloud:dev --detach`. The
-suite has about 2,800 tests in each browser. On 30 December 2026, on Vite's development server, eleven of the fourteen
-twelfths that ended were stopped at their 80 minutes. The same tests take 45 % less time on the built app, which a page loads
-in a few files and not in a thousand; a twenty-fourth takes about half an hour there, and a job has 90 minutes. Each job then scans its reports, traces and stack logs for the job's
+suite has about 4,080 tests in each browser. On Vite's development server the jobs were stopped at their limit; the same
+tests take 45 % less time on the built app, which a page loads in a few files and not in a thousand. A twenty-fourth takes
+about an hour there, and a job has 90 minutes. Each job then scans its reports, traces and stack logs for the job's
 secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
 `web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
-job's share locally: `bun run test:e2e:web -- --project=firefox --shard=2/24`. On a pull request a newer push cancels the older run; on `main` a run is never
+job's share locally: `bun apps/web/e2e/scripts/stack-part.ts 2/24 --project=firefox`. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 

@@ -17,6 +17,7 @@
 
 import { writeFileSync } from 'fs'
 import { resolve } from 'path'
+import { readPart } from './even-parts'
 import { failingTestFiles } from './failing-test-files'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -24,14 +25,6 @@ const ROOT = resolve(import.meta.dir, '../..')
 export const MOST_AGAIN = 20
 
 const CAME_TO_ITS_END = /^Ran \d+ tests? across \d+ files?\./m
-
-/** `2/6` as numbers, or null for anything that is no part of a whole. */
-export function readPart(text: string | undefined): { part: number; parts: number } | null {
-  const found = /^([1-9]\d?)\/([1-9]\d?)$/.exec(text ?? '')
-  if (!found) return null
-  const [part, parts] = [Number(found[1]), Number(found[2])]
-  return part <= parts ? { part, parts } : null
-}
 
 export interface Ended {
   code: number

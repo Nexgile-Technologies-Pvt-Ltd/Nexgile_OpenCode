@@ -35,6 +35,7 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { createTestDatabase, NOT_REACHABLE_MESSAGE, testDatabaseReachable } from '../packages/db/src/testing.ts'
 import { databasePassword } from '../packages/db/src/url.ts'
+import { evenPart, readPart } from './ci/even-parts.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
 export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/specs', 'scripts/deploy']
@@ -188,22 +189,12 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
 /** The seconds of a file that is not one of them. */
 const OTHER_FILE = 17
 
-/**
- * The files of `--shard=<i>/<n>`, in their order. The longest file goes first, each to the shard with the least to do, so
- * that two long ones are not in one job (which then ran out of its hour) and neighbours are in different ones.
- */
+/** The files of `--shard=<i>/<n>`, in their order. */
 export function shardOf(files: string[], shard: string | undefined): string[] {
   if (shard === undefined) return files
-  const [, i, n] = /^(\d+)\/(\d+)$/.exec(shard)?.map(Number) ?? []
-  if (!i || !n || i > n) throw new Error(`--shard is <i>/<n>, from 1/n to n/n; got ${JSON.stringify(shard)}`)
-  const seconds = (file: string) => LONG_FILES[file] ?? OTHER_FILE
-  const shards = Array.from({ length: n }, () => ({ files: new Set<string>(), seconds: 0 }))
-  for (const file of [...files].sort((a, b) => seconds(b) - seconds(a))) {
-    const least = shards.reduce((a, b) => (b.seconds < a.seconds ? b : a))
-    least.files.add(file)
-    least.seconds += seconds(file)
-  }
-  return files.filter((file) => shards[i - 1]!.files.has(file))
+  const part = readPart(shard)
+  if (!part) throw new Error(`--shard is <i>/<n>, from 1/n to n/n; got ${JSON.stringify(shard)}`)
+  return evenPart(files, part, (file) => LONG_FILES[file] ?? OTHER_FILE)
 }
 
 /** How many files run at a time: `--jobs=<n>`, else one. */

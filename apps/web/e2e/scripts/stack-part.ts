@@ -1,0 +1,44 @@
+/**
+ * One part of the browser tests, for a job of GitHub (.github/workflows/web-e2e.yml, docs/ci.md).
+ *
+ *   bun apps/web/e2e/scripts/stack-part.ts 3/24 --project=chromium --grep @smoke
+ *
+ * The files are shared out by how long they take, and what follows the part goes to `bun run test:e2e:web` as it is.
+ * Playwright's own `--shard` counts tests and gives each job neighbours: on 31 December 2026 one of 24 jobs had 13
+ * minutes to do and another was stopped at its 90, because the files with the longest tests stand beside each other.
+ */
+import { resolve } from 'node:path'
+import { evenPart, readPart } from '../../../../scripts/ci/even-parts.ts'
+import longFiles from './long-files.json'
+
+const ROOT = resolve(import.meta.dir, '../../../..')
+/** From the root of the repository, as Playwright takes a file. */
+const FOLDER = 'apps/web/e2e/'
+
+/**
+ * The seconds of the files that took three minutes or longer on GitHub's machines on 31 December 2026 (run 52878227243),
+ * one test after the other, in the mean of the three browsers. The 400 others that were measured took 92. A file that
+ * got longer or shorter, or has gone, only makes the parts less even.
+ */
+export const LONG_FILES: Readonly<Record<string, number>> = longFiles
+const OTHER_FILE = 92
+
+export const secondsOf = (file: string): number => LONG_FILES[file] ?? OTHER_FILE
+
+/** Every file with browser tests, from this folder. Playwright leaves out those that are not for its project (playwright.config.ts). */
+export const stackFiles = (): string[] => [...new Bun.Glob('**/*.e2e.ts').scanSync({ cwd: resolve(ROOT, FOLDER) })].map((file) => file.replaceAll('\\', '/')).sort()
+
+if (import.meta.main) {
+  const [of, ...options] = process.argv.slice(2)
+  const part = readPart(of)
+  if (!part) {
+    console.error(`The first word is the part, such as 3/24; got ${JSON.stringify(of)}`)
+    process.exit(2)
+  }
+  const files = evenPart(stackFiles(), part, secondsOf)
+  console.log(`Part ${part.part} of ${part.parts}: ${files.length} files, about ${Math.round(files.reduce((sum, file) => sum + secondsOf(file), 0) / 60)} minutes of tests`)
+  // Without a file Playwright would run all of them
+  if (files.length === 0) process.exit(0)
+  const run = Bun.spawn(['bun', 'run', 'test:e2e:web', ...files.map((file) => FOLDER + file), ...options], { cwd: ROOT, stdio: ['inherit', 'inherit', 'inherit'] })
+  process.exit(await run.exited)
+}
