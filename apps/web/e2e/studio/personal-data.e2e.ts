@@ -105,6 +105,7 @@ test('one switch for each kind: the text beside it shows at once what a model st
   await expect(line(page, 'town')).toHaveAttribute('data-on', 'true')
   await expect(signs(page)).toHaveText(['town 1', 'town 2'], { timeout: 30_000 })
   expect(await draftOf(page, org)).toEqual({ content: { places: { to_model: { town: 'hide' } } } })
+  await expect(page.locator('[data-rules-note="draft"]')).toContainText('It works nowhere until somebody else approves it.')
 
   // A hidden date is a sign, then only its year, then another day with the same distance
   await flip(page, 'date')

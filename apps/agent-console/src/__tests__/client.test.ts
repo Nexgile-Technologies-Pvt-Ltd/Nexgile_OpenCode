@@ -96,7 +96,7 @@ describe('no answer of the Runtime', () => {
     expect(await errorOf(client('me.get'))).toMatchObject({ code: 'too_large', requestId: 'r-1' })
     expect(heard).toEqual([{ reached: true, signedOut: false, build: 'b1' }])
   })
-  test.each([['index_away', 'Qdrant is away.'], ['system_away', 'Confluence does not answer.']])('a system of the company that is away (%s) is no lost answer: the Runtime is there and says which one it is', async (reason, message) => {
+  test.each([['index_away', 'Qdrant is away.'], ['system_away', 'Confluence does not answer.'], ['check_away', 'The company wants "Export control" to look at this first.'], ['names_not_possible', 'Nobody could look.'], ['not_looked_at', 'Nobody could look.']])('a system of the company that is away (%s) is no lost answer: the Runtime is there and says which one it is', async (reason, message) => {
     const { client, heard } = clientWith(() => Response.json({ error: { code: 'unavailable', reason, message, requestId: 'r-1' } }, { status: 503, headers: { 'x-runtime-build': 'b1' } }))
     const error = await errorOf(client('me.get'))
     expect(error).toBeInstanceOf(ApiError)
