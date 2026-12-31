@@ -11,6 +11,7 @@
  * does something starts it.
  */
 import { CodedError, isErrorCode, RPC_CHANNELS, type BrowserInstanceInfo, type SessionCommand } from '@nexgile/shared/protocol'
+import { looksOnly } from '@nexgile/shared/protocol/cloud-rights'
 import { waitsForMachine } from '@nexgile/shared/threads'
 import type { HandlerFn, RequestContext } from '../../transport/types'
 import { decodeWire, encodeWire } from '../../transport/codec'
@@ -211,7 +212,7 @@ export class FarRouter {
     const person = personOf(ctx)
     // One that waits for its machine is still here, and nobody but a person calls from a page
     if (!place || waitsForMachine(place.thread) || !person) return here(ctx, ...args)
-    const wake = there.asleep === 'wake' && person.role !== 'viewer'
+    const wake = there.asleep === 'wake' && !looksOnly(person)
     if (!wake && !far.runs(threadId)) return here(ctx, ...args)
     const ms = there.ms ?? 60_000
     const sent = encodeWire(args) as unknown[]

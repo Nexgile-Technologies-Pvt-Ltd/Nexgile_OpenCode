@@ -11,7 +11,7 @@
  * - **What is said** is neither read nor kept nor logged here.
  */
 import type { OrgTx } from '@nexgile/db'
-import { COWORK_RIGHTS, mayThere, type ROUTES } from '@nexgile/platform-client'
+import { COWORK_RIGHTS, mayThere, worksThere, type ROUTES } from '@nexgile/platform-client'
 import { THREAD_MACHINES_FLAG, type RunnerThreadLineAnswer, type RunnerThreadMachineAnswer, type RunnerThreadMachines } from '@nexgile/platform-client/internal'
 import { RPC_CHANNELS, type MachineHomeCall, type MachineThreadCall } from '@nexgile/shared/protocol'
 import { AuthzRefusal } from '../../../authz/authorize.ts'
@@ -70,12 +70,15 @@ export function threadLineHandlers(deps: AppDeps): {
     if (!ws || ws.kind !== 'interactive') throw new ApiError('not_found')
     return ws
   }
-  /** Who changes a machine: the person, when they may; the workspace itself for its owner where nobody is behind it. */
-  const changerOf = async (tx: OrgTx, ctx: RequestContext, ws: WorkspaceRow, userId: string | null): Promise<ThreadActor> => {
+  /**
+   * Who changes a machine: the person, when they may; the workspace itself for its owner where nobody is behind it. One that is there is woken
+   * and put to sleep by whoever works in the workspace, as the workspace itself is; a new one, and its end, are for who may start threads.
+   */
+  const changerOf = async (tx: OrgTx, ctx: RequestContext, ws: WorkspaceRow, userId: string | null, isThere: boolean): Promise<ThreadActor> => {
     const from = { requestId: ctx.requestId }
     if (!userId) return { actor: THREADS_ACTOR, userId: ws.ownerUserId, ...from }
     const place = await placeFor(tx, ws.id, userId)
-    if (!mayThere(place, 'cowork.threads.start')) {
+    if (!(isThere ? worksThere(place) : mayThere(place, 'cowork.threads.start'))) {
       throw new AuthzRefusal('workspace.manage', place ? 'workspace_viewer' : 'resource', 'forbidden', { target: { workspace_id: ws.id }, message: 'This person cannot change the machines of threads.' })
     }
     return { actor: { type: 'user', id: userId }, userId, ...from }
@@ -118,7 +121,8 @@ export function threadLineHandlers(deps: AppDeps): {
           p.orgId,
           async (tx) => {
             const ws = await workspaceOf(tx, p)
-            const by = await changerOf(tx, ctx, ws, userId)
+            const [there] = await tx.named('runners.thread_has_machine')<{ id: string }>`select workspace_id as id from thread_machines where org_id = ${tx.orgId} and parent_id = ${ws.id} and thread_id = ${body.threadId} and gone_at is null and over_at is null`
+            const by = await changerOf(tx, ctx, ws, userId, there !== undefined)
             await mayStartMore(deps, ws.id)
             try {
               return await deps.threadMachines.start(tx, ws, body, by)
@@ -146,7 +150,7 @@ export function threadLineHandlers(deps: AppDeps): {
           p.orgId,
           async (tx) => {
             const ws = await workspaceOf(tx, p)
-            const by = await changerOf(tx, ctx, ws, userId)
+            const by = await changerOf(tx, ctx, ws, userId, body.how === 'stop')
             return body.how === 'stop' ? deps.threadMachines.stop(tx, ws.id, machineId, by) : deps.threadMachines.end(tx, ws.id, machineId, body.how === 'now', by)
           },
           { ...(userId ? { userId } : {}), name: 'runner.threadMachineRest' },
