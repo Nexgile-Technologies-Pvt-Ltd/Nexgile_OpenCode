@@ -390,6 +390,26 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('nor what came with the answer to their own change: the press says so first, and the next one approves', async () => {
+    await open('', async (page) => {
+      const basket = await featureOf(page, 'BSK')
+      await elsewhere(page, { do: 'rename', id: basket.id, version: basket.version, name: 'Cart' }, false)
+      await line(page, 'change', 'held')
+      await row(page, 'ORD').focus()
+      await page.keyboard.press('Alt+ArrowDown')
+      await waitForCalls(page, 'change', 1)
+      // pressed while the own change is still on its way
+      await page.locator('[data-tree-approve]').click()
+      await page.evaluate(() => (window as unknown as InPage).letGo!())
+      await page.locator('[data-tree-other]').waitFor()
+      await row(page, 'BSK').filter({ hasText: 'Cart' }).waitFor()
+      expect(await calls(page, 'approve')).toEqual([])
+      await page.locator('[data-tree-approve]').click()
+      await page.locator('[data-run-state="running"]').waitFor()
+      expect(await calls(page, 'approve')).toHaveLength(1)
+    })
+  }, 60_000)
+
   test('a double press starts it once, with the budget and the model that the page shows', async () => {
     await open('', async (page) => {
       await line(page, 'approve', 'held')
