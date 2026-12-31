@@ -827,6 +827,7 @@
     vertical-align: .0625rem;
     background: var(--phase-marker);
     box-shadow: 0 0 0 .1875rem color-mix(in srgb, var(--phase-marker) 16%, transparent);
+    @media (forced-colors: active) { background: CanvasText; }
   }
   & time { color: var(--text-tertiary); }
 }
