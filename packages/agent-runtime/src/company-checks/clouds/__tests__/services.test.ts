@@ -167,7 +167,7 @@ test('the names of the vendors for personal data are our kinds, and a name that 
     GCP_API_KEY: 'secret', NAME: 'name', PERSON_NAME: 'name', ADDRESS: 'address', DATE_OF_BIRTH: 'birth_date', US_PASSPORT_NUMBER: 'passport', GERMANY_PASSPORT: 'passport', UK_NATIONAL_INSURANCE_NUMBER: 'national_id', GERMANY_IDENTITY_CARD_NUMBER: 'national_id',
     GERMANY_TAXPAYER_IDENTIFICATION_NUMBER: 'tax_id', US_INDIVIDUAL_TAX_IDENTIFICATION_NUMBER: 'tax_id', UK_UNIQUE_TAXPAYER_REFERENCE_NUMBER: 'tax_id', DRIVER_ID: 'driving_licence', GERMANY_DRIVERS_LICENSE_NUMBER: 'driving_licence', LICENSE_PLATE: 'number_plate',
     IP_ADDRESS: 'ip_address', MAC_ADDRESS: 'mac_address', SWIFT_CODE: 'bank_code', US_BANK_ROUTING_NUMBER: 'bank_code', CA_HEALTH_NUMBER: 'health_id', UK_NATIONAL_HEALTH_SERVICE_NUMBER: 'health_id', USERNAME: 'user_name',
-    AGE: null, URL: null, VEHICLE_IDENTIFICATION_NUMBER: null, SOMETHING_NEW: null, '': null, toString: null,
+    AGE: 'age', URL: 'link', VEHICLE_IDENTIFICATION_NUMBER: null, SOMETHING_NEW: null, '': null, toString: null,
   }
   expect(Object.fromEntries(Object.keys(kinds).map((name) => [name, shapeOf(name)]))).toEqual(kinds)
 })

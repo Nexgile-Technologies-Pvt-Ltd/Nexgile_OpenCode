@@ -209,7 +209,7 @@ describe('a form that is filled in is right', () => {
   })
   test('a ready connection with what its description asks for, and a worker with the secrets of its functions', () => {
     const [app] = formsOf('app')
-    expect(app!.signIn.map(({ way }) => way)).toEqual(['key', 'channel', 'program', 'certificate', 'area', 'person', 'service_account'])
+    expect(app!.signIn.map(({ way }) => way)).toEqual(['key', 'channel', 'none', 'program', 'certificate', 'area', 'person', 'service_account'])
     expect(app!.fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['actions list', 'starts list', 'asks_nobody list', 'at_once number', 'per_second number', 'made_up text', 'tls choice'])
     expect(appSettingsProblem({ app: 'todoist', ...some(app!, { actions: ['find-tasks'], starts: ['task-finished'], made_up: 'http://127.0.0.1:4154' }, app!.signIn[0]!, true), asks_nobody: undefined })).toBeNull()
     // only what waits for a person in the catalogue can be let go without one
