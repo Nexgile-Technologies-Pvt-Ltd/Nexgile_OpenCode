@@ -1286,8 +1286,8 @@ export const AUDIT_ACTIONS = {
   // BRN-4: the organisation's Git settings
   'git.settings_changed': {
     targetType: ORG,
-    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional() }),
-    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice).',
+    details: z.strictObject({ agent_reads_person_access: z.boolean(), commit_identity: z.enum(COMMIT_IDENTITIES).optional(), commit_identity_required: z.boolean().optional(), approve_own: z.boolean().optional() }),
+    description: 'An owner or admin turned "Agents read only repositories the person can open on the Git host" on or off (BRN-4), or chose whose name stands on commits and pull requests (PRQ-6; then the event names the choice), or whether people may approve pull requests of their own (PRQ-5).',
     sample: { agent_reads_person_access: true },
   },
   // PRQ-6: how people sign in at a Git server that is not GitHub (never the application's id or secret)
@@ -1347,6 +1347,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ pr_number: Count, again: z.boolean() }),
     description: "A person opened a pull request in Nexgile as the first one, or asked once more: its changes went to the organisation's model, which explains them (PRQ-4).",
     sample: { pr_number: 214, again: false },
+  },
+  'review.sent': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count, decision: z.enum(PULL_REQUEST_DECISIONS), as_person: z.boolean(), comments: Count, problem: z.enum(PULL_REQUEST_SEND_PROBLEMS).optional() }),
+    description:
+      'A person sent a review of a pull request from Nexgile to its Git host: how many comments, and whether they approved it or asked for changes. `as_person`: with their own account there; else our bot wrote it with their name, which it only does with comments. When it failed, `problem` says why, and `comments` counts what stands there all the same (PRQ-5).',
+    sample: { pr_number: 214, decision: 'approve', as_person: true, comments: 2 },
+  },
+  'review.merged': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count, way: z.enum(PULL_REQUEST_MERGE_WAYS), state: z.enum(['merged', 'asked']) }),
+    description: 'A person merged a pull request in Nexgile, with their own account at its Git host. `asked`: the host was told to, and still works on it (PRQ-5).',
+    sample: { pr_number: 214, way: 'squash', state: 'merged' },
+  },
+  'review.question_asked': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count }),
+    description: "A person asked something about a pull request in Nexgile: its changes, and files of the repository, went to the organisation's model, which answers. The question is not in the event (PRQ-5).",
+    sample: { pr_number: 214 },
+  },
+  'review.repair_requested': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count, about: z.enum(['draft', 'conversation', 'check']), thread_id: Uuid }),
+    description: 'A person let an agent repair what a comment of a pull request says, or a check that failed: a thread works on it (PRQ-5).',
+    sample: { pr_number: 214, about: 'conversation', thread_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
   },
   'review.requested': {
     targetType: 'repository',

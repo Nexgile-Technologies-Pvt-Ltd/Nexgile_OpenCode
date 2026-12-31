@@ -33,7 +33,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
-import { rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
+import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { basicOf } from './fake-git-http.ts'
 import { createFakeLfs, type FakeLfs } from './fake-lfs.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
@@ -410,9 +410,16 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       ...(whole ? { reviewers: p.reviewers.map(accountJson), participants: participantsOf(p) } : {}),
     }
   }
-  const commentJson = (r: Repository, p: FakeBitbucketPullRequest, c: FakeBitbucketComment) => ({
+  /** PRQ-5: a comment moves along with its line; `outdated`: the line is gone, and the numbers stay those of then. */
+  const inlineNow = (r: Repository, p: FakeBitbucketPullRequest, { inline, spot }: FakeBitbucketComment): (NonNullable<FakeBitbucketComment['inline']> & { outdated?: boolean }) | undefined => {
+    if (!inline || !spot || inline.to == null) return inline
+    const now = movedTo(r.git, spot, headOf(r, p))
+    return now.line === null ? { ...inline, outdated: true } : { ...inline, to: now.line, ...(inline.startTo ? { startTo: now.startLine ?? inline.startTo } : {}) }
+  }
+  const commentJson = (r: Repository, p: FakeBitbucketPullRequest, comment: FakeBitbucketComment) => inlineJson(r, p, { ...comment, inline: inlineNow(r, p, comment) })
+  const inlineJson = (r: Repository, p: FakeBitbucketPullRequest, c: Omit<FakeBitbucketComment, 'inline'> & { inline: ReturnType<typeof inlineNow> }) => ({
     type: 'pullrequest_comment', id: c.id, created_on: new Date(c.createdAt).toISOString(), updated_on: new Date(c.updatedAt).toISOString(), deleted: c.deleted, pending: c.pending ?? false,
-    ...(c.inline ? { inline: { path: c.inline.path, from: c.inline.from ?? null, to: c.inline.to ?? null, ...(c.inline.startTo ? { start_to: c.inline.startTo } : {}), ...(c.inline.startFrom ? { start_from: c.inline.startFrom } : {}) } } : {}), ...(c.parent ? { parent: { id: c.parent } } : {}), ...(c.resolved ? { resolution: { type: 'comment_resolution', ...(c.resolvedBy ? { user: accountJson(c.resolvedBy) } : {}) } } : {}),
+    ...(c.inline ? { inline: { path: c.inline.path, from: c.inline.from ?? null, to: c.inline.to ?? null, ...(c.inline.startTo ? { start_to: c.inline.startTo } : {}), ...(c.inline.startFrom ? { start_from: c.inline.startFrom } : {}), ...(c.inline.outdated ? { outdated: true } : {}) } } : {}), ...(c.parent ? { parent: { id: c.parent } } : {}), ...(c.resolved ? { resolution: { type: 'comment_resolution', ...(c.resolvedBy ? { user: accountJson(c.resolvedBy) } : {}) } } : {}),
     content: { type: 'rendered', raw: c.deleted ? '' : c.body, markup: 'markdown' }, user: accountJson(c.user), links: { html: { href: `https://${WEB_HOST}/${r.fullName}/pull-requests/${p.id}/_/diff#comment-${c.id}` } },
   })
 
@@ -788,6 +795,21 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
       return method === 'DELETE' ? { status: 204 } : { status: 200, body: taskJson(task) }
     }
     if (at.sub === 'mergeability' && at.third === 'checks' && method === 'GET') return { status: 200, body: { values: mergeabilityOf(r, pr) } }
+    // PRQ-5: what somebody says of it as a whole (…/approve, …/request-changes: POST says so, DELETE takes it back), read 2026-12-31
+    if ((at.sub === 'approve' || at.sub === 'request-changes') && !at.third) {
+      const verdict = at.sub === 'approve' ? 'approved' : 'changes_requested'
+      if (method !== 'POST' && method !== 'DELETE') return error(405, 'Method not allowed')
+      if (token.kind !== 'person') return error(403, 'This is only for people.')
+      if (pr.state !== 'OPEN') return error(400, 'This pull request is already closed.')
+      if (method === 'DELETE') {
+        if (pr.verdicts.get(token.account) !== verdict) return error(404, 'You have not said so.')
+        pr.verdicts.delete(token.account)
+        return { status: 204 }
+      }
+      if (pr.verdicts.get(token.account) === verdict) return error(409, verdict === 'approved' ? 'You already approved this pull request.' : 'You already requested changes on this pull request.')
+      pr.verdicts.set(token.account, verdict)
+      return { status: 200, body: { type: 'participant', user: accountJson(token.account), role: 'PARTICIPANT', approved: verdict === 'approved', state: verdict } }
+    }
     if (at.sub === 'merge') return merge(request, r, pr, at, body)
     return error(404, 'Resource not found')
   }

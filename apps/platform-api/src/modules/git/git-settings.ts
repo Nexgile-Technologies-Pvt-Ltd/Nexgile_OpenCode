@@ -1,7 +1,8 @@
 /**
  * BRN-4: the organisation's Git settings (`org_git_settings`; no row is every default). Today one:
  * `agentReadsPersonAccess`, "Agents read only repositories the person can open on the Git host", off by default
- * (person-access.ts says what it does). And whose name stands on commits (PRQ-6, person/service.ts), our bot's by default.
+ * (person-access.ts says what it does). Whose name stands on commits (PRQ-6, person/service.ts), our bot's by default. And whether people
+ * may approve what is their own (PRQ-5), not by default.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { OrgGitSettings } from '@nexgile/platform-client'
@@ -36,6 +37,21 @@ export async function putCommitChoice(tx: OrgTx, userId: string, choice: CommitC
     insert into org_git_settings (org_id, commit_identity, commit_identity_required, updated_by, updated_at) values (${tx.orgId}, ${choice.identity}, ${choice.required}, ${userId}, ${now})
     on conflict (org_id) do update set commit_identity = excluded.commit_identity, commit_identity_required = excluded.commit_identity_required, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
   return was
+}
+
+/** Whether people may approve a pull request of their own here, or one that an agent opened for them (PRQ-5). */
+export async function mayApproveOwn(tx: OrgTx): Promise<boolean> {
+  const [row] = await tx.named('git.settings.approve_own')<{ approveOwn: boolean }>`select approve_own as "approveOwn" from org_git_settings where org_id = ${tx.orgId}`
+  return row?.approveOwn ?? false
+}
+
+/** Writes it, and answers whether it changed. */
+export async function putApproveOwn(tx: OrgTx, userId: string, value: boolean, now: Date): Promise<boolean> {
+  const { count } = await tx.named('git.settings.approve_own_put')`
+    insert into org_git_settings as s (org_id, approve_own, updated_by, updated_at) values (${tx.orgId}, ${value}, ${userId}, ${now})
+    on conflict (org_id) do update set approve_own = excluded.approve_own, updated_by = excluded.updated_by, updated_at = excluded.updated_at where s.approve_own <> excluded.approve_own`
+  // no row before is the default
+  return count > 0
 }
 
 /** Whether the organisation's agents read with the asking person's access (read in its own transaction). */

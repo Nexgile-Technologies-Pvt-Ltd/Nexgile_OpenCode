@@ -17,6 +17,8 @@
  * access of 2 hours, taken as `Bearer`. An answer about users names no address to somebody whom it does not know. The
  * branching model is at `/rest/branch-utils/latest/projects/<key>/repos/<repository>/branchmodel`.
  *
+ * For a review by a person (PRQ-5, #2319): comments with `state: PENDING`, `GET` and `PUT …/review` and `PUT …/participants/<slug>`
+ * (https://developer.atlassian.com/server/bitbucket/rest/v1005/api-group-pull-requests/, read 2026-12-31).
  * For the automatic review (PRQ-3, #2317): comments at an anchor, answers, tasks (`BLOCKER`), conversations that are resolved, comments that
  * are taken away, and reactions at `/rest/comment-likes/latest`.
  *
@@ -28,7 +30,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
-import { rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
+import { movedTo, rowAt, rowsOf, type FakeSpot } from './comment-places.ts'
 import { basicOf } from './fake-git-http.ts'
 import { formParts, type FakeRefChange } from './fake-bitbucket-cloud.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
@@ -65,6 +67,8 @@ export interface FakeServerComment {
   threadResolver?: FakeServerUser
   reactions?: string[]
   answers: FakeServerComment[]
+  /** PRQ-5: written, and not published yet: only its author sees it. */
+  isPending?: boolean
 }
 
 export interface FakeServerPullRequest {
@@ -89,6 +93,9 @@ export interface FakeServerPullRequest {
   updatedAt: number
   closedAt: number | null
   comments: FakeServerComment[]
+  /** PRQ-5: how many messages those who follow it got; the commit that each one read last. */
+  messages: number
+  lastReviewed: Map<FakeServerUser, string>
 }
 
 export interface FakeServerBuild {
@@ -256,10 +263,17 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       links: { self: [{ href: `${baseUrl}/projects/${r.project}/repos/${r.slug}/pull-requests/${p.id}` }] },
     }
   }
+  /** PRQ-5: an anchor moves along with its line; `orphaned`: the line is gone. */
+  const anchorJson = (c: FakeServerComment): object => {
+    const { path, line, lineType, fileType = 'TO' } = c.anchor!
+    const where = repositories.flatMap((r) => r.pullRequests.filter((p) => p.comments.includes(c)).map((p) => ({ r, p })))[0]
+    const now = c.spot && where && fileType === 'TO' ? movedTo(where.r.git, c.spot, where.r.git.head(where.p.source)) : null
+    return { path, line: now?.line ?? line, lineType, fileType, diffType: 'EFFECTIVE', ...(now && now.line === null && line !== null ? { orphaned: true } : {}) }
+  }
   const commentJson = (c: FakeServerComment): object => ({
-    id: c.id, version: c.version, text: c.text, author: userJson(c.author), createdDate: c.createdAt, updatedDate: c.updatedAt, comments: c.answers.map(commentJson), threadResolved: c.resolved, severity: c.severity ?? 'NORMAL', state: c.isDone ? 'RESOLVED' : 'OPEN',
+    id: c.id, version: c.version, text: c.text, author: userJson(c.author), createdDate: c.createdAt, updatedDate: c.updatedAt, comments: c.answers.filter((a) => !a.isPending).map(commentJson), threadResolved: c.resolved, severity: c.severity ?? 'NORMAL', state: c.isPending ? 'PENDING' : c.isDone ? 'RESOLVED' : 'OPEN',
     ...(c.resolver ? { resolver: userJson(c.resolver) } : {}), ...(c.threadResolver ? { threadResolver: userJson(c.threadResolver) } : {}),
-    ...(c.anchor ? { anchor: { path: c.anchor.path, line: c.anchor.line, lineType: c.anchor.lineType, fileType: c.anchor.fileType ?? 'TO', diffType: 'EFFECTIVE' } } : {}), properties: { repositoryId: 1 },
+    ...(c.anchor ? { anchor: anchorJson(c) } : {}), properties: { repositoryId: 1 },
   })
 
   function listOf(request: SourceRequest, items: readonly object[], standard = 25): SourceAnswer {
@@ -415,7 +429,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
   function makePullRequest(r: FakeServerRepository, seed: Parameters<FakeServerRepository['pullRequest']>[0]): FakeServerPullRequest {
     const pr: FakeServerPullRequest = {
       id: pullsOf(r).length + 1, version: 0, title: seed.title ?? `Merge ${seed.source}`, description: seed.description ?? '', state: 'OPEN', draft: seed.draft ?? false, source: seed.source, target: seed.target ?? r.mainBranch, fork: seed.fork ?? null, into: seed.into ?? null,
-      head: r.git.head(seed.source)!, author: seed.author ?? ada(), reviewers: (seed.reviewers ?? []).map((user) => ({ user, status: 'UNAPPROVED' })), mergeCommit: null, createdAt: now(), updatedAt: now(), closedAt: null, comments: [],
+      head: r.git.head(seed.source)!, author: seed.author ?? ada(), reviewers: (seed.reviewers ?? []).map((user) => ({ user, status: 'UNAPPROVED' })), mergeCommit: null, messages: 0, lastReviewed: new Map(), createdAt: now(), updatedAt: now(), closedAt: null, comments: [],
     }
     pullsOf(r).push(pr)
     return pr
@@ -444,6 +458,16 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     if (!commit) return false
     Object.assign(p, { head, mergeCommit: commit, state: 'MERGED', closedAt: now(), updatedAt: now(), version: p.version + 1 })
     return true
+  }
+
+  /** PRQ-5: what somebody says of a pull request as a whole; null: it is so now. */
+  function decide(pr: FakeServerPullRequest, user: FakeServerUser, status: unknown, commit: unknown): SourceAnswer | null {
+    if (status !== 'APPROVED' && status !== 'NEEDS_WORK' && status !== 'UNAPPROVED') return error(400, 'The status is invalid.', 'ArgumentValidationException')
+    if (pr.state !== 'OPEN') return error(409, 'This pull request has already been closed.', 'pull.IllegalPullRequestStateException')
+    if (pr.author === user) return error(409, 'Authors may not update their status.', 'pull.InvalidPullRequestParticipantStatusException')
+    pr.reviewers = [...pr.reviewers.filter((x) => x.user !== user), { user, status }]
+    if (typeof commit === 'string') pr.lastReviewed.set(user, commit)
+    return null
   }
 
   function pullRequests(request: SourceRequest, r: FakeServerRepository, token: Held, at: { id?: string; sub?: string; third?: string }, body: () => Record<string, any>): SourceAnswer {
@@ -485,7 +509,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       return listOf(request, count === 0 ? [] : r.git.history(headOf(r, pr), count).map((c) => commitJson(r, c.sha)))
     }
     if (at.sub === 'activities') {
-      const said = pr.comments.map((c) => ({ id: c.id, createdDate: c.createdAt, user: userJson(c.author), action: 'COMMENTED', commentAction: 'ADDED', comment: commentJson(c), ...(c.anchor ? { commentAnchor: { path: c.anchor.path, line: c.anchor.line, lineType: c.anchor.lineType, orphaned: false } } : {}) }))
+      const said = pr.comments.filter((c) => !c.isPending).map((c) => ({ id: c.id, createdDate: c.createdAt, user: userJson(c.author), action: 'COMMENTED', commentAction: 'ADDED', comment: commentJson(c), ...(c.anchor ? { commentAnchor: { path: c.anchor.path, line: c.anchor.line, lineType: c.anchor.lineType, orphaned: false } } : {}) }))
       return listOf(request, [...said.reverse(), { id: 1, createdDate: pr.createdAt, user: userJson(pr.author), action: 'OPENED' }])
     }
     if (at.sub === 'comments') {
@@ -499,11 +523,14 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
         const place: ReturnType<typeof placeOf> = given.anchor ? placeOf(r, pr, given.anchor) : { anchor: null }
         if ('status' in place) return place
         Object.assign(comment, { ...place, ...(given.severity ? { severity: given.severity } : {}) })
+        if (given.state !== undefined && !['OPEN', 'PENDING'].includes(given.state)) return error(400, 'The state is invalid.', 'ArgumentValidationException')
+        if (given.state === 'PENDING') comment.isPending = true
+        else pr.messages++
         ;(above?.answers ?? pr.comments).push(comment)
         return { status: 201, body: commentJson(comment) }
       }
       const comment = everyComment(pr.comments).find((c) => String(c.id) === at.third)
-      if (!comment) return none(`Comment ${at.third} does not exist.`, 'comment.NoSuchCommentException')
+      if (!comment || (comment.isPending && comment.author !== token.user)) return none(`Comment ${at.third} does not exist.`, 'comment.NoSuchCommentException')
       const outdated = (version: unknown) => (Number(version) === comment.version ? null : error(409, 'You are attempting to modify a comment based on out-of-date information.', 'comment.CommentOutOfDateException'))
       if (method === 'PUT') {
         const { text, version, severity, state, threadResolved } = body()
@@ -528,6 +555,34 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
         return { status: 204 }
       }
       return { status: 200, body: commentJson(comment) }
+    }
+    if (at.sub === 'review' && !at.third) {
+      const mine = (c: FakeServerComment): boolean => (c.isPending === true && c.author === token.user) || c.answers.some(mine)
+      const pending = everyComment(pr.comments).filter((c) => c.isPending && c.author === token.user)
+      const shown = (c: FakeServerComment): object => ({ ...commentJson(c), comments: c.answers.filter((a) => !a.isPending || a.author === token.user).map(shown) })
+      if (method === 'GET') return listOf(request, pr.comments.filter(mine).map(shown))
+      if (method === 'DELETE') {
+        for (const c of [{ answers: pr.comments }, ...everyComment(pr.comments)]) c.answers.splice(0, c.answers.length, ...c.answers.filter((a) => !pending.includes(a)))
+        return { status: 204 }
+      }
+      if (method !== 'PUT') return error(405, 'Method not allowed', 'MethodNotAllowedException')
+      if (pending.length === 0) return none('There is no review in progress.', 'pull.NoSuchPullRequestReviewException')
+      const { commentText, lastReviewedCommit, participantStatus } = body()
+      const refused = participantStatus === undefined ? null : decide(pr, token.user, participantStatus, lastReviewedCommit)
+      if (refused) return refused
+      for (const c of pending) c.isPending = false
+      if (commentText) pr.comments.push(makeComment(token.user, String(commentText)))
+      pr.messages++
+      return { status: 204 }
+    }
+    if (at.sub === 'participants' && at.third) {
+      if (method !== 'PUT') return error(405, 'Method not allowed', 'MethodNotAllowedException')
+      if (at.third !== slugOf(token.user.name)) return error(409, 'You can only change your own status.', 'pull.InvalidPullRequestParticipantStatusException')
+      const { status, lastReviewedCommit } = body()
+      const refused = decide(pr, token.user, status, lastReviewedCommit)
+      if (refused) return refused
+      pr.messages++
+      return { status: 200, body: { user: userJson(token.user), role: 'REVIEWER', approved: status === 'APPROVED', status, lastReviewedCommit } }
     }
     if (at.sub === 'merge') {
       if (pr.state !== 'OPEN') return error(409, 'This pull request has already been closed.', 'pull.IllegalPullRequestStateException')

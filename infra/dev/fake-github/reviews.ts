@@ -7,6 +7,8 @@
  * - `POST …/pulls/:n/comments` (a line, a range, a whole file with `subject_type: file`, an answer with `in_reply_to`), `PATCH` and `DELETE …/pulls/comments/:id`
  *   (https://docs.github.com/en/rest/pulls/comments). `POST …/pulls/:n/comments/:id/replies` answers under the first comment of a conversation only.
  * - `POST …/pulls/comments/:id/reactions` (https://docs.github.com/en/rest/reactions/reactions): one of eight, once for each account.
+ * - `PUT …/pulls/:n/merge` with `sha` and `merge_method` (https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request, PRQ-5): 409 for another head, 405 with
+ *   GitHub's words for a draft, a conflict and missing approvals.
  * - Development routes, as those of dev-pulls.ts (a person at GitHub; no auth):
  *
  * | Route                                                                          | Changes                                    | Webhook sent                              |
@@ -16,6 +18,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:n/delete-comment` `{ comment }`                | the comment is gone                        | `pull_request_review_comment` `deleted`   |
  */
 import type { DevPullsContext } from './dev-pulls.ts'
+import { mergeIntoBase } from './git-data.ts'
 import { git } from './repos.ts'
 import { authorJson, changedFilesJson, nodeId, pullJson, repoJson, type Bases } from './rest.ts'
 import type { Actor, FakeState, Pull, PullReview, ReviewComment } from './state.ts'
@@ -60,25 +63,34 @@ function linesOf(s: FakeState, p: Pull, commit: string, b: Bases): Map<string, H
   }))
 }
 
-/** Whether a comment's line is still in the difference of the newest commit (else GitHub shows it as outdated, and its `line` is null). */
-export function isOutdated(s: FakeState, p: Pull, c: ReviewComment, b: Bases): boolean {
-  if (c.subject === 'file' || c.commitId === undefined) return false
+/**
+ * The line of a comment in the difference of the newest commit: GitHub moves it along with its text (PRQ-5). Null: the line is not in it any more, or was never
+ * one, because the comment is at the file.
+ */
+export function lineNow(s: FakeState, p: Pull, c: ReviewComment, b: Bases): number | null {
+  if (c.subject === 'file') return null
   const head = s.headSha(p)
-  if (!head || head === c.commitId) return false
-  const hunks = linesOf(s, p, head, b).get(c.path)
-  if (!hunks?.some((h) => h[c.side ?? 'RIGHT'].has(c.line))) return true
-  // the same number may be another line now
-  const text = (sha: string) => git(['show', `${sha}:${c.path}`], { cwd: s.gitDir(p.repo) }).stdout.split('\n')[c.line - 1]
-  return (c.side ?? 'RIGHT') === 'RIGHT' && text(head) !== text(c.commitId)
+  if (c.commitId === undefined || !head || head === c.commitId) return c.line
+  const side = c.side ?? 'RIGHT'
+  const hunks = linesOf(s, p, head, b).get(c.path) ?? []
+  const isShown = (line: number) => hunks.some((h) => h[side].has(line))
+  if (side === 'LEFT') return isShown(c.line) ? c.line : null
+  const lines = (sha: string) => git(['show', `${sha}:${c.path}`], { cwd: s.gitDir(p.repo) }).stdout.split('\n')
+  const text = lines(c.commitId)[c.line - 1]
+  const found = lines(head).flatMap((line, i) => (line === text && isShown(i + 1) ? [i + 1] : []))
+  return found.sort((x, y) => Math.abs(x - c.line) - Math.abs(y - c.line))[0] ?? null
 }
+/** Its line is gone: GitHub shows it as outdated. */
+export const isOutdated = (s: FakeState, p: Pull, c: ReviewComment, b: Bases): boolean => c.subject !== 'file' && lineNow(s, p, c, b) === null
 
 export function reviewCommentJson(s: FakeState, p: Pull, c: ReviewComment, b: Bases) {
   const isFile = c.subject === 'file'
-  const line = isFile || isOutdated(s, p, c, b) ? null : c.line
+  const line = lineNow(s, p, c, b)
+  const start = c.startLine && line !== null ? c.startLine + line - c.line : null
   return {
     id: c.id, node_id: nodeId('PRRC', c.id), url: `${b.api}/repos/${p.repo}/pulls/comments/${c.id}`, html_url: `${b.web}/${p.repo}/pull/${p.number}#discussion_r${c.id}`,
     pull_request_url: `${b.api}/repos/${p.repo}/pulls/${p.number}`, body: c.body, path: c.path, line, side: c.side ?? 'RIGHT', subject_type: isFile ? 'file' : 'line',
-    original_line: isFile ? null : c.line, start_line: line === null ? null : (c.startLine ?? null), original_start_line: c.startLine ?? null, start_side: c.startLine ? (c.side ?? 'RIGHT') : null,
+    original_line: isFile ? null : c.line, start_line: start, original_start_line: c.startLine ?? null, start_side: c.startLine ? (c.side ?? 'RIGHT') : null,
     user: authorJson(s, c.author, b), created_at: c.createdAt, updated_at: c.updatedAt ?? c.createdAt, commit_id: s.headSha(p), original_commit_id: c.commitId ?? s.headSha(p),
     pull_request_review_id: c.reviewId ?? null, ...(c.answers ? { in_reply_to_id: c.answers } : {}), author_association: s.user(c.author) ? 'MEMBER' : 'NONE',
   }
@@ -151,6 +163,25 @@ export async function reviewsRoute(s: FakeState, actor: Actor, req: Request, ful
     return json({ id: made.id, node_id: nodeId('REA', made.id), content, user: authorJson(s, login, b), created_at: s.iso() }, known ? 200 : 201)
   }
   const p = /^[1-9]\d*$/.test(rest[1]!) ? s.pull(fullName, Number(rest[1])) : undefined
+  if (rest[2] === 'merge' && rest.length === 3 && req.method === 'PUT') {
+    if (!p) return notFound()
+    if (!s.canWrite(actor, fullName)) return forbidden()
+    const docs = `${DOCS}/pulls/pulls#merge-a-pull-request`
+    const no = (message: string, status = 405) => json({ message, documentation_url: docs }, status)
+    const { sha, merge_method: method = 'merge' } = (await req.json().catch(() => ({}))) as { sha?: unknown; merge_method?: unknown }
+    if (method !== 'merge' && method !== 'squash' && method !== 'rebase') return refused(['merge_method is not included in the list'], docs)
+    if (p.state !== 'open') return no('Pull Request is not mergeable')
+    if (sha !== undefined && sha !== s.headSha(p)) return no('Head branch was modified. Review and try the merge again.', 409)
+    if (p.draft) return no('Pull Request is still a draft')
+    const latest = new Map(p.reviews.filter((r) => r.state !== 'COMMENTED').map((r) => [r.author, r.state]))
+    if ([...latest.values()].includes('CHANGES_REQUESTED')) return no('Changes were requested by a reviewer with write access.')
+    const missing = (p.needs ?? 0) - [...latest.values()].filter((state) => state === 'APPROVED').length
+    if (missing > 0) return no(`At least ${missing} approving review${missing === 1 ? ' is' : 's are'} required by reviewers with write access.`)
+    if (s.mergeable(p) === 'CONFLICTING') return no('Pull Request has merge conflicts')
+    s.mergePull(p, {})
+    p.mergeCommitSha = mergeIntoBase(s, p.repo, { ...p, headSha: p.frozenHeadSha! }, method) ?? p.mergeCommitSha
+    return json({ sha: p.mergeCommitSha, merged: true, message: 'Pull Request successfully merged' })
+  }
   if (rest[2] === 'comments' && rest.length === 5 && rest[4] === 'replies' && req.method === 'POST') {
     // "Replies to replies are not supported."
     const root = p?.reviewComments.find((c) => c.id === Number(rest[3]) && !c.answers)
