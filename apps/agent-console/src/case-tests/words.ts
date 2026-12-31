@@ -28,6 +28,7 @@ const WAITS: Readonly<Record<string, TextKey>> = {
   package_unknown: 'caseTests.waits.package_unknown',
   full: 'caseTests.waits.full',
   not_usable: 'caseTests.waits.not_usable',
+  classed: 'caseTests.waits.classed',
 }
 export const waitsText = ({ t }: Pick<Texts, 't'>, why: string): string => (Object.hasOwn(WAITS, why) ? t(WAITS[why]!) : t('caseTests.waits.other', { why: visible(why) }))
 

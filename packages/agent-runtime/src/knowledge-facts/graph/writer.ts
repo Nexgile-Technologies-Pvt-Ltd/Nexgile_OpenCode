@@ -51,6 +51,8 @@ export interface FactGraphWriterParts {
   isStopped(areaId: string): Promise<boolean>
   /** A person holds this connection back. */
   isHeld(areaId: string, connection: string): Promise<boolean>
+  /** A document of the base has a class that may not lie there (GRD-3), and nobody holds the connection back. Then its facts are taken away there. */
+  mayNotLie?(areaId: string, connection: string): Promise<boolean>
   /** What of a text may go to a system outside, by the rules of the area. Null: nothing. */
   mayLeave(areaId: string, value: Json): Promise<Json | null>
   /** Nothing of ours is over there any more: the change of the setting, for which this person has waited. */
@@ -63,8 +65,8 @@ export interface FactGraphWriterParts {
 
 /** How far the graph of a base is, for people. */
 export interface FactGraphNow {
-  /** `empty`: no link is approved yet, so there is nothing to write. */
-  state: 'empty' | Exclude<FactGraphState, 'left'>
+  /** `empty`: no link is approved yet, so there is nothing to write. `classed`: a document has a class that may not lie there. */
+  state: 'empty' | 'classed' | Exclude<FactGraphState, 'left'>
   since: Date | null
   /** What lies over there, and what is to lie there. */
   facts: number
@@ -129,14 +131,16 @@ export class FactGraphWriter {
 
   /** All the work that is there for an area now. */
   async round(areaId: string, signal: AbortSignal): Promise<void> {
-    const { store, places, isStopped, isHeld } = this.parts
+    const { store, places, isStopped, isHeld, mayNotLie } = this.parts
     const here = places.all(areaId)
     const list = (): Promise<FactGraphRow[]> => store.inArea(areaId, (tx) => listFactGraphs(tx), 'fact_graph.list')
     const rows = await list()
     if (here.size === 0 && rows.length === 0) return this.tell(areaId, [], new Map())
     if (!(await isStopped(areaId))) {
-      await this.sort(areaId, rows, here)
-      for (const [base, place] of here) if (!(await isHeld(areaId, place.connection))) await this.work(areaId, base, place, signal)
+      const closed = new Set<string>()
+      for (const [base, place] of here) if (await mayNotLie?.(areaId, place.connection)) closed.add(base)
+      await this.sort(areaId, rows, here, closed)
+      for (const [base, place] of here) if (closed.has(base) || !(await isHeld(areaId, place.connection))) await this.work(areaId, base, place, signal, closed.has(base))
     }
     const now = await list()
     const changed = await store.inArea(areaId, async (tx) => new Map(await Promise.all(now.map(async ({ id }) => [id, await countDifferences(tx, id)] as const))), 'fact_graph.differences')
@@ -144,7 +148,7 @@ export class FactGraphWriter {
   }
 
   /** What lies where no setting leads any more can only be named to a person. When the setting comes back, it goes on where it was. */
-  private async sort(areaId: string, rows: readonly FactGraphRow[], here: ReadonlyMap<string, FactGraphPlace>): Promise<void> {
+  private async sort(areaId: string, rows: readonly FactGraphRow[], here: ReadonlyMap<string, FactGraphPlace>, closed: ReadonlySet<string>): Promise<void> {
     const { store, clock } = this.parts
     const set = (id: string, state: FactGraphState): Promise<void> => store.inArea(areaId, (tx) => setFactGraphState(tx, id, state, clock.now()), `fact_graph.${state}`)
     for (const { id, base, place, state, changedAt, taken } of rows) {
@@ -157,20 +161,20 @@ export class FactGraphWriter {
       } else if (!isHere) {
         if (state !== 'left') await set(id, 'left')
         else if (isOld > LEFT_TOLD_MS) await store.inArea(areaId, (tx) => deleteFactGraph(tx, id), 'fact_graph.forget')
-      } else if (its?.keeps === null) {
+      } else if (its?.keeps === null || closed.has(base)) {
         if (state !== 'goes') await set(id, 'goes')
       } else if (state === 'left' || (state === 'goes' && taken === null)) await set(id, 'begins')
     }
   }
 
-  private async work(areaId: string, base: string, place: FactGraphPlace, signal: AbortSignal): Promise<void> {
+  private async work(areaId: string, base: string, place: FactGraphPlace, signal: AbortSignal, isClosed: boolean): Promise<void> {
     const { store } = this.parts
     const { rows, map, isThere } = await store.inArea(areaId, async (tx) => ({ rows: (await listFactGraphs(tx, base)).filter((row) => row.place === place.place && !row.taken?.isGone), map: mapFrom(await getFactMap(tx, base)), isThere: (await getBase(tx, base)) !== null }), 'fact_graph.look')
     const [now] = rows
     // the base has gone, and with it all that it knew
     if (now && !isThere && now.state !== 'goes') await store.inArea(areaId, (tx) => setFactGraphState(tx, now.id, 'goes', this.parts.clock.now()), 'fact_graph.goes')
     if (now && (now.state === 'goes' || !isThere)) return this.held(areaId, place, now.id, signal, (row, ends) => this.drop(areaId, place, row, ends))
-    if (place.keeps === null || !isThere || (map.links.length === 0 && !now)) return
+    if (place.keeps === null || isClosed || !isThere || (map.links.length === 0 && !now)) return
     const names = graphNames(map, place.keeps)
     const id = now?.id ?? (await this.begin(areaId, base, place))
     if (id !== null) await this.held(areaId, place, id, signal, (row, ends) => this.fill(areaId, place, row, names, ends))
@@ -291,8 +295,8 @@ export class FactGraphWriter {
 
   /** Everything of ours goes. A node to which something of the customer leads becomes theirs. */
   private async drop(areaId: string, place: FactGraphPlace, row: FactGraphRow, signal: AbortSignal): Promise<void> {
-    const { store, clock, log, isStopped, isHeld, taken } = this.parts
-    const mayGoOn = async (): Promise<boolean> => { signal.throwIfAborted(); return !((await isStopped(areaId)) || (await isHeld(areaId, place.connection))) }
+    const { store, clock, log, isStopped, isHeld, mayNotLie, taken } = this.parts
+    const mayGoOn = async (): Promise<boolean> => { signal.throwIfAborted(); return !((await isStopped(areaId)) || ((await isHeld(areaId, place.connection)) && !(await mayNotLie?.(areaId, place.connection)))) }
     const { types, others } = await store.inArea(areaId, async (tx) => ({ types: await typesOfGraph(tx, row.id), others: await listFactGraphs(tx) }), 'fact_graph.types')
     if (row.names) {
       const { names } = row
@@ -313,8 +317,11 @@ export class FactGraphWriter {
   /** How far the graph of a base is. Null: its facts lie only here. */
   async now(areaId: string, base: string): Promise<FactGraphNow | null> {
     const place = this.parts.places.of(areaId, base)
+    const isClosed = place?.keeps != null && ((await this.parts.mayNotLie?.(areaId, place.connection)) ?? false)
     return this.parts.store.inArea(areaId, async (tx) => {
       const row = (await listFactGraphs(tx, base)).find((one) => one.place === place?.place && !one.taken?.isGone)
+      // what lay there stays until the graph answers
+      if (isClosed) return { state: 'classed' as const, since: row?.changedAt ?? null, facts: 0, things: 0, wanted: 0, waiting: 0, differences: 0, problem: row?.problem ?? null, comparedAt: null }
       if (!row || row.state === 'left') {
         if (!place?.keeps) return null
         const links = mapFrom(await getFactMap(tx, base)).links.map(({ id }) => id)

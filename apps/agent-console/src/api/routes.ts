@@ -10127,7 +10127,7 @@ export interface ApiRoutes {
       to: string
       today: string
       counts: Array<{
-        kind: "runs" | "approvals" | "answers" | "decisions" | "stops" | "texts" | "faults" | "releases" | "roles" | "deleted" | "requests" | "settings" | "keys" | "lists" | "sign_ins"
+        kind: "runs" | "approvals" | "answers" | "decisions" | "stops" | "classes" | "texts" | "faults" | "releases" | "roles" | "deleted" | "requests" | "settings" | "keys" | "lists" | "sign_ins"
         count: number
         exceptions: number | null
       }>
@@ -13589,7 +13589,7 @@ export interface ApiRoutes {
         timeZone: string
       } | null
       own: {
-        state: "empty" | "begins" | "fills" | "settles" | "ready"
+        state: "empty" | "begins" | "fills" | "settles" | "ready" | "classed"
         name: string | null
         since: string | null
         documents: number
@@ -13946,7 +13946,7 @@ export interface ApiRoutes {
         timeZone: string
       } | null
       state: {
-        state: "empty" | "begins" | "fills" | "ready" | "goes"
+        state: "empty" | "begins" | "fills" | "ready" | "goes" | "classed"
         since: string | null
         facts: number
         things: number
@@ -15855,7 +15855,7 @@ export interface ApiRoutes {
       } | null
       graph: {
         title: string
-        state: "empty" | "begins" | "fills" | "ready" | "goes"
+        state: "empty" | "begins" | "fills" | "ready" | "goes" | "classed"
         differences: number
       } | null
     }
@@ -15996,7 +15996,7 @@ export interface ApiRoutes {
       } | null
       graph: {
         title: string
-        state: "empty" | "begins" | "fills" | "ready" | "goes"
+        state: "empty" | "begins" | "fills" | "ready" | "goes" | "classed"
         differences: number
       } | null
     }

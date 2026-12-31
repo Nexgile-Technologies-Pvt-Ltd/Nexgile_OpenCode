@@ -315,6 +315,8 @@ Nobody waits for this store: when it is away, slower than its share of the time,
 
 A knowledge base with a connected index cannot be deleted before the index was taken away.
 
+**A document with a class that may not lie there**: when a document of the base gets a [class of information](classes-of-information.md) that your rules keep from this service, the Runtime takes its whole index away and searches in its own database. The page says so. The index comes back by itself when the document was erased, or when your rules allow the service.
+
 ### The texts of the documents
 
 Only the two stores of Google can hold them.

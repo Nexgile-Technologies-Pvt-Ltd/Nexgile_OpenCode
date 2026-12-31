@@ -578,6 +578,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'case.given_out':
       return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file), fact('runs.fact.testNote', event.note ?? null))
     case 'case.kept_back':
+      // nobody took it back: the case has got a class since
+      if (actor.kind === 'system') return say('waiting', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackClassLate' : 'runs.story.caseKeptBackClass'))
       return say('plain', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackLate' : 'runs.story.caseKeptBack', { who: words.person('id' in actor ? actor.id : '') }))
     case 'case.classed':
       return say('waiting', sentence(`runs.story.caseClassed.${event.because}`, { class: nameOfClass(event.class), who: words.person(event.source ?? '') }), fact('runs.fact.classBefore', event.before && nameOfClass(event.before)))

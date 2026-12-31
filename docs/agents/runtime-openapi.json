@@ -85423,6 +85423,7 @@
                               "answers",
                               "decisions",
                               "stops",
+                              "classes",
                               "texts",
                               "faults",
                               "releases",
@@ -113446,7 +113447,8 @@
                                 "begins",
                                 "fills",
                                 "settles",
-                                "ready"
+                                "ready",
+                                "classed"
                               ]
                             },
                             "name": {
@@ -116273,7 +116275,8 @@
                                 "begins",
                                 "fills",
                                 "ready",
-                                "goes"
+                                "goes",
+                                "classed"
                               ]
                             },
                             "since": {
@@ -131502,7 +131505,8 @@
                                 "begins",
                                 "fills",
                                 "ready",
-                                "goes"
+                                "goes",
+                                "classed"
                               ]
                             },
                             "differences": {
@@ -132477,7 +132481,8 @@
                                 "begins",
                                 "fills",
                                 "ready",
-                                "goes"
+                                "goes",
+                                "classed"
                               ]
                             },
                             "differences": {

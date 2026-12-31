@@ -69,6 +69,7 @@ import {
   talkBecame,
   waitForConnection,
   waitForTalk,
+  raiseClass, askLowerClass, endClassChange,
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, deleteValuesOfRuns, type ForgettingEngine, setRecordDays } from '../deletion.ts'
 import { TalkTexts } from '../../conversations/texts.ts'
@@ -273,6 +274,10 @@ async function fullRun(): Promise<RunScope> {
     await waitForConnection(tx, { connection: 'freight', kind: 'a2a', isMissing: true }, { runId, requestKey: 'read/1' }, `connection-${runId}`, new Date())
     await putPageWait(tx, { id: `pages-${runId}`, fileId: `letter-${runId}`, runId, pages: [1, 2], askedAt: at }, 'draft/letter')
     await addAskedRound(tx, { runId, requestKey: 'read/1', retries: 0 }, { round: 1, asks: { requests: { who: { method: 'elicitation/create', params: { message: `Is it ${ADA}?` } } }, digests: { who: 'd' }, state: `about ${ADA}` }, at })
+    // a text has said a class, and somebody wants a lower one
+    await raiseClass(tx, caseId, { mark: `text ${sha256(file)}`, class: 'protected', rank: 3, source: 'text', runId }, at)
+    await askLowerClass(tx, { id: `lower-${runId}`, of: { caseId }, runId, from: 'protected', to: null, reason: `${ADA} is made up`, askedBy: 'sam', at })
+    await endClassChange(tx, `lower-${runId}`, { decision: 'rejected', by: 'ada', note: `Who says that of ${ADA}?`, at })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
     await addApproval(tx, { ...times, id: `approval-${runId}`, runId, requestKey: 'refund/1', digest: 'd', rule: 'r', title: `Refund to ${ADA}`, effect: 'final', amount: null, request: letter, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
     await addDecision(tx, { id: `no-${runId}`, approvalId: `approval-${runId}`, person: 'sam', answer: 'no', reason: `${ADA} has it already`, wanted: null, role: 'operator', ownReason: null, saw: `Refund to ${ADA}`, seenDigest: 'd', asStandIn: false, at })
@@ -321,6 +326,9 @@ async function fullRun(): Promise<RunScope> {
 const TABLES: Record<string, string> = {
   cases: 'x.id = $case',
   hidden_values: 'x.case_id = $case',
+  case_classes: 'x.case_id = $case',
+  class_marks: 'x.run_id = $run',
+  class_changes: 'x.run_id = $run',
   case_signs: 'x.case_id = $case',
   runs: 'x.id = $run',
   run_steps: 'x.run_id = $run',
@@ -424,6 +432,16 @@ async function filesWith(text: string, folder = w.t.folder): Promise<string[]> {
 
 /** Columns that no person's data is in, and why. A new column of a table above is either emptied or gets a line here. */
 const NOT_PERSONAL: Record<string, string> = {
+  'case_classes.*': 'a class such as PROTECTED, and since when',
+  'class_marks.class': 'a class',
+  'class_marks.before': 'a class',
+  'class_marks.source': 'a word of ours: what has said it',
+  'class_marks.set_aside_by': 'an id',
+  'class_changes.from_class': 'a class',
+  'class_changes.to_class': 'a class',
+  'class_changes.asked_by': 'who did something',
+  'class_changes.decided_by': 'who did something',
+  'class_changes.decision': 'a word of ours',
   'source_answers.package': 'of the package',
   'case_tests.package': 'of the package',
   'wrong_cases.package': 'of the package',
@@ -592,7 +610,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'webhook_calls.*': 'which event a program was told of, and what its server answered: a number or a word of ours',
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'class_marks.mark', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 
@@ -955,7 +973,7 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])

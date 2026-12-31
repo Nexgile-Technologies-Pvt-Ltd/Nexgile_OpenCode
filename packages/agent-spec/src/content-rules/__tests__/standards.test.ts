@@ -91,8 +91,8 @@ const ISM_CHAPTERS: Record<number, [count: number, listed: string]> = {
   15: [75, '1511 1515 2151 2172 2183 2185 2187 2188 2190'],
   16: [35, '0585 0988 1228 1405 1815 1907 1959 1983 1984 1985 1988'],
   17: [135, '0400 0402 1240 1276 1419 1420 1817 1818 1910 1911 1924 2016 2027 2059 2084 2085 2086 2089 2090 2091 2092 2093 2094 2103 2123 2156 2157 2158 2159 2222 2224'],
-  18: [13, '1255 1268 1274'],
-  19: [26, ''],
+  18: [13, '0393 1255 1268 1274'],
+  19: [26, '0270'],
   20: [81, '1181 1182 1781'],
   21: [71, '0507 1139 1553'],
   22: [63, '0651 0659 1288'],
@@ -169,7 +169,7 @@ describe('each standard', () => {
     const set = findLawSet(id)
     const points = pointsOfSet(set)
     expect(points.map((point) => point.id).toSorted()).toEqual(LISTED[id]().toSorted())
-    expect(points.length).toBe({ ccpa: 92, fedramp: 322, mas: 143, 'pdpa-sg': 31, 'privacy-au': 37, ism: 161, pspf: 74, irap: 58 }[id])
+    expect(points.length).toBe({ ccpa: 92, fedramp: 322, mas: 143, 'pdpa-sg': 31, 'privacy-au': 37, ism: 163, pspf: 74, irap: 58 }[id])
     for (const { id: point } of points) expect(TEXTS[wordsOfPoint(id, point)] ?? `no words for ${point}`).toMatch(/^[A-Z].{8,140}$/)
     expect(Object.keys(TEXTS).filter((key) => key.startsWith(`studio.contentRules.sets.points.${id}.`)).length).toBe(points.length)
     expect(set.hasNote).toBeTrue()
@@ -245,12 +245,12 @@ describe('each standard', () => {
 /** What an area says when everything is as the rules want it. */
 const RIGHT: Record<AreaFactId, number | null> = {
   record_days: 365, session_hours: 8, idle_minutes: 15, plain_lines: 0, key_age_days: 40, secret_age_days: 12, access_key_days: 90, unused_keys: 0, unused_people: 0, people_away_days: 12, administrators: 2, mixed_duties: 0, record_copies: 1, record_stream: 1,
-  alerts_on: 3, budgets_on: 1, files_unscanned: 0, network_limited: 1, clock_off_seconds: 0, requests_late: 0,
+  alerts_on: 3, budgets_on: 1, files_unscanned: 0, network_limited: 1, class_rules: 2, clock_off_seconds: 0, requests_late: 0,
 }
 /** And a value for each of them that breaks a rule. */
 const WRONG: Record<AreaFactId, number | null> = {
   record_days: 364, session_hours: 13, idle_minutes: null, plain_lines: 1, key_age_days: 366, secret_age_days: 366, access_key_days: null, unused_keys: 1, unused_people: 3, people_away_days: 46, administrators: 1, mixed_duties: 1, record_copies: 0, record_stream: 0,
-  alerts_on: 0, budgets_on: 0, files_unscanned: 1, network_limited: 0, clock_off_seconds: 3, requests_late: 1,
+  alerts_on: 0, budgets_on: 0, files_unscanned: 1, network_limited: 0, class_rules: 0, clock_off_seconds: 3, requests_late: 1,
 }
 const area = (name: string, over: Partial<AreaSeen['facts'] & object> = {}, more: Partial<AreaSeen> = {}): AreaSeen => {
   const { record_days: keepsDays, ...facts } = { ...RIGHT, ...over }

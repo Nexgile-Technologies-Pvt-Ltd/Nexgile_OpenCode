@@ -56,7 +56,7 @@ async function fill(name: string, parts: readonly Help[], size = 384): Promise<v
 
 /** With the switch `outside_index`, or without it. */
 const startWith = (isOn = true): Promise<Program> =>
-  t.start({ fetch: undefined, search: { models } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n'), isOn ? undefined : ['outside_index']))
+  t.start({ fetch: undefined, search: { models } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', 'organization_rules', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n    content: { classes: [{ scheme: pspf, rules: [{ from: protected, systems: [] }] }] }\n'), isOn ? undefined : ['outside_index']))
 
 beforeAll(async () => {
   store = await startQdrant({ key: KEY })
@@ -289,17 +289,17 @@ test('the connections say of an index that it answers and which base is searched
   expect(await listed()).toMatchObject({ lastTest: { ok: false } })
 })
 
+async function ask(question: string) {
+  const { runId } = await api('olga', 'POST', '/workflows/ask/runs', { input: { number: `q-${++count}`, question } })
+  let run: any
+  await until('the case is over', async () => (run = await api('olga', 'GET', `/runs/${runId}`)).endedAt !== null && run.isSettled)
+  const { events } = await api('olga', 'GET', `/runs/${runId}/events`)
+  return { run, runId, read: events.map(({ event }: any) => event).find(({ type }: any) => type === 'action.done' || type === 'action.failed') }
+}
 test('a workflow finds in it what everybody may see, and its run names the page of the company', async () => {
   const { base } = await connected({ everybody: 'staff' })
   const { release } = await api('olga', 'POST', '/releases', await newRelease({ files: handbookFiles({ base, by: null, limit: null }) }))
   expect((await api('olga', 'POST', `/releases/${release.id}/activate`, { reason: 'It is tested' })).status).toBe(200)
-  const ask = async (question: string) => {
-    const { runId } = await api('olga', 'POST', '/workflows/ask/runs', { input: { number: `q-${++count}`, question } })
-    let run: any
-    await until('the case is over', async () => (run = await api('olga', 'GET', `/runs/${runId}`)).endedAt !== null && run.isSettled)
-    const { events } = await api('olga', 'GET', `/runs/${runId}/events`)
-    return { run, runId, read: events.map(({ event }: any) => event).find(({ type }: any) => type === 'action.done' || type === 'action.failed') }
-  }
   const { run, runId, read } = await ask('How much is the refund?')
   expect(run.state).toBe('done')
   expect(read.output[0]).toMatchObject({ text: 'The refund is 80 euros for a night.', title: 'Refunds' })
@@ -312,6 +312,18 @@ test('a workflow finds in it what everybody may see, and its run names the page 
   await fill('help-v1', HELP.map((one) => ({ ...one, content: one.content.replace('80', '95') })))
   expect((await ask('How much is the refund?')).read.output[0].text).toBe('The refund is 95 euros for a night.')
   await fill('help-v1', HELP)
+})
+
+test('the question of a case with a class that may not go there leaves the Runtime by no way (GRD-3), and the next case is answered', async () => {
+  const { base } = await connected({ everybody: 'staff' })
+  const { release } = await api('olga', 'POST', '/releases', await newRelease({ files: handbookFiles({ base, by: null, limit: null }) }))
+  expect((await api('olga', 'POST', `/releases/${release.id}/activate`, { reason: 'It is tested' })).status).toBe(200)
+  const asked = store.called()
+  const closed = await ask('PROTECTED\n\nHow much is the refund?\n\nPROTECTED')
+  expect(closed.run).toMatchObject({ state: 'failed', error: { code: 'kept', step: 'look' } })
+  expect(store.called()).toBe(asked)
+  expect((await ask('How much is the refund?')).run.state).toBe('done')
+  expect(store.called()).toBeGreaterThan(asked)
 })
 
 test('a store that is away: a person is told so, and a run ends with the step from which it can go on', async () => {

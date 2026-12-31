@@ -203,6 +203,16 @@ describe('what leaves the Runtime', () => {
     expect(await failure(hidden.ask('refund', { where: [{ field: 'region', is: 'equals', values: ['Ann Miller'], orEmpty: false }] }))).toMatchObject({ code: 'kept' })
     expect([...refused.asked, ...hidden.asked]).toEqual([])
   })
+  test('a question about a case whose class may not go there asks nobody, neither the index nor a model (GRD-3)', async () => {
+    const asked: string[] = []
+    const { ask, asked: ofIndex } = world({ ...OPEN, parts_: { whyNotTo: (areaId, connection) => { asked.push(`${areaId} ${connection}`); return Promise.resolve('It has the class PROTECTED.') }, mayLeave: () => Promise.reject(new Error('it was asked')) } })
+    const before = ofIndex.length
+    expect(await failure(ask('refund'))).toMatchObject({ code: 'kept', mayPass: false, message: 'It has the class PROTECTED. Nothing was searched.' })
+    expect([ofIndex.length, new Set(asked).size]).toEqual([before, 1])
+    const open = world({ ...OPEN, parts_: { whyNotTo: () => Promise.resolve(null) } })
+    expect((await open.ask('refund')).parts.length).toBeGreaterThan(0)
+  })
+
   test('when nobody can look at it, it does not leave either', async () => {
     const { ask, asked } = world({ ...OPEN, parts_: { mayLeave: () => Promise.reject(new VectorProblem('away', 'The check does not answer.')) } })
     expect(await failure(ask('refund'))).toMatchObject({ code: 'check_away', mayPass: true, message: 'The check does not answer. So the question does not leave the Runtime, and nothing was searched.' })

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { CheckRequest } from '@nexgile/agent-spec/company-checks'
 import { CheckAway, createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
-import { type ContentPlace, type ContentRequest, type Json, NotNow } from '../../contracts/index.ts'
+import { type ContentPlace, type ContentRequest, type Json, NotNow, type WhyNotTo } from '../../contracts/index.ts'
 import { companyServer, COMPANY_SECRET, type CompanyServer, type ServerFault } from '../../testing/index.ts'
 import { type AreaCheck, type AreaChecks, createCompanyChecks, type HttpCheckServer } from '../index.ts'
 
@@ -11,7 +11,7 @@ afterEach(async () => {
   for (const server of servers.splice(0)) await server.stop()
 })
 
-async function setUp(answer: (request: CheckRequest) => object | Promise<object>, { check = {}, content = {}, server = {} }: { check?: Partial<AreaCheck> | null; content?: object; server?: Partial<HttpCheckServer> } = {}) {
+async function setUp(answer: (request: CheckRequest) => object | Promise<object>, { check = {}, content = {}, server = {}, whyNotTo }: { whyNotTo?: WhyNotTo; check?: Partial<AreaCheck> | null; content?: object; server?: Partial<HttpCheckServer> } = {}) {
   const theirs = await companyServer(answer)
   servers.push(theirs)
   const warned: Array<Record<string, unknown>> = []
@@ -19,8 +19,8 @@ async function setUp(answer: (request: CheckRequest) => object | Promise<object>
   const one: HttpCheckServer = { kind: 'http', id: 'export-control', name: 'Export control', target: { url: theirs.url, headers: { 'x-tenant': 'acme' }, tls: {} }, timeoutMs: 400, key: Buffer.from(COMPANY_SECRET), ...server }
   const checksOf = (): AreaChecks => (check === null ? {} : { [one.id]: { places: ['input', 'from_outside', 'to_model', 'to_system'], away: 'stop', ...check } })
   const store = { inArea: async (area: string, _: unknown, what: string) => void troubles.push(`${area} ${what}`) } as never
-  const { outside } = createCompanyChecks({ servers: [one], checksOf, send: fetch, own: { read: async () => '' }, readKey: async () => '', store, clock: { now: () => new Date() }, log: { warn: (event, details) => void warned.push({ event, ...details }) } })
-  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parseContentPolicy(content), outside })
+  const { outside } = createCompanyChecks({ servers: [one], checksOf, whyNotTo, send: fetch, own: { read: async () => '' }, readKey: async () => '', store, clock: { now: () => new Date() }, log: { warn: (event, details) => void warned.push({ event, ...details }) } })
+  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parseContentPolicy(content), outside, ...(whyNotTo && { classes: { look: async () => null } }) })
   const look = <T extends Json>(value: T, place: ContentPlace = 'to_system', more: Partial<ContentRequest> = {}) => checks.check<T>({ areaId: 'sales', caseId: 'case-1', place, value, ...more } as ContentRequest<T>)
   return { theirs, checks, look, warned, troubles }
 }
@@ -63,6 +63,20 @@ describe('what the server gets', () => {
     const { theirs, look } = await setUp(({ value }) => ({ decision: JSON.stringify(value).includes('price') ? 'stop' : 'go_on' }))
     expect(await look('The price is 5.', 'to_system', { onlyOwn: true })).toMatchObject({ verdict: 'refuse' })
     expect(theirs.asked).toHaveLength(1)
+  })
+
+  test('nothing of a case whose class does not name the server (GRD-3): a person is asked, because it will never answer', async () => {
+    const asked: unknown[] = []
+    const whyNotTo: WhyNotTo = async (area, of, system) => (asked.push([area, of.textsOf, system]), of.textsOf?.includes('case-9') ? `Nothing of it may go to "${system}".` : null)
+    for (const away of ['stop', 'ask'] as const) {
+      const { theirs, look, troubles } = await setUp(() => ({ decision: 'go_on' }), { whyNotTo, check: { away } })
+      expect(await look('The visit is on Friday.', 'to_system', { caseId: 'case-9' })).toMatchObject({ verdict: 'ask', gaps: [{ by: 'Export control' }] })
+      // nothing is wrong with the server
+      expect([theirs.asked, troubles]).toEqual([[], []])
+      expect(await look('The visit is on Friday.')).toMatchObject({ verdict: 'pass' })
+      expect(theirs.asked).toHaveLength(1)
+    }
+    expect(asked.slice(0, 2)).toEqual([['sales', ['case-9'], 'export-control'], ['sales', ['case-1'], 'export-control']])
   })
 
   test('the whole answer to a person: nothing of it is shown while it is written, when the area asks the server about answers', async () => {

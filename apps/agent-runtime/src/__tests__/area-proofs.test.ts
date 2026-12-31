@@ -32,7 +32,7 @@ test('lines that are not encrypted: each kind counts once, and this machine is n
 
 test('what the settings say is told as numbers', () => {
   const facts = (text: string, id = 'finance') => factsOfSettings(read(text, SAFE), id)
-  expect(facts(SOUND)).toEqual({ session_hours: 12, idle_minutes: null, plain_lines: 0, record_copies: 0, record_stream: 0, alerts_on: 0, budgets_on: 0, files_unscanned: 0, network_limited: 0 })
+  expect(facts(SOUND)).toEqual({ session_hours: 12, idle_minutes: null, plain_lines: 0, record_copies: 0, record_stream: 0, alerts_on: 0, budgets_on: 0, files_unscanned: 0, network_limited: 0, class_rules: 0 })
   for (const fact of Object.keys(facts(SOUND))) expect(AREA_FACT_IDS as readonly string[]).toContain(fact)
   expect(facts(SOUND.replace('  clientId: agents\n', '  clientId: agents\n  sessionHours: 8\n  idleMinutes: 15\n'))).toMatchObject({ session_hours: 8, idle_minutes: 15 })
   expect(facts(add('record:\n  copies: { folder: ./copies }\ntelemetry:\n  record: { file: ./record.jsonl }'))).toMatchObject({ record_copies: 1, record_stream: 1 })
@@ -46,11 +46,16 @@ test('files that nobody looks at for viruses count only where people can hand in
   expect([facts([]), facts(['files']), facts(['knowledge'])]).toEqual([0, 1, 1])
 })
 
+test('rules for classes: those that hold in the area now, and none without the part', () => {
+  const settings = read(finance("    content: { classes: [{ scheme: pspf, rules: [{ from: protected, systems: [] }, { from: secret, systems: [] }] }] }\n", ['organization_rules']), SAFE)
+  expect([factsOfSettings(settings, 'finance').class_rules, factsOfSettings(settings, 'sales').class_rules, factsOfSettings(settings, 'finance', { alerts: {}, limits: 0, classes: 5 }).class_rules]).toEqual([2, 0, 5])
+})
+
 test('alerts and limits: what holds in the area now, and what the file says while nobody asks for now', () => {
   const settings = read(finance('', ['alerts', 'budgets']), SAFE)
-  const now = { alerts: { failed: { on: true }, slow: { on: false }, cost: { on: true } }, limits: 2 }
+  const now = { alerts: { failed: { on: true }, slow: { on: false }, cost: { on: true } }, limits: 2, classes: 3 }
   expect(factsOfSettings(settings, 'finance', now)).toMatchObject({ alerts_on: 2, budgets_on: 2 })
-  expect(factsOfSettings(settings, 'finance', { alerts: {}, limits: 0 })).toMatchObject({ alerts_on: 0, budgets_on: 0 })
+  expect(factsOfSettings(settings, 'finance', { alerts: {}, limits: 0, classes: 0 })).toMatchObject({ alerts_on: 0, budgets_on: 0 })
   // a unit in Studio limits an area that has none of its own, also without the part
   expect(factsOfSettings(settings, 'sales', now)).toMatchObject({ alerts_on: 0, budgets_on: 2 })
   expect(factsOfSettings(settings, 'sales')).toMatchObject({ alerts_on: 0, budgets_on: 0 })

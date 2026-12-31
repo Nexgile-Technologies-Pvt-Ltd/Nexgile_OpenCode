@@ -9,7 +9,7 @@ const URL = 'https://www.protectivesecurity.gov.au/pspf-annual-release'
  * its classes, about technology and about suppliers stands here with its number. Of each other part one line says how many requirements it has.
  */
 export const pspf: LawSet = {
-  id: 'pspf', edition: 1, asOf: '2026-12-31', hasNote: true,
+  id: 'pspf', edition: 2, asOf: '2026-12-31', hasNote: true,
   rules: rulesOf(URL, {
     areas: 'PSPF-0071 PSPF-0129',
     'roles-recorded': 'PSPF-0130',
@@ -17,16 +17,20 @@ export const pspf: LawSet = {
     releases: 'PSPF-0090',
     inventory: 'PSPF-0089',
     erase: 'PSPF-0073 PSPF-0074',
+    'class-lowered': 'PSPF-0058',
     'log-ends': 'PSPF-0073 PSPF-0074',
     'away-people': 'PSPF-0186',
     'network-limited': 'PSPF-0214',
-    'roles-reviewed': 'PSPF-0102',
+    'class-rules': 'PSPF-0061 PSPF-0062 PSPF-0068 PSPF-0075 PSPF-0131',
+    'roles-reviewed': 'PSPF-0058 PSPF-0102',
     'restore-tried': 'PSPF-0106',
     providers: 'PSPF-0040 PSPF-0041 PSPF-0042 PSPF-0043 PSPF-0046 PSPF-0077 PSPF-0109 PSPF-0111',
     'incident-plan': 'PSPF-0026 PSPF-0028',
     'up-to-date': 'PSPF-0099',
     'second-factor': 'PSPF-0101',
     abroad: 'PSPF-0046 PSPF-0079 PSPF-0083',
+    'class-marked': 'PSPF-0061 PSPF-0067',
+    'class-allowed': 'PSPF-0088',
   }),
   points: {
     edition: 'Release 2026',

@@ -65,6 +65,7 @@ export const numberIn = (language: string, value: number): string => new Intl.Nu
 export function stateText({ t, language }: Says, { state, facts, wanted, problem, differences }: Pick<GraphState, 'state' | 'facts' | 'wanted' | 'problem' | 'differences'>): { tone: PillTone; text: string } {
   if (state === 'goes') return { tone: 'info', text: t('bases.graph.state.goes') }
   if (problem !== null) return { tone: 'bad', text: t('bases.graph.state.problem') }
+  if (state === 'classed') return { tone: 'none', text: t('bases.graph.state.classed') }
   if (state === 'empty') return { tone: 'none', text: t('bases.graph.state.empty') }
   if (state !== 'ready') return { tone: 'info', text: t('bases.graph.state.fills', { share: new Intl.NumberFormat(language, { style: 'percent' }).format(wanted === 0 ? 0 : Math.min(facts / wanted, 0.99)) }) }
   return differences > 0 ? { tone: 'info', text: t('bases.graph.state.changed') } : { tone: 'good', text: t('bases.graph.state.ready') }

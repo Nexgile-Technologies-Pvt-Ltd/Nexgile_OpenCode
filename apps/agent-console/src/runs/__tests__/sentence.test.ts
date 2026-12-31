@@ -282,7 +282,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
       person, { type: 'case.class_decided', v: 1, change: 'change-1', file, before: 'protected', class: to, decision, askedBy: 'person-1', person: decision === 'outdated' ? null : 'person-2', note: decision === 'rejected' ? 'It is not deleted yet' : null },
     ]),
   ])),
-  ...[true, false].map((mayHaveLeft): [Actor, RunEvent] => [person, { type: 'case.kept_back', v: 1, test: 'test-1', mayHaveLeft }]),
+  ...[person, { kind: 'system' } as const].flatMap((actor) => [true, false].map((mayHaveLeft): [Actor, RunEvent] => [actor, { type: 'case.kept_back', v: 1, test: 'test-1', mayHaveLeft }])),
   program({}), [letterReader, program({ writtenBy: 'agent', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] })],
   ended('done', { files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] }), ended('failed', { exit: 1, errors: 'Ada Example is missing' }), ended('lost', { exit: null, output: '' }),
   ...LIMITS.map((limit) => ended('broke_off', { limit, exit: null })),
