@@ -8,11 +8,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { securityProblem } from './problems'
 import { severityWord, stateWords } from './words'
 
-export const CARD = 'min-w-0 rounded-xl border border-border bg-raised'
-export const LABEL = 'text-label-sm font-medium'
-export const FIELD = 'min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
-export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accent'
-export const LINK = `rounded-sm text-label-sm font-medium text-accent hover:text-foreground ${FOCUS}`
+export { CARD, FIELD, FOCUS, LABEL, LINK } from '../looks'
 const MARK = 'inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium'
 
 const SEVERITY: Readonly<Record<CodeFindingSeverity, { icon: LucideIcon; look: string }>> = {

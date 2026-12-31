@@ -103,6 +103,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.types.setup.step_ending.description': 'team',
   'web.security.settings.acceptNeedsAdmin': 'team',
   'web.setupStep.asked': 'team',
+  'web.wiki.first.askAdmin': 'team',
+  'web.wiki.settings.audienceExample': 'team',
   'web.setupStep.finished.anonymous': 'team',
   'web.setupStep.finished.named': 'team',
   'web.setupStep.askedBy': 'team',

@@ -5,8 +5,9 @@ import { CODE_FINDING_LIMITS as L, type CodeFindingRow } from '@nexgile/platform
 import { formatNumber } from '../../format'
 import { useUnsentText } from '../../studio/unsent'
 import { FIELD } from './parts'
-import { Frame, Labelled } from './SayDialogs'
-import { useStep } from './use-step'
+import { Labelled } from '../Labelled'
+import { useStep } from '../use-step'
+import { Frame } from './SayDialogs'
 
 export const canRepair = ({ state }: Pick<CodeFindingRow, 'state'>): boolean => state === 'new' || state === 'confirmed'
 

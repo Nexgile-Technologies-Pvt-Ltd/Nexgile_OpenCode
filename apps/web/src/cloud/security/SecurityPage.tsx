@@ -34,7 +34,7 @@ import { CARD, FIELD, FOCUS, LABEL, LINK, NotRead, Refused } from './parts'
 import { securityProblem } from './problems'
 import { canRepair, RepairDialog } from './RepairDialog'
 import { SayAccepted, SayAssignee, SayNoProblem, SaySeverity, type Said } from './SayDialogs'
-import { useStep } from './use-step'
+import { useStep } from '../use-step'
 import { useFinding, useFindingList, useGroups, useNumbers, type SecurityClient } from './use-findings'
 import { areaWord, foundByWord, kindWord, severityWord, stateWord, untilRepairedWords, weekWords } from './words'
 

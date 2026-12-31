@@ -58,6 +58,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   unsubscribe: 'web.titles.unsubscribe',
   agents: 'web.titles.agents',
   security: 'web.titles.security',
+  wiki: 'web.titles.wiki',
   home: 'web.titles.home',
   cowork: 'web.titles.cowork',
   agentsNew: 'web.titles.newWorkspace',

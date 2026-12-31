@@ -10,9 +10,10 @@ import { repositoryChoices } from '../../shell/repository-choices'
 import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { filterOf, type Asked } from './asked'
 import { FIELD, Refused } from './parts'
-import { Labelled } from './SayDialogs'
-import { useStep } from './use-step'
-import { useAnswer, type SecurityClient } from './use-findings'
+import { Labelled } from '../Labelled'
+import { useStep } from '../use-step'
+import { useAnswer } from '../use-answer'
+import type { SecurityClient } from './use-findings'
 
 const REPOSITORY_PAGES = 20
 export type Choice = Pick<Repository, 'id' | 'defaultBranch'> & { name: string }
