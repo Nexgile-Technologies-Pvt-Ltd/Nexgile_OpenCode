@@ -120,7 +120,7 @@ function LineRow({ line, ...props }: LinesProps & { line: RecoveryReportLine }) 
   const [why, state] = [line.state === 'open' ? costWords(line) : null, stateWords(line)]
   const elsewhere = [...new Set(othersOf(props.report.lines, line).flatMap((l) => (l.page && l.page.title !== line.page?.title ? [l.page.title] : [])))]
   return (
-    <li className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-2 py-3 @lg:grid-cols-[8.5rem_minmax(0,1fr)_auto] @lg:items-center" data-report-line={line.id} data-report-kind={line.kind} data-report-state={line.state}>
+    <li className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-2 py-3 pointer-coarse:gap-y-3.5 @lg:grid-cols-[8.5rem_minmax(0,1fr)_auto] @lg:items-center" data-report-line={line.id} data-report-kind={line.kind} data-report-state={line.state}>
       <div className="flex flex-wrap items-center gap-1.5"><LineChip kind={line.kind} />{line.isNew && line.state === 'open' && <span className="rounded-md bg-accent-tint px-1.5 py-0.5 text-caption font-medium text-accent" data-report-new="">{t('specs.recovery.report.isNew')}</span>}</div>
       <div className="flex min-w-0 flex-col gap-0.5 text-label-sm">
         <h4 className="font-semibold wrap-anywhere"><SheetLink sheet={lineSheet(line.id)} className="rounded-sm hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:relative pointer-coarse:-my-3.5 pointer-coarse:block pointer-coarse:py-3.5"><span dir="auto">{line.title}</span></SheetLink></h4>
