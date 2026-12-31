@@ -14,7 +14,7 @@
  */
 import { SqlFailure, type RawAnswer } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
-import type { OrgTx } from '@nexgile/db'
+import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { bytesInWords } from '@nexgile/shared/databases'
 import type { DataEstimate, DataPrice, DataReason, DataRows } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
@@ -48,6 +48,8 @@ export interface Asked {
 export const PERSON_AT_ONCE = 3
 /** For the estimate alone. */
 const ESTIMATE_MS = 30_000
+/** So long an answer waits for the database of the platform. */
+const AWAY_MS = 45_000
 
 const CHANGED = 'The connection or your right to ask it was changed while the question ran, so its rows are not given.'
 
@@ -278,7 +280,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   return ended(no, answer)
 
   async function ended(why: NoAnswer | null, given: RawAnswer | null): Promise<Asked> {
-    return env.db.withOrg(orgId, async (tx) => {
+    return insist(() => env.db.withOrg(orgId, async (tx) => {
       // somebody took the right away, hid a column or paused the connection while it ran
       const isGiven = given !== null && (await maySee(tx))
       const no = why ?? (isGiven ? null : new NoAnswer('stopped', 'stopped', CHANGED, bytes))
@@ -288,8 +290,22 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
       const question = await store.questionById(tx, questionId)
       if (!question) throw new ApiError('not_found')
       if (isWritten) await tellAsked(env, tx, question)
-      return { question, answer: no || !isWritten ? null : rowsOf(given!, read.notes) }
-    }, { name: 'data.ended' })
+      // written by the try before this one, whose line broke before it was heard: only an answer that is here ends as `ok`
+      return { question, answer: no || question.state !== 'ok' ? null : rowsOf(given!, read.notes) }
+    }, { name: 'data.ended' }))
+  }
+}
+
+/** What a warehouse has read is paid for, so its answer waits while the database of the platform is away. After that the question is lost (jobs.ts). */
+async function insist<T>(work: () => Promise<T>): Promise<T> {
+  const until = performance.now() + AWAY_MS
+  for (let wait = 250; ; wait = Math.min(wait * 2, 2_000)) {
+    try {
+      return await work()
+    } catch (error) {
+      if (!isDbUnavailable(error) || performance.now() + wait > until) throw error
+      await Bun.sleep(wait)
+    }
   }
 }
 

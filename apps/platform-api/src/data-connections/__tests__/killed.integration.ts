@@ -79,6 +79,19 @@ afterAll(async () => {
   await shop?.close()
 }, 60_000)
 
+test('two copies beside each other: a question that comes to both at the same moment is asked once', async () => {
+  const other = start()
+  const both = await Promise.all([spare, other])
+  for (let round = 0; round < 5; round++) {
+    const id = Bun.randomUUIDv7()
+    const answers = await Promise.all(both.map((one) => ask(one, id)))
+    expect(answers.filter((answer) => answer?.rows)).toHaveLength(1)
+    const [stands] = (await x.w.t.admin`select (select count(*)::int from data_questions where id = ${id} and state = 'ok') as asked, (select count(*)::int from audit_events where details->>'question' = ${id}) as told`) as Array<{ asked: number; told: number }>
+    expect({ ...stands }).toEqual({ asked: 1, told: 1 })
+  }
+  ;(await other).kill('SIGKILL')
+}, 120_000)
+
 test(`${KILLS} kills in the middle of a question: it is asked once, ends once, and stands once in the audit log`, async () => {
   const next = numbers(2366)
   const ids: string[] = []
