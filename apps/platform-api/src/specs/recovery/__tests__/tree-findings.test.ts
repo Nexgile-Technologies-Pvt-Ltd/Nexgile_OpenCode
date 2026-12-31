@@ -114,6 +114,9 @@ describe('the end of a tree', () => {
     const pages = [{ key: 'P1', name: 'Search', places: [] }, { key: 'P2', name: 'Opening hours', places: [] }]
     const { features } = finishedTree(tree({ features: [feature({ code: 'SEA', name: 'Finding things', page: 'P1' })] }), pages, folders)
     expect(features.map((f) => [f.code, f.name, f.page])).toEqual([['SEA', 'Search', 'P1'], ['OH', 'Opening hours', 'P2']])
+    // WLK-3: a feature with the name of a page that the answer forgot is that page, and so is only one of them
+    const forgot = finishedTree(tree({ features: [feature({ code: 'OPN', name: 'Opening  Hours', from: ['a1'] }), feature({ code: 'SEA', name: 'Search', page: 'P1' }), feature({ code: 'SE2', name: 'search' })] }), pages, folders).features
+    expect(forgot.map((f) => [f.code, f.page, f.from.length])).toEqual([['OPN', 'P2', 1], ['SEA', 'P1', forgot[1]!.from.length], ['SE2', null, forgot[2]!.from.length]])
     // a page that somebody deleted meanwhile gives no name
     expect(finishedTree(tree({ features: [feature({ name: 'Finding things', page: 'P9' })] }), [], folders).features.map((f) => f.name)).toEqual(['Finding things'])
   })

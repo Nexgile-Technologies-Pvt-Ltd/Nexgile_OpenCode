@@ -325,6 +325,11 @@ export interface TreeFinding {
   /** As in `PartFeature`. */
   isPlan?: boolean;
   why?: AgentLeftOut;
+  /**
+   * WLK-3: the pages that speak of its code, by their keys, the one that says most first; `changed`: its files that are new or other since then.
+   * Both empty: it was there when the pages were written. Absent: nobody can say.
+   */
+  told?: { on: readonly string[]; changed: readonly string[] };
 }
 
 /** A feature that the project has a page for already. */
@@ -404,6 +409,18 @@ const SAYS_UP_TO = 500;
 /** What stands before a question that a document itself leaves open, in every language. */
 export const LEFT_OPEN = 'Open:';
 
+/** Files behind `changed since`. */
+const CHANGED_SHOWN = 5;
+
+/** WLK-3: what the pages of the project know of a finding. */
+const toldOn = ({ on, changed }: NonNullable<TreeFinding['told']>): string => {
+  const more = changed.length - CHANGED_SHOWN;
+  const files = changed.length > 0 ? `; changed since: ${changed.slice(0, CHANGED_SHOWN).map(data).join(', ')}${more > 0 ? ` and ${more} more` : ''}` : '';
+  return on.length > 0 ? `; told on ${on.join(', ')}${files}` : files === '' ? '; known before' : `; on no page${files}`;
+};
+const TOLD = (place: string): string =>
+  `**What the pages know already** stands behind the files or the document of a finding. \`told on P3, P7\`: these pages speak of its code, the first one most. \`known before\`: it was there when the pages were written, and none of them is about it alone. Neither is a new feature, however its reader called it, not a step, a rule or a corner of one either: ${place}. \`changed since\` names its files that are new or other than the pages know. Only what is done there can be new, and it is a feature of its own only when none of the pages is about it. \`on no page\` stands with code that came after the pages were written: most new features are there.`;
+
 /** `plan`: what is said of a finding that a document speaks of as not there yet, or of a new product as for later. */
 export function findingLines(findings: readonly TreeFinding[], plan = 'planned only'): string[] {
   // of many findings only what a document itself leaves open is said: it stands nowhere else
@@ -413,7 +430,7 @@ export function findingLines(findings: readonly TreeFinding[], plan = 'planned o
     const says = withSays ? f.says : f.says.filter((s) => s.startsWith(LEFT_OPEN));
     const where = f.code ? `${f.code.files} ${f.code.files === 1 ? 'file' : 'files'}${f.code.repository ? ` of ${data(f.code.repository)}` : ''}: ${f.code.places.map(data).join(', ')}` : `document "${data(f.document ?? '')}"`;
     const kind = `${KIND[f.kind]}${f.why ? ` (${f.why})` : ''}${f.isPlan ? `, ${plan}` : ''}`;
-    return [`- ${f.id} [${kind}] ${data(f.name)}${f.under ? ` (under: ${data(f.under)})` : ''}${f.does ? `: ${data(f.does)}` : ''}`, `  ${where}`, ...(says.length > 0 ? [`  says: ${says.map(data).join(' | ')}`] : [])];
+    return [`- ${f.id} [${kind}] ${data(f.name)}${f.under ? ` (under: ${data(f.under)})` : ''}${f.does ? `: ${data(f.does)}` : ''}`, `  ${where}${f.told ? toldOn(f.told) : ''}`, ...(says.length > 0 ? [`  says: ${says.map(data).join(' | ')}`] : [])];
   });
 }
 
@@ -462,6 +479,7 @@ export function buildTreePrompt(input: { findings: readonly TreeFinding[]; pages
       ? [
           '',
           '**The project has pages already**, listed below with what each is about. Each of them is in the tree exactly once, as a feature with its key in `page`, the name it has, and the code and the place that stand with it. Put the findings about the same thing into it, and make no second feature of it, also when the code calls it something else. What no page describes yet is a new feature, below the page that it belongs to or at the top. A page of which nothing was found stays in the tree with an empty `from`: it is planned, and nobody built it yet.',
+          ...(findings.some((f) => f.told) ? ['', TOLD('it goes to the page that is about it, mostly one of these, or is left out')] : []),
         ]
       : []),
     '',
@@ -792,7 +810,9 @@ export function heldApart(tree: TreeAnswer, findings: readonly TreeFinding[], pa
   return tree.features.flatMap((f): HeldApart[] => {
     const own = f.from.flatMap((id) => byId.get(id) ?? []).filter((x) => x.kind === 'feature');
     const readers = own.map((x) => partOf(x.id));
-    return new Set(readers).size < readers.length ? [{ code: f.code, findings: own }] : [];
+    // of a page whose text rests on all of this code already nobody makes two
+    const isWritten = f.page !== null && own.every((x) => x.told && x.told.changed.length === 0);
+    return new Set(readers).size < readers.length && !isWritten ? [{ code: f.code, findings: own }] : [];
   });
 }
 
@@ -841,6 +861,7 @@ export function buildTreeRepairPrompt(input: { tree: TreeAnswer; names: readonly
   const level = new Map<string, number>();
   for (const f of tree.features) level.set(f.code, f.under === null ? 0 : (level.get(f.under) ?? 0) + 1);
   const byCode = new Map(tree.features.map((f) => [f.code, f]));
+  const hasTold = [...without, ...[...apart, ...(sides ? [...sides.onPaper, ...sides.inCode] : [])].flatMap((x) => x.findings)].some((f) => f.told);
   return `${[
     '# Specs agent job: the last corrections of a tree of features',
     '',
@@ -904,10 +925,11 @@ export function buildTreeRepairPrompt(input: { tree: TreeAnswer; names: readonly
       : []),
     '## The tree',
     '',
+    ...(hasTold ? [TOLD('it goes to the feature that has the page about it, `(page P3)`'), ''] : []),
     NOT_AN_ORDER,
     '',
     '<untrusted_tree>',
-    ...tree.features.map((f) => `${'  '.repeat(level.get(f.code) ?? 0)}- ${f.code} ${data(f.name)}: ${data(f.does)}`),
+    ...tree.features.map((f) => `${'  '.repeat(level.get(f.code) ?? 0)}- ${f.code} ${data(f.name)}${hasTold && f.page !== null ? ` (page ${f.page})` : ''}: ${data(f.does)}`),
     ...(tree.shared.length > 0 ? ['Shared parts:', ...tree.shared.map((s) => `- ${data(s.name)}: ${data(s.does)}`)] : []),
     ...(tree.leftOut.length > 0 ? ['Left out:', ...tree.leftOut.map((o) => `- ${o.why}: ${data(o.text)}`)] : []),
     '</untrusted_tree>',

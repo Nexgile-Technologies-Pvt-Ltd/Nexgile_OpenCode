@@ -4,24 +4,37 @@
  * compares. A feature without a page is left out when all of its files are as the last run read them and pages tell of them; it says which
  * pages. A person sees it in the list of what is left out, and takes it back with one click.
  *
- * In doubt it stays in: a page too many is seen, a feature that is missing is not. It stays when one of its files changed, also one that it only
- * reads; when no page tells of a file, or the file belongs to a feature whose page was never written or is gone; when a document came after
- * that run, or asks for what is not built; and when one of its parts stays.
+ * In doubt it stays in: a page too many is seen, a feature that is missing is not. It stays when one of its files says something else, or it
+ * reads one that is new (what changed in one that it only reads is told where that file is); when no page tells of a file, or the file belongs
+ * to a feature whose page was never written or is gone; when a document came after that run, or one that changed since asks for what is not
+ * built; and when one of its parts stays.
+ *
+ * Before that the agent of the tree is told which pages speak of the code of each finding (`toldFindings`): it is the one who can say of a file
+ * that changed whether what is new in it is a thing of its own.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { RecoveryRepository } from '@nexgile/platform-client'
+import type { TreeFinding } from '@nexgile/spec-model/product-reading'
 import { treeOfCommit, type CoverageEnv } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import type { RepositoryTree } from '../design-docs/tree-cache.ts'
+import { differencesOf } from '../feature-rechecks/differences.ts'
+import { readPairs } from '../feature-rechecks/look.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { filesOfTheTree, type ReadingRow } from './reading-store.ts'
+import { pagesOfTree, type ReadProduct } from './reading-tree.ts'
 import type { RunRow } from './store.ts'
-import type { PlacedFeature, PlacedPath } from './tree-places.ts'
+import type { FoundThing, PlacedFeature, PlacedPath } from './tree-places.ts'
 
 /** Pages that the reason names. */
 const PAGES_NAMED = 3
+/** Files that are other than at the last run: with more of them each counts as changed, and none is read. */
+export const COMPARED_FILES = 200
 
-/** The last run before this one that wrote pages of features. */
+/**
+ * The last run before this one that got through, or wrote a page of a feature before it was stopped. One that was stopped before says nothing:
+ * neither its tree nor the code that it read is on any page.
+ */
 export interface RunBefore {
   id: string
   createdAt: Date
@@ -36,26 +49,48 @@ export async function runBefore(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>
   const [row] = await tx.named('specs.recovery.run_before')<{ id: string; createdAt: Date; repositories: RecoveryRepository[] }>`
     select id, created_at as "createdAt", repositories from recovery_runs r
     where org_id = ${tx.orgId} and project_id = ${run.projectId} and id <> ${run.id}
-      and exists (select 1 from recovery_features f where f.org_id = r.org_id and f.run_id = r.id and f.page_name is not null)
+      and way = 'tree' and kind = 'write' and ended_at is not null
+      and (state = 'done' or exists (select 1 from recovery_documents d where d.org_id = r.org_id and d.run_id = r.id and d.kind = 'feature' and d.document_id is not null))
     order by created_at desc, id desc limit 1`
   return row ? { id: row.id, createdAt: row.createdAt, commits: new Map(row.repositories.flatMap((r) => (r.commitSha ? [[r.id, r.commitSha] as const] : []))) } : null
 }
 
-/** The files that are not as they were at a commit; null: nobody can say. */
-export async function changedSince(env: CoverageEnv, orgId: string, repo: ProjectRepository, commitSha: string | undefined, now: RepositoryTree): Promise<((path: string) => boolean) | null> {
+/**
+ * Which of these files do not say what they said at a commit; null: nobody can say. A comment, an import or a line that is broken elsewhere is no
+ * change (feature-rechecks/differences.ts): of up to `COMPARED_FILES` files that are other than before the text of both commits is read.
+ */
+export async function changedSince(env: CoverageEnv, orgId: string, repo: ProjectRepository, commitSha: string | undefined, now: RepositoryTree, files: readonly string[]): Promise<((path: string) => boolean) | null> {
   if (commitSha === undefined) return null
   if (commitSha === now.commitSha) return () => false
   try {
     const then = await treeOfCommit(env, orgId, repo, { type: 'commit', name: commitSha })
-    return (path) => {
-      const was = then.files.get(path)
-      return was === undefined || was.sha !== now.files.get(path)?.sha
+    const other = files.filter((path) => then.files.get(path)?.sha !== now.files.get(path)?.sha)
+    const changed = new Set(other)
+    const both = other.filter((path) => then.files.has(path))
+    if (both.length > 0 && both.length <= COMPARED_FILES) {
+      const ref = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
+      const pairs = await readPairs(env.host(orgId, repo), ref, repo, { from: commitSha, to: now.commitSha }, both.map((path) => ({ path, previousPath: path })))
+      for (const pair of pairs) if (differencesOf([pair]).changed.length === 0) changed.delete(pair.path!)
     }
+    return (path) => changed.has(path)
   } catch (err) {
     // the run goes on without: then what the pages tell already may be in the tree once more
     env.logger.warn('The code of the last recovery run could not be compared', { event: 'specs.recovery.compare_code_failed', repository_id: repo.id, error: err instanceof Error ? err.name : 'error' })
     return null
   }
+}
+
+/** Of a run whose reading was compared with the last one: the code of now, and what the pages tell of it; null: there is nothing to compare with. */
+export async function comparedWithBefore(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' | 'withCovered'>, readings: readonly ReadingRow[], repositories: CodeNow['repositories']): Promise<{ now: CodeNow; told: ToldCode } | null> {
+  const now = { ...changedFiles(readings), repositories }
+  const before = now.compared.size > 0 && comparesWithBefore(run, tx.orgId) ? await runBefore(tx, run) : null
+  return before && { now, told: await toldCode(tx, run.projectId, before) }
+}
+
+/** What was read of a product, with the pages that speak of the code of each finding already: what the agent of the tree is shown, and asked about. */
+export async function toldProduct(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId' | 'withCovered'>, readings: readonly ReadingRow[], product: ReadProduct): Promise<ReadProduct> {
+  const compared = await comparedWithBefore(tx, run, readings, product.repositories)
+  return compared ? { ...product, findings: toldFindings(product.findings, product.found, compared.now, compared.told, pagesOfTree(readings)) } : product
 }
 
 /** What the pages of the project tell of the code, by the file. */
@@ -68,6 +103,8 @@ export interface ToldCode {
   unwritten: readonly PlacedPath[]
   /** The files of Knowledge that the last run read, and that are as they were. */
   documents: ReadonlySet<string>
+  /** Every feature of the last run has its page. */
+  isWhole: boolean
 }
 
 export const fileKey = (repositoryId: string, path: string): string => `${repositoryId}:${path}`
@@ -86,10 +123,10 @@ export async function toldCode(tx: OrgTx, projectId: string, before: RunBefore):
     const of = pages.get(key) ?? new Map<string, number>()
     pages.set(key, of.set(r.documentId, r.times))
   }
-  const [left] = await tx.named('specs.recovery.unwritten')<{ places: PlacedPath[] }>`
-    select coalesce(jsonb_agg(p), '[]'::jsonb) as places
-    from recovery_features f cross join lateral jsonb_array_elements(f.places) p
-    where f.org_id = ${tx.orgId} and f.run_id = ${before.id} and f.state = 'in' and p ->> 'repositoryId' is not null and p -> 'alsoRead' is null
+  const [left] = await tx.named('specs.recovery.unwritten')<{ places: PlacedPath[]; features: number }>`
+    select coalesce(jsonb_agg(p) filter (where p ->> 'repositoryId' is not null and p -> 'alsoRead' is null), '[]'::jsonb) as places, count(distinct f.id)::int as features
+    from recovery_features f left join lateral jsonb_array_elements(f.places) p on true
+    where f.org_id = ${tx.orgId} and f.run_id = ${before.id} and f.state = 'in'
       and not exists (
         select 1 from spec_documents d
         where d.org_id = f.org_id and d.deleted_at is null and d.kind = 'feature'
@@ -98,17 +135,21 @@ export async function toldCode(tx: OrgTx, projectId: string, before: RunBefore):
   const newer = read.size === 0 ? [] : await tx.named('specs.recovery.newer_documents')<{ id: string }>`
     select distinct file_id as id from knowledge_versions where org_id = ${tx.orgId} and file_id = any(${`{${[...read].join(',')}}`}::uuid[]) and uploaded_at > ${before.createdAt}`
   for (const { id } of newer) read.delete(id)
-  return { pages, titles: new Map(rows.map((r) => [r.documentId, r.title])), unwritten: left!.places, documents: read }
+  return { pages, titles: new Map(rows.map((r) => [r.documentId, r.title])), unwritten: left!.places, documents: read, isWhole: left!.features === 0 }
 }
 
-/** The repositories that the plan compared with the last run, and the files that changed since. */
-export function changedFiles(readings: ReadonlyArray<Pick<ReadingRow, 'kind' | 'repositoryId' | 'part'>>): Pick<CodeNow, 'compared' | 'changed'> {
+/** The repositories that the plan compared with the last run, and the files that changed since, their documents too. */
+export function changedFiles(readings: ReadonlyArray<Pick<ReadingRow, 'repositoryId' | 'part'>>): Pick<CodeNow, 'compared' | 'changed'> {
   const compared = new Set<string>()
   const changed = new Set<string>()
   for (const r of readings) {
-    if (r.kind !== 'code' || r.part.changed === undefined) continue
-    compared.add(r.repositoryId!)
-    for (const path of r.part.changed) changed.add(fileKey(r.repositoryId!, path))
+    if (r.part.changed === undefined) continue
+    if (r.repositoryId === null) {
+      for (const key of r.part.changed) changed.add(key)
+      continue
+    }
+    compared.add(r.repositoryId)
+    for (const path of r.part.changed) changed.add(fileKey(r.repositoryId, path))
   }
   return { compared, changed }
 }
@@ -142,6 +183,45 @@ function filesOfPlaces(places: Iterable<readonly [whose: string, place: PlacedPa
   return out
 }
 
+/** The pages that say most of something, the first one most. One that names a line of it beside the rest does not tell of it. */
+function tellMost(times: ReadonlyMap<string, number>, told: Pick<ToldCode, 'titles'>): string[] {
+  const most = [...times].toSorted((a, b) => b[1] - a[1] || (told.titles.get(a[0])! < told.titles.get(b[0])! ? -1 : 1))
+  return most.filter(([, n]) => n * 3 >= most[0]![1]).slice(0, PAGES_NAMED).map(([page]) => page)
+}
+
+const addTimes = (times: Map<string, number>, of: ReadonlyMap<string, number>): void => { for (const [page, n] of of) times.set(page, (times.get(page) ?? 0) + n) }
+
+/**
+ * The findings, each with the pages that speak of its code by the keys of the prompt, and with the files of it that changed since. Neither of the two:
+ * it was there when the pages were written, and the last run made no page of it. A finding that the last run cannot have known, or did not get to,
+ * comes back as it is. Pure.
+ */
+export function toldFindings(findings: readonly TreeFinding[], found: readonly FoundThing[], now: CodeNow, told: ToldCode, pages: ReadonlyArray<{ id: string; key: string }>): TreeFinding[] {
+  const keys = new Map(pages.map((p) => [p.id, p.key]))
+  const things = new Map(found.map((f) => [f.id, f]))
+  const unwritten = new Set(filesOfPlaces(told.unwritten.map((p) => ['', p] as const), now.repositories).get(''))
+  const isRead = (s: FoundThing['sources'][number]): boolean =>
+    s.kind === 'knowledge' ? told.documents.has(s.id) : s.kind === 'repository' && now.compared.has(s.id) && !now.changed.has(fileKey(s.id, s.title))
+  return findings.map((finding) => {
+    const { code, sources } = things.get(finding.id)!
+    if (!code) return told.isWhole && sources.length > 0 && sources.every(isRead) ? { ...finding, told: { on: [], changed: [] } } : finding
+    // a reader who saw two things in one file gives it to the first one, and the other one reads it too
+    const files = (code.files.length > 0 ? code.files : code.alsoReads).map((path) => ({ path, key: fileKey(code.repositoryId, path) }))
+    // what the last run was to write and did not is on no page, also when one names a line of it
+    if (!now.compared.has(code.repositoryId) || files.some(({ key }) => unwritten.has(key))) return finding
+    const times = new Map<string, number>()
+    for (const { key } of files) addTimes(times, told.pages.get(key) ?? new Map())
+    return { ...finding, told: { on: tellMost(times, told).flatMap((page) => keys.get(page) ?? []), changed: files.flatMap(({ path, key }) => (now.changed.has(key) ? [path] : [])) } }
+  })
+}
+
+/** Without the features that nobody found: no page, no code, no document, and nothing below them. The agent takes them from what it knows of the pages. */
+export function foundFeatures(features: readonly PlacedFeature[]): PlacedFeature[] {
+  const below = Map.groupBy(features, (f) => f.under)
+  const isFound = (f: PlacedFeature): boolean => f.page !== null || f.places.length + f.sources.length > 0 || (below.get(f.code) ?? []).some(isFound)
+  return features.filter(isFound)
+}
+
 /** The features of a tree that pages tell of already, by their codes, each with the titles of these pages. Pure. */
 export function writtenBefore(features: readonly PlacedFeature[], now: CodeNow, told: ToldCode): Map<string, string[]> {
   const ownFiles = filesOfPlaces(features.flatMap((f) => f.places.flatMap((p) => (p.alsoRead ? [] : [[f.code, p] as const]))), now.repositories)
@@ -154,14 +234,16 @@ export function writtenBefore(features: readonly PlacedFeature[], now: CodeNow, 
   const look = (f: PlacedFeature): Map<string, number> | null => {
     const parts = (below.get(f.code) ?? []).map(look)
     if (f.page !== null || parts.includes(null) || f.places.some((p) => !now.compared.has(p.repositoryId))) return null
-    if (f.differs.some((d) => d.notBuilt) || f.sources.some((s) => s.kind === 'knowledge' && !told.documents.has(s.id))) return null
+    if (f.sources.some((s) => s.kind === 'knowledge' && !told.documents.has(s.id))) return null
+    if (f.differs.some((d) => d.notBuilt) && f.sources.some((s) => s.kind === 'repository' && now.changed.has(fileKey(s.id, s.title)))) return null
     const own = ownFiles.get(f.code) ?? []
-    if ((own.length === 0 && parts.length === 0) || !own.every(isTold) || readFiles.get(f.code)?.some((file) => now.changed.has(file))) return null
+    const read = readFiles.get(f.code) ?? []
+    // what it does stands in files that other features write down: it is told when these are as they were
+    const isAllOfOthers = own.length === 0 && parts.length === 0
+    if (!own.every(isTold) || (isAllOfOthers ? !read.some(isTold) || read.some((file) => now.changed.has(file) || unwritten.has(file)) : read.some((file) => now.changed.has(file) && !told.pages.has(file)))) return null
     const times = new Map<string, number>()
-    for (const of of [...own.map((file) => told.pages.get(file)!), ...parts.map((p) => p!)]) for (const [page, n] of of) times.set(page, (times.get(page) ?? 0) + n)
-    const most = [...times].toSorted((a, b) => b[1] - a[1] || (told.titles.get(a[0])! < told.titles.get(b[0])! ? -1 : 1))
-    // a page that names one of its lines beside the rest does not tell of the feature
-    out.set(f.code, most.filter(([, n]) => n * 3 >= most[0]![1]).slice(0, PAGES_NAMED).map(([page]) => told.titles.get(page)!))
+    for (const of of [...(isAllOfOthers ? read : own).map((file) => told.pages.get(file) ?? new Map<string, number>()), ...parts.map((p) => p!)]) addTimes(times, of)
+    out.set(f.code, tellMost(times, told).map((page) => told.titles.get(page)!))
     return times
   }
   for (const f of below.get(null) ?? []) look(f)

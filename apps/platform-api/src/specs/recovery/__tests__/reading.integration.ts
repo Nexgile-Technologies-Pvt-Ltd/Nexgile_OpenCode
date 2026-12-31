@@ -888,14 +888,44 @@ describe('a second run says only what is new (WLK-3)', () => {
     expect(back.features.filter((f) => f.state === 'left_out')).toEqual([])
   })
 
-  test('a run that somebody stopped before it wrote does not count, and nothing is new when nothing changed', async () => {
+  test('a run that somebody stopped before it wrote a page does not count, also when its tree was approved, and nothing is new when nothing changed', async () => {
     const { s, first } = await wroteOnce()
     await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id = ${first} and code = 'ORD-PAY'`
     const stopped = await readAll(s)
     ok(await act(s, stopped, 'stop'), RecoveryRun)
     const all = { CAT: 'Catalogue', 'CAT-REV': 'Catalogue, Orders', ORD: 'Orders', 'ORD-RET': 'Orders', 'ORD-PAY': 'Orders' }
     expect(seen(await treeOf(stopped))).toEqual(all)
-    expect(seen(await treeOf(await readAll(s)))).toEqual(all)
+    // its tree was approved, so its features have their names; it read the push as well, and no page tells of that
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    const approved = await readAll(s)
+    await w.t.admin`update recovery_features set page_name = lower(code) where run_id = ${approved}`
+    ok(await act(s, approved, 'stop'), RecoveryRun)
+    const changed = { ...all, ORD: 'in', 'ORD-RET': 'in' }
+    expect(seen(await treeOf(approved))).toEqual(changed)
+    expect(seen(await treeOf(await readAll(s)))).toEqual(changed)
+  })
+
+  test('a comment, an import or a line that is broken elsewhere is no change; the agent is told what the pages know of each finding', async () => {
+    const { s, first, pages } = await wroteOnce()
+    await push(OWN, { 'src/orders/returns.ts': "import { days } from './days'\n\n/** Sent back within the days below. */\nexport const RETURN_DAYS =\n  30\n", 'src/orders/place.ts': 'export function placeOrder() { return 1 }\n', 'src/orders/gift.ts': 'export const gift = 1\n' })
+    requests.length = 0
+    const id = await readAll(s)
+    const [{ changed }] = (await w.t.admin`select part -> 'changed' as changed from recovery_readings where run_id = ${id} and kind = 'code'`) as [{ changed: string[] }]
+    expect(changed.toSorted()).toEqual(['src/orders/gift.ts', 'src/orders/place.ts'])
+    expect(seen(await treeOf(id))).toMatchObject({ CAT: 'Catalogue', 'ORD-RET': 'Orders', ORD: 'in', 'ORD-PAY': 'in' })
+    const asked = requests.map((r) => JSON.stringify(r)).find((r) => r.includes('<untrusted_findings>'))!
+    const [{ key }] = (await w.t.admin`select p ->> 'key' as key from recovery_readings r, jsonb_array_elements(r.part -> 'pages') p where r.run_id = ${id} and r.kind = 'tree' and p ->> 'id' = ${pages.CAT}`) as [{ key: string }]
+    expect(asked).toContain(`src/catalogue/search.ts; told on ${key}`)
+    expect(asked).toContain('changed since: src/orders/')
+    // the payments: the last run was to write them, and did not
+    expect(asked).toMatch(/1 file: src\/payments\/\\+n/)
+    // what a first run is asked has none of it
+    ok(await act(s, id, 'stop'), RecoveryRun)
+    await w.t.admin`update recovery_runs set state = 'stopped' where id = ${first}`
+    await w.t.admin`update recovery_features set document_id = null where run_id = ${first}`
+    requests.length = 0
+    await readAll(s)
+    expect(requests.map((r) => JSON.stringify(r)).join('\n')).not.toMatch(/What the pages know already|told on P/)
   })
 
   test('nothing is left out of a first run, of one that takes everything again, when the page is gone, and when nobody can say what changed', async () => {

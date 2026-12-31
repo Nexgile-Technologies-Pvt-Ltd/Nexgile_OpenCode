@@ -16,7 +16,10 @@ export interface ReadingPart {
   /** Of the code: the files that the reader sees, and those beside them that nobody opens. */
   files?: string[]
   rest?: string[]
-  /** WLK-3: those of both that changed since the last run (written-before.ts). Absent: there was none, or nobody can say. */
+  /**
+   * WLK-3: those of both that changed since the last run (written-before.ts). Absent: there was none, or nobody can say. Of documents: those of the
+   * repositories, each with its connection in front (`fileKey`).
+   */
   changed?: string[]
   /** The files are shown whole, not as outlines. */
   isWhole?: boolean

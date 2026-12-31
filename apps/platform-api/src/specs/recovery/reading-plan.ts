@@ -21,14 +21,14 @@ import { unusedFiles } from '../unused-code/service.ts'
 import { errorOrWait, planFiles, type RecoveryPlanEnv } from './jobs.ts'
 import { filesLeftOut } from './left-out.ts'
 import { LeftOutFiles } from './plan.ts'
-import { codeParts, sortFiles, type CodeFileToRead, type DocumentToRead, type UnreadKind } from './read-parts.ts'
+import { codeParts, sortFiles, type CodeFileToRead, type DocumentPiece, type DocumentToRead, type UnreadKind } from './read-parts.ts'
 import { guidesOf, knowledgeToRead } from './reading-documents.ts'
 import type { NewReading, ReadingPart } from './reading-store.ts'
 import { writtenForProduct } from './new-product.ts'
 import type { RunRow } from './store.ts'
 import { unreadRows, type PlacedLeftOut } from './tree-places.ts'
 import { copiedTickets, documentsToRead, ticketRows } from './whole-product.ts'
-import { changedSince, comparesWithBefore, runBefore } from './written-before.ts'
+import { changedSince, comparesWithBefore, fileKey, runBefore } from './written-before.ts'
 
 /** What a repository that nobody read is said to be: the run's own list has the exact reason. */
 export const whyNotRead = (error: RecoveryError): RecoveryNotReadReason => (error === 'access_refused' ? 'no_access' : 'failed')
@@ -94,13 +94,14 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
       const files = sorted.code.filter((f) => !isHidden(f.path))
       const out = new LeftOutFiles()
       planFiles(tree, new Set(), excluded, out)
+      const guides = guidesOf(repo.id, tree.files, (path) => isHidden(path) || excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`)))
       listed.push({
         repo,
         commitSha: tree.commitSha,
         code: files,
         unread: sorted.unread,
-        guides: guidesOf(repo.id, tree.files, (path) => isHidden(path) || excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`))),
-        hasChanged: before && (await changedSince(env, orgId, repo, before.commits.get(repo.id), tree)),
+        guides,
+        hasChanged: before && (await changedSince(env, orgId, repo, before.commits.get(repo.id), tree, [...files.map((f) => f.path), ...guides.map((g) => g.title)])),
       })
       repositories.push({ id: repo.id, fullName: repo.fullName, commitSha: tree.commitSha, files: files.length, planned: files.length, leftOut: out.rows(), truncated: tree.truncated, error: null })
     } catch (err) {
@@ -144,9 +145,13 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
     const has = changesOf.get(p.repositoryId)
     return has ? { changed: [...p.files, ...p.rest].filter(has) } : {}
   }
+  const changedGuides = (pieces: readonly DocumentPiece[]): Pick<ReadingPart, 'changed'> => {
+    const changed = new Set(pieces.flatMap((d) => (d.kind === 'repository' && changesOf.get(d.id)?.(d.title) ? [fileKey(d.id, d.title)] : [])))
+    return changed.size > 0 ? { changed: [...changed] } : {}
+  }
   const readings: NewReading[] = [
     ...parts.map((p) => ({ kind: 'code' as const, repositoryId: p.repositoryId, commitSha: commitOf.get(p.repositoryId)!, part: { files: p.files, ...(p.rest.length > 0 ? { rest: p.rest } : {}), ...changed(p), isWhole } })),
-    ...documents.parts.map((part) => ({ kind: 'documents' as const, repositoryId: null, commitSha: null, part: { pieces: part } })),
+    ...documents.parts.map((part) => ({ kind: 'documents' as const, repositoryId: null, commitSha: null, part: { pieces: part, ...changedGuides(part) } })),
   ].map((r, i) => ({ ...r, id: Bun.randomUUIDv7(), position: i + 1 }))
   return { repositories, readings, read, leftOut, isNew, error: null }
 }
