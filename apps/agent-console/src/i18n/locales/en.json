@@ -19777,6 +19777,7 @@
   "workbenches.repositories.checks.red": "The checks of {{on}} are red. Repairs so far: {{tries}} of {{most}}.",
   "workbenches.repositories.is.changed": "changed here only",
   "workbenches.repositories.is.failed": "did not work",
+  "workbenches.repositories.is.noCommit": "no commit yet",
   "workbenches.repositories.is.open": "pull request {{number}}",
   "workbenches.repositories.is.pushed": "pushed",
   "workbenches.repositories.is.unchanged": "nothing changed",
