@@ -17,9 +17,9 @@ import { standing, type PricedOffer } from '../../modules/ai-settings/model-word
 
 /** What an answer takes: everything that it reads for the first time, what it still knows of the request before, and what it writes and thinks. */
 export const SIZES: Record<PricedWork, WorkSize> = {
-  read: { read: 62_000, cached: 230_000, written: 3_500 },
-  other: { read: 60_000, cached: 300_000, written: 6_000 },
-  check: { read: 125_000, cached: 850_000, written: 15_000 },
+  read: { read: 72_000, cached: 260_000, written: 4_000 },
+  other: { read: 70_000, cached: 300_000, written: 6_500 },
+  check: { read: 100_000, cached: 650_000, written: 12_000 },
   build: { read: 240_000, cached: 1_600_000, written: 40_000 },
 }
 /** With Recommended the helpers of long work read with the quick model: so much of the work is theirs. */
