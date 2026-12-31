@@ -119,6 +119,12 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
   const namesAround = (text: SqlFragment) => tx.fragment`(
     ${text} ~* ('(^|[^[:alnum:]-])' || replace(pl.children, '.', '\\.') || '[0-9]') or ${text} ~* ('(^|[^[:alnum:]-])' || replace(pl.parent, '.', '\\.') || '($|[^[:alnum:].-])'))`
 
+  /**
+   * A file that was deleted and can be brought back for 30 days: its row is there, and nobody may open it. It is no thing of its own any
+   * more, as after those days, so nobody reads that they may not open it. One that is not for this person stays hidden.
+   */
+  const isDeleted = (file: SqlFragment) => tx.fragment`exists (select 1 from knowledge_files gf where gf.org_id = ${org} and gf.id = ${file} and gf.status = 'deleted')`
+
   /** The sources that count at the documents and the places of the step. */
   const sources = tx.fragment`(
     select o.r, o.w, r.* from own o join requirement_sources r on r.org_id = ${org} and r.document_id = o.id where o.whole and r.removed_at is null and r.activated_at is not null
@@ -233,7 +239,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
         join open_points op on op.org_id = ${org} and op.id = z.point_id and op.project_id = ${c.projectId} and op.kind = 'contradiction' and op.state = 'open'
         join open_point_sides b on b.org_id = op.org_id and b.point_id = op.id and b.id <> z.id
         left join spec_documents d on ${inProject} and d.id = b.document_id
-      where b.file_id is not null or d.id is not null` },
+      where (b.file_id is not null and not ${isDeleted(tx.fragment`b.file_id`)}) or d.id is not null` },
     { part: 'documents', from: ['spec'], ways: START, sql: tx.fragment`
       select n.r, case when s.project_id = ${c.projectId} then 'spec:' || s.id else 'closed:' || s.id end, 'contradicts', 'out', ${none}
       from n join spec_overlaps v on v.org_id = ${org} and (v.spec_a = n.id or v.spec_b = n.id) and v.level = 'conflict' and v.agreed_at is null
@@ -242,7 +248,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
 
     // ── sources ─────────────────────────────────────────────────────────────
     { part: 'sources', from: [...DOCUMENTS, 'place'], ways: UP, sql: tx.fragment`
-      select r.r, case when r.kind = 'knowledge' and r.file_id is not null then 'knowledge:' || r.file_id when wi.id is not null then 'work_item:' || wi.id else 'source:' || r.id end,
+      select r.r, case when r.kind = 'knowledge' and r.file_id is not null and not (r.label is not null and ${isDeleted(tx.fragment`r.file_id`)}) then 'knowledge:' || r.file_id when wi.id is not null then 'work_item:' || wi.id else 'source:' || r.id end,
         case when r.kind in ('open_point', 'conclusion') then 'refers_to' else 'decided_in' end, 'up', r.quote, ${sourcePlace},
         jsonb_build_object('id', r.id, 'kind', r.kind, 'fileId', r.file_id, 'missingFileId', r.missing_file_id, 'refId', r.ref_id, 'passageRemoved', r.passage_removed_at is not null, 'label', r.label, 'url', r.url,
           'heading', r.heading_path[cardinality(r.heading_path)], 'documentId', r.document_id, 'saidBy', (select u.display_name from users u where u.id = r.said_by), 'saidAt', r.said_at,
@@ -258,7 +264,7 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
       from pl join feature_rules f on f.org_id = ${org} and f.document_id = pl.doc and ${isOf(tx.fragment`f.ref`)} and f.gone_at is null
         join rule_reason_pairs p on p.org_id = f.org_id and p.rule_id = f.id and p.decision is null and p.fit >= ${RULE_FIT.reason}
         join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id and w.gone_at is null and w.outcome = 'done'
-      where pl.w in ('start', 'up')` }]),
+      where pl.w in ('start', 'up') and (w.file_id is null or not ${isDeleted(tx.fragment`w.file_id`)})` }]),
     { part: 'sources', from: ['knowledge', 'work_item'], ways: START, sql: tx.fragment`
       select z.r, case when z.gone or z.anchor like '#%' then ${ref(d)} else 'place:' || d.id || '/' || z.anchor end, 'decided_in', 'down', z.quote, case when not z.gone and z.anchor like '#%' then z.anchor end, jsonb_strip_nulls(jsonb_build_object('passage', z.passage))
       from (select n.r, r.document_id, r.anchor, r.anchor_gone_at is not null as gone, r.quote, r.id as passage from n join requirement_sources r on r.org_id = ${org} and r.file_id = n.id where n.k = 'knowledge' and n.w = 'start' and r.removed_at is null and r.activated_at is not null
@@ -273,10 +279,11 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
     { part: 'sources', from: [...DOCUMENTS, 'work_item'], ways: START, sql: tx.fragment`
       select z.r, 'knowledge:' || l.file_id, 'refers_to', 'out', ${none}
       from (select n.r, 'work_item' as type, n.id from n where n.k = 'work_item' and n.w = 'start' union all select o.r, 'document', o.id from own o where o.whole and o.w = 'start') z
-        join knowledge_links l on l.org_id = ${org} and l.target_type = z.type and l.target_id = z.id` },
+        join knowledge_links l on l.org_id = ${org} and l.target_type = z.type and l.target_id = z.id where not ${isDeleted(tx.fragment`l.file_id`)}` },
     { part: 'sources', from: DOCUMENTS, ways: START, sql: tx.fragment`
       select o.r, 'knowledge:' || m.target_ref, 'refers_to', 'out', ${none}
-      from own o join spec_document_mentions m on m.org_id = ${org} and m.document_id = o.id and m.target_kind = 'knowledge' where o.whole and o.w = 'start'` },
+      from own o join spec_document_mentions m on m.org_id = ${org} and m.document_id = o.id and m.target_kind = 'knowledge'
+      where o.whole and o.w = 'start' and not ${isDeleted(tx.fragment`(case when m.target_ref ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then m.target_ref::uuid end)`)}` },
     { part: 'sources', from: ['knowledge'], ways: START, sql: tx.fragment`
       select n.r, ${ref(d)}, 'refers_to', 'in', ${none}
       from n join spec_document_mentions m on m.org_id = ${org} and m.project_id = ${c.projectId} and m.target_kind = 'knowledge' and m.target_ref = n.id::text join spec_documents d on ${inProject} and d.id = m.document_id
