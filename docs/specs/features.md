@@ -379,7 +379,7 @@ complete a page is (EAS-1, DPH-6). The same numbers stand everywhere: on the pag
   again for it.
 - **Open** is not the same as a **flag**. A flag is an open comment that says what is wrong with a text: it contradicts another one, something is missing or
   unclear, it is written twice, or the code differs. An agent or a person sets it, and a person decides it.
-- **How far the work is** follows from the feature's changes: *in work* while an open change has a work item that began, *planned* while it has an open one,
+- **How far the work is** follows from the feature's changes: *being built* while an open change has a work item that began, *planned* while it has an open one,
   *built* when it has a finished one, code is named for it, or [finished work from the past](work-items.md#the-work-that-is-already-done) made it, else
   *not built*. Somebody with a role on a part of the project reads the same, although the lines of code themselves are not shown to them.
 - **Tests** says whether a test case checks one of its rules, or a criterion of a change of it. Somebody who may not read the project's test cases is not
