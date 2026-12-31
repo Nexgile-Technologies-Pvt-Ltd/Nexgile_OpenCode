@@ -118,6 +118,8 @@ export function widthsFor(columns: readonly Column[], room: number): number[] {
 }
 
 export const columnName = ({ t }: Pick<Texts, 't'>, id: ColumnId): string => t(`runs.column.${id}` as TextKey)
+/** The same in a table of such rows, and wherever its columns are chosen: the newest run of a conversation is its last message. */
+export const nameOfColumn = (texts: Pick<Texts, 't'>, id: ColumnId, by: RowsBy): string => (id === 'last' && by === 'conversation' ? texts.t('runs.column.last.conversation') : columnName(texts, id))
 
 /**
  * Where a page of rows begins, as the route takes it. An address from before the table has the place of a list in it, `<time>~<id>`: it goes on behind the same

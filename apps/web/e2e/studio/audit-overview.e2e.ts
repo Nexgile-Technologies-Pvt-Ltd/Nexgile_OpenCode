@@ -296,6 +296,13 @@ test('phone, zoom, light and dark: nothing goes sideways and axe finds nothing s
       await expectNoSeriousViolations(page)
     }
   }
+  // a phone has no room for thirty days: the newest one is there first
+  await open(page, org)
+  const days = overview(page).getByRole('group', { name: 'By day' }).getByRole('button')
+  await expect(days).toHaveCount(30)
+  await expect(days.last()).toBeInViewport()
+  await expect(days.first()).not.toBeInViewport()
+  await open(page, org, '?days=7')
   await page.setViewportSize({ width: 1440, height: 900 })
   // refused, by the keyboard alone
   await page.locator('[data-audit-time]').focus()

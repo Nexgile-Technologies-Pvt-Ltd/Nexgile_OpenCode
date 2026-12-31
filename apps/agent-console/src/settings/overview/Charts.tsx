@@ -2,7 +2,7 @@
  * The three charts above the list of the changes (SEE-6): by day, by what became of them, by setting. Each part is a button that shows its changes alone, here
  * and in the list, and shows all again when it is pressed once more. A part says its number in words, so nothing is said by length or colour alone.
  */
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { CARD } from '../../ui/card.ts'
 import { settingName } from '../words.ts'
@@ -35,6 +35,11 @@ function Steps({ overview, asked, onFilter }: ChartsProps) {
   const active = Math.min(at, times.length - 1)
   const most = Math.max(1, ...times.map(({ all }) => all))
   const labels = labelsOf(texts, overview)
+  const row = useRef<HTMLDivElement>(null)
+  // a narrow window has no room for all days: then the newest ones are there first
+  useLayoutEffect(() => {
+    if (row.current) row.current.scrollLeft = row.current.scrollWidth
+  }, [times.length, times[0]?.from])
   const go = (event: KeyboardEvent, index: number): void => {
     const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: times.length - 1 }[event.key]
     if (next === undefined || !times[next]) return
@@ -45,7 +50,7 @@ function Steps({ overview, asked, onFilter }: ChartsProps) {
   const title = t(`changes.over.by.${step}`)
   return (
     <Card name="times" title={title}>
-      <div role="group" aria-label={title} className="-m-1 flex min-h-36 min-w-0 flex-1 gap-1 overflow-x-auto p-1 sm:gap-[min(0.5rem,1.5%)]">
+      <div ref={row} role="group" aria-label={title} className="-m-1 flex min-h-36 min-w-0 flex-1 gap-1 overflow-x-auto p-1 sm:gap-[min(0.5rem,1.5%)]">
         {times.map(({ from, to, all, notDone }, index) => {
           const isAlone = asked.from === from && asked.to === to
           const words = t('changes.over.bar', { when: daysIn(texts, from, to), count: all, number: numberIn(texts, all), notDone: numberIn(texts, notDone) })

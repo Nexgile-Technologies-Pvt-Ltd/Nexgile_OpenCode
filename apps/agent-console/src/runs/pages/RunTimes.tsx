@@ -15,7 +15,7 @@ import { WeekOfModels } from '../../models/pages/WeekOfModels.tsx'
 import { OVER } from '../follow.ts'
 import { amountIn, lengthIn, tagOf } from '../lengths.ts'
 import type { RunEventView } from '../types.ts'
-import { type CallOfModel, type LineOfTime, linesOfTime, NamesAt, numbersAtTop, otherTries, stoppedText, type TimesOfRun, whyText } from '../where-time-went.ts'
+import { type CallOfModel, type LineOfTime, linesOfTime, NamesAt, numbersAtTop, otherTries, pauseAfter, stoppedText, type TimesOfRun, whyText } from '../where-time-went.ts'
 import type { Words } from '../words.ts'
 
 type Run = Answer<'runs.get'>
@@ -162,6 +162,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
   const [shown, setShown] = useState(FIRST_CALLS)
   const columns = useMemo((): Column[] => (['call', 'firstWord', 'speed', 'in', 'cached', 'thinking', 'out', 'stopped'] as const).map((id) => ({ id, name: t(`times.calls.${id}`) })), [t])
   const tries = useMemo(() => otherTries(texts, calls, names), [texts, calls, names])
+  const paused = useMemo(() => calls.reduce((sum, call) => sum + (pauseAfter(calls, call) ?? 0), 0), [calls])
   const thoughts = useMemo(() => new Map(events.map((event) => [event.number, event])), [events])
   const count = (tokens: number, isEstimated = false): string => {
     const number = tokens.toLocaleString(tagOf(language))
@@ -180,6 +181,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
         {calls.slice(0, shown).map((call) => {
           const { run: of, number, step, model, tokens, firstWordMs, ms, wordsInSecond, thinkingUsd, stopped, failure, isMeasured, thought } = call
           const workflow = names.workflow(of)
+          const pause = pauseAfter(calls, call)
           return (
             <Row key={`${of} ${number}`}>
               <RowName className="min-w-32">
@@ -204,6 +206,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
               <Cell of="out" className="whitespace-nowrap">{tokens ? count(tokens.output, tokens.estimated) : '–'}</Cell>
               <Cell of="stopped">
                 {failure === 'canceled' ? t('times.calls.cut') : failure !== null ? <span className="text-destructive">{t('times.calls.failed', { why: whyText(texts, failure) })}</span> : stopped !== null ? visible(stoppedText(texts, stopped)) : isMeasured ? notTold : notMeasured}
+                {pause !== null && <span className="block text-secondary">{t('times.calls.again', { time: lengthIn(language, pause) })}</span>}
               </Cell>
             </Row>
           )
@@ -218,6 +221,7 @@ function Calls({ area, run, times: { calls, moreCalls }, names, events }: { area
         {tries.slice(0, FIRST_TRIES).map((sentence, index) => (
           <p key={index}>{visible(sentence)}</p>
         ))}
+        {paused >= 1_000 && <p>{t('times.calls.paused', { time: lengthIn(language, paused) })}</p>}
         {tries.length > FIRST_TRIES && <p>{t('times.calls.insteadMore', { count: tries.length - FIRST_TRIES })}</p>}
         {moreCalls > 0 && <p>{t('times.calls.more', { count: moreCalls })}</p>}
       </div>

@@ -90,7 +90,7 @@ In an area with the [part](runtime.md#new-parts-of-an-area) `models`, **Agents a
 - When two things happened at once, such as two items of a list, the moment counts once: for the model before a tool, for a tool before a person, then for the queue, a wait, and a rule.
 - **Not told by the vendor** stands where a vendor does not say a number. It is never 0. **Not measured** stands in runs from before this part was there, and with calls that were made while the area had it off. Their time counts for the program itself, and the page says so.
 - **A call that was broken off**, because its run was canceled or the time of its step was over, has a line too: "it was broken off". Its time, its first word, its tokens and its cost are those until then ([the stop switches](stops.md#a-call-of-a-model)). It counts for the run, but not for how long the model takes.
-- When a model gave no answer and the step asks once more after a pause, the pause counts for the model. The table has each of these calls, with why it failed.
+- When a model gave no answer and the step asks once more after a pause, the pause counts for the model. The table has each of these calls, with why it failed and after how long the step asked again. From one second on, a sentence below says how long all pauses were together.
 - Of a very long run the picture has the 200 longest lines and the table the first 1,000 calls, and the page says how many more there are. The numbers at the top count all of it.
 - While the run goes on, all of it is asked for again every three seconds.
 - A program reads the same with `GET /api/v1/areas/<area>/runs/<run>/times` ([the description of all routes](runtime-openapi.json)). It has no word of the case.
@@ -129,7 +129,7 @@ The list is a table (`src/runs/pages/RunTable.tsx`, SEE-2):
 | The name of a column | The rows go by it, the largest first. With one more press the smallest come first |
 | **Columns 8 of 33** | Which columns stand there, and in which order: pulled at the handle, with the arrow keys on it, or with the buttons beside the name. They are kept for the person, for each area and each kind of row, so they are there in another browser too. The line between two names makes a column wider or narrower, with the pointer or with the arrow keys, and a double click gives it its own width back |
 | The columns of a view or a link | They come with it, and those of the person stay as they are. The page says how many of them are not for the role of whoever looks |
-| The sign at the end of a name | Opens the run beside the table (`src/runs/pages/RunBeside.tsx`): what went in and what came out, its numbers, what the judges say, and the way to its page. The arrow keys go to the run above and below, and Escape goes back into its row. On a window narrower than 1,280 pixels it lies over the page |
+| The sign at the end of a name | Opens the run beside the table (`src/runs/pages/RunBeside.tsx`): what went in and what came out, its numbers, what the judges say, and the way to its page. Of a row that adds up several runs, such as a conversation, it is the newest one, and the panel says so. The arrow keys go to the run above and below, and Escape goes back into its row. On a window narrower than 1,280 pixels it lies over the page |
 
 - The arrangement stands in the address beside the filter (`rows`, `sort`, `order`, `columns`, `open`), only where it is not as usual.
 - **"At least"** stands before a number when one of the runs of the row has not told its own. A dash stands where nobody has told one. Neither is ever a 0.

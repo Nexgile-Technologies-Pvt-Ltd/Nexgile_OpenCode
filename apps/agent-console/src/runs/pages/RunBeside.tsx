@@ -47,6 +47,8 @@ export interface RunBesideProps {
   timeZone: string
   /** Null: none any more. `isOther`: another one in its place, so "back" does not go through all of them. */
   onOpen(run: string | null, isOther?: boolean): void
+  /** The row of the list that it stands for adds up so many runs: a conversation, or a case. */
+  ofMany: number
   /** The list of the runs that this filter finds. */
   pathOf(filter: Filter): string
 }
@@ -134,7 +136,7 @@ interface InsideProps extends RunBesideProps {
   onClose(): void
 }
 
-function Inside({ area, run, seesAll, hasScores, timeZone, id, around, onGo, onClose, pathOf }: InsideProps) {
+function Inside({ area, run, ofMany, seesAll, hasScores, timeZone, id, around, onGo, onClose, pathOf }: InsideProps) {
   const texts = useTexts()
   const { t, language } = texts
   const params = { area: area.id }
@@ -162,6 +164,7 @@ function Inside({ area, run, seesAll, hasScores, timeZone, id, around, onGo, onC
         </Button>
       </div>
       <div data-scrolls tabIndex={0} role="group" aria-labelledby={id} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-3 text-label">
+        {ofMany > 1 && <p className="text-secondary">{t('runs.panel.newest', { count: ofMany })}</p>}
         <KnownPart known={known} isSecond>
           {known.data && <Values area={area.id} run={known.data} times={times} conversation={row?.conversation ?? null} />}
         </KnownPart>
