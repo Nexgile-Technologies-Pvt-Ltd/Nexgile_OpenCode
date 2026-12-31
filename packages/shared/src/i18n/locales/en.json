@@ -55629,7 +55629,7 @@
   "studio.runtimes.sent.areas": "About its areas: their ids, which version of which package is active there, and how many runs are open. Of an area for tests also the names of its models, databases and systems, and which parts it has.",
   "studio.runtimes.sent.asked": "What somebody asked for here: the steps and the result of a try, of tests or of a look at tables and fields, in an area for tests. To improve an agent, for each thing that went wrong: a name, its kind, how often it was there on each day and in which release, and the numbers of its newest runs. Never the words of a case, and only from an area whose administrator allows it.",
   "studio.runtimes.sent.back": "The settings of the Runtime decide whether Studio sends drafts and tests at all, and can keep back each of these numbers.",
-  "studio.runtimes.sent.cases": "A test made from a real case, with made-up data in the place of people, when two people there have agreed. And the name of a package whose tests are wanted again.",
+  "studio.runtimes.sent.cases": "A test made from a real case, or a set of them in one go, with made-up data in the place of people, when two people there have agreed. And the name of a package whose tests are wanted again.",
   "studio.runtimes.sent.console": "The address of its Console, only when its settings say so, so that a number here can open the runs behind it.",
   "studio.runtimes.sent.heading": "Everything that a Runtime sends here",
   "studio.runtimes.sent.itself": "About itself: its public key, its version, whether it is ready, which of its parts cannot work or need a repair, how far its clock is off, which requests from here it works on and which of them wait, how many more it can take on, and what its settings let Studio send.",
