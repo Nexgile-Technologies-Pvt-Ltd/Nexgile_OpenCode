@@ -8,7 +8,7 @@ import type { Rule, Table } from '../schema/rules.ts'
 import type { Json } from '../schema/values.ts'
 import type { Cell } from '../schema/rows.ts'
 import type { ChangedRow } from '../schema/variants.ts'
-import { writeCondition, writeResult } from './cell-text.ts'
+import { isOfNumbers, readCondition, readResult, writeCondition, writeResult } from './cell-text.ts'
 import type { TableColumn } from './columns.ts'
 import type { DraftRow, TableDraft } from './draft.ts'
 
@@ -108,17 +108,34 @@ export function viewOf(draft: TableDraft, id: string | null): TableDraft {
 }
 
 /** What is different in these cells, and what the basis says there. Null: the basis has no such cells, so all of them are the variant's. */
-export const differs = (basis: readonly string[] | null, now: readonly string[], old: ChangedDraft | undefined): Pick<ChangedDraft, 'cells' | 'before'> => {
+export const differs = (basis: readonly string[] | null, now: readonly string[], old: ChangedDraft | undefined, isSame = (_index: number, one: string, other: string) => one === other): Pick<ChangedDraft, 'cells' | 'before'> => {
   // what somebody wrote and left alone stays theirs, also when the basis has the same text meanwhile
   const isLeft = (index: number) => old !== undefined && old.cells[index] !== null && old.cells[index] === now[index]
-  const isOwn = now.map((text, index) => isLeft(index) || basis === null || text !== (basis[index] ?? ''))
+  const isOwn = now.map((text, index) => isLeft(index) || basis === null || !isSame(index, text, basis[index] ?? ''))
   return { cells: now.map((text, index) => (isOwn[index] ? text : null)), before: now.map((_, index) => (!isOwn[index] ? null : isLeft(index) ? (old!.before[index] ?? null) : (basis?.[index] ?? ''))) }
 }
 
-/** The draft after somebody changed the whole table of a variant: what is different from the basis now belongs to the variant. The basis stays as it is. */
-export function fromView(draft: TableDraft, id: string, view: Pick<TableDraft, 'rows' | 'otherwise'>): TableDraft {
+/** What a cell means, however somebody writes it: `> 500` and `> 500.00` of an amount are the same here. Null: nobody can read it. */
+export function meaningOf({ kind, name, schema }: Pick<TableColumn, 'kind' | 'name' | 'schema'>, text: string): string | null {
+  const read = kind === 'input' ? readCondition(name, text, schema) : readResult(text, schema)
+  if (!read.ok) return null
+  const value = 'cell' in read ? read.cell : read.value
+  return JSON.stringify(value ?? null, (_, part) => (isOfNumbers(schema) && typeof part === 'string' && part.includes('.') ? part.replace(/\.?0+$/, '') : part))
+}
+function meansTheSame(column: TableColumn, one: string, other: string): boolean {
+  if (one === other) return true
+  const mine = meaningOf(column, one)
+  return mine !== null && mine === meaningOf(column, other)
+}
+
+/**
+ * The draft after somebody changed the whole table of a variant: what is different from the basis now belongs to the variant. The basis stays as it is.
+ * With `columns`, a cell that says the same as the basis in another way of writing is no difference either.
+ */
+export function fromView(draft: TableDraft, id: string, view: Pick<TableDraft, 'rows' | 'otherwise'>, columns?: readonly TableColumn[]): TableDraft {
   const variant = variantIn(draft, id)
   if (!variant) return draft
+  const isSame = columns && ((index: number, one: string, other: string) => (columns[index] ? meansTheSame(columns[index], one, other) : one === other))
   const places = new Map(draft.rows.map((row, place) => [row.id, place]))
   // where the place of a row counts, one that was moved is not the row of the basis any more
   const stays = goesByPlace(draft) ? inOneOrder(view.rows.flatMap((row) => places.get(row.id) ?? [])) : new Set(places.values())
@@ -142,14 +159,14 @@ export function fromView(draft: TableDraft, id: string, view: Pick<TableDraft, '
     above = row.id
     const basis = draft.rows[places.get(row.id)!]!
     if (row === basis) continue
-    const change = { ...differs(basis.cells, row.cells, own(variant.changed, row.id)), note: row.note === basis.note || row.note.trim() === '' ? null : row.note }
+    const change = { ...differs(basis.cells, row.cells, own(variant.changed, row.id), isSame), note: row.note === basis.note || row.note.trim() === '' ? null : row.note }
     if (!isEmpty(change)) changed[row.id] = change
   }
   const there = new Set(view.rows.map((row) => row.id))
   const without = draft.rows.filter((row) => !there.has(row.id) || !isOfBasis(row.id)).map((row) => row.id)
   const other = view.otherwise && {
     // the basis has none: all of it is the variant's, also what is still empty
-    ...differs(draft.otherwise, view.otherwise, variant.otherwise === null || variant.otherwise === 'none' ? undefined : variant.otherwise),
+    ...differs(draft.otherwise, view.otherwise, variant.otherwise === null || variant.otherwise === 'none' ? undefined : variant.otherwise, isSame),
     note: null,
   }
   const otherwise = other ? (isEmpty(other) ? null : other) : draft.otherwise ? 'none' : null

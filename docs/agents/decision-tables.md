@@ -221,6 +221,29 @@ A variant has a `state` like an entry of the [business map](business-map.md), an
 rule. **A variant that nobody has approved decides nothing.** The step fails with `rule_not_in_use` and says which variant it is. The basis
 never decides in its place: it says what holds elsewhere, and somebody has said that it does not hold here. The other variants go on.
 
+Whoever approves the rule decides which variants there are, by which field they are chosen, for which values each holds, and who approves it. What
+is different inside of a variant is approved [by its own owner](map-review.md#a-variant-of-a-decision-table), who can approve nothing else.
+
+### On the page of a table
+
+**Variant** makes one: Studio asks for the field that chooses, the values, a name, and who approves it. A new variant begins as the basis is, or as
+another variant. Beside the table stands the list of all of them with the number of differences, and it leads to each one.
+
+- **A variant is shown as a whole table.** What is its own is marked, with the value of the basis beside it. Whoever types into a cell changes this
+  variant alone. A cell that says the same as the basis again, also written in another way (`> 500` and `> 500.00`), belongs to the basis again.
+  A deleted row is left out in this variant, and **Take it back in** brings it back.
+- **A change of the basis reaches every variant that says nothing else there.** Where one does, the page lists the cell with what the basis said
+  before and says now: **Look** goes there, **Keep** says that the own value still holds, and **Take** gives it up. The table can be saved before
+  somebody has looked, and the list stays. A row that goes out of the basis stays in a variant that says something about it, and the page asks
+  whether it goes there too.
+- The columns, their order, the names of the rows and how the rows decide are those of the basis, for all variants.
+- **The row with the focus stands beside the table in all variants**, and **Compare two variants** lists what is different between any two of them.
+- **Try it** begins with a value of the variant that is shown, and says which variant decided, with which row, and what the basis says to the same case.
+- **What the check found** is about the shown variant as a whole table, and the list names every other variant in which it found something.
+- One save takes all variants. A mistake in one of them is named with a way to it.
+- When two people changed different variants, or one of them the basis, both changes hold. When both changed the same cell of a variant, its name,
+  its values or its owner, the page asks as it does for the table.
+
 ### One test for all variants
 
 A test of a rule can run for several variants. The field that chooses the variant gets a value of each of them, and `but` says what is

@@ -2463,6 +2463,8 @@ The base tables:
   of Studio has: who may not open the project gets nothing of them, also not in the export of the organisation. Expand only: two policies.
 - `0691_pull_request_explanations.sql` (PRQ-4) adds `pull_request_explanations`, what the model of the organisation wrote about one commit of a pull request, who asked for it and what
   it cost, on the tenant convention. It goes with the pull request, and when the one of a newer commit is written. Expand only: a new table.
+- `0692_studio_map_variants.sql` (STP-2, [the review of the business map](../agents/map-review.md#a-variant-of-a-decision-table)) lets `studio_map_entries` and `studio_map_decisions` have
+  the kind `variant`, with the name of the rule and its own in `entry_id`. Expand only: wider checks.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

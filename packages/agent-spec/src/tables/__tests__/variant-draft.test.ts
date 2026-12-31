@@ -61,6 +61,21 @@ describe('a variant while somebody edits it', () => {
     expect(saved(back).table).toEqual(rule.table)
   })
 
+  test('with its columns known, the same value in another way of writing is no difference', () => {
+    const view = viewOf(draft, 'belgium')
+    const write = (row: number, column: number, text: string) => fromView(draft, 'belgium', { ...view, rows: view.rows.with(row, { ...view.rows[row]!, cells: view.rows[row]!.cells.with(column, text) }) }, columns)
+    const [small, medium] = [draft.rows[0]!.cells[amount!]!, draft.rows[1]!.cells[amount!]!]
+    expect([small, medium]).toEqual(['<= 500.00', '> 500.00 and <= 2000.00'])
+    for (const [row, text] of [[0, '<= 500'], [0, '<=500.0'], [1, '> 500 and <= 2000']] as const) expect([text, variantOf(write(row, amount!, text), 'belgium').changed]).toEqual([text, {}])
+    // another value, and one that nobody can read, are its own
+    for (const text of ['<= 5000', '< 500.00', '<= 50', 'cheap']) expect([text, Object.keys(variantOf(write(0, amount!, text), 'belgium').changed)]).toEqual([text, ['small']])
+    // what somebody wrote and left alone stays theirs, also when the basis says the same meanwhile
+    const own = write(0, amount!, '<= 400.00')
+    const later = inBasis(own, 'small', amount!, '<= 400')
+    const next = viewOf(later, 'belgium')
+    expect(Object.keys(variantOf(fromView(later, 'belgium', { ...next, rows: next.rows.with(1, { ...next.rows[1]!, note: 'x' }) }, columns), 'belgium').changed)).toEqual(['small', 'medium'])
+  })
+
   test('rows that only it has, rows that it does not have, and what holds in all other cases', () => {
     const view = viewOf(draft, 'belgium')
     const more = fromView(draft, 'belgium', { ...view, rows: [view.rows[0]!, { id: 'row-1', cells: columns.map((_, index) => (index === result ? 'pay' : index === reason ? 'too late' : index === role ? '' : 'any')), note: 'Until 2028.' }, ...view.rows.slice(1, 3)] })

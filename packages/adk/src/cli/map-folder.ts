@@ -54,14 +54,14 @@ export function nameOf({ files, folder }: MapFolder): string {
   return typeof manifest?.name === 'string' ? manifest.name : basename(folder)
 }
 
-const ENTRY = /^(object|link|number|example|read|rule|action)\/([a-z0-9-]+)$/
+const ENTRY = /^(?:(object|link|number|example|read|rule|action)\/([a-z0-9-]+)|(variant)\/([a-z0-9-]+\.[a-z0-9-]+))$/
 const FILE = /(?:^|\/)ontology\/(object|link|number|example|read|rule|action)s\/([a-z0-9-]+)\.yaml$/
 
-/** `object/invoice`, or the path of its file, as the shell completes it. */
+/** `object/invoice`, `variant/refund.austria`, or the path of its file, as the shell completes it. */
 export function entryIn(word: string): string {
   const found = ENTRY.exec(word) ?? FILE.exec(word.replaceAll('\\', '/'))
   if (!found) throw wrongUse('--entry is one entry, such as object/invoice, or the path of its file.')
-  return `${found[1]}/${found[2]}`
+  return `${found[1] ?? found[3]}/${found[2] ?? found[4]}`
 }
 
 /** The day of the person at this machine: year, month and day. */

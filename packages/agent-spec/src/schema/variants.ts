@@ -16,7 +16,7 @@ import { JsonSchema } from './values.ts'
 export const BASIS = 'basis'
 
 /** How deep the field may lie that chooses the variant: `order.customer.address.country`. */
-const FIELDS_OF_CHOICE = 4
+export const FIELDS_OF_CHOICE = 4
 
 const cells = z.record(FieldNameSchema, CellSchema.nullable())
 const results = z.record(FieldNameSchema, JsonSchema)

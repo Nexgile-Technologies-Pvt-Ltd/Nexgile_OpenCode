@@ -53,6 +53,21 @@ const approvedLines = (value: Json, say: Speaker): string[] => {
   return [sentence(say.t('studio.map.say.variantApproved', { value: v.approved(value, say) })), ...Object.entries(others).map(([field, one]) => `${field}: ${v.any(one, say)}`)]
 }
 
+/** What a variant says, field by field, for its own page: for whom it holds, and everything that is different there. */
+export function variantFields(content: Readonly<Record<string, unknown>>, say: Speaker): { field: string; lines: string[] }[] {
+  const { by, values, ...said } = content as Fields
+  const own = ownLines(content as Json, say)
+  const others = Object.entries(said).filter(([field, value]) => !ON_ITS_PAGE.has(field) && value !== undefined)
+  return [
+    { field: 'values', lines: [holdsFor(values, say), ...choosing(by, undefined, say)] },
+    { field: 'own', lines: own.length > 0 ? own : [say.t('studio.map.say.variantSame')] },
+    // what only a newer version of the app knows is called as in the file
+    ...others.map(([field, value]) => ({ field, lines: [v.any(value, say)] })),
+  ]
+}
+/** The title stands above it, a link leads to the rule, and the owner stands below as with every entry. */
+const ON_ITS_PAGE = new Set(['id', 'title', 'rule', 'note', 'cells', 'rows', 'without', 'otherwise', 'owner', 'owner_of_rule', 'source'])
+
 const HEAD = new Set(['id', 'title', 'values', 'note', 'cells', 'rows', 'without', 'otherwise', 'owner', 'source', 'state', 'approved'])
 
 /** Everything that a table says about its variants: how one is chosen, and for each of them for whom it holds, who approves it, and what is different. */
