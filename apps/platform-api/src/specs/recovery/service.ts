@@ -67,7 +67,7 @@ import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
 import { countNewPages, hasOpenFeatures } from './tree-store.ts'
 import { readReadingHeads, type ReadingRow } from './reading-store.ts'
-import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
+import { answersInLine, countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readJobs, readMerges, restsUntil, sumDocuments, withoutMachine, type DocumentRow } from './work-store.ts'
 import { countAreas, countDesignsToCome, deleteArea, insertAreas, insertRun, isReading, readActiveRun, readArea, readAreas, readCosts, readOrder, readPageCosts, readRepositories, readRun, readRunMapHead, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunMapHead, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
@@ -242,6 +242,9 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const rules = going && run.treeVersion > 0 && viewer.mayCheck ? checks.open + rulesToCome : 0
   const checksMs = rules > 0 ? checkMinutes(rules, (await places?.checks()) ?? 1, checks.ended.rules >= RULES_MEASURED_FROM ? checks.ended.ms / 1000 / checks.ended.rules : undefined) * 60_000 : 0
   const map = viewer.hasMap && run.mapState !== null ? await readRunMapHead(tx, run.id) : null
+  const nobodyWorks = run.state === 'running' && areas.running + (pages?.running ?? 0) === 0
+  const jobs = nobodyWorks ? await readJobs(tx, run.id) : []
+  const rests = nobodyWorks && !jobs.some((j) => j.state === 'running') ? restsUntil(run.failures, jobs) : 0
   return {
     ...summary!,
     filesPerArea: run.filesPerArea,
@@ -253,7 +256,8 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
     merges: run.state === 'done' ? await shownMerges(tx, run.id) : [],
     estimate,
     timeLeft: estimate && run.state !== 'planned' && (left + pagesLeft > 0 || checksMs > 0) ? await timeLeft(tx, run, estimate, left + pagesLeft, at, await day(), { atOnce: atOnce?.now, checksMs }) : null,
-    noMachine: run.state === 'running' && areas.running + (pages?.running ?? 0) === 0 && withoutMachine(await readJobs(tx, run.id)) !== null,
+    noMachine: nobodyWorks && withoutMachine(jobs) !== null,
+    ...(rests > at.getTime() ? { restsUntil: new Date(rests).toISOString() } : {}),
     ...proposed,
     questions,
     ...(map ? { map: mapJson(map) } : {}),
@@ -631,6 +635,11 @@ export async function updateArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   if (body.after === undefined && Bun.deepEquals(next, area)) return area
   if (body.after !== undefined) await writeOrder(tx, run.id, moved(await readOrder(tx, run.id), area.id, body.after))
   await writeArea(tx, next, at)
+  if (change === 'area_taken_back' && run.state === 'running') {
+    // whoever has it tried again says that it can work now: nobody waits for the end of a rest, or for the look of the next minute
+    if (run.failures > 0) await writeRun(tx, { ...run, failures: 0 }, at)
+    await enqueueWork(tx, run.id, `again:${area.id}:${area.version}`, at)
+  }
   await said(tx, ctx, actor, run, change, { areas: 1, files: area.files })
   return (await readArea(tx, run.id, area.id))!
 }

@@ -13,8 +13,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
-import { formatNumber } from '../../format'
-import { DangerButton, Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { formatDateTime, formatNumber } from '../../format'
+import { DangerButton, Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ProjectWorkInLine } from '../../cloud/line/JobInLine'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag, useSetFlag } from '../../shell/flags'
@@ -156,7 +156,8 @@ export function useStateText(userId: string) {
     if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
     if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
-    if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(pages && pages.running > 0 ? [t('specs.recovery.pages.finishing', { count: pages.running, number: formatNumber(pages.running) })] : []), ...(areas.running > 0 ? [t('specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (state === 'paused') return [t(PAUSE_KEYS[run.pause ?? 'person']), ...(pages && pages.running > 0 ? [t('specs.recovery.pages.finishing', { count: pages.running, number: formatNumber(pages.running) })] : []), ...(areas.running > 0 ? [t(run.way === 'tree' ? 'specs.recovery.now.finishingTree' : 'specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
+    if (run.restsUntil) return [t('specs.recovery.now.rests', { time: formatDateTime(run.restsUntil) }), ...(areas.failed > 0 && allowed.includes('plan') ? [t('specs.recovery.now.restsAgain')] : [])].join(' ')
     if (isDrawingMap(run) && !run.noMachine) return [t(run.map!.state === 'drawing' ? 'specs.recovery.map.drawing' : 'specs.recovery.map.looking'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (isWritingPages(run) && pages!.running > 0) return [t('specs.recovery.now.areasOver'), t('specs.recovery.pages.writing', { count: pages!.running, number: formatNumber(pages!.running) }), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (isCheckingRules(run)) return [t('specs.recovery.now.areasOver'), t('specs.recovery.now.checking', { count: run.rules!.open, number: formatNumber(run.rules!.open) })].join(' ')
@@ -453,7 +454,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   )
   const buttons = (
     <>
-      {treeOn && withReport([run]).length > 0 && <ShellLink href={runReportPath(org.slug, project.key, runId)} className={PRIMARY_BUTTON_CLASS} data-recovery-report="">{t('specs.recovery.report.open')}</ShellLink>}
+      {treeOn && withReport([run]).length > 0 && <ShellLink href={runReportPath(org.slug, project.key, runId)} className={isOver(run) ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} data-recovery-report="">{t('specs.recovery.report.open')}</ShellLink>}
       {mayStart && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
       {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
       {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
@@ -548,7 +549,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const notices = (
     <>
       {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
-      {(run.state === 'paused' || run.noMachine) && <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>}
+      {(run.state === 'paused' || run.noMachine || run.restsUntil) && <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>}
       {fewer}
       {inLine}
       {trouble}

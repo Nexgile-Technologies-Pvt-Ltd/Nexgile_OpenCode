@@ -302,7 +302,7 @@ others go on. That a model answered nothing at all, or that the service was star
 | | |
 | --- | --- |
 | Stop this part | its answer ends within 30 seconds, and the pages that it had finished stay. It counts as failed (`canceled`) until somebody has it go on |
-| Try again | it goes on where it ended, in the same chat |
+| Try again | it goes on where it ended, in the same chat, and at once when a place is free |
 | Set a limit | what all of it may cost, 0.10 US dollars or more; empty: as much as the budget of the run leaves for it. It holds from the next answer on. A branch that has spent it stops (`branch_budget`) and goes on with a higher one |
 
 **What a crash costs.** Each page is kept as soon as the agent proposed it, each part of a long page too. After the service, a worker or the workspace was
@@ -689,7 +689,8 @@ Nor is it one when as many workspaces run as the [plan](../cloud/billing.md) all
 run looks again after a minute, then after two, at the latest every ten, and no try is counted. With `specs.full_depth` each part of the run
 [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) instead and begins as soon as a workspace is free. Questions of people go in between two parts.
 
-After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
+After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on; tries that worked at the same time
+count once. While nobody works because of that, the page says until when. **Try again** beside a part that did not finish ends the wait at once. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
 (3 minutes). Where all pages of an area were proposed by then, it is done, and no agent is asked again.
 

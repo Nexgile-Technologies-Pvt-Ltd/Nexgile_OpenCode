@@ -218,7 +218,7 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
 
 // ---- the run ----
 
-export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; run: Pick<RecoveryRun, 'budgetUsd' | 'spentUsd' | 'estimate' | 'state'>; onSaved(run: RecoveryRun): void }) {
+export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }: DialogProps & { params: RunParams; run: Pick<RecoveryRun, 'budgetUsd' | 'spentUsd' | 'estimate' | 'state' | 'way'>; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -231,7 +231,7 @@ export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }:
     <SettingsDialog
       name="recovery-budget"
       title={t('specs.recovery.budget.title')}
-      description={<p>{t('specs.recovery.budget.text')}</p>}
+      description={<p>{t(run.way === 'tree' ? 'specs.recovery.budget.textTree' : 'specs.recovery.budget.text')}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => {

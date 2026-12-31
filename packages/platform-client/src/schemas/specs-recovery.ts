@@ -462,6 +462,8 @@ export const RecoveryRun = z.strictObject({
   timeLeft: RecoveryTimeLeft.nullable(),
   /** It works on nothing, because as many workspaces of the organisation run as its plan allows. It goes on by itself. */
   noMachine: z.boolean(),
+  /** It works on nothing until then, because its last tries failed; a person who has a part tried again ends the wait. Absent: it does not wait for that. */
+  restsUntil: z.string().optional(),
   /** What its areas proposed and asked, and how many of the documents a person created. */
   documents: Count,
   created: Count,

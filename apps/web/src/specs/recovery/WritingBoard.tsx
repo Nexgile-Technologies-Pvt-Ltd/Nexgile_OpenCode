@@ -455,7 +455,7 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
         <p className="min-w-0 flex-1 basis-72 text-label-sm text-foreground/70 wrap-anywhere" data-work-lead="">{run.state === 'paused' ? t('specs.recovery.work.lead.paused') : isMine ? t('specs.recovery.work.lead.mine') : t('specs.recovery.work.lead.other', { name: person(run.startedBy) })}</p>
         <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:[&>*]:min-h-11">
           {buttons}
-          {readable && <ShellLink href={takeOverPath(org.slug, project.key, { run: runId })} className={PRIMARY_BUTTON_CLASS} data-work-read-ready="">{t('specs.recovery.work.readReady')}</ShellLink>}
+          {readable && <ShellLink href={takeOverPath(org.slug, project.key, { run: runId })} className={run.allowed.includes('continue') ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS} data-work-read-ready="">{t('specs.recovery.work.readReady')}</ShellLink>}
         </div>
       </header>
       {notices}
