@@ -194,6 +194,8 @@ describe('where a run is', () => {
     // WHL-5: with a tree there is a report, and nobody looks through the chats
     expect(facts({ questions: 2 })).toContain('2 questions that the code does not answer. They are in the chats')
     expect(facts({ questions: 2, way: 'tree' })).toContain('2 questions that the code does not answer. They are in the report.')
+    // WLK-5: with the switch off there is no report to look in, and the chats can be opened
+    expect(textOf(render(createElement(RunFacts, { run: run({ questions: 2, way: 'tree' }), areas: [], hasReport: false, onReview: nothing })))).toContain('2 questions that the code does not answer. They are in the chats of their areas.')
     expect(facts({ state: 'planned', startedAt: null, startedBy: null, questions: 0 })).not.toMatch(/Works for|Documents|Questions/)
   })
 })

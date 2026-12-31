@@ -183,7 +183,7 @@ export function useStateText(userId: string, hasReport = true) {
   }
 }
 
-export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, model = null, onReview }: { /** TIM-3: how strong its models are. */ model?: ReactNode;  run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
+export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pagesHref = null, hasReport = true, model = null, onReview }: { /** False where the switch is off by now: the questions are not looked for in a report that does not open. */ hasReport?: boolean;  /** TIM-3: how strong its models are. */ model?: ReactNode;  run: RecoveryRun; /** The map of the system. */ mapHref?: string | null; /** BIG-2: where the pages that it wrote are read and taken over. */ pagesHref?: string | null; /** Nobody entered a price for the agent's model. */ isUnpriced?: boolean; areas: readonly RecoveryArea[] | null; /** Shows the areas with documents that nobody created. */ onReview(): void }) {
   const t = useRunWords(run.way)
   const person = usePersonName()
   const { estimate, timeLeft, toReview } = run
@@ -232,7 +232,7 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
           {mapHref !== null && ((run.map.state === 'drawn' && run.map.parts > 0) || run.map.state === 'failed') && <ShellLink href={mapHref} className="underline underline-offset-2 hover:text-accent" data-recovery-map-open="">{t('specs.recovery.map.open')}</ShellLink>}
         </Fact>
       )}
-      {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t(run.way === 'tree' ? 'specs.recovery.facts.askedTree' : 'specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
+      {run.questions > 0 && <Fact label={t('specs.recovery.facts.questions')} data-recovery-questions={run.questions}>{t(run.way === 'tree' && hasReport ? 'specs.recovery.facts.askedTree' : 'specs.recovery.facts.asked', { count: run.questions, questions: formatNumber(run.questions) })}</Fact>}
       {changed > 0 && <Fact label={t('specs.recovery.facts.changed')} data-recovery-changed={changed}>{t('specs.recovery.facts.changedFiles', { count: changed, files: formatNumber(changed) })}</Fact>}
     </dl>
   )
@@ -523,6 +523,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
           model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
           mapHref={designPath(org.slug, project.key)}
           pagesHref={treeOn ? takeOverPath(org.slug, project.key, { run: runId }) : null}
+          hasReport={treeOn}
           onReview={() => {
             onQuery({ show: 'review' })
             list.current?.focus({ preventScroll: true })
