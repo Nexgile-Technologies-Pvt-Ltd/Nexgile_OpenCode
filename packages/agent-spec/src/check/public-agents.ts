@@ -3,9 +3,9 @@
  * what it gives away. So the package names each tool for it, and what says something about a person needs a proof first.
  */
 import { toolNeedsPerson } from '../changes/person-need.ts'
-import { atPath, personalIn, visitorsAgents } from '../public-agents/index.ts'
+import { atPath, isSaidBefore, personalIn, visitorsAgents } from '../public-agents/index.ts'
 import {
-  type Agent, BELOW, type DataSchema, filePath, type ProblemPath, PUBLIC_LANGUAGES, type PublicAgent, toolOf, USUAL_BELOW, VISITOR_ROLE,
+  type Agent, BELOW, filePath, type ProblemPath, PUBLIC_LANGUAGES, type PublicAgent, type Read, toolOf, USUAL_BELOW, VISITOR_ROLE,
 } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
@@ -100,7 +100,7 @@ function checkTools(known: Known, agent: Visited, add: Add): void {
     if ('browse' in read.call) return refuse('it works in a browser. Everybody on the internet could let it work.', `Take it out ${HERE}, or read one page with "page".`)
     if (known.connection(read.connection)?.access === 'person') return refuse(`"${read.connection}" is used with the access of a person. A visitor has none.`, `Take it out ${HERE}, or write "access: itself" for "${read.connection}" in ${filePath('connections')}.`)
     if (toolNeedsPerson(known.pkg, { kind: 'read', id })) return refuse('it tells its system who the person is. Nobody knows a visitor.', `Take it out ${HERE}, or make a read that names nobody.`)
-    if (proof) return checkProof(use, read.output, proof, { file, path: [...path, 'proof'] }, agent, add)
+    if (proof) return checkProof(use, read, proof, { file, path: [...path, 'proof'] }, agent, add)
     const found = personalIn(known.pkg, read)
     if (found === null) return
     const [what, of] = [listed(found.fields, 5), filePath('reads', id)]
@@ -127,10 +127,11 @@ function checkTools(known: Known, agent: Visited, add: Add): void {
   })
 }
 
-function checkProof(use: string, output: DataSchema, proof: NonNullable<PublicAgent['tools'][number]['proof']>, at: { file: string; path: ProblemPath }, { chat }: Visited, add: Add): void {
+function checkProof(use: string, read: Pick<Read, 'input' | 'output'>, proof: NonNullable<PublicAgent['tools'][number]['proof']>, at: { file: string; path: ProblemPath }, { chat }: Visited, add: Add): void {
   const way = proof.email === undefined ? 'number' : 'email'
   const field = (proof.email ?? proof.number)!
   const wrong = (message: string, fix: string) => add({ code: 'PUBLIC_PROOF', file: at.file, path: [...at.path, way], message, fix })
+  const { output } = read
   const { id } = toolOf(use)
   const of = filePath('reads', id)
   if (output.type !== 'object') return wrong(`"${use}" gives a list, and what is in it can belong to several people. Nobody could prove that all of it is theirs.`, `Make a read that gives one thing with the ${way === 'email' ? 'address' : 'number'} of its person, and name that one.`)
@@ -138,6 +139,7 @@ function checkProof(use: string, output: DataSchema, proof: NonNullable<PublicAg
   if (!found) return wrong(`"${use}" gives no field "${field}", so nobody could compare what a person has proven.`, `Write the name of a field of "output" in ${of}, or add "${field}" there.`)
   if (found.schema.type !== 'string' && !(way === 'number' && found.schema.type === 'integer')) return wrong(`"${field}" of "${use}" is no ${way === 'email' ? 'address' : 'number that somebody can type in'}.`, `Name a field of "output" in ${of} that holds ${way === 'email' ? 'the address of the person' : 'a text or a whole number'}.`)
   if (!found.isAlways) wrong(`"${field}" of "${use}" can be missing. Then nobody could ever see this result.`, `Write "${field.split('.').at(-1)!}" into "required" in ${of}.`)
+  if (way === 'number' && isSaidBefore(read, field)) wrong(`Whoever asks "${use}" says "${field}" already, because it is in its "input". So it proves nothing: a stranger who knows that number would see everything.`, `Name another field of "output" in ${of} that only the person knows, such as "customerNumber", or write proof: { email: … }.`)
   const missing = PUBLIC_LANGUAGES.filter((language) => chat.public.texts[language] !== undefined && proof.asks !== undefined && proof.asks[language] === undefined)
   if (missing.length > 0) {
     add({

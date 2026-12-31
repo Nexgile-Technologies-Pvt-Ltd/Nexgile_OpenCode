@@ -54,6 +54,33 @@ export function valueAt(value: Json | undefined, path: string): Json | undefined
   return at
 }
 
+const lastOf = (path: string): string => path.slice(path.lastIndexOf('.') + 1)
+/** Whoever asks for a thing has said this already, so it proves nothing. A code by email goes to the address, whoever has said it. */
+export const isSaidBefore = ({ input }: Pick<Read, 'input'>, path: string): boolean => Object.hasOwn(input.properties, lastOf(path))
+
+/**
+ * The fields of a result with which somebody can prove that it is theirs, by the way: those that are always there and hold one text, or for a number
+ * also a whole number. The ones whose name says so come first. None for a list: what is in it can belong to several people.
+ */
+export function proofFieldsOf(read: Pick<Read, 'input' | 'output'>): Record<'email' | 'number', string[]> {
+  const found: { path: string; type: string }[] = []
+  const walk = (schema: DataSchema, before: string, depth: number): void => {
+    if (schema.type !== 'object') return
+    for (const [name, field] of Object.entries(schema.properties)) {
+      if (!(schema.required ?? []).includes(name) || field.nullable === true) continue
+      if (field.type === 'object' && depth < 5) walk(field, `${before}${name}.`, depth + 1)
+      else if (field.type === 'string' || field.type === 'integer') found.push({ path: `${before}${name}`, type: field.type })
+    }
+  }
+  walk(read.output, '', 1)
+  const first = (paths: string[], is: (name: string) => boolean): string[] => [...paths.filter((path) => is(lastOf(path))), ...paths.filter((path) => !is(lastOf(path)))]
+  return {
+    email: first(found.filter(({ type }) => type === 'string').map(({ path }) => path), (name) => /e_?mail$/i.test(name)),
+    // the number of a person comes before that of a thing
+    number: first(first(found.map(({ path }) => path).filter((path) => !isSaidBefore(read, path)), (name) => /(?:number|no|nr|id|code)$/i.test(name)), (name) => saysPerson(name.replace(/_?(?:number|no|nr|id|code)$/i, ''))),
+  }
+}
+
 // --- What says something about a person ---------------------------------------------------------------------------------------------------
 
 export interface Personal {

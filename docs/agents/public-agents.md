@@ -39,6 +39,16 @@ chat:
 - **It looks, and changes nothing.** An action is refused. What a visitor wants to have changed, a workflow does, with its rules, limits and approvals: see `hand_over`.
 - **It has no team, no memory, no computer and no files,** and no person looks at an answer before it goes out. What one visitor says never reaches another one.
 
+### In Studio
+
+Open the agent in its project. Below its tools stands the switch **For people without an account**. It writes the part of the file above, and opens nothing to anybody. Then press **What visitors see**:
+
+- **What visitors may have** has a line for each tool of the agent. A read that gives an address has "Only with a code that goes to their email" from the start, and one that says nothing about people "Everybody may see it". Where nobody but you can know how somebody proves that a thing is theirs, the line says "Not for visitors", and the check asks you.
+- The words of the window stand below it, in English and in German, with its colour, its sign, the address of your page about data and the way to a person. The picture under them shows what people see first.
+- The switch turned off takes all of it away. When you have said more about the talk, such as what it may cost, that stays, and the check asks who may have it now.
+
+The switch belongs to the group **Talk with an agent** of [the new parts of Studio](new-parts.md#the-switches-of-studio). An agent that has this part already shows it in any case. Talk with the agent under **Try it** before you release it: there you play the visitor, and nobody has to prove anything, because the data is made up or that of your try.
+
 ### Something about a person needs a proof
 
 A result that says something about a person is for that person only. `proof` says how they show who they are, before the agent or they see one word of it:
@@ -46,7 +56,7 @@ A result that says something about a person is for that person only. `proof` say
 | `proof` | What the person does | Good for |
 | --- | --- | --- |
 | `{ email: email }` | A code goes to the address in this field of the result. The person types it in. | An order, a contract, a booking |
-| `{ number: customerNumber, asks: { en: Your customer number } }` | The person types in a number, and it is compared with this field of the result. | Systems without an address |
+| `{ number: customerNumber, asks: { en: Your customer number } }` | The person types in a number, and it is compared with this field of the result. It cannot be the number with which they ask for the thing: whoever asks has said that one already. | Systems without an address |
 
 The field is one of the `output` of the read. `customer.email` names one inside another. It has to be `required`, or nobody could ever see the result. A read that gives a list has no proof, because what is in a list can belong to several people: make a read that gives one thing with the address of its person.
 
