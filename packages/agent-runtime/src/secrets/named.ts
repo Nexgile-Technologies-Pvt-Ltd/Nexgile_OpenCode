@@ -322,7 +322,8 @@ export class NamedSecrets {
   ): Promise<{ kind: 'renewed'; oldUntil: Date | null }> {
     const { clock, keys } = this.deps
     const at = clock.now()
-    const by = nameOfSecretActor(actor)
+    // whoever has given the value knows it, and whoever says that it holds from now on has not read it
+    const by = next.changedBy
     const row = rowOfNamed(name)
     const until = oldUntil > at ? oldUntil : null
     if (staysForGood) {
@@ -461,6 +462,12 @@ export class NamedSecrets {
     await addAreaEvent(tx, this.deps.clock, { type, v: 1, actor, details: { named: name, ...more } })
   }
 }
+
+/**
+ * Whether this person has given all that a place gets with this secret: the value, and the one before it, with which a system is asked that refuses the new
+ * one. Of a value in a key service nobody can say who has put it there last.
+ */
+export const isAllOf = ({ source, changedBy, old }: Pick<SecretRow, 'source' | 'changedBy' | 'old'>, by: string): boolean => source === 'stored' && changedBy === by && (old === null || old.by === by)
 
 /** Who has "changed" the row of a secret that lies outside: nobody knows since when its value is there. */
 export const OF_THE_SETTINGS = 'settings'
