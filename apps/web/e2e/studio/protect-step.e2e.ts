@@ -135,6 +135,10 @@ test('a whole file with a key pair of OpenPGP: locked, opened and downloaded, an
   // the partner gets the made-up keys, each with the half that it is
   await form.locator('[data-try-keys] summary').click()
   await expect(form.locator('[data-try-key]').first()).toContainText('BEGIN PGP')
+  // a long key scrolls in its own frame, with the keyboard too
+  await form.getByRole('region', { name: 'bank-pgp', exact: true }).focus()
+  await page.keyboard.press('End')
+  await expect.poll(() => form.getByRole('region', { name: 'bank-pgp', exact: true }).evaluate((frame) => frame.scrollTop)).toBeGreaterThan(0)
   await expectNoSeriousViolations(page)
   // a file that nobody can try here is refused before it is sent
   await form.locator('[data-try-choose="file"]').setInputFiles({ name: 'huge.csv', mimeType: 'text/csv', buffer: Buffer.alloc(3 * 1024 * 1024, 'a') })
@@ -165,7 +169,8 @@ test('a signature is made and checked, and a wrong one is named with its reason'
   await expect(came(form)).toContainText(en('studio.protect.why.changed'))
 })
 
-test('while the platform is slow somebody sees that it works, and after an error the text is still there', async ({ page, org }) => {
+test('while the platform is slow somebody sees that it works, and after an error the text is still there', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 500/)
   const project = await makeProject(page.request, org, 'Salaries', WHOLE)
   await page.goto(projectPath(org, project, { workflow: 'take-receipt', step: 'open' }))
   const form = formOf(page, 'open')
@@ -183,7 +188,8 @@ test('while the platform is slow somebody sees that it works, and after an error
   await go.click()
   await expect(go).toHaveText(en('studio.protect.try.waiting'))
   // pressed again while it works, it asks once
-  await go.click()
+  await expect(go).toHaveAttribute('aria-disabled', 'true')
+  await go.dispatchEvent('click')
   await page.keyboard.press('Enter')
   await expect(came(form)).toHaveAttribute('data-try-came', 'good', { timeout: 15_000 })
   expect(asked).toBe(1)

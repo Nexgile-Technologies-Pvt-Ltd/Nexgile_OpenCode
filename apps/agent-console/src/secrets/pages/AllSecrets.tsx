@@ -101,7 +101,7 @@ export function AllSecrets({ area, name }: { area: AreaOfMe; name: string | null
             {data &&
               (data.secrets.length === 0 ? (
                 <div className="p-4 pt-0 first:pt-4">
-                  <Notice title={counts?.all === 0 ? t('secrets.list.none') : undefined}>{nothingOn(t, asked.after, t(counts?.all === 0 ? (mayChange ? 'secrets.list.none.add' : 'secrets.list.none.wait') : 'secrets.list.nothing'))}</Notice>
+                  <Notice title={counts?.all === 0 ? t('secrets.list.none') : undefined}>{nothingOn(t, asked.after, t(counts?.all !== 0 ? 'secrets.list.nothing' : mayChange && hasSettings ? 'secrets.list.none.add' : !hasSettings && maySee({ needs: 'secrets.make' }, area.roles) ? 'secrets.list.none.off' : 'secrets.list.none.wait'))}</Notice>
                 </div>
               ) : (
                 <SecretList secrets={data.secrets} open={name} timeZone={data.timeZone} isShort={name !== null} pathOf={(other) => to({}, other)} />

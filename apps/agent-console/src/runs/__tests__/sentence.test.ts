@@ -189,6 +189,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   }))),
   // values and a file that were encrypted, opened and signed, and signatures that are right and that are not
   ...(['encrypt', 'decrypt', 'sign', 'check'] as const).flatMap((does) => [1, 12, null].map((count): RunEvent => protectedBy({ does, count, file: count === null ? 'file-4' : null, valid: does === 'check' ? true : null }))),
+  ...(['encrypt', 'decrypt'] as const).map((does): RunEvent => protectedBy({ does, count: null, file: 'file-4', keys: ['bank.5f0c93ab12de7781', 'audit.0e4d11c27a90b3f6'], signers: ['ours.40d81b7ce2a9f053'] })),
   ...(['no_signature', 'unknown_key', 'changed', 'key_ended', 'key_taken_back', 'ended', 'weak'] as const).flatMap((why) => [1, 2, null].map((count): RunEvent => protectedBy({ does: 'check', count, file: count === null ? 'file-4' : null, valid: false, why }))),
   ...([['5', [4]], ['5', [4, 3]], [null, []]] as const).map(([most, results], index): RunEvent => ({
     type: 'answer.scored', v: 1, step: 'read-letter', number: index + 1, round: 1, answer: { letter: 'Dear Ada Example' }, score: '3.85', most, reason: 'It greets Ada Example.',

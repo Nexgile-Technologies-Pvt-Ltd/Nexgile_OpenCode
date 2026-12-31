@@ -1,6 +1,6 @@
 /** Where somebody types the value of a secret. What is written here is seen by nobody: one line shows dots, and only a text with several lines, such as a key in a file, is readable while it is written. */
 import { type ReactNode, useState } from 'react'
-import { LongText } from '../../http-services/pages/Fields.tsx'
+import { LongText, TextOfFile } from '../../http-services/pages/Fields.tsx'
 import { SecretFields } from '../../http-services/pages/Secret.tsx'
 import type { OneSecret } from '../words.ts'
 import { Field } from '../../ui/PageField.tsx'
@@ -17,35 +17,44 @@ interface ValueFieldsProps {
   given: Readonly<Record<string, string>>
   change(field: string, value: string): void
   wrong: ReadonlyMap<string, ReactNode>
+  /** A key often lies in a file, as other programs write it. */
+  isInFile?: boolean
 }
 
-export function ValueFields({ label, hint, fields, given, change, wrong }: ValueFieldsProps) {
+export function ValueFields({ label, hint, fields, given, change, wrong, isInFile = false }: ValueFieldsProps) {
   const [isLong, setLong] = useState(false)
   if (fields !== null) return <SecretFields parts={fields} given={given} change={change} wrong={wrong} isEachByItself />
   const value = given[VALUE] ?? ''
+  /** A text of several lines. */
+  const take = (text: string): void => {
+    setLong(true)
+    change(VALUE, text)
+  }
   return (
     <Field field={VALUE} label={label} hint={hint} error={wrong.get(VALUE) ?? null}>
       {(shared) =>
         isLong ? (
           <LongText given={shared} value={value} set={(text) => change(VALUE, text)} longest={LONGEST} hasFile />
         ) : (
-          <input
-            {...shared}
-            type="password"
-            autoComplete="new-password"
-            spellCheck={false}
-            maxLength={LONGEST}
-            value={value}
-            onChange={(event) => change(VALUE, event.target.value)}
-            onPaste={(event) => {
-              const text = event.clipboardData.getData('text')
-              // a field of one line throws the ends of the lines away, and the key that comes out is another one
-              if (!/[\r\n]/.test(text.trim())) return
-              event.preventDefault()
-              setLong(true)
-              change(VALUE, text)
-            }}
-          />
+          <>
+            <input
+              {...shared}
+              type="password"
+              autoComplete="new-password"
+              spellCheck={false}
+              maxLength={LONGEST}
+              value={value}
+              onChange={(event) => change(VALUE, event.target.value)}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData('text')
+                // a field of one line throws the ends of the lines away, and the key that comes out is another one
+                if (!/[\r\n]/.test(text.trim())) return
+                event.preventDefault()
+                take(text)
+              }}
+            />
+            {isInFile && <TextOfFile set={take} longest={LONGEST} />}
+          </>
         )
       }
     </Field>

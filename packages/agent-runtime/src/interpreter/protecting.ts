@@ -31,6 +31,8 @@ interface Given {
 interface Did {
   output: JsonObject
   keys: string[]
+  /** Whose signature is inside what was encrypted or opened. */
+  signers?: readonly string[]
   count: number | null
   file: string | null
   checked?: Pick<Checked, 'valid' | 'problem'>
@@ -45,10 +47,10 @@ export async function protect(run: WorkflowRun, work: Work<ProtectStep>): Promis
     if (given.value === null) throw new StepProblem('nothing_there', `There is nothing that could be ${WORDS[step.do]}: the value is missing in this case.`)
     const how = isFileType(type) ? withFile : withValue
     const did = await how(new Doing(run, work, given, signal)).catch(asProblem)
-    const { keys, count, file, checked } = did
+    const { keys, signers = [], count, file, checked } = did
     await run.services.record.append({
       scope: run.scope, eventKey: `protect.used:${name.key}:${name.retries}`, actor: run.actor,
-      event: { type: 'protect.used', v: 1, step: name.key, does: step.do, way: step.way, keys: [...new Set(keys)].slice(0, MOST_KEYS), count, file, valid: checked?.valid ?? null, why: checked?.problem ?? null },
+      event: { type: 'protect.used', v: 1, step: name.key, does: step.do, way: step.way, keys: few(keys), ...(signers.length > 0 && { signers: few(signers) }), count, file, valid: checked?.valid ?? null, why: checked?.problem ?? null },
     })
     return run.writeDone(work, did.output, rests)
   }, { timeoutMs: ATTEMPT_MS })
@@ -57,6 +59,7 @@ export async function protect(run: WorkflowRun, work: Work<ProtectStep>): Promis
 const WORDS: Readonly<Record<ProtectStep['do'], string>> = { encrypt: 'encrypted', decrypt: 'decrypted', sign: 'signed', check: 'checked' }
 /** A list can have come from many who each had their own key, and the record names a few. */
 const MOST_KEYS = 20
+const few = (keys: readonly string[]): string[] => [...new Set(keys)].slice(0, MOST_KEYS)
 
 /** Why it did not work is written by us, for people, and holds nothing of the value or of the key. */
 const asProblem = (error: unknown): never => {
@@ -140,6 +143,10 @@ const NO_FILES = 'Files cannot be encrypted, opened or signed on this server.'
 /** The key that holds now, when nothing was there that needed one. */
 const firstKey = ({ rings: [ring] }: Pick<Locking, 'rings'>): string => kidOf(ring!, ring!.keys[0]!)
 
+/** Everybody for whom it is encrypted: OpenPGP takes several, and each one opens it alone. */
+const allKeys = ({ rings }: Locking): string[] => rings.map(ring => kidOf(ring, ring.keys[0]!))
+const ownSigner = ({ signer }: Locking): string[] => (signer ? [kidOf(signer, signer.keys[0]!)] : [])
+
 // --- Values ---------------------------------------------------------------------------------------------------------------------------------
 
 function withValue(doing: Doing): Promise<Did> {
@@ -158,7 +165,7 @@ async function encrypt(doing: Doing): Promise<Did> {
   const goes = await doing.known(await run.looked(work, 'to_system', fields ? onlyFields(value, fields) : value, signal))
   if (!fields) {
     const { text, key } = await lockedText(goes, locking)
-    return { output: { value: text, key }, keys: [key], count: 1, file: null }
+    return { output: { value: text, key }, keys: allKeys(locking), signers: ownSigner(locking), count: 1, file: null }
   }
   const known: Json[] = []
   await changeFields(goes, fields, async is => (known.push(is), is), signal)
@@ -171,7 +178,7 @@ async function encrypt(doing: Doing): Promise<Did> {
     return text
   }, signal)
   if (count !== known.length) throw new StepProblem('content_refused', 'The checks of the content have taken a field away that this step encrypts.')
-  return { output: { value: made, key: keys[0] ?? firstKey(locking) }, keys, count, file: null }
+  return { output: { value: made, key: keys[0] ?? firstKey(locking) }, keys: count === 0 ? [] : allKeys(locking), signers: count === 0 ? [] : ownSigner(locking), count, file: null }
 }
 
 async function decrypt(doing: Doing): Promise<Did> {
@@ -180,17 +187,18 @@ async function decrypt(doing: Doing): Promise<Did> {
   const locking = await doing.locking()
   const value = await doing.known(given.value)
   const keys: string[] = []
-  const signers = new Set<string>()
+  const [names, signers] = [new Set<string>(), new Set<string>()]
   const open = async (text: Json): Promise<string> => {
-    const { text: opened, key, signedBy } = await openedText(text, locking)
+    const { text: opened, key, signedBy, signers: whose } = await openedText(text, locking)
     keys.push(key)
-    for (const one of signedBy) signers.add(one)
+    for (const one of signedBy) names.add(one)
+    for (const one of whose) signers.add(one)
     return opened
   }
   const how = howHidden(step)
   const { services: { content }, scope } = run
   const done = (made: Json, count: number): Did => ({
-    output: { value: made, key: keys[0] ?? firstKey(locking), ...(signed_by !== undefined && { signedBy: [...signers].sort() }) }, keys, count, file: null,
+    output: { value: made, key: keys[0] ?? firstKey(locking), ...(signed_by !== undefined && { signedBy: [...names].sort() }) }, keys, signers: [...signers].sort(), count, file: null,
   })
   if (!fields) {
     const text = await open(value)
@@ -313,7 +321,7 @@ async function withFile(doing: Doing): Promise<Did> {
     const locking = await doing.locking()
     const done = step.do === 'encrypt' ? await files.lock(doing.by, what, locking, signal) : await files.open(doing.by, { ...what, opened: doing.opened }, locking, signal)
     if (done.kind === 'refused') throw notDone(done)
-    return { output: { ...(await made(done.file, done.isNew)), key: done.key, ...(step.signed_by !== undefined && { signedBy: done.signedBy }) }, keys: [done.key], count: null, file: value }
+    return { output: { ...(await made(done.file, done.isNew)), key: done.key, ...(step.signed_by !== undefined && { signedBy: done.signedBy }) }, keys: step.do === 'encrypt' ? allKeys(locking) : [done.key], signers: done.signers, count: null, file: value }
   }
   const signing = await doing.signing()
   if (step.do === 'sign') {

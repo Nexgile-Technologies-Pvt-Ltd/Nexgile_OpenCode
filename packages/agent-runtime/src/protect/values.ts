@@ -72,16 +72,18 @@ export async function lockedText(value: Json, locking: Locking): Promise<{ text:
   return lockValue(utf8(textOfValue(value)), locking)
 }
 
-export async function openedText(text: Json, locking: Locking): Promise<{ text: string; key: string; signedBy: string[] }> {
+export async function openedText(text: Json, locking: Locking): Promise<{ text: string; key: string; signedBy: string[]; signers: string[] }> {
   if (typeof text !== 'string') throw new ProtectProblem('not_locked', 'This is no encrypted text.')
   const { clear, key, signatures } = await openValue(text, locking)
   const opened = asText(clear)
   if (opened === null) throw new ProtectProblem('not_locked', 'It was opened, and what is in it is no text in UTF-8. A step can open such a thing only as a file.')
-  return { text: opened, key, signedBy: namesOf(signatures) }
+  return { text: opened, key, signedBy: namesOf(signatures), signers: signersOf(signatures) }
 }
 
+/** The keys of the area that have signed it rightly, with their numbers: `provider-pgp.5f0c93ab12de7781`. */
+export const signersOf = (signatures: Checked['signatures']): string[] => [...new Set(signatures.flatMap(({ key, problem }) => (key === null || problem !== null ? [] : [key])))]
 /** The names of the keys of the area that have signed it rightly. */
-export const namesOf = (signatures: Checked['signatures']): string[] => [...new Set(signatures.flatMap(({ key, problem }) => (key === null || problem !== null ? [] : [key.slice(0, key.lastIndexOf('.'))])))]
+export const namesOf = (signatures: Checked['signatures']): string[] => [...new Set(signersOf(signatures).map((key) => key.slice(0, key.lastIndexOf('.'))))]
 
 /** The signature of each item, over the named fields of it. */
 export async function signaturesOf(items: readonly Json[], fields: readonly string[], signing: Signing, signal?: AbortSignal): Promise<{ signatures: string[]; key: string | null }> {

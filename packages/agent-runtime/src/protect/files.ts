@@ -15,7 +15,7 @@ import { fileOfCase } from '../people/case-files.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { addWrittenFile, type FilePart, type FileRow, getFile, loadFile, type MostWritten, type Store, type ToldFile } from '../store/index.ts'
 import { MOST_WRITTEN, type WrittenBy } from '../written-files/index.ts'
-import { namesOf } from './values.ts'
+import { namesOf, signersOf } from './values.ts'
 
 /** What is around the encrypted text of a file, at the most: its head, its keys, its signatures and what divides it into pieces. */
 const MOST_AROUND = 1024 * 1024
@@ -30,6 +30,8 @@ export interface ProtectedFile {
   key: string
   /** The names of the keys of the area that have signed it. */
   signedBy: string[]
+  /** The keys whose signature is in it, with their numbers, also when this step has put it there. */
+  signers: string[]
 }
 export interface FileToProtect {
   /** The number of a file of the case. */
@@ -109,7 +111,7 @@ interface New {
   isLookedAt: boolean
 }
 /** What was found when the last byte was there. */
-type Ended = Pick<ProtectedFile, 'key' | 'signedBy'>
+type Ended = Pick<ProtectedFile, 'key' | 'signedBy' | 'signers'>
 
 export class StoredProtectedFiles implements ProtectedFiles {
   private readonly parts: FileParts
@@ -124,9 +126,11 @@ export class StoredProtectedFiles implements ProtectedFiles {
     const name = given === null ? nameOfLocked(source.name, locking.way) : fileName(given)
     if (name === null) return NO_NAME
     const { bytes, key } = lockFile(source, locking)
+    const { signer } = locking
+    const ended: Ended = { key, signedBy: [], signers: signer ? [kidOf(signer, signer.keys[0]!)] : [] }
     const known = await this.known(by, source, { name, does: 'encrypt', with: key })
-    if (known) return { kind: 'done', file: known, isNew: true, key, signedBy: [] }
-    return this.make(by, source, { name, does: 'encrypt', with: key, opened: null, isLookedAt: false }, bytes, () => ({ key, signedBy: [] }), signal)
+    if (known) return { kind: 'done', file: known, isNew: true, ...ended }
+    return this.make(by, source, { name, does: 'encrypt', with: key, opened: null, isLookedAt: false }, bytes, () => ended, signal)
   }
 
   async open(by: WrittenBy, { file, name: given, opened }: FileToProtect & { opened: OpenedMark }, locking: Locking, signal?: AbortSignal): Promise<ProtectedFile | NotProtected> {
@@ -135,7 +139,7 @@ export class StoredProtectedFiles implements ProtectedFiles {
     const name = given === null ? nameOfOpened(source.name) : fileName(given)
     if (name === null) return NO_NAME
     let ended: Ended | null = null
-    const bytes = openFile(source, locking, ({ key, signatures }) => { ended = { key, signedBy: namesOf(signatures) } })
+    const bytes = openFile(source, locking, ({ key, signatures }) => { ended = { key, signedBy: namesOf(signatures), signers: signersOf(signatures) } })
     const what: New = { name, does: 'decrypt', with: JSON.stringify([kidOf(locking.rings[0]!, locking.rings[0]!.keys[0]!), opened]), opened, isLookedAt: true }
     return this.makeOrFind(by, source, what, bytes, () => ended!, signal)
   }
@@ -176,7 +180,7 @@ export class StoredProtectedFiles implements ProtectedFiles {
     })()
     const [ring] = signing.rings
     try {
-      const made = await this.makeOrFind(by, source, { name, does: 'check', with: kidOf(ring!, ring!.keys[0]!), opened: source.opened, isLookedAt: true }, bytes, () => ({ key: '', signedBy: [] }), signal)
+      const made = await this.makeOrFind(by, source, { name, does: 'check', with: kidOf(ring!, ring!.keys[0]!), opened: source.opened, isLookedAt: true }, bytes, () => ({ key: '', signedBy: [], signers: [] }), signal)
       return made.kind === 'refused' ? made : { kind: 'checked', checked: found.checked!, file: made.file, isNew: made.isNew }
     } catch (error) {
       if (error instanceof NotSigned) return { kind: 'checked', checked: found.checked!, file: null, isNew: false }

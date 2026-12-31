@@ -233,7 +233,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'file.rows': { 1: z.strictObject({ type: z.literal('file.rows'), v: v1, step: name, file: name, result: name, sheet: name.nullable(), rows: count }) },
   'protect.used': {
     1: z.strictObject({
-      type: z.literal('protect.used'), v: v1, step: name, does: z.enum(['encrypt', 'decrypt', 'sign', 'check']), way: name, keys: z.array(name).max(20), count: count.nullable(), file: name.nullable(), valid: z.boolean().nullable(), why: name.nullable(),
+      type: z.literal('protect.used'), v: v1, step: name, does: z.enum(['encrypt', 'decrypt', 'sign', 'check']), way: name, keys: z.array(name).max(20), signers: z.array(name).max(20).optional(), count: count.nullable(), file: name.nullable(), valid: z.boolean().nullable(), why: name.nullable(),
     }),
   },
   'file.corrected': { 1: z.strictObject({ type: z.literal('file.corrected'), v: v1, file: name, page: count, word: count, was: personal(words), now: personal(words) }) },
