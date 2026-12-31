@@ -581,7 +581,7 @@ describe('a project that is there already', () => {
     test('several repositories, the one of an old system with its name, and where the last run ended; who may start none learns who may', async () => {
       const s = await scene(APP, WEB)
       const first = await startOf(s)
-      expect(first.start).toMatchObject({ read: [], hasSource: true, agent: null, hasMachines: true, last: null })
+      expect(first.start).toMatchObject({ read: [], hasSource: true, hasPages: false, agent: null, hasMachines: true, last: null })
       expect(first.start!.repositories.map((r) => [r.fullName, r.oldSystem])).toEqual([[APP, null], [WEB, null]])
       const system = Bun.randomUUIDv7()
       await w.t.admin`insert into old_systems (id, org_id, project_id, name, created_by) values (${system}, ${A}, ${s.projectId}, 'Order desk', ${P.owner.userId})`
@@ -1758,9 +1758,14 @@ describe('a product without code', () => {
   test('before: nothing written, and a product with a repository', async () => {
     const [s, coded] = [await written(), await written({ repos: [OWN], description: 'There is a list of suppliers.' })]
     const of = async (x: Scene) => ok(await app.call(P.editor, 'GET', `${org()}/spec-projects/${x.projectId}/recovery-start`), RecoveryStartAnswer).start
-    expect(await of(s)).toMatchObject({ repositories: [], read: [], hasSource: false })
+    expect(await of(s)).toMatchObject({ repositories: [], read: [], hasSource: false, hasPages: false })
     // of a product that has code its own pages and its description are no source: they are what the run writes
-    expect(await of(coded)).toMatchObject({ repositories: [{ fullName: OWN, oldSystem: null }], read: [], hasSource: true })
+    expect(await of(coded)).toMatchObject({ repositories: [{ fullName: OWN, oldSystem: null }], read: [], hasSource: true, hasPages: false })
+    // a page that a person wrote is one whose rules can be checked; one that was deleted is not, and those of another project are not ours
+    const page = await inOrg((tx) => createProjectDoc(tx, sctx, { userId: P.owner.userId, source: 'person' }, coded.projectId, { kind: 'feature', name: 'suppliers', title: 'Suppliers', markdown: '# Suppliers\n' } as never))
+    expect([(await of(coded))!.hasPages, (await of(s))!.hasPages]).toEqual([true, false])
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${page.id}`
+    expect((await of(coded))!.hasPages).toBe(false)
   })
 
   test('nothing to read: the run says so, and nobody was asked', async () => {

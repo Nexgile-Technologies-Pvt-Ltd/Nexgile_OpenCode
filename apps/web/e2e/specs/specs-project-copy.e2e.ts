@@ -59,23 +59,28 @@ async function openDialog(page: Page, team: SpecsTeam, key: string): Promise<voi
   await expect(nameField(page)).toBeFocused()
 }
 
-test('WLK-6: Copy project stands in the settings too, in the page and in its menu; not for somebody who may not make a project', async ({ browser, specsTeam }) => {
+test('WLK-6: Copy project stands in the settings too, in the page of who looks after the project and in the menu; not for somebody who may not make a project', async ({ browser, specsTeam, consoleGuard }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   await createProject(team, { name: 'Checkout', key: 'CHK', visibility: 'organisation' })
-  const editor = team.people[EDITOR]!.page
-  team.people[EDITOR]!.consoleGuard.allow(/\/spec-projects\/by-key\/[A-Z0-9]+$/)
   const settings = `${specsPaths.project(team.orgSlug, 'CHK')}/settings/general`
+  // the key check's answer for a free key, for whoever has the dialog open
+  for (const guard of [consoleGuard, team.people[EDITOR]!.consoleGuard]) guard.allow(/\/spec-projects\/by-key\/[A-Z0-9]+$/)
+  const owner = team.owner.page
+  await owner.goto(settings)
+  await owner.locator('[data-copy-project-button]').click()
+  await expect(nameField(owner)).toHaveValue('Checkout (copy)')
+  await owner.keyboard.press('Escape')
+  await expect(dialog(owner)).toHaveCount(0)
+  // the part "General" is for who looks after the project; whoever may make projects has the menu
+  const editor = team.people[EDITOR]!.page
   await editor.goto(settings)
-  await editor.locator('[data-copy-project-button]').click()
-  await expect(nameField(editor)).toHaveValue('Checkout (copy)')
-  await editor.keyboard.press('Escape')
-  await expect(dialog(editor)).toHaveCount(0)
   await editor.locator('[data-page-bar-menu]').click()
   await editor.getByRole('menuitem', { name: en('specs.project.copy.open'), exact: true }).click()
   await expect(nameField(editor)).toHaveValue('Checkout (copy)')
-  await part(editor, 'templates').check()
   await submit(editor).click()
-  await expect(dialog(editor).locator('[data-copy-open-new]')).toBeVisible({ timeout: 30_000 })
+  // nothing was left out and nothing stopped, so there is nothing to say: the copy opens
+  await expect(editor).toHaveURL(new RegExp(`${specsPaths.project(team.orgSlug, 'CHK2')}(?:[/?#]|$)`), { timeout: 30_000 })
+  await expect(dialog(editor)).toHaveCount(0)
   // somebody who only looks has neither
   const viewer = team.people[VIEWER]!.page
   await viewer.goto(settings)

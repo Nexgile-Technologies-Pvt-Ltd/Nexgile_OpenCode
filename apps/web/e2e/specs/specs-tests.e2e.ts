@@ -63,7 +63,7 @@ import { sideways } from '../support/sideways.ts'
 import { expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { itemBox, itemField, itemRow } from './support/item-screen.ts'
 import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { expectBackAt, hasTool, openFilters, pressTool, tool } from './support/own-bar.ts'
 import { criterionIdsOf, draftRunChecks, draftRunVerdict } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -1453,7 +1453,7 @@ test('TST-2.2: a spec deleted after Draft from requirements listed it is said so
   await dialog.locator('[data-draft-spec]').selectOption(doomed.id)
   await clientOf(team).call('specs.specs.delete', { params: { orgId: team.orgId, specId: doomed.id } })
   await dialog.locator('[data-draft-open-agent]').click()
-  await expect(dialog.locator('[data-draft-spec-gone]')).toHaveText(en('specs.tests.draft.gone', { spec: doomed.title }))
+  await expect(dialog.locator('[data-draft-spec-gone]')).toHaveText(en((await isInDepth(team)) ? 'specs.tests.draft.gonePage' : 'specs.tests.draft.gone', { spec: doomed.title }))
   await expect(drawer(editor)).toHaveCount(0)
   // read again: the spec that is left, and nothing of the deleted one
   await expect(dialog.locator(`[data-draft-spec] option[value="${doomed.id}"]`)).toHaveCount(0)

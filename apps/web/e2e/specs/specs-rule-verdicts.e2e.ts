@@ -32,7 +32,7 @@ import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { savedJson } from './support/document-files.ts'
 import { promptOf, ruleAnswer, WRITES } from './support/rule-verdicts.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, testBefore, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -414,7 +414,8 @@ test('new words of a rule count once somebody accepts them: the step "Check" wai
 test.describe('With runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  test('"Create all" while rules are still checked: such a document is left out and says so, is ticked by itself once it is checked unless somebody chose otherwise, and is made with the new words', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
+  // a run without a plan of the product: with `specs.full_depth` a run reads first, and its pages come one by one (`specs-recovery-writing.e2e.ts`)
+  testBefore('"Create all" while rules are still checked: such a document is left out and says so, is ticked by itself once it is checked unless somebody chose otherwise, and is made with the new words', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
     test.setTimeout(900_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
     const team = await specsTeam(browser, [...PEOPLE])
