@@ -17,6 +17,7 @@ import { AskSomebody } from '../../comments/walk/AskSomebody'
 import { useCommentPeople } from '../../comments/people'
 import { ChoiceCard } from '../../components/ChoiceCard'
 import { chosenOf, courseAnswers, hasWays, isTooLong, keepDraft, keptDraft, NO_PICK, OWN, type CourseDraft, type CoursePick } from './course'
+import { hasFingers } from './fingers'
 import type { CardAnswers } from './questions'
 
 const BUTTON = 'min-h-8 px-3 text-label-sm pointer-coarse:min-h-11'
@@ -63,8 +64,9 @@ export function OneQuestion(props: OneQuestionProps) {
   /** Since when the question stands in the place of the one before: a second press on that one is not for it. */
   const shownAt = useRef(Number.NEGATIVE_INFINITY)
   useEffect(() => {
-    // who answered the card before goes on with the keyboard; who is somewhere else stays there
-    if (document.activeElement?.closest('[data-chat-questions]:not([data-questions-state="open"])')) title.current?.focus({ preventScroll: true })
+    // who answered the card before goes on with the keyboard; who is somewhere else stays there. For the empty box a phone shows its keyboard, over half
+    // of the question (WLK-1)
+    if (document.activeElement?.closest('[data-chat-questions]:not([data-questions-state="open"])') || (hasFingers() && document.activeElement?.matches('[data-chat-question]:placeholder-shown'))) title.current?.focus({ preventScroll: true })
   }, [])
   const at = Math.min(draft.at, questions.length - 1)
   const q = questions[at]!

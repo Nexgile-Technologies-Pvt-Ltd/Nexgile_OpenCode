@@ -94,6 +94,22 @@ Nothing was lost, and nothing was there twice. The run took 6 minutes and 0.41 U
 them about errors and limits. The change of mind took 3 minutes and 0.11 US dollars. The walk had one dead end, at 6:10. It is the first
 line of the second table below.
 
+### On a phone
+
+A brief of one page for the orders of a bakery, on a screen of 390 by 844 pixels, with fingers. Nothing was wider than the screen on any page.
+
+| What they wanted | What they pressed | What they saw | At |
+| --- | --- | --- | --- |
+| A first question | **Start planning** | The first question after 50 seconds | 1:30 |
+| Pages about the product | Three questions, the recommended answer each time | Five pages, read one below the other and taken over | 5:44 |
+| The features | **Start reading** | One tree with 11 features and 15 parts, and what it costs | 14:00 |
+| A smaller first version | One sentence: which five features come first | The tree has five features, and it costs less than a dollar | 16:20 |
+| To agree | **Approve and write everything** | The first page after 3 minutes | 16:58 |
+| To see what is uncertain | One page with a flag | The flag at its sentence, and what each answer changes | 30:40 |
+| To take over what is good | **Accept all without a flag**, then those with flags | Ten pages in the project, and **Open the report** | 31:17 |
+
+The run took 23 minutes and 1.02 US dollars for 5 features and 5 designs with 24 requirements and 249 criteria.
+
 ## What it found, and what was done
 
 | Found | Done |
@@ -121,3 +137,15 @@ After the second walk:
 | The agent waited for suggestions that somebody had accepted already | It is told how many wait, and where |
 | Asked what to do after a change of mind, the agent did not know the run | Its guide says it: which pages to change, what to write again, and what a new run does |
 | The run said that it costs "$0.01 to $0.01" before it knew the features | It says nothing before it knows them |
+
+After the walk on the phone and the one without a mouse:
+
+| Found | Done |
+| --- | --- |
+| The page **Knowledge** had the files and said nothing of a next step | It offers to plan from them |
+| Once a plan had a question open, a press on the home began a second chat that asked the same again | It opens the chat that waits |
+| **Get started** sent the maker of a product that does not exist yet to **Connect your code** | That comes before the build, and the first step is to write the features |
+| A German brief became pages in English, and nobody had said so | Before the first page is written it says which language the files have and which one the pages get, with one press to change it |
+| With the keys alone the field for an own answer went behind the box with the question, and the title of an answer was cut off | What has the focus stays in sight, whole |
+| The home of a product without code said of 47 rules that they name no code | It says that only where there is code |
+| A page to take over began with the lines for programs | They are left out |
