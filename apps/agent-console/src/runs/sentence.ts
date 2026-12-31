@@ -573,7 +573,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'conversation.heard':
       return heardSentence(event, words)
     case 'case.given_out':
-      return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file))
+      return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file), fact('runs.fact.testNote', event.note ?? null))
     case 'case.kept_back':
       return say('plain', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackLate' : 'runs.story.caseKeptBack', { who: words.person('id' in actor ? actor.id : '') }))
     case 'run.stopped':

@@ -22,7 +22,7 @@ import { type CaseData } from './build.ts'
 import { piecesIn, replacerOf, testFile } from './made-up-case.ts'
 import { PackageTexts } from './package-texts.ts'
 import { type Candidate, drawn, SET_PLANS, type SetPlan } from './plans.ts'
-import { AS_IT_CAME, closeOne, makeSet, nameOfTest, plainSaid, replacedInAll, type SetMakerOptions } from './set-maker.ts'
+import { AS_IT_CAME, closeOne, makeSet, nameOfTest, noteOf, plainSaid, replacedInAll, type SetMakerOptions } from './set-maker.ts'
 import { SharedValues } from './shared.ts'
 import { replacedIn, resultOfStep } from './shown.ts'
 
@@ -526,7 +526,8 @@ export class CaseSetDesk {
       // its data was deleted a moment ago
       if (!body?.file) return
       const { file, made } = body
-      const checked: { asks: unknown } | Refused | { problem: 'gone' } = await again(() => lookedAtByRules(this.options, areaId, { runId: row.run, id: test }, { file }, signal))
+      const note = noteOf(made)
+      const checked: { asks: unknown } | Refused | { problem: 'gone' } = await again(() => lookedAtByRules(this.options, areaId, { runId: row.run, id: test }, { file, ...(made.data.said && { said: plainSaid(made) }) }, signal))
       if ('problem' in checked) {
         if (checked.problem === 'refused') await again(() => store.inArea(areaId, (tx) => leaveOutOfSet(tx, id, [test], 'refused'), 'case_sets.refused'))
         return
@@ -536,7 +537,7 @@ export class CaseSetDesk {
         if (!scope) return
         await record.appendIn(tx, {
           scope, eventKey: `case.given_out:${test}`, actor: { kind: 'person', id: by },
-          event: { type: 'case.given_out', v: 1, test, askedBy, agreedBy: by, replaced: replacedIn(made.data as unknown as JsonObject, made.state.pieces), digest: sha256(new TextEncoder().encode(file)), file },
+          event: { type: 'case.given_out', v: 1, test, askedBy, agreedBy: by, replaced: replacedIn(made.data as unknown as JsonObject, made.state.pieces), digest: sha256(new TextEncoder().encode(file)), file, ...(note !== null && { note }) },
         })
         if (!(await agreeInSet(tx, id, test, { program, by, at: clock.now() }))) throw meanwhile
       }, 'case_sets.give_out')).catch((error: unknown) => {
@@ -608,7 +609,7 @@ export class CaseSetDesk {
       if (!body?.file) continue
       const { data, state: { pieces } } = body.made
       const one: StudioLinkCaseSet['rows'][number] = {
-        id: rowIdOf(row.test!), version: row.version!, digest: body.digest, says: row.says ?? 'open', note: plainSaid(body.made).join('\n').slice(0, STUDIO_LINK_LIMITS.noteChars) || null,
+        id: rowIdOf(row.test!), version: row.version!, digest: body.digest, says: row.says ?? 'open', note: noteOf(body.made),
         made: [...new Set([...piecesIn(data).keys()].map((at) => pieces[at]!.made))].filter(({ length }) => length <= STUDIO_LINK_LIMITS.madeChars).slice(0, 2_000), test: body.file,
       }
       const size = Buffer.byteLength(JSON.stringify(one))

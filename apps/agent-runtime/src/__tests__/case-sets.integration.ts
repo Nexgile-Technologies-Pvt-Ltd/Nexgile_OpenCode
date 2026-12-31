@@ -174,6 +174,7 @@ describe('the whole way', () => {
     await isSent(set.id)
 
     const [part, ...more] = studio.caseSets
+    const notes = new Map(part!.rows.map(({ test: file, note }) => [file, note]))
     expect(more).toEqual([])
     expect(part).toMatchObject({ id: set.id, name: 'After the new form', package: 'letters', tests: 12, isLast: true, moved: set.moved })
     expect(part!.rows.map((one) => one.test).sort()).toEqual([...files].sort())
@@ -187,7 +188,11 @@ describe('the whole way', () => {
       const out = (await eventsOf(run)).filter(({ type }) => type.startsWith('case.'))
       expect(out).toMatchObject([{ type: 'case.given_out', test: one, askedBy: people.olga.id, agreedBy: omar.id }])
       expect(files).toContain(out[0]!.file)
+      // every word that has left stands in the record, also those beside the file
+      expect(out[0]!.note ?? null).toBe(notes.get(out[0]!.file)!)
     }
+    expect([...notes.values()].filter((note) => note !== null)).toHaveLength(1)
+    expect(JSON.stringify(await t.owner`select details::text as details from run_events where type = 'case.given_out'`)).not.toContain('never got an answer')
     expect(await ask(people.audra, 'GET', `/runs/${tests[0].run}/check`)).toMatchObject({ problem: null })
     expect(await get(set.id)).toMatchObject({ set: { state: 'sent', agreed: { by: { name: 'Omar' } } }, may: [] })
     expect((await areaEvents('case_set.agreed')).at(-1)).toMatchObject({ set: set.id, tests: 12, looked: 10 })
@@ -278,9 +283,10 @@ describe('which runs', () => {
 
   test('the low marks of a round of judging, evenly over the reasons', async () => {
     // both are far below 4, for reasons of their own
-    world.says = (text) => (text.includes('mirror') ? { level: 1, reason: 'It blames the customer for the damage.' } : text.includes('shelf') ? { level: 2, reason: 'It promises money that nobody has allowed.' } : { level: 5, reason: 'It is kind.' })
+    world.says = (text) => (text.includes('mirror') ? { level: 1, reason: `It blames ${/my name is (\S+ [^\s,]+)/.exec(text)![1]} for the damage that the carrier did to the parcel on its way.` } : text.includes('shelf') ? { level: 2, reason: 'It promises money that nobody has allowed.' } : { level: 5, reason: 'It is kind.' })
     const abouts = [3, 19, 35, 51, 67, 4, 0, 1]
-    const all = (await runsOf(abouts)).map(({ run }) => run)
+    const letters = await runsOf(abouts)
+    const all = letters.map(({ run }) => run)
     const round = (await ask(people.olga, 'POST', '/quality/rounds', { runs: all, judges: [{ package: 'letters', judge: 'polite' }] }, 201)).id
     await until('the round is over', async () => (await ask(people.olga, 'GET', `/quality/rounds/${round}`)).round.state === 'done')
     const { reasons } = await ask(people.olga, 'GET', `/quality/rounds/${round}/reasons`)
@@ -296,8 +302,9 @@ describe('which runs', () => {
     // whoever says whether the end was right reads why the mark was low, and Studio gets it as a note
     const saidOf = async (test: string, set = id): Promise<string[]> => (await openOne(set, test)).open.shown.said.map(textOf)
     for (const { run, test: one } of rows) {
-      const why = abouts[all.indexOf(run)]! % 16 === 3 ? 'It blames the customer for the damage.' : 'It promises money that nobody has allowed.'
-      expect(await saidOf(one)).toEqual([`The judge ‘Speaks with respect’ did not find it good: ${why}`])
+      const [at, said] = [all.indexOf(run), await saidOf(one)]
+      expect(said).toEqual([expect.stringMatching(abouts[at]! % 16 === 3 ? /^The judge ‘Speaks with respect’ did not find it good: It blames \S+ \S+ for the damage that the carrier did to the parcel on its way\.$/ : /^The judge ‘Speaks with respect’ did not find it good: It promises money that nobody has allowed\.$/)])
+      expect(letters[at]!.real.filter((value) => said[0]!.includes(value))).toEqual([])
     }
     expect((await get(id)).set.chosen).toMatchObject({ round: { id: round, name: expect.any(String), low: true, byReason: false } })
     expect((await ask(people.olga, 'GET', `/case-sets?round=${round}`)).sets.map((one: { id: string }) => one.id)).toEqual([id])

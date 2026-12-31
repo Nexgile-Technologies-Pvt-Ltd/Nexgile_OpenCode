@@ -73,7 +73,7 @@ export const isFor = (tx: OrgTx, reader: string) => tx.fragment`(${keeperOf(tx)}
 /** The groups for which the newest change has a proposal to which nobody has said yes or no. */
 export const proposalWaits = (tx: OrgTx) => tx.fragment`
   select one.project_id, one.runtime_id, one.area, one.group_id from (
-    select distinct on (w.project_id, o.runtime_id, w.area, w.group_id) w.project_id, o.runtime_id, w.area, w.group_id, o.state = 'done' and w.verdict in ('better', 'unknown') and d.decision is null as waits
+    select distinct on (w.project_id, o.runtime_id, w.area, w.group_id) w.project_id, o.runtime_id, w.area, w.group_id, o.state = 'done' and w.ended not in ('no_way', 'no_model', 'no_cases') and w.verdict in ('better', 'unknown') and d.decision is null as waits
     from studio_improvements w join studio_runtime_orders o on o.org_id = w.org_id and o.id = w.id left join studio_improve_decisions d on d.org_id = w.org_id and d.improvement_id = w.id
     where w.org_id = ${tx.orgId} order by w.project_id, o.runtime_id, w.area, w.group_id, w.id desc) one where one.waits`
 

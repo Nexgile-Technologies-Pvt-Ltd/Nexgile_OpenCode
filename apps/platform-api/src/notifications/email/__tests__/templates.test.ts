@@ -437,6 +437,13 @@ test('an automation that nobody watches: the email names it, says what to do by 
   }
 })
 
+test('a finding whose kind is none of the others says no kind, because "something else" tells nobody anything (EVA-8)', () => {
+  for (const type of ['studio.finding.critical', 'studio.finding.back', 'studio.finding.given'] as const) {
+    const said = (kind: 'value' | 'other') => renderEmail(type, { ...SAMPLE_PAYLOADS[type], kind } as never, ctxRecording().ctx).text
+    expect([type, said('value').includes('What is wrong: wrong value'), said('other').includes('What is wrong')]).toEqual([type, true, false])
+  }
+})
+
 test('the email on Mondays says each number that is there, and none that no Runtime tells (OBS-5)', () => {
   const lines = (more: object) => renderEmail('studio.all_runtimes.weekly', { ...SAMPLE_PAYLOADS['studio.all_runtimes.weekly'], ...more }, ctxRecording().ctx).text.split('\n').filter((line) => /^\W*(Runs|Failed|Cost|Runtimes|\d+ )/.test(line)).map((line) => line.replace(/^\W+/, ''))
   expect(lines({})).toEqual([

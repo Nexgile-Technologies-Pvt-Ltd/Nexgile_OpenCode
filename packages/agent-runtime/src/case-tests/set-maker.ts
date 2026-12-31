@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { type JsonObject, NotNow } from '../contracts/index.ts'
 import { marksWithWords, whyNotGood } from '../quality/words.ts'
 import { readCaseKey } from '../record/index.ts'
@@ -121,6 +122,8 @@ export async function makeSet(options: SetMakerOptions, making: MakingOfSet, sig
 /** The name of its file in `tests/`. */
 export const nameOfTest = (id: string): string => `case-${id.slice(0, 8)}`
 export const plainSaid = ({ data: { said = [] }, state: { pieces } }: MadeUpCase): string[] => said.map((one) => madeUp(one, pieces) as string)
+/** What goes to Studio beside the file. Null: nobody has written anything. */
+export const noteOf = (made: MadeUpCase): string | null => plainSaid(made).join('\n').slice(0, STUDIO_LINK_LIMITS.noteChars).toWellFormed() || null
 
 export async function closeOne({ store, keys }: Pick<SetMakerOptions, 'store' | 'keys'>, areaId: string, { id, runId }: { id: string; runId: string }, body: Body): Promise<Uint8Array | null> {
   const key = await store.inArea(areaId, async (tx) => {

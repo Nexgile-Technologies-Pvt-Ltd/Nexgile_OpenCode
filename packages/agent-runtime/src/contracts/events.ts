@@ -1773,6 +1773,8 @@ interface CaseGivenOut {
   digest: string
   /** All that goes there, word for word. */
   file: string
+  /** Beside the file: what people wrote about the run, and why judges gave it a low mark. Only a set of tests has it. */
+  note?: string
 }
 
 /** The actor took it back before Studio had said that it is there. */

@@ -191,18 +191,25 @@ test('a change that helps no case, or makes a test worse, is no proposal', async
   await w.look([one])
   const run = (result: 'good' | 'not_good') => ({ result, usd: '0.01', ms: 900 })
   const tests = (after: 'good' | 'not_good') => [{ id: 'reads-the-sum', title: 'Reads the sum', of: 'package' as const, before: [run('good')], after: [run(after)], why: null }]
-  const tried = async (over: object) => {
+  const tried = async (over: object, end?: 'no_way' | 'money') => {
     const { look } = await w.j.ok(w.A.viewer, 'GET', `/projects/${w.project}/improve`)
     await w.j.ok(w.A.editor, 'POST', `/projects/${w.project}/improve/changes`, { lookId: look.id, group: one.id, version: 1, usd: '1.00', ways: 1 }, 201)
-    await w.tried(await w.order<Improve>('improve'), over)
+    await w.tried(await w.order<Improve>('improve'), over, end)
     return w.finding(NAME)
   }
+  /** How many wait for a yes or no. */
+  const waiting = async () => (await w.list(`projectId=${w.project}&proposal=yes`)).findings.length
   const worse = await tried({ tests: tests('not_good') })
   expect([worse.finding.state, worse.finding.change?.verdict, worse.events[0]!.what]).toEqual(['new', 'worse', 'nothing_helped'])
   const same = await tried({ tests: tests('good'), before: [run('good'), run('good')] })
   expect([same.finding.state, same.finding.change?.verdict, same.events[0]!.what]).toEqual(['new', 'same', 'nothing_helped'])
+  // no way was found, or the money was used up before one was: there is nothing to say yes or no to
+  for (const end of ['no_way', 'money'] as const) {
+    const none = await tried({ ways: [], best: null, tests: [], testsOf: 0 }, end)
+    expect([none.finding.state, none.events[0]!.what, await waiting()]).toEqual(['new', 'nothing_helped', 0])
+  }
   const better = await tried({ tests: tests('good') })
-  expect([better.finding.state, better.finding.change?.verdict, better.events[0]!.what]).toEqual(['working', 'better', 'proposal'])
+  expect([better.finding.state, better.finding.change?.verdict, better.events[0]!.what, await waiting()]).toEqual(['working', 'better', 'proposal', 1])
 })
 
 test('a change can be tried for a finding, also when the newest look is about something else', async () => {

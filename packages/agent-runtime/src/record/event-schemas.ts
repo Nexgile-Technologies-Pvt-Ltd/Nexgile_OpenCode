@@ -1033,6 +1033,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       // whoever has the file finds the case by it
       digest: personal(name),
       file: personal(z.string().max(MOST_GIVEN_OUT)),
+      note: personal(z.string().max(MOST_GIVEN_OUT).optional()),
     }),
   },
   'case.kept_back': { 1: z.strictObject({ type: z.literal('case.kept_back'), v: v1, test: name, mayHaveLeft: z.boolean() }) },
