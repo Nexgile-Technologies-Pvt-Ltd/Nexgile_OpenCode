@@ -1200,6 +1200,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.previews.COMMENT,
   RPC_CHANNELS.previews.LINK,
 
+  // chatMoves — CLI-5: a chat that comes from a person's computer, on the cloud runner, for platform-api's chat-moves service
+  RPC_CHANNELS.chatMoves.PREPARE,
+  RPC_CHANNELS.chatMoves.TAKE,
+  RPC_CHANNELS.chatMoves.DROP,
+
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live
   RPC_CHANNELS.workbench.READ_TEXT_FILE,
