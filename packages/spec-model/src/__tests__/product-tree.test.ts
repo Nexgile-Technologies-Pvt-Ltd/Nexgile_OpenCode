@@ -91,8 +91,11 @@ describe('changes', () => {
   test('"put the returns under orders": it gets the code of its place', () => {
     const tree = shop()
     const now = make(tree, { do: 'move', ...of(tree, 'Returns'), parentId: named(tree, 'Checkout and orders').id })
-    expect(drawn(now).slice(5)).toEqual(['ORD Checkout and orders', '  ORD-P Place an order', '  ORD-C Cancel an order', '    ORD-C-G Give the money back', '  ORD-R Returns'])
+    expect(drawn(now).slice(5)).toEqual(['ORD Checkout and orders', '  ORD-P Place an order', '  ORD-C Cancel an order', '    ORD-C-G Give the money back', '  ORD-RET Returns'])
     expect(named(now, 'Returns').changed).toEqual(['moved'])
+    // the word that people know it by is taken there: one from its name
+    const taken = make(tree, { do: 'rename', ...of(tree, 'Place an order'), code: 'ORD-RET' })
+    expect(named(make(taken, { do: 'move', ...of(taken, 'Returns'), parentId: named(taken, 'Checkout and orders').id }), 'Returns').code).toBe('ORD-R')
   })
   test('a code that a person chose stays, and so does the one of a page that the project has', () => {
     const tree = shop()

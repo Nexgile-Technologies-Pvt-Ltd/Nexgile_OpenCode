@@ -53,6 +53,30 @@ describe('activityWords', () => {
     expect(made('specs.spec.created', {}, { objectType: 'spec', objectId: SPEC })).toBe('Alice created Dark mode toggle')
   })
 
+  test('WLK-1: a run over the whole product says what happened, and what the agent reads for it is one line of the agent, not of an automation', () => {
+    const run = (change: string, over: Partial<SpecActivityEntry> = {}) => entry({ verb: 'specs.recovery_run.changed', objectType: 'recovery_run', data: { change }, ...over })
+    const service = { source: 'system', actorUserId: null } as const
+    expect(['created', 'tree_question_answered', 'tree_approved', 'stopped', 'budget'].map((change) => say(run(change)))).toEqual([
+      "Alice started an agent's run over the whole product",
+      'Alice changed the tree of the whole product',
+      'Alice approved the tree of the whole product',
+      "Alice stopped the agent's run over the whole product",
+      "Alice changed the agent's run over the whole product",
+    ])
+    expect(['planned', 'paused', 'continued', 'done', 'plan_failed'].map((change) => say(run(change, service)))).toEqual([
+      'What the agent wants to write for the whole product is ready to look at',
+      "The agent's run over the whole product paused",
+      "The agent's run over the whole product goes on",
+      "The agent's run over the whole product is finished",
+      'The agent could not find out what to write for the whole product',
+    ])
+    expect(say(run('tree_changed', { source: 'agent' }))).toBe("Alice's agent changed the tree of the whole product")
+    const job = (verb: string, kind: string, source: SpecActivityEntry['source'] = 'automation') => entry({ verb: `specs.agent_job.${verb}`, objectType: 'agent_job', source, data: { kind } })
+    const rows = activityRows([job('finished', 'read_product'), job('requested', 'read_product'), job('finished', 'product_tree'), job('requested', 'product_tree'), job('requested', 'draft')], lookup, (key, values) => en(key, values))
+    expect(rows.map((r) => [en(r.words.key, r.words.values), r.count])).toEqual([['The agent read what you have, for the whole product', 4], ['An automation gave the agent something to write', 1]])
+    expect(say(job('requested', 'change_feature_tree', 'person'))).toBe('Alice changed the tree of the whole product')
+  })
+
   test('PAS-2: the work that is already done: who corrected it, made work items of it or took them back, and how many', () => {
     const did = (data: Record<string, unknown>) => say(entry({ verb: 'specs.past_work.changed', objectType: 'past_work', data }))
     expect(did({ change: 'corrected' })).toBe('Alice corrected the work that is already done')

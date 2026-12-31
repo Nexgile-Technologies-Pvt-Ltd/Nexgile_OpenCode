@@ -4,7 +4,7 @@
  */
 import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Camera, Map as MapIcon, Plus, Sparkles, type LucideIcon } from 'lucide-react'
+import { Camera, FolderGit2, Map as MapIcon, Plus, Sparkles, type LucideIcon } from 'lucide-react'
 import type { DesignMap, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { flagsStore, useFlag } from '../../shell/flags'
@@ -37,9 +37,11 @@ export interface EmptyMapProps {
   hasAgent: boolean
   /** There are design documents, none of which describes a part. */
   onText: (() => void) | null
+  /** WLK-1: so many designs of features stand there; each of them names the parts that it needs, and the agent can put them together. */
+  ofFeatures: number
 }
 
-export function EmptyMap({ at, waiting, org, project, client, onDraft, onFromCode, isReading, onNewPart, hasAgent, onText }: EmptyMapProps) {
+export function EmptyMap({ at, waiting, org, project, client, onDraft, onFromCode, isReading, onNewPart, hasAgent, onText, ofFeatures }: EmptyMapProps) {
   const { t } = useTranslation()
   const { orgId } = org
   const projectId = project.id
@@ -111,7 +113,8 @@ export function EmptyMap({ at, waiting, org, project, client, onDraft, onFromCod
           : <p>{t(onFromCode ? 'specs.designMap.empty.intro' : 'specs.designMap.empty.introReader')}</p>}
         {onFromCode && (
           <ul>
-            {way('code', Sparkles, t('specs.designMap.empty.fromCode'), t('specs.designMap.empty.fromCodeHint'), onFromCode, isReading)}
+            {ofFeatures > 0 && hasAgent && way('designs', Sparkles, t('specs.designMap.empty.designs'), t('specs.designMap.empty.designsHint', { count: ofFeatures }), () => void openChatWithSkill({ orgId, projectId, request: t('specs.designMap.empty.designsRequest'), source: null, from: document.querySelector('[data-map-start="designs"]') }))}
+            {way('code', ofFeatures > 0 && hasAgent ? FolderGit2 : Sparkles, t('specs.designMap.empty.fromCode'), t('specs.designMap.empty.fromCodeHint'), onFromCode, isReading)}
             {withPaper && way('paper', Camera, t('specs.designMap.empty.paper'), t('specs.designMap.empty.paperHint'), takePhoto)}
             {onNewPart && way('part', Plus, t('specs.designMap.empty.part'), t('specs.designMap.empty.partHint'), onNewPart)}
           </ul>

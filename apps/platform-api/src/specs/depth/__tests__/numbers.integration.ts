@@ -23,6 +23,7 @@ import { pageSteps } from '../../one-page/steps.ts'
 import { draftFeatures, roundsOf, stagesOfPages, workOf } from '../../one-page/work.ts'
 import { countFresh } from '../fresh.ts'
 import { featureNumbers, featuresTotal, pageDepths } from '../numbers.ts'
+import { pagesOfProject } from '../../recovery/planned-pages.ts'
 
 setDefaultTimeout(60_000)
 
@@ -142,6 +143,23 @@ const ALL = REQUIREMENT_CASE_IDS.length
 const answered = (anchor: string, criterion: string): FoundCase[] => REQUIREMENT_CASE_IDS.map((caseId) => ({ anchor, caseId, state: 'answered', criteria: [criterion] }))
 
 describe('how complete a feature is', () => {
+  test('WLK-1: the letters of a page are the ones of its own requirements, not of another page that its first sentence names', async () => {
+    const projectId = await aProject()
+    await aFeature(projectId, 'lists', page('FIND', [VAT]))
+    await aFeature(projectId, 'year', page('FIND-YEAR', [REMIND], 'Each entry shows what REQ-FIND-001 and AC-FIND-001.1 set for a list.'))
+    await aFeature(projectId, 'told', 'What REQ-FIND-001 sets holds here too.\n\n## Requirements\n')
+    // numbers of this kind have no letters, whatever the text names
+    await aFeature(projectId, 'numbered', '# Numbered\n\nAs REQ-FIND-001 says.\n\n## Requirements\n\n### Requirement 1: Send it\n\n#### Acceptance Criteria\n\n1. WHEN it is due THE SYSTEM SHALL send it.\n')
+    const { by } = await numbers(projectId)
+    expect(['lists', 'year', 'told', 'numbered'].map((name) => by[name]!.letters)).toEqual(['FIND', 'FIND-YEAR', null, null])
+    const codes = async () => Object.fromEntries((await inA((tx) => pagesOfProject(tx, projectId))).map((x) => [x.name, x.code]))
+    const all = { lists: 'FIND', year: 'FIND-YEAR', told: null, numbered: null }
+    expect(await codes()).toEqual(all)
+    // and before anybody worked them out
+    await w.t.admin`update spec_documents set depth_revision = null, id_letters = null where project_id = ${projectId}`
+    expect(await codes()).toEqual(all)
+  })
+
   test('its numbers are the ones of its page: new, after an agent looked, after a person said something, and after an edit', async () => {
     const projectId = await aProject()
     expect(await numbers(projectId)).toEqual({ items: [], total: { features: 0, complete: 0, requirements: 0, criteria: 0, open: 0, unchecked: 0, flags: 0 }, by: {} })

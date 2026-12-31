@@ -1162,6 +1162,10 @@ export function comparedTogether(features: readonly ComparedFeature[], most: { f
   return out;
 }
 
+/** WLK-1: "up to 10,000 one, up to 50,000 two" was held against "above 10,000 and up to 50,000 two", and four false alarms stood beside one feature. */
+const STEPS_OF_A_SCALE =
+  '- Limits that a document names one after the other are the steps of one scale: "up to 10 EUR one person, up to 50 EUR two" says that two are needed above 10 EUR and up to 50 EUR, although it does not repeat where the second step begins. Read all steps of a scale together before you compare one of them: that another document names the beginning of a step, or only one of the steps, is `same`.';
+
 /** The prompt that holds the documents of some features against their code. `isNew`: nothing of the product is built, and documents are held against each other (WHL-7). */
 export function buildComparePrompt(input: { features: readonly ComparedFeature[]; isNew?: boolean; language: string }): string {
   const { features, isNew = false, language } = input;
@@ -1179,6 +1183,7 @@ export function buildComparePrompt(input: { features: readonly ComparedFeature[]
     '- `a` and `aSays`: the finding of the document, and its answer in a few words: "30 days".',
     '- `b` and `bSays`: the finding of the code or of the other document, and its answer to the same question: "14 days".',
     '- `verdict`: compare the two answers. `same`: both can be true, also in other words, or one says less than the other. `differs`: the code answers otherwise than the document. `contradicts`: the two documents answer otherwise.',
+    STEPS_OF_A_SCALE,
     '',
     ...(features.some((f) => f.documents.some((x) => x.page !== undefined))
       ? ['A finding whose key begins with P is a requirement on the project\'s own page of the feature, with its criteria: somebody decided it before the code was there. Call it "the page" in `text` and `short`, and hold each of its criteria against the code.', '']
@@ -1224,6 +1229,7 @@ const compareDocuments = (features: readonly ComparedFeature[], language: string
     '- `a` and `aSays`: the finding of the one document, and its answer in a few words: "5,000 EUR".',
     '- `b` and `bSays`: the finding of the other document, and its answer to the same question: "10,000 EUR".',
     '- `verdict`: compare the two answers. `same`: both can be true, also in other words, or one says less than the other. `contradicts`: they answer otherwise.',
+    STEPS_OF_A_SCALE,
     '',
     `For every entry that is not \`same\`, also write \`text\`: both sides in one sentence of at most ${L.sentenceChars} characters, each with its value and with the day of its document where one stands behind its name ("The brief of 24 November says that one approval is enough up to 5,000 EUR, and the minutes of 10 December say 10,000 EUR."), and \`short\`: the same in at most seven words ("brief: 5,000 EUR, minutes: 10,000 EUR"). All words are in ${language}.`,
     '',

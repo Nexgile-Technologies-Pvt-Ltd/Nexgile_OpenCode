@@ -17,7 +17,7 @@ whole product leads there, in the same words:
 
 | Where | What it was before |
 | --- | --- |
-| The project's home, while the project has code or a document in Knowledge, and nothing says what the product does | the first line of the next steps, or the card of Get started |
+| The project's home, while the project has code or a document in Knowledge, and nothing says what the product does. With documents and no code, a product may still be an idea: there **Start planning** stands first, which asks what the documents leave open, and leads to the same page after it | the first line of the next steps, or the card of Get started |
 | **All tools** in the project's menu | nothing; it was only on the page **Designs**, under the code coverage |
 | The empty page **Requirements**, as the first button when code is connected | nothing |
 | **Get started** in the menu, and the first card of the agent's panel, when code is there already | the skill *Reverse engineering*, one area at a time in a chat |
@@ -107,7 +107,7 @@ and the parts that several features use. Every code file is there once: in a fea
 
 | | |
 | --- | --- |
-| Rename | its name, its sentence, its code. A code follows its place (`CAT-B` under `CAT`) unless somebody chose it, or the project has a page of the feature |
+| Rename | its name, its sentence, its code. A code follows its place (`CAT-B` under `CAT`) unless somebody chose it, or the project has a page of the feature. One that moves keeps its own last word: `CAT-LIST` under `ORD` is `ORD-LIST` |
 | Move | under another feature or beside it, with everything under it; at most five levels |
 | Join | its files, documents and differences go to the other one, and its parts go along |
 | Divide | into parts under it, or beside it; each takes the folders that you give it, and the rest stays |
@@ -820,7 +820,9 @@ read again only when one of them changed.
 nobody has to: the run goes on without an answer. An answer goes where it is needed:
 
 - **Its helper is still at work:** with each page that it hands in it is told what was decided since the page before (`decided.ts`), and what it writes from then on
-  follows the decision and names it as its source. A helper that begins later is told all decisions of the run.
+  follows the decision and names it as its source. A helper that begins later is told all decisions of the run, and what the project decided under
+  [Open points](open-points.md) before it, whether a page of the run rests on that or not. Of a product without code, what its person answered in Get started
+  is settled in the same way. A document that says something else is no flag then: nobody is asked twice.
 - **The page waits and nobody took it over:** the agent writes the decision into its text (`report_change` with `pageId`, `waiting-page.ts`). Taking the decision back
   puts the words of before there, as long as nobody changed them since.
 - **Somebody took the page over:** the agent suggests the change there, as after the end.

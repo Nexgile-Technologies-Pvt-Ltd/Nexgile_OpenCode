@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue } from '@nexgile/db'
+import { SPEC_AGENT_CHAT_NO_ROOM } from '@nexgile/shared/specs/agent-chat-runner'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
@@ -36,6 +37,8 @@ let stopped: string[] = []
 /** What the runner says that a stopped turn had cost. */
 let stopUsage: number | null = null
 let isAway = 0
+/** How often the runner has no memory for a turn. */
+let noRoom = 0
 
 const usage = (costUsd: number) => ({ model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd })
 const push = (jobId: string, result: Partial<SpecAgentJobResult>) => agent.runner.push('specs:agentJobFinished', [ENGINE_WS, { jobId, sessionId: `s-${jobId}`, ok: true, usage: usage(0.01), ...result }])
@@ -64,6 +67,7 @@ beforeAll(async () => {
   )
   agent.runner.onCall('specs:runAgentJob', (args) => {
     if (isAway-- > 0) throw new RunnerCallError('disconnected', 'away')
+    if (noRoom-- > 0) throw new RunnerCallError('runner_error', SPEC_AGENT_CHAT_NO_ROOM, 'handler_error')
     const req = args[1] as SpecAgentJobRequest
     begun.push(req)
     const result = answer(req)
@@ -90,6 +94,7 @@ beforeEach(async () => {
   stopped = []
   stopUsage = null
   isAway = 0
+  noRoom = 0
   answer = () => ({ reply: 'ok' })
 })
 
@@ -262,6 +267,30 @@ describe('an agent job that asks several times (DPH-5)', () => {
     agent.runner.end('specs:agentJobFinished')
     await settled
     expect(await read(lost.id)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'subscription_lost' })
+  })
+
+  test('WLK-1: while other turns take the memory of the runner a question waits for its room, and is not given up as one without an answer', async () => {
+    noRoom = 7
+    converse = async ({ ask }) => ({ suggestionCount: (await Promise.all(['one', 'two', 'three'].map(ask))).length, skippedCount: 0 })
+    const waited = await job()
+    await agent.settle()
+    expect(await read(waited.id)).toMatchObject({ status: 'succeeded', suggestionCount: 3 })
+    expect(new Set(begun.map((r) => r.jobId)).size).toBe(3)
+
+    // one with a time of its own is given up at that time, and nobody asks for it any more
+    noRoom = 1_000
+    let problem: unknown = null
+    converse = async ({ askOne }) => {
+      problem = await askOne({ prompt: 'soon', timeoutMs: 30 }).catch((err: unknown) => err)
+      return { suggestionCount: 0, skippedCount: 0 }
+    }
+    const late = await job()
+    await agent.settle()
+    expect(problem).toMatchObject({ problem: 'timeout' })
+    expect(await read(late.id)).toMatchObject({ status: 'succeeded' })
+    const left = noRoom
+    await Bun.sleep(100)
+    expect(noRoom).toBe(left)
   })
 
   test('a deployment in the middle: the turns stop, the job is queued again and begins anew with what it had spent', async () => {

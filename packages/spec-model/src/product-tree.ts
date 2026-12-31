@@ -174,6 +174,13 @@ export function codeFor(name: string, above: string | null, taken: ReadonlySet<s
   return codeFor(name, null, taken, language);
 }
 
+/** The code of a feature that moves: its own last word at the new place (`INV-CUR` under `INV-IN` is `INV-IN-CUR`), since people know it by that word; else one from its name. */
+function codeAt(own: Pick<ProductFeature, 'name' | 'code'>, above: string | null, taken: ReadonlySet<string>, language?: SpecLanguage): string {
+  const word = own.code.split('-').at(-1)!;
+  const kept = above === null ? word : `${above}-${word}`;
+  return ID_PREFIX_REGEX.test(kept) && !taken.has(kept) ? kept : codeFor(own.name, above, taken, language);
+}
+
 /** Whether a code is the one of its place: it begins with the one above, or has no dash at the top. */
 const followsPlace = (code: string, above: string | null) => (above === null ? !code.includes('-') : code.startsWith(above) && code !== above);
 
@@ -291,7 +298,7 @@ class Draft<F extends ProductFeature> {
     const own = this.byId.get(id)!;
     const above = own.parentId === null ? null : this.byId.get(own.parentId)!.code;
     if (own.documentId !== null || !followsPlace(own.code, wasUnder) || wasUnder === above) return;
-    this.under(id, codeFor(own.name, above, this.codes(new Set(branchOf(this.all, id).map((f) => f.id))), this.ctx.language));
+    this.under(id, codeAt(own, above, this.codes(new Set(branchOf(this.all, id).map((f) => f.id))), this.ctx.language));
   }
 
   /** Writes a code, and has the codes under it follow. */

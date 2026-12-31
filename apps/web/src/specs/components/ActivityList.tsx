@@ -698,6 +698,30 @@ const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
   skill: 'specs.project.activity.aSkill',
 }
 
+/** What happened to a run over the whole product (WHL-2). A change that is not here reads as "changed". */
+const RECOVERY_KEYS: Readonly<Record<string, string>> = {
+  created: 'specs.project.activity.recoveryRunCreated',
+  planned: 'specs.project.activity.recoveryRunReady',
+  plan_failed: 'specs.project.activity.recoveryRunFailed',
+  paused: 'specs.project.activity.recoveryRunPaused',
+  continued: 'specs.project.activity.recoveryRunGoesOn',
+  stopped: 'specs.project.activity.recoveryRunStopped',
+  done: 'specs.project.activity.recoveryRunDone',
+  tree_changed: 'specs.project.activity.recoveryTreeChanged',
+  tree_undone: 'specs.project.activity.recoveryTreeChanged',
+  tree_asked: 'specs.project.activity.recoveryTreeChanged',
+  tree_question_answered: 'specs.project.activity.recoveryTreeChanged',
+  tree_approved: 'specs.project.activity.recoveryTreeApproved',
+}
+
+/** What the agent does by itself for such a run: a start and an end of each part are one line, not "an automation gave the agent something to write". */
+const RECOVERY_JOB_KEYS: Readonly<Record<string, string>> = {
+  read_product: 'specs.project.activity.recoveryReads',
+  product_tree: 'specs.project.activity.recoveryReads',
+  change_feature_tree: 'specs.project.activity.recoveryTreeChanged',
+}
+const JOB_VERBS: ReadonlySet<string> = new Set(['specs.agent_job.requested', 'specs.agent_job.finished'])
+
 /** A suggestion on a document of a spec: the sentence that names the spec. */
 const IN_SPEC_KEYS: Readonly<Record<string, string>> = {
   'specs.suggestion.created': 'specs.project.activity.suggestionCreatedInSpec',
@@ -879,6 +903,8 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     const said = typeof entry.data.change === 'string' && Object.hasOwn(PAST_WORK_KEYS, entry.data.change) ? PAST_WORK_KEYS[entry.data.change] : undefined
     return said ? { key: said, values: { ...values, items: formatNumber(Number(entry.data.items) || 0) } } : { key, values }
   }
+  if (entry.verb === 'specs.recovery_run.changed') return { key: (typeof entry.data.change === 'string' && Object.hasOwn(RECOVERY_KEYS, entry.data.change) ? RECOVERY_KEYS[entry.data.change] : undefined) ?? key, values }
+  if (JOB_VERBS.has(entry.verb) && typeof entry.data.kind === 'string' && Object.hasOwn(RECOVERY_JOB_KEYS, entry.data.kind)) return { key: RECOVERY_JOB_KEYS[entry.data.kind]!, values }
   if (entry.verb === 'specs.outside_actions.changed') {
     const { change, kind, reason } = entry.data
     const keys = change === 'done' ? OUTSIDE_DONE_KEYS : OUTSIDE_KEYS

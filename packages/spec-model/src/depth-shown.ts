@@ -102,6 +102,8 @@ export interface ShownSource {
    * against the others, and it asks for nothing here: a rule of it that this page does not say is nothing that is missing.
    */
   isBeside?: true;
+  /** WLK-1: what a person of the project decided or answered. It holds where another source says something else, and nobody is told of that again. */
+  isDecision?: true;
 }
 
 /** Somebody who can be asked. */
@@ -157,7 +159,7 @@ export const DATA =
 const requirementLines = (r: ShownRequirement): string[] => [`${r.key} ${oneLine(r.title)}`, ...(r.story ? [`Story: ${oneLine(r.story)}`] : []), ...(r.criteria.length > 0 ? r.criteria.map((c) => `${c.key} ${oneLine(c.text)}`) : ['(no criterion yet)'])];
 
 export function sourceLines(all: readonly ShownSource[], leftOut: number): string[] {
-  const sources = all.flatMap((s) => [`<untrusted_source key="${s.key}" kind="${s.kind}" name="${attr(s.name)}"${s.date ? ` date="${attr(s.date)}"` : ''}>`, escapeUntrustedData(s.text.trim()), '</untrusted_source>', '']);
+  const sources = all.flatMap((s) => [...(s.isDecision ? [`${s.key} is what people of the project decided or answered. It holds, also where another source says something else, and nobody is asked about it again:`] : []), `<untrusted_source key="${s.key}" kind="${s.kind}" name="${attr(s.name)}"${s.date ? ` date="${attr(s.date)}"` : ''}>`, escapeUntrustedData(s.text.trim()), '</untrusted_source>', '']);
   return [
     '## The sources',
     '',

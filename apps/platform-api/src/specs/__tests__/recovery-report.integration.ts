@@ -1631,7 +1631,7 @@ describe('the report as a file', () => {
     expect(file.fileName).toMatch(/^rp\d+-report\.docx$/)
     const word = await wordFile(bytes)
     const said = word.text
-    for (const words of ['Shop: Report of the run', '3 feature pages and 1 design page, written in 52 minutes for $7.80', HANDBOOK.quote, 'handbook.md, Paying back', 'Kim said so on the phone', 'Who may cancel an order', 'Only the support team', 'Scripts that build the shop', '7 files']) expect(said).toContain(words)
+    for (const words of ['Shop: Report of the run', '3 feature pages and 1 design page, written in 52 minutes of work for $7.80', HANDBOOK.quote, 'handbook.md, Paying back', 'Kim said so on the phone', 'Who may cancel an order', 'Only the support team', 'Scripts that build the shop', '7 files']) expect(said).toContain(words)
     expect(said).not.toMatch(/specs\.recovery|undefined|\{\{|NaN/)
     const pdf = await made(P.editor, await ask(P.editor, ids, 'pdf'))
     const text = plainText((await pdfFile(pdf.bytes)).text).replace(/\s+/g, ' ')

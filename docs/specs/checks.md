@@ -306,6 +306,8 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
    a gap for the writing agent. When that one finds the case answered or not needed too, two of three say so and it is settled.
 2. The second holds the page beside what it was made from (the files, the pages, the code and the chat that the answer read), and says what a source
    says and the page leaves out, what the two say differently, what stands twice, and what is so unclear that nobody can test it.
+   What people of the project decided under [Open points](open-points.md) is one of these sources, and it holds where a document says something else. So does
+   what a person answered in Get started, for a product without code.
    It also gets the requirements of up to six **other pages of the product** that touch this one: those that name it or that it names, and in a long run those at the
    same place of the tree. Several agents write these at the same time, so one page says "every invoice goes on at once" and another one "the second of two equal
    invoices waits". What cannot both hold in one moment is a finding with the words of both; a rule of another page is never missing here.
@@ -321,7 +323,8 @@ That happens three times at most.
   cases only when whoever answers it has to say what happens in each of them. An answer writes its criterion
   as a suggestion. Nobody is told of a question until a person asks somebody. The questions that stand open in the document already, such as those of
   [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again; so are those that the agent asked with a new page that nobody took over
-  yet. In the list of cases, a case that such a question asks leads to its comment. The same question that comes up at several requirements is one question.
+  yet. In the list of cases, a case that such a question asks leads to its comment. The same question that comes up at several requirements is one question. One that the page asks in a flag of its own is not
+  shown beside it a second time.
 - A reason, a question or a comment of the second agent names what you see on the page: `AC-TIN-001.7`, the title of a requirement, the name of a source.
 - When the two agents do not agree, the question says what each of them thinks.
 - After an answer with one page or two, nobody is asked about another part of the product: what the page itself says is
@@ -330,7 +333,8 @@ That happens three times at most.
   them says for every note which page of the tree settles it, and the others wait for that and take only their own. A note about a feature that a
   person left out of the tree comes up nowhere. Without that answer each check takes all notes, as before.
 - What only a person can settle (a sentence that contradicts its source, a rule that stands twice) is a comment with the words of both. It stands at
-  the sentence that it is about; two sources that differ stand at the heading of the requirement.
+  the sentence that it is about; two sources that differ stand at the heading of the requirement. Two sources that differ are no comment when a person
+  decided since which one holds: the page then says what was decided.
 - The cases of the requirement are kept in its [list of cases](templates.md). What a person decided there stays, and is never asked again.
 
 **Where you see it.**

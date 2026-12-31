@@ -1,7 +1,7 @@
 /** DPH-5: what counts as an answer, what the two agents are asked, and what of their answers counts. */
 import { describe, expect, test } from 'bun:test'
 import { buildDepthFillPrompt, buildDepthFindPrompt, buildDepthLookPrompt, criterionText, parseDepthFill, parseDepthFind, parseDepthLook, type DepthGap, type FirstSaid } from '../depth-check.ts'
-import { isSameFinding, isSameQuestion, onOneSentence, partWith, wordsIn, type AskedCase, type DepthPage } from '../depth-shown.ts'
+import { isSameFinding, isSameQuestion, onOneSentence, partWith, wordsIn, type AskedCase, type DepthPage, type ShownSource } from '../depth-shown.ts'
 
 const CASES: AskedCase[] = ['normal_way', 'wrong_input', 'limits', 'no_right', 'done_twice'].map((id) => ({ id, name: `Name of ${id}`, question: `What about ${id}?`, notNeeded: `Never ${id}.` }))
 const IDS = CASES.map((c) => c.id)
@@ -307,6 +307,23 @@ describe('the writer', () => {
     expect(fill([{ gap: 'G3', do: 'nothing', why: 'It is another limit.' }, { gap: 'G3', do: 'not_needed', why: 'x' }])).toMatchObject([{ gap: 'G3', filled: { do: 'nothing' } }])
     expect(fill([{ gap: 'G5', do: 'remove', where: 'R1.2' }])).toEqual([])
     expect(fill([{ gap: 'G5', do: 'remove', where: 'R2.1' }, { gap: 'G3', do: 'remove', where: 'R1.2' }])).toMatchObject([{ gap: 'G5', filled: { do: 'remove', where: 'R2.1' } }])
+  })
+  test('WLK-1: what a person decided settles a finding, by its own words and only where a source holds decisions', () => {
+    const decision: ShownSource = { key: 'S3', name: 'Open points', kind: 'page', date: null, text: 'OP-1: 5,000 or 10,000 euros?\nDecided: One approval is enough up to 10,000 euros.', isDecision: true }
+    const page: DepthPage = { ...PAGE, sources: [...PAGE.sources, decision] }
+    const decided = (entries: unknown, of: DepthPage = page) => parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: entries })}\n\`\`\``, { page: of, gaps, people })
+    const says = { gap: 'G3', do: 'decided', where: 'S3', words: 'One approval is enough up to 10,000 euros' }
+    expect(decided([says])).toEqual([{ gap: 'G3', with: null, filled: { do: 'decided', where: 'S3', words: 'One approval is enough up to 10,000 euros' } }])
+    // a meeting is no decision of the project, made-up words are none, and a case is answered by the page
+    expect(decided([{ ...says, where: 'S2', words: 'we decided that one approval' }, { ...says, words: 'nobody said this at all' }, { ...says, gap: 'G1' }])).toEqual([])
+    expect(fill([says])).toEqual([])
+    const change = { gap: 'G3', do: 'change', where: 'R1.2', text: 'IF the amount is above 10,000 euros THEN THE system SHALL ask for a second approval', from: 'S3', words: 'enough up to 10,000 euros' }
+    expect(decided([change])).toMatchObject([{ filled: { do: 'change', isDecided: true } }])
+    expect(decided([{ ...change, from: 'S2' }])![0]!.filled).not.toHaveProperty('isDecided')
+    const prompt = (of: DepthPage) => buildDepthFillPrompt({ page: of, gaps, cases: CASES, people, language: 'English' })
+    expect(prompt(page)).toContain('a person of the project decided it since (S3)')
+    expect(prompt(page)).toContain('S3 is what people of the project decided or answered.')
+    expect(prompt(PAGE)).not.toMatch(/`decided`|is what people of the project/)
   })
   test('what the page says already is named by its words, for each case that it answers, and is not asked', () => {
     const rule = { do: 'answered', where: 'R2.1', words: 'ask for a reason' }

@@ -185,10 +185,13 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
   const locale = i18n.language || 'en'
   const mayAsk = useMayAsk(org, project.id)
   const usesAi = useFlag('cloud.ai', org.orgId)
-  // WHL-6: it stands in the place of Get started, which would begin the same with other words; one that was begun stays
   const lacksPages = usesAi && !part && home.status === 'ready' && home.home.lacksWholeProduct === true
+  const isPlanned = runUnderWay(getStarted) !== null
+  // WHL-6: with code it stands in the place of Get started, which would begin the same with other words. WHL-7: with documents alone the product may
+  // be one that nobody built yet: Get started asks first what they leave open, and to read them as they are is the second way
+  const asksFirst = lacksPages && !home.home.checklist.some(c => c.step === 'repository' && c.done) && getStarted?.offer === true && !areasShown(areas)
   // while the home is on its way nobody knows which of the two stands there: a button that changes its words under the hand helps nobody
-  const holdsBack = lacksPages || (hasDepth && home.status === 'loading')
+  const holdsBack = (lacksPages && !asksFirst) || (hasDepth && home.status === 'loading')
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home">
@@ -226,13 +229,14 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
           </div>
         </div>
       </div>
-      {lacksPages && <WholeProductBlock place={place} />}
-      {(!areasShown(areas) || runUnderWay(getStarted) !== null) && !(holdsBack && runUnderWay(getStarted) === null) && (
+      {lacksPages && !asksFirst && <WholeProductBlock place={place} />}
+      {(!areasShown(areas) || isPlanned) && (!holdsBack || isPlanned) && (
         <GetStartedBlock
           view={getStarted}
           onStart={from => startGetStarted({ orgId: org.orgId, projectId: project.id, words: t('specs.agent.getStarted.words'), context: () => questionContext(agentDrawerSnapshot()), from })}
         />
       )}
+      {asksFirst && <WholeProductBlock place={place} isSecond />}
       <AreaSteps
         areas={areas}
         place={place}

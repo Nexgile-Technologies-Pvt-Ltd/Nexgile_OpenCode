@@ -537,6 +537,8 @@ describe('WHL-7: what the pages of the project require', () => {
     expect(features.map((f) => [f.code, f.documents.map((x) => x.id)])).toEqual([['RET', ['P1R1', 'P1R2']]]);
     expect(comparedFeatures(tree, findings)).toEqual([]);
     const p = buildComparePrompt({ features, language: 'English' });
+    // WLK-1: "up to 10,000 one, up to 50,000 two" was held against "above 10,000 and up to 50,000 two"
+    for (const isNew of [false, true]) expect(buildComparePrompt({ features, isNew, language: 'English' })).toContain('Read all steps of a scale together before you compare one of them');
     expect(p).toContain('begins with P is a requirement on the project\'s own page');
     expect(p).toContain('  - P1R1 "Returning an order" Requirement 1:\n    - WHEN 21 days are over, THEN the shop SHALL refuse the return.');
     // nothing is said of pages where there are none

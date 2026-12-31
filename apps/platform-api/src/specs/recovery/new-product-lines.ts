@@ -75,7 +75,8 @@ export async function newProductLines(tx: OrgTx, { work, userId, language, sourc
   const beside = await readBeside(tx, run.id)
   const all = await writtenForProduct(tx, { userId, projectId: work.projectId })
   const settled = settledQuestions(beside.questions ?? [], beside.needs ?? [])
-  const more = { ...settled, written: all.filter((w) => !w.key.startsWith('page:')), questions, ...(sources ? { sources } : {}) }
+  const decided = decidedLines(await decidedSince(tx, work, userId, null), false)
+  const more = { ...settled, written: all.filter((w) => !w.key.startsWith('page:')), questions, ...(sources ? { sources } : {}), ...(decided.length > 0 ? { decided } : {}) }
   if (branch.product) {
     const names = branch.product
     const there = new Map((await productPagesThere(tx, run, names)).map((p) => [p.name, p]))
@@ -89,6 +90,5 @@ export async function newProductLines(tx: OrgTx, { work, userId, language, sourc
     })
     return { lines: productPagesLines({ ...more, pages, language, features: rows.map((r) => ({ name: r.name, sentence: r.sentence, later: r.later === true })), others: await productPages(tx, work, all) }), isProduct: true }
   }
-  const decided = decidedLines(await decidedSince(tx, work, userId, null), false)
-  return { lines: newBranchLines({ ...more, ...newBranchFeatures(branch, rows, await promptPages(tx, run)), pages: await productPages(tx, work, all), ...(decided.length > 0 ? { decided } : {}) }), isProduct: false }
+  return { lines: newBranchLines({ ...more, ...newBranchFeatures(branch, rows, await promptPages(tx, run)), pages: await productPages(tx, work, all) }), isProduct: false }
 }

@@ -124,6 +124,8 @@ test('WHL-7: from the brief through one approval to every page of a product that
 
   await test.step('Get started offers it first and leads to its page', async () => {
     await openShown(owner, team, specsPaths.project(team.orgSlug, KEY), owner.locator('[data-get-started]'))
+    // with documents and no code both ways stand there: first the one that asks what they leave open
+    await expect(owner.locator('[data-get-started-block] ~ [data-whole-product-block] a')).toBeVisible()
     await owner.locator('[data-get-started]').click()
     await expect(card(owner)).toBeVisible({ timeout: 180_000 })
     const first = card(owner).locator('[data-question-option]').first()
