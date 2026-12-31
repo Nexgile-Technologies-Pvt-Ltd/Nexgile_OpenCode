@@ -137,6 +137,9 @@ flowchart LR
    file or the list of extensions changed. The runner gives that to the platform and tries again until it was kept.
 5. `editor.js` (`apps/platform-api/src/modules/previews/frame.ts`) in the editor's page says to the app how far it is. It hears from the app whether it is light or dark, and
    when the panel closes: the editor writes which files are open only once a minute, so it is asked to write them before its page goes.
+6. `whole-saves.cjs` is loaded into VS Code's server before its own code. VS Code empties a file and then writes it, so a workspace that was killed in that moment, or a full disk,
+   left an empty file. Now the new text is written beside the file (`.<name>.<letters>.half`) and takes its place when it is whole. What a killed run left is taken away at the next
+   start. New files, links with several names and files of another user are written in place, as VS Code does it.
 
 Where the parts are: `apps/cloud-runner/src/web-editor/` (the program), `apps/cloud-runner/src/layers/` (how it is fetched), `apps/platform-api/src/modules/web-editor/` (routes and
 kept settings), `apps/platform-api/src/modules/previews/` (the door), `apps/web/src/cloud/web-editor/` (the panel), `packages/app-ui/src/renderer/components/files/OpenInVsCode.tsx`

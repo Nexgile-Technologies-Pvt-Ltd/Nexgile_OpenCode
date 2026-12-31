@@ -21,6 +21,7 @@ import http from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
 
 /** Which files of the editor's `User` folder are the person's: what they typed, not what the editor remembers. */
 const KEPT_FILES = ['settings.json', 'keybindings.json', 'tasks.json']
@@ -515,8 +516,9 @@ async function start() {
     ...(o.isTrusted ? ['--disable-workspace-trust'] : []), '--app-name', o.appName, '--reconnection-grace-time', String(o.graceSeconds),
   ]))
   // Its own rooms for new objects are 16 MB each by default, times three, and stay full while nobody types: with 2 MB VS Code at rest needs 410 MB, not 510
-  const execArgv = ['--max-semi-space-size=2']
-  editor = fork(join(o.program, 'out', 'node', 'entry.js'), [], { execArgv, env: { ...editorEnv(), CODE_SERVER_PARENT_PID: String(process.pid), NODE_EXEC_PATH: process.execPath }, silent: true, cwd: o.folder })
+  // The second one: a file is whole or as it was, also when this workspace is killed while VS Code saves it
+  const execArgv = ['--max-semi-space-size=2', '--require', fileURLToPath(new URL('./whole-saves.cjs', import.meta.url))]
+  editor = fork(join(o.program, 'out', 'node', 'entry.js'), [], { execArgv, env: { ...editorEnv(), NEXGILE_HALVES: join(o.data, 'Halves'), CODE_SERVER_PARENT_PID: String(process.pid), NODE_EXEC_PATH: process.execPath }, silent: true, cwd: o.folder })
   editor.on('message', (message) => { if (message?.type === 'handshake') editor.send({ type: 'handshake', args }) })
   let said = ''
   for (const stream of [editor.stdout, editor.stderr]) stream.on('data', (chunk) => { said = (said + chunk).slice(-4_000) })
