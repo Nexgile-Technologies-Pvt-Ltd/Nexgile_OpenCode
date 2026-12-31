@@ -112,6 +112,7 @@ import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgil
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { isNoSourceNamed } from '@nexgile/spec-model/rule-certainty'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
+import { isWholePageAgain } from '@nexgile/spec-model/written-pieces'
 import { ApiError } from '../../http/errors.ts'
 import { depthOfCard } from '../../specs/agent-chat/page-depth.ts'
 import { isNextPiece, pageSoFar, pieceNote, sourcesOfPieces, takeFromEarlier, withNextPiece, type PageSoFar } from '../../specs/agent-chat/page-pieces.ts'
@@ -456,12 +457,12 @@ async function askedDocument(
     }
     const folder = given.folder ?? p.folder
     const parent = given.parent ?? p.parent ?? p.feature?.name
-    // what the first piece said of the page stays, and what this one says anew goes for it
+    // what the first piece said of the page stays, and what this one says anew goes for it; one that is all of the page again also says anew what it does
     input = {
       ...given,
       type: p.documentType,
       title: p.title,
-      summary: p.summary,
+      summary: isWholePageAgain(p.markdown, given.markdown) ? given.summary : p.summary,
       markdown: next.markdown,
       ...(p.name !== null && p.documentType !== 'note' ? { name: p.name } : {}),
       ...(folder ? { folder } : {}),
