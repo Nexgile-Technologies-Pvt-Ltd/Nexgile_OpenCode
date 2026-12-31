@@ -9,6 +9,7 @@
  *     their source, with their bytes there and those of their text here (SRC-11, `storage.usage`);
  *   - the daily view (`usage.daily`): a meter, a range of UTC days (at most 400) and a grouping the meter is recorded by, as a bar chart of the
  *     day's totals and a table;
+ *   - the machines of threads (`usage.threads`, MCH-1, `UsageThreads.tsx`), of the same period as the meters;
  *   - "Export CSV" (`usage.export` through `client.download`) for the range: `day,meter,dimension,quantity`. A failed
  *     export says why and offers Retry.
  */
@@ -55,6 +56,7 @@ import {
   withRest,
   type DailyGroup,
 } from './usage-model'
+import { UsageThreadsCard } from './UsageThreads'
 import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
@@ -116,28 +118,31 @@ function MetersSection() {
   const { state, reload } = useLoaded(`usage:${org.orgId}:${period}`, () => platform.call('usage.summary', { params: { orgId: org.orgId }, query: { period } }))
 
   return (
-    <SettingsCard icon={Gauge} id={`${id}-meters`} title={t('web.settings.usage.meters.title')}>
-      <fieldset className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2 text-label-sm">
-        <legend className="sr-only">{t('web.settings.usage.meters.period')}</legend>
-        {(['current', 'previous'] as const).map(p => (
-          <label key={p} className="relative flex cursor-pointer">
-            <input className="peer absolute inset-0 size-full cursor-pointer opacity-0" type="radio" name={`${id}-period`} value={p} checked={period === p} onChange={() => setPeriod(p)} data-usage-period={p} />
-            <span className="rounded-md border border-transparent bg-sunken px-3 py-2 font-medium text-secondary peer-checked:border-accent/30 peer-checked:bg-accent-tint peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
-              {t(p === 'current' ? 'web.settings.usage.meters.current' : 'web.settings.usage.meters.previous')}
+    <>
+      <SettingsCard icon={Gauge} id={`${id}-meters`} title={t('web.settings.usage.meters.title')}>
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-2 text-label-sm">
+          <legend className="sr-only">{t('web.settings.usage.meters.period')}</legend>
+          {(['current', 'previous'] as const).map(p => (
+            <label key={p} className="relative flex cursor-pointer">
+              <input className="peer absolute inset-0 size-full cursor-pointer opacity-0" type="radio" name={`${id}-period`} value={p} checked={period === p} onChange={() => setPeriod(p)} data-usage-period={p} />
+              <span className="rounded-md border border-transparent bg-sunken px-3 py-2 font-medium text-secondary peer-checked:border-accent/30 peer-checked:bg-accent-tint peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">
+                {t(p === 'current' ? 'web.settings.usage.meters.current' : 'web.settings.usage.meters.previous')}
+              </span>
+            </label>
+          ))}
+          {state.status === 'ready' && (
+            <span className="text-secondary sm:ml-auto" data-usage-period-range="">
+              {t('web.settings.usage.meters.range', { from: formatDay(state.data.period.start, locale), to: formatDay(state.data.period.end, locale) })}
             </span>
-          </label>
-        ))}
-        {state.status === 'ready' && (
-          <span className="text-secondary sm:ml-auto" data-usage-period-range="">
-            {t('web.settings.usage.meters.range', { from: formatDay(state.data.period.start, locale), to: formatDay(state.data.period.end, locale) })}
-          </span>
-        )}
-      </fieldset>
-      {state.status === 'loading' && <SettingsLoading />}
-      {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
-      {state.status === 'ready' && <MetersTable summary={state.data} personal={org.personal} />}
-      {period === 'current' && <FilesAtSource />}
-    </SettingsCard>
+          )}
+        </fieldset>
+        {state.status === 'loading' && <SettingsLoading />}
+        {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="usage-summary" />}
+        {state.status === 'ready' && <MetersTable summary={state.data} personal={org.personal} />}
+        {period === 'current' && <FilesAtSource />}
+      </SettingsCard>
+      <UsageThreadsCard period={period} />
+    </>
   )
 }
 

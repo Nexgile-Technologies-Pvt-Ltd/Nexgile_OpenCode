@@ -13,11 +13,11 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostTaskStarts, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostTaskRun, HostTaskStarts, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -167,6 +167,11 @@ export function useTaskStarts(): HostTaskStarts | null {
   const starts = peekAppHost()?.taskStarts
   const useOn = starts?.useOn ?? useOff
   return useOn() && starts ? starts : null
+}
+
+/** MCH-1: what draws the machine of a thread; undefined where threads have none. The host is set once, before the app mounts. */
+export function threadMachinesOfHost(): HostThreadMachines | undefined {
+  return peekAppHost()?.threadMachines
 }
 
 /** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */

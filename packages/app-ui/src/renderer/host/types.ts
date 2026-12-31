@@ -209,6 +209,17 @@ export interface HostTaskStarts {
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
 }
 
+/**
+ * MCH-1: the machine that a thread has for itself, drawn by the host that knows the machines (a cloud workspace on the web). Each draws nothing for a
+ * thread that works where its workspace does.
+ */
+export interface HostThreadMachines {
+  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. */
+  Card: ComponentType<{ threadId: string }>
+  /** At the end of the thread's pane: what becomes of the machine and its disk when the thread is over. */
+  End: ComponentType<{ threadId: string }>
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -265,6 +276,8 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** MCH-1: the machines of threads. Not set on desktop, whose threads work on the computer. */
+  threadMachines?: HostThreadMachines
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

@@ -78,6 +78,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'code_index',
   'machine',
   'environment',
+  'thread_machine',
   'network',
   'mcp',
   'feedback',
