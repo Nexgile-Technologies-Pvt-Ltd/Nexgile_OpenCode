@@ -2,6 +2,7 @@
  * What a half-written file says, in the shape that the list of places (`../places`) needs. A field with a wrong value is left out, so that
  * the rest of the file still says which steps and which fields there are.
  */
+import { PROTECT_DOES } from '../protect/index.ts'
 import type { DataOfAgent, TemplateOfAgent } from '../schema/agents.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
@@ -115,6 +116,14 @@ function stepOf(value: Fields, name: string): Step {
       step.key = textOf(value.key)
       for (const name of ['items', 'name', 'file', 'text']) if (typeof step[name] !== 'string') delete step[name]
       if (!isFields(value.fields)) delete step.fields
+      break
+    case 'protect':
+      // what it gives follows from what it does, and of a text from its shape
+      Object.assign(step, { do: PROTECT_DOES.find((one) => one === value.do) ?? 'encrypt', way: textOf(value.way), key: textOf(value.key), value: textOf(value.value) })
+      for (const name of ['fields', 'agents_may_read']) if (Array.isArray(value[name])) step[name] = texts(value[name])
+      for (const name of ['signature', 'signed_by', 'bound_to', 'file_name']) if (typeof step[name] !== 'string') delete step[name]
+      if (dataOf(value.output)) step.output = dataOf(value.output)
+      else delete step.output
       break
     case 'classify': {
       step.classes = listOf(value.classes).map(fieldsOf).map((one) => ({ ...one, id: textOf(one.id), title: textOf(one.title), description: textOf(one.description), examples: texts(one.examples) }))

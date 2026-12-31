@@ -13,7 +13,7 @@ import { workerSecretName } from '../workers/settings.ts'
 import { clean, NEW_REFUSED_TROUBLE } from './area-secrets.ts'
 import { isMemoryServiceKey } from './memory-keys.ts'
 import { connectionOfModelKey } from './model-keys.ts'
-import { namedOfRow, nextOfRow, rowOfNamed } from './named-keys.ts'
+import { isKeptRow, namedOfRow, nextOfRow, rowOfNamed } from './named-keys.ts'
 import { openSecret, sealSecret } from './stored.ts'
 import { MOST_BYTES, SecretUnreadable } from './unreadable.ts'
 
@@ -133,7 +133,7 @@ export class KeptSecrets {
           eventSecret: ofEvents ? { source: ofEvents.source, named: ofEvents.named, kept: ofEvents.kept } : null,
         }
       }),
-      unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name) && connectionOfModelKey(name) === null && !isMemoryServiceKey(name) && namedOfRow(name) === null && nextOfRow(name) === null).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
+      unused: secrets.filter(({ name, source }) => source === 'stored' && !used.has(name) && connectionOfModelKey(name) === null && !isMemoryServiceKey(name) && namedOfRow(name) === null && nextOfRow(name) === null && !isKeptRow(name)).map((secret) => ({ name: secret.name, ...this.keptOf(secret) })),
     }
   }
 

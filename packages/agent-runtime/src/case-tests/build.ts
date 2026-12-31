@@ -59,7 +59,7 @@ type Named<Value extends Json> = { [name: string]: Value }
 type KeptData = { key?: string; is?: Named<Json>; has?: Named<Json[]> }
 
 /** What a test cannot hold. A person reads a sentence about each. */
-export const NOT_IN_TEST = ['waited_for_event', 'no_known_end', 'file_without_text', 'long_file', 'not_kept'] as const
+export const NOT_IN_TEST = ['waited_for_event', 'no_known_end', 'file_without_text', 'long_file', 'not_kept', 'encrypted'] as const
 /** What a person has to know who looks for data of people that nobody has found. */
 export const NOTES_OF_TEST = [...NOT_IN_TEST, 'names_not_found'] as const
 export type NoteOfTest = (typeof NOTES_OF_TEST)[number]
@@ -362,6 +362,9 @@ class Builder {
         return step?.kind === 'keep-in-knowledge' ? step.connection : null
       }
       for (const { key, state, output, problem, startedAt } of run.steps) {
+        const protect = this.stepOf(run, key)
+        // the keys of a test are made up, so nothing that came locked or signed fits to them
+        if (protect?.kind === 'protect' && (protect.do === 'decrypt' || protect.do === 'check') && state !== 'skipped') this.notes.add('encrypted')
         const connection = connectionOf(key)
         if (connection === null) continue
         if (state === 'failed' && problem && NOT_KEPT.has(problem.code)) this.notes.add('not_kept')

@@ -21,9 +21,11 @@ interface TakeNewProps {
   onLost(error: unknown): void
   onDone(): void
   toHeading(): HTMLElement | null
+  /** Of a key for steps: what becomes of the one before. */
+  about?: string
 }
 
-export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone, toHeading }: TakeNewProps) {
+export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone, toHeading, about }: TakeNewProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -69,7 +71,7 @@ export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone
   }
   const body = (
     <>
-      <p className="text-label">{next.keepHours === 0 ? t('secrets.take.more.not') : t('secrets.take.more', { time: keepWords(t, next.keepHours) })}</p>
+      <p className="text-label">{about ?? (next.keepHours === 0 ? t('secrets.take.more.not') : t('secrets.take.more', { time: keepWords(t, next.keepHours) }))}</p>
       {newOnly.length > 0 && <Notice title={t('secrets.take.newOnly')}>{words.format(newOnly.map((use) => useWords(t, use)))}</Notice>}
       {one.from === 'page' && (
         <Field field="renewBy" label={t('secrets.take.day')} hint={t('secrets.take.day.hint')} error={isPast ? t('secrets.day.past') : null}>

@@ -1,13 +1,14 @@
 /** The named secrets of an area (TOL-1) with the real tables, the real record of the area and made-up key services: giving a value, a new one beside it, and the end of the one before. */
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { aboutKey, madeUpKeyText, madeUpPublicText } from '@nexgile/protect'
 import type { AreaActor } from '../../store/index.ts'
 import { readRuntimeKeys } from '../../record/index.ts'
 import { getSecret, listAreaEvents, listTroubles, putSecret } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/index.ts'
 import { madeUpGoogle, madeUpVault } from '../../testing/key-services.ts'
-import { AreaSecrets, FRESH_MS, HOLDS_MS, keyServices, KeptSecrets, localSecrets, type Looks, MOST_BYTES, NamedSecrets, type PlaceOfNamed, rowOfNamed, rowOfNext, secretServicesSettings } from '../index.ts'
+import { AreaSecrets, forgetNamedSecret, FRESH_MS, HOLDS_MS, keyServices, KeptSecrets, localSecrets, type Looks, MOST_BYTES, MOST_KEPT_KEYS, NamedSecrets, type PlaceOfNamed, rowOfNamed, rowOfNext, secretServicesSettings } from '../index.ts'
 
 const KEYS = readRuntimeKeys([{ id: 'k-2027', key: Buffer.alloc(32, 7).toString('base64') }, { id: 'k-2026', key: Buffer.alloc(32, 6).toString('base64') }])
 /** As it was before the Runtime got a newer key, and when somebody has taken the older one out of the settings. */
@@ -387,4 +388,102 @@ test('no value stands in plain text in any table, and none in the record', async
     const [{ found }] = (await sql.unsafe(`select count(*)::int as found from "${table}" t where to_jsonb(t)::text like '%MARKED-%'`)) as [{ found: number }]
     expect([table, found]).toEqual([table, 0])
   }
+})
+
+describe('a key for steps that encrypt and sign', () => {
+  const key = (name: string) => madeUpKeyText(name, 'aes-256-gcm')
+  const number = async (text: string) => (await aboutKey(text)).id
+  const renew = async (value: string, { place = 'stored' as PlaceOfNamed, purposes = ['lock'] as Array<'lock' | 'sign'>, keepHours = 24 } = {}) => {
+    const put = await named.putNext('finance', 'shop-key', place, value, { keepHours, purposes }, ADAM)
+    if (put.kind !== 'waits') throw new Error(JSON.stringify(put))
+    return named.take('finance', 'shop-key', place, { id: put.id, usedNow: async () => [], purposes }, ADAM)
+  }
+  const kept = async (from = secrets) => (await from.keptOf('finance', 'shop-key')).map(({ value }) => value)
+
+  test('stays after it was renewed, for as long as nobody deletes it, and opens what was locked with it', async () => {
+    await give(key('one'))
+    for (const next of ['two', 'three']) {
+      clock.advance(HOUR)
+      expect(await renew(key(next))).toMatchObject({ kind: 'renewed' })
+    }
+    clock.advance(400 * 24 * HOUR)
+    expect(await both()).toEqual([key('three')])
+    expect(await kept()).toEqual([key('two'), key('one')])
+    expect(await named.keptKeys('finance', 'shop-key')).toEqual([
+      { id: await number(key('two')), by: 'adam', at: new Date('2027-03-01T11:00:00Z') }, { id: await number(key('one')), by: 'adam', at: new Date('2027-03-01T10:00:00Z') },
+    ])
+    // the page of the secrets and the one of the connections know nothing of them
+    expect([...(await named.list('finance')).keys()]).toEqual(['shop-key'])
+    expect((await new KeptSecrets({ store: t.store, clock, keys: KEYS }).list('finance')).unused).toEqual([])
+
+    expect(await named.dropKept('finance', 'shop-key', await number(key('one')), ADAM)).toBe(true)
+    expect(await named.dropKept('finance', 'shop-key', await number(key('one')), ADAM)).toBe(false)
+    expect(await kept()).toEqual([key('two')])
+    expect((await events()).at(-1)).toEqual(['secret.old_key_deleted', ADAM, { named: 'shop-key', number: await number(key('one')) }])
+    // nothing in the record or in the tables is a key
+    const all = JSON.stringify(await sql`select (select json_agg(e) from area_events e) as events, (select json_agg(s) from secrets s) as rows`)
+    for (const one of ['one', 'two', 'three']) expect(all).not.toContain(key(one))
+  })
+
+  test('that only signs ends with the time that was chosen, so nobody signs with one that somebody has found', async () => {
+    await give(key('one'))
+    await renew(key('two'), { purposes: ['sign'] })
+    expect([await both(), await kept()]).toEqual([[key('two'), key('one')], []])
+    clock.advance(25 * HOUR)
+    expect(await both()).toEqual([key('two')])
+  })
+
+  test('of a key service of the company stays here, because the service has only the new one', async () => {
+    const place = { vault: 'secret/data/finance/pgp#key' }
+    vault.secrets['finance/pgp'] = { key: key('one') }
+    await inFinance((tx) => putSecret(tx, { name: rowOfNamed('shop-key'), source: 'vault', reference: place.vault, by: 'settings', at: clock.now() }))
+    expect(await renew(key('two'), { place, keepHours: 0 })).toMatchObject({ kind: 'renewed', oldUntil: null })
+    make()
+    expect([await both(), await kept()]).toEqual([[key('two')], [key('one')]])
+  })
+
+  test('has to be a key that can do it, and says how to make one', async () => {
+    await give(key('one'))
+    const put = (value: string, purposes: Array<'lock' | 'sign'>) => named.putNext('finance', 'shop-key', 'stored', value, { purposes }, ADAM)
+    expect(await put('a password', ['lock'])).toMatchObject({ code: 'not_the_key', message: expect.stringContaining('openssl rand -base64 32') })
+    expect(await put(madeUpKeyText('a', 'ed25519'), ['lock'])).toMatchObject({ code: 'not_the_key', message: expect.stringContaining('can only sign') })
+    expect(await put('-----BEGIN CERTIFICATE-----\nabc', ['sign'])).toMatchObject({ code: 'not_the_key', message: expect.stringContaining('was cut') })
+    expect(await put('a password', ['sign'])).toMatchObject({ kind: 'waits' })
+  })
+
+  test('of before can be given: one with which another program has locked', async () => {
+    await give(key('one'))
+    const add = (value: string) => named.addKept('finance', 'shop-key', 'stored', value, ADAM)
+    expect(await add(key('older'))).toEqual({ kind: 'kept', id: await number(key('older')) })
+    expect(await add(key('older'))).toMatchObject({ kind: 'kept' })
+    expect(await add(key('one'))).toMatchObject({ code: 'same' })
+    expect(await add('no key')).toMatchObject({ code: 'not_the_key' })
+    expect(await add(await madeUpPublicText('a', 'openpgp'))).toMatchObject({ code: 'not_the_key', message: expect.stringContaining('half') })
+    expect([await both(), await kept()]).toEqual([[key('one')], [key('older')]])
+    expect((await events()).filter(([type]) => type === 'secret.old_key_given')).toHaveLength(1)
+
+    for (let count = 1; count < MOST_KEPT_KEYS; count++) await add(key(`older ${count}`))
+    expect(await add(key('one more'))).toMatchObject({ code: 'too_many_kept' })
+    expect(await renew(key('two'))).toMatchObject({ code: 'too_many_kept' })
+    expect(await both()).toEqual([key('one')])
+  }, 30_000)
+
+  test('of before that nobody can open any more leaves the others their work, and all go with the secret', async () => {
+    make(BEFORE)
+    await give(key('one'))
+    await renew(key('two'))
+    make()
+    await renew(key('three'))
+    expect(await kept(make(WITHOUT).secrets)).toEqual([key('two')])
+    await inFinance((tx) => forgetNamedSecret(tx, 'shop-key'))
+    expect(await sql`select name from secrets`).toHaveLength(0)
+  })
+
+  test('that two administrators renew at the same moment is renewed once, and none is lost', async () => {
+    await give(key('one'))
+    const all = await Promise.all(['two', 'three'].map((next) => renew(key(next)).catch((error: Error) => error.message)))
+    const [now] = await both()
+    expect(all.filter((one) => typeof one === 'object' && one.kind === 'renewed').length).toBeGreaterThan(0)
+    expect(new Set([now, ...(await kept())]).has(key('one'))).toBe(true)
+  })
 })
