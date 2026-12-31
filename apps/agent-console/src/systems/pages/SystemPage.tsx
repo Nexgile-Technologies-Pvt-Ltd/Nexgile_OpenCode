@@ -45,7 +45,7 @@ export interface OfSystemProps {
 }
 
 /** Its texts are as many as those of a page, and few people open it. */
-const CHECK = async () => (await withLateTexts(import('../check/CheckPage.tsx'), 'connections', 'connections.check', 'connections.setUp')).CheckPage
+const CHECK = async () => (await withLateTexts(import('../check/CheckPage.tsx'), 'connections', 'connections.check', 'connections.setUp', 'proofs')).CheckPage
 
 export function SystemPage({ area, app, tab }: { area: AreaOfMe; app: string; tab: string }) {
   const { t } = useTexts()

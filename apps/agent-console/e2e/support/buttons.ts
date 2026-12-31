@@ -7,7 +7,7 @@ import { filesOfDelivery, zipOf } from '../../../../infra/dev/made-up-data-clerk
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
-import { endCheck, type LastCheck } from './checks.ts'
+import { endCheck, endProof, type LastCheck, type LastProof, PROVED, type Proved } from './checks.ts'
 import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
 import { connectGraph, newGraph, READS, typed, typeGraph, worksWell } from './graphs.ts'
@@ -154,6 +154,24 @@ async function toCheck(bench: Bench, context: BrowserContext, system: string, co
   })
   await settled(page)
   const last = async (): Promise<LastCheck> => (await get(path)).last
+  return { page, last, before: (await last())?.id ?? null }
+}
+
+/** "Check everything" of a database, an index, a model or a service that looks at texts (RDY-4). `begin`: one is at work already. */
+async function toProof(bench: Bench, context: BrowserContext, [kind, name]: Proved, begin?: { makes: boolean }, meanwhile?: () => Promise<unknown>) {
+  const path = `checks-of-everything/${kind}/${name}`
+  const { page, get } = await at(bench, context, PROVED, path, ['administrator'], {
+    async first(send) {
+      await endProof(bench, context, [kind, name])
+      if (!begin) return
+      const { can } = await (await context.request.get(`${bench.address}/api/v1/areas/${PROVED}/${path}`)).json()
+      await bench.tell('clouds', { status: null, slowMs: 1_000 })
+      await send('POST', path, { id: crypto.randomUUID(), given: { makes: begin.makes, costs: false, schema: null }, place: begin.makes ? can.place : null })
+      await meanwhile?.()
+    },
+  })
+  await settled(page)
+  const last = async (): Promise<LastProof> => (await get(path)).last
   return { page, last, before: (await last())?.id ?? null }
 }
 
@@ -2075,6 +2093,41 @@ export const BUTTONS: Record<string, PressedButton> = {
       await bench.tell('wholeChecks', { slowMs: 1_500, isSignInOver: false })
       const isTaken = ({ state, left }: NonNullable<LastCheck>): boolean => state === 'leaving' || left.length === 0
       return { page, button: () => left.getByRole('button', { name: 'Try again' }), shows: says(page, 'The check takes away what it has made'), count: async () => Number(isTaken((await last())!)) }
+    },
+  },
+  'a check of everything with a model': {
+    route: 'proofs.begin',
+    hears: /^The check has begun\./,
+    async open(bench, context) {
+      const { page, last, before } = await toProof(bench, context, ['model', 'main'])
+      const again = main(page).getByRole('button', { name: 'Check once more' })
+      if (before !== null) await again.click()
+      const shows = () => expect(again.or(main(page).getByRole('button', { name: 'Stop', exact: true }))).toBeVisible()
+      return { page, shows, button: () => main(page).getByRole('button', { name: 'Begin', exact: true }), count: async () => Number(((await last())?.id ?? null) !== before) }
+    },
+  },
+  'the end of a check of a service that looks at texts': {
+    route: 'proofs.stop',
+    hears: /^It stops after the request that is on its way/,
+    async open(bench, context) {
+      const { page, last } = await toProof(bench, context, ['cloud-check', 'content-safety'], { makes: false })
+      const shows = () => expect(main(page).getByText(/It stops after the request that is on its way|Somebody stopped the check/).first()).toBeVisible()
+      return { page, shows, button: () => main(page).getByRole('button', { name: 'Stop', exact: true }), count: async () => Number((await last())!.isStopAsked) }
+    },
+  },
+  'taking away what a check of an index has left': {
+    route: 'proofs.clean_up',
+    hears: /^The check tries once more to take it away\./,
+    async open(bench, context) {
+      const { page, last } = await toProof(bench, context, ['index', 'handbooks'], { makes: true }, async () => {
+        await expect.poll(async () => (await bench.tell('indexesThere', {})).there.length, { timeout: 30_000, intervals: [30] }).toBeGreaterThan(0)
+        await bench.tell('wholeProofs', { isStoreSignInOver: true })
+      })
+      const again = main(page).getByRole('region', { name: /left over there$/ }).getByRole('button', { name: 'Try again' })
+      await expect(again).toBeVisible({ timeout: 60_000 })
+      await bench.tell('wholeProofs', { isStoreSignInOver: false })
+      const isTaken = ({ state, left }: NonNullable<LastProof>): boolean => state === 'leaving' || left.length === 0
+      return { page, button: () => again, shows: isGone(() => again), count: async () => Number(isTaken((await last())!)) }
     },
   },
   'a try of an action of a ready connection': {

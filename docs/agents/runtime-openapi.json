@@ -99844,6 +99844,10 @@
                       }
                     ]
                   },
+                  "test": {
+                    "default": false,
+                    "type": "boolean"
+                  },
                   "reason": {
                     "type": "string",
                     "minLength": 1,

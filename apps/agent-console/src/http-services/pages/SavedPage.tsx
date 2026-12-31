@@ -10,7 +10,8 @@ import { SecretTimes } from '../../connections/pages/SecretTimes.tsx'
 import { TakeOver } from '../../connections/pages/TakeOver.tsx'
 import { TestCard } from '../../connections/pages/TestCard.tsx'
 import type { TextKey } from '../../i18n/index.ts'
-import { type AreaOfMe, type ConsolePageProps, maySee } from '../../pages/index.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { SHARED_SECRET } from '../../secrets/shared.ts'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
@@ -26,6 +27,7 @@ import { CertificateLine, Kept } from './Secret.tsx'
 import type { EditProps, Held } from './use-edit.tsx'
 
 /** It asks for its own answer, and stands below everything else. */
+const LAST_PROOF = { path: 'connections/last-proof', load: async () => (await withLateTexts(import('../../proofs/LastProof.tsx'), 'connections.check', 'proofs', 'proofs.last')).LastProof }
 const USED_BY = { path: 'connections/used-by', load: async () => (await import('../../systems/pages/UsedBy.tsx')).UsedBy }
 
 interface ReadPageProps extends Pick<ConsolePageProps, 'area'> {
@@ -187,9 +189,11 @@ export function Shown({ area, name, data, now, elsewhere = null, children }: Sho
 /** Its test, who has changed what, and who works with it. */
 function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: AreaOfMe; name: string; about: string; data: Held; isUnsaved: boolean; hasTest: boolean; refresh(): Promise<void> }) {
   const { t } = useTexts()
+  const proof = data.kind === 'sql' ? 'database' : data.kind === 'index' && isHere({ feature: 'outside_index' }, area) ? 'index' : null
   return (
     <div className="max-w-4xl space-y-4">
       {!hasTest && <TestCard area={area} name={name} system={about} held={data} isUnsaved={isUnsaved} refresh={refresh} />}
+      {proof !== null && maySee({ needs: 'proofs.look' }, area.roles) && <OpenPage page={LAST_PROOF} area={area.id} kind={proof} name={name} />}
       <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
       <section className="space-y-2 pt-2">
         <h2 className="text-title">{t('connections.tab.uses')}</h2>

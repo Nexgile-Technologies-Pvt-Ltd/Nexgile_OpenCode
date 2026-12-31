@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { type ActWords, useActWith } from '../../ui/act.tsx'
+import { KindsTried } from '../../proofs/Tried.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
@@ -149,7 +150,10 @@ function OneCheck({ area, app, connection: { name: connection }, refreshList }: 
             )}
             <AreaClock timeZone={known.data.timeZone} />
           </div>
-          <OnTheCommandLine app={app.id} />
+          <div className="min-w-0 space-y-4">
+            <OnTheCommandLine app={app.id} />
+            <Others area={area} />
+          </div>
         </div>
       )}
     </KnownPart>
@@ -161,6 +165,16 @@ function Refused({ error }: { error: Parameters<ActWords['refused']>[0] }) {
   const { t } = useTexts()
   const words = refusedKey(error.reason)
   return words === null ? <ErrorWords error={error} /> : <Notice kind="bad">{t(words)}</Notice>
+}
+
+/** The databases, indexes, models and checks of texts have the same button, each on a page of its own. */
+function Others({ area }: { area: string }) {
+  const known = useAnswer('proofs.list', { params: { area } })
+  return (
+    <KnownPart known={known} isSecond>
+      {known.data && <KindsTried area={area} known={known.data} />}
+    </KnownPart>
+  )
 }
 
 function OnTheCommandLine({ app }: { app: string }) {

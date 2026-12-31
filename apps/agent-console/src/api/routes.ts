@@ -12317,6 +12317,7 @@ export interface ApiRoutes {
       named?: Record<string, string | null>
       replaces: number | null
       secretEndsAt?: string | null
+      test?: boolean
       reason: string
     }
     answer: {

@@ -418,6 +418,8 @@ A model steps in only when its last test was good. What counts for that is one s
 
 This says that a model works, and not that it is good at the work of your agents. That is what the [tests of the release](test-report.md#the-models-of-a-list) are for, and it needs both.
 
+**What else a model does** asks **Check everything**, beside each role of the page: an answer in a shape, a picture, words one after the other, its longest text, and whether our count of tokens is the one of its maker ([Check everything](check-a-connection.md#from-the-page-of-a-database-an-index-a-model-or-a-check-of-texts)).
+
 ### What a model can do
 
 A person who presses **Test**, and the command `try-models`, ask two more small questions, and say what each one brought:

@@ -6,6 +6,7 @@ import { useId, useState } from 'react'
 import type { Answer, ApiError } from '../api/client.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
+import { ProofLine } from '../proofs/ProofLine.tsx'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -77,6 +78,7 @@ function Details({ area, isTester, ...of }: OfServer & { area: string; isTester:
         </>
       )}
       {isTester && <TestCloud area={area} server={server} />}
+      {isTester && <ProofLine area={area} kind="cloud-check" name={server.id} />}
     </div>
   )
 }
