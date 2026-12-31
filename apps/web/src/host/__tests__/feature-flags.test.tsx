@@ -75,6 +75,26 @@ describe('OPS-16\'s switches in the shared app', () => {
     expect([read('cloud.terminal'), read('cloud.browser_tool')]).toEqual(['on', 'on'])
   })
 
+  test('the hints for a first message (EVR-6) wait for the platform to say that they are on; the desktop asks its own setting', async () => {
+    expect(read('cloud.prompt_hints')).toBe('on')
+    installAppHost(sharedAppHost(web, { workspaceAccess: 'editor' }))
+    // A page of the web app that reads no switches
+    expect(read('cloud.prompt_hints')).toBe('off')
+    resetAppHostForTests()
+
+    const t = setup()
+    installAppHost(sharedAppHost(web, { workspaceAccess: 'editor', featureFlags: hostFeatureFlags(ORG, t.store) }))
+    expect(read('cloud.prompt_hints')).toBe('off')
+    await t.store.load(ORG)
+    expect(read('cloud.prompt_hints')).toBe('off')
+    t.answer({ 'cloud.prompt_hints': true })
+    expect(await featureOnNow('cloud.prompt_hints')).toBe(true)
+    expect(read('cloud.prompt_hints')).toBe('on')
+    t.answer({ 'cloud.prompt_hints': false })
+    await t.store.load(ORG)
+    expect(read('cloud.prompt_hints')).toBe('off')
+  })
+
   test('read again now: the answer of a fresh read, which the screens then show; on for the desktop', async () => {
     expect(await featureOnNow('cloud.browser_tool')).toBe(true)
     const t = setup()

@@ -371,6 +371,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           replyKey={replyKey}
           browserDockId={project && projectBrowserDockId(workspaceId, project.config.id)}
           coordinatorSessionId={state.coordinatorSessionId}
+          isFirst={!chat.some(entry => entry.kind === 'user_message')}
         />
       </div>
     </div>

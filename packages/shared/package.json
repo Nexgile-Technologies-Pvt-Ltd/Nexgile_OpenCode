@@ -463,6 +463,7 @@
     "./modes/completion": "./src/modes/completion/index.ts",
     "./modes/agent-teams": "./src/modes/agent-teams/index.ts",
     "./modes/custom-modes-store": "./src/modes/custom-modes-store.ts",
+    "./prompt-hints": "./src/prompt-hints/hints.ts",
     "./slash-commands": "./src/slash-commands/index.ts",
     "./slash-commands/editor-commands": "./src/slash-commands/editor-commands.ts",
     "./slash-commands/goal": "./src/slash-commands/goal.ts",

@@ -191,6 +191,22 @@ export function setAgentReactionsEnabled(enabled: boolean): void {
 }
 
 /**
+ * Whether a first message that leaves out something important gets a hint under the box (Settings → Input →
+ * Hints for a first message, EVR-6). Off unless set to true: on the desktop this setting is the switch.
+ */
+export function getPromptHintsEnabled(): boolean {
+  return loadStoredConfig()?.promptHints === true;
+}
+
+/** Turn the hints for a first message on or off. */
+export function setPromptHintsEnabled(enabled: boolean): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  config.promptHints = !!enabled;
+  saveConfig(config);
+}
+
+/**
  * Get whether screen should stay awake while sessions are running.
  * Defaults to false if not set.
  */

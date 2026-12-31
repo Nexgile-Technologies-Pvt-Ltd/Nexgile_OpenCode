@@ -430,6 +430,18 @@ export const FLAGS = [
     enforcedIn: 'notifications/push/handlers.ts (the routes of a person), notifications/push/queue.ts (whether a message is made) and notifications/push/sender.ts (again before it is sent), per organisation',
   },
   {
+    key: 'cloud.prompt_hints',
+    description:
+      'A line under the message box when a first message leaves out something important, such as which code it is about, what goes wrong or how to check the result (EVR-6), with a small form for the text. Worked out by rules in the browser: no model, no request, nothing stored. Each person can end it for good. Off: the message boxes are as before.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: {},
+    enforcedIn: 'the web app alone (apps/web/src/host/feature-flags.ts for a chat in a workspace, WebPromptHint and DirectChat for the boxes outside of one): there is no route behind it',
+  },
+  {
     key: 'cloud.repository_wiki',
     description:
       'A wiki for each repository, written by the agent, that keeps itself up to date (WIS-3): pages that say what the code is, how its parts work together, how to start and test it and where to begin, with the lines behind each sentence; after a push the pages whose lines changed are written again. Off: no page can be read or written, no thread or program is given one, and nothing is asked of a model; the pages stay.',

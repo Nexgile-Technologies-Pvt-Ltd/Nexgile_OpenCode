@@ -5,9 +5,11 @@
  */
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ArrowRight, GitBranch } from 'lucide-react'
+import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import { useTranslation } from 'react-i18next'
 import { AttachButton, AttachedFiles } from '../cloud/agents/ChatFiles'
 import { CodePicker } from '../cloud/agents/CodePicker'
+import { putText, WebPromptHint } from '../cloud/agents/WebPromptHint'
 import type { ChatRepository } from '../cloud/agents/repository-search'
 import type { ChatFiles } from '../cloud/agents/use-chat-files'
 import { pasteQuestion } from '../specs/markdown-paste'
@@ -16,7 +18,8 @@ import { PRODUCTS } from './products'
 import { startProduct } from './start-product'
 import { isAboutOldSystem, type HomeProduct } from './suggest-product'
 
-export function StartBox({ orgSlug, draft, files, code, onText, product, slim }: {
+export function StartBox({ orgId, orgSlug, draft, files, code, onText, product, slim }: {
+  orgId: string
   orgSlug: string
   draft: HomeDraft
   onText(text: string): void
@@ -31,6 +34,7 @@ export function StartBox({ orgSlug, draft, files, code, onText, product, slim }:
   const { t } = useTranslation()
   const id = useId()
   const box = useRef<HTMLTextAreaElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const { text } = draft
   const words = product ? PRODUCTS[product] : null
   const reason = product === 'specs' && isAboutOldSystem(text) ? 'web.home.products.specs.reasonOldSystem' : words?.reason
@@ -45,7 +49,7 @@ export function StartBox({ orgSlug, draft, files, code, onText, product, slim }:
 
   const start = () => {
     if (product === null) return box.current?.focus()
-    startProduct(orgSlug, product, draft)
+    startProduct(orgSlug, product, { ...draft, text: withoutEmptyFormLines(text) })
   }
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -57,38 +61,45 @@ export function StartBox({ orgSlug, draft, files, code, onText, product, slim }:
     start()
   }
   return (
-    <form onSubmit={onSubmit} className="home-box" data-slim={slim || undefined} data-home-box="" {...(slim ? {} : files.drop)}>
-      <label htmlFor={id} className="sr-only">{t('web.home.box.label')}</label>
-      <textarea
-        ref={box} id={id} rows={1} value={text} maxLength={START_TEXT_MAX} dir="auto"
-        placeholder={slim ? t('web.home.box.next') : t('web.home.box.placeholder')}
-        aria-describedby={`${id}-reason`}
-        onChange={event => onText(event.target.value)} onKeyDown={onKeyDown} onPaste={pasteQuestion}
-      />
-      {!slim && <AttachedFiles files={files} />}
-      <div className="home-box-foot">
-        {!slim && (
-          <div className="home-box-tools">
-            <AttachButton files={files} />
-            {code && (
-              <button type="button" className="chat-tool" data-on={draft.repository ? '' : undefined} aria-expanded={isCodeOpen} aria-controls={`${id}-code`} onClick={() => setCodeOpen(now => !now)} data-home-code="">
-                <GitBranch aria-hidden="true" className="size-4" />
-                <span>{draft.repository?.fullName ?? t('cloud.start.code.add')}</span>
-              </button>
-            )}
+    <div className="home-start">
+      <form ref={form} onSubmit={onSubmit} className="home-box" data-slim={slim || undefined} data-home-box="" {...(slim ? {} : files.drop)}>
+        <label htmlFor={id} className="sr-only">{t('web.home.box.label')}</label>
+        <textarea
+          ref={box} id={id} rows={1} value={text} maxLength={START_TEXT_MAX} dir="auto"
+          placeholder={slim ? t('web.home.box.next') : t('web.home.box.placeholder')}
+          aria-describedby={`${id}-reason`}
+          onChange={event => onText(event.target.value)} onKeyDown={onKeyDown} onPaste={pasteQuestion}
+        />
+        {!slim && <AttachedFiles files={files} />}
+        <div className="home-box-foot">
+          {!slim && (
+            <div className="home-box-tools">
+              <AttachButton files={files} />
+              {code && (
+                <button type="button" className="chat-tool" data-on={draft.repository ? '' : undefined} aria-expanded={isCodeOpen} aria-controls={`${id}-code`} onClick={() => setCodeOpen(now => !now)} data-home-code="">
+                  <GitBranch aria-hidden="true" className="size-4" />
+                  <span>{draft.repository?.fullName ?? t('cloud.start.code.add')}</span>
+                </button>
+              )}
+            </div>
+          )}
+          <p id={`${id}-reason`} role="status" data-home-reason={product ?? ''}>{reason ? t(reason) : slim ? '' : t('web.home.box.hint')}</p>
+          <button type="submit" className="home-button" data-area={product ?? 'agents'} data-home-start="">
+            {words ? t(words.start) : t('web.home.box.start')}
+            <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+          </button>
+        </div>
+        {!slim && code && (
+          <div id={`${id}-code`} className="home-box-code" hidden={!isCodeOpen}>
+            {isCodeOpen && <CodePicker orgId={code.orgId} orgSlug={orgSlug} userId={code.userId} value={draft.repository ?? null} onChange={code.onChoose} mayConnect={code.mayConnect} />}
           </div>
         )}
-        <p id={`${id}-reason`} role="status" data-home-reason={product ?? ''}>{reason ? t(reason) : slim ? '' : t('web.home.box.hint')}</p>
-        <button type="submit" className="home-button" data-area={product ?? 'agents'} data-home-start="">
-          {words ? t(words.start) : t('web.home.box.start')}
-          <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
-        </button>
-      </div>
-      {!slim && code && (
-        <div id={`${id}-code`} className="home-box-code" hidden={!isCodeOpen}>
-          {isCodeOpen && <CodePicker orgId={code.orgId} orgSlug={orgSlug} userId={code.userId} value={draft.repository ?? null} onChange={code.onChoose} mayConnect={code.mayConnect} />}
-        </div>
-      )}
-    </form>
+      </form>
+      {/* Only a task for Cowork has a hint; the other products ask what they need themselves */}
+      <WebPromptHint orgId={orgId} text={text} isWanted={product === 'agents'} files={files.files.length} box={form}
+        code={!slim && code && !draft.repository ? { kind: 'repository', choose: () => setCodeOpen(true) } : undefined}
+        onInsert={(value, caret) => putText(box.current, caret, () => onText(value))}
+        onFocusBox={() => box.current?.focus()} />
+    </div>
   )
 }

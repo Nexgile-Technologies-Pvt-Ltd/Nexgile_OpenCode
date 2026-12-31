@@ -44,6 +44,8 @@ export interface InputSettings {
   autoCapitalisation: boolean
   spellCheck: boolean
   sendMessageKey: 'enter' | 'cmd-enter'
+  /** EVR-6: a line under the box when a first message leaves out something important */
+  promptHints: boolean
 }
 
 export interface BroadcastEventMap {

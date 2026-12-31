@@ -745,6 +745,9 @@ export const RPC_CHANNELS = {
     /** Agent reactions (config.json `agentReactions`): the agent reacts to the person's messages with an emoji */
     GET_AGENT_REACTIONS: 'input:getAgentReactions',
     SET_AGENT_REACTIONS: 'input:setAgentReactions',
+    /** Hints for a first message that leaves out something important (EVR-6, config.json `promptHints`) */
+    GET_PROMPT_HINTS: 'input:getPromptHints',
+    SET_PROMPT_HINTS: 'input:setPromptHints',
     /** Voice input: the connections that can transcribe, and one recording to text. */
     GET_VOICE_ENGINES: 'input:getVoiceEngines',
     TRANSCRIBE_VOICE: 'input:transcribeVoice',

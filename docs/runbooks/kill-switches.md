@@ -3287,6 +3287,18 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
   address; the routes answer 403 `feature_disabled`.
 - **What keeps working**: the workspaces, their apps and the Browser panel. The addresses stay as they are and work again when it is back, if their time is
   not over.
+### cloud.prompt_hints
+
+- **For one organisation**: `bun run admin flags set cloud.prompt_hints --enabled true --allow-org <slug> …`
+- **When to take it away**: people say that the hints under the message box are wrong or in the way. One person ends them for
+  themselves with **Do not show again** in the line, or in a chat under Settings, Input.
+- **Command**: `bun run admin flags set cloud.prompt_hints --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.prompt_hints …`
+  for all. An open page follows within a minute.
+- **What people see**: the message boxes are as they were before, and the row "Hints for a first message" is gone from Settings, Input.
+- **What keeps working**: everything else. No route, no table and no model is behind it. What a person chose in Settings stays in their
+  browser.
+- **Back on**: the first command again.
+
 ### cloud.repository_wiki
 
 Off by default until the owner turns it on (`set cloud.repository_wiki --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well

@@ -35,6 +35,8 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS,
   RPC_CHANNELS.input.GET_AGENT_REACTIONS,
   RPC_CHANNELS.input.SET_AGENT_REACTIONS,
+  RPC_CHANNELS.input.GET_PROMPT_HINTS,
+  RPC_CHANNELS.input.SET_PROMPT_HINTS,
   RPC_CHANNELS.input.GET_VOICE_ENGINES,
   RPC_CHANNELS.input.TRANSCRIBE_VOICE,
   RPC_CHANNELS.power.GET_KEEP_AWAKE,
@@ -507,11 +509,12 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
   // Get auto-capitalisation setting
   const broadcastInputSettings = async () => {
-    const { getAutoCapitalisation, getSpellCheck, getSendMessageKey } = await import('@nexgile/shared/config/storage')
+    const { getAutoCapitalisation, getSpellCheck, getSendMessageKey, getPromptHintsEnabled } = await import('@nexgile/shared/config/storage')
     server.push(RPC_CHANNELS.input.SETTINGS_CHANGED, { to: 'all' }, {
       autoCapitalisation: getAutoCapitalisation(),
       spellCheck: getSpellCheck(),
       sendMessageKey: getSendMessageKey(),
+      promptHints: getPromptHintsEnabled(),
     })
   }
 
@@ -573,6 +576,18 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.input.SET_AGENT_REACTIONS, async (_ctx, enabled: boolean) => {
     const { setAgentReactionsEnabled } = await import('@nexgile/shared/config/storage')
     setAgentReactionsEnabled(enabled)
+  })
+
+  // Hints for a first message that leaves out something important (EVR-6)
+  server.handle(RPC_CHANNELS.input.GET_PROMPT_HINTS, async () => {
+    const { getPromptHintsEnabled } = await import('@nexgile/shared/config/storage')
+    return getPromptHintsEnabled()
+  })
+
+  server.handle(RPC_CHANNELS.input.SET_PROMPT_HINTS, async (_ctx, enabled: boolean) => {
+    const { setPromptHintsEnabled } = await import('@nexgile/shared/config/storage')
+    setPromptHintsEnabled(enabled)
+    await broadcastInputSettings()
   })
 
   // Voice input: the connections that can transcribe speech (the mic's menu)
