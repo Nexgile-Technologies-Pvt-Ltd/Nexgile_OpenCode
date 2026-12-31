@@ -840,6 +840,9 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const inSpec = IN_SPEC_KEYS[entry.verb]
   if (inSpec && entry.specId) return { key: inSpec, values: { ...values, spec: cut(lookup.spec(entry.specId) || t('specs.project.activity.aSpec')) } }
   if (entry.verb === 'specs.knowledge.withdrawal_set' && entry.data.withdrawn === false) return { key: 'specs.project.activity.knowledgeFileWithdrawalBack', values }
+  // #2408: what became of a copy that had stopped in the middle
+  if (entry.verb === 'specs.project.copied' && entry.data.status === 'kept') return { key: 'specs.project.activity.projectCopyKept', values }
+  if (entry.verb === 'specs.project.copied' && entry.data.rest === true) return { key: entry.data.status === 'failed' ? 'specs.project.activity.projectCopyRestStopped' : 'specs.project.activity.projectCopyRest', values }
   if (entry.verb === 'specs.project.builtin_skills_updated') {
     const [updated, added] = [Number(entry.data.updated) || 0, Number(entry.data.added) || 0]
     const counted = { ...values, updated: String(updated), added: String(added) }

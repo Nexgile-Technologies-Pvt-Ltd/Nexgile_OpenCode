@@ -37,8 +37,8 @@ import { CodePageSchema } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { RepositoryUnread, SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import {
-  Spec, SpecDesignLevelSchema, SpecDocument, SpecFlowSchema, SpecProject, SpecProjectDetail, SpecProjectVisibilitySchema, SPECS_OPENING_ROUTES,
-  SpecsRoleSchema, SpecTypeSchema,
+  PROJECT_COPY_PARTS, ProjectCopyPartSchema, Spec, SpecDesignLevelSchema, SpecDocument, SpecFlowSchema, SpecProject, SpecProjectDetail,
+  SpecProjectVisibilitySchema, SPECS_OPENING_ROUTES, SpecsRoleSchema, SpecTypeSchema,
 } from './specs-opening.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 import { SpecVariantParam } from './specs-variant-codes.ts'
@@ -105,6 +105,9 @@ export const SpecProjectListItem = SpecProject.extend({
   lastActivityAt: Timestamp,
 })
 
+/** #2408: the error of a copy whose server was stopped in the middle, or lost its database. */
+export const COPY_INTERRUPTED = 'interrupted'
+
 export const SpecProjectsPage = Page(SpecProjectListItem)
 
 export const CreateSpecProjectBody = z.strictObject({
@@ -114,17 +117,6 @@ export const CreateSpecProjectBody = z.strictObject({
   description: descriptionText(2000).nullable().optional(),
   visibility: SpecProjectVisibilitySchema,
 })
-
-/**
- * SPJ-1: the parts **Copy project** can copy, in the order it copies them: the product, steering and design documents
- * (the design categories with them), the folders of the specification (DOC-7) with those documents in them, the feature documents (DOC-1; the specs that change them stay behind), the skills, the project's templates and terms (DSI-4), the work item labels, the phases (their
- * dates moved to start today), the settings (pull request and drift check settings, the work item statuses), and
- * the automations (turned off, run as the person copying). Specs, work items, feedback, members, repositories,
- * comments and versions are never copied.
- */
-export const PROJECT_COPY_PARTS = ['product', 'steering', 'design', 'folders', 'features', 'skills', 'templates', 'terms', 'labels', 'phases', 'settings', 'automations'] as const
-export const ProjectCopyPartSchema = z.enum(PROJECT_COPY_PARTS)
-export type ProjectCopyPart = z.infer<typeof ProjectCopyPartSchema>
 
 /** SPJ-1: a new project made from this one, with the parts to copy (each at most once). */
 export const CopySpecProjectBody = z.strictObject({
@@ -147,7 +139,10 @@ export const CopySpecProjectBody = z.strictObject({
   .refine((body) => body.features === undefined || body.parts.includes('features'), { message: 'needs the part features', path: ['features'] })
 export type CopySpecProjectRequest = z.input<typeof CopySpecProjectBody>
 
-/** What a part copied, and what it left out (an automation whose trigger or action names something of the old project). */
+/**
+ * What a part copied, and what it left out: an automation whose trigger or action names something of the old project, and what the new
+ * project had already under the same name when the rest was copied later.
+ */
 export const ProjectCopyCount = z.strictObject({ part: ProjectCopyPartSchema, copied: z.number().int().min(0), skipped: z.number().int().min(0) })
 
 /** SPJ-1: the record of a copy, written as it goes (`done` grows part by part; a failed part stops it). */
@@ -159,7 +154,7 @@ export const ProjectCopy = z.strictObject({
   done: z.array(ProjectCopyPartSchema),
   status: z.enum(['running', 'done', 'failed']),
   failedPart: ProjectCopyPartSchema.nullable(),
-  /** The error code that stopped the copy, when it failed. */
+  /** The error code that stopped the copy, when it failed; `interrupted` when its server was stopped in the middle. */
   error: z.string().max(64).nullable(),
   counts: z.array(ProjectCopyCount),
   createdBy: Id.nullable(),
@@ -533,6 +528,25 @@ export const SPECS_ROUTES = {
     id: 'specs.projects.copyRecord',
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/copy',
+    params: ProjectParams,
+    response: ProjectCopy,
+    auth: 'session',
+    scope: 'org',
+  }),
+  // #2408: the parts that a copy which stopped did not come to; or the project stays as it is
+  'specs.projects.copyRest': defineRoute({
+    id: 'specs.projects.copyRest',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/copy/rest',
+    params: ProjectParams,
+    response: ProjectCopy,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projects.keepCopy': defineRoute({
+    id: 'specs.projects.keepCopy',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/copy/rest',
     params: ProjectParams,
     response: ProjectCopy,
     auth: 'session',

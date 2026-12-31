@@ -804,6 +804,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.skills.ratings', 'EDT-8'],
   ['specs.projects.copy', 'SPJ-1'],
   ['specs.projects.copyRecord', 'SPJ-1'],
+  ['specs.projects.copyRest', '#2408'],
+  ['specs.projects.keepCopy', '#2408'],
   ['specs.projects.home', 'ACC-3'],
   ['specs.projects.areaStep', 'RPL-4'],
   ['specs.feedback.send', 'BTN-1'],

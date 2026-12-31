@@ -335,6 +335,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.parity.decide.secondOnlyYou': 'team',
   'specs.project.closedToRole.editors': 'team',
   'specs.project.closedToRole.managers': 'team',
+  'specs.project.copy.rest.notAllowed': 'team',
   'specs.project.errors.notOrgMember': 'team',
   'specs.project.form.visibilityOrganisation': 'team',
   'specs.project.form.visibilityOrganisationHint': 'team',

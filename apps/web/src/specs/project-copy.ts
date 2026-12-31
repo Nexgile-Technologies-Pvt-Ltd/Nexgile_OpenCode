@@ -4,7 +4,7 @@
  * number, its description and visibility), what is checked before sending (the New project checks, and at
  * least one part), the `POST …/spec-projects/:projectId/copy` body, and the sentence of a copy that stopped.
  */
-import { PROJECT_COPY_PARTS, SPEC_PROJECT_KEY_PATTERN, type CopySpecProjectRequest, type ProjectCopy, type ProjectCopyPart, type SpecProject } from '@nexgile/platform-client'
+import { COPY_INTERRUPTED, PROJECT_COPY_PARTS, SPEC_PROJECT_KEY_PATTERN, type CopySpecProjectRequest, type ProjectCopy, type ProjectCopyPart, type SpecProject } from '@nexgile/platform-client'
 import { KEY_MAX, type KeyField } from './key-suggest'
 import { checkProject, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues, type Visibility } from './project-form'
 import { codeOf } from '../shell/errors'
@@ -108,25 +108,37 @@ export function copyBody(values: CopyValues, features?: readonly string[]): Copy
 export const copiedOf = (copy: Pick<ProjectCopy, 'counts'>, part: ProjectCopyPart): number => copy.counts.find(c => c.part === part)?.copied ?? 0
 
 export interface CopyOutcome {
-  /** `done`: everything chosen was copied; `failed`: the copy stopped at `part` (the parts before it are there). */
-  status: 'done' | 'failed'
+  /**
+   * `done`: everything chosen was copied; `failed`: the copy stopped at `part` (the parts before it are there). `running` (#2408): the
+   * connection broke while it was copied, and nobody knows yet whether it goes on.
+   */
+  status: 'done' | 'running' | 'failed'
   part: ProjectCopyPart | null
   /** The sentence of the error code that stopped it (SPC-01's codes; anything else: the generic one). */
   reasonKey: string | null
   /** Automations left out (they name something of the old project, or the person may not set them). */
   skipped: number
+  /** #2408: what the new project had already under the same name, and which stays as it was there. */
+  stayed: number
 }
 
 const NO_ROOM = 'specs.project.copy.noRoom'
+
+/** The sentence of the code with which a copy stopped. */
+export function stoppedBecause(code: string | null): string {
+  if (code === 'quota_exceeded') return NO_ROOM
+  // the server was stopped in the middle, or lost its database
+  if (code === COPY_INTERRUPTED) return 'specs.project.copy.interrupted'
+  return code !== null && Object.hasOwn(SPECS_CODE_KEYS, code) ? SPECS_CODE_KEYS[code]! : 'specs.project.errors.unexpected'
+}
 
 /** Why the copy was refused before anything was made (#1287: the organisation's storage has no room for the documents' files). */
 export const copyProblem = (error: unknown): SpecsProblem => (codeOf(error) === 'quota_exceeded' ? { key: NO_ROOM } : specsProblem(error))
 
 /** What the dialog says once the copy answered. */
 export function copyOutcome(copy: Pick<ProjectCopy, 'status' | 'failedPart' | 'error' | 'counts'>): CopyOutcome {
-  const skipped = copy.counts.reduce((sum, c) => sum + c.skipped, 0)
-  if (copy.status !== 'failed') return { status: 'done', part: null, reasonKey: null, skipped }
-  const code = copy.error ?? ''
-  const reasonKey = code === 'quota_exceeded' ? NO_ROOM : Object.hasOwn(SPECS_CODE_KEYS, code) ? SPECS_CODE_KEYS[code]! : 'specs.project.errors.unexpected'
-  return { status: 'failed', part: copy.failedPart, reasonKey, skipped }
+  const skipped = copy.counts.find(c => c.part === 'automations')?.skipped ?? 0
+  const stayed = copy.counts.reduce((sum, c) => sum + c.skipped, 0) - skipped
+  if (copy.status === 'failed') return { status: 'failed', part: copy.failedPart, reasonKey: stoppedBecause(copy.error), skipped, stayed }
+  return { status: copy.status, part: null, reasonKey: null, skipped, stayed }
 }

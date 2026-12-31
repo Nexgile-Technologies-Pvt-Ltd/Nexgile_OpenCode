@@ -761,7 +761,9 @@ Two buttons stand beside it:
   copied with everything below it and with its designs, as [Copy project](getting-started.md) copies them. Then those who may delete
   features can press **Delete them here**. What was deleted can be restored for 30 days. With `specs.full_depth` the one design of a
   feature is deleted and restored with it; the dialog says so when the designs were not copied. Specs, work items and their history
-  stay in the first project. Whoever closes the dialog in between has both, and loses nothing.
+  stay in the first project. Whoever closes the dialog in between has both, and loses nothing. If the copy stops in the middle, nothing
+  can be deleted here: the home of the new project offers **Copy the rest**, and once everything is there the dialog offers **Delete
+  them here** too.
 
 In a project with more than 200 features the tree opens with its first level only, each row says how many features stand below it, and
 the search stands above the tree from the start.

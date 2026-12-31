@@ -454,6 +454,8 @@ describe('the specs module sources', () => {
         'specs.projects.listArchived org.read -',
         'specs.projects.copy specs.project.view spec_project',
         'specs.projects.copyRecord specs.project.view spec_project',
+        'specs.projects.copyRest specs.project.delete spec_project',
+        'specs.projects.keepCopy specs.project.delete spec_project',
         'specs.projects.restore specs.project.delete spec_project_any',
         'specs.projects.settings specs.project.view spec_project',
         'specs.projects.stage specs.project.view spec_project',

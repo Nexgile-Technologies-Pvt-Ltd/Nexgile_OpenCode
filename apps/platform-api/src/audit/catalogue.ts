@@ -2218,10 +2218,11 @@ export const AUDIT_ACTIONS = {
       project_id: Uuid,
       source_project_id: Uuid,
       parts: z.array(z.enum(PROJECT_COPY_PARTS)).max(PROJECT_COPY_PARTS.length),
-      status: z.enum(['done', 'failed']),
+      status: z.enum(['done', 'failed', 'kept']),
+      rest: z.boolean().optional(),
     }),
     description:
-      'A spec project was made as a copy of another one (SPJ-1): the project it was copied from, the parts copied (documents, skills, templates, labels, phases, settings, automations) and whether every part asked for was copied. Never a name or a text.',
+      'A spec project was made as a copy of another one (SPJ-1), or (`rest`) the rest of it was copied later: the project it was copied from, the parts that are there (documents, skills, templates, labels, phases, settings, automations) and whether that is every part asked for, or somebody kept it as it is. Never a name or a text.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', source_project_id: '01a2273d-97a2-7000-9e62-918f72541c91', parts: ['product', 'skills', 'labels'], status: 'done' },
   },
   'specs.project.updated': {

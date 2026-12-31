@@ -21,7 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { belowOf, largeProduct, treeNow } from './support/large-product.ts'
 import { openedIn, openingLine, watchOpening, type Opened } from './support/page-opens.ts'
 import { missedByThumb } from './support/thumb.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, KEY_IS_FREE, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -266,6 +266,8 @@ test('BIG-1: the word before the wall: from 900 on, what can go, and dividing th
   const large = await largeProduct(team, 'BIGR', 899, { designs: 300, specs: 20 })
   const { home, params } = large
   const page = team.owner.page
+  // the form of a new project asks whether its key is free
+  team.owner.consoleGuard.allow(KEY_IS_FREE)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openShown(page, team, `${home}/features`, rows(page).first())
   await expect(notice(page)).toHaveCount(0)

@@ -1416,12 +1416,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.areaStep` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-4 |
 | `specs.projects.copy` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | SPJ-1 |
 | `specs.projects.copyRecord` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/copy) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPJ-1 |
+| `specs.projects.copyRest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/copy/rest) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | #2408 |
 | `specs.projects.create` (POST /api/v1/orgs/:orgId/spec-projects) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.firstSteps` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/first-steps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.getByKey` (GET /api/v1/orgs/:orgId/spec-projects/by-key/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.home` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/home) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ACC-3 |
+| `specs.projects.keepCopy` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/copy/rest) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #2408 |
 | `specs.projects.list` (GET /api/v1/orgs/:orgId/spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.listArchived` (GET /api/v1/orgs/:orgId/archived-spec-projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.menuCounts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/menu-counts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |

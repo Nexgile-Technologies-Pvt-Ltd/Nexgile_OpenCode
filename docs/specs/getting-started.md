@@ -77,6 +77,18 @@ Select **Copy project** behind the three dots of the page **Requirements**. The 
 because the copy would pass a limit), the copy stops there: the dialog says which part and why, the parts before it are
 in the new project, and **Open** takes you to it. You can copy 10 projects an hour.
 
+**A copy that is not complete.** The copy also stops when the server goes away in the middle. The home of the new project then says
+**This copy is not complete** to those who may archive it: at which part it stopped and why, what is missing and what is there.
+
+- **Copy the rest** brings what is missing, from the old project as it is now. Each part is copied whole or not at all, so nothing
+  comes twice. What was made in the new project meanwhile under the same name stays as it is, and the page says how many things that
+  were. It needs what copying needs: you may make projects, and you can open all of the old project. While the old one is
+  archived or closed to you, the notice says so.
+- **Keep it as it is** ends the notice. What is missing can't be copied later.
+- **Archive project** takes the new project away.
+
+A copy that says nothing for three minutes counts as stopped. While it goes on, the page says how many parts are there, and follows by itself.
+
 ## Set up the agent
 
 The agent (**Draft with agent**, **Refine with agent**, **Ask agent** and **Ask the agent**) works on the

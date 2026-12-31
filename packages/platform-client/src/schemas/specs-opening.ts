@@ -76,6 +76,33 @@ export const SpecProject = z.strictObject({
   updatedAt: Timestamp,
 })
 
+/**
+ * SPJ-1: the parts **Copy project** can copy, in the order it copies them: the product, steering and design documents
+ * (the design categories with them), the folders of the specification (DOC-7) with those documents in them, the feature documents (DOC-1; the specs that change them stay behind), the skills, the project's templates and terms (DSI-4), the work item labels, the phases (their
+ * dates moved to start today), the settings (pull request and drift check settings, the work item statuses), and
+ * the automations (turned off, run as the person copying). Specs, work items, feedback, members, repositories,
+ * comments and versions are never copied.
+ */
+export const PROJECT_COPY_PARTS = ['product', 'steering', 'design', 'folders', 'features', 'skills', 'templates', 'terms', 'labels', 'phases', 'settings', 'automations'] as const
+export const ProjectCopyPartSchema = z.enum(PROJECT_COPY_PARTS)
+export type ProjectCopyPart = z.infer<typeof ProjectCopyPartSchema>
+
+/** #2408: a project that was made as a copy, and is without some of what was asked for. */
+export const UnfinishedProjectCopy = z.strictObject({
+  /** `running`: it is still being copied; `failed`: it stopped at `failedPart`. */
+  state: z.enum(['running', 'failed']),
+  done: z.array(ProjectCopyPartSchema),
+  left: z.array(ProjectCopyPartSchema).min(1),
+  failedPart: ProjectCopyPartSchema.nullable(),
+  /** The error code that stopped it; `interrupted` when its server was stopped in the middle. */
+  error: z.string().max(64).nullable(),
+  /** The project it is copied from; null when that is deleted, or the caller may not open all of it. */
+  source: z.strictObject({ key: z.string(), name: z.string() }).nullable(),
+  /** Whether the caller may copy the rest: not without the old project (`noSource`), nor with a role that makes no projects (`notAllowed`). */
+  rest: z.enum(['yes', 'noSource', 'notAllowed']),
+})
+export type UnfinishedProjectCopy = z.infer<typeof UnfinishedProjectCopy>
+
 /** A project with the caller's effective role and what it allows. */
 export const SpecProjectDetail = SpecProject.extend({
   myRole: SpecsRoleSchema,
@@ -99,6 +126,8 @@ export const SpecProjectDetail = SpecProject.extend({
   staysStored: z.literal(true).optional(),
   /** SGN-10: the caller is a guest of the organisation, with this role on the project: its members, settings and other projects are not theirs. */
   guest: z.literal(true).optional(),
+  /** #2408: the project is a copy that is not whole. For people who may archive it; absent for everybody else, and once everything is there. */
+  unfinishedCopy: UnfinishedProjectCopy.optional(),
 })
 
 // ---- specs ----
