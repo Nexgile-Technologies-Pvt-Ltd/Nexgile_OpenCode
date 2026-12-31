@@ -591,14 +591,24 @@ const NOT_OUTSIDE = new Set(['spec_project_area_members', 'spec_project_area_fea
 /** Columns that say what a row is about. */
 const TELLING = ['id', 'title', 'name', 'slug', 'body', 'markdown', 'quote', 'question', 'reason', 'instruction']
 
+/** What only the schema says, by the connection of a test's database: it is the same for each of the 2,500 routes, and asking each time took a third of the whole walk. */
+const ofTheSchema = new WeakMap<object, Map<string, Promise<unknown>>>()
+function onceFor<T>(ctx: TwoOrgContext, name: string, read: () => Promise<T>): Promise<T> {
+  const { admin } = ctx.world.t
+  const known = ofTheSchema.get(admin) ?? new Map<string, Promise<unknown>>()
+  ofTheSchema.set(admin, known)
+  if (!known.has(name)) known.set(name, read())
+  return known.get(name) as Promise<T>
+}
+
 /** What the projects of A hold of which `supplierId` sees a part (null: all of them; what is the organisation's is everybody's), beside `own` (that part): ids, and the first words of what each row says. */
 export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | null, own: ReadonlySet<string>): Promise<string[]> {
   const { admin } = ctx.world.t
-  const columns = (await admin`
+  const columns = await onceFor(ctx, 'columns of projects', async () => (await admin`
     select c.table_name as "table", c.column_name as "column" from information_schema.columns c
     where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${TELLING}::jsonb))
       and exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id' and p.data_type = 'uuid')
-      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>)
   const parts = columns
     .filter((c) => !NOT_OUTSIDE.has(c.table))
     .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id ${supplierId === null ? "in (select p.id from spec_projects p where p.kind <> 'org_knowledge')" : `in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`}`)
@@ -630,12 +640,12 @@ async function hangingOnProjects(ctx: TwoOrgContext): Promise<ReadonlySet<string
  */
 export async function orgValuesOfA(ctx: TwoOrgContext, guestId: string, ofEveryProject = false): Promise<string[]> {
   const { admin } = ctx.world.t
-  const theirs = ofEveryProject ? await hangingOnProjects(ctx) : new Set<string>()
-  const columns = (await admin`
+  const theirs = ofEveryProject ? await onceFor(ctx, 'hanging on projects', () => hangingOnProjects(ctx)) : new Set<string>()
+  const columns = await onceFor(ctx, 'columns of the organisation', async () => (await admin`
     select c.table_name as "table", c.column_name as "column" from information_schema.columns c
     where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${[...TELLING, 'email', 'label', 'login', 'domain']}::jsonb))
       and not exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id')
-      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>)
   const parts = columns
     .filter((c) => !NOT_OF_THE_ORG.has(c.table) && !theirs.has(c.table))
     .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}'`)

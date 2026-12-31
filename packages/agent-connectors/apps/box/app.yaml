@@ -242,8 +242,8 @@ actions:
       en: "It can be taken out again as long as the company keeps its bin. Where the company keeps none, it is gone at once. A folder has to be empty."
       de: "Sie lässt sich zurückholen, solange die Firma ihren Papierkorb aufhebt. Hat die Firma keinen, ist sie sofort weg. Ein Ordner muss leer sein."
     words:
-      en: [delete a file, remove a document, throw away a file, delete a folder]
-      de: [Datei löschen, Dokument entfernen, Datei wegwerfen, Ordner löschen]
+      en: [delete a file, remove a document, throw away a file, delete a folder, throw a file into the bin]
+      de: [Datei löschen, Dokument entfernen, Datei wegwerfen, Ordner löschen, in den Papierkorb werfen]
     docs: https://developer.box.com/reference/delete-files-id
     changes: true
     undo: restore-file
@@ -315,8 +315,8 @@ actions:
     version: "1"
     title: { en: Take back who may open a file or a folder, de: Eine Freigabe zurücknehmen }
     words:
-      en: [stop sharing, revoke access to a file, remove a collaborator, remove a shared link]
-      de: [Freigabe beenden, Zugriff auf eine Datei entziehen, Mitarbeiter entfernen, Freigabelink entfernen]
+      en: [stop sharing, revoke access to a file, remove a collaborator, remove a shared link, take away the access to a file]
+      de: [Freigabe beenden, Zugriff auf eine Datei entziehen, Mitarbeiter entfernen, Freigabelink entfernen, Zugriff auf eine Datei wegnehmen]
     docs: https://developer.box.com/reference/delete-collaborations-id
     changes: true
     undo: null

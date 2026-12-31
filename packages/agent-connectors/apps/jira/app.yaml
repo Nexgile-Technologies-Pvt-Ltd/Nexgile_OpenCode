@@ -388,8 +388,8 @@ actions:
       en: '"text" replaces the whole text. When a picture or something else that Markdown cannot say would be lost, nothing is changed and the answer says what. "addText" only adds something at the end.'
       de: '„text“ ersetzt den ganzen Text. Ginge ein Bild oder anderes verloren, das Markdown nicht sagen kann, wird nichts geändert und die Antwort nennt es. „addText“ fügt nur am Ende etwas an.'
     words:
-      en: [edit an issue, assign an issue, set the priority, add a label, change the due date, update the description]
-      de: [Vorgang bearbeiten, Vorgang zuweisen, Priorität setzen, Label hinzufügen, Fälligkeit ändern, Beschreibung ändern]
+      en: [edit an issue, assign an issue, set the priority, add a label, change the due date, update the description, assign an issue to a colleague]
+      de: [Vorgang bearbeiten, Vorgang zuweisen, Priorität setzen, Label hinzufügen, Fälligkeit ändern, Beschreibung ändern, Vorgang jemandem zuweisen]
     docs: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-issueidorkey-put
     changes: true
     undo: null
