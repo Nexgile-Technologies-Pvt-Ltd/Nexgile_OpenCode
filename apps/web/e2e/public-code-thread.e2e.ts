@@ -3,7 +3,7 @@
  * two made-up open projects in the stack's object storage.
  *
  * - With the switch off a thread opens its pull request with a copied function as before, and nobody asks anything.
- * - With the rule "write it anew" the command does not run, the thread reads which lines are like which project, writes others, and then it runs.
+ * - With the rule "write it anew" the command does not run, the thread reads which lines are like which project and writes others. It runs once they are at the Git server.
  * - With the rule "name it" the pull request says project and licence, once, also when the runner is killed before the app looked at it. **Create PR** says it at once.
  */
 import { randomBytes } from 'node:crypto'
@@ -47,7 +47,7 @@ function model(jobs: readonly Job[]) {
       if (!job) return { content: 'Seen.' }
       const bash = (command: string): FakeTurn => ({ toolCalls: [{ name: offeredToolName(body, /(^|_)bash$/)!, arguments: { command } }] })
       const write = (code: string, words: string) => `mkdir -p lib && cat > ${job.file} <<'CODE'\n${code}CODE\ngit add -A && git commit -m "${words}" && ${SHOW_BRANCH}`
-      const report: FakeTurn = { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: `Wrote ${job.file}.` } }] }
+      const report: FakeTurn = { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: `Wrote ${job.file}.`, did: 'One file.' } }] }
       const answers = toolResultTexts(body)
       said.set(job.title, answers)
       if (lastMessageRole(body) === 'user' && answers.length === 0) return bash(write(job.code, `Write ${job.file}`))
@@ -57,9 +57,11 @@ function model(jobs: readonly Job[]) {
         case 1: return bash(landingPush(body))
         case 2: return job.opens ? open() : report
         case 3: return !job.opens ? { content: 'Reported.' } : job.anew ? bash(write(job.anew, `Write ${job.file} anew`)) : report
-        case 4: return job.anew ? bash('git push') : { content: 'Reported.' }
-        case 5: return open()
-        case 6: return report
+        // what is not pushed yet is not in the pull request
+        case 4: return job.anew ? open() : { content: 'Reported.' }
+        case 5: return bash(`git push origin ${threadBranchIn(answers)!}`)
+        case 6: return open()
+        case 7: return report
         default: return { content: 'Reported.' }
       }
     },
@@ -125,11 +127,12 @@ test.describe('new code against public code', () => {
 
       // refused, written anew, opened
       await runThread(page, anew.title)
-      const [, , refused, , , opened] = agents.said.get(anew.title)!
+      const [, , refused, , behind, , opened] = agents.said.get(anew.title)!
       expect(refused).toContain('The pull request was not opened')
-      expect(refused).toContain(`${anew.file}, lines 3 to 3`)
+      expect(refused).toMatch(new RegExp(`${anew.file}, lines [345] to (?:2[89]|3\\d): `))
       expect(refused).toContain('lib/waiting-line.js of waiting-line 2.1.0 (GPL-3.0-only)')
-      expect(refused).not.toContain('/pull/')
+      expect(behind).toContain('the branch at the Git server still has lines that are like public code')
+      for (const text of [refused, behind]) expect(text).not.toContain('/pull/')
       expect(opened).toContain('/pull/')
       const second = (await requestOf(anew.title))!
       expect(await fakeGithub.readFile(repo, anew.file, second.head.sha)).toBe(OWN)
@@ -143,7 +146,7 @@ test.describe('new code against public code', () => {
       await expect.poll(() => bodyOf(named.title), { timeout: 180_000, intervals: [2_000] }).toContain('New lines that are like public code')
       const text = await bodyOf(named.title)
       expect(text).toContain(`Written for ${named.title}.`)
-      expect(text).toContain(`\`${named.file}\`, lines 1 to `)
+      expect(text).toMatch(new RegExp(`\`${named.file}\`, lines [12] to 1\\d: `))
       expect(text).toContain('`read-pairs 2.1.0 (MIT)`')
 
       await runThread(page, button.title)
@@ -153,12 +156,13 @@ test.describe('new code against public code', () => {
       expect(last.body).toContain('`read-pairs 2.1.0 (MIT)`')
       for (const body of [await bodyOf(named.title), last.body!]) expect(body.split('New lines that are like public code')).toHaveLength(2)
       expect(await bodyOf(anew.title)).not.toContain('public code')
-      expect(await bodyOf(off.title)).not.toContain('public code')
+      // the one of before is looked at too, now that the organisation wants it
+      await expect.poll(() => bodyOf(off.title), { timeout: 150_000, intervals: [2_000] }).toContain('These lines are to be written anew before this is merged.')
 
       // the record says what was found, and the check of the lines that were written anew found nothing
       const all = await checks()
       const of = (job: Job) => all.filter(c => c.branch === agents.branchOf(job.title)).map(c => ({ outcome: c.outcome, state: c.state, found: c.hits.map(h => [h.path, h.project.name, h.action]) }))
-      expect(of(off)).toEqual([])
+      expect(of(off)).toEqual([{ outcome: 'rewrite', state: 'checked', found: [[off.file, 'waiting-line', 'rewrite']] }])
       expect(of(anew)).toEqual([
         { outcome: 'free', state: 'checked', found: [] },
         { outcome: 'rewrite', state: 'checked', found: [[anew.file, 'waiting-line', 'rewrite']] },

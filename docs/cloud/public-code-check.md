@@ -36,8 +36,10 @@ same passage stands in several projects, the one with the mildest licence decide
 ### While nobody can compare
 
 It is never said that nothing was found when nobody looked. Without a set and without an answer of the outside service the check is **Not checked**, and the pull request says so.
-With **Wait while nobody can compare** the pull request is not opened as long as that is so. When only a part could be compared, because there were too many new lines or one of
-two sources gave no answer, the check says **Only a part was checked** and why.
+With **Wait while nobody can compare** the pull request is not opened as long as that is so. The runner asks for this choice ahead, at each push and every ten minutes, and keeps it on the
+workspace's disk, so that it holds also when platform-api is away at that moment. Only a new workspace that never reached platform-api since the switch went on does not know it;
+its pull request is looked at once it is there. When only a part could be compared, because there were too many new lines or one of two sources gave no answer, the check says
+**Only a part was checked** and why.
 
 ### The list, and a file for the legal department
 
@@ -147,7 +149,8 @@ Elixir, Julia, SQL, Lua, Haskell and Elm. A file with another ending is not comp
 
 - **A command of a session** that opens a pull request (`gh pr create`, `glab mr create`, `az repos pr create`, a call to the API of the Git host, a tool of a source), or that pushes
   to a branch with an open one, waits for the check. Where the rule is **Write it anew**, it does not run and the thread reads why. This holds for all ways in which a session may
-  work, also for one that asks a person before each step: nobody is asked about something that does not happen.
+  work, also for one that asks a person before each step: nobody is asked about something that does not happen. The folder is compared, with what is not committed, and then what
+  the Git server has of the branch when that is another commit: lines that were written anew and not pushed are still in the pull request.
 - **Create PR** in the app makes the same check first.
 - **A pull request that is there** is looked at again with each new commit. One that was opened in a way that the check does not see is found then: it gets its section, the thread
   is told, and it is not [merged by itself](working-in-a-workspace.md) while lines have to be written anew.
