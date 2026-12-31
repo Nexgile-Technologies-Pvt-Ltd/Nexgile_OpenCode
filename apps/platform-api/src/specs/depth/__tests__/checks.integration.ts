@@ -1199,6 +1199,32 @@ describe('an answer of a long run', () => {
     expect((await chatOf(b)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit', costUsd: 0 })
   })
 
+  test('a small run without a tree: the next step may cost more than the run has left, and the pages before it are looked at all the same', async () => {
+    const small = async (tree: number, spentUsd: number) => {
+      const p = await newProject()
+      const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
+      await w.t.admin`update recovery_runs set budget_usd = 0.99, spent_usd = ${spentUsd}, tree_version = ${tree} where id = ${runId}`
+      const job = async (state: 'running' | 'done', cards: unknown[]) => {
+        const a = await answered(p.id, cards, { costUsd: 0.17 })
+        await w.t.admin`insert into recovery_jobs (id, org_id, project_id, run_id, kind, message_id, chat_id, state, max_cost_usd, cost_usd, lease_until, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${runId}, ${state === 'done' ? 'area' : 'sources'}, ${a.messageId}, ${a.chatId}, ${state}, 0.99, ${state === 'done' ? 0.17 : null}, now(), ${state === 'done' ? new Date(w.clock.now) : null})`
+        return a
+      }
+      // the step after it began in the same second, with the limit of an area
+      const mine = await job('done', [card('p1', pageOf(VOUCHERS))])
+      await job('running', [])
+      await settle()
+      return { depth: (await chatOf(mine)).depth, most: (await checksOf(p.id))[0]!.maxCost }
+    }
+    const begun = await small(0, 0.18)
+    expect(begun.depth).toMatchObject({ state: 'done' })
+    expect(begun.most).toBeCloseTo(0.3, 4)
+    // half of what is left is kept for what works beside it
+    expect((await small(0, 0.59)).most).toBeCloseTo(0.2, 4)
+    expect((await small(0, 0.95)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit' })
+    // the answers of a tree are given what the run has left, and no more: what they hold is held
+    expect((await small(1, 0.18)).depth).toMatchObject({ state: 'failed', reason: 'cost_limit' })
+  })
+
   test('WHL-7: an answer that ended leaves its check room, also when it might have cost the whole budget and the run does not know yet that it ended', async () => {
     const p = await newProject()
     const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
