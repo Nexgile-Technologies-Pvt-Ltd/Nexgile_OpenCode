@@ -20759,7 +20759,6 @@
   "specs.feedback.desk.history.none_noAi": "Nothing was decided yet.",
   "specs.feedback.desk.history.returned": "The day came, and the question was asked again.",
   "specs.feedback.desk.history.title": "What was decided",
-  "specs.feedback.desk.item": "Feedback {{key}}",
   "specs.feedback.desk.live.adds": "Below your words the email says:",
   "specs.feedback.desk.live.addsLink": "Then a link: “{{link}}”.",
   "specs.feedback.desk.live.again": "{{n}} of them can be sent once more.",

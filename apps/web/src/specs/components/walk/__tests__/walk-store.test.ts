@@ -97,6 +97,30 @@ describe('going on', () => {
     expect(seen(walk.snapshot())).toEqual({ key: 'FB-179', at: 22, of: 200 })
     expect(walk.snapshot()).toMatchObject({ going: null, failed: null })
   })
+  test('a page that is behind, and says of a step of a moment ago that it stands there, takes no press away; one that a person opened does', async () => {
+    const world = new World(down(12))
+    const walk = await start(world, 10)
+    // the page draws the first step while the second is made, and tells of each when it has drawn it
+    walk.press('after')
+    await settle()
+    walk.press('after')
+    await settle()
+    expect(world.opened).toEqual(['FB-9', 'FB-8'])
+    world.waiting = []
+    for (let n = 0; n < 5; n++) walk.press('after')
+    walk.stand('FB-9')
+    walk.stand('FB-8')
+    await world.answer()
+    expect(seen(walk.snapshot())).toEqual({ key: 'FB-3', at: 10, of: 12 })
+    walk.stand('FB-3')
+    // Back is no step of the walk
+    walk.stand('FB-8')
+    await settle()
+    expect(seen(walk.snapshot())).toEqual({ key: 'FB-8', at: 5, of: 12 })
+    walk.press('after')
+    await settle()
+    expect(walk.snapshot().key).toBe('FB-7')
+  })
   test('presses while the answers are slow are counted, and what lies between is not opened', async () => {
     const world = new World(down(60))
     const walk = await start(world, 50)

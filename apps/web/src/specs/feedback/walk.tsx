@@ -70,24 +70,38 @@ export interface FeedbackWalk {
   onItem(item: FeedbackItem): void
 }
 
+/** What is read once and may change: whoever asks before it is there waits for it. */
+class Known<T> {
+  private now: T | null = null
+  private readonly waiting: ((value: T) => void)[] = []
+  is(value: T): void {
+    this.now = value
+    for (const go of this.waiting.splice(0)) go(value)
+  }
+  value(): Promise<T> {
+    return this.now === null ? new Promise((go) => this.waiting.push(go)) : Promise.resolve(this.now)
+  }
+}
+
 /** `themes`: those of the project, for the name of the list and the id of a theme; null while they are read. */
 export function useFeedbackWalk({ org, project, client, itemKey, search, themes }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; itemKey: string; search: string; themes: readonly Theme[] | null }): FeedbackWalk {
   const { t } = useTranslation()
   const { orgId, slug } = org
   const { id: projectId, key: projectKey } = project
   const list = useMemo(() => listOfSearch(search), [search])
-  const themeId = list.of === 'theme' ? (themes?.find((theme) => theme.key === list.themeKey)?.id ?? null) : null
-  const isThemesRead = themes !== null
+  // The walk stays the same one when the themes come: another one would forget what was pressed until then
+  const [known] = useState(() => new Known<readonly Theme[]>())
+  useEffect(() => {
+    if (themes) known.is(themes)
+  }, [known, themes])
   const source = useMemo((): WalkSource<FeedbackItem> => {
     const { status, theme, source: way, days, query } = list.of === 'list' ? list.filters : { ...NO_FILTERS, ...(list.of === 'new' ? { status: 'new' as const } : {}) }
     const filters = { ...(status ? { status } : {}), ...(theme ? { theme } : {}), ...(way ? { source: way } : {}), ...(days ? { days } : {}), ...(query.trim() ? { query: query.trim() } : {}) }
     return {
       async around(at) {
-        // the list of a theme that is gone, or that nobody has read yet, has nothing in it
-        if (list.of === 'theme' && themeId === null) {
-          if (isThemesRead) return { total: 0, ahead: 0, isIn: false, previous: [], next: [] }
-          return new Promise(() => {})
-        }
+        const themeId = list.of === 'theme' ? ((await known.value()).find((theme) => theme.key === list.themeKey)?.id ?? null) : null
+        // the list of a theme that is gone has nothing in it
+        if (list.of === 'theme' && themeId === null) return { total: 0, ahead: 0, isIn: false, previous: [], next: [] }
         return client.call('specs.feedback.around', { params: { orgId, projectId }, query: { at, ...(themeId ? { saidIn: themeId } : filters) } })
       },
       async read(ref) {
@@ -102,8 +116,13 @@ export function useFeedbackWalk({ org, project, client, itemKey, search, themes 
       // Back leads to the list, not through all that was read
       open: (key) => navigateShell(feedbackItemPath(slug, projectKey, key, search), { replace: true, byLink: true }),
     }
-  }, [client, orgId, projectId, slug, projectKey, list, search, themeId, isThemesRead])
+  }, [client, orgId, projectId, slug, projectKey, list, search, known])
   const [walk, state] = useWalk(source, itemKey)
+  // its theme is gone, or came back
+  const isThere = list.of !== 'theme' || themes === null || themes.some((theme) => theme.key === list.themeKey)
+  useEffect(() => {
+    if (walk.snapshot().place !== null) void walk.look()
+  }, [walk, isThere])
   const back = pathOfList(slug, projectKey, list)
   useNoteRead(back, itemKey, state.key === itemKey ? state.place : null)
   const onItem = useCallback((item: FeedbackItem) => walk.knows(refOf(item), item), [walk])
