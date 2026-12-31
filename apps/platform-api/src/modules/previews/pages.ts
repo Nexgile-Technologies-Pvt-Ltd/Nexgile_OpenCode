@@ -29,8 +29,9 @@ export interface DoorPage {
 export const isPage = ({ method, headers }: Pick<Request, 'method' | 'headers'>): boolean =>
   (method === 'GET' || method === 'HEAD') && (headers.get('sec-fetch-dest') === 'document' || (!headers.has('sec-fetch-dest') && (headers.get('accept') ?? '').includes('text/html')))
 
+/** A page with a form sends its referrer to its own address: without one the browser names the origin `null`, and the door takes a form only from itself. */
 export function doorPage(request: Pick<Request, 'method' | 'headers'>, page: DoorPage): Response {
-  const headers: Record<string, string> = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', ...(page.again !== undefined && { 'retry-after': String(page.again) }) }
+  const headers: Record<string, string> = { 'cache-control': 'no-store', 'referrer-policy': page.startAgain ? 'same-origin' : 'no-referrer', 'x-content-type-options': 'nosniff', ...(page.again !== undefined && { 'retry-after': String(page.again) }) }
   if (!isPage(request)) return Response.json({ error: { code: page.code, message: `${page.title}. ${page.text}` } }, { status: page.status, headers })
   return new Response(renderPage(page), {
     status: page.status,

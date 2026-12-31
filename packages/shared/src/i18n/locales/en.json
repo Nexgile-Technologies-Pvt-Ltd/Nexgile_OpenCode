@@ -2845,6 +2845,7 @@
   "cloud.share.public": "Everybody who has the address and a password",
   "cloud.share.remove": "Remove {{name}}",
   "cloud.share.saved": "Saved.",
+  "cloud.share.saving": "Saving…",
   "cloud.share.shareNow": "Share and copy the link",
   "cloud.share.shared": "This app is shared with {{who}}, until {{until}}.",
   "cloud.share.sharedBy": "{{name}} shares this app with {{who}}, until {{until}}.",

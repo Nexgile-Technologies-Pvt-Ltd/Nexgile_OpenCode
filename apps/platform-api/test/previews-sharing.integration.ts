@@ -334,7 +334,7 @@ describe('an app that does not run', () => {
     const read = async (cookie: string) => {
       later(1_100)
       const answer = await all.go(one, '/todos?x=1', { cookie, headers: PAGE })
-      return { status: answer.status, refresh: answer.headers.get('refresh'), text: await answer.text() }
+      return { status: answer.status, refresh: answer.headers.get('refresh'), referrer: answer.headers.get('referrer-policy'), text: await answer.text() }
     }
     return { one, owner: await read(owner.cookie), admin: await read(admin.cookie), viewer: await read(viewer.cookie), cookies: { owner: owner.cookie, admin: admin.cookie, viewer: viewer.cookie } }
   }
@@ -370,8 +370,10 @@ describe('an app that does not run', () => {
     expect(owner.text).toContain('method="post"')
     for (const { text } of [admin, viewer]) expect(text).not.toContain('method="post"')
     expect(admin.text).not.toContain('no such module')
+    // As a browser does it: the form of a page that sends no referrer comes from the origin `null`
+    const origin = owner.referrer === 'no-referrer' ? 'null' : `http://${one.name}.${PREVIEWS_HOST}`
     all.engine.asked.length = 0
-    const again = (cookie: string, headers: Record<string, string> = {}) => all.go(one, '/.nexgile/again?to=%2Ftodos%3Fx%3D1', { method: 'POST', cookie, headers: { ...PAGE, 'sec-fetch-site': 'same-origin', origin: `http://${one.name}.${PREVIEWS_HOST}`, ...headers } })
+    const again = (cookie: string, headers: Record<string, string> = {}) => all.go(one, '/.nexgile/again?to=%2Ftodos%3Fx%3D1', { method: 'POST', cookie, headers: { ...PAGE, 'sec-fetch-site': 'same-origin', origin, ...headers } })
     expect([(await again(cookies.admin)).status, (await again(cookies.viewer)).status, (await again(cookies.owner, { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' })).status]).toEqual([403, 403, 403])
     expect(all.engine.asked).toEqual([])
     const started = await again(cookies.owner)
