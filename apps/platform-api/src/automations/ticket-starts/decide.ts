@@ -20,7 +20,7 @@
 import { sqlState, type OrgTx } from '@nexgile/db'
 import type { TrackerConnectionKind } from '@nexgile/platform-client'
 import { maskSecretLines } from '@nexgile/shared/artifacts/secret-check'
-import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction'
+import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction-in-markdown'
 import { mayWork, sendMessage, startThread, stopAtDoor, type DoorCaller } from '../../cowork/threads/service.ts'
 import { readThreadRow, type ThreadRow } from '../../cowork/threads/store.ts'
 import { archivedRepositories, projectRepositories, usualRepository } from '../../handoff/workspaces.ts'
