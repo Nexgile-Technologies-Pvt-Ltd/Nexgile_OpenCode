@@ -166,7 +166,7 @@ describe('a run begins with files', () => {
 
   test('the form of a start says how large a file can be and who looks for viruses; where the area takes no files, it says that', async () => {
     const formOf = async (caller: TestCaller) => (await call(program, caller, 'GET', `${AREA}/starts/orders.returns.by-hand/form`)).body.files
-    expect([await formOf(olga), await formOf(clara)]).toEqual(Array(2).fill({ most: 25 * 1024 * 1024, lookedBy: 'ClamAV' }))
+    expect([await formOf(olga), await formOf(clara)]).toEqual(Array(2).fill({ most: 25 * 1024 * 1024, ofArea: 50 * 1024 * 1024, together: null, lookedBy: 'ClamAV' }))
     const rolf = await addPerson(program, 'Rolf', { sales: ['operator'] })
     const releaseId = await installedRelease(program, { files: packageOf(workflow({ more: FIELDS })) }, 'sales')
     await program.runtime.releases.activate({ areaId: 'sales', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })

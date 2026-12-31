@@ -421,7 +421,16 @@ def search(
     one. ``country`` and ``language`` are two letters each, such as ``"DE"`` and ``"de"``.
     """
     only = None if where is None else [condition.value for condition in where]
-    return ReadCall(written(search=value_with(text, Requested()), by=by, where=only, limit=limit, finds=finds, **_of_the_web(since, until, country, language)))
+    return ReadCall(
+        written(
+            search=value_with(text, Requested()),
+            by=by,
+            where=only,
+            limit=limit,
+            finds=finds,
+            **_of_the_web(since, until, country, language),
+        )
+    )
 
 
 def _of_the_web(*said: str | Callable[[Requested], Value] | None) -> dict[str, Json]:

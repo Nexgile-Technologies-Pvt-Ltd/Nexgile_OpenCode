@@ -522,9 +522,7 @@ class Steps:
         if isinstance(workflow, OtherWorkflow):
             rest = {"connections": connections, "with_": input, "on_failure": on_failure}
             return Step(self, self._add(id, "workflow", title, description, after, when, **workflow.value, **rest))
-        return self._work(
-            id, "workflow", workflow, input, title, description, after, when, None, None, on_failure, connections=connections
-        )
+        return self._work(id, "workflow", workflow, input, title, description, after, when, None, None, on_failure, connections=connections)
 
     def data(
         self,

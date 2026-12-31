@@ -17762,6 +17762,7 @@
   "secrets.history.title": "History of “{{name}}”",
   "secrets.history.what": "What",
   "secrets.history.who": "Who",
+  "secrets.history.zone": "All times here are in the time zone {{zone}}.",
   "secrets.keep": "The old one stays for",
   "secrets.keep.days_one": "{{count}} day",
   "secrets.keep.days_other": "{{count}} days",
