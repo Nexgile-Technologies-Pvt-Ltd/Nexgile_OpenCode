@@ -18,6 +18,8 @@ import type { WindowManager } from './window-manager'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { isNotificationKindEnabled } from '@nexgile/shared/config/storage'
 import type { NotificationKind } from '@nexgile/shared/config/notification-types'
+import { i18n } from '@nexgile/shared/i18n'
+import type { TaskLimitNotice } from '@nexgile/shared/automations/task-limits'
 
 /** One notification the app showed or held back, newest last (kept for diagnostics and tests). */
 export interface NotificationRecord {
@@ -27,6 +29,8 @@ export interface NotificationRecord {
   kind?: NotificationKind
   /** THR-23: a project's notification (its threads or coordinator): the project it opens. */
   projectSlug?: string
+  /** AUT-5: a task that a limit holds back, or that switched itself off: the page it opens. */
+  taskId?: string
   shown: boolean
   /** Why it was not shown, when `shown` is false. */
   reason?: 'type-disabled' | 'unsupported'
@@ -160,7 +164,7 @@ export function showProjectNotification(title: string, body: string, workspaceId
   const notification = new Notification({ title, body, silent: false })
   notification.on('click', () => {
     mainLog.info('Project notification clicked:', { workspaceId, projectSlug })
-    handleNotificationClick(workspaceId, '', projectSlug)
+    handleNotificationClick(workspaceId, '', { projectSlug })
   })
   notification.show()
   trackNotification(notification)
@@ -168,10 +172,27 @@ export function showProjectNotification(title: string, body: string, workspaceId
   mainLog.info('Project notification shown:', { title, projectSlug })
 }
 
+/** AUT-5: a limit skipped starts of a task, or the task switched itself off. A click opens its page, where the limits are. */
+export function showTaskNotification({ workspaceId, taskId, taskName, kind, why, by, count }: TaskLimitNotice & { workspaceId: string }): void {
+  const title = i18n.t(kind === 'off' ? 'automations.limits.notice.off' : 'automations.limits.notice.full', { name: taskName, interpolation: { escapeValue: false } })
+  const body = kind === 'off' ? i18n.t(`automations.limits.off.${why}`, { count }) : `${i18n.t(`automations.limits.full.${by ?? 'hour'}`)}: ${i18n.t('automations.limits.skipped', { count })}`
+  const about = { title, body, sessionId: '', taskId, at: Date.now() }
+  if (!Notification.isSupported()) return recordNotification({ ...about, shown: false, reason: 'unsupported' })
+  const notification = new Notification({ title, body, silent: false })
+  notification.on('click', () => {
+    mainLog.info('Task notification clicked:', { workspaceId, taskId })
+    handleNotificationClick(workspaceId, '', { taskId })
+  })
+  notification.show()
+  trackNotification(notification)
+  recordNotification({ ...about, shown: true })
+  mainLog.info('Task notification shown:', { taskId, kind })
+}
+
 /**
- * Handle notification click - focus window and navigate to session (THR-23: or to a project)
+ * Handle notification click - focus window and navigate to session (THR-23: or to a project, AUT-5: or to a task)
  */
-function handleNotificationClick(workspaceId: string, sessionId: string, projectSlug?: string): void {
+function handleNotificationClick(workspaceId: string, sessionId: string, page: { projectSlug?: string; taskId?: string } = {}): void {
   if (!windowManager) {
     mainLog.error('WindowManager not initialized for notification click')
     return
@@ -180,7 +201,7 @@ function handleNotificationClick(workspaceId: string, sessionId: string, project
   const window = windowManager.getWindowByWorkspace(workspaceId)
   if (!window) {
     // No window shows the workspace: a new one opens on the chat (it is told once it listens)
-    windowManager.showRouteInWorkspace(workspaceId, projectSlug ? routes.view.projects(projectSlug) : routes.view.allSessions(sessionId))
+    windowManager.showRouteInWorkspace(workspaceId, page.projectSlug ? routes.view.projects(page.projectSlug) : page.taskId ? routes.view.automationsScheduled(page.taskId) : routes.view.allSessions(sessionId))
     return
   }
 
@@ -199,13 +220,13 @@ function handleNotificationClick(workspaceId: string, sessionId: string, project
         eventSink(RPC_CHANNELS.notification.NAVIGATE, { to: 'client', clientId }, {
           workspaceId,
           sessionId,
-          ...(projectSlug ? { projectSlug } : {}),
+          ...page,
         })
       } else {
         eventSink(RPC_CHANNELS.notification.NAVIGATE, { to: 'workspace', workspaceId }, {
           workspaceId,
           sessionId,
-          ...(projectSlug ? { projectSlug } : {}),
+          ...page,
         })
       }
     }

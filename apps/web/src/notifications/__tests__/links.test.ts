@@ -50,6 +50,15 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
   })
 
+  test('a task that is full, or that switched itself off, opens its own page (AUT-5)', () => {
+    for (const type of ['workspace.task_full', 'workspace.task_off']) {
+      expect(linkFor(item(1, { type, payload: { workspaceId: WS, taskId: 'k3xw9a' } }), ORG)).toBe(`/o/acme-dev/agents/w/${WS}?route=automations%2Fautomation%2Fk3xw9a`)
+      const odd = linkFor(item(1, { type, payload: { workspaceId: WS, taskId: '../../x&thread=1' } }), ORG)!
+      expect([...new URL(odd, 'https://app.example.test').searchParams.keys()]).toEqual(['route'])
+      expect(linkFor(item(1, { type, payload: { workspaceId: WS } }), ORG)).toBeNull()
+    }
+  })
+
   test('no organisation (the person left it), or a type nobody registered: no link', () => {
     expect(linkFor(item(1), null)).toBeNull()
     expect(linkFor(item(1, { type: 'nobody_registered.this' }), ORG)).toBeNull()

@@ -160,6 +160,8 @@ describe("prefix registry", () => {
       "web.notifications.inbox.findings.*": "apps/web/src/notifications/catalogue.ts",
       "web.notifications.inbox.stepDone.*": "apps/web/src/notifications/catalogue.ts",
       "web.notifications.inbox.stepEnds.*": "apps/web/src/notifications/catalogue.ts",
+      "web.notifications.inbox.taskFull.*": "apps/web/src/notifications/catalogue.ts",
+      "web.notifications.inbox.taskOff.*": "apps/web/src/notifications/catalogue.ts",
       "web.push.*": "apps/platform-api/src/notifications/push/words.ts",
       "web.notifications.push.kinds.*": "apps/web/src/account/push/KindsCard.tsx",
       "web.notifications.push.quiet.*": "apps/web/src/account/push/QuietCard.tsx",

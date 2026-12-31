@@ -232,6 +232,8 @@ export interface AutomationMatcher {
   githubTriggerSince?: string;
   /** Whether this automation matcher is enabled. Defaults to true. Set to false to disable without removing. */
   enabled?: boolean;
+  /** AUT-5: what the task may use at most, as somebody chose it; what is missing comes from the standards. */
+  limits?: import('./task-limits.ts').ChosenTaskLimits;
   /** Optional conditions that must all pass (AND) after matcher matches, before actions fire */
   conditions?: AutomationCondition[];
   /** Optional decision-model condition checked before prompt actions start a session */

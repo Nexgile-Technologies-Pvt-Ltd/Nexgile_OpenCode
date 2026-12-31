@@ -75,6 +75,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'thread.coordinator_posted': { ...thread, projectSlug: null },
   'thread.reminder': thread,
   'workspace.transferred': { workspaceId: WORKSPACE, workspaceName: 'payments-service', byName: 'Adam Admin' },
+  'workspace.task_full': { workspaceId: WORKSPACE, workspaceName: 'payments-service', taskId: 'k3xw9a', title: 'Sort new alarms', by: 'hour', count: 47, until: '2026-11-30T15:00:00.000Z' },
+  'workspace.task_off': { workspaceId: WORKSPACE, workspaceName: 'payments-service', taskId: 'k3xw9a', title: 'Sort new alarms', why: 'skipped', count: 100 },
   'workspace.asked_for': { name: 'Nexgile Commerce', work: 'run', byName: 'Eddie Editor' },
   'workspace.failed': { workspaceId: WORKSPACE, workspaceName: 'payments-service', reason: 'crash_loop' },
   'api_token.expiring': { id: '01a22d90-0000-7000-8000-000000000001', name: 'CI deploy', kind: 'personal', expiresAt: '2026-12-07T09:30:00.000Z' },

@@ -155,8 +155,8 @@ export interface SessionTokenUsage {
   contextWindow?: number;
   /** Current occupancy, independent from billable/cumulative token counters. */
   contextUsage?: ContextUsageSnapshot;
-  /** Backend running totals already counted into costUsd/outputTokens (see AgentEventUsage.runningTotals). */
-  lastRunningTotals?: { costUsd: number; outputTokens: number };
+  /** Backend running totals already counted into costUsd/outputTokens (see AgentEventUsage.runningTotals); `told`: the last ones that the backend itself said, when a stopped turn was counted by an estimate. */
+  lastRunningTotals?: { costUsd: number; outputTokens: number; told?: { costUsd: number; outputTokens: number } };
 }
 
 /**
@@ -310,6 +310,8 @@ export interface SessionConfig {
     depth?: number;
     /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
     startId?: string;
+    /** The start that waited for the limits of the task (AUT-5) */
+    waited?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;
@@ -472,6 +474,8 @@ export interface SessionHeader {
     depth?: number;
     /** AUT-1: the platform's id of what came in from outside and started it: the same start again finds this session. */
     startId?: string;
+    /** The start that waited for the limits of the task (AUT-5) */
+    waited?: string;
   };
   /** Workspace-scoped project id this session belongs to (undefined = unbound). */
   projectId?: string;

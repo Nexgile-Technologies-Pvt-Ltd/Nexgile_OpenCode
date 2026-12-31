@@ -150,8 +150,8 @@ export interface ManagedSession {
     contextWindow?: number
     /** Current occupancy, separate from cumulative/billable counters. */
     contextUsage?: ContextUsageSnapshot
-    /** Backend running totals already counted into costUsd/outputTokens (see `addTurnUsage`). */
-    lastRunningTotals?: { costUsd: number; outputTokens: number }
+    /** Backend running totals already counted into costUsd/outputTokens (see `addTurnUsage`); `told`: the last ones that the backend itself said, when a turn that was stopped was counted by an estimate. */
+    lastRunningTotals?: { costUsd: number; outputTokens: number; told?: { costUsd: number; outputTokens: number } }
   }
   /** What the running turn used so far, not in `tokenUsage` yet (`turn-usage-count.ts`). */
   openTurnUsage?: AgentEventUsage
@@ -400,7 +400,7 @@ export interface ManagedSession {
   // Token refresh manager for OAuth token refresh with rate limiting
   tokenRefreshManager: TokenRefreshManager
   // Metadata for sessions created by automations
-  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string }
+  triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string; waited?: string }
   /** The agent is being made: whoever wants it waits (`getOrCreateAgent`). */
   agentInMaking?: Promise<unknown>
   // Promise that resolves when the agent instance is ready (for title gen to await)

@@ -1,12 +1,13 @@
 /**
  * The jobs of what starts tasks (AUT-1): `cowork.start_tasks` (start.ts); every minute `cowork.start_tasks_sweep`, which finds workspaces with
- * messages that nobody looks after (a job that ran out of attempts, a server that died); and once a day `cowork.task_messages_cleanup`. The
- * sweep and the cleanup go over all organisations (SYSTEM_DB_USES.md) and read ids and times only.
+ * messages that nobody looks after (a job that ran out of attempts, a server that died); once a day `cowork.task_messages_cleanup`; and
+ * `cowork.task_limit_notice`, which tells an owner what a limit skipped while the workspace slept (limit-notices.ts). The sweep and the cleanup go over all organisations (SYSTEM_DB_USES.md) and read ids and times only.
  */
 import type { Db } from '@nexgile/db'
 import { TASK_START_LIMITS } from '@nexgile/platform-client'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { TaskStartsEnv } from './env.ts'
+import { registerLimitNoticeJob } from './limit-notices.ts'
 import { planStart, registerTaskStartJob } from './start.ts'
 import { countOf } from './store.ts'
 
@@ -79,6 +80,7 @@ export async function cleanUpTaskMessages(db: Db, now: number): Promise<{ messag
 
 export function registerTaskStartJobs(registry: JobRegistry, envOf: () => TaskStartsEnv): void {
   registerTaskStartJob(registry, envOf)
+  registerLimitNoticeJob(registry, envOf)
   registry.register(SWEEP_JOB, {
     samplePayload: {},
     maxAttempts: 1,

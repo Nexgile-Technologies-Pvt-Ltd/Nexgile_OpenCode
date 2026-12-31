@@ -1045,7 +1045,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'lsp:diagnostics': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its files\' diagnostics.' },
   'lsp:status': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its servers\' states.' },
 
-  // automations (13): Automations and schedules: owners configure them.
+  // automations (17): Automations and schedules: owners configure them.
   'automations:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'automations:test': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runs the automation once while editing it.' },
   'automations:setEnabled': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
@@ -1059,6 +1059,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'automations:runScheduleNow': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runs a scheduled task now; its schedule stays put.' },
   'automations:startTasks': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'AUT-1: runs of tasks that something from outside started (a message to a task\'s address), each once, from platform-api\'s task-starts service acting for the owner of the workspace who allowed it.' },
   'automations:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
+  'automations:getLimits': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'AUT-5: what a task may use at most, and what it used in this hour, today and in this month.' },
+  'automations:setLimits': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'AUT-5: the limits of a task. An editor starts a task by hand, within them.' },
+  'automations:raiseLimits': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'AUT-5: "Raise for today", until midnight in the workspace\'s time zone, or the end of it.' },
+  'automations:limitsChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // hooks (14): Hooks run commands: owners configure them.
   'hooks:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },

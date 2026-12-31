@@ -76,6 +76,7 @@ import type { OpenedFor, PersonGitHost, PullRequestName } from '@nexgile/shared/
 import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
+import * as taskLimits from './session-manager/task-limits'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -171,6 +172,8 @@ export class SessionManager implements ISessionManager {
   configWatchers: Map<string, ConfigWatcher> = new Map()
   // Automation systems for workspace event automations - one per workspace (includes scheduler, diffing, and handlers)
   automationSystems: Map<string, AutomationSystem> = new Map()
+  /** AUT-5: what the tasks of each workspace used, by its folder. */
+  taskLimitsOf: Map<string, taskLimits.WorkspaceLimits> = new Map()
   /** Ends following the organization's policy on permission levels (set by `initialize`). */
   stopWatchingPolicy?: () => void
   // File hooks (E7-3): File Create / Save / Delete hook files, per watched project root
@@ -1590,6 +1593,10 @@ export class SessionManager implements ISessionManager {
     return sessionState.setSessionCostLimit.call(this, sessionId, usd)
   }
 
+  isAboveTaskLimit(sessionId: string, usd: number | null): boolean {
+    return taskLimits.isAboveTaskLimit.call(this, sessionId, usd)
+  }
+
   setSessionMemoryEnabled(sessionId: string, enabled: boolean): void {
     return sessionState.setSessionMemoryEnabled.call(this, sessionId, enabled)
   }
@@ -1792,8 +1799,54 @@ export class SessionManager implements ISessionManager {
   }
 
   /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */
-  startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartResult[]> {
+  startTasks(workspaceId: string, starts: unknown): Promise<import('@nexgile/shared/threads/task-starts').TaskStartsAnswer> {
     return taskStarts.startTasks.call(this, workspaceId, starts)
+  }
+
+  /** AUT-5: automations.json changed, or the workspace was opened. */
+  syncTaskLimits(workspace: { id: string; rootPath: string }): Promise<void> {
+    return taskLimits.syncTaskLimits.call(this, workspace)
+  }
+
+  getTaskLimits(workspaceId: string, taskId: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView | null> {
+    return taskLimits.getTaskLimits.call(this, workspaceId, taskId)
+  }
+
+  setTaskLimits(workspaceId: string, taskId: unknown, limits: unknown, from: unknown): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView> {
+    return taskLimits.setTaskLimits.call(this, workspaceId, taskId, limits, from)
+  }
+
+  raiseTaskLimits(workspaceId: string, taskId: unknown, raised: unknown, by?: string): Promise<import('@nexgile/shared/automations/task-limits').TaskLimitsView> {
+    return taskLimits.raiseTaskLimits.call(this, workspaceId, taskId, raised, by)
+  }
+
+  admitTaskTest(workspaceId: string, taskId: string): Promise<import('@nexgile/shared/automations/task-ledger').Admission | null> {
+    return taskLimits.admitTaskTest.call(this, workspaceId, taskId)
+  }
+
+  /** AUT-5: for the platform: the tasks that a limit holds back now, what it says of them, and when one of them is due again. */
+  fullTasks(workspaceId: string): import('@nexgile/shared/automations/task-limits').FullTask[] | null {
+    return taskLimits.fullTasks.call(this, workspaceId)
+  }
+
+  heardOfTaskStarts(workspaceId: string, told: { addresses: readonly string[]; skipped: ReadonlyArray<{ taskId: string; total: number; by?: string | undefined }> }): Promise<void> {
+    return taskLimits.heardOfTaskStarts.call(this, workspaceId, told)
+  }
+
+  heardOfSkips(workspaceId: string, taskId: string, skipped: { total: number; by?: string }): Promise<void> {
+    return taskLimits.heardOfSkips.call(this, workspaceId, taskId, skipped)
+  }
+
+  nextTaskLimitAt(from: number): number | null {
+    return taskLimits.nextTaskLimitAt.call(this, from)
+  }
+
+  threadsOfTasksChanged(workspaceId: string, projectId: string): void {
+    taskLimits.threadsOfTasksChanged.call(this, workspaceId, projectId)
+  }
+
+  broadcastTaskLimitsChanged(workspaceId: string, taskId: string): void {
+    configWatcher.broadcastTaskLimitsChanged.call(this, workspaceId, taskId)
   }
 
   /** AUT-1: the platform asks how the runs of these starts stand; each is told through `taskRunChanged`. */
@@ -1886,6 +1939,10 @@ export class SessionManager implements ISessionManager {
       }
     }
     this.automationSystems.clear()
+
+    // A message to the owner of a task that waits for its minute goes now
+    for (const limits of this.taskLimitsOf.values()) limits.close()
+    this.taskLimitsOf.clear()
 
     // Clear all pending delta flush timers
     for (const [sessionId, timer] of this.deltaFlushTimers) {

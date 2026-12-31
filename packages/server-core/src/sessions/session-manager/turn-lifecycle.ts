@@ -23,6 +23,7 @@ import { findUnprintedOutput } from './output-check'
 import { countOpenTurn } from './turn-usage-count'
 import { sealTurnCheckpoint } from './checkpoints'
 import { endTurnGit } from './person-git'
+import { turnOfTaskEnded } from './task-limits'
 
 /**
  * Centralized setter for session processing state.
@@ -49,6 +50,7 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
     }
     this.persistSession(managed)
     endTurnGit.call(this, managed)
+    turnOfTaskEnded.call(this, managed)
   }
 }
 

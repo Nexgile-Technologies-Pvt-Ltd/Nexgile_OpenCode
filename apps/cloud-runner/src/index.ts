@@ -53,7 +53,7 @@ import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
-import { createTaskStarts, taskRunNotifier } from './task-starts.ts'
+import { createTaskStarts, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
@@ -655,9 +655,16 @@ const taskStarts = platformApi && session
     token: session.token,
     tasks: () => threadsBackground.startableTasks(),
     tellRuns: async (open) => { if (engineWorkspaceId) await browserSessions?.tellTaskRuns(engineWorkspaceId, open) },
+    full: () => (engineWorkspaceId && browserSessions?.fullTasks(engineWorkspaceId)) || null,
+    heard: async (told) => { if (engineWorkspaceId) await browserSessions?.heardOfTaskStarts(engineWorkspaceId, told) },
     timeScale: cfg.timeScale,
   })
   : null
+const emitTaskEvents = (events: Parameters<typeof enqueueRunnerEvents>[0]): void => {
+  if (events.length === 0) return
+  enqueueRunnerEvents(events)
+  eventsFlusher?.kick()
+}
 // CWK-5: the films of how the changes of cloud runs were tried out
 const runFilms = platformApi && session ? createRunFilms({ baseUrl: platformApi.baseUrl, token: session.token, backoffMs: 1000 * cfg.timeScale }) : null
 const tellTried = workItemTriedNotifier({
@@ -1457,12 +1464,11 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         runFilms?.send(tried)
       },
       // AUT-1: how a run stands that something from outside started
-      taskRunChanged: taskRunNotifier({
-        emit: (events) => {
-          enqueueRunnerEvents(events)
-          eventsFlusher?.kick()
-        },
-      }),
+      taskRunChanged: taskRunNotifier({ emit: emitTaskEvents }),
+      // AUT-5: the limits of the tasks
+      taskLimitReached: taskLimitNotifier({ emit: emitTaskEvents }),
+      taskLimitsSet: taskLimitsSetNotifier({ emit: emitTaskEvents }),
+      taskFullChanged: (_workspaceId, now) => (now ? taskStarts?.tell() : taskStarts?.changed()),
     })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)
@@ -1844,7 +1850,11 @@ const instance = await boot.catch((error: unknown) => {
       const chat = chats?.nextBudgetWait() ?? null
       return chat !== null && chat > Date.now() && (watch.nextRetryAt === null || chat < watch.nextRetryAt) ? { ...watch, nextRetryAt: chat } : watch
     },
-    nextScheduledRun: from => nextScheduledRun(threadsBackground.scheduledMatchers(), from, { nextCronRun }),
+    // AUT-5: also a start that waits for the next hour or day of its task
+    nextScheduledRun: from => {
+      const [run, limit] = [nextScheduledRun(threadsBackground.scheduledMatchers(), from, { nextCronRun }), browserSessions?.nextTaskLimitAt(from) ?? null]
+      return run === null || limit === null ? run ?? limit : Math.min(run, limit)
+    },
   })
 }
 holdSchedules()

@@ -1282,6 +1282,14 @@ export const RPC_CHANNELS = {
     /** AUT-1: what came in from outside starts runs of tasks (workspaceId, TaskStart[]) → { results: TaskStartResult[] }; the platform alone calls it. */
     START_TASKS: 'automations:startTasks',
     CHANGED: 'automations:changed',
+    /** AUT-5: what a task may use at most, and what it used (workspaceId, taskId) → TaskLimitsView | null */
+    GET_LIMITS: 'automations:getLimits',
+    /** AUT-5: (workspaceId, taskId, TaskLimits, the ones the person saw) → TaskLimitsView */
+    SET_LIMITS: 'automations:setLimits',
+    /** AUT-5: "Raise for today" (workspaceId, taskId, RaisedLimits | null) → TaskLimitsView; null ends it */
+    RAISE_LIMITS: 'automations:raiseLimits',
+    /** AUT-5: what a task used, or whether it is full, changed (workspaceId, taskId) */
+    LIMITS_CHANGED: 'automations:limitsChanged',
   },
   hooks: {
     LIST: 'hooks:list',

@@ -18,7 +18,7 @@ import { auditedBy, taskStartsEnvOf, type Actor } from './env.ts'
 import { TASK_READS, TASK_WRITES } from './limits.ts'
 import { cutTo, fieldsOf, type Content } from './message.ts'
 import { planStart } from './start.ts'
-import { addMessages, contentsOf, iso, messageJson, messagesOf, readAddress, readMessage, readTask, taskJson, tasksOfWorkspace, waitingOf, type MessagePlace, type TaskKey, type TaskRow } from './store.ts'
+import { addMessages, contentsOf, fullNow, iso, messageJson, messagesOf, readAddress, readMessage, readTask, taskJson, tasksOfWorkspace, waitingOf, type MessagePlace, type TaskKey, type TaskRow } from './store.ts'
 
 const OWN_AUDIT = 'written in the transaction of the change: workspace.task_address_made, .task_address_changed, .task_address_removed, .task_started_again'
 /** Fields to pick from that the page shows, and how much of a value. */
@@ -126,6 +126,7 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
           task: taskJson(task),
           address: address && addressJson(address),
           waiting: count === 0 ? null : { count, reason: queue?.reason ?? 'waking', since: iso(queue?.since ?? task.lastMessageAt ?? new Date(env.now())), nextTryAt: queue && queue.tries > 0 && queue.nextAt ? iso(queue.nextAt) : null },
+          skipped: task.limitSkipped,
           messages: messages.slice(0, TASK_START_LIMITS.contents).map(messageJson),
           more: messages.length > TASK_START_LIMITS.contents,
           known: knownFields(await contentsOf(tx, key)),
@@ -204,6 +205,9 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
         if (message.content === null || message.number === null) throw new ApiError('conflict', 'What this message held is not kept any more, so the task cannot start from it again.', { details: { reason: 'no_content' } })
         if (!task.enabled) throw new ApiError('task_off', 'This task is switched off. Switch it on first.')
         const now = new Date(env.now())
+        const full = fullNow(task.full, now.getTime())
+        // it would be skipped at once: whoever pressed the button hears it now
+        if (full && !full.waits) throw new ApiError('conflict', 'A limit of this task is reached, so it starts nothing now. Raise the limit for today, or wait.', { details: { reason: full.reason } })
         const content = JSON.parse(message.content) as Content
         const { taken, isNew } = await addMessages(tx, key, [{ kind: 'address', title: message.title, content, bytes: Buffer.byteLength(message.content), keyHash: null, inNameOf: actor.userId, againOf: message.number }], now)
         const [one] = taken

@@ -194,6 +194,7 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
           sessionLog.info(`Reloaded ${result.automationCount} automations for workspace ${workspaceId}`)
         }
       }
+      void this.syncTaskLimits({ id: workspaceId, rootPath: workspaceRootPath })
       // Notify renderer to re-read automations.json
       this.broadcastAutomationsChanged(workspaceId)
     },
@@ -309,6 +310,7 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
     })
     this.automationSystems.set(workspaceRootPath, automationSystem)
     sessionLog.info(`Initialized AutomationSystem for workspace ${workspaceId}`)
+    void this.syncTaskLimits({ id: workspaceId, rootPath: workspaceRootPath })
   }
 }
 
@@ -357,6 +359,11 @@ export function broadcastAutomationsChanged(this: SessionManager, workspaceId: s
   if (!this.eventSink) return
   sessionLog.info(`Broadcasting automations changed for ${workspaceId}`)
   this.eventSink(RPC_CHANNELS.automations.CHANGED, { to: 'workspace', workspaceId }, workspaceId)
+}
+
+/** AUT-5: what a task used, or whether it is full, changed. */
+export function broadcastTaskLimitsChanged(this: SessionManager, workspaceId: string, taskId: string): void {
+  this.eventSink?.(RPC_CHANNELS.automations.LIMITS_CHANGED, { to: 'workspace', workspaceId }, workspaceId, taskId)
 }
 
 export function broadcastAppThemeChanged(this: SessionManager, theme: import('@nexgile/shared/config').ThemeOverrides | null): void {

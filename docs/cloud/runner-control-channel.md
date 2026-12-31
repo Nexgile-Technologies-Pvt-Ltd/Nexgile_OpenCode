@@ -367,6 +367,8 @@ and such a field is `invalid_data`). Each event is judged on its own:
 | `session.committed` | commits that a chat made and pushed (PRQ-6): the repository, up to 50 hashes with their times, whose name stands on them (`person`, `bot`, `bot_with_person`) and why it is our bot's; the event's `userId` is the person, its `title` the chat's. Sent only while the organisation puts its people's names on commits | `modules/git/person/commits.ts`: the last commits under Settings, Git |
 | `task.finished` | task id, outcome, duration | activity rows |
 | `task_start.changed` | how the run stands that a message to a task's address started (AUT-1): the message's id, the task, its thread or chat, a state, the cost | `cowork/task-starts/heard.ts`: the list of what came in for the task |
+| `task_limits.reached` | a limit of a scheduled task skipped starts, or the task switched itself off ([task-limits.md](task-limits.md), AUT-5): the task, `kind` (`skipped`, `off`), why, which limit, how many, until when. The event's `title` is the task's name | `cowork/task-starts/limit-notices.ts`: a message to the owner of the workspace, and an audit row for `off` |
+| `task_limits.changed` | the owner changed the limits of a task, raised them for the day or ended that: the task and the numbers, with the person | the same file: an audit row in their name |
 | `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
 | `runner.warning` | a `code`; for `org_ai_connection_error` also `connectionSlug`, `errorCode` and `settingsVersion` | stored, for on-call; `org_ai_connection_error` sets the shared connection's last error (WEB-17's `aiConnectionErrorSink`, [organisation-ai.md](organisation-ai.md)) |
 

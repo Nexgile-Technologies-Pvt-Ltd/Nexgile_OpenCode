@@ -31,6 +31,7 @@ export const overview = (more: Partial<Omit<TaskOverview, 'task'>> & { task?: Pa
   messages: [],
   more: false,
   known: [],
+  skipped: 0,
   may: { run: true, manage: true },
   ...more,
   task: { id: PLACE.taskId, name: 'Look at the alert', project: null, enabled: true, runs: 'thread', uses: [], hasAddress: true, lastMessageAt: null, ...more.task } as TaskOverview['task'],
