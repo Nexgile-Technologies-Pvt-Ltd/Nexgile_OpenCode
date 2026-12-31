@@ -113,7 +113,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
   const mayEdit = mayChangeFeatures(project)
   const isStarted = nodes !== null && nodes.length > 0
   const total = numbers.status === 'ready' ? numbers.value.total : null
-  const own = featuresInBar(t, { count: nodes?.length ?? 0, mayCreate, usesAi, onNew: () => page.open('new'), onDesigns: () => page.open('designs') })
+  const own = featuresInBar(t, { count: nodes?.length ?? 0, mayCreate, usesAi, isOnePage: true, onNew: () => page.open('new'), onDesigns: () => page.open('designs') })
   const fact = total && isStarted && total.requirements > 0 ? t('specs.features.depth.fact', { fact: own.fact, requirements: requirementsWords(total.requirements, t), criteria: criteriaWords(total.criteria, t) }) : own.fact
 
   /** What was said about the last move is over as soon as something else is asked for. */
@@ -172,7 +172,7 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
         <div className="flex flex-col gap-4">
           <ProjectEmpty icon={Layers3} data-features-empty="">
             <h2 className="text-label-lg font-semibold">{t('specs.features.page.emptyTitle')}</h2>
-            <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.features.page.emptyCreate') : t('specs.features.page.emptyReadOnly')}</p>
+            <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.onePage.noFeatures') : t('specs.features.page.emptyReadOnly')}</p>
             {mayCreate && <PrimaryButton className="gap-2" onClick={() => page.open('new')} data-new-feature=""><Plus aria-hidden="true" className="size-4" />{t('specs.features.page.newFeature')}</PrimaryButton>}
           </ProjectEmpty>
           {gone}

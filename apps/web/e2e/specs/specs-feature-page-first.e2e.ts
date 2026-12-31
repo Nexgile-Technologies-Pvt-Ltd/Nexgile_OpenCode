@@ -6,6 +6,8 @@
  *   says which one Cowork can build, and Cowork builds it. The tree has the name once.
  * - **Get started** with a brief of six features: six pages with all their requirements, no spec, and each name once in the tree.
  * - Written by the person: an idea about a feature that is there leads to its page.
+ * - The words: the card of a requirement page, the empty pages, the window of a new feature and the start of a new product in the agent's
+ *   panel say that a feature has one page; with the switch off they are the ones of before.
  * - What comes next on the page, by hand and without an AI key; who is offered it; and nothing of it with the switch off.
  */
 import type { Page } from '@playwright/test'
@@ -267,7 +269,8 @@ test.describe('with runner containers', () => {
     await expect(editorContent(page)).toContainText('compare the invoice with its order')
     await expectNoSeriousViolations(page)
     await shot(page, 'first-six')
-    await openShown(page, team, at(team, 'requirements'), page.locator('main h1').first())
+    await openShown(page, team, at(team, 'requirements'), page.getByText(en('specs.onePage.features_other', { count: BRIEF.length })))
+    await expect(page.getByText(en('specs.onePage.changesHere'))).toBeVisible()
     await shot(page, 'first-six-requirements')
     await expect(page.locator('[data-pairs-card]')).toHaveCount(0)
   })
@@ -295,6 +298,39 @@ test('written by the person: an idea about a feature that is there leads to its 
   await field(page).fill('Saved baskets')
   await go(page, 'write').click()
   await expect(page).toHaveURL(/\/s\/saved-baskets/, { timeout: 30_000 })
+})
+
+test('the screens say one thing: the page of a feature says what it does, a change says what will be different; with the switch off the words of before', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'The shop', key: KEY, visibility: 'organisation' })
+  const both = en('specs.onePage.twoSentences')
+  expect(both).toBe('The page of a feature says what it does. A change says what will be different.')
+  const tip = page.locator('[data-word-tip="requirement-page"]')
+  const window = page.locator('[data-settings-dialog="new-feature"], [role="dialog"]').last()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const isOn of [true, false]) {
+    await turn(team, isOn)
+    // nothing is written yet: the card opens by itself, and the agent's panel offers a start
+    await openShown(page, team, at(team, 'requirements'), page.getByRole('heading', { name: en('specs.help.empty.requirements.heading') }))
+    await expect(tip).toContainText(isOn ? both : en('specs.help.word.requirementPage.answer'), { timeout: 30_000 })
+    await expect(page.locator('main')).not.toContainText(isOn ? en('specs.help.word.requirementPage.answer') : both)
+    if (isOn) await shot(page, 'words-requirements')
+    await openShown(page, team, at(team, 'features'), page.locator('[data-features-empty]'))
+    await expect(page.locator('[data-features-empty]')).toContainText(en(isOn ? 'specs.onePage.noFeatures' : 'specs.features.page.emptyCreate'))
+    await page.locator('[data-features-empty] [data-new-feature]').click()
+    await expect(window).toContainText(en(isOn ? 'specs.onePage.newFeature' : 'specs.features.new.intro_noAi').slice(0, 60))
+    await expectNoSeriousViolations(page)
+    if (isOn) await shot(page, 'words-new-feature')
+    await page.keyboard.press('Escape')
+  }
+  // one feature and no change
+  await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'feature', name: 'saved-basket', title: 'Saved basket' } })
+  for (const isOn of [true, false]) {
+    await turn(team, isOn)
+    await openShown(page, team, at(team, 'requirements'), page.getByText(en(isOn ? 'specs.onePage.features_one' : 'specs.help.empty.requirements.headingFeatures_one', { count: 1 }), { exact: false }).first())
+    await expect(page.getByText(en(isOn ? 'specs.onePage.changesHere' : 'specs.help.empty.requirements.sentenceFeatures'))).toBeVisible()
+  }
 })
 
 test('what comes next on the page: it waits for an AI connection, or a person writes the first work item; who is offered it, and not with the switch off', async ({ page, browser, specsTeam }) => {

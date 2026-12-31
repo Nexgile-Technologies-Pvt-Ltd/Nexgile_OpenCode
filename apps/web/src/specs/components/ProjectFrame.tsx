@@ -17,6 +17,7 @@ import { useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { formatList } from '../../format'
+import { useSetFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { DRAWER_FROM_START_IN_PAGE_MIN_PX, framePageOf, setAgentProject, useAgentDrawerOpenHere } from '../agent/chat/drawer-state'
 import { hasFirstSteps } from '../first-steps/first-steps'
@@ -78,7 +79,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const org = useOptionalCurrentOrg()
-  const about = usePlaceWord(!loading ? word : undefined)
+  const about = usePlaceWord(!loading ? word : undefined, useSetFlag('specs.full_depth', org?.orgId ?? null))
   // a guest, and who works on a part of the project, are told nothing of the rest of it
   const withConnections = org !== null && !seesLess(project)
   const { session } = useSession()

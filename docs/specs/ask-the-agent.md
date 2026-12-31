@@ -699,6 +699,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.
+  With `specs.full_depth` a feature has [one page](features.md#one-page-for-each-feature): the agent proposes no spec with the name of a feature of which nothing is
+  built yet, and suggests on its page instead.
   While the rollout switch `specs.full_depth` is off (the default), the page starts with its title, and the agent's text waits on it one
   section at a time, to be accepted or rejected there.
 - **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase

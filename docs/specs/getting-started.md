@@ -195,6 +195,9 @@ line or reach it with the Tab key; on a phone or a tablet it is always there.
 | **Automation** | Work that the agent does by itself, at a set time or when something happens |
 | **Skill** | Instructions that tell the agent how your team does one kind of work |
 
+Where a feature has [one page](features.md#one-page-for-each-feature) (`specs.full_depth`), the card of the requirement page says: "The page of a feature says what it does. A
+change says what will be different."
+
 - **The card opens by itself** where the first one is made: on a page that is still empty, in the dialog for a new criterion, and
   in the dialog of the phases while there is none. Somebody who may only read finds it behind the (i).
 - **It stays closed** once you closed it, in every project. That is kept in this browser, for you alone. On another computer it
@@ -220,7 +223,7 @@ guest and somebody with a part of the project do not see them.
 | Add documents ("or a recording", where the organisation takes [recordings](knowledge.md)) | the project has a file or a note that is being read or is ready | the button that chooses files, under [Knowledge](knowledge.md) |
 | Connect your code | a repository is connected. The step then says [how much of it is read](../cloud/connect-a-repository.md) | the choice of the repository in the project's settings. Whoever may not connect one reads who can |
 | **Build one change** | | |
-| Write a requirement | a spec has requirements or a bug report of its own, or approved ones | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
+| Write a requirement | a spec has requirements or a bug report of its own, or approved ones. With `specs.full_depth` a feature with requirements counts too | [**New change**](#say-what-you-want-to-build), with the cursor in "Say what you want to build". A spec that is begun opens, with a first sentence in the agent's box |
 | Agree on the design | the design of a spec is approved, or a written design document belongs to a spec | the design of that spec, with a first sentence in the agent's box |
 | Make the work items | the project has a work item that is not canceled | the button that makes work items from the plan, or the plan and a first sentence in the agent's box |
 | Let Cowork build one | a run of Cowork is finished or has made a pull request, or a pull request is linked to a work item | **Run in cloud** of the first work item that can be built |
@@ -271,7 +274,7 @@ it (**Add knowledge**, in the menu with the three dots). The home answers three 
   | Button | Shows when | For |
   | --- | --- | --- |
   | **Write the product overview** | No product or steering document has text of its own yet: each still holds only its starter text. | Editors and above |
-  | **Write the first spec** | The project has no spec. | Editors and above |
+  | **Write the first spec** | The project has no spec. With `specs.full_depth`: and no feature either. | Editors and above |
   | **Connect a repository** | No repository is connected. It opens **Settings**, **Repositories**. | Owners and admins |
   | **Plan the work items with no phase** | The project has phases, and an open work item has none. | Editors and above |
   | **Design the approved requirements** | Among the 20 newest specs, one has its requirements (or bugfix) approved and a design that is still starter text. | Editors and above |
@@ -415,21 +418,23 @@ the team from what the project already knows to the first work items, one step a
    success, Constraints and non-goals) and suggests the text of each section.
 3. It proposes the features of the first release and asks whether to write one feature first (recommended) or all
    of them. Where the whole product can be written [in one go](#all-features-in-one-go), it offers that first.
-4. For each chosen feature it proposes a living feature document and a Requirements-First spec whose requirements
-   follow the project's writing rules. The two are linked ([features.md](features.md#linking-a-spec-to-its-features)),
-   so the feature document is brought up to date when the spec is finished.
-5. Once the requirements are approved, it asks what kind of app it is and the stack, and suggests the design: the
-   Technology document, the system design documents and each spec's design. While they are not approved it says so
-   and asks whether to go on to the design anyway.
-6. Once a design is approved, it asks which phases the work goes in and who takes the items of each, and proposes the
-   work items, one proposal per phase. **Create** makes them in their phase (a phase that does not exist yet is made
+4. For each chosen feature it proposes one page, with all its requirements in it ([one page for each
+   feature](features.md#one-page-for-each-feature)). The page of a feature says what it does. A change says what will be different, and comes later, when
+   something of the feature is built.
+5. Then it asks what kind of app it is and the stack, and suggests the design: the
+   Technology document, the system design documents and a design for each feature.
+6. Then it asks which phases the work goes in and who takes the items of each, and proposes the
+   work items, one proposal per phase, each item with the requirements it is for. **Create** makes them in their phase (a phase that does not exist yet is made
    too), assigned to the people you chose.
+
+One page for each feature is there where the switch `specs.full_depth` is on for your organisation. While it is off, step 4 proposes a feature document and a spec of the
+same name, whose requirements are approved before the design, and whose design is approved before the work items.
 
 It asks with a question card before each step, and writes nothing before you answer. Everything it writes is a
 suggestion you accept or reject in the document, or a proposal you **Create**: nothing changes before a person
 decides, and it never approves a phase or accepts a suggestion for you.
 
-- **Who sees the button.** Commenters and above (anyone who may suggest), while the project has no spec and none of
+- **Who sees the button.** Commenters and above (anyone who may suggest), while the project has no spec (with `specs.full_depth`: and no feature) and none of
   its product or steering documents holds text of its own (each holds only its starter text, or the project has
   none). Viewers do not see it. Once a spec exists, or a product document has text of its own, the button no longer
   shows; a spec deleted later brings it back. A run that finished takes it away for good. A Commenter answers the
@@ -529,7 +534,8 @@ menu of a folder and on **Requirements** (editors and above). It opens `/o/<shor
    project can read them, and are read before the agent answers.
 2. Press **Draft it with me**. The agent answers with one card, such as "I would make a requirement page Saved basket under Basket, for a
    feature", and says why. **Change** lets you give it another name, kind, folder or template. When the project has a page about it, the
-   card offers to change that one instead of making a second.
+   card offers to change that one instead of making a second. With `specs.full_depth` a new feature gets [one page](features.md#one-page-for-each-feature) with everything
+   it does, and words about a feature that is built or approved get a change below it.
 3. Press **Yes, make it**. The page is made now, and not before. It opens with the agent beside it, which asks three questions at most
    and writes the first draft as suggestions that you accept.
 
@@ -547,7 +553,8 @@ The rules stand in the section "A new change" of the project's skill [Get starte
 Three quiet ways stand below the field:
 
 - **Write it myself** opens a page at once, with your words in it. The page takes its name from the first of them, and you change it on
-  the page. When there is a page about it, you are asked first.
+  the page. When there is a page about it, you are asked first. What you write this way is a change; with `specs.full_depth` you begin the page of a new feature under
+  **Features**, **New feature**.
 - **Read it from existing code** lets the agent read a repository of the project, or one folder of it, and write down what it does today.
 - **Bring documents** takes files; the agent reads them and proposes the pages they need, one card for each.
 

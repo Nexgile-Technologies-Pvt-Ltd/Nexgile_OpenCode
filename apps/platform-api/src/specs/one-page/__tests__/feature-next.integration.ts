@@ -125,6 +125,23 @@ describe('the rest of the project counts a page as it counts a spec', () => {
     expect((await connected()).workItems.map((i) => i.key)).toEqual([of.key])
   })
 
+  test('a project with a feature is not asked for its first spec, nor to plan the whole product; with the switch off as before', async () => {
+    const projectId = await o.project()
+    const asked = async () => {
+      const home = ProjectHome.parse(good(await o.call(o.P.editor, 'GET', `/spec-projects/${projectId}/home`)).body)
+      const { offer } = good(await o.call(o.P.editor, 'GET', `/spec-projects/${projectId}/workflows/get_started`)).body as { offer: boolean }
+      return { firstSpec: home.prompts.includes('first_spec'), offer }
+    }
+    expect(await asked()).toEqual({ firstSpec: true, offer: true })
+    const checkout = await o.feature(projectId, 'Checkout', undefined, 'checkout')
+    expect(await asked()).toEqual({ firstSpec: false, offer: false })
+    await o.flip(false)
+    expect(await asked()).toEqual({ firstSpec: true, offer: true })
+    await o.flip(true)
+    good(await o.call(o.P.owner, 'DELETE', `/documents/${checkout}`))
+    expect(await asked()).toEqual({ firstSpec: true, offer: true })
+  })
+
   test('the first steps of a new product lead from page to page', async () => {
     const projectId = await o.project()
     const steps = async () => {

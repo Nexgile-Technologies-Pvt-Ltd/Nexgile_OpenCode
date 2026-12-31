@@ -22,6 +22,7 @@ import { Copy, FileDown, FolderPlus, ListTree, Plus, Siren } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
+import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { CopyProjectDialog } from '../components/CopyProjectDialog'
@@ -265,8 +266,9 @@ export function SpecsSection({ org, project, client, specs: { snapshot, store },
   const mayFolders = !part && contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit
   const [isMakingFolder, setMakingFolder] = useState(false)
   const isAgentOn = useContentsAgentOn(org.orgId)
+  const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const downloads = usePartDownloads({ orgId: org.orgId, projectId: project.id, projectKey: project.key })
-  const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t) : null
+  const specsAgent = isAgentOn && !part && contents.status === 'ready' ? contentsAgent({ orgId: org.orgId, projectId: project.id }, contents.contents.specs.length, t, isOnePage) : null
   const [summaryProblem, setSummaryProblem] = useState<SpecsProblem | null>(null)
   const makeSummary = useMakeSummary({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }, mayCreate && !part, setSummaryProblem)
   const refresh = () => {
@@ -401,14 +403,18 @@ function useFeatureCount(client: SpecsClient, orgId: string, projectId: string):
   return count
 }
 
+/** What the features of the project are there for. With one page for each (DPH-7) some of them are not built yet, so nothing is said of today. */
+const featuresSay = (t: TFunction, count: number, isOnePage: boolean) => (isOnePage ? t('specs.onePage.features', { count }) : t('specs.help.empty.requirements.headingFeatures', { count }))
+
 /** QAL-2: the same over folders that hold documents and no requirement page: "0 specs" alone would hide what was written from the code. */
 function FeaturesSay({ org, project, client }: OfProject) {
   const { t } = useTranslation()
+  const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const features = useFeatureCount(client, org.orgId, project.id)
   if (!features) return null
   return (
     <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm" data-features-say={features}>
-      <span>{t('specs.help.empty.requirements.headingFeatures', { count: features })}.</span>
+      <span>{featuresSay(t, features, isOnePage)}.</span>
       <ShellLink href={featuresPath(org.slug, project.key)} className="font-medium text-accent underline-offset-2 hover:underline" data-open-features="">{t('specs.project.rules.open')}</ShellLink>
     </p>
   )
@@ -420,6 +426,7 @@ function FeaturesSay({ org, project, client }: OfProject) {
  */
 function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite: (() => void) | null }) {
   const { t } = useTranslation()
+  const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const agentDrafts = useAgentDrafts(org.orgId, project)
   const features = useFeatureCount(client, org.orgId, project.id)
   const withAgent = onWrite !== null && agentDrafts
@@ -431,8 +438,8 @@ function NoRequirements({ org, project, client, onWrite }: OfProject & { onWrite
     <PlaceEmpty
       place="specs"
       mayMake={onWrite !== null}
-      heading={begun ? t('specs.help.empty.requirements.begun.heading') : features > 0 ? t('specs.help.empty.requirements.headingFeatures', { count: features }) : undefined}
-      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : features > 0 ? t('specs.help.empty.requirements.sentenceFeatures') : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
+      heading={begun ? t('specs.help.empty.requirements.begun.heading') : features > 0 ? featuresSay(t, features, isOnePage) : undefined}
+      sentence={begun ? (begun.words === null ? t('specs.help.empty.requirements.begun.sentence') : t('specs.help.empty.requirements.begun.words', { words: begun.words })) : features > 0 ? (isOnePage ? t('specs.onePage.changesHere') : t('specs.help.empty.requirements.sentenceFeatures')) : withAgent ? undefined : t('specs.help.empty.requirements.sentenceAlone')}
       ways={[
         begun && { label: t('specs.help.empty.requirements.begun.goOn'), href: startChangePath(org.slug, project.key), data: { 'data-begun-change': '' } },
         features > 0 && { label: t('specs.project.rules.open'), href: featuresPath(org.slug, project.key), data: { 'data-open-features': '' } },

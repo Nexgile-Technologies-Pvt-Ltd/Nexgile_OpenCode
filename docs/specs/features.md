@@ -1,8 +1,10 @@
 # Features
 
-A spec is a **change**: it says what to build or fix, it is approved, its work items are done, and then it is
-finished. A **feature document** is the **current truth**: what one feature of the product does today, written so
-that someone who was not in the room could build the feature from that document alone. A project keeps both. Each spec
+**The page of a feature says what it does. A change says what will be different.**
+
+A change (a **spec**) says what to build or fix, it is approved, its work items are done, and then it is
+finished. The page of a feature (a **feature document**) stays: it is written so
+that someone who was not in the room could build the feature from that page alone. A project keeps both. Each spec
 names the features it changes, and when the spec is finished the agent suggests the edits that bring each of those
 features up to date. Nothing changes in a feature until a person accepts the suggestions, so the features stay what
 the team agreed, and the specs stay the record of how they got there.
@@ -48,7 +50,7 @@ d'ensemble, Terminologie, Exigences, Comportement et règles, Hors périmètre. 
 **Behaviour and rules** are rules in all three languages, whatever the project's setting is. The agent that brings a
 feature up to date keeps the sections and the language the feature has, also when the spec is in another one.
 
-With the switch `specs.full_depth`, a new feature starts with the project's own template instead, which its Owners and Admins change under
+Who may write makes a new feature here also when nothing of it is built yet. With the switch `specs.full_depth`, a new feature starts with the project's own template instead, which its Owners and Admins change under
 **Settings**, **Templates**, **Feature**: [The page of a feature](templates.md#the-page-of-a-feature).
 
 Select a line of guidance and write over it, or press Enter at its end: what you write is
@@ -98,6 +100,66 @@ running. Viewers and Commenters see the section as everyone else does; it change
 
 The section **Rules** says which rules hold today, which will change and which are gone:
 [Live, planned or retired](#live-planned-or-retired).
+
+## One page for each feature
+
+With the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth) a feature has one page from its first day (DPH-7). As long as
+nothing of a feature is built and nobody approved its page, the feature is a **draft**: everything that somebody says about it goes straight into that page, and no
+spec stands beside it. Without the switch, [Get started](getting-started.md#start-with-the-agent) makes a feature document and a spec of the same
+name for each feature, as before.
+
+| What you want | Where it is written |
+|---|---|
+| A new feature, or something else in one of which nothing is built yet | on its page: you write it, or the agent suggests it there |
+| Something else in a feature that is being built, is built, or has an approved page | in a change of its own, with a name that says what will be different ("Basket for guests"). It stands below the feature in the [tree](spec-folders.md#the-tree-beside-a-document) |
+
+- **Get started and New change follow this.** The first makes one page for each feature of a new product, with all its requirements. The second offers the page
+  of the feature when your words are about one that is a draft, and a change when it is built or approved ([New change](getting-started.md#say-what-you-want-to-build)).
+- **The agent makes no second page.** A spec with the name of a draft is refused before anybody sees a card, and the answer names the page where it belongs. The agent
+  puts requirements only under **Requirements** or **Rules** of the page, because only there they count.
+- **You may make both by hand.** Nobody is stopped from making a spec with the name of a feature. The two are then offered to be joined ([below](#features-with-a-second-page)).
+
+### From the page to the work
+
+The design, the work items and the tests of a draft come from its page:
+
+- **The card at the top of the panel** says what comes next. While there is no work item: **Make the work items**, and **Write the design first** while nobody wrote
+  how the feature works inside. The agent proposes the items, each with the criteria of the page that it is for, and you say which ones stay. When there are items:
+  the first one that can be built, with a button to it, where **Run in cloud** lets Cowork build it. **Not now** closes the card for this step, for you, in this browser.
+- **Without an AI connection** the card stays and says who can set one up. Where the organisation switched the agent off, you write the first work item yourself.
+- **A work item has the criteria of the page.** They are ticked at the item, and the page says of each whether it is done. When the page says something else by now,
+  the item [says so](work-items.md#when-a-requirement-changes).
+- **Work** among the facts of the page says how many work items it has and how many are done.
+- The card is for people who may make work items: Editors and above.
+
+### Features with a second page
+
+A project from before has pairs: a feature that says almost nothing, and a spec of the same name with its requirements. The names count as the same when they differ
+only in capital letters and spaces. Nothing changes in such a project until a person presses. The page **Requirements**, and the list of the features, then show
+a card such as **6 features have a second page with the same name**.
+
+1. Press **Join the pages**. The window lists every pair, with how many requirements, comments, work items and tests go to the page of the feature.
+2. Press **Join all 6 features**, or **Join this one** in a row. They are joined one after the other. **Stop** ends it after the one at hand, and when
+   something goes wrong the ones that are done stay joined. Press again to go on.
+
+| | What happens with it |
+|---|---|
+| The requirements and the other text | They go to the page of the feature, after a [version](versions.md) of the page as it was. A requirement gets a new number only when the feature has that number already |
+| Comments, suggestions that were decided, sources, answered [cases](templates.md#the-cases), files, the history of the spec | They go along |
+| Links from other pages, and the old address | They lead to the same requirement on the page of the feature |
+| Work items and tests | They belong to the page of the feature. A task that is only a line in the task list keeps the two apart until it is a work item or deleted |
+| The design | It becomes the design of the feature |
+| An approval | It does not go along: somebody approves the page of the feature |
+
+**What keeps two pages apart** stands in the row, with what helps: a suggestion that waits for an answer, a work item that is being built, an agent at work, a
+page of the feature that is approved, a signature, a design on both, different readers, or something outside that rests on the spec, such as a release or a published
+page. The other pairs can still be joined.
+
+**Take it back** within 30 days, one or all: in the same window, which the menu of **Requirements** and of the features opens under **Features with a second page**. Both pages are then as they
+were before. What was written on the page of the feature since then stays in its history.
+
+Who may edit the documents of the whole project (Editors and above) may join and take back. Others see no card. Somebody with a role on
+[a part of the project](areas.md) does not either, because the other page may lie outside their part. No agent and no automation joins two pages.
 
 ## Everything connected to a feature
 

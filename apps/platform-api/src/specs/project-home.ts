@@ -27,7 +27,7 @@
  *   - `restrictedTexts` (TRC-9): one entry for the texts from restricted sources that wait for the person's answer.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
- *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
+ *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec; DPH-7: nor a feature, where a feature has one page), `connect_repository`
  *   (`repositories.manage`: none connected), `items_without_phase` (`workItem.write`: the project has phases and an
  *   open item is in none), `requirements_without_design` (`document.edit`: of the 20 newest specs whose requirements or
  *   bug report are approved and whose design is not, one has a design with no text of its own) and
@@ -135,6 +135,15 @@ export async function hasLiveSpec(tx: OrgTx, projectId: string): Promise<boolean
   return rows.length > 0
 }
 
+/** Whether the project has a page that says what to build: a spec, or, where a feature has one page (DPH-7, `onePage`), a feature. */
+export async function hasFirstPage(tx: OrgTx, projectId: string, onePage: boolean): Promise<boolean> {
+  if (await hasLiveSpec(tx, projectId)) return true
+  if (!onePage) return false
+  const rows = await tx.named('specs.home.any_feature')<{ one: number }>`
+    select 1 as one from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null limit 1`
+  return rows.length > 0
+}
+
 async function hasRepository(tx: OrgTx, projectId: string): Promise<boolean> {
   const rows = await tx.named('specs.home.any_repository')<{ one: number }>`
     select 1 as one from spec_project_repositories c join repositories r on r.id = c.git_repository_id
@@ -207,7 +216,7 @@ export async function promptsFor(ctx: RequestContext, deps: AppDeps, tx: OrgTx, 
   const out: ProjectHomePrompt[] = []
   // SGN-7: the product document and the phases are the whole project's, so somebody with a role on a part has neither to do
   if (!part && allowed.has('document.edit') && (await needsProductOverview(tx, projectId))) out.push('write_product_overview')
-  if (allowed.has('spec.create') && !(await hasLiveSpec(tx, projectId))) out.push('first_spec')
+  if (allowed.has('spec.create') && !(await hasFirstPage(tx, projectId, fullDepthOn(deps.flags, tx.orgId, actorOf(ctx).userId)))) out.push('first_spec')
   if (allowed.has('repositories.manage') && !(await hasRepository(tx, projectId))) out.push('connect_repository')
   if (!part && allowed.has('workItem.write') && (await hasItemsWithoutPhase(tx, projectId))) out.push('items_without_phase')
   if (allowed.has('document.edit') && (await hasRequirementsWithoutDesign(tx, projectId))) out.push('requirements_without_design')
