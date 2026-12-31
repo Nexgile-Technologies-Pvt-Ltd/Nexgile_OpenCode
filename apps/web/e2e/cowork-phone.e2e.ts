@@ -56,8 +56,7 @@ async function accessible(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })
     await expect(page.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^(?!.*\bdark\b)/)
-    // The colours of code are too pale on every screen, not only on a phone: #2413
-    await expectNoSeriousViolations(page, { allow: [{ rule: 'color-contrast', selector: '.shiki .line > span' }] })
+    await expectNoSeriousViolations(page)
   }
 }
 

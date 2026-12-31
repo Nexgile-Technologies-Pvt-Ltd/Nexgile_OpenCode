@@ -45,6 +45,7 @@
     "./ui/drawer": "./src/components/ui/drawer.tsx",
     "./ui/styled-dropdown": "./src/components/ui/StyledDropdown.tsx",
     "./context": "./src/context/index.ts",
+    "./code-surface": "./src/lib/code-surface.ts",
     "./motion": "./src/motion/index.ts",
     "./reduced-motion": "./src/motion/reduced.ts",
     "./utils": "./src/lib/utils.ts",
