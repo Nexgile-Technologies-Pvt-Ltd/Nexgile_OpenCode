@@ -61,13 +61,15 @@ const queries = [...new Bun.Glob('**/*.ts').scanSync(SRC)]
   .flatMap((f) => queriesOf(f, readFileSync(resolve(SRC, f), 'utf8')))
 /** The pieces of queries by the constant or the function that holds them. */
 const pieces = Map.groupBy(queries.filter((q) => q.name.includes('#')), (q) => q.name.split('#')[1]!)
+/** What a file takes from others by name: `before(` in a file that has a function of its own by this name is not the piece of another one. */
+const taken = Map.groupBy([...new Set(queries.map((q) => q.file))].flatMap((file) => [...readFileSync(resolve(SRC, file), 'utf8').matchAll(/^import (?:type )?\{([^}]*)\}/gm)].flatMap((m) => m[1]!.split(',').map((n) => ({ file, name: n.replace(/^.*\bas /, '').trim() })))), (n) => n.file)
 /** The text of a query with that of the pieces that it is made of. */
-function whole(sql: string, deep = 0): string {
-  const used = deep < 4 ? [...new Set([...sql.matchAll(/\b(\w+)\(/g)].map((m) => m[1]!))].flatMap((name) => pieces.get(name) ?? []) : []
-  return [sql, ...used.map((p) => whole(p.sql, deep + 1))].join('\n')
+function whole({ sql, file }: Query, deep = 0): string {
+  const used = deep < 4 ? [...new Set([...sql.matchAll(/\b(\w+)\(/g)].map((m) => m[1]!))].flatMap((name) => (pieces.get(name) ?? []).filter((p) => p.file === file || taken.get(file)?.some((n) => n.name === name))) : []
+  return [sql, ...used.map((p) => whole(p, deep + 1))].join('\n')
 }
-const hasIt = (sql: string) => /\bofToday\(/.test(whole(sql))
-const counting = queries.filter((q) => AGGREGATE.test(q.sql) && /\b(?:from|join) work_items\b/.test(whole(q.sql)))
+const hasIt = (q: Query) => /\bofToday\(/.test(whole(q))
+const counting = queries.filter((q) => AGGREGATE.test(q.sql) && /\b(?:from|join) work_items\b/.test(whole(q)))
 
 describe('what counts work items', () => {
   test('the queries are found', () => {
@@ -78,12 +80,12 @@ describe('what counts work items', () => {
   })
 
   test('leaves out what was finished before the project was planned here, or says why not', () => {
-    const forgotten = counting.filter((q) => !hasIt(q.sql) && !Object.hasOwn(COUNTS_WITHOUT_IT, q.name)).map((q) => `${q.name} (${q.file})`)
+    const forgotten = counting.filter((q) => !hasIt(q) && !Object.hasOwn(COUNTS_WITHOUT_IT, q.name)).map((q) => `${q.name} (${q.file})`)
     expect(forgotten).toEqual([])
   })
 
   test('has no reason for a query that is not there any more, or that has the condition by now', () => {
-    const without = new Set(counting.filter((q) => !hasIt(q.sql)).map((q) => q.name))
+    const without = new Set(counting.filter((q) => !hasIt(q)).map((q) => q.name))
     expect(Object.keys(COUNTS_WITHOUT_IT).filter((name) => !without.has(name))).toEqual([])
     for (const reason of Object.values(COUNTS_WITHOUT_IT)) expect(reason).toMatch(/^It .+\.$/)
   })
