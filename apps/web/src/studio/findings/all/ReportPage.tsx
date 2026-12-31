@@ -141,6 +141,7 @@ function Months({ report }: { report: StudioFindingsReport }) {
       </div>
       <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-label-sm text-secondary">
         <li>{t('studio.findings.report.note.days')}</li>
+        <li>{t('studio.findings.report.note.again')}</li>
         <li>{t('studio.findings.report.note.avoided')}</li>
         <li>{t('studio.findings.report.note.seen')}</li>
       </ul>
