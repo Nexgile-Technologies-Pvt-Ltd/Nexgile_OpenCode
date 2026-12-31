@@ -30,14 +30,14 @@ export type JudgeTask =
   /** What it gets of tries that are over, at most `most` of them. */
   | { task: 'judge_tries'; files: Texts; looks: Looks; tries: TryToJudge[]; most: number }
   /** What the check of the package says is wrong with these files. */
-  | { task: 'judge_problems'; files: Texts; of: string[] }
+  | { task: 'judge_problems'; files: Texts; inFiles: string[] }
 
 export type JudgeResultOf<T extends JudgeTask> = T extends { task: 'judge_problems' } ? Array<{ file: string; line: number | null; message: string }> : RowsToJudge
 
 const TASKS: readonly string[] = ['judge_tests', 'judge_tries', 'judge_problems'] satisfies Array<JudgeTask['task']>
 export const isJudgeTask = (task: { task: string }): task is JudgeTask => TASKS.includes(task.task)
 
-export function runJudgeTask(task: JudgeTask, open: (files: Texts) => AgentPackage): RowsToJudge | JudgeResultOf<{ task: 'judge_problems'; files: Texts; of: string[] }> {
+export function runJudgeTask(task: JudgeTask, open: (files: Texts) => AgentPackage): RowsToJudge | JudgeResultOf<{ task: 'judge_problems'; files: Texts; inFiles: string[] }> {
   switch (task.task) {
     case 'judge_tests': {
       const pkg = open(task.files)
@@ -62,7 +62,7 @@ export function runJudgeTask(task: JudgeTask, open: (files: Texts) => AgentPacka
     }
     case 'judge_problems': {
       const files = new Map(task.files.map(([path, content]) => [path, bytesOfWords(content)]))
-      return checkPackage(files, { only: 'error', most: 10_000 }).findings.filter(({ severity, file }) => severity === 'error' && task.of.includes(file)).map(({ file, line, message }) => ({ file, line: line ?? null, message }))
+      return checkPackage(files, { only: 'error', most: 10_000 }).findings.filter(({ severity, file }) => severity === 'error' && task.inFiles.includes(file)).map(({ file, line, message }) => ({ file, line: line ?? null, message }))
     }
   }
 }

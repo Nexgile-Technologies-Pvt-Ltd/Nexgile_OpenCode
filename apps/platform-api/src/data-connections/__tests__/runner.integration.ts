@@ -225,4 +225,17 @@ describe('while a question runs', () => {
     expect(await answer).toMatchObject({ line: 'answer', answer: { state: 'stopped', reason: 'stopped', rows: null } })
     await until(async () => (await running()) === 0)
   }, 30_000)
+
+  test('a workspace that is deleted in the middle gets no rows, and none after it', async () => {
+    const theirs = await x.workspace()
+    const id = Bun.randomUUIDv7()
+    const answer = askIt(SLOW, { workspace: theirs, id })
+    await until(async () => (await running()) === 1)
+    await x.w.t.admin`update workspaces set state = 'deleting', desired_state = 'deleted' where id = ${theirs}`
+    expect(await answer).toMatchObject({ line: 'answer', answer: { state: 'stopped', reason: 'stopped', rows: null } })
+    await until(async () => (await running()) === 0)
+    expect(await kept(id)).toMatchObject({ state: 'stopped' })
+    expect(await askIt('select 1 as one', { workspace: theirs })).toEqual({ line: 'no', why: 'no_right' })
+    expect(await read({ what: 'list' }, { workspace: theirs })).toEqual(NOTHING)
+  }, 30_000)
 })

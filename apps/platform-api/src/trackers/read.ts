@@ -27,6 +27,7 @@ import { sqlState, type OrgTx } from '@nexgile/db'
 import type { KnowledgeConnectionProblem, PersonalDataPolicy, TrackerConnectionKind } from '@nexgile/platform-client'
 import { TRACKER_LIMITS } from '@nexgile/platform-client'
 import { noteGone } from '../automations/ticket-starts/news.ts'
+import { noteAtWork, noteRead } from '../automations/ticket-starts/seen.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { BusyProblem, ConnectionProblem } from '../knowledge/connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../knowledge/connections/service.ts'
@@ -140,6 +141,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
         if (state !== 'done') return
         await lookAgain(tx, tracker.id, step.kind === 'full' ? 'refused' : 'problems')
         await applySoon(tx, tracker.id)
+        await noteAtWork(tx, tracker, ctx.now())
       })
       deps.metrics?.runs.inc({ state })
       ctx.log.info('Tracker run ended', { event: 'trackers.run_ended', org_id: orgId, tracker_id: tracker.id, run_id: runId, run: step.kind, state, code })
@@ -257,6 +259,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
           const stored = await storeTickets(tx, tracker.id, rows, ctx.now())
           await hold(tx, step, stored)
           if (stored.changed > 0) await applySoon(tx, tracker.id)
+          await noteRead(tx, tracker, page.tickets, ctx.now())
           const gone = page.gone?.length ? await markTheseGone(tx, tracker.id, page.gone, asked, ctx.now()) : 0
           if (gone > 0) {
             await noteGone(tx, tracker.id, ctx.now())
@@ -300,6 +303,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
             const stored = await storeTickets(tx, tracker.id, rows, ctx.now())
             await hold(tx, step, stored)
             if (stored.changed > 0) await applySoon(tx, tracker.id)
+            await noteRead(tx, tracker, tickets, ctx.now())
             return stored
           }),
         )

@@ -228,11 +228,12 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         extraBinds: () => req.purpose === 'script' ? [] : [...(req.purpose === 'engine' ? [] : [opts.paths.gitCredentialSocket]), ...(opts.paths.toolFolders ?? [])].flatMap(path => (path ? [{ path, writable: true }] : [])),
         // The screen is for programs that a person or an agent starts, not for the runner's own scripts and tool servers
         ...(WITHOUT_SECRETS.has(req.purpose) ? { screen: () => null } : {}),
-        // Nor is Docker, and the runner's own Git needs none. Neither of them runs what a command may have installed
-        ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, system: () => null } : {}),
+        // Nor are Docker and the graphics card, and the runner's own Git needs none. Neither of them runs what a command may have installed
+        ...(WITHOUT_SECRETS.has(req.purpose) || opts.runnersOwn ? { docker: () => null, system: () => null, card: () => [] } : {}),
         gitOf: () => gitOf(req),
         // The runner finds the person by this name (inner-systems/): a terminal's is whoever opened it, every other command's its session's
-        systems: opts.systems === false || req.purpose === 'script' || req.purpose === 'engine' ? null : SandboxSystems.fromEnv(`${req.purpose === 'terminal' ? 'terminal:' : ''}${req.sessionId ?? ''}`),
+        // Containers belong to no session, so theirs is nobody's. They have names and certificates of their own: the engine's sandbox gets the way alone
+        systems: opts.systems === false || req.purpose === 'script' ? null : SandboxSystems.fromEnv(req.purpose === 'engine' ? '' : `${req.purpose === 'terminal' ? 'terminal:' : ''}${req.sessionId ?? ''}`, process.env, req.purpose !== 'engine'),
         ...(interactive ? { interactive: true } : {}),
         ...(reachesDevServers(req) ? { route: opts.devServerRoute!(req.sessionId ?? null, () => ownSockets.get(key) ?? []) } : {}),
       })

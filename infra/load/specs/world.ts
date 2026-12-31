@@ -134,7 +134,7 @@ export async function walkWorld(input: WorldInput): Promise<World> {
       writeFileSync(join(files, 'objects', 'walk', id), text)
     }
 
-    const door = await OwnDoor.before(w.t.url, pinnedTo(1))
+    const door = await OwnDoor.before(w.t.url)
     ends.push(() => door.close())
     const through = new URL(w.t.url)
     through.host = door.address

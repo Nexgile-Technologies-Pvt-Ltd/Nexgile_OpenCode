@@ -15,7 +15,7 @@ export const pool = (over: Partial<MachinePool> = {}): MachinePool => ({
   id: id(70), name: 'Data centre', usedBy: 'asked', onlyHere: false, whenFull: 'wait', repositories: [], people: [], machines: 3, waiting: 0, version: 1, ...over,
 })
 export const GPU = { name: 'RTX 6000', memoryMiB: 49_152 }
-export const withCards = (cards: Array<typeof GPU>, over: Partial<Machine> = {}): Machine => machine({ facts: { ...machine().facts!, graphicsCards: cards }, ...over })
+export const withCards = (cards: Array<typeof GPU & { problem?: string | null }>, over: Partial<Machine> = {}): Machine => machine({ facts: { ...machine().facts!, graphicsCards: cards }, ...over })
 export const key = (over: Partial<MachineKeyInfo> = {}): MachineKeyInfo => ({
   id: id(50), machineId: null, madeBy: { userId: id(90), displayName: 'Olivia Owner' }, createdAt: '2026-12-31T09:58:00.000Z', expiresAt: '2026-12-31T10:58:00.000Z', ...over,
 })

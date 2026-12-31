@@ -196,6 +196,9 @@ describe('a long run writes how each feature works inside', () => {
     const [first, second] = markdown.split('\n\n').slice(1, 3)
     expect(first).toContain(`**${HOW_LONG}** (`)
     expect(first).toContain('REQ-ORD-001) This design says what the code does today: The code goes on without asking')
+    // the agent named the point by its key in what it wrote, and the page does not
+    expect(cancel!.open.filter((key) => markdown.includes(key))).toEqual([])
+    expect(first).toMatch(/without asking about (REQ-ORD-001|"[^"]+")\./)
     expect(first).toContain('If it is decided the other way: Takes one more condition')
     expect(second).toContain(`**${WHO_PAYS}** (`)
     expect(markdown.trim().split('\n').at(-1)).toMatch(/^_This design was written for \[Cancel an order\]\(\S+\) as it was proposed on .+ UTC\._$/)
@@ -408,6 +411,7 @@ describe('what people did meanwhile', () => {
     const id = await started(p)
     const seen: Record<string, Called> = {}
     let design = ''
+    let key = ''
     const own = 'Two parts work on it, and a person said so.'
     agent.pages = once(async () => {
       await create(p, id, 'cancel-an-order')
@@ -422,13 +426,19 @@ describe('what people did meanwhile', () => {
       const [feature] = await documents(p, 'feature')
       seen['feature'] = await t.callWithRules('suggest_spec_change', { document: feature!.id, kind: 'insert', quote: { exact: 'within 1 minute.' }, text: ' Always.', note: 'x' })
       expect(sentenceOf(cancel!)).toBe(own)
+      key = cancel!.open[0]!
+      works(await t.callWithRules('suggest_spec_change', { document: design, kind: 'insert', quote: { exact: 'Two parts work on it' }, text: ` (open \`${key}\`)`, note: 'x' }))
       return writeDesigns(t)
     }
     await work(p, id)
     expect(agent.problems).toEqual([])
     expect(seen['propose']).toMatchObject({ isError: true, text: expect.stringContaining('The project has the design "How we cancel"') })
     expect(seen['feature']).toMatchObject({ isError: true, code: 'forbidden', text: expect.stringContaining('changes no other document') })
-    expect((await pending(design)).map(saidIn)).toEqual([expect.stringContaining('The code also does Cancel an order.')])
+    const said = (await pending(design)).map(saidIn)
+    expect(said).toHaveLength(2)
+    expect(said.join('\n')).toContain('The code also does Cancel an order.')
+    expect(said.join('\n')).toMatch(/\(open (REQ-ORD-001|"[^"]+")\)/)
+    expect(said.join('\n')).not.toContain(key)
     expect(await textOf(design)).toContain(own)
     expect(await textOf(design)).not.toContain('The code also does')
     expect((await proposals(p, id)).filter((d) => d.name.endsWith('-design')).map((d) => d.title)).toEqual(['Count the stock design'])

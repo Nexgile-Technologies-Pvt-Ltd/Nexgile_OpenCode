@@ -15,7 +15,7 @@ const MINUTE = 60_000
 /** The customers' programs in two languages. CI has the tools for them; on a machine of one's own, those for which it has them. */
 const QUICK = ['typescript', 'python']
 const libraries = process.env.CI ? QUICK : (await languagesOf(undefined)).filter((one) => QUICK.includes(one))
-const EACH_ONCE: ReadonlyArray<readonly Trouble[]> = [['program'], ['objects'], ['studio', 'boxes'], ['clock'], ['disk'], ['disk-full'], ['changeover'], ['index', 'model'], ['stands-still'], ['database', 'model-silent']]
+const EACH_ONCE: ReadonlyArray<readonly Trouble[]> = [['program'], ['stopped'], ['objects'], ['studio', 'boxes'], ['clock'], ['disk'], ['disk-full'], ['changeover'], ['index', 'model'], ['stands-still'], ['database', 'model-silent']]
 
 let boxes: Awaited<ReturnType<typeof answeringBoxes>>
 beforeAll(async () => {
@@ -38,9 +38,10 @@ it.skipIf(!(await hasDocker()))('nothing is lost or done twice while everything 
   expect(result.books.examples).toEqual([])
   expect(wrong(result.books)).toBe(0)
   expect(result.books.right).toBe(result.books.cases)
-  expect(result.missing).toEqual({ orders: 0, doubled: 0, talks: 0, sums: 0, reports: 0, files: 0, judged: 0, open: 0, waiting: 0, libraries: 0 })
+  expect(result.missing).toEqual({ orders: 0, doubled: 0, talks: 0, sums: 0, reports: 0, files: 0, judged: 0, open: 0, waiting: 0, libraries: 0, whileStopped: 0 })
   expect(result.studio.told).toBe(result.studio.there)
-  expect(result.recordIsWhole).toBe(true)
+  expect(result.recordIsWhole, result.notes.join('\n')).toBe(true)
+  expect(result.leaked).toEqual([])
   expect(result.refused).toEqual({ count: expect.any(Number), weaker: 0 })
   expect(result.refused.count).toBeGreaterThan(1_000)
   // then back to a copy of 15 seconds before the end

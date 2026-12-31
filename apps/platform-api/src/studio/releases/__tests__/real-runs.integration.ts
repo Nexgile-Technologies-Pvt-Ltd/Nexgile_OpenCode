@@ -81,7 +81,7 @@ test('a report without them is too old when they come, they run with the next te
   const { report } = await r.page(id)
   expect(report!.reasons.map(({ code }) => code)).toContain('another_test_set')
   // then nobody knows any more who a number was
-  expect(report).toMatchObject({ counts: { locked: 4 }, notPassed: [{ id: '#2', title: null }, { id: '#3', title: null }] })
+  expect(report).toMatchObject({ counts: { locked: 4, withOpen: true }, notPassed: [{ id: '#2', title: null }, { id: '#3', title: null }] })
 })
 
 test('those that are files of the package run once, as files, and the report says everything about them', async () => {

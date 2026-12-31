@@ -52,7 +52,7 @@ beforeAll(async () => {
     const active = await own.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: operator.id }, reason: 'For a test' })
     return active.kind === 'refused' ? active.message : ''
   }
-  const before = await t.start({ env: t.env, fetch: undefined }, t.settings((text) => text.replace('    features: [connections]\n', '')))
+  const before = await t.start({ env: t.env, fetch: undefined }, t.settings((text) => text.replace('    features: [connections]\n', ''), ['connections']))
   operator = await addPerson(before, 'Otto', { finance: ['operator'] })
   refusedWithoutSwitch = await activated(before)
   await before.stop()

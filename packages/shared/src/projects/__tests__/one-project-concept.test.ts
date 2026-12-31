@@ -153,7 +153,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isChatKey = (key: string) => key === 'web.settings.connections.slack.sentIn' || key === 'web.settings.connections.teams.sentIn';
   // KNW-6 (#1945): and of Teams, Zoom and Google Meet that people choose in a Specs project which of their meetings come there
   // SWI-2: and where a Google app has its APIs turned on, which Google calls a project
-  const isMeetingsKey = (key: string) => ['chosen', 'readers', 'apisOff'].some((name) => key === `web.settings.connections.meetings.${name}`);
+  const isMeetingsKey = (key: string) => ['chosen', 'readers', 'signInHelp', 'apisOff'].some((name) => key === `web.settings.connections.meetings.${name}`);
   // SCN-3 (#2358): and what SonarQube, Snyk and GitLab call a project, on the page of other scanners and where a finding says that it went with one
   const isScannerKey = (key: string) => key.startsWith('web.security.scanners.') || key === 'web.security.history.because.takenOut';
   // and of any other system over MCP that its agent is let in for each Specs project

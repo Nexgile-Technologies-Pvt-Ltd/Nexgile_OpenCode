@@ -154,6 +154,20 @@ Above the text stands one bar, the same on every document (`editor/DocumentPageB
 - Screen readers hear "<name> is editing <section>" when someone moves to another section, at most once every 10
   seconds.
 
+### When many people are at work
+
+What others change shows without a reload: words and cursors in the document you have open at once, everything else within a second or two.
+With more than five pages of a project open, the pages take turns, because each of them asks the server again after a change:
+
+| What changed | With forty pages open it shows |
+| --- | --- |
+| Something you did yourself | At once |
+| The words and the comments of the document you have open | At once |
+| The document, the feature or the work item you have open, in another way | Within about 10 seconds |
+| Anything else: a page beside it, the numbers in the menu, the numbers of the home | Within about half a minute |
+
+Nothing is left out by this, it only comes a little later, and several changes come together. A reload shows all of it.
+
 ### Markdown as you type
 
 In Editing, Markdown typed at the start of a line becomes what it stands for: `## ` a heading, `- ` or `1. ` a list, `> `

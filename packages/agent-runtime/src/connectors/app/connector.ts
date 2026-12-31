@@ -330,7 +330,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const together = part === undefined ? null : togetherOf(system.settings, part)
     return system.ask(request, take, {
       ...(part !== undefined && { part }), ...(hasOwnDay && { hasOwnDay }), ...(hasOwnLimit && { hasOwnLimit }), hasKey, ...(isRead && { isRead }), ...(how.spaced && { spaced: how.spaced }), ...(together && { together }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
-      ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
+      ...(isStore && { withoutSignIn: true }), ...(how.within !== undefined && { signal: AbortSignal.timeout(how.within) }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
       means: (body, status, headers, now) => {
         heard(status, body)
         return means ? means(body, status, headers, now) : meantBy(request.soap ? asRefusal(body, refusals) : body, status, refusals, { isChange, headers, now })

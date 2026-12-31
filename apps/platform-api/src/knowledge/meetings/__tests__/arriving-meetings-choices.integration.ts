@@ -112,6 +112,24 @@ describe('people from outside', () => {
     expect(await came()).toHaveLength(1)
   })
 
+  for (const kind of ['teams_meetings', 'google_meet'] as const) {
+    test(`${kind}: signed in there with an address that nobody here has, the person themselves is not from outside`, async () => {
+      connection = await connect(kind)
+      const place = fakes[PLACES[kind]]
+      // as with the account of a test company, for a try
+      const [trial, second] = [{ name: 'Tess Trial', address: 'tess@test-company.test' }, { name: 'Sam Second', address: 'sam@test-company.test' }]
+      expect(await signedIn(P.editor, connection, { as: trial.address })).toBe('ok')
+      ok(await choose(P.editor, words()), 201)
+      await pass(1)
+      const lines = [{ speaker: 'Tess Trial', at: 3, text: 'Welcome.' }]
+      held(place, 'Weekly with a colleague', { by: trial, with: [T.mia], lines })
+      held(place, 'Weekly with a second account', { by: trial, with: [second], lines })
+      await pass(12)
+      expect(await namesCame()).toEqual(['Meetings/Weekly with a colleague'])
+      expect((await mine(P.editor)).waiting).toMatchObject([{ name: 'Weekly with a second account', state: 'outside', outside: { count: 1, names: ['Sam Second'] } }])
+    })
+  }
+
   test('Zoom: an account that does not say who was there counts as somebody from outside', async () => {
     const { place } = await ready('zoom_meetings')
     place.hidesPeople = true

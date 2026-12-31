@@ -612,6 +612,7 @@ features write none. Once every feature is there, compared for the same thing un
 paragraph for each open [flag](comments.md#flags) and question, with the question word for word and where it stands, what the code does today with its lines, and what changes in which part when it is
 decided the other way. The server writes this section from the answers to `open` in `propose_document`. A design that names none of the open points, or not all of them, is refused, and the agent is
 told which are missing. What was decided already is told to the agent as decided.
+The prompt names each point by a key. Where a text names a point by it, the server writes the number of its requirement there, or its question, so that no reader meets a key.
 
 **Then how it works**: which parts work on it with the link to the page of each, the way of a request step by step with the lines of code, what is stored, what is sent to others, what happens when a part
 is away, the decisions with their reasons, and the files that somebody opens who changes the feature. What the feature says is not said again: the number of the criterion stands there. The sections are
@@ -678,7 +679,8 @@ compared in an answer of its own, so [Create asks](restricted-sources.md) only f
 
 **What I read**, on the page of the run, names every source that you may open yourself, with what became of it: read, some of its chapters, or
 not, with the reason (a newer one is in its place, withdrawn, its time is over, its text could not be read, the person the run works for may
-not open it, a label keeps it from the model, or no answer opened it). What you may not open is a number and never a name. When a file is removed
+not open it, a label keeps it from the model, or no answer opened it). A file that the agents of the tree got to its last word is read,
+also when no page needed it once more. What you may not open is a number and never a name. When a file is removed
 ([removed-files.md](removed-files.md)), what the run took from it goes too.
 
 ### Its rules are checked
@@ -811,7 +813,8 @@ nobody has to: the run goes on without an answer. An answer goes where it is nee
 - **What is ready,** a page as soon as it is finished, with its requirements, criteria, flags and questions; the page of its design stands in the row of its feature.
   **Read** opens it. The page of features that needs somebody first is first.
 - **What is left to do** and, at the side, **What waits for you:** questions and differences that can be decided already. The run does not wait for an answer.
-- **Everything else of the run** is folded at the end: its areas, its settings, its messages.
+- **Everything else of the run** is folded at the end: its areas, its settings, its messages. A run along the tree speaks of
+  families of features there, never of areas of code: the words are in `apps/web/src/specs/recovery/tree-words.ts`.
 
 It reads the first of the two routes every 1.25 seconds while the tab is seen (every ten seconds while the run is paused) and the second one only when `mark` is new,
 so it is at most two seconds behind. A screen reader is told what changed once a minute. After two reads that failed the page says since when it shows old numbers.

@@ -64,6 +64,10 @@ test('the place that is kept, in numbers', () => {
   expect(scrollFor({ follow: 200, was: 10, is: 10 }, box)).toBeNull()
   expect(scrollFor({ follow: 200, was: 10, is: -40 }, box)).toBe(250)
   expect(scrollFor({ follow: 2000, was: null, is: null }, box)).toBe(600)
+  // who has just answered is taken back to what is written now, and never over the beginning
+  expect(scrollFor({ follow: 100, was: 10, is: 10, most: 250 }, box)).toBe(250)
+  expect(scrollFor({ follow: -300, was: 10, is: 10, most: -150 }, box)).toBe(0)
+  expect(scrollFor({ follow: 450, was: 10, is: 10, most: 800 }, box)).toBe(450)
   expect(scrollFor({ follow: 90, was: null, is: null }, { scrollTop: 0, scrollHeight: 400, clientHeight: 400 })).toBeNull()
 })
 
@@ -369,6 +373,44 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
         await drawn(page)
         expect((await placeOf(page)).last).toBeLessThanOrEqual(0)
       })
+    }, 60_000)
+
+    // the walk of #2221: after an answer the chat stood still, or showed the list of what was decided, while the agent wrote below or above it
+    test('EAS-2: who answers a question sees what the agent writes next, with a choice and in their own words; a long list of what was decided does not push it away', async () => {
+      const option = (id: string) => ({ id, label: `Choice ${id}`, pro: 'What speaks for it, in a few words of its own.', con: 'What speaks against it, in a few words of its own.' })
+      const card = (n: number, text: string) =>
+        answer({ id: `01a2273d-97a2-7000-9e62-0000000001${n}0`, status: 'done', finishedAt: at(5), text, questions: [{ id: `q${n}`, kind: 'choice', text: `Question ${n}: what happens to the basket when a sign-in fails?`, topic: 'Sign-in', why: 'The brief leaves it open.', options: ['a', 'b', 'c', 'd'].map(option), recommended: 'a', other: true }] as never })
+      const given = (n: number, own: string | null) =>
+        answer({ id: `01a2273d-97a2-7000-9e62-0000000001${n}1`, role: 'person', status: 'done', text: 'My answer', answers: { messageId: `01a2273d-97a2-7000-9e62-0000000001${n}0`, skipped: false, answers: [{ questionId: `q${n}`, optionId: own === null ? 'b' : null, text: own }] } as never })
+      const decided = Array.from({ length: 6 }, (_, i) => [card(i + 1, ''), given(i + 1, null)]).flat()
+      const show = (page: Page, messages: AgentChatMessage[]) => page.evaluate((all) => (window as unknown as { show(m: unknown, s: unknown): void }).show(all, {}), messages)
+      for (const own of [null, 'It stays for a day, and then it goes'])
+        await fixture.open(async (page) => {
+          await inDrawer(page)
+          await show(page, [...decided, card(7, paragraphs('Before', 2))])
+          await drawn(page)
+          if (own === null) await page.locator('[data-chat-questions][data-questions-state="open"] [data-course-choice="1"]').click()
+          else {
+            await page.locator('[data-chat-questions][data-questions-state="open"] textarea').first().click()
+            await page.keyboard.type(own)
+          }
+          await drawn(page)
+          await page.locator('[data-course-take]').click()
+          await drawn(page)
+          const next = '01a2273d-97a2-7000-9e62-000000000180'
+          const seen: Array<{ over: number; under: number }> = []
+          for (let i = 0; i <= 12; i++) {
+            await show(page, [...decided, card(7, paragraphs('Before', 2)), given(7, own), answer({ id: next, text: i === 0 ? '' : paragraphs('Next', i) })])
+            await drawn(page)
+            if (i > 0)
+              seen.push(await page.evaluate(() => {
+                const written = [...document.querySelectorAll('[data-answer-body] > *')].at(-1)!.getBoundingClientRect()
+                return { over: Math.round(written.top - document.getElementById('box')!.getBoundingClientRect().top), under: Math.round(written.bottom - document.querySelector('[data-chat-dock]')!.getBoundingClientRect().top) }
+              }))
+          }
+          // what is written last shows all the time
+          expect({ own, seen, shows: seen.every((one) => one.over >= 0 && one.under <= 0) }).toMatchObject({ own, shows: true })
+        })
     }, 60_000)
 
     test('while the person writes there, the text above is what is kept, and the box does not move either', async () => {

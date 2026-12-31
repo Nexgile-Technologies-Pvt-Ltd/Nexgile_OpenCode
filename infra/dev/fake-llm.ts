@@ -15,7 +15,8 @@
  *   packages/agent-runtime/examples/refund (`made-up-agents.ts`). `bun run agents:dev` starts it this way.
  *
  * The questions for the wiki of a repository (`made-up-wiki.ts`, model `nexgile-fake-wiki`) are always answered from the files in them, and the one about a pull
- * request (`made-up-explainer.ts`, model `nexgile-fake-explainer`) from its changed lines.
+ * request (`made-up-explainer.ts`, model `nexgile-fake-explainer`) from its changed lines. So are the questions of people about one (`made-up-answerer.ts`, model
+ * `nexgile-fake-answerer`).
  *
  * Usage: bun infra/dev/fake-llm.ts [--port 4120] [--host 127.0.0.1] [--reply <text>] [--model fake-model] [--scripted <file>] [--play agents]
  *
@@ -34,6 +35,7 @@ import { startFakeLlmFront, type FakeLlmFront } from './fake-llm-front.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { FAKE_LLM_MODEL, FAKE_LLM_REPLY } from './fake-llm-config.ts'
 import { playMadeUpAgents } from './made-up-agents.ts'
+import { playMadeUpAnswerer } from './made-up-answerer.ts'
 import { playMadeUpExplainer } from './made-up-explainer.ts'
 import { playMadeUpToolTexts } from './made-up-tool-texts.ts'
 import { playMadeUpWiki } from './made-up-wiki.ts'
@@ -118,7 +120,7 @@ export async function startStackFakeLlm(options: StackFakeLlmOptions = {}): Prom
     backend = server
     answered = () => server.chatRequests.length
   } else {
-    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1', respond: (body) => playMadeUpWiki(body) ?? playMadeUpExplainer(body) ?? playMadeUpToolTexts(body) ?? options.play?.(body) })
+    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1', respond: (body) => playMadeUpWiki(body) ?? playMadeUpExplainer(body) ?? playMadeUpAnswerer(body) ?? playMadeUpToolTexts(body) ?? options.play?.(body) })
     backend = server
     answered = () => server.requests.length
   }

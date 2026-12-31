@@ -2,7 +2,7 @@
  * The project event stream (SPC-02 step 11): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/events`, Server-Sent
  * Events that tell open pages that comments, suggestions, approvals, work items or documents of a project changed.
  *
- * - One event per `spec_activity` row of the project: `{ id, type, verb, objectType, objectId, documentId?, at }`.
+ * - One event per `spec_activity` row of the project: `{ id, type, verb, objectType, objectId, documentId?, specId?, at }`.
  *   `type` is the row's `event_type` when the change gave one, else `<object type>.changed`, the object type named
  *   as pages know it (`spec_document` → `document`, `user` → `member`, …). Never the row's data.
  * - Delivery: `recordSpecsEvent` notifies `spec_activity` with `<project_id>:<id>` in the change's transaction; each
@@ -107,6 +107,7 @@ interface ActivityEventRow {
   objectType: string
   objectId: string
   documentId: string | null
+  specId?: string | null
   eventType: string | null
   at: Date
   /** The stream's own person made the change. */
@@ -123,6 +124,7 @@ export function toProjectEvent(row: ActivityEventRow, pages?: number): SpecsProj
     objectType,
     objectId: row.objectId,
     ...(row.documentId ? { documentId: row.documentId } : {}),
+    ...(row.specId ? { specId: row.specId } : {}),
     at: row.at.toISOString(),
     ...(pages !== undefined && (!row.own || row.verb === TYPED) ? { pages } : {}),
   }
@@ -599,7 +601,7 @@ export class ProjectEventStreams {
         const access = await accessTo(tx, stream.projectId, stream.userId)
         if (!access) return null
         const rows = await tx.named('specs.events.read')<ActivityEventRow>`
-          select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at,
+          select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", spec_id as "specId", event_type as "eventType", at,
             actor_user_id is not distinct from ${stream.userId}::uuid as own
           from spec_activity a
           where org_id = ${tx.orgId} and project_id = ${stream.projectId} and id > ${stream.rows.floor.toString()}::bigint

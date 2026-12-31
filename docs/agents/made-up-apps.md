@@ -2093,6 +2093,47 @@ It follows these documents, read on 2026-12-31: [github.com/HackerNews/API](http
 | `POST /_dev/hacker_news/count_from` | `{ searches }` so many questions went to the search in this hour already |
 | `POST /_dev/hacker_news/take_away` | `{ item, dead? }` its writer deletes it. With dead: the service hides it |
 
+### n8n: workflows, their runs, and the addresses that start them
+
+`n8n`, at `/fabrikam.app.n8n.cloud`, `/flows.globex.test`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No key, or a wrong one | 401 'X-N8N-API-KEY' header required, or unauthorized | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/authentication) |
+| A key without the scope of this call | 403 Forbidden | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows) |
+| A workflow or a run that is not there | 404 Not Found | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/executions) |
+| More than 250 entries at once, or a name behind "?" that is not there | 400 with the name | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/pagination) |
+| A workflow that has to be reviewed first | 409 review_required | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow) |
+| Another workflow has the address already | 409 with the address | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow) |
+| A trigger that cannot be turned on | 200, and "failed" at the publication status | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#retrieve-the-publication-status-of-a-workflow) |
+| An address of a workflow that is off, or another method | 404 is not registered | [docs.n8n.io](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook#webhook-urls) |
+| No token for a workflow that checks a JWT, a wrong signature, or one that is over | 401 No token provided, 403 invalid signature, 403 jwt expired | [docs.n8n.io](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook) |
+| A workflow that answers at its end and goes wrong | 500 Error in workflow | [docs.n8n.io](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook) |
+| Too many calls | 429 with Retry-After | [docs.n8n.io](https://docs.n8n.io/connect/n8n-api/rate-limits) |
+
+It does not play: what the nodes do: a run gives what is written down for its workflow; making, changing, moving and deleting workflows; tags, variables, credentials, projects, users and the audit; Idempotency-Key; stopping and repeating a run; addresses with a place for a value, and those for a try.
+
+It follows these documents, read on 2026-12-31: [docs.n8n.io/connect/n8n-api](https://docs.n8n.io/connect/n8n-api), [docs.n8n.io/connect/n8n-api/authentication](https://docs.n8n.io/connect/n8n-api/authentication), [docs.n8n.io/connect/n8n-api/pagination](https://docs.n8n.io/connect/n8n-api/pagination), [docs.n8n.io/connect/n8n-api/rate-limits](https://docs.n8n.io/connect/n8n-api/rate-limits), [docs.n8n.io/connect/n8n-api/build-and-run/workflows](https://docs.n8n.io/connect/n8n-api/build-and-run/workflows), [docs.n8n.io/connect/n8n-api/build-and-run/executions](https://docs.n8n.io/connect/n8n-api/build-and-run/executions), [docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook), [docs.n8n.io/integrations/builtin/credentials/jwt](https://docs.n8n.io/integrations/builtin/credentials/jwt), [github.com/n8n-io/n8n/tree/master/packages/cli/src/webhooks](https://github.com/n8n-io/n8n/tree/master/packages/cli/src/webhooks).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/n8n/run` | `{ workflow, body?, mode?, site? }` it starts by itself (mode: trigger), or somebody starts it by hand (manual) |
+| `POST /_dev/n8n/finish` | `{ run, problem?, site? }` the run comes to its end this moment. With problem: it goes wrong with these words |
+| `POST /_dev/n8n/go_on` | `{ run, site? }` somebody answers what the run waits for |
+| `POST /_dev/n8n/stop` | `{ run, site? }` somebody stops the run |
+| `POST /_dev/n8n/takes` | `{ workflow, ms, site? }` from now on a run of it takes so long |
+| `POST /_dev/n8n/busy` | `{ ms, site? }` every new run waits so long for its turn |
+| `POST /_dev/n8n/passphrase` | `{ to?, site? }` somebody writes another passphrase into the credential of n8n |
+| `POST /_dev/n8n/auth` | `{ workflow, auth, site? }` its Webhook node checks this from now on: none, jwtAuth, headerAuth or basicAuth |
+| `POST /_dev/n8n/hide` | `{ workflow, how?, site? }` n8n shows no more what its runs have seen: redacted, too_long, or without "how" all of it again |
+| `POST /_dev/n8n/change` | `{ workflow, name?, address?, site? }` somebody changes it, or the address of its Webhook node, and does not publish that |
+| `POST /_dev/n8n/switch` | `{ workflow, on, site? }` somebody turns it on or off in n8n |
+| `POST /_dev/n8n/turning_on` | `{ ms?, problem?, site? }` turning a workflow on takes so long in the background from now on. With problem: it goes wrong with these words |
+| `POST /_dev/n8n/review` | `{ needed, site? }` whether every version needs a review before it is published |
+| `POST /_dev/n8n/forget` | `{ workflow, site? }` n8n deletes the old runs of it |
+| `POST /_dev/n8n/many` | `{ workflows?, runs?, site? }` so many more workflows, and so many more runs of "Good morning" |
+| `POST /_dev/n8n/start_ours` | `{ address, secret, body?, id? }` a workflow of n8n starts one of the app: its Crypto node signs the time and the body, with the number of the run as "id" in it, and its HTTP Request node sends them |
+
 <!-- end of services -->
 
 ## What this does not prove

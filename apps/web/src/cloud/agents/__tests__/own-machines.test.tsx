@@ -13,7 +13,7 @@ import { agentsProblem, MACHINE_REFUSAL_KEYS, POOL_REFUSAL_KEYS } from '../agent
 import { workspaceActions } from '../agents-model'
 import { RunsOn, runsOnWords } from '../RunsOn'
 import { PLACE_PROBLEM_KEYS, POOL_PROBLEM_KEYS, waitsForAStart, workspaceReasonKey } from '../state-labels'
-import { askedPlace, isChoice, NO_PLACES, PLACE_HINT_KEYS, PLACE_KEYS, PLACE_RULE_KEYS, placeName, placeOf, placeSays, placeValue, type PlaceChoice } from '../workspace-places'
+import { askedPlace, cardsAt, isChoice, NO_PLACES, PLACE_HINT_KEYS, PLACE_KEYS, PLACE_RULE_KEYS, placeName, placeOf, placeSays, placeValue, type PlaceChoice } from '../workspace-places'
 import { workspace } from './fixtures'
 
 const words = en as Record<string, string>
@@ -24,7 +24,7 @@ const on = (over: Partial<RunsOnPlace> = {}): RunsOnPlace => ({ kind: 'own_machi
 const said = (runsOn?: RunsOnPlace, line?: Workspace['line']) => textOf(render(createElement(RunsOn, { ws: { ...(runsOn ? { runsOn } : {}), ...(line ? { line } : {}) } }))).replace(/\s+/g, ' ').trim()
 
 describe('where a new workspace runs', () => {
-  const place = (kind: PlaceChoice['kind'], problem: PlaceProblem | null = null, isUsual = false): PlaceChoice => ({ kind, problem, isUsual })
+  const place = (kind: PlaceChoice['kind'], problem: PlaceProblem | null = null, isUsual = false, cards: PlaceChoice['cards'] = []): PlaceChoice => ({ kind, problem, isUsual, cards })
   const pool = (problem: PlaceProblem | null = null, over: Partial<NonNullable<PlaceChoice['pool']>> = {}, isUsual = false): PlaceChoice => ({ ...place('pool', problem, isUsual), pool: { id: 'p1', name: 'Data centre', whenFull: 'wait', ...over } })
   const both = (problem: PlaceProblem | null) => [place('cloud', null, true), place('own_machines', problem)]
   const under = (one: PlaceChoice, rule: (typeof PLACE_RULES)[number] | null = null) => {
@@ -61,6 +61,24 @@ describe('where a new workspace runs', () => {
     // the machines without a pool let nobody wait
     expect(under(place('own_machines', 'full')).error).toBe(words[PLACE_PROBLEM_KEYS.full]!)
     expect(under(pool(), 'repository').hint).toStartWith('A repository of this workspace is worked on only here.')
+  })
+
+  test('a size with a graphics card where there is none is refused at once, and says to go elsewhere', () => {
+    expect(under(place('cloud', 'no_card')).error).toBe('No graphics card is ready here. Choose another size or another place.')
+    expect(under(pool('no_card'))).toMatchObject({ error: 'No machine of this pool has a graphics card that is ready. Choose another size or another place.' })
+    // a card that somebody has now is waited for
+    expect(under(pool('full')).error).toBeNull()
+  })
+
+  test('the cards to choose are those of the place, or of every place while this one has none', () => {
+    const [a, b] = [{ name: 'A', memoryMiB: 1_024 }, { name: 'B', memoryMiB: 2_048 }]
+    const places = (items: PlaceChoice[]) => ({ ...NO_PLACES, items })
+    const items = [place('cloud', null, true), place('own_machines', null, false, [a]), { ...pool(), cards: [b, a] }]
+    expect(cardsAt(places(items), items[1]!)).toEqual([a])
+    expect(cardsAt(places(items), items[0]!)).toEqual([b, a])
+    expect([cardsAt(NO_PLACES, null), cardsAt(places([place('cloud')]), null)]).toEqual([[], []])
+    // our cloud alone: there is nothing to choose, and its card is known all the same
+    expect([isChoice(places([place('cloud', null, true, [a])])), cardsAt(places([place('cloud', null, true, [a])]), null)]).toEqual([false, [a]])
   })
 
   test('every place, every rule and every problem has words', () => {

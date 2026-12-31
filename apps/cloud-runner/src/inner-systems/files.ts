@@ -77,6 +77,8 @@ export interface SystemsFolderOptions {
   dockerPorts?: string | undefined
   /** The workspace's own system folders (MCH-5, system/). */
   system?: string | undefined
+  /** The devices of the workspace's graphics card (MCH-10, graphics.ts). */
+  card?: readonly string[] | undefined
 }
 
 export class SystemsFolder {
@@ -144,24 +146,26 @@ export class SystemsFolder {
 
   /**
    * `bwrap` for the Claude CLI, which makes the sandbox of its commands itself and finds this one first on its PATH: the same files, our bridge
-   * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5). While there is none of
-   * them it is bubblewrap and nothing else. A session that is kept apart gets neither the ports nor the folders.
+   * in front of the CLI's own proxy, the open ports of containers and the workspace's own system folders (MCH-5), and its graphics card (MCH-10).
+   * While there is none of them it is bubblewrap and nothing else. A session that is kept apart gets the systems alone.
    */
   private wrapper(): void {
     const q = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
     const { shared, list, bridge, bridgeScript, bundle, hosts } = this.files
     const ports = this.o.dockerPorts ?? ''
+    const devices = (this.o.card ?? []).flatMap((path) => ['--dev-bind-try', path, path])
     const tree = this.o.system ? describeSystemTree(this.o.system) : null
     mkdirSync(this.files.bin, { recursive: true, mode: 0o755 })
     this.replace(this.files.bwrap, `#!/bin/bash
 real=${q(this.o.bwrap ?? '/usr/bin/bwrap')}
-systems= ports= system=
+systems= ports= system= card=
 [ -f ${q(list)} ] && systems=1
 if [ -z "\${${SANDBOX_APART_ENV}:-}" ]; then
   [ -S ${q(join(ports || '/', DOCKER_PORTS_SOCKET))} ] && ports=1
   [ -f ${q(join(tree?.folder ?? '/', SYSTEM_READY_FILE))} ] && system=1
+  card=${devices.length > 0 ? 1 : ''}
 fi
-[ -n "$systems$ports$system" ] || exec "$real" "$@"
+[ -n "$systems$ports$system$card" ] || exec "$real" "$@"
 options=()
 net=
 while [ $# -gt 0 ] && [ "$1" != -- ]; do
@@ -170,6 +174,12 @@ while [ $# -gt 0 ] && [ "$1" != -- ]; do
     options+=(--ro-bind / / ${tree ? systemTreeArgs(tree).map(q).join(' ') : ''})
     system=
     shift 3
+    continue
+  fi
+  if [ -n "$card" ] && [ "$1 \${2:-}" = '--dev /dev' ]; then
+    options+=(--dev /dev ${devices.map(q).join(' ')})
+    card=
+    shift 2
     continue
   fi
   options+=("$1")

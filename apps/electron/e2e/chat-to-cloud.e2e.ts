@@ -258,7 +258,7 @@ test('goes on after the app was killed while it sent, and the chat is there once
 
   const second = await launch({ env: first.env })
   await expect.poll(() => [...cloud.moves.moves.values()].map(({ move }) => move.state), { timeout: 60_000 }).toEqual(['taken'])
-  const [{ move }] = [...cloud.moves.moves.values()] as [{ move: { parts: number } }]
+  const { move } = [...cloud.moves.moves.values()][0]!
   expect(cloud.moves.count(/^PUT .* 200$/)).toBeLessThanOrEqual(move.parts + 3)
   expect(parts).toBeLessThan(move.parts)
   expect(cloud.moves.file().includes(KEY) || cloud.moves.file().length > 30 * 1024 * 1024).toBe(true)

@@ -48,6 +48,7 @@ export interface GitHubUnderTest extends HostUnderTest {
   client: GitHubClient
   /** An installation token that writes. */
   token: string
+  fake: Awaited<ReturnType<typeof startFakeGitHub>>
 }
 
 export async function githubUnderTest(): Promise<GitHubUnderTest> {
@@ -72,12 +73,14 @@ export async function githubUnderTest(): Promise<GitHubUnderTest> {
     repository: fullName,
     client,
     token,
+    fake,
   }
 }
 
 export interface GitLabUnderTest extends HostUnderTest {
   host: GitLabHostClient
   fake: FakeGitLab
+  net: FakeNetwork
   projectId: number
   /** A person merges a merge request, as one commit with `squash`. */
   merge(number: number, squash?: boolean): Promise<void>
@@ -109,6 +112,7 @@ export async function gitlabUnderTest(): Promise<GitLabUnderTest> {
     pullRequestUrl: /\/acme\/specs\/-\/merge_requests\/\d+$/,
     stop: () => fake.stop(),
     fake,
+    net,
     projectId,
     async merge(number, squash = false) {
       const res = await net.fetch(`https://gitlab.test/api/v4/projects/${projectId}/merge_requests/${number}/merge`, { method: 'PUT', headers: { 'private-token': token, 'content-type': 'application/json' }, body: JSON.stringify({ squash }) })

@@ -9,7 +9,7 @@ const NOW = '2026-12-01T10:00:00.000Z'
 const AREA = { area: 'finance', from: '2026-11-01', settled: '2026-11-02', last: '2026-11-30' }
 /** What holds in every area that has nothing wrong. */
 const GOOD: NonNullable<PeriodDay['facts']> = {
-  rules_version: [3, 3], record_days: [3650, 3650], session_hours: [8, 8], idle_minutes: [15, 15], requests_late: [0, 0], plain_lines: [0, 0], key_age_days: [3, 3], secret_age_days: [10, 10], access_key_days: [30, 30], unused_keys: [0, 0], unused_people: [0, 0],
+  rules_version: [3, 3], record_days: [3650, 3650], session_hours: [8, 8], idle_minutes: [15, 15], requests_late: [0, 0], plain_lines: [0, 0], key_age_days: [3, 3], secret_age_days: [10, 10], access_key_days: [30, 30], unused_keys: [0, 0], people_away_days: [9, 9], unused_people: [0, 0],
   administrators: [2, 2], mixed_duties: [0, 0], record_copies: [1, 1], record_stream: [1, 1], alerts_on: [4, 4], budgets_on: [2, 2], files_unscanned: [0, 0], network_limited: [1, 1], clock_off_seconds: [0, 0],
 }
 const COUNTS: NonNullable<PeriodDay['counts']> = { runs: [30, null], texts: [12, 0], approvals: [3, 0], decisions: [9, null], settings: [1, 0], keys: [0, null], roles: [0, null], releases: [1, 0], lists: [24, 0], sign_ins: [5, 0], faults: [0, 0], stops: [0, null], answers: [0, null], deleted: [0, null] }
@@ -38,7 +38,7 @@ test('days follow each other over months, leap days and the days on which the cl
 })
 
 describe('a month in which everything was right', () => {
-  test.each(['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg', 'gdpr', 'hipaa', 'finance', 'eu-ai-act'] as const)('%s: each rule that the program can prove held', (id) => {
+  test.each(['soc2', 'iso-27001', 'pci-dss', 'ccpa', 'fedramp', 'mas', 'pdpa-sg', 'privacy-au', 'ism', 'pspf', 'irap', 'gdpr', 'hipaa', 'finance', 'eu-ai-act'] as const)('%s: each rule that the program can prove held', (id) => {
     const { rules } = look(id, month())
     for (const { rule, verdict, why, areas } of rules) {
       const { by } = rule.held

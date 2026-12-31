@@ -22,7 +22,7 @@ import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
-import { RESOURCE_CLASS_NAMES, type ResourceClassName } from '@nexgile/platform-client'
+import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName } from '@nexgile/platform-client'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -30,6 +30,7 @@ import { kekIdOf } from './modules/keys/kek-id.ts'
 import { isKmsKeyId, KMS_KEY_ID_FORMS } from './modules/keys/kms-ids.ts'
 import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 import { loadRunnerPodSecurity } from './modules/runners/providers/hosted-security.ts'
+import type { KubernetesGraphics } from './modules/runners/providers/kubernetes-host.ts'
 import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
 import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
@@ -104,6 +105,12 @@ export const KUBERNETES_RUNNER_SETTINGS = [
   'RUNNER_K8S_NODE_PROFILES',
   'RUNNER_K8S_GUEST_USER_NAMESPACES',
   'RUNNER_K8S_HOST_POOL',
+  'RUNNER_K8S_GPU_CARD',
+  'RUNNER_K8S_GPU_RESOURCE',
+  'RUNNER_K8S_GPU_POOL',
+  'RUNNER_K8S_GPU_RUNTIME_CLASS',
+  'RUNNER_K8S_GPU_LIBRARIES_IMAGE',
+  'RUNNER_K8S_GPU_LIBRARIES_FOLDER',
   'RUNNER_TLS_CA_KEY_FILE',
 ] as const
 
@@ -634,7 +641,7 @@ export interface RunnersConfig {
    * RUNNER_HOUR_PRICES_USD (MCH-1), such as `small:0.02,medium:0.04,large:0.08`: what an hour of a machine of each size costs, for the
    * cost of each thread on the card of the thread and on the usage page. Null (unset): they show the time only.
    */
-  hourPrices: Readonly<Record<ResourceClassName, number>> | null
+  hourPrices: Readonly<Record<PlainResourceClassName, number>> | null
   /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
   otlpEndpoint: string | null
   /**
@@ -758,6 +765,13 @@ export interface KubernetesRunnerConfig {
   guestUserNamespaces: boolean
   /** RUNNER_K8S_HOST_POOL: the runner pool's label and taint, `key=value`; default `nexgile.com/host-pool=runners`; `none` in development and test. */
   hostPool: { key: string; value: string } | null
+  /**
+   * MCH-10, the nodes with graphics cards, for workspaces of the size `gpu`; null without RUNNER_K8S_GPU_CARD (what a card is: `NVIDIA L4, 24` with its memory in
+   * GiB). RUNNER_K8S_GPU_RESOURCE: how the cluster counts them (default `nvidia.com/gpu`). RUNNER_K8S_GPU_POOL: their label and taint (default
+   * `nexgile.com/host-pool=runners-gpu`; `none` in development and test). RUNNER_K8S_GPU_RUNTIME_CLASS: where the runners' own passes no card on.
+   * RUNNER_K8S_GPU_LIBRARIES_IMAGE and _FOLDER: more libraries than those of the driver.
+   */
+  graphics: KubernetesGraphics | null
   /** RUNNER_TLS_CA_FILE: the runner CA's certificate (required with this provider). */
   caCertFile: string
   /** RUNNER_TLS_CA_KEY_FILE: the runner CA's private key (PEM); platform-api issues each runner's RPC certificate with it. */
@@ -1671,6 +1685,12 @@ const EnvSchema = z.object({
   RUNNER_K8S_NODE_PROFILES: z.string().max(40).optional(),
   RUNNER_K8S_GUEST_USER_NAMESPACES: z.string().max(10).optional(),
   RUNNER_K8S_HOST_POOL: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_CARD: z.string().max(200).optional(),
+  RUNNER_K8S_GPU_RESOURCE: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_POOL: z.string().max(400).optional(),
+  RUNNER_K8S_GPU_RUNTIME_CLASS: z.string().max(100).optional(),
+  RUNNER_K8S_GPU_LIBRARIES_IMAGE: z.string().max(512).optional(),
+  RUNNER_K8S_GPU_LIBRARIES_FOLDER: z.string().max(400).optional(),
   RUNNER_FLY_API_URL: z.string().max(2048).optional(),
   RUNNER_FLY_API_TOKEN_FILE: z.string().max(4096).optional(),
   RUNNER_FLY_EGRESS_API_TOKEN_FILE: z.string().max(4096).optional(),
@@ -1776,9 +1796,9 @@ function parseHourPrices(value: string | undefined, problems: string[]): Runners
   if (!value?.trim()) return null
   const parts = value.split(',')
   const prices = new Map(parts.map((part) => part.split(':').map((text) => text.trim()) as [string, string | undefined]))
-  const of = (name: ResourceClassName) => (/^\d{1,4}(\.\d{1,6})?$/.test(prices.get(name) ?? '') ? Number(prices.get(name)) : null)
+  const of = (name: PlainResourceClassName) => (/^\d{1,4}(\.\d{1,6})?$/.test(prices.get(name) ?? '') ? Number(prices.get(name)) : null)
   const [small, medium, large] = [of('small'), of('medium'), of('large')]
-  if (small === null || medium === null || large === null || parts.length !== RESOURCE_CLASS_NAMES.length) {
+  if (small === null || medium === null || large === null || parts.length !== PLAIN_RESOURCE_CLASS_NAMES.length) {
     problems.push('RUNNER_HOUR_PRICES_USD must hold a price in US dollars for an hour of every size, such as small:0.02,medium:0.04,large:0.08')
     return null
   }
@@ -2162,6 +2182,35 @@ function parseKubernetesRunner(
     else hostPool = { key: m[1] as string, value: m[5] as string }
   }
 
+  let graphics: KubernetesRunnerConfig['graphics'] = null
+  if (e.RUNNER_K8S_GPU_CARD === undefined) {
+    const others = KUBERNETES_RUNNER_SETTINGS.filter((s) => s.startsWith('RUNNER_K8S_GPU_') && e[s] !== undefined)
+    if (others.length > 0) problems.push(`${others.join(', ')}: only with RUNNER_K8S_GPU_CARD (which graphics card the nodes have, such as "NVIDIA L4, 24")`)
+  } else {
+    const card = /^([^\p{Cc}]{1,100}?)\s*,\s*([1-9]\d{0,4})$/u.exec(e.RUNNER_K8S_GPU_CARD.trim())
+    if (!card) problems.push('RUNNER_K8S_GPU_CARD: must be the name of the card and its memory in GiB, such as "NVIDIA L4, 24"')
+    const resource = e.RUNNER_K8S_GPU_RESOURCE?.trim() ?? 'nvidia.com/gpu'
+    if (!/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?\/[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$/.test(resource)) problems.push('RUNNER_K8S_GPU_RESOURCE: must be the name of a resource, such as nvidia.com/gpu')
+    const pair = K8S_LABEL_PAIR.exec(e.RUNNER_K8S_GPU_POOL?.trim() ?? 'nexgile.com/host-pool=runners-gpu')
+    const isAnyNode = e.RUNNER_K8S_GPU_POOL?.trim() === 'none'
+    if (isAnyNode && strict) problems.push(`RUNNER_K8S_GPU_POOL: none is for development and test only; in ${env} the nodes with graphics cards are a pool of their own`)
+    if (!isAnyNode && !pair) problems.push('RUNNER_K8S_GPU_POOL: must be key=value (a node label and its NoSchedule taint, such as nexgile.com/host-pool=runners-gpu) or none')
+    const runtime = e.RUNNER_K8S_GPU_RUNTIME_CLASS?.trim() ?? null
+    if (runtime !== null && !K8S_NAME.test(runtime)) problems.push('RUNNER_K8S_GPU_RUNTIME_CLASS: is not a Kubernetes runtime class name (lower-case letters, digits and -, at most 63)')
+    else if (strict && runtime !== null && UNSANDBOXED_RUNTIME_CLASSES.includes(runtime)) problems.push(`RUNNER_K8S_GPU_RUNTIME_CLASS: ${runtime} runs a runner on the node's own kernel and is for a local cluster only, not ${env}`)
+    const image = e.RUNNER_K8S_GPU_LIBRARIES_IMAGE?.trim() ?? null
+    if (image !== null && !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]+([._-]+[a-z0-9]+)*)+@sha256:[0-9a-f]{64}$/.test(image)) problems.push('RUNNER_K8S_GPU_LIBRARIES_IMAGE: must be an image by its digest (registry/path@sha256:<64 hex>)')
+    const folder = e.RUNNER_K8S_GPU_LIBRARIES_FOLDER?.trim().replace(/^\/+|\/+$/g, '') || null
+    if (folder !== null && (image === null || !/^[\w.+-]+(\/[\w.+-]+)*$/.test(folder) || folder.split('/').includes('..'))) problems.push('RUNNER_K8S_GPU_LIBRARIES_FOLDER: must be a folder of RUNNER_K8S_GPU_LIBRARIES_IMAGE')
+    graphics = {
+      card: { name: card?.[1] ?? '', memoryMiB: Number(card?.[2]) * 1_024 },
+      resource,
+      pool: pair && { key: pair[1] as string, value: pair[5] as string },
+      runtimeClass: runtime === o.runtimeClass ? null : runtime,
+      libraries: image === null ? null : { image, folder },
+    }
+  }
+
   let platformUrl = ''
   const rawPlatform = e.RUNNER_K8S_PLATFORM_URL?.trim()
   if (!rawPlatform) problems.push("RUNNER_K8S_PLATFORM_URL: required with RUNNER_PROVIDER=kubernetes (platform-api's internal listener as a runner pod reaches it, such as https://platform-api.nexgile-platform-api.svc.cluster.local:8081)")
@@ -2218,6 +2267,7 @@ function parseKubernetesRunner(
     nodeProfiles,
     guestUserNamespaces,
     hostPool,
+    graphics,
     caCertFile: o.tlsCaFile,
     caKeyFile,
     runnerDomain: `${service}.${namespace}.svc.${clusterDomain}`,
@@ -3653,6 +3703,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
             ...(config.runners.kubernetes.guestUserNamespaces ? ["a privileged init container sets the pod's guest kernel (RUNNER_K8S_GUEST_USER_NAMESPACES)"] : []),
           ],
           runner_k8s_host_pool: config.runners.kubernetes.hostPool ? `${config.runners.kubernetes.hostPool.key}=${config.runners.kubernetes.hostPool.value}` : 'none',
+          runner_k8s_gpu_card: config.runners.kubernetes.graphics?.card.name ?? 'none',
           runner_k8s_platform_url: config.runners.kubernetes.platformUrl,
           runner_k8s_image_repository: config.runners.kubernetes.imageRepository,
         }

@@ -170,6 +170,11 @@ export class PullRequestReader {
     }
   }
 
+  /** Something else of the repository, which `run` asks its host for. */
+  other<T>(orgId: string, repository: store.RepositoryRow, key: string, run: () => Promise<T>): Promise<T> {
+    return this.fromHost(() => this.once(`${orgId}:${repository.id}:${key}`, () => this.ask(orgId, repository, run)))
+  }
+
   async commits(orgId: string, repository: store.RepositoryRow, number: number, head: string): Promise<NonNullable<store.KeptPage['commits']> & { known: Known }> {
     const { row, known } = await this.at(orgId, repository, number, head)
     if (row.page?.commits?.head === head) return { ...row.page.commits, known }

@@ -163,7 +163,7 @@ export async function receiveWebhook(deps: WebhookDeps, message: WebhookMessage)
       // before the ticket is read, so that who it was is known when the label is taken over
       if (ticket !== null && put) await keepLabeled(tx, trackerId, ticket, put, new Date(deps.now()))
       // DOR-7: the ticket was given to an agent, or somebody wrote to it. Heard also after the switch went off, for the agents that work
-      if (ticket !== null) await noteNews(tx, deps.agents?.(orgId) ?? false, { id: trackerId, address: hook.address, kind: hook.kind }, body, new Date(deps.now()))
+      if (ticket !== null) await noteNews(tx, deps.agents?.(orgId) ?? false, { id: trackerId, address: hook.address, externalId: hook.externalId, kind: hook.kind }, ticket, body, new Date(deps.now()))
       if (await hear(tx, trackerId, ticket, new Date(deps.now()))) await enqueueHear(tx, trackerId)
     },
     { name: 'trackers.webhook_heard' },

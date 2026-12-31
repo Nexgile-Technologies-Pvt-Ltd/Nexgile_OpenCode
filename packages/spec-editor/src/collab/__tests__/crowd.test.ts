@@ -1,13 +1,13 @@
 /** The pace of a crowd: many open pages hear of a change, and do not all ask the server at the same moment. */
 import { describe, expect, test } from 'bun:test'
-import { CROWD_GAP_MAX_MS, CROWD_GAP_MS, CROWD_SPREAD_MAX_MS, CROWD_SPREAD_MS, CROWD_TYPING_GAP_MAX_MS, CROWD_TYPING_GAP_MS, crowdPace, type CrowdClock, type Heard } from '../crowd.ts'
+import { CROWD_ELSEWHERE_GAP_MAX_MS, CROWD_ELSEWHERE_GAP_MS, CROWD_GAP_MAX_MS, CROWD_GAP_MS, CROWD_SPREAD_MAX_MS, CROWD_SPREAD_MS, CROWD_TYPING_GAP_MAX_MS, CROWD_TYPING_GAP_MS, crowdPace, type CrowdClock, type Heard } from '../crowd.ts'
 import type { ProjectEvent } from '../events.ts'
 
 const event = (id: number, over: Partial<ProjectEvent> = {}): ProjectEvent => ({ id: String(id), type: 'work_item.changed', verb: 'specs.work_item.updated', objectType: 'work_item', objectId: `item-${id}`, at: '2026-12-29T09:00:00.000Z', ...over })
 const typed = (id: number, documentId = 'doc-1') => event(id, { type: 'document.changed', verb: 'specs.document.changed', objectType: 'document', objectId: documentId, documentId })
 
 /** A clock that a test moves; `chance` is what `random` answers. */
-function world(chance = 0.5) {
+function world(chance = 0.5, isElsewhere = false) {
   let now = 1_000_000
   const timers = new Set<{ at: number; run: () => void }>()
   const told: Array<{ at: number; what: string }> = []
@@ -22,7 +22,7 @@ function world(chance = 0.5) {
     random: () => clock.chance,
   }
   const start = now
-  const pace = crowdPace((what: Heard) => void told.push({ at: now - start, what: what === null ? 'agents' : what.id }), clock)
+  const pace = crowdPace((what: Heard) => void told.push({ at: now - start, what: what === null ? 'agents' : what.id }), clock, isElsewhere)
   const pass = (ms: number) => {
     const until = now + ms
     for (;;) {
@@ -137,6 +137,24 @@ describe('crowdPace', () => {
     w.pass(CROWD_GAP_MAX_MS)
     expect(w.told.map((t) => [t.what, t.at])).toEqual([['1', 0], ['2', CROWD_GAP_MAX_MS], ['3', CROWD_GAP_MAX_MS]])
     expect(w.timers.size).toBe(0)
+  })
+
+  test('what happens elsewhere waits three times as long, also the first of it: the page has just read everything', () => {
+    for (const [pages, gap] of [[10, 10 * CROWD_ELSEWHERE_GAP_MS], [40, 40 * CROWD_ELSEWHERE_GAP_MS], [200, CROWD_ELSEWHERE_GAP_MAX_MS]] as const) {
+      const w = world(0, true)
+      for (let i = 1; i <= 100; i++) {
+        w.pace.hear(event(i), pages)
+        w.pass(1000)
+      }
+      w.pass(60_000)
+      const moments = [...new Set(w.told.map((t) => t.at))]
+      expect(moments).toEqual(Array.from({ length: Math.ceil(100_000 / gap) }, (_, i) => (i + 1) * gap))
+      expect(w.ids()).toEqual(Array.from({ length: 100 }, (_, i) => String(i + 1)))
+    }
+    // while few pages are open there is no difference
+    const few = world(0, true)
+    few.pace.hear(event(1), undefined)
+    expect(few.ids()).toEqual(['1'])
   })
 
   test('a change of the person\'s own is told at once, with all that waited before it', () => {

@@ -393,6 +393,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `previews.saveRules` (PUT /api/v1/orgs/:orgId/preview-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.unlock` (POST /api/v1/previews/unlock) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| `pullRequestReview.ask` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/questions) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.deleteDraft` (DELETE /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review/drafts/:draftId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.get` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.merge` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/merge) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.questions` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.repair` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/repairs) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.save` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.saveDraft` (PUT /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review/drafts/:draftId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.send` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/review/send) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| `pullRequestReview.talk` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/talk) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-5 |
 | `pullRequests.commits` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/commits) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.differences` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/differences) | person | 180 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | `pullRequests.explain` (POST /api/v1/orgs/:orgId/repositories/:repositoryId/pull-requests/:number/explanation) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-4 |
@@ -2464,6 +2474,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tests.saved` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/file) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.takeBack` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/change) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.updateSet` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
+| `studio.tests.withRelease` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/release) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.texts.create` (POST /api/v1/orgs/:orgId/studio/texts) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.delete` (DELETE /api/v1/orgs/:orgId/studio/texts/:textId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
 | `studio.texts.get` (GET /api/v1/orgs/:orgId/studio/texts/:textId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1771 |
@@ -3023,6 +3034,7 @@ What one environment runs at once and how long a runner or a turn runs; [capacit
 | One `small` runner (Proposed; one peaked at 1.01 vCPU and 468 MiB in OPS-08's local runs) | runner | 1 vCPU, 2 GiB memory, 10 GiB disk, 1,024 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One `medium` runner (Proposed) | runner | 2 vCPU, 4 GiB memory, 20 GiB disk, 2,048 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One `large` runner (Proposed) | runner | 4 vCPU, 8 GiB memory, 40 GiB disk, 4,096 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
+| One `gpu` runner (Proposed) | runner | 4 vCPU, 12 GiB memory, 80 GiB disk, 4,096 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One message to the address of a task ([start a task from outside](start-a-task.md)) | message | 256 KiB; JSON at most 64 levels deep | — | 413 `payload_too_large`; 422 `message_refused` for the levels | AUT-1 |
 | Messages of a task that wait for its workspace | task | 1,000, together 32 MiB | at once | 429 `rate_limited` with `Retry-After` | AUT-1 |
 | How long a message waits for its workspace | message | 1 day | — | it starts nothing any more; the list of the task says so, and Start again works | AUT-1 |
@@ -3962,6 +3974,25 @@ PRQ-4 ([read-pull-requests.md](read-pull-requests.md)): the list of the open pul
 | How long the answer of the model may be | explanation | 8,000 tokens | — | it is asked once more, then the page says that there is none | PRQ-4 |
 | Explanations that a person asks for | person | 20 | 1 minute | 429 `rate_limited` with `Retry-After` | PRQ-4 |
 | A picture that is shown | file | 5,000,000 bytes | — | the page says that it is too large, with a link to the Git host | PRQ-4 |
+
+## What people write about pull requests
+
+PRQ-5 ([review-pull-requests.md](review-pull-requests.md)): comments, decisions, questions and repairs on the page of a pull request.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| The text of a review, and each comment | text | 20,000 characters | — | 400 `validation_failed` | PRQ-5 |
+| Comments that are not sent yet | person and pull request | 200 | — | 409 `conflict` with the reason `too_many` | PRQ-5 |
+| Lines that one comment may stand at | comment | 400 | — | 400 `validation_failed` | PRQ-5 |
+| Conversations that the page shows, and comments of one | pull request | 3,000, and 500 of one | — | the page says that there are more, with a link to the Git host | PRQ-5 |
+| Reviews, merges and repairs that a person asks for | person | 30 of each | 1 minute | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| A question | text | 4,000 characters | — | 400 `validation_failed` | PRQ-5 |
+| Questions that a person asks | person | 20 | 1 minute | 429 `rate_limited` with `Retry-After` | PRQ-5 |
+| Questions that wait for their answer | person and pull request | 3 | — | 409 `conflict` with the reason `too_many` | PRQ-5 |
+| Questions that are kept | person and pull request | 20 | — | the oldest ones go | PRQ-5 |
+| Changed lines that the model gets for an answer | question | 90,000 characters, and 25,000 of a file | — | the files where a mistake matters most are shown to it, and it is told what is missing | PRQ-5 |
+| Files of the repository that it reads besides | question | 8 at a time, 3 times, 160,000 characters in all | — | it answers with what it has, and says what it could not look at | PRQ-5 |
+| How long the answer of the model may be | question | 6,000 tokens | — | it is asked once more, then the page says that there is none | PRQ-5 |
 
 ## Wikis of repositories
 

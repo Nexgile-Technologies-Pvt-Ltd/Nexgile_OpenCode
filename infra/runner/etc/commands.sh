@@ -36,11 +36,29 @@ export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
 if [ -S /tmp/.X11-unix/X0 ]; then
   export DISPLAY="${DISPLAY:-:0}" ELECTRON_DISABLE_SANDBOX=1 NO_AT_BRIDGE=1 XLOCALEDIR=/usr/share/X11/locale XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.local/config}"
 fi
+# The programs of the clouds and of Kubernetes (a feature of a Dev Container installs them) write their settings into folders
+# of the home folder that no command reaches (sensitivePaths in sandbox/session-sandbox.ts), and end with an error there
+export AZURE_CONFIG_DIR="${AZURE_CONFIG_DIR:-$HOME/.local/config/azure}" CLOUDSDK_CONFIG="${CLOUDSDK_CONFIG:-$HOME/.local/config/gcloud}" KUBECONFIG="${KUBECONFIG:-$HOME/.local/config/kube/config}"
+export AWS_CONFIG_FILE="${AWS_CONFIG_FILE:-$HOME/.local/config/aws/config}" AWS_SHARED_CREDENTIALS_FILE="${AWS_SHARED_CREDENTIALS_FILE:-$HOME/.local/config/aws/credentials}"
 # Docker in the workspace (docs/cloud/docker-in-a-workspace.md). The same as dockerCommandEnv in sandbox/settings.ts, which
 # commands without a bash get. Also while it is turned off: a terminal that is open goes on when somebody turns it on.
 if [ -d /tmp/.nexgile-docker/shared ]; then
   export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.local/config/docker}"
   export TESTCONTAINERS_HOST_OVERRIDE=localhost TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED=false TESTCONTAINERS_RYUK_PRIVILEGED=false
+fi
+# The graphics card of a workspace that has one (docs/cloud/own-machines.md): the programs and libraries of its driver, which
+# the runner links there (graphics.ts), and what else the machine has for it. The same as cardCommandEnv in
+# sandbox/graphics.ts, which commands without a bash get.
+if [ -d /tmp/.nexgile-graphics ]; then
+  for nexgile_dir in /tmp/.nexgile-graphics/workspace /tmp/.nexgile-graphics/image /opt/graphics; do
+    [ -d "$nexgile_dir/bin" ] && case ":$PATH:" in *":$nexgile_dir/bin:"*) ;; *) PATH="$PATH:$nexgile_dir/bin" ;; esac
+    for nexgile_part in lib64 lib; do
+      [ -d "$nexgile_dir/$nexgile_part" ] && case ":${LD_LIBRARY_PATH:-}:" in *":$nexgile_dir/$nexgile_part:"*) ;; *) LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$nexgile_dir/$nexgile_part" ;; esac
+    done
+  done
+  export PATH LD_LIBRARY_PATH
+  [ -x /opt/graphics/bin/nvcc ] && export CUDA_HOME="${CUDA_HOME:-/opt/graphics}" CUDA_PATH="${CUDA_PATH:-/opt/graphics}"
+  unset nexgile_dir nexgile_part
 fi
 # Java reads no proxy variable. Most commands come with these options (javaProxyOptions in sandbox/backends.ts); Claude's
 # own sandbox sets the variables only.

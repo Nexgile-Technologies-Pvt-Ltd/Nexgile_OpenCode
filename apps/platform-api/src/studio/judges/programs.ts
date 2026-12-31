@@ -33,7 +33,7 @@ async function programOf(files: Texts, name: string): Promise<{ file: string; ju
   const script = scriptOf(code)
   const text = texts.get(script)
   if (text === undefined || text === '') throw conflict('broken_judge', `The program of this judge is not there: ${script}.`, { file: script })
-  const problems = await runTests({ task: 'judge_problems', files, of: [path, script] })
+  const problems = await runTests({ task: 'judge_problems', files, inFiles: [path, script] })
   if (!problems) throw tooLarge()
   const [first] = problems
   if (first) throw conflict('broken_judge', `${first.message}${first.line === null ? '' : ` (${first.file}, line ${first.line})`}`, { file: first.file, line: first.line })

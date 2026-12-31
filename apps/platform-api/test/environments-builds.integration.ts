@@ -8,6 +8,7 @@ import { advanceBuilds, ATTEMPTS_MAX, CLAIM_MS, COPY_TRIES_MAX, SILENT_MS } from
 import { cleanEnvironments } from '../src/environments/clean.ts'
 import { beginDueBuilds } from '../src/environments/due.ts'
 import type { EnvironmentsEnv } from '../src/environments/env.ts'
+import { ApiError } from '../src/http/errors.ts'
 import { changed, CHANGED_JOB, noteChange, pushed } from '../src/environments/pushes.ts'
 import { VolumeCopyError } from '../src/modules/runners/volume-copies.ts'
 import { COMMIT, environmentsWorld, goesWell, GOOD, lineOf, refuses, silent, stepsOf, type EnvironmentsWorld } from './helpers/environments-world.ts'
@@ -477,6 +478,40 @@ describe('an end that somebody asks for', () => {
     expect((await builds(id)).length).toBe(1)
     const shown = (await e.freshApp().call(e.who(A()), 'GET', e.path(A(), `/${id}`))).body.environment
     expect(shown.repositories).toMatchObject([{ id: repositoryId, removed: true }])
+  })
+
+  test('a rule keeps its code on machines of the organisation (MCH-10): told once, not each night, and built again once the rule is gone', async () => {
+    const { id } = await e.environment(A())
+    expect(await e.finish(id)).toMatchObject({ state: 'good' })
+    let hasRule = true
+    const { machines } = e.env
+    const ruled = e.worker({
+      machines: {
+        ...machines!,
+        create: (tx, machine) => {
+          if (hasRule) throw new ApiError('conflict', 'This runs only on machines of the organisation: Data centre.', { details: { reason: 'only_on_machines' } })
+          return machines!.create(tx, machine)
+        },
+        mayLieInCloud: async () => !hasRule,
+      },
+    })
+    const night = async () => {
+      await e.w.t.admin`update environments set next_night_at = ${new Date(e.w.clock.now)} where id = ${id}`
+      for (let i = 0; i < 4; i++) await e.pass(ruled)
+    }
+    await night()
+    await night()
+    const told = await builds(id)
+    expect(told.map((b) => [b.state, b.error_code])).toEqual([['good', null], ['failed', 'own_machines_only']])
+    expect(told[1]!.error_message).toContain('Data centre')
+    // Somebody who presses the button is told again
+    expect((await e.freshApp().call(e.who(A()), 'POST', e.path(A(), `/${id}/builds`))).status).toBe(201)
+    for (let i = 0; i < 3; i++) await e.pass(ruled)
+    expect((await builds(id)).at(-1)).toMatchObject({ number: 3, state: 'failed', error_code: 'own_machines_only' })
+    hasRule = false
+    await night()
+    expect((await builds(id)).length).toBe(4)
+    expect(await e.finish(id)).toMatchObject({ number: 4, state: 'good' })
   })
 })
 

@@ -12,7 +12,7 @@ import { createInstallation, type TestInstallation } from './test-program.ts'
 
 let t: TestInstallation
 beforeAll(async () => {
-  t = await createInstallation()
+  t = await createInstallation(undefined, undefined, { off: 'as-written' })
 })
 afterAll(() => t.drop())
 

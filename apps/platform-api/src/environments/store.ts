@@ -5,7 +5,7 @@
  * The row of an environment is locked before a build of it is made or ended, so its number, its next build and its newest builds have one writer.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { EnvironmentBuildCause, EnvironmentBuildFailure, EnvironmentBuildState, ResourceClassName } from '@nexgile/platform-client'
+import type { EnvironmentBuildCause, EnvironmentBuildFailure, EnvironmentBuildState, PlainResourceClassName } from '@nexgile/platform-client'
 import type { StoredCommit, StoredLine, StoredReading, StoredStep } from './answer.ts'
 
 export interface EnvironmentRow {
@@ -13,7 +13,7 @@ export interface EnvironmentRow {
   name: string | null
   folder: string
   description: string | null
-  resourceClass: ResourceClassName
+  resourceClass: PlainResourceClassName
   timeZone: string
   rebuild: Array<'nightly' | 'change'>
   watch: string[]
@@ -46,7 +46,7 @@ export interface BuildRow {
   causeCommit: string | null
   askedBy: string | null
   askedAt: Date
-  resourceClass: ResourceClassName
+  resourceClass: PlainResourceClassName
   attempt: number
   workspaceId: string | null
   waitsFor: 'place' | 'host' | null

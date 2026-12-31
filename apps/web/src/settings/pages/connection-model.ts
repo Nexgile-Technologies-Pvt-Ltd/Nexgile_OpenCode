@@ -88,6 +88,12 @@ export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => FAM
 /** The kinds with an address of the customer's own; Google, Notion, Linear and Figma have one for everybody, Microsoft (also in Teams) a tenant, a relay knows its own, and Slack's token names its workspace. */
 type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'linear' | 'figma' | ChatConnectionKind | MeetingConnectionKind>
 export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind === 'mcp' || (kind !== 'sharepoint' && kind !== 'linear' && hasPlaces(kind))
+/** What is said where a person signs in themselves: an agent looks there for them, or their meetings come from there. */
+export const signInWords = (kind: KnowledgeConnectionKind) =>
+  isMeetingKind(kind)
+    ? { title: 'web.settings.connections.meetings.signInTitle', help: 'web.settings.connections.meetings.signInHelp', kept: 'web.settings.connections.meetings.signInKept', first: 'web.settings.connections.meetings.signInNeeded', needed: 'web.settings.connections.meetings.signInNeeded', ended: 'web.settings.connections.meetings.signInEnded' } as const
+    : { title: 'web.settings.connections.mcp.signInTitle', help: 'web.settings.connections.mcp.signInHelp', kept: 'web.settings.connections.mcp.signInKept', first: 'web.settings.connections.mcp.signInFirst', needed: 'web.settings.connections.mcp.signInNeeded', ended: 'web.settings.connections.mcp.signInEnded' } as const
+
 /** Whether its places are typed in. What Google's account and Notion's connection see is found, a relay's own file names its sources, each project chooses its files of Figma, people send in the threads of a chat, each person chooses their meetings, and an MCP server has tools instead. */
 export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma' && kind !== 'mcp' && !isChatKind(kind) && !isMeetingKind(kind)
 
@@ -465,6 +471,7 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     key_invalid: 'web.settings.connections.google.keyInvalid',
     credential_refused: 'web.settings.connections.google.keyRefused',
     places_closed: 'web.settings.connections.google.drivesClosed',
+    policy_blocked: 'web.settings.connections.google.policyBlocked',
   },
   notion: {
     credential_refused: 'web.settings.connections.notion.tokenRefused',
@@ -486,7 +493,7 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
   teams: { app_unknown: 'web.settings.connections.teams.appUnknown' },
   teams_meetings: { app_unknown: 'web.settings.connections.teams.appUnknown', credential_refused: 'web.settings.connections.meetings.secretRefused', policy_blocked: 'web.settings.connections.meetings.blocked' },
   zoom_meetings: { credential_refused: 'web.settings.connections.meetings.clientRefused' },
-  google_meet: { credential_refused: 'web.settings.connections.meetings.clientRefused', api_disabled: 'web.settings.connections.meetings.apisOff' },
+  google_meet: { credential_refused: 'web.settings.connections.meetings.clientRefused', api_disabled: 'web.settings.connections.meetings.apisOff', policy_blocked: 'web.settings.connections.google.policyBlocked' },
   azure_devops: {
     app_unknown: 'web.settings.git.azure.problem.appUnknown',
     credential_refused: 'web.settings.connections.azureDevOps.refused',

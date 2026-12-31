@@ -28,6 +28,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   linear: async () => (await import('./linear.ts')).linear,
   linkedin: async () => (await import('./linkedin.ts')).linkedin,
   'microsoft-365': async () => (await import('./microsoft-365.ts')).microsoft365,
+  n8n: async () => (await import('./n8n.ts')).n8n,
   notion: async () => (await import('./notion.ts')).notion,
   salesforce: async () => (await import('./salesforce.ts')).salesforce,
   'sap-s4hana': async () => (await import('./sap-s4hana.ts')).sapS4hana,

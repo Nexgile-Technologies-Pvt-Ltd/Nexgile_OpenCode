@@ -6,7 +6,7 @@ import { type Behaviour, type Books, type Company, RARE, serveCompany, VECTOR_SI
 import { olderVersions } from '../../agent-runtime/older.ts'
 import { mondayFiles, mondaySettings } from '../agents/monday-package.ts'
 import { outside, slowestMoments } from '../agents/monday.ts'
-import { A8, backOf, breaksOf, partsOf } from '../scenarios/A8-agents-monday.ts'
+import { A8, backOf, breaksOf, partsOf, waitingOf } from '../scenarios/A8-agents-monday.ts'
 
 describe('A8', () => {
   it('is what the issue asks for at scale 1, and a small run has some of everything', () => {
@@ -18,13 +18,13 @@ describe('A8', () => {
   it('breaks each kind of thing twice, and two at once four times', () => {
     expect(TWENTY).toHaveLength(20)
     const times = Map.groupBy(TWENTY.flat(), (one) => one)
-    const once: readonly Trouble[] = ['clock', ...WITH_A_SMALL_DISK]
+    const once: readonly Trouble[] = ['stopped', 'clock', ...WITH_A_SMALL_DISK]
     for (const one of TROUBLES.filter((one) => !isChange([one]) && !once.includes(one))) expect([one, times.get(one)!.length >= 2]).toEqual([one, true])
     expect(TWENTY.filter((some) => some.length === 2)).toHaveLength(4)
   })
 
   it('takes other breaks from the environment, and refuses one that there is not', () => {
-    expect(breaksOf({})).toEqual([...CHANGES, ...TWENTY, ['clock']])
+    expect(breaksOf({})).toEqual([...CHANGES, ...TWENTY, ['stopped'], ['clock']])
     expect(breaksOf({ AGENTS_LOAD_BREAKS: 'none' })).toEqual([])
     expect(breaksOf({ AGENTS_LOAD_BREAKS: 'program,changeover+model' })).toEqual([['program'], ['changeover', 'model']])
     expect(() => breaksOf({ AGENTS_LOAD_BREAKS: 'program,moon' })).toThrow('"moon"')
@@ -49,6 +49,8 @@ describe('A8', () => {
   it('has a handbook as large as the company, or as large as it is told', () => {
     expect([partsOf({}, 1), partsOf({}, 0.1), partsOf({}, 0.001)]).toEqual([1_000_000, 100_000, 20_000])
     expect(partsOf({ AGENTS_LOAD_PARTS: '50000' }, 1)).toBe(50_000)
+    expect([waitingOf({}, 1_000), waitingOf({ AGENTS_LOAD_WAITING: '5000' }, 1_000)]).toEqual([1_000, 5_000])
+    for (const wrong of ['0', 'many', '1.5']) expect(() => waitingOf({ AGENTS_LOAD_WAITING: wrong }, 1)).toThrow('AGENTS_LOAD_WAITING')
     for (const wrong of ['12', 'many', '1.5e9']) expect(() => partsOf({ AGENTS_LOAD_PARTS: wrong }, 1)).toThrow('AGENTS_LOAD_PARTS')
   })
 

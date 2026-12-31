@@ -29,7 +29,7 @@ let otto: TestCaller
 let key: TestCaller
 let release: string
 beforeAll(async () => {
-  t = await createInstallation((text) => `${text.replace('    timeZone: ', '    features: [event_addresses, settings]\n    timeZone: ')}\nclientCertificateHeader: Client-Cert\n`)
+  t = await createInstallation((text) => `${text.replace('    timeZone: ', '    features: [event_addresses, settings]\n    timeZone: ')}\nclientCertificateHeader: Client-Cert\n`, undefined, { off: ['files'] })
   program = await t.start()
   ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
   otto = await addPerson(program, 'Otto', { finance: ['operator'] })

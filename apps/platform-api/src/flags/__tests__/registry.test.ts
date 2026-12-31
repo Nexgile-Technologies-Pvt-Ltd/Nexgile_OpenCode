@@ -51,6 +51,8 @@ describe('the registry', () => {
       ['cloud.personal_sign_ins', false, '2027-06-28'],
       // MCH-9 (#2334): off until its steps on #2294 are done
       ['cloud.own_machines', false, '2027-06-27'],
+      // MCH-10: a size that costs much, so it is turned on for one organisation at a time
+      ['cloud.gpu_size', false, '2027-06-28'],
       // PRQ-1: the automatic review of pull requests
       ['cloud.auto_review', false, '2027-06-27'],
       // EVR-3: dictation in the person's language, off until #2293 is done
@@ -904,7 +906,8 @@ describe('the registry', () => {
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // MCH-9: the organisation's own machines (their programs are refused in the service)
     for (const id of routes.keys()) if (id.startsWith('machines.')) expect(routes.get(id)).toEqual(['cloud.own_machines'])
-    expect(routes.get('workspaces.places')).toEqual(['cloud.own_machines'])
+    // MCH-10: that one is open while either of two switches is on, which the handler asks
+    expect(routes.has('workspaces.places')).toBe(false)
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
     // SGN-9: passing on, its lists too
@@ -1084,6 +1087,17 @@ describe('the registry', () => {
       'previews.rules',
       'previews.saveRules',
       'previews.update',
+      // PRQ-5: what a person says about one
+      'pullRequestReview.ask',
+      'pullRequestReview.deleteDraft',
+      'pullRequestReview.get',
+      'pullRequestReview.merge',
+      'pullRequestReview.questions',
+      'pullRequestReview.repair',
+      'pullRequestReview.save',
+      'pullRequestReview.saveDraft',
+      'pullRequestReview.send',
+      'pullRequestReview.talk',
       // PRQ-4: the list and the page of pull requests
       'pullRequests.commits',
       'pullRequests.differences',
@@ -1158,7 +1172,6 @@ describe('the registry', () => {
       'workspaces.create',
       'workspaces.line',
       'workspaces.line.ask',
-      'workspaces.places',
     ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'containers:add-packages': 'cloud.containers',

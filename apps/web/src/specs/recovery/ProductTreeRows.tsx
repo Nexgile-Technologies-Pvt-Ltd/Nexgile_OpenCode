@@ -293,8 +293,8 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
           {isApproved && <span className="inline-flex items-center gap-1 rounded-md border border-transparent bg-success-tint px-1.5 py-0.5 text-caption text-success" data-tree-approved=""><Check aria-hidden="true" className="size-3.5" />{t('specs.recovery.tree.approved')}</span>}
           {mark && <span title={mark.said} className="rounded-md border border-transparent bg-foreground/[0.06] px-1.5 py-0.5 text-caption text-secondary" data-tree-mark={f.changed.join(' ')}>{mark.word}</span>}
           {differs !== null && (
-            <span title={f.differences.map((d) => d.text).join('\n')} onClick={show} className="inline-flex max-w-52 min-w-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-info-tint px-1.5 py-0.5 text-caption font-medium text-info" data-tree-differs={differences}>
-              <DiffersIcon aria-hidden="true" className="size-3.5 shrink-0" /><span className="truncate">{differs}</span>
+            <span title={f.differences.map((d) => d.text).join('\n')} onClick={show} className="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md border border-transparent bg-info-tint px-1.5 py-0.5 text-caption font-medium text-info" data-tree-differs={differences}>
+              <DiffersIcon aria-hidden="true" className="size-3.5 shrink-0" /><span dir="auto" className="min-w-0 wrap-anywhere @md/tree:truncate">{differs}</span>
             </span>
           )}
           {parts > 0 && <span className="shrink-0 text-end text-secondary @md/tree:min-w-14" data-tree-parts={parts}>{t('specs.recovery.tree.parts', { count: parts, number: formatNumber(parts) })}</span>}

@@ -76,6 +76,7 @@ export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null, rul
       reporter: ticket.reporter,
       assignee: ticket.assignee,
       assigneeId: ticket.assigneeId,
+      agentId: ticket.agentId ?? null,
       sprint: ticket.sprint,
       labels: ticket.labels,
       components: ticket.components,

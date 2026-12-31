@@ -1213,7 +1213,7 @@ describe('the project event stream (M3)', () => {
     const e = s.events.find((x) => x.documentId === doc.id)!
     expect(e).toMatchObject({ type: 'document.changed', verb: 'specs.document.changed', objectType: 'document', objectId: doc.id })
     expect(e.id).toMatch(/^[1-9][0-9]*$/)
-    expect(Object.keys(e).sort()).toEqual(['at', 'documentId', 'id', 'objectId', 'objectType', 'type', 'verb'])
+    expect(Object.keys(e).sort()).toEqual(['at', 'documentId', 'id', 'objectId', 'objectType', 'specId', 'type', 'verb'])
     expect(s.text.includes('A private line 42.')).toBe(false)
     await s.close()
   })

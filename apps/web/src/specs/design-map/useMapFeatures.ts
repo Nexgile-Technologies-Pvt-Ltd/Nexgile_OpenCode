@@ -4,8 +4,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MapAbout, MapFeaturePlaces, MapFeatures } from '@nexgile/platform-client'
-import { LINKS_REBUILD_MS, useProjectEventsOf } from '../design-docs/links-store'
-import type { SpecsClient } from '../hooks/useSpecsProject'
+import { LINKS_REBUILD_MS } from '../design-docs/links-store'
+import { isOnlySums, type SpecsClient, useProjectEvents } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { indexOfFeatures, type MapFeatureIndex } from './map-features'
 
@@ -94,12 +94,12 @@ export function useMapFeatures(client: Pick<SpecsClient, 'call'>, orgId: string,
     (key, next) => void (next ? kept.set(key, next) : kept.delete(key)),
   )
   const later = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useProjectEventsOf(orgId, isOn ? projectId : null, () => true, () => {
+  useProjectEvents(orgId, isOn ? projectId : null, () => {
     void reload()
     // the links to the code are read out just after a new text is stored
     clearTimeout(later.current)
     later.current = setTimeout(() => void reload(), LINKS_REBUILD_MS)
-  })
+  }, undefined, false, isOnlySums)
   useEffect(() => () => clearTimeout(later.current), [reload])
   useEffect(() => {
     const back = () => document.visibilityState === 'visible' && void reload()

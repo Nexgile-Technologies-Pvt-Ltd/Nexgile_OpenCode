@@ -74,7 +74,7 @@ type SessionStatus = 'pending' | 'active' | 'awaitingInput' | 'complete' | 'erro
 /** An agent at an issue. `comment` is the first one of its thread, `source` the one that named the agent. */
 interface Session {
   id: string; app: string; issue: string; comment: string | null; source: string | null; creator: string | null; status: SessionStatus; plan: unknown[] | null; links: Array<{ label: string; url: string }>
-  activities: Activity[]; createdAt: number; updatedAt: number; endedAt: number | null
+  activities: Activity[]; createdAt: number; updatedAt: number; endedAt: number | null; dismissed: { by: string; at: number } | null
 }
 interface Stored { path: string; name: string; type: string; bytes: Uint8Array }
 
@@ -298,7 +298,7 @@ class Company {
     }
     if (values.delegate !== undefined && values.delegate !== issue.delegate) {
       from.delegateId = issue.delegate === null ? null : this.member(issue.delegate).id
-      what.delegate = values.delegate
+      Object.assign(what, { delegate: values.delegate, fromDelegate: issue.delegate, toDelegate: values.delegate })
       issue.delegate = values.delegate
     }
     if (values.labels !== undefined) {
@@ -372,7 +372,7 @@ class Company {
   open(issue: Issue, app: string, { creator = null, comment = null, source = null }: { creator?: string | null; comment?: Comment | null; source?: Comment | null }): Session {
     const at = this.now()
     const root = comment ?? this.say(issue, `This thread is for an agent session with ${this.member(app).name}.`, app)
-    const session: Session = { id: uuidOf(`linear/session/${this.around.next()}`), app, issue: issue.id, comment: root.id, source: source?.id ?? null, creator, status: 'pending', plan: null, links: [], activities: [], createdAt: at, updatedAt: at, endedAt: null }
+    const session: Session = { id: uuidOf(`linear/session/${this.around.next()}`), app, issue: issue.id, comment: root.id, source: source?.id ?? null, creator, status: 'pending', plan: null, links: [], activities: [], createdAt: at, updatedAt: at, endedAt: null, dismissed: null }
     this.sessions.push(session)
     this.touched()
     return session
@@ -384,6 +384,14 @@ class Company {
     if (!this.programScopes.includes('app:mentionable')) return
     const app = this.members.find((one) => one.app && [`https://${SITE}/${WORKSPACE}/profiles/${one.displayName}`, `@${one.displayName}`].some((name) => comment.body.includes(name)))
     if (app) this.open(issue, app.key, { creator: comment.by, comment: comment.parent === null ? comment : this.comments.find(({ id }) => id === comment.parent)!, source: comment })
+  }
+  /** "Dismissal stops its work and removes the issue delegate if no other active session needs it". */
+  dismiss(session: Session, by: string): void {
+    session.dismissed = { by, at: this.now() }
+    session.endedAt = session.updatedAt = this.now()
+    this.touched()
+    const issue = this.issue(session.issue)!
+    if (issue.delegate === session.app && !this.sessions.some((one) => one.issue === issue.id && one.app === session.app && one.dismissed === null && one.endedAt === null)) this.change(issue, { delegate: null }, by)
   }
   /** The last thing that was done says how a session stands. */
   act(session: Session, { by, content, source = null, ephemeral = false, signal = null, signalMetadata = null, id = uuidOf(`linear/activity/${this.around.next()}`) }: Pick<Activity, 'by' | 'content'> & Partial<Activity>): Activity {
@@ -640,7 +648,7 @@ class Asked {
     agentSession: () => ((found) => (found ? this.session(found) : null))(this.at.sessions.findLast(({ comment }) => comment === one.id)),
   })
   private readonly activity = (one: Activity): unknown => ({
-    ...one, createdAt: iso(one.createdAt), updatedAt: iso(one.createdAt), user: () => this.user(one.by), sourceComment: () => this.commentAt(one.source),
+    ...one, agentSession: () => this.session(this.at.sessions.find(({ activities }) => activities.includes(one))!), createdAt: iso(one.createdAt), updatedAt: iso(one.createdAt), user: () => this.user(one.by), sourceComment: () => this.commentAt(one.source),
     content: { ...one.content, __typename: `AgentActivity${one.content.type[0]!.toUpperCase()}${one.content.type.slice(1)}Content` },
   })
   private commentAt(id: string | null): unknown {
@@ -648,7 +656,7 @@ class Asked {
     return found ? this.comment(found) : null
   }
   private readonly session = (one: Session): unknown => ({
-    id: one.id, createdAt: iso(one.createdAt), updatedAt: iso(one.updatedAt), endedAt: iso(one.endedAt), dismissedAt: null, plan: one.plan, externalLinks: one.links, url: `${this.at.urlOf(this.at.issue(one.issue)!)}#agent-session-${one.id.slice(0, 8)}`,
+    id: one.id, createdAt: iso(one.createdAt), updatedAt: iso(one.updatedAt), endedAt: iso(one.endedAt), dismissedAt: iso(one.dismissed?.at ?? null), dismissedBy: () => (one.dismissed ? this.user(one.dismissed.by) : null), plan: one.plan, externalLinks: one.links, url: `${this.at.urlOf(this.at.issue(one.issue)!)}#agent-session-${one.id.slice(0, 8)}`,
     status: ['pending', 'active'].includes(one.status) && this.at.now() - one.updatedAt > STALE_MS ? 'stale' : one.status,
     appUser: () => this.user(one.app), creator: () => this.user(one.creator), issue: () => this.issue(this.at.issue(one.issue)!), comment: () => this.commentAt(one.comment), sourceComment: () => this.commentAt(one.source),
     activities: this.list(one.activities, this.activity, ({ id }) => ({ id }), ({ createdAt }) => ({ createdAt })),
@@ -661,7 +669,7 @@ class Asked {
     const both = <T>(field: string, view: (value: T) => unknown) => ({ [`from${field}`]: () => shown(what[`from${field}`], view), [`to${field}`]: () => shown(what[`to${field}`], view) })
     return {
       id: one.id, createdAt: iso(one.at), updatedAt: iso(one.at), actorId: at.member(one.by).id, actor: () => this.person(one.by), botActor: () => this.bot(one.by), issue: () => this.issue(at.issue(one.issue)!),
-      ...both<string>('State', (id) => this.state(at.states.find((state) => state.id === id)!)), ...both<string>('Assignee', this.user), ...both<string>('Parent', (id) => this.issue(at.issue(id)!)), ...both<string>('Project', (id) => this.project(at.projects.find((project) => project.id === id)!)),
+      ...both<string>('State', (id) => this.state(at.states.find((state) => state.id === id)!)), ...both<string>('Assignee', this.user), ...both<string>('Delegate', this.user), ...both<string>('Parent', (id) => this.issue(at.issue(id)!)), ...both<string>('Project', (id) => this.project(at.projects.find((project) => project.id === id)!)),
       ...both<string>('Cycle', (id) => this.cycle(at.cycles.find((cycle) => cycle.id === id)!)), ...both<string>('Team', (key) => this.team(at.teamOf(key))), ...both('Title', String), ...both('Priority', Number), ...both('Estimate', Number), ...both('DueDate', String),
       addedLabels: () => labels(what.added), removedLabels: () => labels(what.removed), addedLabelIds: what.added ?? null, removedLabelIds: what.removed ?? null, updatedDescription: what.description === true, archived: null, trashed: what.trashed ?? null,
     }
@@ -742,6 +750,10 @@ class Asked {
     webhook: ({ id }: { id: string }) => this.hook(this.hookNamed(id)),
     agentSession: ({ id }: { id: string }) => this.session(this.sessionNamed(id)),
     agentSessions: (args: PageArgs) => this.list(this.at.sessions.filter(({ issue }) => this.seen(this.at.issue(issue))), this.session, ({ id }) => ({ id }), ({ createdAt, updatedAt }) => ({ createdAt, updatedAt }))(args),
+    agentActivities: (args: PageArgs) => {
+      const all = this.at.sessions.filter(({ issue }) => this.seen(this.at.issue(issue))).flatMap((session) => session.activities.map((one) => ({ one, session, id: one.id })))
+      return this.list(all, ({ one }) => this.activity(one), ({ one, session }) => ({ id: one.id, agentSessionId: session.id, type: one.content.type, createdAt: iso(one.createdAt), updatedAt: iso(one.createdAt) }), ({ one }) => ({ createdAt: one.createdAt, updatedAt: one.createdAt }))(args)
+    },
   }
 
   // ── What somebody can change ──
@@ -1243,6 +1255,15 @@ export function createLinear(around: Around): AppService {
           here().newTeam(key, textIn(input, 'name'), input.private === true)
         },
       },
+      new_label: {
+        takes: '{ "name": "Vouchers", "team"?: "ENG" } makes a label, for every team or for one',
+        run(input) {
+          onlyFields(input, 'name', 'team')
+          const [name, team] = [textIn(input, 'name'), input.team === undefined ? null : teamIn(input)]
+          if (here().labels.some((one) => one.name.toLowerCase() === name.toLowerCase() && (one.team === null || team === null || one.team === team))) throw new BadCommand('name is a new one')
+          here().labels.push({ id: uuidOf(`linear/label/${team}/${name}`), name, isGroup: false, parent: null, team })
+        },
+      },
       rename_team: {
         takes: '{ "team": "ENG", "to": "PLAT", "name"?: "Platform" }: the key of a team, and of all its issues, is another one. The old one still finds them',
         run(input) {
@@ -1270,6 +1291,15 @@ export function createLinear(around: Around): AppService {
           const session = here().sessions.findLast(({ issue }) => issue === issueIn(input).id)
           if (!session) throw new BadCommand('this issue has no agent')
           here().act(session, { by: who(input, 'mia'), content: { type: 'prompt', body: 'Stop' }, signal: 'stop' })
+        },
+      },
+      dismiss: {
+        takes: '{ "issue": "ENG-2", "person"?: "mia" }: a person sends the agent of an issue away',
+        run(input) {
+          onlyFields(input, 'issue', 'person')
+          const session = here().sessions.findLast(({ issue, dismissed }) => issue === issueIn(input).id && dismissed === null)
+          if (!session) throw new BadCommand('this issue has no agent')
+          here().dismiss(session, who(input, 'mia'))
         },
       },
       comment: {

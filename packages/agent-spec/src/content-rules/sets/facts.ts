@@ -29,6 +29,8 @@ export const AREA_FACTS = {
   unused_keys: { page: 'access' },
   /** People with a role in the area who have not signed in for `UNUSED_DAYS`. */
   unused_people: { page: 'access' },
+  /** For so many days somebody with a role in the area has not signed in, or does not have the role for longer: the longest time of all of them. */
+  people_away_days: { page: 'access' },
   /** People who are administrators of the area. */
   administrators: { page: 'access' },
   /** People who check, as auditors, and who also act, as administrators, operators or builders. */

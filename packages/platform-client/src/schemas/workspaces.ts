@@ -49,15 +49,25 @@ export const isHiddenWorkspace = (kind: MachineKind): kind is (typeof HIDDEN_WOR
 /** A workspace that an agent of the platform works in. No person opens it. */
 export const isAgentWorkspace = (kind: MachineKind): boolean => kind !== 'interactive' && !isHiddenWorkspace(kind)
 
-/** CPU, memory, disk and process limits of a runner (docs/cloud/workspaces-and-runners.md has the sizes). */
-export const RESOURCE_CLASS_NAMES = ['small', 'medium', 'large'] as const
+/** The sizes without a graphics card: those of an environment, and of the machine of a thread. */
+export const PLAIN_RESOURCE_CLASS_NAMES = ['small', 'medium', 'large'] as const
+export type PlainResourceClassName = (typeof PLAIN_RESOURCE_CLASS_NAMES)[number]
+/**
+ * CPU, memory, disk and process limits of a runner (docs/cloud/workspaces-and-runners.md has the sizes). `gpu` (MCH-10) has one graphics card for itself: on a
+ * machine of the organisation that has one, and in our cloud where the plan names this size.
+ */
+export const RESOURCE_CLASS_NAMES = [...PLAIN_RESOURCE_CLASS_NAMES, 'gpu'] as const
 export type ResourceClassName = (typeof RESOURCE_CLASS_NAMES)[number]
+/** What stands for a size where one without a graphics card is needed. */
+export const plainSizeOf = (size: ResourceClassName): PlainResourceClassName => (size === 'gpu' ? 'large' : size)
 
 /** What a workspace of each class gets: its processors, its memory, and the disk it is made with (which never grows). */
 export const RESOURCE_CLASS_SIZES: Readonly<Record<ResourceClassName, Readonly<{ cpus: number; memoryMiB: number; diskGiB: number }>>> = {
   small: { cpus: 1, memoryMiB: 2048, diskGiB: 10 },
   medium: { cpus: 2, memoryMiB: 4096, diskGiB: 20 },
   large: { cpus: 4, memoryMiB: 8192, diskGiB: 40 },
+  // it fits on a computer with 16 GB, and the libraries and models that a card needs are large
+  gpu: { cpus: 4, memoryMiB: 12_288, diskGiB: 80 },
 }
 
 /** The caller's access: a workspace role (D11), or `manage` for an organisation owner or admin who was not added. */

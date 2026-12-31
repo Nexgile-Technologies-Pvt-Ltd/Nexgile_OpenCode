@@ -4,6 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AutomationStartedBy, CoworkThreadQuestion, TrackerConnectionKind } from '@nexgile/platform-client'
+import { productOf } from '../../trackers/products.ts'
 import type { TalkAccount, TicketNews } from '../../trackers/talk.ts'
 import { textArray } from '../../testing/store.ts'
 import { uuidArray } from '../store.ts'
@@ -47,10 +48,12 @@ export interface AgentProject {
   accountsAt: Date | null
   problem: string | null
   version: number
+  /** When a person changed them last. */
+  updatedAt: Date
 }
 
 const PROJECT = (tx: OrgTx) => tx.fragment`
-  tracker_id as "trackerId", assigned, mentioned, started_by as "startedBy", repository_id as "repositoryId", accounts, accounts_at as "accountsAt", problem, version`
+  tracker_id as "trackerId", assigned, mentioned, started_by as "startedBy", repository_id as "repositoryId", accounts, accounts_at as "accountsAt", problem, version, updated_at as "updatedAt"`
 
 /** The projects of Specs that follow this project of a tracker, the oldest first: one, or two when two connections see it. */
 export async function followersOf(tx: OrgTx, trackerIds: readonly string[]): Promise<string[]> {
@@ -105,6 +108,9 @@ export async function tokensSince(tx: OrgTx, trackerId: string): Promise<Date | 
   return row?.at ?? null
 }
 
+/** Below which address the ids of tickets are of one ticket each: where they are numbers in a project, that of the project. */
+export const placeOf = (tracker: { kind: TrackerConnectionKind; address: string; externalId: string }): string => (productOf(tracker.kind).talk?.idsOfProject ? `${tracker.address}#${tracker.externalId}` : tracker.address)
+
 export const isOwn = (accounts: readonly TalkAccount[], id: string | null | undefined): boolean => id !== null && id !== undefined && accounts.some((a) => a.id === id)
 /** Whether a name in a text is one of them: the tracker writes the handle there, where it has one. */
 export const isNamed = (accounts: readonly TalkAccount[], name: string): boolean => accounts.some((a) => (a.handle ?? a.id) === name)
@@ -132,6 +138,21 @@ export async function insertNews(tx: OrgTx, of: { trackerId: string; address: st
     on conflict (org_id, address, kind, change_id) do update set done_at = null, result = null, heard_at = excluded.heard_at, tracker_id = excluded.tracker_id
       where ticket_agent_news.kind = 'comment' and ticket_agent_news.result = 'not_for_it'
     returning id`
+  return rows.length > 0
+}
+
+/** Of these tickets, the comments that a webhook told of, by the ids that the copy has for them. */
+export async function commentsTold(tx: OrgTx, address: string, ticketIds: readonly string[], copyId: (id: string) => string): Promise<ReadonlySet<string>> {
+  const rows = await tx.named('ticket_agents.comments_told')<{ id: string }>`
+    select change_id as id from ticket_agent_news where org_id = ${tx.orgId} and address = ${address} and ticket_id = any(${textArray(ticketIds)}::text[]) and kind = 'comment'`
+  return new Set(rows.map((r) => copyId(r.id)))
+}
+/** Whether it is known what the tracker's own list of changes says: a webhook may have told it with another id and a moment sooner. */
+export async function toldAlready(tx: OrgTx, address: string, news: TicketNews, withinMs: number): Promise<boolean> {
+  const [to, from] = news.kind === 'assignee' ? [news.to, news.from] : [null, null]
+  const rows = await tx.named('ticket_agents.told_already')<{ one: number }>`
+    select 1 as one from ticket_agent_news where org_id = ${tx.orgId} and address = ${address} and ticket_id = ${news.ticket} and kind = ${news.kind}
+      and (change_id = ${news.change} or (kind <> 'comment' and to_account is not distinct from ${to} and from_account is not distinct from ${from} and told_at >= ${new Date(news.at.getTime() - withinMs)})) limit 1`
   return rows.length > 0
 }
 
@@ -163,10 +184,8 @@ export async function letNewsGo(tx: OrgTx, holder: string): Promise<void> {
 
 // ── the runs ─────────────────────────────────────────────────────────────────
 
-/** Somebody who said something to the agent and may not start work: they are told in the comment that changes. */
-export interface Aside {
-  account: TalkAccount
-}
+/** Somebody who said something to the agent and may not start work: they are told in the comment that changes. Or another place in the ticket where the agent was called, which waits for a word. */
+export type Aside = { account: TalkAccount } | { calls: string }
 export interface AgentRun {
   id: string
   trackerId: string
@@ -181,7 +200,7 @@ export interface AgentRun {
   askedByName: string | null
   round: number
   state: 'working' | 'ended'
-  endedAs: 'taken_away' | 'closed' | 'gone' | null
+  endedAs: 'taken_away' | 'closed' | 'gone' | 'told_to' | null
   endedBy: string | null
   textDigest: string
   textToldAt: Date | null
@@ -212,6 +231,14 @@ export async function runOfTicket(tx: OrgTx, address: string, ticketId: string):
   return row ?? null
 }
 
+/** The same for some tickets, as far as it is needed to see whether one of them holds something new. */
+export async function newestRuns(tx: OrgTx, address: string, ticketIds: readonly string[]): Promise<Map<string, Pick<AgentRun, 'state' | 'how' | 'roundAt' | 'textDigest'>>> {
+  const rows = await tx.named('ticket_agents.newest_runs')<Pick<AgentRun, 'ticketId' | 'state' | 'how' | 'roundAt' | 'textDigest'>>`
+    select distinct on (ticket_id) ticket_id as "ticketId", state, how, round_at as "roundAt", text_digest as "textDigest" from ticket_agent_runs
+    where org_id = ${tx.orgId} and address = ${address} and ticket_id = any(${textArray(ticketIds)}::text[]) order by ticket_id, (state = 'working') desc, created_at desc`
+  return new Map(rows.map((r) => [r.ticketId, r]))
+}
+
 export async function readRun(tx: OrgTx, by: { id: string } | { threadId: string }, opts: { lock?: boolean } = {}): Promise<AgentRun | null> {
   const which = 'id' in by ? tx.fragment`r.id = ${by.id}` : tx.fragment`r.thread_id = ${by.threadId}`
   const [row] = await tx.named('ticket_agents.run')<AgentRun>`select ${RUN(tx)} from ${RUN_FROM(tx)} where r.org_id = ${tx.orgId} and ${which} ${opts.lock ? tx.fragment`for no key update of r` : tx.fragment``}`
@@ -234,6 +261,13 @@ export async function goneAtWork(tx: OrgTx, trackerId: string): Promise<Array<{ 
   return tx.named('ticket_agents.gone_at_work')<{ address: string; ticketId: string }>`
     select r.address, r.ticket_id as "ticketId" from ticket_agent_runs r join tracker_items i on i.org_id = r.org_id and i.tracker_id = r.tracker_id and i.external_id::text = r.ticket_id and i.state = 'gone'
     where r.org_id = ${tx.orgId} and r.tracker_id = ${trackerId} and r.state = 'working'`
+}
+
+/** The tickets of this project with an agent at work, the ones that began first. */
+export async function ticketsAtWork(tx: OrgTx, trackerId: string, limit: number): Promise<string[]> {
+  const rows = await tx.named('ticket_agents.tickets_at_work')<{ id: string }>`
+    select ticket_id as id from ticket_agent_runs where org_id = ${tx.orgId} and tracker_id = ${trackerId} and state = 'working' order by created_at, id limit ${limit}`
+  return rows.map((r) => r.id)
 }
 
 /** Whether another run is at work on the ticket. */
@@ -302,12 +336,13 @@ export async function wantComment(tx: OrgTx, run: Pick<AgentRun, 'id' | 'tracker
   return row ?? null
 }
 
-/** An answer to somebody: once for each person and ticket, with other words when the reason is another one. Answers its id when there is something to write. */
-export async function wantRefusal(tx: OrgTx, of: { trackerId: string; address: string; ticketId: string; account: TalkAccount; why: string }, now: Date): Promise<string | null> {
+/** An answer to somebody: once for each person and ticket, with other words when the reason is another one; `eachTime`: every time, because the tracker shows each question in a place of its own. Answers its id when there is something to write. */
+export async function wantRefusal(tx: OrgTx, of: { trackerId: string; address: string; ticketId: string; account: TalkAccount; why: string; eachTime?: boolean }, now: Date): Promise<string | null> {
   const [row] = await tx.named('ticket_agents.want_refusal')<{ id: string }>`
     insert into ticket_agent_comments (id, org_id, tracker_id, address, ticket_id, kind, account, account_name, words, created_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${of.trackerId}, ${of.address}, ${of.ticketId}, 'refusal', ${of.account.id}, ${of.account.name}, ${{ why: of.why, account: of.account }}::jsonb, ${now})
-    on conflict (org_id, address, ticket_id, account) where run_id is null do update set words = excluded.words, tracker_id = excluded.tracker_id where ticket_agent_comments.words->>'why' is distinct from excluded.words->>'why'
+    on conflict (org_id, address, ticket_id, account) where run_id is null do update set words = excluded.words, tracker_id = excluded.tracker_id
+      ${of.eachTime ? tx.fragment`, id = excluded.id, state = 'wanted', external_id = null, digest = null, said = null, tried_at = null, written_at = null, created_at = excluded.created_at` : tx.fragment`where ticket_agent_comments.words->>'why' is distinct from excluded.words->>'why'`}
     returning id`
   return row?.id ?? null
 }

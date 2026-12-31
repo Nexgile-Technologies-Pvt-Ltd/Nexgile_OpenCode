@@ -8,3 +8,4 @@ export * from './git-folders.ts';
 export * from './session-git.ts';
 export * from './systems.ts';
 export * from './system-tree.ts';
+export * from './graphics.ts';

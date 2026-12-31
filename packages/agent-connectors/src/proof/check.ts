@@ -501,6 +501,11 @@ export class Check {
     const began = this.clock()
     for (let time = 0; ; time++) {
       const outcome = await this.patiently(() => this.doors.read(this.callOf(action, input, limit)))
+      // a question for the end of something that is not over yet: it is asked again, as in a run
+      if (outcome.kind !== 'done' && outcome.code === 'still_at_work' && this.asked - began < patience) {
+        await this.waitsForIt(time)
+        continue
+      }
       if (outcome.kind !== 'done') return this.judge(outcome, action)
       this.sees(outcome.output)
       const wrong = unlike(outcome.output, wanted) ?? (holds === undefined || (await holdsWords(outcome, holds)) ? null : 'file')

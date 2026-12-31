@@ -6,8 +6,8 @@ everywhere until the steps that need a real machine and a real key for releases 
 ([#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294)).
 
 > **State.** Tried with real containers of the runner image on one Linux machine, behind a made-up company proxy with a certificate of its own, and with a key for
-> releases made for the tests. What needs a machine of a customer, a small virtual machine for each workspace, a graphics card, or our real key for releases was not
-> tried yet: its steps stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
+> releases made for the tests. A graphics card was made up of devices that every computer has. What needs a machine of a customer, a small virtual machine for each
+> workspace, a real graphics card, or our real key for releases was not tried yet: its steps stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294).
 
 1. [What stays on the machine, and what passes through us](#what-stays-on-the-machine-and-what-passes-through-us)
 2. [What the machine needs](#what-the-machine-needs)
@@ -18,12 +18,14 @@ everywhere until the steps that need a real machine and a real key for releases 
 7. [How safe it is](#how-safe-it-is)
 8. [The connection](#the-connection)
 9. [Workspaces on a machine](#workspaces-on-a-machine)
-10. [Who may do what](#who-may-do-what)
-11. [New versions](#new-versions)
-12. [When something is wrong](#when-something-is-wrong)
-13. [Take everything off](#take-everything-off)
-14. [What is different from a workspace in our cloud](#what-is-different-from-a-workspace-in-our-cloud)
-15. [Releasing a version](#releasing-a-version) (for Nexgile)
+10. [Pools](#pools)
+11. [Graphics cards](#graphics-cards)
+12. [Who may do what](#who-may-do-what)
+13. [New versions](#new-versions)
+14. [When something is wrong](#when-something-is-wrong)
+15. [Take everything off](#take-everything-off)
+16. [What is different from a workspace in our cloud](#what-is-different-from-a-workspace-in-our-cloud)
+17. [Releasing a version](#releasing-a-version) (for Nexgile)
 
 ## What stays on the machine, and what passes through us
 
@@ -58,6 +60,7 @@ Never an address, a user or the name of a network. The address from which the pr
 | small | 1 | 2 GB | 10 GB |
 | medium | 2 | 4 GB | 20 GB |
 | large | 4 | 8 GB | 40 GB |
+| [with a graphics card](#graphics-cards) | 4 | 12 GB | 80 GB |
 
 How many run at once follows from the memory: the platform keeps 1 GB for the system and never gives out more memory than there is, and gives each processor out twice,
 because most workspaces wait most of the time. A machine with 16 processors and 64 GB runs 15 medium ones. Workspaces that sleep need only their disk.
@@ -141,6 +144,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 | `network.only` | Of the hosts that your organisation allows, workspaces here reach these only: `host`, `*.domain`, `host:port`. |
 | `network.reach` | The parts of your own network in which an allowed host may stand. Without it none is reached. |
 | `updates` | Whether new versions come by themselves, and in which hours by this machine's clock. `releaseKeys`: more keys whose releases count. |
+| `graphics` | Which [graphics cards](#graphics-cards) workspaces get, and an image with more libraries for them. |
 | `image` | An image of your own for the workspaces, made from ours, that Docker on this machine has. |
 
 `nexgile-machine check` looks at the file, at Docker, at the disk, at the sandbox of a workspace and at the way to Nexgile, and says what is wrong in words.
@@ -267,13 +271,13 @@ disagree, the choice is refused with a sentence that names the pool. It also hol
   another repository: name it too.
 - **Repositories of two pools in one workspace.** When each pool wants it for itself, the workspace has no place and is refused; make one for each.
 - **People.** A rule for a person holds for the workspaces that they own, not for the agents of a project that they happen to own.
-- **Environments that are built ahead** are built in our cloud. One with a repository that must not be there is not built, and its page says why. A workspace on a machine installs what it needs itself.
+- **Environments that are built ahead** are built in our cloud. One with a repository that must not be there is not built, and its page says why, once and not each night. A workspace on a machine installs what it needs itself.
 - **The rule is about workspaces**, where code is checked out and run. What a page asks the Git server for, such as the changed files of a pull request, passes through our platform as before.
 - **What was in our cloud before the rule** stays there until it is deleted: the disk of an older workspace, its snapshots, an environment that was built. Such a workspace cannot start any more; push what is in it before you
   make the rule, or loosen the rule for a moment. The page lists them before you save. The workspaces of agents hold only copies of what is in Git: they are deleted with the change and made again in the right place.
 
 **A pool without room.** The workspace waits and says which place in the line it has. It starts by itself when a machine of the pool has room or comes back, in the order of the line: people before agents, and nobody
-overtakes. A workspace that has run already waits for its own machine, because its disk is there. What no machine of the pool can ever take, such as a size that is larger than each of
+overtakes. (One that waits for nothing but a graphics card holds up only those that need one, too.) A workspace that has run already waits for its own machine, because its disk is there. What no machine of the pool can ever take, such as a size that is larger than each of
 them, is refused at once. A pool with no machine yet, or whose machines are all away or paused, is waited for as well.
 
 **Changing a pool, taking a machine out, removing a pool.** When a workspace could not start any more after the change, the page names each one and asks. What runs goes on until it stops. A workspace that waits for a pool that
@@ -289,6 +293,49 @@ Over the API: `POST`, `PUT` and `DELETE` on `/api/v1/orgs/{orgId}/machine-pools`
 
 Two things are simpler than they could be. Where `specs.full_depth` is off, the work of an agent for a full pool is not kept in the line of the project; it is refused with a sentence and can be started again. And an agent that is
 idle on a machine of the pool is not put to sleep early for somebody who waits; it stops after its own time.
+
+## Graphics cards
+
+A workspace of the size **With a graphics card** has one card of its machine for itself, for as long as it runs. The size is in the list as soon as a machine that a person may use has a card
+that is ready, and says its kind and its memory: "NVIDIA RTX PRO 6000 (96 GB)". Nothing of our plan has to include it, because the card is yours. A machine with two cards runs two such workspaces; a third one
+waits in a pool, or is refused where nobody waits. Workspaces of the other sizes go to a machine without a card while there is one with room.
+
+**What the machine needs besides:** the driver of the card, and something that tells Docker of it by the [Container Device Interface](https://github.com/cncf-tags/container-device-interface):
+
+- **NVIDIA:** the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) 1.18 or later, which writes the list of the cards
+  itself, and Docker 28.3 or later, which reads it without a setting.
+- **AMD, Intel and others:** the tool of their maker that writes such a list. `docker info` shows under *Discovered Devices* what Docker knows.
+
+`nexgile-machine check` tries each card in a container that is as confined as a workspace, and says what is in the way; so does the page of the machine. A card counts from the moment that a workspace could really open it.
+
+```json
+"graphics": {
+  "devices": ["nvidia.com/gpu=0", { "device": "vendor.test/card=a", "name": "Card for tests", "memoryGiB": 24 }],
+  "libraries": { "image": "registry.acme.test/cuda-libraries@sha256:…", "folder": "/usr/local/cuda" }
+}
+```
+
+| Setting | What it says |
+| --- | --- |
+| `graphics.devices` | The cards for workspaces, by Docker's names. Without it every card that Docker knows of NVIDIA, AMD and Intel; `[]` for none. `name` and `memoryGiB` where the program cannot find them out. A part of a card that you divided is a device of its own, such as `nvidia.com/gpu=0:1`. |
+| `graphics.libraries` | An image with more than the driver, such as the libraries and the compiler of CUDA, and the folder in it. The machine fetches it once, keeps it once, and each workspace with a card reads it at `/opt/graphics`. The image of the workspaces has none of them, because they are many gigabytes. |
+
+**In the workspace** the commands of a person and of an agent and the terminal have the devices of the card in `/dev`, and find the driver's libraries and programs (`nvidia-smi`) and those of `graphics.libraries` by themselves:
+`LD_LIBRARY_PATH` names them, and `CUDA_HOME` where there is a compiler. The runner's own processes, the helpers of the editor and a chat that is kept apart get no card.
+
+**What a card does not do here:**
+
+- It is for computing. A window that is drawn in the workspace is still drawn by the processor.
+- With `"isolation": "microvm"` a workspace gets none: the small virtual machine passes no card on.
+- Containers that somebody starts inside a workspace get none.
+- Nothing on the card is divided: a workspace has the whole of what one device is. How busy it is, the page does not say.
+
+**How safe it is.** The driver of a card is a part of the machine's kernel, and a workspace with a card talks to it. That is one door more than the others have. On a machine with cards, keep the driver up to date, and let only
+[trusted people](#how-safe-it-is) have workspaces there if the code that runs is not your own. A card that one workspace had goes to the next one, and most cards do not clear their memory in between: do not
+share a machine with cards between people who must not see each other's data.
+
+**When a card is gone** (its driver was updated, or it broke), what runs goes on as far as it can, and the workspace does not start again on that machine: it says that the machine has no card that is ready.
+Another size in its settings starts it without one.
 
 ## Who may do what
 
@@ -323,6 +370,7 @@ keys, tokens or anything that a workspace wrote.
 | It was cloned | The copy is refused. Take `/var/lib/nexgile-machine` off the copy and pair it with a key of its own. |
 | Its certificate ended, after 30 days away | Make a key for this machine again. It keeps its name and its workspaces. |
 | It is gone for good | Remove it on the page. Its workspaces say so and can be deleted. What was pushed is on your Git server. |
+| No workspace gets a graphics card | The page of the machine, `status` and `check` say why. Mostly: Docker does not know the card yet, or only root may open its devices ([above](#graphics-cards)). |
 | `Docker here has no image`, `The sandbox … does not start` | The words after it say why. Until it is right the machine gets no work. |
 
 **You are told without looking at the page.** Whoever may look after the machines gets a notice in the app and an email, which they can switch off under their notifications, when nothing was heard of a

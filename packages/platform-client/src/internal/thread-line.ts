@@ -19,7 +19,7 @@
 import { z } from 'zod'
 import { Id } from '../schemas/common.ts'
 import { ThreadId, ThreadMachine } from '../schemas/thread-machines.ts'
-import { RESOURCE_CLASS_NAMES } from '../schemas/workspaces.ts'
+import { PLAIN_RESOURCE_CLASS_NAMES } from '../schemas/workspaces.ts'
 
 export const THREAD_MACHINES_ROUTE = 'thread-machines'
 export const THREAD_HOME_ROUTE = 'thread-home'
@@ -38,8 +38,8 @@ export const RunnerThreadMachines = z.object({
   /** How many machines of the organisation may work at once, this workspace included; null: no limit. */
   max: z.number().int().min(0).nullable(),
   /** The sizes that the organisation's plan has, the smallest first, and the workspace's own, which a machine gets when nobody says one. A platform from before says neither. */
-  sizes: z.array(z.enum(RESOURCE_CLASS_NAMES)).optional(),
-  ownSize: z.enum(RESOURCE_CLASS_NAMES).optional(),
+  sizes: z.array(z.enum(PLAIN_RESOURCE_CLASS_NAMES)).optional(),
+  ownSize: z.enum(PLAIN_RESOURCE_CLASS_NAMES).optional(),
   items: z.array(ThreadMachine.loose()).max(100),
 })
 export type RunnerThreadMachines = z.infer<typeof RunnerThreadMachines>
@@ -49,7 +49,7 @@ const Person = Id.nullable()
 
 export const RunnerThreadMachineStart = z.strictObject({
   threadId: ThreadId,
-  resourceClass: z.enum(RESOURCE_CLASS_NAMES).optional(),
+  resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES).optional(),
   userId: Person,
 })
 export type RunnerThreadMachineStart = z.infer<typeof RunnerThreadMachineStart>

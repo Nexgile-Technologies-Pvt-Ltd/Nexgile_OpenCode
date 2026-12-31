@@ -15,6 +15,7 @@ const source = (text: string, key = 'S1', name = 'handbook.md'): ShownSource => 
 
 interface Setup {
   pages: Record<string, string>
+  kind?: PageNow['kind']
   play?: DepthPlay
   sources?: ShownSource[]
   mayChange?: boolean
@@ -41,7 +42,7 @@ async function run(setup: Setup) {
   const kept = new Map<string, readonly KeptRequirement[]>()
   let notes: readonly SourceNote[] | null | undefined
   let shared: SharedNotes['of'] | null | undefined
-  const now = (key: string): PageNow => ({ key, title: key, kind: 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map() })
+  const now = (key: string): PageNow => ({ key, title: key, kind: setup.kind ?? 'requirements', markdown: markdown.get(key)!, mayChange: setup.mayChange ?? true, questions: [], toLook: setup.toLook ?? null, settled: setup.settled ?? new Map() })
   const work: DepthWork = {
     pages: [...markdown.keys()].map(now), sources: setup.sources ?? [], files: setup.sources ?? [], sourcesLeftOut: 0, people: [{ key: 'P1', name: 'Kim', role: 'owner of the project' }], cases: CASES, language: 'English', otherPages: [],
     known: (_, sha) => setup.known?.get(sha)?.course ?? null, notes: setup.notes ?? null, tree: setup.tree ?? null,
@@ -53,7 +54,7 @@ async function run(setup: Setup) {
     },
     async write(key, some) {
       edits.push([...some])
-      const text = withCriteria(markdown.get(key)!, 'requirements', some.map((e) => ({ requirement: e.requirement.anchor, add: e.add.map((a) => a.text), change: e.change })), 'en')
+      const text = withCriteria(markdown.get(key)!, setup.kind ?? 'requirements', some.map((e) => ({ requirement: e.requirement.anchor, add: e.add.map((a) => a.text), change: e.change })), 'en')
       const after = setup.written ? setup.written(text, edits.length) : text
       if (after === null) return null
       markdown.set(key, after)
@@ -154,6 +155,27 @@ describe('the check of depth on a page', () => {
     const got = await run({ pages: { Vouchers: text }, play: both(false) })
     expect(got.courses()[0]!.cases.done_twice).toMatchObject({ is: 'question', question: { question: 'What happens (done_twice)?' } })
     expect(got.asked.filter((p) => depthPromptKind(p) === 'proof').flatMap((p) => p.match(/^- G\d+: .*/gm) ?? [])).toEqual(['- G2: R1, done_twice: <untrusted_claim>asked by the question: Up to which amount is a voucher taken?</untrusted_claim>'])
+  })
+
+  test('several writers ask the same: it is one question', async () => {
+    const titles = Array.from({ length: 9 }, (_, i) => `Step ${String.fromCharCode(65 + i)}`)
+    let n = 0
+    const fill = () => ({ do: 'question', question: n++ % 2 ? 'Who may do it a second time, and until when?' : 'Who may do it a second time, and until when', why: 'Nobody says it.', answers: [] })
+    const got = await run({ pages: { Vouchers: page(...titles.map((title, i) => requirement(i + 1, title, [FULL[0]!, FULL[1]!]))) }, play: { fill } })
+    expect(got.count('fill')).toBeGreaterThan(1)
+    const questions = got.courses().map((c) => c.cases.done_twice!.question!)
+    expect(questions).toHaveLength(9)
+    expect(new Set(questions.map((q) => `${q.key} ${q.question}`)).size).toBe(1)
+    // another word is another question, although nearly all others are the same
+    const other = await run({ pages: { Vouchers: page(...titles.map((title, i) => requirement(i + 1, title, [FULL[0]!, FULL[1]!]))) } })
+    expect(new Set(other.courses().map((c) => c.cases.done_twice!.question!.question)).size).toBe(9)
+  })
+
+  test('a reason names what people see: the number of a criterion, and the title of a requirement', async () => {
+    const got = await run({ pages: { Vouchers: page(requirement(1, 'Pay with a voucher', FULL.slice(0, 2)), requirement(2, 'Give one back', FULL)) }, sources: [source('Nothing.')], play: { notNeeded: { done_twice: 'R2 is about that, and R1.2 with handbook S1.' } } })
+    expect(got.courses()[0]!.cases.done_twice).toMatchObject({ is: 'not_needed', why: '"Give one back" is about that, and 1.2 with handbook handbook.md.' })
+    const feature = await run({ kind: 'feature', pages: { Vouchers: `## Requirements\n\n### REQ-VOU-001: Pay with a voucher\n\n**User Story:** As a clerk, I want it.\n\n#### Acceptance Criteria\n\n1. ${FULL[0]}\n2. ${FULL[1]}\n` }, play: { notNeeded: { done_twice: 'R1 says it, R1.2 too.' } } })
+    expect(feature.courses()[0]!.cases.done_twice).toMatchObject({ is: 'not_needed', why: 'REQ-VOU-001 says it, AC-VOU-001.2 too.' })
   })
 
   test('three rounds at most: what the reader still misses is a question then, with what both said', async () => {

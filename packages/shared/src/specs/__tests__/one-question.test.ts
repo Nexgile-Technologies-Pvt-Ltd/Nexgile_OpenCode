@@ -13,6 +13,7 @@ describe('the rules', () => {
       'one question at a time',
       'where it asks for several, ask the most important one now',
       'Never ask what a source says already',
+      'What one source says and no other contradicts is settled',
       '`why`: one sentence',
       'two to four answers',
       '`for` and `against`',
@@ -65,6 +66,8 @@ test('where the course stands', () => {
   expect(agentChatCourseLines({ asked: 0, enough: false })[0]).toContain('one question on the card')
   expect(agentChatCourseLines({ asked: 1, enough: false })[0]).toStartWith('You have asked 1 question in a row. At most 9 more')
   expect(agentChatCourseLines({ asked: 1, enough: false })[0]).toContain('straight into the card')
+  // what one source alone says is no question, at the second card as at the first
+  expect(agentChatCourseLines({ asked: 1, enough: false })[0]).toContain('is settled and no question')
   expect(agentChatCourseLines({ asked: 10, enough: false })[0]).toContain('after that you may ask how to go on')
   expect(agentChatCourseLines({ asked: 10, enough: false })[0]).toContain('ask_questions is refused')
   expect(agentChatCourseLines({ asked: 2, enough: true })[0]).toContain('Write now')

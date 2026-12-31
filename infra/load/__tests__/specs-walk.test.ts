@@ -1,11 +1,13 @@
 /** The parts of the walk through a very large product (WLK-4) that need no database: the recorded pages, the book, the size of the long runs, and the check of what was written. */
 import { describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { connect, createServer, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROUTES } from '@nexgile/platform-client'
 import { allTitles } from '../../../apps/platform-api/test/helpers/tree-run.ts'
 import { countMarks, tellsTooMuch, treeProblems } from '../specs/check-written.ts'
+import { OwnDoor } from '../specs/door.ts'
 import { EventLines, eventSourceOf } from '../specs/event-source.ts'
 import { Book, memoryOfConnections, rowsOf, slowQueries, timesOf } from '../specs/measure.ts'
 import { filled, inTurn, longestRow, nameOf, OFTEN, PLACES, readPages, withPlaces, type Places } from '../specs/pages.ts'
@@ -232,4 +234,78 @@ describe('the long runs', () => {
     expect(pageMsFor([run(40), run(20)], 3_600_000)).toBe(Math.round(3_600_000 / 14))
     expect(pageMsFor([], 1_000)).toBe(1_000)
   })
+})
+
+describe('the door before the database', () => {
+  /** Sends back all that it gets, and after `bye` a last word before it hangs up. */
+  const echo = () =>
+    createServer((socket) => {
+      socket.on('error', () => {})
+      socket.on('data', (bytes) => (String(bytes) === 'bye' ? socket.end(Buffer.alloc(3_000_000, 'z')) : socket.write(bytes)))
+    })
+  const behindDoor = async (work: (door: OwnDoor, connected: () => Promise<Socket>) => Promise<void>) => {
+    const server = echo()
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const door = await OwnDoor.before(`postgres://somebody@127.0.0.1:${(server.address() as { port: number }).port}/some`)
+    const sockets: Socket[] = []
+    try {
+      await work(door, async () => {
+        const [host, port] = door.address.split(':')
+        const socket = connect(Number(port), host)
+        sockets.push(socket)
+        socket.on('error', () => {})
+        await new Promise((resolve) => socket.once('connect', resolve))
+        return socket
+      })
+    } finally {
+      for (const socket of sockets) socket.destroy()
+      await door.close()
+      server.close()
+    }
+  }
+  /** What comes until there is so much, or until the other side hangs up. */
+  const readFrom = (socket: Socket, length = Number.POSITIVE_INFINITY) =>
+    new Promise<Buffer>((resolve) => {
+      const parts: Buffer[] = []
+      const isDone = () => parts.reduce((n, part) => n + part.length, 0) >= length
+      socket.on('data', (bytes) => (parts.push(bytes), isDone() && resolve(Buffer.concat(parts))))
+      socket.once('close', () => resolve(Buffer.concat(parts)))
+    })
+
+  it('lets everything through in its order, also much of it at once to somebody who reads slowly', () =>
+    behindDoor(async (_, connected) => {
+      const socket = await connected()
+      const sent = Buffer.from(Array.from({ length: 1_000_000 }, (_, i) => String(i)).join(' '))
+      const read = readFrom(socket, sent.length)
+      socket.pause()
+      socket.write(sent)
+      await Bun.sleep(200)
+      socket.resume()
+      expect((await read).equals(sent)).toBe(true)
+    }))
+
+  it('the last word of the database comes whole before the connection ends', () =>
+    behindDoor(async (_, connected) => {
+      const socket = await connected()
+      const read = readFrom(socket)
+      socket.write('bye')
+      expect((await read).length).toBe(3_000_000)
+    }))
+
+  it('while it is shut every connection is cut and nobody comes in; afterwards all is as before', () =>
+    behindDoor(async (door, connected) => {
+      const before = await connected()
+      const first = readFrom(before, 2)
+      before.write('hi')
+      expect(String(await first)).toBe('hi')
+      const cut = new Promise((resolve) => before.once('close', resolve))
+      const shut = door.shutFor(400)
+      await cut
+      expect((await readFrom(await connected())).length).toBe(0)
+      await shut
+      const after = await connected()
+      const again = readFrom(after, 5)
+      after.write('again')
+      expect(String(await again)).toBe('again')
+    }))
 })

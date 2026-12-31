@@ -29,12 +29,15 @@ const isFilledIn = (value: string | undefined): boolean => value !== undefined &
 export const isOwnServer = ({ own_server: own }: Pick<AppDescription, 'own_server'>, fields: Readonly<Record<string, string>>): boolean =>
   own !== undefined && Object.hasOwn(fields, own.setting) && isFilledIn(fields[own.setting])
 
+/** The addresses that take a signature with words of its own, and no key. */
+export const signsAt = ({ sign_in: { key } }: Pick<AppDescription, 'sign_in'>): string[] => (typeof key?.as === 'object' && 'signs' in key.as && key.as.signs ? key.as.signs.at : [])
+
 /** The settings that nobody has filled in, and without which the interface at this address is not there (`own_tokens`). */
 export const unsaidFor = ({ addresses }: Pick<AppDescription, 'addresses'>, name: string, fields: Readonly<Record<string, string>>): string[] =>
   [...new Set(referencesIn(addresses[name]).flatMap(([root, field]) => (root === 'settings' && !isFilledIn(fields[field!]) ? [field!] : [])))]
-function withoutUnsaid<App extends Partial<Pick<AppDescription, 'addresses' | 'own_tokens'>>>(app: App, fields: Readonly<Record<string, string>>): App {
+function withoutUnsaid<App extends Partial<Pick<AppDescription, 'addresses' | 'own_tokens'>> & Pick<AppDescription, 'sign_in'>>(app: App, fields: Readonly<Record<string, string>>): App {
   const { addresses = {}, own_tokens: own = {} } = app
-  const unsaid = Object.keys(own).filter((name) => unsaidFor({ addresses }, name, fields).length > 0)
+  const unsaid = [...Object.keys(own), ...signsAt(app)].filter((name) => unsaidFor({ addresses }, name, fields).length > 0)
   return unsaid.length === 0 ? app : { ...app, addresses: Object.fromEntries(Object.entries(addresses).filter(([name]) => !unsaid.includes(name))) }
 }
 

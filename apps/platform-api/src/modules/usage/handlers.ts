@@ -6,7 +6,7 @@
  */
 import { CSV_BEGIN, csvCell, csvLines } from '@nexgile/shared/audit/csv'
 import type { OrgTx } from '@nexgile/db'
-import { USAGE_THREADS_MAX, USAGE_WITHOUT_PRICE_MAX, type ResourceClassName, type ROUTES } from '@nexgile/platform-client'
+import { USAGE_THREADS_MAX, USAGE_WITHOUT_PRICE_MAX, type PlainResourceClassName, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import { auditActor } from '../../audit/route-hook.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
@@ -121,7 +121,7 @@ export function usageHandlers(deps: AppDeps): {
       userId: string | null
       displayName: string | null
       createdAt: Date
-      resourceClass: ResourceClassName
+      resourceClass: PlainResourceClassName
       isGone: boolean
       seconds: number
     }>`

@@ -89,6 +89,27 @@ func TestLinksAreFollowed(t *testing.T) {
 	}
 }
 
+func TestKeptBack(t *testing.T) {
+	const block, mb = 4096, int64(1) << 20
+	gb := 1024 * mb
+	for _, c := range []struct {
+		what                       string
+		disk, free, space, writing int64
+		want                       int64
+	}{
+		{"room for all of it: ext4's own number", 8 * gb, 6 * gb, 9 * gb, 0, 4096},
+		{"a small disk", 100 * mb, 90 * mb, 9 * gb, 0, 100 * mb / block / 50},
+		{"larger than what is left beside it", 20 * gb, 18 * gb, 5 * gb, 0, (18*gb - 5*gb + 512*mb) / block},
+		{"what is on its way to the disk counts", 20 * gb, 18 * gb, 5 * gb, 200 * mb, (18*gb - 5*gb + 712*mb) / block},
+		{"nothing is left: nothing more can be written", 20 * gb, 18 * gb, 300 * mb, 0, 18 * gb / block},
+		{"nothing is left, and Docker's disk is full", 8 * gb, 0, 0, 0, 4096},
+	} {
+		if got := keptBack(c.disk/block, c.free/block, block, c.space, c.writing); got != c.want {
+			t.Errorf("%s: %d, not %d", c.what, got, c.want)
+		}
+	}
+}
+
 func TestNoRoom(t *testing.T) {
 	const gb = 1 << 30
 	for _, c := range []struct {

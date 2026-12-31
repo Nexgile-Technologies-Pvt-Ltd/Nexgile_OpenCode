@@ -9,7 +9,7 @@ export const REQUEST_KINDS = ['know', 'copy', 'correct', 'delete', 'limit', 'no_
 export type RequestKind = (typeof REQUEST_KINDS)[number]
 export const isRequestKind = (word: string): word is RequestKind => REQUEST_KINDS.some((kind) => kind === word)
 
-export const REQUEST_LAWS = ['gdpr', 'ccpa', 'pdpa-sg', 'hipaa'] as const satisfies readonly LawSetId[]
+export const REQUEST_LAWS = ['gdpr', 'ccpa', 'pdpa-sg', 'privacy-au', 'hipaa'] as const satisfies readonly LawSetId[]
 export type RequestLaw = (typeof REQUEST_LAWS)[number]
 
 export const REQUEST_ANSWERS = ['done', 'partly', 'refused'] as const

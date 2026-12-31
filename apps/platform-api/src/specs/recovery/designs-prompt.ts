@@ -192,7 +192,7 @@ export function designsPromptLines(p: DesignsPrompt): string[] {
       ? [
           '`open` of propose_document has one entry for each open point of the feature, and the server writes the section from them. Do not write that section yourself. In each entry:',
           '',
-          '- `flag`: the key in front of the point.',
+          '- `flag`: the key in front of the point. Only here: a reader does not know it. Where the text of a design names an open point, it says its number.',
           ...(isNew
             ? ['- `today`: one or two sentences: what the design goes on with until somebody decides, and why.', '- `otherwise`: one or two sentences: what changes in the design when it is decided the other way, in which part, and what else that touches.']
             : [

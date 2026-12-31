@@ -123,6 +123,13 @@ credentials and sees the same chats. So:
 | `small` (default) | 1 | 2 GiB | 10 GiB | 1024 |
 | `medium` | 2 | 4 GiB | 20 GiB | 2048 |
 | `large` | 4 | 8 GiB | 40 GiB | 4096 |
+| `gpu` | 4 | 12 GiB | 80 GiB | 4096, and one graphics card |
+
+**`gpu`** (MCH-10) is there only where there are cards, and `GET /api/v1/orgs/{orgId}/workspace-places?size=gpu` names their kind and memory for each place. On
+[machines of the organisation](own-machines.md#graphics-cards) it needs nothing more. In our cloud it takes three things: a provider whose runners have a card
+([Kubernetes](runner-hosting.md#nodes-with-a-graphics-card)), the switch `cloud.gpu_size`, and a plan that names `gpu` in `runner.resource_classes`; a plan without a list has every size but this one. A workspace whose
+size has no card any more keeps running, and does not start again until it gets another size (409 `no_machine` with `problem: "no_card"`). Environments, the machines of threads and the workspaces of
+agents have the first three sizes only.
 
 The sizes are `RESOURCE_CLASSES` in `provider.ts` (OPS-08 measures them). A new class or time zone applies at the next
 start. Limits per organisation come from its plan ([usage-and-quotas.md](usage-and-quotas.md#enforcement)): create

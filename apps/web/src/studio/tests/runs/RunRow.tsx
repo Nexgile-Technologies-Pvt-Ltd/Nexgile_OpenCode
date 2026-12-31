@@ -22,6 +22,7 @@ import { testsProblem } from '../problems'
 import { type Field, placesIn, valueWords } from '../values'
 import { cameOf, type Choices, endLines, type EndLine, markOfRun, otherLines } from './end'
 import { isUnsentRight, RightForm } from './RightForm'
+import { LastTests } from '../WithRelease'
 
 export interface RunRowProps {
   client: StudioClient
@@ -164,6 +165,7 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
             <Marked text={others.map(([at, value]) => t('studio.tests.value.named', { name: titleOf(at)?.title ?? at, value: cut(valueWords(t, value, titleOf(at)?.type)) })).join(', ')} words={run.made} />
           </p>
         )}
+        {one.lastTests && <div className="ps-5.5"><LastTests tests={one.lastTests} isShort /></div>}
         {run.problem !== null && <p className="ps-5.5 text-label-sm text-destructive wrap-anywhere" data-run-problem="">{t('studio.tests.runs.problem', { problem: run.problem })}</p>}
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 max-md:ps-5.5">
@@ -234,6 +236,7 @@ function AboutRun({ one, codeHref }: Pick<RunRowProps, 'one' | 'codeHref'>) {
   return (
     <div className="flex min-w-0 flex-col gap-1 text-label-sm">
       <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.tests.runs.about', { title: written(run.title), release: run.release })}{says && ` ${t(`studio.tests.runs.says.${says}`)}`}{run.note && ` ${t('studio.tests.case.note', { note: written(run.note) })}`}</p>
+      {one.lastTests && one.lastTests.passed === one.lastTests.runs && <LastTests tests={one.lastTests} />}
       {one.decidedAt && (
         <p dir="auto" className="text-secondary wrap-anywhere" data-run-decided="">
           {t('studio.tests.runs.decided', { name: one.decidedBy?.name ?? t('studio.registry.somebody'), time: formatDateTime(one.decidedAt) })}{one.note && ` ${t('studio.tests.case.note', { note: one.note })}`}

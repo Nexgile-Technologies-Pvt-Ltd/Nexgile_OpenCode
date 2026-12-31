@@ -14,7 +14,7 @@ export type LookedPlace = NonNullable<OneRequest['places']>['looked'][number]
 export type HandPlace = NonNullable<OneRequest['places']>['byHand'][number]
 
 export const KINDS = ['know', 'copy', 'correct', 'delete', 'limit', 'no_sale', 'no_automation', 'explain'] as const satisfies readonly Kind[]
-export const LAWS = ['gdpr', 'ccpa', 'pdpa-sg', 'hipaa'] as const satisfies readonly Law[]
+export const LAWS = ['gdpr', 'ccpa', 'pdpa-sg', 'privacy-au', 'hipaa'] as const satisfies readonly Law[]
 export const CAME_BY = ['letter', 'email', 'phone', 'page', 'in_person', 'agent'] as const satisfies ReadonlyArray<ListedRequest['by']>
 export const PROVEN_HOW = ['signed_in', 'known_contact', 'paper', 'in_person', 'agent_paper'] as const satisfies ReadonlyArray<NonNullable<ListedRequest['proof']>['how']>
 export const ANSWERS = ['done', 'partly', 'refused'] as const satisfies ReadonlyArray<NonNullable<ListedRequest['answer']>>

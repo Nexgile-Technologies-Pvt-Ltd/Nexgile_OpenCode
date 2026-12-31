@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_COMPANY_RIGHTS, isMeetingKind, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES } from '../../guides/guides'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
-import { emptyForm, type ConnectionForm } from '../pages/connection-model'
+import { emptyForm, problemKey, signInWords, type ConnectionForm } from '../pages/connection-model'
 import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, MeetingsRedirect, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
 import { switched, toolsOn } from '../pages/ConnectionToolsDialog'
 import { PairingCode } from '../pages/ConnectionPairDialog'
@@ -89,6 +89,30 @@ describe('a connection', () => {
     expect(buttons(of({ tools: [read], signIn: { mine: 'done', people: 1 } }, { enabled: false }))).toContainEqual(['signOut', true, 'Sign out'])
     // the window opens now, so the button waits
     expect(buttons(of({ tools: [], signIn: { mine: 'needed', people: 0 } }, { signing: { at: 'opening' } }))).toContainEqual(['signIn', false, 'Sign in'])
+  })
+
+  test('to a place for meetings: the reader signs in for their own meetings, and nothing speaks of an agent', () => {
+    const zoom = (mine: 'needed' | 'ended' | 'done') =>
+      textOf(card({ kind: 'zoom_meetings', tenant: null, address: null, credential: 'people', places: [], signIn: { mine, people: 1 } }, { states: false, days: false, owner: false }))
+    expect(zoom('needed')).toContain('You are not signed in there, so none of your meetings comes by itself.')
+    expect(zoom('ended')).toContain('Your sign-in there has ended, so none of your meetings comes by itself any more.')
+    for (const mine of ['needed', 'ended', 'done'] as const) expect(zoom(mine)).not.toMatch(/agent/i)
+    // the question after it was connected (the dialog itself needs a page)
+    const asked = (kind: KnowledgeConnection['kind']) => Object.values(signInWords(kind)).map((key) => en(key, { name: 'Zoom of the shop' })).join(' ')
+    for (const kind of MEETING_CONNECTION_KINDS) {
+      expect(asked(kind)).toContain('Zoom of the shop is connected. Sign in with your own account')
+      expect(asked(kind)).toContain('choose which of your meetings come to a Specs project')
+      expect(asked(kind)).not.toMatch(/agent|\{\{|web\.settings/i)
+    }
+    expect(asked('mcp')).toContain('what an agent can do there')
+  })
+
+  test('a rule of the company that keeps Nexgile out is said of the company\'s own system: Google is named at Google alone', () => {
+    for (const kind of KNOWLEDGE_CONNECTION_KINDS) {
+      const text = en(problemKey('policy_blocked', kind))
+      expect([kind, /Google/.test(text)]).toEqual([kind, kind === 'google_drive' || kind === 'google_meet'])
+      expect([kind, /rule of your|organisation/i.test(text)]).toEqual([kind, true])
+    }
   })
 
   test('to an MCP server: what the agent may do there, in words, how many projects ask it, and no files', () => {

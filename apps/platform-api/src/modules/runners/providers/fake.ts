@@ -10,6 +10,7 @@
  * 127.0.0.1 port 0 that answers 200 for a running, healthy runner. `runnerPlatformUrl` is the internal listener's URL
  * and `reachableFromRunner` returns its input.
  */
+import type { GraphicsCardKind } from '@nexgile/platform-client'
 import { checkCopyRef, VolumeCopyError, type VolumeCopies } from '../volume-copies.ts'
 import type { ManagedRunner, RunnerEndpoint, RunnerPhase, RunnerProvider, RunnerSpec, RunnerStatus } from '../provider.ts'
 
@@ -41,6 +42,8 @@ export interface FakeRunnerProviderOptions {
   registers?: boolean
   /** False: a provider that makes no copies of volumes (MCH-1). */
   copies?: boolean
+  /** The graphics card of its size `gpu` (MCH-10). Default: it has none. */
+  card?: GraphicsCardKind
   copiesNeededUntil?: VolumeCopies['neededUntil']
 }
 
@@ -58,6 +61,7 @@ export class FakeRunnerProvider implements RunnerProvider {
   readonly name = 'fake'
   readonly runnerPlatformUrl: string
   readonly registers: boolean
+  readonly card: GraphicsCardKind | null
   /** Calls per method. */
   readonly calls: Record<FakeProviderMethod, number> = Object.fromEntries(METHODS.map((m) => [m, 0])) as Record<FakeProviderMethod, number>
   readonly runners = new Map<string, FakeRunner>()
@@ -85,6 +89,7 @@ export class FakeRunnerProvider implements RunnerProvider {
     this.registers = options.registers ?? false
     this.endpointOf = options.endpoint
     this.delayMs = options.delayMs ?? 0
+    this.card = options.card ?? null
     this.copies = options.copies === false ? undefined : this.volumeCopies(options.copiesNeededUntil ?? 'started')
   }
 

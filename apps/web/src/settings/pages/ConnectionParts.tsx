@@ -20,7 +20,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ToldValue, ToldValues } from '../components/ToldValues'
 import { saveBlobAs } from '../audit-export'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, isLinearApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isThroughRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, TRACKER_NEXT_KEYS, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { signInWords, ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, isAppId, isLinearApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isThroughRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, TRACKER_NEXT_KEYS, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { relayedSpaceProblem } from './publish-model'
 import { SERVER_KIND_KEYS } from './relay-git-model'
 import { connectedAs, isAwayRelay, trackersOf } from './relayed-systems'
@@ -125,7 +125,7 @@ export function ConnectionCard({ connection: c, locale, now, running, signing = 
             {notStarted ? t('web.settings.connections.relay.notStartedHelp') : c.lastErrorCode === 'relay_away' && c.relay?.lastSeenAt ? t('web.settings.connections.relay.awaySince', { time: formatShortDateTime(c.relay.lastSeenAt, locale) }) : t(problemKey(c.lastErrorCode, c.kind, c.through !== undefined))}
           </Finding>
         )}
-        {c.signIn && c.state !== 'paused' && c.signIn.mine !== 'done' && <Finding tone="note" name="sign-in">{t(c.signIn.mine === 'ended' ? 'web.settings.connections.mcp.signInEnded' : (c.tools ?? []).length === 0 ? 'web.settings.connections.mcp.signInFirst' : 'web.settings.connections.mcp.signInNeeded')}</Finding>}
+        {c.signIn && c.state !== 'paused' && c.signIn.mine !== 'done' && <Finding tone="note" name="sign-in">{t(signInWords(c.kind)[c.signIn.mine === 'ended' ? 'ended' : (c.tools ?? []).length === 0 ? 'first' : 'needed'])}</Finding>}
         {c.relay && c.state !== 'paused' && <RelayFindings relay={c.relay} locale={locale} />}
         {c.state !== 'paused' && c.accessEndedAt && <EndedFinding kind={c.kind} since={c.accessEndedAt} closes={c.filesCloseAt ?? null} locale={locale} now={now} />}
         {c.missingRights.length > 0 && (

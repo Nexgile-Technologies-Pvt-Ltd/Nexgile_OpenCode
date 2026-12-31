@@ -144,7 +144,7 @@ async function begin(held: Held, tx: OrgTx, at: Date): Promise<Step> {
   } catch (error) {
     if (!(error instanceof ApiError) || (error.status !== 402 && error.status !== 409)) throw error
     // MCH-10: a repository that is worked on only on the organisation's own machines has no build, because every build lies in our cloud
-    return end(held, tx, at, { state: 'failed', code: error.status === 402 ? 'limit' : 'repository', message: error.message })
+    return end(held, tx, at, { state: 'failed', code: error.status === 402 ? 'limit' : 'own_machines_only', message: error.message })
   }
   if (!workspaceId) return save(held, tx, { waitsFor: 'place' }, later(at, PLACE_MS))
   return save(held, tx, { state: 'starting', workspaceId, attempt: build.attempt + 1, waitsFor: null, startedAt: build.startedAt ?? at }, later(at, SOON_MS), { kick: [workspaceId] })

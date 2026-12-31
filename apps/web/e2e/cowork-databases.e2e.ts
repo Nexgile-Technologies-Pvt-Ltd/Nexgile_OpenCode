@@ -118,6 +118,8 @@ test('from nothing to a database that answers and keeps its hidden columns', asy
   await expect(page.locator('[data-question]')).toHaveCount(4)
 
   // a limit of one megabyte: the question that would read more is not asked
+  // three buttons say "Change", and each of them says of what when it is read out
+  await expect(page.locator('[data-change-limits]')).toHaveAccessibleName('Change: Limits and price')
   await page.locator('[data-change-limits]').click()
   const limits = dialog(page, 'data-limits')
   await limits.locator('[data-limit="bytes"]').fill('0.0001')

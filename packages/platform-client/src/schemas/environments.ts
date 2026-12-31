@@ -19,7 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, isOneLine, noBidiControls, ONE_LINE_MESSAGE, Page, PageQuery, Timestamp } from './common.ts'
-import { RESOURCE_CLASS_NAMES, TimeZone } from './workspaces.ts'
+import { PLAIN_RESOURCE_CLASS_NAMES, TimeZone } from './workspaces.ts'
 
 export const ENVIRONMENTS_LIMITS = Object.freeze({
   perOrg: 100,
@@ -60,6 +60,8 @@ export const ENVIRONMENT_BUILD_FAILURES = [
   'machine',
   /** The hours of the month are used up, or the plan does not have machines of this size. */
   'limit',
+  /** A repository of it is worked on only on the organisation's own machines (MCH-10), and a build lies in our cloud. */
+  'own_machines_only',
   /** The image of the machines is older than environments. */
   'old_image',
   /** The copy of the disk could not be made. */
@@ -134,7 +136,7 @@ export const EnvironmentBuildView = z.strictObject({
   seconds: z.number().int().nullable(),
   /** What it takes on a disk. */
   bytes: z.number().int().nullable(),
-  resourceClass: z.enum(RESOURCE_CLASS_NAMES),
+  resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES),
   commits: z.array(z.strictObject({ repositoryId: Id, branch: z.string().max(255), commit: z.string().max(64) })).max(5),
   /** Its copy is still there, so a workspace can start from it. */
   usable: z.boolean(),
@@ -170,7 +172,7 @@ export const EnvironmentView = z.strictObject({
   describedBy: z.enum(['repository', 'organisation']),
   /** That text; null for who does not look after environments. */
   description: z.string().max(ENVIRONMENTS_LIMITS.descriptionBytes).nullable(),
-  resourceClass: z.enum(RESOURCE_CLASS_NAMES),
+  resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES),
   timeZone: z.string().max(64),
   nightly: z.boolean(),
   onChange: z.boolean(),
@@ -220,7 +222,7 @@ export const CreateEnvironmentBody = z
     folder: Folder.optional(),
     /** Or a description of the organisation, whose `repositories` names what is built together. */
     description: Description.optional(),
-    resourceClass: z.enum(RESOURCE_CLASS_NAMES).default('medium'),
+    resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES).default('medium'),
     /** Whose night the nightly build runs in. */
     timeZone: TimeZone.prefault('UTC'),
   })
@@ -234,7 +236,7 @@ export const UpdateEnvironmentBody = z
     name: Name.nullable().optional(),
     /** Only of one that the organisation describes. */
     description: Description.optional(),
-    resourceClass: z.enum(RESOURCE_CLASS_NAMES).optional(),
+    resourceClass: z.enum(PLAIN_RESOURCE_CLASS_NAMES).optional(),
     timeZone: TimeZone.optional(),
     /** The `version` that the form was opened with; another one meanwhile: 409. */
     version: z.number().int().min(1).optional(),

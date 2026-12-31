@@ -57,7 +57,7 @@ export function numbersOf(patch: string): { now: Map<number, Numbers>; before: M
   return { now, before }
 }
 
-interface Version {
+export interface Version {
   base_sha: string
   start_sha: string
   head_sha: string
@@ -105,24 +105,25 @@ function talkOf(d: Obj): Talk | null {
   return { key: d.id, closed: first.resolved !== true ? 'no' : closer !== undefined && closer !== author ? 'person' : 'unsure', comments }
 }
 
+/** The version of the difference that belongs to this commit, with the lines of its files. */
+export async function versionAt(client: GitLabHostClient, number: number, headSha: string): Promise<Version> {
+  const { items } = await client.listed('merge_requests.versions', `/merge_requests/${number}/versions`, 1_000)
+  const found = items.find((v) => v.head_commit_sha === headSha)
+  const [base, start] = [found?.base_commit_sha, found?.start_commit_sha]
+  // it makes the version a moment after the push
+  if (typeof found?.id !== 'number' || typeof base !== 'string' || typeof start !== 'string') throw new HostRequestError('gitlab', 'merge_requests.versions', 200, 'GitLab has no version of the difference for this commit yet.', true)
+  const diffs = list(obj(await client.call<unknown>({ op: 'merge_requests.version', path: `/merge_requests/${number}/versions/${found.id}`, timeoutMs: 60_000, maxBytes: 32 * 1024 * 1024 })).diffs)
+  const files: Version['files'] = new Map()
+  for (const d of diffs) {
+    const [before, now] = [d.old_path, d.new_path]
+    if (typeof before !== 'string' || typeof now !== 'string') continue
+    files.set(d.deleted_file === true ? before : now, { old_path: before, new_path: now, lines: numbersOf(typeof d.diff === 'string' ? d.diff : '') })
+  }
+  return { base_sha: base, start_sha: start, head_sha: headSha, files }
+}
+
 export function gitLabTalks(client: GitLabHostClient): TalkHost {
   const at = (number: number, rest = ''): string => `/merge_requests/${number}${rest}`
-
-  const versionAt = async (number: number, headSha: string): Promise<Version> => {
-    const { items } = await client.listed('merge_requests.versions', at(number, '/versions'), 1_000)
-    const found = items.find((v) => v.head_commit_sha === headSha)
-    const [base, start] = [found?.base_commit_sha, found?.start_commit_sha]
-    // it makes the version a moment after the push
-    if (typeof found?.id !== 'number' || typeof base !== 'string' || typeof start !== 'string') throw new HostRequestError('gitlab', 'merge_requests.versions', 200, 'GitLab has no version of the difference for this commit yet.', true)
-    const diffs = list(obj(await client.call<unknown>({ op: 'merge_requests.version', path: at(number, `/versions/${found.id}`), timeoutMs: 60_000, maxBytes: 32 * 1024 * 1024 })).diffs)
-    const files: Version['files'] = new Map()
-    for (const d of diffs) {
-      const [before, now] = [d.old_path, d.new_path]
-      if (typeof before !== 'string' || typeof now !== 'string') continue
-      files.set(d.deleted_file === true ? before : now, { old_path: before, new_path: now, lines: numbersOf(typeof d.diff === 'string' ? d.diff : '') })
-    }
-    return { base_sha: base, start_sha: start, head_sha: headSha, files }
-  }
 
   return {
     product: 'gitlab',
@@ -146,7 +147,7 @@ export function gitLabTalks(client: GitLabHostClient): TalkHost {
     talks: async (number) => (await client.listed('discussions.list', at(number, '/discussions'), DISCUSSIONS_MAX)).items.flatMap((d) => talkOf(d) ?? []),
 
     async beside(number, headSha) {
-      const version = await versionAt(number, headSha)
+      const version = await versionAt(client, number, headSha)
       const write = async (what: ToWrite): Promise<number | null> => {
         const position = positionOf(version, what)
         if (!position) return null

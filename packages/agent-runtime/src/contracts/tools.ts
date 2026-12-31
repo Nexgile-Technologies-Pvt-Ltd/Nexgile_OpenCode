@@ -144,25 +144,31 @@ export const ASKS_BACK = 'asks_back'
 export const TOO_MANY_CALLS = 'too_many_calls'
 /** The code when the system takes no more calls until its next day begins, such as 100,000 calls in 24 hours for the whole company. It has looked at nothing. */
 export const DAY_USED_UP = 'day_used_up'
-/** Whether the system has done nothing with this call because there were too many before it. The case waits then, and that is no failed attempt. */
-export const isBusy = (code: string): boolean => code === TOO_MANY_CALLS || code === DAY_USED_UP
+/** The code when the thing that a read waits for is still at work over there, such as the run of a workflow. The system has answered, and there is nothing to tell yet. */
+export const STILL_AT_WORK = 'still_at_work'
+/** Whether the same call is to be made again later: there were too many before it, or it asks for the end of something that is not over. The case waits then, and that is no failed attempt. */
+export const isBusy = (code: string): boolean => code === TOO_MANY_CALLS || code === DAY_USED_UP || code === STILL_AT_WORK
 /** For so long a case waits for a system that takes no more calls. Then this work has failed, and the package says what comes next. */
 export const LONGEST_BUSY_MS = 3_600_000
 /** A day, and a little more: many systems count the last 24 hours, and others begin a new day at some time of their own. */
 export const LONGEST_DAY_MS = 26 * 3_600_000
+/** Work over there can wait for a person of its own. Whoever wants to know sooner that it is not over says so with the time of the step or of the case. */
+export const LONGEST_AT_WORK_MS = 7 * 24 * 3_600_000
 /** For so long a case waits after this code. */
-export const longestBusyMs = (code: string): number => (code === DAY_USED_UP ? LONGEST_DAY_MS : LONGEST_BUSY_MS)
+export const longestBusyMs = (code: string): number => (code === DAY_USED_UP ? LONGEST_DAY_MS : code === STILL_AT_WORK ? LONGEST_AT_WORK_MS : LONGEST_BUSY_MS)
 const BUSY_PAUSE_MS = { first: 10_000, most: 60_000 }
 const DAY_PAUSE_MS = 15 * 60_000
+/** What has taken an hour takes some minutes more, and each question is a saved step. */
+const LONG_WORK = { after: 60, pauseMs: 5 * 60_000 }
 /**
  * The pause after a system has not taken a call `times` times in a row: at most 10 seconds, then 20, 40 and 60. `name` is the one of the call.
  * It says how much of that it waits, half of it at the least: those that were sent away together would be sent away again together.
- * When the day of the system is used up, up to a quarter of an hour.
+ * When the day of the system is used up, up to a quarter of an hour. Of something that is still at work after an hour, up to five minutes.
  */
 export function busyPauseMs(times: number, name: string, code: string = TOO_MANY_CALLS): number {
   let hash = 2_166_136_261
   for (const sign of `${name}#${times}`) hash = Math.imul(hash ^ sign.codePointAt(0)!, 16_777_619)
-  const most = code === DAY_USED_UP ? DAY_PAUSE_MS : Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
+  const most = code === DAY_USED_UP ? DAY_PAUSE_MS : code === STILL_AT_WORK && times > LONG_WORK.after ? LONG_WORK.pauseMs : Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
   return Math.round(most * (0.5 + ((hash >>> 0) % 1_000) / 2_000))
 }
 

@@ -32,7 +32,7 @@ export async function knownSet(tx: OrgTx, projectId: string, setId: string): Pro
 export const setTitle = (text: string): string => text.toWellFormed().replace(/[\p{Cc}\u2028\u2029\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]+/gu, ' ').trim().slice(0, STUDIO_TESTS_LIMITS.title).toWellFormed()
 
 const NO_RUNS = { toLookAt: 0, decided: 0, rows: 0, files: 0, leftOut: 0 }
-export function setJson({ secret: _, createdAt, updatedAt, from, asked, answered, ...set }: SetRow, counts: readonly CaseCount[], runs: readonly RunCounts[], overview: Overview | null): StudioTestSet {
+export function setJson({ secret: _, createdAt, updatedAt, from, asked, answered, allWithRelease, ...set }: SetRow, counts: readonly CaseCount[], runs: readonly RunCounts[], overview: Overview | null): StudioTestSet {
   const own = counts.filter(({ setId }) => setId === set.id)
   const count = (state: CaseCount['state']) => own.find((one) => one.state === state && !one.locked)?.count ?? 0
   const { setId: __, ...ofRuns } = runs.find(({ setId }) => setId === set.id) ?? { setId: set.id, ...NO_RUNS }
@@ -44,6 +44,7 @@ export function setJson({ secret: _, createdAt, updatedAt, from, asked, answered
     cases: { ready: count('ready'), open: count('open'), leftOut: count('left_out') },
     locked: own.filter(({ locked }) => locked).reduce((sum, one) => sum + one.count, 0),
     results: overview?.results[set.id] ?? null,
+    ...(allWithRelease && { allWithRelease }),
     runs: set.tests.kind === 'runs' ? { from, counts: ofRuns, asked, answered } : null,
   }
 }

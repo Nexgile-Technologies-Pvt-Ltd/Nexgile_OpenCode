@@ -9,13 +9,20 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { TrackerConnectionKind } from '@nexgile/platform-client'
+import type { ReadTicket } from '../../trackers/client.ts'
+import { digestOf } from '../../trackers/items.ts'
 import { productOf } from '../../trackers/products.ts'
 import type { TicketNews } from '../../trackers/talk.ts'
 import { enqueueHearTicket, HEAR_AFTER_MS } from './queue.ts'
-import { agentProject, goneAtWork, insertNews, isNamed, isOwn, runOfTicket, tokensSince, type AgentProject, type AgentRun } from './store.ts'
+import { agentProject, goneAtWork, insertNews, isNamed, isOwn, placeOf, runOfTicket, tokensSince, type AgentProject, type AgentRun } from './store.ts'
 
+/** News are looked at for so long while the tracker does not answer. */
+export const TOO_LATE_MS = 86_400_000
 /** Somebody may answer the agent's comment so long after its end. */
 export const HEARD_AFTER_END_MS = 14 * 86_400_000
+
+/** What the agent knows a ticket's title and text by. */
+export const textDigest = (t: Pick<ReadTicket, 'title' | 'body'>): string => digestOf([t.title, t.body])
 
 /** Pure. `known`: whose accounts the tokens are is known, so that others can be told from them. */
 export function matters(news: TicketNews, settings: Pick<AgentProject, 'assigned' | 'mentioned' | 'accounts'> | null, known: boolean, run: Pick<AgentRun, 'state' | 'roundAt'> | null, now: Date): boolean {
@@ -41,11 +48,13 @@ export async function noteGone(tx: OrgTx, trackerId: string, now: Date): Promise
   for (const { address, ticketId } of await goneAtWork(tx, trackerId)) await enqueueHearTicket(tx, { address, ticketId, textToo: true }, new Date(now.getTime() + HEAR_AFTER_MS))
 }
 
-/** Keeps what matters of a message, and has it looked at soon. `on`: the switch of the organisation. */
-export async function noteNews(tx: OrgTx, on: boolean, tracker: { id: string; address: string; kind: string }, body: unknown, now: Date): Promise<number> {
-  const talk = productOf(tracker.kind as TrackerConnectionKind).talk
-  const all = talk?.news(body) ?? []
+/** Keeps what matters of a message about `ticket`, and has it looked at soon. `on`: the switch of the organisation. */
+export async function noteNews(tx: OrgTx, on: boolean, tracker: { id: string; address: string; externalId: string; kind: string }, ticket: string, body: unknown, now: Date): Promise<number> {
+  const kind = tracker.kind as TrackerConnectionKind
+  const talk = productOf(kind).talk
+  const all = talk?.news(body, ticket) ?? []
   if (all.length === 0) return 0
+  const address = placeOf({ ...tracker, kind })
   const row = await agentProject(tx, tracker.id)
   const settings = row && !on ? { ...row, assigned: false, mentioned: false } : row
   const since = settings ? await tokensSince(tx, tracker.id) : null
@@ -53,10 +62,10 @@ export async function noteNews(tx: OrgTx, on: boolean, tracker: { id: string; ad
   let kept = 0
   const runs = new Map<string, AgentRun | null>()
   for (const news of all) {
-    if (!runs.has(news.ticket)) runs.set(news.ticket, await runOfTicket(tx, tracker.address, news.ticket))
+    if (!runs.has(news.ticket)) runs.set(news.ticket, await runOfTicket(tx, address, news.ticket))
     if (!matters(news, settings, known, runs.get(news.ticket)!, now)) continue
-    if (await insertNews(tx, { trackerId: tracker.id, address: tracker.address }, news, now)) kept++
+    if (await insertNews(tx, { trackerId: tracker.id, address }, news, now)) kept++
   }
-  if (kept > 0) for (const ticketId of new Set(all.map((n) => n.ticket))) await enqueueHearTicket(tx, { address: tracker.address, ticketId }, new Date(now.getTime() + HEAR_AFTER_MS))
+  if (kept > 0) for (const ticketId of new Set(all.map((n) => n.ticket))) await enqueueHearTicket(tx, { address, ticketId }, new Date(now.getTime() + HEAR_AFTER_MS))
   return kept
 }

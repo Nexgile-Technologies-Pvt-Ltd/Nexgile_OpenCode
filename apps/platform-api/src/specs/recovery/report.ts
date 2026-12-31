@@ -311,6 +311,7 @@ export function writtenOf(pages: readonly ReportPage[]): Omit<RecoveryReport['wr
   return {
     features: there.filter((p) => p.kind === 'feature').length,
     designs: there.filter((p) => p.kind === 'system_design').length,
+    products: there.filter((p) => p.kind === 'product').length,
     requirements: sum('requirements'),
     criteria: sum('criteria'),
     edges: sum('edges'),

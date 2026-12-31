@@ -1,6 +1,82 @@
-# arXiv and Hacker News
+# n8n, arXiv and Hacker News
 
-This page says how an administrator connects arXiv and Hacker News, two of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. Both were tried with a [made-up copy](made-up-apps.md), and their questions were asked at the real services once, on 31 December 2026.
+This page says how an administrator connects n8n, arXiv and Hacker News, three of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All of them were tried with a [made-up copy](made-up-apps.md). The questions to arXiv and Hacker News were also asked at the real services once, on 31 December 2026.
+
+## n8n
+
+A workflow of n8n is started by an agent or by a step, and its result comes back into the run. The workflows and their runs are read, and a workflow is turned on and off. It works with n8n Cloud and with a server of your own, from version 1 on.
+
+```yaml
+areas:
+  finance:
+    features: [connections]
+    connections:
+      n8n:
+        kind: app
+        settings:
+          app: n8n
+          sign_in: key
+          fields: { host: flows.acme.example }     # with its path when it has one: acme.example/n8n
+          # ca: ...                                # when the server has a certificate of the company itself
+        secret: { env: N8N_SECRET }                # {"key": "...", "signing_key": "..."}
+```
+
+**The key.** Make one in n8n under [Settings, n8n API](https://docs.n8n.io/connect/n8n-api/authentication), and give it only the scopes of the table. In a plan without scopes a key may do everything that its owner may, so make it for an account of its own. In n8n Cloud, the trial has no keys.
+
+<!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
+| Right | What it opens | What needs it |
+| --- | --- | --- |
+| `workflow:list` | List workflows | List workflows, Read a workflow, Start a workflow, List runs, Turn a workflow on, Turn a workflow off |
+| `workflow:read` | Read a workflow | Read a workflow, Start a workflow, List runs, Turn a workflow on, Turn a workflow off |
+| `workflow:activate` | Turn a workflow on | Turn a workflow on |
+| `workflow:deactivate` | Turn a workflow off | Turn a workflow off |
+| `execution:list` | List runs | Start a workflow, List runs |
+| `execution:read` | Read a run with its result | Start a workflow, Read a run |
+<!-- /rights -->
+
+**The passphrase.** The key opens the interface, and no workflow. The address of a workflow is open for everybody who knows it unless its Webhook node asks who calls. So the connection has a second word, and each start is signed with it:
+
+1. In n8n, make a credential of the kind [JWT](https://docs.n8n.io/integrations/builtin/credentials/jwt) with the key type **Passphrase** and the algorithm **HS256**. The passphrase has at least 24 signs.
+2. In the Webhook node of each workflow that an agent may start, choose **Authentication**, **JWT Auth** and this credential.
+3. Write the same passphrase into the connection, below the key.
+
+A start then carries a token that holds for five minutes and for this one address. The passphrase itself goes over no line, and the key is never sent to such an address. Without a passphrase, everything else works and nothing is started. An address that takes no signature is not called at all: the action says what is missing in the Webhook node.
+
+**When workflows are started at another address**, because n8n stands behind a proxy with `WEBHOOK_URL`, the field `webhooks` says which one. The Runtime calls these two addresses and no other, whatever a workflow says, and the [addresses that the area allows](connections.md) hold for both.
+
+**Which workflows.** `start-workflow` takes the number, the name or the address of a workflow. It can do whatever is built into it, so a person says yes before by default, and sees its name, its page and what it gets. To let some go without a question, name them in the rule of the action: `workflow` is one of its [bounds](ready-connections.md#an-action).
+
+**The result.** The start gives the number of the run at once. The next step reads it:
+
+```yaml
+steps:
+  - { id: start, title: Check the order, kind: action, action: check-order, with: { workflow: Check an order, values: "${input.values}" } }
+  - { id: result, title: What came out, kind: read, read: run-of-n8n, with: { run: "${steps.start.output.run}", untilItIsOver: true, mostMinutes: 120 }, retry: { attempts: 5, wait: 30s } }
+```
+
+`check-order` and `run-of-n8n` are the [action and the read](package-format.md) of the package that call `start-workflow` and `read-run` of this connection. With `untilItIsOver`, the case waits until the run is over. It asks after a few seconds at first, then once a minute, and after an hour every few minutes. In between it holds no worker, and it goes on after a restart. With `retry` it also stays when n8n itself is away for some minutes. With `mostMinutes` it waits at most until so many minutes after the start of the run, and then goes on with how far it is (`state: at_work`). Without it, the step has failed after seven days, or earlier when the time of the case (`deadline`) is over. In a conversation the agent waits a minute at most, says that the workflow is still at work, and can look again when it is asked.
+
+- **Which run is ours.** Each start brings a number in the header `x-nexgile-call`, and the run with this number is the one that we have begun. When the answer is lost, the Runtime looks for it, and starts nothing twice.
+- **A workflow that keeps nothing.** In the settings of a workflow, n8n can throw the data of its runs away. Then `run` is empty and nobody can ask for the end. After a lost answer, a person has to look. Let a workflow that an agent starts keep its runs.
+- **What it answers at once.** A Webhook node that answers with the last node or with a Respond to Webhook node gives its answer in `answer`, when it comes within 15 seconds. Otherwise the run goes on, and `read-run` has the result.
+- **Turned off** means unpublished. `turn-off` gives the version that was on, and `turn-on` takes it, so that the undo brings back that one and not a later draft.
+- **`turn-on` starts what waits for a time or an event**, so a person says yes before. In n8n with reviews, a version that nobody has reviewed is refused.
+- **What stays in the record.** That a workflow was started, with its number, its run and what it got.
+
+### A workflow of n8n starts one of ours
+
+The other way round goes over an [address for events](event-addresses.md). In six steps:
+
+1. In the Console, open **Starts**, press **New address** and choose the workflow. For **How it signs** choose **Any other system** and **Signature in a header (HMAC)**: the header `x-signature`, SHA-256, in hex, over the text `{headers.x-time}.{body}`, with the time in `headers.x-time`. Below it, the id of the event stands in `body.id`.
+2. Press **Make the secret** and copy it. It is shown this one time. In n8n, make a [Crypto credential](https://docs.n8n.io/integrations/builtin/credentials/crypto) with it as the **Hmac Secret**.
+3. In your workflow of n8n, add an **Edit Fields** node with two texts. `time` is `{{ Math.floor(Date.now() / 1000) }}`, and `body` is what our workflow gets, with the number of this run as its id: `{{ JSON.stringify({ id: $execution.id, order: $json.order }) }}`.
+4. Behind it, a [Crypto node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.crypto) with the action **Hmac**: the type SHA256, the encoding HEX, the property name `signature`, and the value `{{ $json.time + '.' + $json.body }}`.
+5. Behind that, an [HTTP Request node](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest): POST to the address from the Console, the headers `x-time` with `{{ $json.time }}` and `x-signature` with `{{ $json.signature }}`, and as the body the content type **Raw** with `application/json` and `{{ $json.body }}`. The body has to go out as it was signed, so do not choose **JSON** here. In the settings of the node, turn **Retry On Fail** on.
+6. Run the workflow of n8n once. In the Console, the event stands under **What arrived**. Choose there which value of it becomes which value of the run, and keep that. Then publish the workflow of n8n.
+
+A wrong or old signature gets 401 and starts nothing, and the page says why. When the HTTP Request node tries again, the same id makes no second run. If the result has to go back to n8n, let our workflow end with `start-workflow`. Do not let two workflows start each other without an end.
+
+## arXiv and Hacker News without an account
 
 Neither of them knows an account. Whoever may change the connections of an area opens the page of the system in the Console and presses **Connect**, and it is ready. In a settings file it is:
 

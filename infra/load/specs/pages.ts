@@ -86,6 +86,16 @@ export function inTurn(seen: readonly Seen[]): PageRequest[] {
   })
 }
 
+/** Sums over the whole project (`isOnlySums` of the web app): in a crowd a page asks for them again less often. The home and the map are nothing else. */
+const SUMS = new Set(['specs.projects.menuCounts', 'specs.automations.offers', 'specs.automations.codeDriftOffer', 'specs.differences.counts', 'specs.differences.checks'])
+export const isSum = (page: Pick<RecordedPage, 'name'>, route: string): boolean => page.name === '/' || page.name === '/design' || SUMS.has(route)
+
+/** The one thing that a page is about (`usePageIsAbout` of the web app); null for a list, which every change may be about. */
+export function aboutOf(page: Pick<RecordedPage, 'name'>, places: Places): string[] | null {
+  if (page.name.startsWith('/s/')) return [places.spec]
+  return page.name === '/features/*' ? [places.feature] : page.name === '/design/*' ? [places.design] : page.name === '/items/*' ? [places.itemId] : null
+}
+
 /** How many requests of a page wait for each other in a row, at most. */
 export const longestRow = (requests: readonly PageRequest[]): number => {
   const rows: number[] = []

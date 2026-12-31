@@ -955,6 +955,7 @@ if (sandboxForced) {
     { WITHOUT_PLATFORM, WorkspaceMachine },
     { RUNNER_DOCKER_FOLDER, dockerDiskFolder, dockerFiles },
     { systemFolder },
+    { prepareCard },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -971,12 +972,15 @@ if (sandboxForced) {
     import('./containers/index.ts'),
     import('./containers/folder.ts'),
     import('./system/packages.ts'),
+    import('./graphics.ts'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
   if (process.env.PLAYWRIGHT_BROWSERS_PATH) linkImageBrowsers(cfg.homeDir, process.env.PLAYWRIGHT_BROWSERS_PATH, folderFailed)
   if (process.env.UV_PYTHON_INSTALL_DIR) linkImagePythons(cfg.homeDir, process.env.UV_PYTHON_INSTALL_DIR, folderFailed)
   linkNodeHeaders(cfg.homeDir, undefined, folderFailed)
+  const card = prepareCard(process.env)
+  if (card) logEvent('runner.graphics_card', { devices: card.devices.length, files: card.files }, card.devices.length > 0 ? 'info' : 'error')
   const tokenFiles = [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p)
   const paths: import('./sandbox-launcher.ts').RunnerSandboxPaths & { toolFolders: string[] } = {
     dataDir: cfg.dataDir,
@@ -1000,6 +1004,7 @@ if (sandboxForced) {
       folder: paths.systemsFolder,
       dockerPorts: dockerFiles(RUNNER_DOCKER_FOLDER).ports,
       system: paths.systemFolder,
+      card: card?.devices,
       api: platformApi,
       token: session.token,
       runtime: bridgeRuntime.path ?? process.execPath,
@@ -1058,7 +1063,9 @@ if (sandboxForced) {
   }
   machine = new WorkspaceMachine({
     launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot,
-    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc, extraCertificates: process.env.NODE_EXTRA_CA_CERTS,
+    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc,
+    // Those of the company's machine, and those of the relays into its network (MCH-12)
+    extraCertificates: [process.env.NODE_EXTRA_CA_CERTS, innerSystems?.certificates].filter(file => file !== undefined),
     offer: session ? session.registration.containers : WITHOUT_PLATFORM, timeScale: cfg.timeScale,
     tell: session
       ? (event) => {

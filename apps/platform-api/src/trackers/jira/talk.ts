@@ -19,7 +19,7 @@ import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { TrackerError } from '../errors.ts'
 import type { BadgeColour, OwnComment, SaidComment, TalkAccount, TicketNews, TrackerTalk } from '../talk.ts'
 import { wordsOnly } from '../markdown.ts'
-import { commentsOf, isObject, lineOf, listOf, numberIdOf, type Json } from './fields.ts'
+import { commentsOf, isObject, lineOf, listOf, momentOf, numberIdOf, type Json } from './fields.ts'
 import { markdownToAdf, markdownToWiki } from './texts.ts'
 import { refusedOf } from './writer.ts'
 
@@ -55,6 +55,22 @@ export function namedIn(body: unknown): string[] {
   return [...found]
 }
 
+type Changed = { change: string; ticket: string; by: TicketNews['by']; at: Date }
+/** One change, as a webhook and as the list of the ticket has it. */
+function newsOf(about: Changed, items: readonly Json[]): TicketNews[] {
+  // `toString` of a change is a field of Jira's, and a function of every object that has none
+  const has = (name: string) => items.find((i) => i.field === name)
+  const assignee = has('assignee')
+  return [
+    ...(assignee ? [{ ...about, kind: 'assignee' as const, to: lineOf(assignee.to), from: lineOf(assignee.from) }] : []),
+    // in another project it is no ticket of this one
+    ...(has('status') || has('resolution') || has('project') ? [{ ...about, kind: 'status' as const }] : []),
+    ...(has('summary') || has('description') ? [{ ...about, kind: 'text' as const }] : []),
+  ]
+}
+/** Whom it was given to when it was made, which is no change of it. */
+const madeFor = (ticket: string, to: string, by: TicketNews['by'], at: Date): TicketNews => ({ kind: 'assignee', ticket, change: `created:${ticket}`, by, at, to, from: null })
+
 const COMMENT_EVENTS = new Set(['comment_created', 'comment_updated'])
 
 export function jiraNews(body: unknown): TicketNews[] {
@@ -70,20 +86,31 @@ export function jiraNews(body: unknown): TicketNews[] {
   }
   // it has no changes: it is deleted once
   if (body.webhookEvent === 'jira:issue_deleted') return [{ kind: 'status', ticket, change: `deleted:${ticket}`, by: accountOf(body.user), at }]
+  if (body.webhookEvent === 'jira:issue_created') {
+    const to = accountOf(isObject(body.issue.fields) ? body.issue.fields.assignee : null)
+    return to ? [madeFor(ticket, to.id, accountOf(body.user), at)] : []
+  }
   if (body.webhookEvent !== 'jira:issue_updated' || !isObject(body.changelog)) return []
   const change = numberIdOf(body.changelog.id)
-  if (!change) return []
-  const items = listOf(body.changelog.items)
-  // `toString` of a change is a field of Jira's, and a function of every object that has none
-  const has = (name: string) => items.find((i) => i.field === name)
-  const about = { ticket, by: accountOf(body.user), at, change }
-  const assignee = has('assignee')
-  return [
-    ...(assignee ? [{ ...about, kind: 'assignee' as const, to: lineOf(assignee.to), from: lineOf(assignee.from) }] : []),
-    // in another project it is no ticket of this one
-    ...(has('status') || has('resolution') || has('project') ? [{ ...about, kind: 'status' as const }] : []),
-    ...(has('summary') || has('description') ? [{ ...about, kind: 'text' as const }] : []),
-  ]
+  return change ? newsOf({ ticket, by: accountOf(body.user), at, change }, listOf(body.changelog.items)) : []
+}
+
+/** The changes of a ticket as Jira lists them, oldest first, with whom it was made for. */
+export function jiraChanges(issue: Json): TicketNews[] {
+  const [ticket, fields, log] = [numberIdOf(issue.id), isObject(issue.fields) ? issue.fields : {}, isObject(issue.changelog) ? issue.changelog : {}]
+  if (!ticket) throw new TrackerError('not_understood')
+  const all = listOf(log.histories)
+    .flatMap((h): TicketNews[] => {
+      const [change, at] = [numberIdOf(h.id), momentOf(h.created)]
+      return change && at ? newsOf({ ticket, by: accountOf(h.author), at, change }, listOf(h.items)) : []
+    })
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+  const madeAt = momentOf(fields.created)
+  // only when every change is here it is known how it began
+  const isAll = typeof log.total !== 'number' || log.total <= listOf(log.histories).length
+  const first = all.find((n) => n.kind === 'assignee')
+  const to = first?.kind === 'assignee' ? first.from : (accountOf(fields.assignee)?.id ?? null)
+  return madeAt && isAll && to ? [madeFor(ticket, to, accountOf(fields.creator), madeAt), ...all] : all
 }
 
 // ── what the agent writes ────────────────────────────────────────────────────
@@ -156,6 +183,14 @@ export const jiraTalk = (cloud: boolean): TrackerTalk => ({
             return { externalId: c.externalId, author: accountOf(from.author), writer: accountOf(from.updateAuthor) ?? accountOf(from.author), program: c.app, limited: c.limited, names: namedIn(from.body), answers: numberIdOf(from.parentId), body: c.body, createdAt: c.createdAt }
           })
           .slice(-TRACKER_LIMITS.comments)
+      },
+
+      async changes(ticket) {
+        const res = await reader.request(`${apiOf(reader)}/issue/${encodeURIComponent(ticket)}?${new URLSearchParams({ fields: 'creator,created,assignee', expand: 'changelog' })}`, { maxBytes: 32 * 1024 * 1024 })
+        if (res.status === 404) return null
+        const answer = res.status === 200 ? jsonOf(res) : null
+        if (!isObject(answer)) throw new TrackerError('not_understood')
+        return jiraChanges(answer)
       },
 
       async write(ticket, comment) {

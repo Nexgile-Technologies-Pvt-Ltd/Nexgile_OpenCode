@@ -43,6 +43,12 @@ describe('the day of the answer', () => {
     expect(duesOf(['pdpa-sg', 'gdpr'], 'delete', '2027-01-04', BERLIN).map(({ law }) => law)).toEqual(['gdpr'])
     expect(duesOf([], 'delete', '2027-01-04', BERLIN)[0]).toMatchObject({ law: null, due: '2027-02-03' })
   })
+  test('Australia: 30 days to see and to correct, and to stop advertising. To delete is no right of its own there', () => {
+    expect(due(['privacy-au'], 'copy', '2027-01-04', 'Australia/Sydney')).toMatchObject({ law: 'privacy-au', place: 'Privacy Act, Australia, APP 12.4', due: '2027-02-03' })
+    expect(due(['privacy-au'], 'correct', '2027-01-04', 'Australia/Sydney')).toMatchObject({ place: 'Privacy Act, Australia, APP 13.5', due: '2027-02-03' })
+    expect(due(['privacy-au'], 'no_sale', '2027-01-04', 'Australia/Sydney')).toMatchObject({ place: 'Privacy Act, Australia, APP 7.7', due: '2027-02-03' })
+    expect(duesOf(['privacy-au', 'gdpr'], 'delete', '2027-01-04', BERLIN).map(({ law }) => law)).toEqual(['gdpr'])
+  })
   test('each law names a place and a time for each right that it gives', () => {
     for (const law of REQUEST_LAWS) for (const [what, time] of Object.entries(REQUEST_TIMES[law])) {
       expect(REQUEST_KINDS as readonly string[]).toContain(what)

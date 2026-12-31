@@ -25,6 +25,7 @@ import { runnerLabels, volumeSpec, type RunnerProvider, type RunnerSpec, type Ru
 import { SnapshotError, type SnapshotReason, type SnapshotRef, type VolumeSnapshots } from '../../platform-api/src/modules/runners/volume-snapshots.ts'
 import type { Confinement } from './confinement.ts'
 import type { Doors } from './doors.ts'
+import type { Cards } from './graphics.ts'
 import { machineEgress, OUTSIDE } from './egress.ts'
 import { isLocal, type CompanyProxy, type Settings } from './settings.ts'
 import { RunnerCertificates } from './tls.ts'
@@ -68,6 +69,7 @@ class OwnRunners implements RunnerProvider {
     private readonly exec: DockerExec,
     private readonly egress: DockerEgress,
     private readonly owned: Owned,
+    private readonly cards: Cards,
   ) {}
 
   reachableFromRunner = (url: string): string => url
@@ -93,17 +95,18 @@ class OwnRunners implements RunnerProvider {
 
   async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
     await this.diskIsFree(spec)
-    return this.docker.create(spec)
+    return this.cards.withCard(spec, () => this.docker.create(spec))
   }
 
   async wake(ref: string, spec: RunnerSpec): Promise<{ providerRef: string }> {
     await this.diskIsFree(spec)
-    return this.docker.wake((await this.isOurs(ref)) ? ref : '-', spec)
+    const before = (await this.isOurs(ref)) ? ref : '-'
+    return this.cards.withCard(spec, () => this.docker.wake(before, spec))
   }
 
   async start(ref: string): Promise<void> {
     if (!(await this.isOurs(ref))) throw new Refusal('not_found', 'no such runner')
-    await this.docker.start(ref)
+    await this.cards.startWithCard(ref, () => this.docker.start(ref))
   }
 
   /** Its network goes, too: Docker has room for some thirty of them, and a machine may have more workspaces that sleep. The next start makes it again. */
@@ -154,6 +157,7 @@ export interface MachineOptions {
   /** Whom this program and the workspaces trust besides the well-known ones; null: nobody. */
   certificates: readonly string[] | null
   confinement: Confinement
+  cards: Cards
   doors: Doors
   exec: DockerExec
   /** The image that new runners start from, by its id; null: none is ready. */
@@ -192,7 +196,7 @@ export function machineOf(o: MachineOptions): Machine & { runners: RunnerProvide
         return {
           files: { [TLS.cert]: certificate, [TLS.key]: key },
           env: { ...trust.env, NEXGILE_RPC_TLS_CERT: `${BOOTSTRAP_MOUNT}/${TLS.cert}`, NEXGILE_RPC_TLS_KEY: `${BOOTSTRAP_MOUNT}/${TLS.key}` },
-          args: [...o.confinement.runtime, ...trust.args],
+          args: [...o.confinement.runtime, ...trust.args, ...o.cards.beside(spec.runnerInstanceId)],
         }
       },
     },
@@ -200,7 +204,7 @@ export function machineOf(o: MachineOptions): Machine & { runners: RunnerProvide
 
   const whose = owned(exec, o.machineId)
   return {
-    runners: new OwnRunners(docker, exec, egress, whose),
+    runners: new OwnRunners(docker, exec, egress, whose, o.cards),
     get snapshots(): VolumeSnapshots {
       const helperImage = o.image()
       if (!helperImage) throw new SnapshotError('failed', 'this machine has no image yet')

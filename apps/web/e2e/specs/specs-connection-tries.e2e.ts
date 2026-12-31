@@ -136,6 +136,16 @@ test('Zoom with an account of one\'s own: each step says what it waits for and w
     await everyWidth(ops)
   })
 
+  await test.step('the step leads to its page of the organisation in a new tab, and the try stays open', async () => {
+    const opened = ops.waitForEvent('popup')
+    await step(ops, 'connect').locator('[data-step-page]').click()
+    const tab = await opened
+    await expect(tab).toHaveURL(new RegExp(`/o/${team.orgSlug}/settings/connections$`))
+    await tab.close()
+    await expect(tryOf(ops, 'zoom_meetings')).toBeVisible()
+    await expect(step(ops, 'sign_in').locator('[data-step-page]')).toHaveAttribute('href', `/o/${team.orgSlug}/specs`)
+  })
+
   await test.step('they connect it as the step says; only Zoom can be chosen there', async () => {
     const app = await appAt('zoom_meetings')
     const form = ops.locator('[data-settings-dialog="connect"]')

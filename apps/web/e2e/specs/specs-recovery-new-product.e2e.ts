@@ -51,7 +51,7 @@ async function rowsHold(page: Page): Promise<void> {
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 })
     const wrong = await tree(page).evaluate((all) => {
-      const long = (marks: string, words: string) => all.querySelectorAll(`${marks} .truncate`).forEach((x) => (x.textContent = words))
+      const long = (marks: string, words: string) => all.querySelectorAll(`${marks} > span:nth-of-type(1)`).forEach((x) => (x.textContent = words))
       long('[data-tree-asked-by]', 'meeting-10-december.vtt')
       long('[data-tree-differs]', 'brief: a batch each night, minutes: at once')
       return [...all.querySelectorAll('[data-tree-code]')].flatMap((row) => {
@@ -61,7 +61,10 @@ async function rowsHold(page: Page): Promise<void> {
         const line = words.getBoundingClientRect()
         const isCut = name.scrollWidth > name.clientWidth + 1 && name.clientWidth < line.width * 0.4
         const isOut = [...words.querySelectorAll('span')].some((x) => x.getBoundingClientRect().right > line.right + 1)
-        return isCut || isOut ? [`${row.getAttribute('data-tree-code')} ${isCut ? 'cut' : 'out'}`] : []
+        // what differs is read whole where it has a line of its own, and where the row is wide
+        const differs = row.querySelector<HTMLElement>('[data-tree-differs] > span')
+        const isShort = differs !== null && (innerWidth < 768 || innerWidth >= 1440) && differs.scrollWidth > differs.clientWidth + 1
+        return isCut || isOut || isShort ? [`${row.getAttribute('data-tree-code')} ${isCut ? 'cut' : isOut ? 'out' : 'what differs is cut'}`] : []
       })
     })
     expect([width, wrong]).toEqual([width, []])

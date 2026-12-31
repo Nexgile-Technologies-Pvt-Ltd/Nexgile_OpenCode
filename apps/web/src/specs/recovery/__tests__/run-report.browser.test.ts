@@ -503,6 +503,17 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
     expect(await sheet(page, PAID).locator('form, input, textarea, select').count()).toBe(0)
   }), 60_000)
 
+  test('the address of a run that was deleted says so and leads to the others: there is nothing to try again', () => fixture.open(async (page) => {
+    for (const as of ['', '&as=part']) {
+      await page.goto(new URL(`?gone${as}`, page.url()).href)
+      await page.locator('[data-run-report-none]').waitFor()
+      expect(await text(page, '[data-run-report-none] p')).toBe('This run is not there any more.')
+      // somebody who sees a part of the project has no list of the runs
+      expect(await page.locator('[data-run-report-none] a').evaluateAll((all) => all.map((one) => (one as HTMLAnchorElement).getAttribute('href')))).toEqual(as ? [] : ['/o/acme-dev/specs/SHOP/recovery'])
+      expect(await page.locator('button').count()).toBe(0)
+    }
+  }), 60_000)
+
   test('whoever reads a part of the project is told so, and no link leads to what is not theirs', () => open('?as=part', async (page) => {
     await title(page, /^The shop is written down\. \d+ things? (is|are) open\.$/)
     expect(await text(page, '[data-report-head]')).toBe('1 feature page. Every page is taken over.')
@@ -532,6 +543,9 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
 
   test('of a product that nobody had built: only documents differ, no word of files or code, and Get started goes on (WHL-7)', () => open('?new', async (page) => {
     expect(await page.locator('[data-report-group="differs"] h3').innerText()).toBe('Documents say something else, 7')
+    // WLK-1: its pages about the product are pages too, as in the list of Take over
+    expect(await text(page, '[data-report-head]')).toStartWith('23 feature pages and 4 pages about the product, written in 52 minutes')
+    expect(await text(page, '[data-report-written]')).toContain('About the product 4 pages')
     expect(await text(page, '[data-report-left-out]')).toBe('What was left out Not wanted, says a source: Paying invoices is not part of the product Left out by a person (Export as a table)')
     expect(await page.locator('[data-report-left-out] a').count()).toBe(0)
     await page.locator('[data-recovery-models-did] summary').click()

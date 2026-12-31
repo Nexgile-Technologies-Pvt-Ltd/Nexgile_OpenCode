@@ -35,6 +35,7 @@ import {
   isoDay,
   monthlyPeriod,
   PERIOD_LIMITS,
+  planHasSize,
   RESOURCE_CLASSES,
   type DeploymentDefaults,
   type LimitKey,
@@ -227,9 +228,7 @@ export function createQuotaService(deps: QuotaServiceDeps): QuotaService {
     const plan = await planOf(tx, { lock: true })
     if (key === 'runner.resource_classes') {
       const allowedList = plan.limits['runner.resource_classes']
-      const asked = opts.resourceClass ?? ''
-      const allowed = allowedList === null || (allowedList as readonly string[]).includes(asked)
-      return { allowed, limit: allowedList ?? null, used: 0, remaining: null, resetsAt: null }
+      return { allowed: planHasSize(allowedList, opts.resourceClass ?? ''), limit: allowedList ?? null, used: 0, remaining: null, resetsAt: null }
     }
     const limit = plan.limits[key] as number | null
     const adding = opts.adding ?? 1

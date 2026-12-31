@@ -124,7 +124,7 @@ export async function listAreaChanges(tx: AreaTx, { from, to }: Span, { types, b
 }
 
 /** The numbers of an area that its database knows. The settings know the others. */
-export type StoredFacts = Record<Extract<AreaFactId, 'record_days' | 'key_age_days' | 'secret_age_days' | 'access_key_days' | 'unused_keys' | 'unused_people' | 'administrators' | 'mixed_duties' | 'clock_off_seconds' | 'requests_late'>, number | null>
+export type StoredFacts = Record<Extract<AreaFactId, 'record_days' | 'key_age_days' | 'secret_age_days' | 'access_key_days' | 'unused_keys' | 'unused_people' | 'people_away_days' | 'administrators' | 'mixed_duties' | 'clock_off_seconds' | 'requests_late'>, number | null>
 
 /** `record_days`: as the settings say it, also in the week in which the longer time of before still holds. `keyName`: the key that encrypts now. `unusedDays`: without a visit for so long, a role or a key counts as one that nobody uses. */
 export async function readAreaFacts(tx: AreaTx, { now, keyName, unusedDays }: { now: Date; keyName: string; unusedDays: number }): Promise<StoredFacts> {
@@ -142,6 +142,7 @@ export async function readAreaFacts(tx: AreaTx, { now, keyName, unusedDays }: { 
       'access_key_days', (select coalesce(max(floor(extract(epoch from (ends_at - created_at)) / 86400)), 0) from keys),
       'unused_keys', (select count(*) from keys where ${isUnused(part`coalesce(last_used_at, created_at)`)}),
       'unused_people', (select count(*) from here where ${isUnused(part`seen`)} and ${isUnused(part`since`)}),
+      'people_away_days', (select coalesce(max(${daysSince(part`greatest(seen, since)`)}), 0) from here),
       'administrators', (select count(*) from here where 'administrator' = any(roles)),
       'mixed_duties', (select count(*) from here where 'auditor' = any(roles) and roles && array['administrator', 'operator', 'builder']),
       'requests_late', (select count(*) from person_requests r join areas a on a.id = r.area_id where r.area_id = ${tx.area} and r.state = 'open' and r.due_on < (${now}::timestamptz at time zone a.time_zone)::date),

@@ -46,6 +46,7 @@ import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ow
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { AWAY_MS } from '../own-machines/store.ts'
 import { askInLine, createWorkspace, type WorkspaceAsker } from './create.ts'
+import { noCardInCloud } from './errors.ts'
 import type { WorkspacePlace } from './line/line.ts'
 import { askForWorkspace, whoIsBusy } from './line/who.ts'
 import { leaveLine } from './line/store.ts'
@@ -318,7 +319,9 @@ export function workspaceHandlers(deps: AppDeps): {
               fields.push('name')
             }
             if (body.resourceClass !== undefined && body.resourceClass !== ws.resourceClass) {
-              await runners().quota.beforeResize(tx, body.resourceClass)
+              const isElsewhere = await deps.ownMachines.placement.mayHaveSize(tx, ws.id, body.resourceClass)
+              if (!isElsewhere && body.resourceClass === 'gpu' && !runners().cardOfCloud(tx.orgId)) throw noCardInCloud()
+              await runners().quota.beforeResize(tx, body.resourceClass, isElsewhere)
               changes.resourceClass = body.resourceClass
               fields.push('resource_class')
             }

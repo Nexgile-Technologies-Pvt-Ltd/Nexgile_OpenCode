@@ -7,7 +7,7 @@
  *   (cowork/threads/service.ts), with that member's rights and the limits of the organisation. Nothing else starts it.
  * - **Tell.** A comment that is for the agent (it names it, answers it, or comes while its question waits) goes to its thread, and so does
  *   a title or a text that changed. A question is answered by a comment only, never by a changed text.
- * - **Stop.** The ticket was taken away from our accounts, closed, or is gone.
+ * - **Stop.** The ticket was taken away from our accounts, closed, or is gone, or somebody stopped the agent where the tracker shows its work.
  * - **Refuse.** Who may not is told once, with the same words whether nobody knows them or they lack the right.
  *
  * What a webhook says is only the hint: who holds the ticket, what a comment says and who wrote it last are read from the tracker again.
@@ -18,7 +18,6 @@
  * again for a day. Logs hold ids and codes only.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
-import type { TrackerConnectionKind } from '@nexgile/platform-client'
 import { maskSecretLines } from '@nexgile/shared/artifacts/secret-check'
 import { redactSecretsInMarkdown } from '@nexgile/shared/utils/redaction-in-markdown'
 import { mayWork, sendMessage, startThread, stopAtDoor, type DoorCaller } from '../../cowork/threads/service.ts'
@@ -32,7 +31,7 @@ import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-dat
 import { ticketAddress, type ReadTicket } from '../../trackers/client.ts'
 import { commentRuleOf, readingOf } from '../../trackers/comments.ts'
 import { TrackerError } from '../../trackers/errors.ts'
-import { cleaned, digestOf } from '../../trackers/items.ts'
+import { cleaned } from '../../trackers/items.ts'
 import { clientOf, productOf } from '../../trackers/products.ts'
 import { connectionProblem, PASSES, waitUntil } from '../../trackers/read.ts'
 import { ticketQuery } from '../../trackers/send/send.ts'
@@ -42,15 +41,14 @@ import { personOf } from '../../trackers/sync/store.ts'
 import type { SaidComment, TalkAccount } from '../../trackers/talk.ts'
 import { mayStartIn } from '../label-starts/checks.ts'
 import { readOrgPause } from '../store.ts'
+import { textDigest, TOO_LATE_MS } from './news.ts'
 import { enqueueHearTicket, enqueueWrite, TICKET_HEAR_JOB, type HearPayload } from './queue.ts'
 import {
-  agentProject, followersOf, insertRun, isNamed, isOwn, itemOfTicket, letNewsGo, newsDone, noteProblem, ownAmong, readRun, runOfTicket, saveAccounts, saveRun, takeNews, tokensSince, wantComment, wantRefusal, writingOf,
+  agentProject, followersOf, insertRun, isNamed, isOwn, itemOfTicket,  letNewsGo, newsDone, noteProblem, ownAmong, readRun, runOfTicket, saveAccounts, saveRun, takeNews, tokensSince, wantComment, wantRefusal, writingOf,
   type AgentProject, type AgentRun, type NewsRow,
 } from './store.ts'
 import { againWords, canAnswer, changedWords, messageWords, taskWords, type Refusal } from './words.ts'
 
-/** News are looked at for so long while the tracker does not answer. */
-const TOO_LATE_MS = 86_400_000
 /** Somebody else looks at the ticket: its news are looked at again then. */
 const BUSY_MS = 5_000
 /** Accounts are asked for again after that, also when no token changed: an account can be renamed. */
@@ -89,9 +87,6 @@ interface Place {
   settings: AgentProject | null
 }
 
-/** What the agent knows a ticket's title and text by. */
-export const textDigest = (t: Pick<ReadTicket, 'title' | 'body'>): string => digestOf([t.title, t.body])
-
 /** Whose accounts the tokens of a connection are: the one that reads, and the one that writes. A `ConnectionProblem` when one is not there or is refused. */
 export async function askAccounts(deps: ConnectionDeps, orgId: string, tracker: Pick<TrackerRow, 'kind' | 'connectionId'>, signal?: AbortSignal): Promise<TalkAccount[]> {
   const talk = productOf(tracker.kind).talk!
@@ -101,6 +96,20 @@ export async function askAccounts(deps: ConnectionDeps, orgId: string, tracker: 
   const reads = await talk.me(await openConnection(deps, orgId, connectionId, signal))
   const writes = await talk.me(await openConnectionWith(deps, orgId, connectionId, given, signal))
   return reads.id === writes.id ? [writes] : [writes, reads]
+}
+
+/** The settings with the accounts as they are: asked for again when a token was changed since, and once a day. */
+export async function accountsNow<S extends AgentProject>(deps: Pick<TicketAgentDeps, 'connections'>, ctx: Pick<JobContext, 'db' | 'signal' | 'now'> & { orgId: string }, tracker: Pick<TrackerRow, 'id' | 'kind' | 'connectionId'>, settings: S): Promise<S> {
+  const inTx = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => ctx.db.withOrg(ctx.orgId, work, { name: `ticket_agents.${name}` })
+  const since = await inTx('tokens', (tx) => tokensSince(tx, tracker.id))
+  const at = settings.accountsAt
+  if (at && (!since || since <= at) && ctx.now().getTime() - at.getTime() < ACCOUNTS_KEPT_MS) return settings
+  const accounts = await askAccounts(deps.connections, ctx.orgId, tracker, ctx.signal)
+  await inTx('accounts', async (tx) => {
+    await saveAccounts(tx, tracker.id, accounts, ctx.now())
+    await noteProblem(tx, tracker.id, null, ctx.now())
+  })
+  return { ...settings, accounts, accountsAt: ctx.now() }
 }
 
 const REFUSED_BY: Readonly<Record<string, Refusal>> = { not_found: 'no_workspace', forbidden: 'no_workspace', quota_exceeded: 'limits', rate_limited: 'limits', limit_reached: 'limits', payment_required: 'limits', validation_failed: 'text' }
@@ -121,6 +130,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
   const random = options.random ?? Math.random
 
   return async function hear(payload: Record<string, unknown>, ctx: HearContext): Promise<HearOutcome> {
+    /** Of the ticket's id (`placeOf`), and not always that of the tracker. */
     const { address, ticketId, failures, textToo } = payload as unknown as HearPayload
     if (!ctx.orgId || typeof address !== 'string' || typeof ticketId !== 'string' || typeof failures !== 'number') throw new TypeError(`${TICKET_HEAR_JOB}: payload needs address, ticketId and failures`)
     const orgId = ctx.orgId
@@ -205,6 +215,10 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
 
       const session = await openConnection(deps.connections, orgId, tracker.connectionId!, ctx.signal)
       const [ticket = null] = await clientOf(tracker.kind, session).some([ticketId], ticketQuery(tracker))
+      const talk = productOf(tracker.kind).talk!
+      /** Where the people and the pages of the tracker are. */
+      const site = tracker.address
+      const holdsIt = (of: readonly TalkAccount[]) => isOwn(of, ticket?.assigneeId) || isOwn(of, ticket?.agentId)
       const works = () => run?.state === 'working'
       /** Read once, and only when something needs them; `ours`: the ones that an agent wrote. */
       let comments: Promise<SaidComment[]> | null = null
@@ -214,9 +228,9 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
       const of = (kind: NewsRow['kind']) => news.filter((n) => n.kind === kind)
       const assigned = of('assignee').at(-1)
       if (works()) {
-        const why = !ticket ? 'gone' : of('status').length > 0 && ticket.category === 'done' ? 'closed' : of('assignee').some((n) => isOwn(accounts, n.fromAccount)) && !isOwn(accounts, ticket.assigneeId) ? 'taken_away' : null
+        const why = !ticket ? 'gone' : of('status').length > 0 && ticket.category === 'done' ? 'closed' : of('stop').length > 0 ? 'told_to' : of('assignee').some((n) => isOwn(accounts, n.fromAccount)) && !holdsIt(accounts) ? 'taken_away' : null
         if (why) {
-          const by = why === 'closed' ? of('status').at(-1) : why === 'taken_away' ? of('assignee').findLast((n) => isOwn(accounts, n.fromAccount)) : undefined
+          const by = why === 'closed' ? of('status').at(-1) : why === 'told_to' ? of('stop').at(-1) : why === 'taken_away' ? of('assignee').findLast((n) => isOwn(accounts, n.fromAccount)) : undefined
           await stop(why, by)
           run = await inTx('run', (tx) => runOfTicket(tx, address, ticketId))
         }
@@ -225,7 +239,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         await settle(news, 'gone')
         return 'done'
       }
-      await settle(of('status'), 'stopped')
+      await settle([...of('status'), ...of('stop')], 'stopped')
 
       // ── the text ──
       if ((of('text').length > 0 || textToo) && works()) await tellText(ticket)
@@ -233,9 +247,9 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
 
       // ── the ticket was given to us ──
       if (assigned) {
-        const isOurs = isOwn(accounts, ticket.assigneeId) && isOwn(accounts, assigned.toAccount)
+        const isOurs = holdsIt(accounts) && isOwn(accounts, assigned.toAccount)
         const by = assigned.account ? { id: assigned.account, name: assigned.accountName } : null
-        const place = places.find((p) => p.settings?.assigned && isOwn(p.settings.accounts, ticket.assigneeId))
+        const place = places.find((p) => p.settings?.assigned && holdsIt(p.settings.accounts))
         if (!isOurs || !place || ticket.category === 'done') await settle(of('assignee'), run?.endedAs === 'taken_away' ? 'stopped' : 'not_for_it')
         else if (works()) await settle(of('assignee'), 'works_already')
         else if (!by || isOwn(accounts, by.id)) await settle(of('assignee'), by ? 'own' : 'nobody')
@@ -249,16 +263,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
       // ── each of them ───────────────────────────────────────────────────────
 
       async function refresh(p: Place): Promise<void> {
-        if (!p.settings) return
-        const since = await inTx('tokens', (tx) => tokensSince(tx, p.tracker.id))
-        const at = p.settings.accountsAt
-        if (at && (!since || since <= at) && ctx.now().getTime() - at.getTime() < ACCOUNTS_KEPT_MS) return
-        const now = await askAccounts(deps.connections, orgId, p.tracker, ctx.signal)
-        await inTx('accounts', async (tx) => {
-          await saveAccounts(tx, p.tracker.id, now, ctx.now())
-          await noteProblem(tx, p.tracker.id, null, ctx.now())
-        })
-        p.settings = { ...p.settings, accounts: now, accountsAt: ctx.now() }
+        if (p.settings) p.settings = await accountsNow(deps, { ...ctx, orgId }, p.tracker, p.settings)
       }
 
       async function stop(why: NonNullable<AgentRun['endedAs']>, by: NewsRow | undefined): Promise<void> {
@@ -266,9 +271,9 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
           const now = await readRun(tx, { id: run!.id }, { lock: true })
           const thread = now && (await readThreadRow(tx, now.threadId, { lock: true }))
           if (!now || !thread) return
-          const userId = by?.account ? await personOf(tx, address, by.account) : null
+          const userId = by?.account ? await personOf(tx, site, by.account) : null
           await saveRun(tx, now, { state: 'ended', endedAs: why, endedBy: by?.account ?? null }, ctx.now())
-          await stopAtDoor(tx, thread, userId ? { userId } : { webhook: `${tracker.kind}:${tracker.id}` }, `The ticket was ${why === 'closed' ? 'closed' : why === 'gone' ? 'moved or deleted' : 'taken away from the agent'}.`)
+          await stopAtDoor(tx, thread, userId ? { userId } : { webhook: `${tracker.kind}:${tracker.id}` }, why === 'told_to' ? 'Somebody stopped the agent in the ticket.' : `The ticket was ${why === 'closed' ? 'closed' : why === 'gone' ? 'moved or deleted' : 'taken away from the agent'}.`)
           await enqueueWrite(tx, { runId: now.id })
           if (by) await settle([by], 'stopped', tx)
         })
@@ -303,7 +308,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
           return
         }
         const mayAsk = last?.account ? await inTx('may_change', async (tx) => {
-          const userId = await personOf(tx, address, last.account!)
+          const userId = await personOf(tx, site, last.account!)
           return userId !== null && (await allowed(tx, main!, t, userId))
         }) : false
         const caller = callerOf(thread, t)
@@ -323,7 +328,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
 
       /** For the thread's own person. */
       function callerOf(thread: ThreadRow, t: ReadTicket): DoorCaller | null {
-        return thread.actsFor ? { orgId, userId: thread.actsFor, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(address, t.key) } : null
+        return thread.actsFor ? { orgId, userId: thread.actsFor, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(site, t.key) } : null
       }
 
       async function allowed(tx: OrgTx, p: Place, t: ReadTicket, userId: string): Promise<boolean> {
@@ -336,13 +341,13 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         await inTx('refuse', async (tx) => {
           const now = run && (await readRun(tx, { id: run.id }, { lock: true }))
           // while an agent works its own comment says it, so that the ticket does not fill up
-          if (now?.state === 'working' && why === 'not_allowed' && (await writingOf(tx)).status) {
-            if (!now.asides.some((a) => a.account.id === to.id) && now.asides.length < 20) {
+          if (now?.state === 'working' && why === 'not_allowed' && !talk.steps && (await writingOf(tx)).status) {
+            if (!now.asides.some((a) => 'account' in a && a.account.id === to.id) && now.asides.length < 20) {
               run = await saveRun(tx, now, { asides: [...now.asides, { account: to }] }, ctx.now())
               await enqueueWrite(tx, { runId: now.id })
             }
           } else {
-            const id = await wantRefusal(tx, { trackerId: p.tracker.id, address, ticketId, account: to, why }, ctx.now())
+            const id = await wantRefusal(tx, { trackerId: p.tracker.id, address, ticketId, account: to, why, eachTime: talk.steps === true }, ctx.now())
             if (id) await enqueueWrite(tx, { commentId: id })
           }
           await settle(rows, 'refused', tx)
@@ -366,7 +371,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
       async function begin(p: Place, how: AgentRun['how'], by: { id: string; name: string | null }, said: SaidComment | null, rows: readonly NewsRow[], t: ReadTicket): Promise<void> {
         const to: TalkAccount = { id: by.id, handle: null, name: by.name ?? by.id }
         const may = await inTx('may_start', async (tx) => {
-          const userId = await personOf(tx, address, by.id)
+          const userId = await personOf(tx, site, by.id)
           if (!userId || !(await allowed(tx, p, t, userId))) return 'not_allowed' as const
           if (await readOrgPause(tx)) return 'paused' as const
           const repository = await repositoryOf(tx, p, t)
@@ -377,7 +382,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         })
         if (typeof may === 'string') return refuse(p, to, may, rows)
         const words = said ? wordsOf(said) : null
-        const caller: DoorCaller = { orgId, userId: may.userId, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(address, t.key) }
+        const caller: DoorCaller = { orgId, userId: may.userId, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(site, t.key) }
         const key = `ticket:${ticketId}:${how}:${rows.at(-1)!.changeId}`
         try {
           if (may.before) {
@@ -453,7 +458,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
       function said(): Promise<SaidComment[]> {
         return (comments ??= (async () => {
           if (!deps.comments(orgId) || readingOf(tracker.config) === 'none') return []
-          const all = (await productOf(tracker.kind as TrackerConnectionKind).talk!.open(session, session, tracker.externalId).comments(ticketId)) ?? []
+          const all = (await talk.open(session, session, tracker.externalId).comments(ticketId)) ?? []
           ours = await inTx('own', (tx) => ownAmong(tx, address, all.map((c) => c.externalId)))
           const rule = commentRuleOf(tracker.config)
           return all.filter((c) => isOurs(c) || !(c.program || (c.limited && rule?.limited !== true) || rule?.bots.has((c.author?.name ?? '').trim().toLowerCase())))
@@ -468,7 +473,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         if (!c) return settle([n], 'limited')
         if (isOurs(c)) return settle([n], 'own')
         const namesUs = c.names.some((name) => isNamed(accounts, name))
-        const answersUs = c.answers !== null && ours.has(c.answers)
+        const answersUs = (c.answers !== null && ours.has(c.answers)) || isOwn(accounts, c.inThreadOf)
         const thread = run ? await inTx('thread', (tx) => readThreadRow(tx, run!.threadId)) : null
         const answersQuestion = works() && thread !== null && canAnswer(thread) && c.names.length === 0
         if (!namesUs && !answersUs && !answersQuestion) return settle([n], 'not_for_it')
@@ -482,7 +487,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
 
         const to: TalkAccount = { id: by.id, handle: null, name: by.name ?? by.id }
         const who = await inTx('may_write', async (tx) => {
-          const userId = await personOf(tx, address, by.id)
+          const userId = await personOf(tx, site, by.id)
           if (!userId || !(await allowed(tx, main!, t, userId))) return null
           const [user] = await tx.named('ticket_agents.writer_name')<{ name: string | null }>`select display_name as name from users where id = ${userId}`
           return { userId, name: user?.name ?? by.name ?? 'Somebody', works: await mayWork(tx, thread.workspaceId, userId) }
@@ -490,13 +495,15 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         // who may not and did not ask the agent anything is left alone: it was a talk between people
         if (!who) return namesUs || answersUs ? refuse(main!, to, 'not_allowed', [n]) : settle([n], 'not_for_it')
         const own = callerOf(thread, t)
-        const caller: DoorCaller | null = who.works ? { orgId, userId: who.userId, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(address, t.key) } : own && { ...own, writer: who.userId }
+        const caller: DoorCaller | null = who.works ? { orgId, userId: who.userId, door: 'ticket', fromName: t.key, fromUrl: ticketAddress(site, t.key) } : own && { ...own, writer: who.userId }
         if (!caller) return refuse(main!, to, 'failed', [n])
         const changed = run!.textWaits || !sameText(t)
         try {
           await sendMessage(caller, thread.id, { key: `ticket:${ticketId}:comment:${c.externalId}`, text: messageWords({ words: wordsOf(c), byName: who.works ? null : who.name, changed: changed ? textOf(t) : null }) }, async (tx) => {
             const now = (await readRun(tx, { id: run!.id }, { lock: true }))!
-            if (changed) run = await saveRun(tx, now, { textDigest: textDigest(t), textWaits: false, textToldAt: ctx.now() }, ctx.now())
+            // where it was called once more it says that it heard it
+            const calls = isOwn(accounts, c.calls?.account) && now.asides.length < 20 ? [{ calls: c.calls!.id }] : []
+            if (changed || calls.length > 0) run = await saveRun(tx, now, { ...(changed ? { textDigest: textDigest(t), textWaits: false, textToldAt: ctx.now() } : {}), asides: [...now.asides, ...calls] }, ctx.now())
             await enqueueWrite(tx, { runId: now.id })
             await settle([n], 'told', tx)
           })

@@ -502,9 +502,7 @@ test.describe('Ask the agent with runner containers', () => {
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'failed', { timeout: 300_000 })
     await expect(answer(ana)).toContainText('failed again and again, so it was stopped before it cost more')
     // the twenty-first request was not sent, and none comes after the end
-    expect(calls).toBe(20)
-    await ana.waitForTimeout(3_000)
-    expect(calls).toBe(20)
+    await holds(() => calls, 20, 3_000, 'the requests to stop')
 
     // the chat is not broken by it: the next question is answered
     isMended = true

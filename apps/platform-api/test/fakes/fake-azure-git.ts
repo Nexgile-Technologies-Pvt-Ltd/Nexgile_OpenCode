@@ -17,7 +17,7 @@
  */
 import { createHash } from 'node:crypto'
 import { zipSync } from 'fflate'
-import type { FakeSpot } from './comment-places.ts'
+import { movedTo, type FakeSpot } from './comment-places.ts'
 import { FakeGitRepository, type TreeChange, type TreeEntry } from './git-repository.ts'
 import type { CommitInfo } from '../../../../infra/dev/fake-github/repos.ts'
 import { countOf, type SourceAnswer, type SourceRequest } from './source-server.ts'
@@ -406,6 +406,16 @@ export function policyConfigurations(c: GitContext, repositoryId: string, refNam
   )
 }
 
+/** PRQ-5: a person is named with every comment. */
+const named = (who: GitCaller): Pick<FakeComment, 'by' | 'at'> => (who.email ? { by: { displayName: who.name, uniqueName: who.email }, at: new Date().toISOString() } : {})
+
+/** PRQ-5: where a thread stands in a later iteration: at the same text, the nearest one, or nowhere. */
+function followed(c: GitContext, pr: FakePullRequest, t: FakeThread, wanted: number): FakeThread & { origin?: FakeThread['file'] } {
+  const [file, iteration] = [t.file, pr.iterations[wanted - 1]]
+  if (!iteration || !file || file.line === null || file.text === null || file.text === undefined || file.side === 'old' || iteration.head === file.commit) return t
+  return { ...t, file: { ...file, ...movedTo(c.git, { side: 'new', commit: '', ...file, startLine: file.startLine ?? null, text: file.text }, iteration.head) }, origin: file }
+}
+
 const THREAD_STATUSES: unknown[] = ['unknown', 'active', 'fixed', 'wontFix', 'closed', 'byDesign', 'pending']
 
 const placeJson = ({ line, startLine, side, text }: NonNullable<FakeThread['file']>): object =>
@@ -503,7 +513,7 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     const part = all.slice(from, from + top)
     return { ...listOf(part.map((i) => ({ commitId: i.sha, author: { name: i.author.name, email: i.author.email, date: at(i.author.date) }, comment: i.message, url: `${c.url}/commits/${i.sha}` }))), ...(from + top < all.length ? { headers: { 'x-ms-continuationtoken': String(from + top) } } : {}) }
   }
-  // PRQ-9 (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-reviewers/create-pull-request-reviewer, read 2026-12-31): a vote, and only
+  // PRQ-5, PRQ-9 (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-reviewers/create-pull-request-reviewer, read 2026-12-31): a vote, and only
   // one's own. The words of the refusals are not documented
   if (sub === 'reviewers') {
     const shown = (v: FakePullRequest['votes'][number]) => ({ id: v.id ?? idOf(v.email), displayName: v.name, uniqueName: v.email, vote: v.vote, reviewerUrl: `${c.url}/pullRequests/${pr.id}/reviewers/${v.id ?? idOf(v.email)}` })
@@ -531,7 +541,9 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     return { status: 200, body: shown(status) }
   }
   if (sub === 'threads') {
-    const shown = (t: FakeThread) => ({ id: t.id, status: t.status, isDeleted: t.deleted, threadContext: t.file ? { filePath: `/${t.file.path}`, ...placeJson(t.file) } : null, ...(t.context ? { pullRequestThreadContext: { iterationContext: { firstComparingIteration: t.context.iteration, secondComparingIteration: t.context.iteration }, changeTrackingId: t.context.change ?? 0 } } : {}), comments: t.comments.map((m) => ({ id: m.id, parentCommentId: m.parent ?? 0, content: m.content, commentType: m.type, ...(m.at ? { publishedDate: m.at } : {}), ...(m.deleted ? { isDeleted: true } : {}), author: { id: m.author, ...m.by } })) })
+    const wanted = Number(query.get('$iteration') ?? 0)
+    const shown = (s: FakeThread) => shownOf(followed(c, pr, s, wanted))
+    const shownOf = (t: FakeThread & { origin?: FakeThread['file'] }) => ({ id: t.id, status: t.status, isDeleted: t.deleted, threadContext: t.file ? { filePath: `/${t.file.path}`, ...placeJson(t.file) } : null, ...(t.context ? { pullRequestThreadContext: { iterationContext: { firstComparingIteration: t.context.iteration, secondComparingIteration: t.context.iteration }, changeTrackingId: t.context.change ?? 0, ...(t.origin ? { trackingCriteria: { firstComparingIteration: t.context.iteration, secondComparingIteration: wanted, origFilePath: `/${t.origin.path}`, ...Object.fromEntries(Object.entries(placeJson(t.origin)).map(([k, v]) => [`orig${k[0]!.toUpperCase()}${k.slice(1)}`, v])) } } : {}) } } : {}), comments: t.comments.map((m) => ({ id: m.id, parentCommentId: m.parent ?? 0, content: m.content, commentType: m.type, ...(m.at ? { publishedDate: m.at } : {}), ...(m.deleted ? { isDeleted: true } : {}), author: { id: m.author, ...m.by } })) })
     if (get && !item) return listOf(pr.threads.map(shown))
     if (!get && !who.may('PullRequestContribute')) return needs('PullRequestContribute', who)
     if (!item) {
@@ -541,7 +553,7 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
       if (b.status !== undefined && !THREAD_STATUSES.includes(b.status)) return failed(400, 'The status is not one of a thread.', 'InvalidArgumentValueException')
       const place = b.threadContext ? placeOf(c, pr, b.threadContext, b.pullRequestThreadContext) : {}
       if (typeof place === 'string') return failed(400, place, 'InvalidArgumentValueException')
-      const thread: FakeThread = { id: c.nextId(), status: String(b.status ?? 'active'), deleted: false, comments: [{ id: 1, author: who.id, content, type: 'text' }], ...place }
+      const thread: FakeThread = { id: c.nextId(), status: String(b.status ?? 'active'), deleted: false, comments: [{ id: 1, author: who.id, ...named(who), content, type: 'text' }], ...place }
       pr.threads.push(thread)
       return { status: 200, body: shown(thread) }
     }
@@ -555,7 +567,7 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     if (found && request.method === 'POST' && parts[3] === 'comments' && parts.length === 4) {
       const { content = '', parentCommentId = 0 } = input()
       if (!content || content.length > 150_000) return failed(400, 'The comment has no text, or more than 150000 characters.', 'InvalidArgumentValueException')
-      const said: FakeComment = { id: Math.max(...found.comments.map((m) => m.id)) + 1, author: who.id, content: String(content), type: 'text', parent: Number(parentCommentId) }
+      const said: FakeComment = { id: Math.max(...found.comments.map((m) => m.id)) + 1, author: who.id, ...named(who), content: String(content), type: 'text', parent: Number(parentCommentId) }
       found.comments.push(said)
       return { status: 200, body: { id: said.id, parentCommentId: said.parent, content: said.content, commentType: 'text' } }
     }

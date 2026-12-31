@@ -110,6 +110,7 @@ function SetLine({ set, title, href, onMove }: { set: StudioTestSet; title: stri
           ...(open > 0 ? [t('studio.tests.sets.questions', { count: open, number: formatNumber(open) })] : []),
         ].join(', ')}
       </p>
+      {set.isThere && set.allWithRelease && <p className="text-label-sm text-secondary" data-set-all-run="">{t('studio.tests.sets.allWithRelease')}</p>}
       {!set.isThere && <p className="text-destructive" data-set-not-there="">{t('studio.tests.set.notThere')}</p>}
       {set.isThere && set.results && ready + set.locked > 0 && <p data-set-results="">{t('studio.tests.results.now', { results: resultWords(t, { passed: set.results.open.passed + set.results.locked.passed, failed: set.results.open.failed + set.results.locked.failed, couldNotRun: set.results.open.couldNotRun + set.results.locked.couldNotRun }) })}</p>}
     </li>

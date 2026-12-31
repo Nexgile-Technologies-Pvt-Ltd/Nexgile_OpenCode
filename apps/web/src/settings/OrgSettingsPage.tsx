@@ -8,7 +8,7 @@
  *   placeholder naming that issue.
  * - A page of a feature that is off by default (`flag`) while it is off: that it is turned off for now (`FlagGate`).
  * - Anything else: the not-found page.
- * - Whoever came from a page of a project has the way back to it above the page (`WayBack.tsx`).
+ * - The return link sits below the scrolling sidebar, or below the mobile page picker (`WayBack.tsx`).
  * - The page of a step of the setup that was handed to them (docs/cloud/setup.md): that page (`HandedStep.tsx`), for
  *   somebody who is no member without the navigation, because nothing else of the settings is theirs.
  */
@@ -133,8 +133,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const name = spaceName(org, t)
 
   return (
-    <div className="flex min-h-full flex-col md:h-full md:flex-row md:overflow-hidden" data-org-settings="">
-      <aside className="hidden w-60 shrink-0 overflow-y-auto overscroll-y-contain border-r border-border bg-navigator px-3 py-5 md:block">
+    <div className="flex min-h-full flex-col md:grid md:h-full md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto] md:overflow-hidden" data-org-settings="">
+      <aside className="hidden min-h-0 overflow-y-auto overscroll-y-contain border-r border-border bg-navigator px-3 py-5 md:block">
         <nav aria-label={navLabel} className="flex flex-col gap-4">
           <div className="flex items-center gap-3 px-2">
             <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-solid text-label-lg font-semibold uppercase text-on-accent">
@@ -190,9 +190,9 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           ))}
         </select>
       </nav>
+      <WayBack orgSlug={org.slug} />
       {/* Start each page at the top while preserving the sidebar's scroll position. */}
-      <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:overflow-y-auto md:overscroll-y-contain">
-        <WayBack orgSlug={org.slug} />
+      <div key={pageId} data-settings-content="" className="min-w-0 flex-1 md:col-start-2 md:row-span-2 md:row-start-1 md:overflow-y-auto md:overscroll-y-contain">
         <ScrollDialogBodyContext.Provider value={true}>
           <Suspense fallback={loading}>{content}</Suspense>
         </ScrollDialogBodyContext.Provider>

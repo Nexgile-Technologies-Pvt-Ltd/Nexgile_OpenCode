@@ -110,6 +110,8 @@ export interface SandboxPlanInput {
   dockerPorts?: string;
   /** MCH-5: the workspace's own system folders in place of the image's (`system-tree.ts`). */
   system?: SystemTree;
+  /** MCH-10: the devices of the workspace's graphics card (`graphics.ts`), as they are. */
+  devices?: readonly string[];
 }
 
 export interface SandboxPlan {
@@ -194,6 +196,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     '--ro-bind', '/', '/',
     ...(input.system ? systemTreeArgs(input.system) : []),
     '--dev', '/dev',
+    ...(input.devices ?? []).flatMap(path => ['--dev-bind-try', path, path]),
     '--proc', '/proc',
     '--bind', mapPath(input.tmpDir), '/tmp',
   ];

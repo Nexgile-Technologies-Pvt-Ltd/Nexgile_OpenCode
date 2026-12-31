@@ -7,7 +7,7 @@ import { AREA } from './installation.ts'
 import { BASE } from './monday-package.ts'
 import { RARE } from './company.ts'
 
-export const TROUBLES = ['program', 'stands-still', 'changeover', 'database', 'objects', 'index', 'boxes', 'model', 'model-silent', 'studio', 'clock', 'disk', 'disk-full', 'update', 'back', 'new-parts'] as const
+export const TROUBLES = ['program', 'stands-still', 'changeover', 'database', 'objects', 'index', 'boxes', 'model', 'model-silent', 'studio', 'clock', 'disk', 'disk-full', 'stopped', 'update', 'back', 'new-parts'] as const
 export type Trouble = (typeof TROUBLES)[number]
 export const SAYS: Readonly<Record<Trouble, string>> = {
   program: 'a program loses its power',
@@ -23,13 +23,14 @@ export const SAYS: Readonly<Record<Trouble, string>> = {
   clock: 'the clock of one machine is five minutes ahead, and that of another one five minutes behind',
   disk: 'the disk of the database is 95 percent full',
   'disk-full': 'and then it is full, until somebody makes room',
+  stopped: 'an operator stops the area, and lets it go on',
   update: 'the programs are updated, one after the other',
   back: 'they go back to the version of before',
   'new-parts': 'the parts that only the new version has are turned on',
 }
 /** Only where the database has a disk of a size of its own (`diskMb`): nobody fills the disk of a whole machine for a test. */
 export const WITH_A_SMALL_DISK: readonly Trouble[] = ['disk', 'disk-full']
-/** What people do on purpose, while the work goes on. */
+/** What people do with the versions, while the work goes on. */
 export const CHANGES: ReadonlyArray<readonly Trouble[]> = [['update'], ['back'], ['update'], ['new-parts']]
 export const isChange = (troubles: readonly Trouble[]): boolean => troubles.some((one) => CHANGES.some(([change]) => change === one))
 /** The Monday of the plan: each kind twice, and two at once. 20 in all. */
@@ -90,6 +91,19 @@ async function happens(monday: Monday, trouble: Trouble, awayMs: number): Promis
       await Bun.sleep(awayMs)
       await databases.fill(0)
       return now()
+    case 'stopped': {
+      const reason = 'A look at the amounts.'
+      const { status, body } = await installation.call('operator', 'POST', '/stops', { covers: 'area', form: 'pause', reason })
+      if (status !== 201) throw new Error(`The stop: answer ${status}`)
+      // what was at the finance system at that moment comes to its end there
+      await Bun.sleep(3_000)
+      const before = (await installation.bookings()).length
+      await Bun.sleep(awayMs)
+      monday.bookedWhileStopped += (await installation.bookings()).length - before
+      const { status: lifted } = await installation.call('operator', 'DELETE', `/stops/${(body as { stop: { stopId: string } }).stop.stopId}`, { reason })
+      if (lifted !== 204) throw new Error(`The end of the stop: answer ${lifted}`)
+      return now()
+    }
     case 'update':
     case 'back':
       await monday.changeTo(trouble)

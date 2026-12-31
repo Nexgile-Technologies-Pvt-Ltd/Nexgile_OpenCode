@@ -274,7 +274,12 @@ async function tested(project: string, judged: unknown) {
 const said = (...answers: Array<[id: string, result: number | null, reason: string, more?: object]>) => ({
   result: { model: null, cost_usd: '0', answers: answers.map(([id, result, reason, more = {}]) => ({ id, said: [{ result, reason, ran: { line: null, printed: '', ms: 21, aroundMs: 180, ...more } }] })) },
 })
-const startTry = async (project: string, body: object, who = A.editor) => StudioJudgeTry.parse(await j.ok(who, 'POST', `/projects/${project}/judges/try`, body, 201))
+/** The answer to the press has its id alone: it is kept for a day for whoever sends it twice, and what the agents wrote is not to stand open there. */
+const startTry = async (project: string, body: object, who = A.editor) => {
+  const made = await j.call(who, 'POST', `/projects/${project}/judges/try`, body)
+  expect([made.status, made.body]).toEqual([201, { id: expect.any(String) }])
+  return await look(project, made.body.id, who)
+}
 const look = async (project: string, id: string, who = A.viewer) => StudioJudgeTry.parse(await j.ok(who, 'GET', `/projects/${project}/judges/try/${id}`))
 const toTry = async (project: string) => StudioJudgeRuns.parse(await j.ok(A.viewer, 'GET', `/projects/${project}/judges/try`))
 

@@ -1079,6 +1079,17 @@ describe('the program of the Runtime', () => {
   })
 })
 
+describe('the second program of the Runtime', () => {
+  // the tests of a draft run in it, and it begins in the folder of the settings
+  test('starts from another folder with the options of the first one', async () => {
+    const folder = temp()
+    writeFileSync(join(folder, 'second.ts'), "console.log('it runs')\n")
+    writeFileSync(join(folder, 'first.ts'), `const child = Bun.spawn([process.execPath, ...process.execArgv, '${join(folder, 'second.ts')}'], { cwd: '${folder}', stdout: 'inherit', stderr: 'inherit' })\nprocess.exit(await child.exited)\n`)
+    const child = Bun.spawn([...RUNTIME.slice(0, -1), join(folder, 'first.ts')], { cwd: ROOT, env: { PATH: process.env.PATH, HOME: temp() }, stdout: 'pipe', stderr: 'pipe' })
+    expect([await new Response(child.stdout).text(), await child.exited]).toEqual(['it runs\n', 0])
+  })
+})
+
 describe('the client of the development sign-in', () => {
   test('is read from the lines that the sign-in prints when it starts', () => {
     const log = 'PLATFORM_OIDC_ISSUER=http://127.0.0.1:4153\nPLATFORM_OIDC_CLIENT_ID=a-client\nPLATFORM_OIDC_CLIENT_SECRET=a-made-up-word\nDevelopment sign-in on http://127.0.0.1:4153 with 8 people\n'

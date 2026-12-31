@@ -3,7 +3,7 @@
  * is ./service.ts's to say.
  */
 import type { OrgTx } from '@nexgile/db'
-import { RESOURCE_CLASS_SIZES, type MachineCertificate, type MachineFacts, type MachineIsolation, type MachineLoad, type MachineNotice, type MachineSelf, type MachineState, type MachineSystem, type MachineUpdate, type PlaceProblem, type ResourceClassName } from '@nexgile/platform-client'
+import { readyCards, RESOURCE_CLASS_SIZES, type MachineCertificate, type MachineFacts, type MachineGraphicsCard, type MachineIsolation, type MachineLoad, type MachineNotice, type MachineSelf, type MachineState, type MachineSystem, type MachineUpdate, type PlaceProblem, type ResourceClassName } from '@nexgile/platform-client'
 import { CLOCK_MS, PROTOCOLS } from './wire/messages.ts'
 
 /** A machine whose connection was not seen for so long is away, also when nobody closed it: the copy of platform-api that had it is gone. */
@@ -52,6 +52,8 @@ export interface MachineUse {
   running: number
   memoryMiB: number
   processors: number
+  /** Graphics cards in use: each belongs to one workspace while that runs. */
+  cards: number
 }
 
 type Raw = Omit<MachineRow, 'clockMs'> & { clockMs: string | number | null }
@@ -83,7 +85,7 @@ export async function useOf(tx: OrgTx, machineIds: readonly string[], exceptId: 
     select own_machine_id as "machineId", resource_class as "resourceClass", count(*)::int as workspaces,
       count(*) filter (where runner_capacity_holds(desired_state, state) = 1 or runner_capacity_draining(desired_state, state) = 1)::int as running
     from workspaces where org_id = ${tx.orgId} and own_machine_id = any(${[...machineIds]}::uuid[]) and state <> 'deleted' and desired_state <> 'deleted' and (${exceptId}::uuid is null or id <> ${exceptId}::uuid) group by 1, 2`
-  const out = new Map<string, MachineUse>(machineIds.map((id) => [id, { workspaces: 0, running: 0, memoryMiB: 0, processors: 0 }]))
+  const out = new Map<string, MachineUse>(machineIds.map((id) => [id, { workspaces: 0, running: 0, memoryMiB: 0, processors: 0, cards: 0 }]))
   for (const row of rows) {
     const use = out.get(row.machineId)!
     const size = RESOURCE_CLASS_SIZES[row.resourceClass]
@@ -91,6 +93,7 @@ export async function useOf(tx: OrgTx, machineIds: readonly string[], exceptId: 
     use.running += row.running
     use.memoryMiB += row.running * size.memoryMiB
     use.processors += row.running * size.cpus
+    if (row.resourceClass === 'gpu') use.cards += row.running
   }
   return out
 }
@@ -107,6 +110,16 @@ export function stateOf(m: MachineRow, now: number): MachineState {
   return isOutdated(m) ? 'outdated' : 'works'
 }
 
+/** The graphics cards that workspaces get here. */
+export const cardsOf = (m: Pick<MachineRow, 'facts'>): MachineGraphicsCard[] => readyCards((m.facts as Partial<MachineFacts>).graphicsCards ?? [])
+const hasNoCard = (m: Pick<MachineRow, 'facts'>, size: ResourceClassName): boolean => size === 'gpu' && cardsOf(m).length === 0
+
+/** Whether it has the memory for one of this size, if nothing else ran on it. */
+export function hasMemoryFor(m: Pick<MachineRow, 'facts'>, size: ResourceClassName): boolean {
+  const { memoryMiB } = m.facts as Partial<MachineFacts>
+  return !memoryMiB || RESOURCE_CLASS_SIZES[size].memoryMiB <= memoryMiB
+}
+
 /** Whether it could take one of this size if nothing were on it. */
 export function isLargeEnough(m: Pick<MachineRow, 'facts'>, size: ResourceClassName): boolean {
   const facts = m.facts as Partial<MachineFacts>
@@ -121,6 +134,7 @@ export function hasRoomToRun(m: Pick<MachineRow, 'facts'>, use: MachineUse, size
   if (!facts.memoryMiB || !facts.processors) return false
   const needs = RESOURCE_CLASS_SIZES[size]
   if (needs.memoryMiB > facts.memoryMiB) return false
+  if (size === 'gpu' && use.cards >= cardsOf(m).length) return false
   if (use.running === 0) return true
   return use.memoryMiB + needs.memoryMiB <= facts.memoryMiB - KEPT_MIB && use.processors + needs.cpus <= facts.processors * SHARES
 }
@@ -128,6 +142,7 @@ export function hasRoomToRun(m: Pick<MachineRow, 'facts'>, use: MachineUse, size
 /** Why this machine takes no new workspace of this size from this person; null: it takes it. */
 export function problemWith(m: MachineRow, use: MachineUse, of: { size: ResourceClassName; isTrusted: boolean; now: number }): Exclude<PlaceProblem, 'none'> | null {
   if (m.trustedOnly && !of.isTrusted) return 'not_trusted'
+  if (hasNoCard(m, of.size)) return 'no_card'
   if (!isLargeEnough(m, of.size)) return 'too_small'
   if (!isConnected(m, of.now)) return 'away'
   if (m.pausedAt) return 'paused'
@@ -140,7 +155,7 @@ export function problemWith(m: MachineRow, use: MachineUse, of: { size: Resource
 }
 
 /** Why a workspace that lies on a machine cannot start there now. A pause is for new ones only, but on a machine that was emptied nothing starts until it ends. */
-export type RunProblem = 'removed' | 'away' | 'emptied' | 'outdated' | 'clock' | 'not_ready' | 'not_trusted' | 'full'
+export type RunProblem = 'removed' | 'away' | 'emptied' | 'outdated' | 'clock' | 'not_ready' | 'not_trusted' | 'no_card' | 'full'
 
 export function problemToRun(m: MachineRow, use: MachineUse, of: { size: ResourceClassName; isTrusted: boolean; now: number }): RunProblem | null {
   if (m.removedAt) return 'removed'
@@ -150,6 +165,7 @@ export function problemToRun(m: MachineRow, use: MachineUse, of: { size: Resourc
   if (isOutdated(m)) return 'outdated'
   if (Math.abs(m.clockMs ?? 0) > CLOCK_MS) return 'clock'
   if (!m.image) return 'not_ready'
+  if (hasNoCard(m, of.size)) return 'no_card'
   return hasRoomToRun(m, use, of.size) ? null : 'full'
 }
 

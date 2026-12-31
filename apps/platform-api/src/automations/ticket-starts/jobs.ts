@@ -1,5 +1,5 @@
 /**
- * DOR-7 (#2312): the jobs of the agents in tickets: `ticket_agents.hear` (decide.ts), `ticket_agents.write` (writing.ts), and once an hour
+ * DOR-7 (#2312): the jobs of the agents in tickets: `ticket_agents.hear` (decide.ts), `ticket_agents.look` (lost.ts), `ticket_agents.write` (writing.ts), and once an hour
  * `ticket_agents.tidy`, which goes over all organisations (SYSTEM_DB_USES.md), reads no text, and lets go of what is old: what webhooks
  * said a month ago, and what a run asked, once it is over for a week.
  */
@@ -8,7 +8,8 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { commentsOnOf } from '../../trackers/comments.ts'
 import { createTicketHearHandler, type HearOptions } from './decide.ts'
-import { TICKET_HEAR_JOB, TICKET_TIDY_JOB, TICKET_WRITE_JOB } from './queue.ts'
+import { createTicketLookHandler } from './lost.ts'
+import { TICKET_HEAR_JOB, TICKET_LOOK_JOB, TICKET_TIDY_JOB, TICKET_WRITE_JOB } from './queue.ts'
 import { ticketAgentsOn } from './switch.ts'
 import { createTicketWriteHandler, type TicketWriteDeps } from './writing.ts'
 
@@ -63,6 +64,13 @@ export function registerTicketAgentJobs(registry: JobRegistry, deps: TicketWrite
     samplePayload: { address: 'https://jira.example.test', ticketId: '10001', failures: 0, textToo: false },
     async handler(payload, ctx) {
       await hear(payload, ctx)
+    },
+  })
+  const look = createTicketLookHandler(deps, options)
+  registry.register(TICKET_LOOK_JOB, {
+    samplePayload: { trackerId: '01a2273d-97a2-7000-9e62-918f72541c90', given: ['10001'], ended: [], comments: [], texts: [], failures: 0 },
+    async handler(payload, ctx) {
+      await look(payload, ctx)
     },
   })
   registry.register(TICKET_WRITE_JOB, {

@@ -110,7 +110,7 @@ export function arrangeFeatures(rows: readonly TreeFeatureRow[]): ArrangedFeatur
     for (const c of children.get(r.id) ?? []) walk(c, r.id, level + 1)
   }
   for (const r of children.get(null) ?? []) walk(r, null, 1)
-  for (const r of [...rows].sort(compareSiblings)) if (!seen.has(r.id)) walk(r, null, 1)
+  if (seen.size < ids.size) for (const r of [...rows].sort(compareSiblings)) if (!seen.has(r.id)) walk(r, null, 1)
   return out
 }
 

@@ -82045,6 +82045,7 @@
                                 "gdpr",
                                 "ccpa",
                                 "pdpa-sg",
+                                "privacy-au",
                                 "hipaa"
                               ]
                             }
@@ -82140,6 +82141,7 @@
                                         "gdpr",
                                         "ccpa",
                                         "pdpa-sg",
+                                        "privacy-au",
                                         "hipaa"
                                       ]
                                     },
@@ -82425,6 +82427,7 @@
                           "gdpr",
                           "ccpa",
                           "pdpa-sg",
+                          "privacy-au",
                           "hipaa"
                         ]
                       }
@@ -82571,7 +82574,7 @@
                     ]
                   },
                   "laws": {
-                    "maxItems": 4,
+                    "maxItems": 5,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -82579,6 +82582,7 @@
                         "gdpr",
                         "ccpa",
                         "pdpa-sg",
+                        "privacy-au",
                         "hipaa"
                       ]
                     }
@@ -82860,6 +82864,7 @@
                                   "gdpr",
                                   "ccpa",
                                   "pdpa-sg",
+                                  "privacy-au",
                                   "hipaa"
                                 ]
                               },
@@ -83061,6 +83066,7 @@
                           "gdpr",
                           "ccpa",
                           "pdpa-sg",
+                          "privacy-au",
                           "hipaa"
                         ]
                       }
@@ -83156,6 +83162,7 @@
                                   "gdpr",
                                   "ccpa",
                                   "pdpa-sg",
+                                  "privacy-au",
                                   "hipaa"
                                 ]
                               },

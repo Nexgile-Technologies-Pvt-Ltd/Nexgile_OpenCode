@@ -26,6 +26,7 @@ import { jiraWriter, rightsFor } from './jira/writer.ts'
 import type { LevelWords } from './levels/rules.ts'
 import { linearClient } from './linear/client.ts'
 import { thereAndBack as thereAndBackInLinear } from './linear/texts.ts'
+import { linearTalk } from './linear/talk.ts'
 import { linearWebhooks } from './linear/webhooks.ts'
 import { LINEAR_WRITER_ACCESS, LINEAR_WRITER_SCOPE, linearWriter } from './linear/writer.ts'
 import type { TrackerTalk } from './talk.ts'
@@ -107,7 +108,7 @@ const PRODUCTS: Readonly<Record<TrackerConnectionKind, TrackerProduct>> = {
     client: linearClient,
     writer: linearWriter,
     webhooks: linearWebhooks,
-    talk: null,
+    talk: linearTalk,
     forms: { label: oneLine, thereAndBack: thereAndBackInLinear, noReasons: true },
     levels: { epics: ['Issue with sub-issues'], nests: true },
     writerRights: () => [LINEAR_WRITER_SCOPE, LINEAR_WRITER_ACCESS],

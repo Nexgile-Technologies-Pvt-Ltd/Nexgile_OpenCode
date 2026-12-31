@@ -27,7 +27,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { asPlatform, createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
-import type { WorkspaceFailureReason } from '@nexgile/platform-client'
+import type { GraphicsCardKind, WorkspaceFailureReason } from '@nexgile/platform-client'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig, RunnersConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -40,7 +40,7 @@ import { createAgentWorkspace, createStudioWorkspace, retireAccessWorkspaces, re
 import { createReadingWorkspace, retireReadingWorkspaces, retireUnusedReadingWorkspaces } from './reading-workspace.ts'
 import { checkCapacity, holdsRunner } from './capacity.ts'
 import type { ChooseDisk } from './disk-start.ts'
-import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
+import { noCardInCloud, runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { MachineRunners } from './machines.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
@@ -62,6 +62,9 @@ import { fullDepthOn } from '../../specs/full-depth.ts'
 import { getWorkspace, lockOrgLimits, lockWorkspace, markWorkspaceActive, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 import { threadMachine } from './threads/store.ts'
+
+/** MCH-10: the size with a graphics card in our own cloud. The plan of the organisation has to name it, too. */
+export const GPU_SIZE_FLAG = 'cloud.gpu_size'
 
 export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'gitlab_event' | 'azure_devops_event' | 'bitbucket_event' | 'platform_call'
 export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended' | 'abuse' | 'thread_over'
@@ -136,6 +139,8 @@ export interface RunnerServices {
   queue: JobQueue
   /** The provider of our cloud and the reconciler, or 503 `runner_provider_not_configured`. */
   require(): { provider: RunnerProvider; reconciler: Reconciler }
+  /** MCH-10: the graphics card of the size `gpu` in our cloud; null: this installation has none, or its switch `cloud.gpu_size` is off for the organisation. */
+  cardOfCloud(orgId: string): GraphicsCardKind | null
   /** Queue the on-demand reconcile of one workspace (and run it here with `inProcess`). Call after the change commits. */
   kick(orgId: string, workspaceId: string): Promise<void>
   /**
@@ -253,6 +258,7 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
         nodeProfiles: k.nodeProfiles,
         guestUserNamespaces: k.guestUserNamespaces,
         hostPool: k.hostPool,
+        graphics: k.graphics,
         reclaim: k.reclaim,
         // a node drain or an eviction gives the runner the same time to flush as a stop
         terminationGraceSeconds: Math.max(1, config.runners.stopGraceSeconds),
@@ -396,6 +402,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     return rows.length > 0
   }
 
+  const cardOfCloud = (orgId: string): GraphicsCardKind | null => (options.flags?.isEnabled(GPU_SIZE_FLAG, { orgId }) ? (provider?.card ?? null) : null)
+
   /** TIM-4: whether a start of the workspace asks in line. MCH-10: one that may have to wait for a machine of a pool always does. */
   const asksInLine = async (tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'ownMachineId' | 'ownMachinePoolId'>): Promise<boolean> => line.isOn(tx.orgId) || (machines ? machines.mayWait(tx, ws) : false)
   const startsInLine = async (orgId: string, workspaceId: string): Promise<boolean> => {
@@ -496,11 +504,10 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     // sees the suspension, or commits before it and is stopped by it.
     if (await orgSuspended(tx)) throw new ApiError('org_suspended')
     // MCH-9: its machine is there, and has room for one more. MCH-10: no rule of a pool keeps it out of our cloud.
-    if (!machines) {
-      if (ws.ownMachineId || ws.ownMachinePoolId) throw runnerProviderNotConfigured()
-      return false
-    }
-    return machines.mayRun(tx, ws, { canWait })
+    if (!machines && (ws.ownMachineId || ws.ownMachinePoolId)) throw runnerProviderNotConfigured()
+    const isElsewhere = machines ? await machines.mayRun(tx, ws, { canWait }) : false
+    if (!isElsewhere && ws.resourceClass === 'gpu' && !cardOfCloud(tx.orgId)) throw noCardInCloud()
+    return isElsewhere
   }
 
   const setRunning = async (tx: OrgTx, ws: WorkspaceRow, reason: StartReason) => {
@@ -524,8 +531,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     isOn: (orgId) => (options.flags ? fullDepthOn(options.flags, orgId) : false),
     ...(machines ? { machines } : {}),
     async mayStart(tx, ws, reason, canWait) {
-      await mayStart(tx, ws, reason, canWait)
-      if (ws.desiredState !== 'running' || ws.state === 'failed') await limits.beforeLine(tx, ws)
+      const isElsewhere = await mayStart(tx, ws, reason, canWait)
+      if (ws.desiredState !== 'running' || ws.state === 'failed') await limits.beforeLine(tx, ws, isElsewhere)
     },
     setRunning,
     askToStop: (tx, workspaceId) => askToStop(tx, restingDeps, workspaceId, 'room'),
@@ -554,6 +561,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       if (!provider || !reconciler) throw runnerProviderNotConfigured()
       return { provider, reconciler }
     },
+    cardOfCloud,
     async kick(orgId, workspaceId) {
       if (!provider && !config.runners.sharedFly && !(await isOnMachine(orgId, workspaceId))) return
       // Many calls at once make one job. A job that has begun may have read the workspace before this change (started and stopped
@@ -578,7 +586,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     async requestRunning(tx, ws, reason) {
       const isElsewhere = await mayStart(tx, ws, reason)
       if (ws.desiredState === 'running' && ws.state !== 'failed') return false
-      await quota.beforeRun(tx, ws)
+      await quota.beforeRun(tx, ws, isElsewhere)
       // OPS-13: the environment's cap, under its counter row's lock until this transaction commits. A workspace that
       // still holds a runner (stopping) is already counted.
       if (!isElsewhere && !holdsRunner(ws.desiredState, ws.state)) await checkCapacity(tx, config.runners.maxRunningRunners, options.metrics.capacityRejected)

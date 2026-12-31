@@ -241,6 +241,18 @@ describe('who works on what (WHL-4)', () => {
     expect(now.helpers[0]).toMatchObject({ name: 'Area 21', wanted: null, pages: 0, done: 0 })
   })
 
+  test('the time of a helper is that of its work: an hour of pause between two tries is not in it (#2222)', async () => {
+    const ids = await aRun([{ name: 'Ordering', state: 'done' }, { name: 'Paying', state: 'running' }, { name: 'Stock', state: 'waiting', error: 'turn_failed' }, { name: 'Mail', state: 'waiting' }])
+    // its first try, five minutes long, ended an hour before the one that works now
+    const before = (minutes: number) => new Date(w.clock.now - minutes * 60_000)
+    const first = await answer(ids, { areaId: ids.areas[1]!, kind: 'area', ended: before(70), failed: 'turn_failed' })
+    await w.t.admin`update recovery_jobs set started_at = ${before(75)} where message_id = ${first}`
+    await w.t.admin`update recovery_areas set started_at = ${before(75)} where id = ${ids.areas[1]!}`
+    await answer(ids, { areaId: null, kind: 'map', ended: null })
+    const now = await work(ids)
+    expect(now.helpers.map((h) => [h.name ?? h.kind, h.workedMs / 60_000]).toSorted()).toEqual([['Mail', 0], ['Ordering', 1], ['Paying', 15], ['Stock', 3], ['map', 10]])
+  })
+
   test('one area; all wait; all ended; a page of the design', async () => {
     expect((await work(await aRun([{ state: 'running', steps: [{ tool: 'whoami', from: 1, to: null }] }]))).helpers).toHaveLength(1)
     const waits = await work(await aRun(Array.from({ length: 8 }, (): Area => ({ state: 'waiting' }))))

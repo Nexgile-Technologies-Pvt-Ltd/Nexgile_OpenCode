@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { Machine } from '@nexgile/platform-client'
 import { render, textOf } from '../../specs/__tests__/fixtures'
+import { GraphicsCards } from '../pages/MachineDetails'
 import { LoadBar } from '../pages/MachineLoad'
 import { PairMachine, type MadeKey } from '../pages/PairMachine'
 import { GPU, key, withCards } from './machines-fixtures'
@@ -51,6 +52,14 @@ describe('the card', () => {
     expect(none).toContain('This installation has no program to download yet.')
     expect(none).not.toContain('curl')
   })
+})
+
+test('each graphics card says why no workspace gets it, in the words of the program on the machine', () => {
+  const cards = render(createElement(GraphicsCards, { locale: 'en', cards: [{ ...GPU, problem: null }, { ...GPU, name: 'Card B', problem: 'Docker does not know this card yet.' }, { name: 'Card C', memoryMiB: 0 }] }))
+  expect(said(cards)).toBe('RTX 6000 (48 GB) Card B (48 GB) No workspace gets this card. Docker does not know this card yet. Card C No workspace gets this card. Update the program on this machine.')
+  expect(cards.match(/data-machine-card="(\w+)"/g)).toEqual(['data-machine-card="ready"', 'data-machine-card="problem"', 'data-machine-card="problem"'])
+  // English in a page of any language and direction
+  expect(cards).toMatch(/lang="en" dir="ltr">Docker does not know/)
 })
 
 test('the bar says its value to a screen reader, warns from 85 percent on, and is empty for what is not known', () => {

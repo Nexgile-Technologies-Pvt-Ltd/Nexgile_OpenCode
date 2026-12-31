@@ -233,6 +233,17 @@ export const openFlagLines = (flags: readonly PromptFlag[]): string[] =>
     ...(f.answers.length === 0 ? [] : [`  - possible answers: ${f.answers.map((a) => oneLine(a)).join(' / ')}`]),
   ]);
 
+/**
+ * A text of an agent without the keys: nobody else knows them. Where it names an open point by its key, the text says the number that the point stands at,
+ * or its question where it has none, or shares it with another one.
+ */
+export function withoutFlagKeys(text: string, flags: ReadonlyArray<Pick<PromptFlag, 'key' | 'question' | 'number'>>): string {
+  return flags.reduce((said, { key, question, number }) => {
+    const isAlone = number !== null && flags.every((f) => f.key === key || f.number !== number);
+    return said.replace(new RegExp(`\`?(?<![\\w-])${key}(?![\\w-])\`?`, 'g'), () => (isAlone ? plain(number) : `"${plain(question)}"`));
+  }, text);
+}
+
 /** What a person decided meanwhile. */
 export const decidedFlagLines = (flags: readonly PromptFlag[]): string[] =>
   flags.map((f) => `- ${f.number === null ? '' : `${oneLine(f.number)}: `}${oneLine(f.question)} ${f.decision?.answer ? `Answer: ${oneLine(f.decision.answer)}` : 'Closed without an answer in words.'}`);

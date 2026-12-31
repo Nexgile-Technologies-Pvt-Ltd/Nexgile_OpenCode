@@ -7,6 +7,7 @@ import {
   DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, instagramToken, instantlyKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken, xToken,
 } from '../fake-apps.ts'
 import { idOf } from '../fake-apps/core.ts'
+import { DEV_N8N, n8nKey, n8nPassphrase } from '../fake-apps/n8n.ts'
 import { DEV_SAP } from '../fake-apps/sap.ts'
 import { DEV_DYNAMICS } from '../fake-apps/dynamics.ts'
 import { DEV_SALESFORCE } from '../fake-apps/salesforce.ts'
@@ -144,6 +145,7 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   // the made-up arXiv counts in real time, and a check of a copy in one of its own
   arxiv: { secret: '', sign_in: 'none', before: async (apps) => apps.limits(false) },
   'hacker-news': { service: 'hacker_news', secret: '', sign_in: 'none' },
+  n8n: { secret: JSON.stringify({ key: n8nKey(), signing_key: n8nPassphrase() }), fields: { host: DEV_N8N.host }, given: { workflow: 'Check an order' } },
   'google-maps': { service: 'google_maps', secret: googleMapsKey(), fields: { project: DEV_GOOGLE_MAPS.project }, given: { start: 'Hafenstraße 4, Köln', end: 'Industriestraße 12, Siegburg' } },
   apollo: { secret: apolloKey('fabrikam'), before: (apps) => apps.do('apollo', 'phones_after', { seconds: 30 }), given: { domain: 'northwind.test', phone: 'yes', sequence: 'After the fair in Bonn', mailbox: personOf('mia').email } },
   linkedin: { secret: linkedInToken('mia'), sign_in: { area: { client_id: DEV_LINKEDIN.clientId } }, given: { page: linkedInPage('fabrikam') }, person: (apps, does) => apps.do('linkedin', 'say', { post: /urn:li:\w+:\d+/.exec(does.link!)![0], text: markOf(does), as: 'kim' }) },

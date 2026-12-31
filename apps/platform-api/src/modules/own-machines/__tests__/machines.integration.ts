@@ -477,7 +477,7 @@ describe('the connection', () => {
       expect(again.welcomes[0]!.outdated).toBe(true)
       expect((await m.shown(id)).state).toBe('outdated')
       const places = await call(m.ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/workspace-places`)
-      expect(places.body.items).toContainEqual({ kind: 'own_machines', problem: 'outdated', isUsual: false })
+      expect(places.body.items).toContainEqual({ kind: 'own_machines', problem: 'outdated', isUsual: false, cards: [] })
       wants.min = before
       expect((await m.shown(id)).state).toBe('works')
       await again.stop()

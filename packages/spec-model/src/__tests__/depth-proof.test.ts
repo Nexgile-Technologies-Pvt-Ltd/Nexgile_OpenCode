@@ -31,12 +31,12 @@ describe('the claims of a reader', () => {
 
   test('only one that is refused with a reason does not hold', () => {
     const claims = [1, 2, 3, 4, 5].map((n) => claim(n))
-    const said = parseDepthProof(reply([{ claim: 'C1', holds: true }, { claim: 'c2.', why: 'Nothing above it.', holds: false }, { claim: 'C3', holds: false }, { claim: 'C9', why: 'No.', holds: false }, { claim: 'C4', why: 'No.', holds: 'false' }, { claim: 'C1', why: 'Now not.', holds: false }]), { claims })
-    expect([...said!.refused]).toEqual([['C2', 'Nothing above it.']])
+    const said = parseDepthProof(reply([{ claim: 'C1', holds: true }, { claim: 'c2.', why: 'Nothing above it, R7.9.', holds: false }, { claim: 'C3', holds: false }, { claim: 'C9', why: 'No.', holds: false }, { claim: 'C4', why: 'No.', holds: 'false' }, { claim: 'C1', why: 'Now not.', holds: false }]), { page: PAGE, claims })
+    expect([...said!.refused]).toEqual([['C2', 'Nothing above it, R7.9.']])
     // one that is refused without a reason, or not said at all, neither holds nor is refused
     expect([...said!.held]).toEqual(['C1'])
-    expect(parseDepthProof('Each of them holds.', { claims })).toBeNull()
-    expect(parseDepthProof(reply('all'), { claims })).toBeNull()
+    expect(parseDepthProof('Each of them holds.', { page: PAGE, claims })).toBeNull()
+    expect(parseDepthProof(reply('all'), { page: PAGE, claims })).toBeNull()
   })
 
   test('that a requirement has its normal way is not asked again, and that it needs none is', () => {

@@ -258,6 +258,7 @@ import {
   isAgentLimitInUsd,
   ORG_WIKI_USD,
   PULL_REQUEST_LIMITS,
+  PULL_REQUEST_REVIEW_LIMITS,
   WIKI_DEFAULTS,
   WIKI_LIMITS,
   WORKSPACE_LINE_LIMITS,
@@ -286,6 +287,8 @@ import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, 
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
 import { RULE_WHY_LIMITS } from '../../apps/platform-api/src/specs/rule-why/collect.ts'
 import { WHY_FRESH_MS } from '../../apps/platform-api/src/specs/rule-why/service.ts'
+import { QUESTIONS_AT_ONCE } from '../../apps/platform-api/src/pull-requests/ask/handlers.ts'
+import { ASK_LIMITS } from '../../apps/platform-api/src/pull-requests/ask/question.ts'
 import { QUESTION_LIMITS } from '../../apps/platform-api/src/pull-requests/explain/question.ts'
 import { OPEN_MAX } from '../../apps/platform-api/src/pull-requests/jobs.ts'
 import { REPOSITORIES_MAX } from '../../apps/platform-api/src/pull-requests/store.ts'
@@ -490,6 +493,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.agentHelpers.*', 'LIV-3'],
   ['orgs.coworkSpecs.*', 'CWK-1'],
   ['pullRequests.*', 'PRQ-4'],
+  ['pullRequestReview.*', 'PRQ-5'],
   ['wiki.*', 'WIS-3'],
   ['data.*', 'WIS-4'],
   ['threads.*', 'DOR-2'],
@@ -2391,6 +2395,31 @@ function pullRequestArea(): LimitArea {
   }
 }
 
+/** PRQ-5: what people write about a pull request on its page (docs/cloud/review-pull-requests.md). */
+function pullRequestReviewArea(): LimitArea {
+  const l = PULL_REQUEST_REVIEW_LIMITS
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'PRQ-5' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'What people write about pull requests',
+    intro: 'PRQ-5 ([review-pull-requests.md](review-pull-requests.md)): comments, decisions, questions and repairs on the page of a pull request.',
+    limits: [
+      row('The text of a review, and each comment', 'text', `${num(l.bodyChars)} characters`, invalid),
+      row('Comments that are not sent yet', 'person and pull request', num(l.drafts), '409 `conflict` with the reason `too_many`'),
+      row('Lines that one comment may stand at', 'comment', num(l.lines), invalid),
+      row('Conversations that the page shows, and comments of one', 'pull request', `${num(l.conversations)}, and ${num(l.comments)} of one`, 'the page says that there are more, with a link to the Git host'),
+      row('Reviews, merges and repairs that a person asks for', 'person', '30 of each', '429 `rate_limited` with `Retry-After`', '1 minute'),
+      row('A question', 'text', `${num(l.questionChars)} characters`, invalid),
+      row('Questions that a person asks', 'person', '20', '429 `rate_limited` with `Retry-After`', '1 minute'),
+      row('Questions that wait for their answer', 'person and pull request', num(QUESTIONS_AT_ONCE), '409 `conflict` with the reason `too_many`'),
+      row('Questions that are kept', 'person and pull request', num(l.questions), 'the oldest ones go'),
+      row('Changed lines that the model gets for an answer', 'question', `${num(ASK_LIMITS.chars)} characters, and ${num(ASK_LIMITS.fileChars)} of a file`, 'the files where a mistake matters most are shown to it, and it is told what is missing'),
+      row('Files of the repository that it reads besides', 'question', `${num(ASK_LIMITS.filesAtOnce)} at a time, ${num(ASK_LIMITS.rounds - 1)} times, ${num(ASK_LIMITS.readChars)} characters in all`, 'it answers with what it has, and says what it could not look at'),
+      row('How long the answer of the model may be', 'question', `${num(ASK_LIMITS.answerTokens)} tokens`, 'it is asked once more, then the page says that there is none'),
+    ],
+  }
+}
+
 /** WIS-3's wikis of repositories (docs/cloud/repository-wiki.md). */
 function wikiArea(): LimitArea {
   const w = WIKI_LIMITS
@@ -3292,6 +3321,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     notificationArea(config),
     specsArea(config),
     pullRequestArea(),
+    pullRequestReviewArea(),
     wikiArea(),
     dataArea(),
     threadsArea(config),

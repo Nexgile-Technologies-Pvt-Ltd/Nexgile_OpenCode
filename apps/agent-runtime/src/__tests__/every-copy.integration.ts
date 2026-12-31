@@ -35,7 +35,7 @@ let max: TestCaller
 /** Whether the second copy has looked since this was set to false. */
 let looked = false
 beforeAll(async () => {
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, tools.example.com]\n') + MODELS)
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, tools.example.com]\n') + MODELS, undefined, { off: 'as-written' })
   first = await t.start({ connectionsIn: 'database' })
   second = await t.start({ connectionsIn: 'database', parts: () => [] })
   ada = await addPerson(first, 'Ada', { finance: [...ROLES, 'finance-lead'] })

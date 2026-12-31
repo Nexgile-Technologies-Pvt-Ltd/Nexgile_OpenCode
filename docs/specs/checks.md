@@ -321,9 +321,11 @@ That happens three times at most.
   cases only when whoever answers it has to say what happens in each of them. An answer writes its criterion
   as a suggestion. Nobody is told of a question until a person asks somebody. The questions that stand open in the document already, such as those of
   [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again; so are those that the agent asked with a new page that nobody took over
-  yet. In the list of cases, a case that such a question asks leads to its comment.
+  yet. In the list of cases, a case that such a question asks leads to its comment. The same question that comes up at several requirements is one question.
+- A reason, a question or a comment of the second agent names what you see on the page: `AC-TIN-001.7`, the title of a requirement, the name of a source.
 - When the two agents do not agree, the question says what each of them thinks.
-- After an answer with one page or two, nobody is asked about another part of the product that the sources leave open: that has its turn with the page about it.
+- After an answer with one page or two, nobody is asked about another part of the product: what the page itself says is
+  not part of it, or a step before or after its requirements. That has its turn with the page about it.
 - Of a run that writes a whole product, what the sources leave open comes up on one page: each page has a check of its own, so the first of
   them says for every note which page of the tree settles it, and the others wait for that and take only their own. A note about a feature that a
   person left out of the tree comes up nowhere. Without that answer each check takes all notes, as before.

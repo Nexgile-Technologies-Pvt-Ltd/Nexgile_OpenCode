@@ -19,6 +19,7 @@ export { clearSecretValues, MIN_REDACTED_SECRET_LENGTH, registerSecretValue } fr
 export type RunnerLogEvent =
   | 'runner.start'
   | 'runner.config_warning'
+  | 'runner.graphics_card'
   | 'runner.handshake'
   | 'runner.ready_changed'
   | 'runner.jwks_fetch'
