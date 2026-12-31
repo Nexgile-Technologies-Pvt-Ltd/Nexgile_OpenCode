@@ -396,6 +396,9 @@ jobs:
       - name: A cluster with gVisor for the sealed box
         if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' || matrix.image == 'agent-workbench-general' }}
         run: |
+          # GitHub's machines put memory aside on their disk, and that does not count against the memory of a pod: a box could
+          # hold more than it has. A machine of Kubernetes has none of it, else its kubelet does not start; kind starts it anyway
+          sudo swapoff -a
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
           sh infra/agent-runtime/kind/gvisor.sh agents
 
@@ -461,6 +464,7 @@ jobs:
           NEXGILE_IMAGE_AGENT_BOX: nexgile/agent-box:ci
           NEXGILE_IMAGE_AGENT_OFFICE: nexgile/agent-office:ci
         run: |
+          sudo swapoff -a # as above
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
           sh infra/agent-runtime/kind/gvisor.sh agents
           bun test ./infra/tests/agent-runtime-chart.test.ts
