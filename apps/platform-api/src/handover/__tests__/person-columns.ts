@@ -470,6 +470,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_model_tries.created_by',
     'studio_judge_severities.changed_by',
     'studio_judge_versions.written_by',
+    'studio_judge_versions.decided_by',
+    'studio_judge_tries.created_by',
     'studio_judges.created_by',
     'studio_mail_design_versions.signed_by',
     'studio_mail_design_versions.taken_by',

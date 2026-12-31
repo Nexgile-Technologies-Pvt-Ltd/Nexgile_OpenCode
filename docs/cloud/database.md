@@ -2527,6 +2527,10 @@ The base tables:
   `cowork_chat_accounts`: who wrote to the bot, and whose account it is; the link goes with the membership. `cowork_chat_conversations`: which conversation is which thread.
   `cowork_chat_events`: what the program said, once for each of its numbers (`unique (org_id, program_id, key)`), and `cowork_chat_messages`: what the bot says, once for each
   place in a conversation (`unique (org_id, program_id, place, slot)`). All of it goes with the program. Expand only: new tables.
+- `0717_judges_with_programs.sql` (EVA-5, [a judge that is a program](../agents/judges.md#a-program-of-your-own)) gives `studio_judge_versions` the text of the
+  program and its language, whether somebody else has approved it, who that was, when and why; every version of before is open, as it was. It adds two tables on
+  the tenant convention with `project_access`: `studio_judge_tries`, on which runs somebody tried such a judge and what it said, both encrypted, and
+  `studio_judged_runs`, what a judge could look at in the last tests of a project, encrypted. The rows of both go after 30 days, and with their project. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

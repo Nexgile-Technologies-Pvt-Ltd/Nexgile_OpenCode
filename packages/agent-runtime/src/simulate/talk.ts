@@ -2,13 +2,13 @@
  * One conversation of a round (QUA-4): a simulated user and an agent, or a letter and the case that begins with it. It runs in a room as a test
  * does, with made-up systems, the same gateway, approvals, limits and checks, and nothing else. At the end the judges read all of it.
  */
-import { JUDGE_ROLE, type ReadyJudge, readyJudge, type SeenMessage } from '@nexgile/agent-spec/judges'
+import { JUDGE_ROLE, type ReadyJudge, readyJudge, type SeenMessage, toldTo } from '@nexgile/agent-spec/judges'
 import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import { type AgentPackage, modelLabelsOf, type PackageTest, rangeOfScale, type Wish } from '@nexgile/agent-spec/schema'
 import { type PlannedTalk, ROUND_LIMITS as L, saysNothingNew, type TalkEnd, type TalkMessage, type TalkReport } from '@nexgile/agent-spec/simulate'
 import type { Json, JsonObject, ModelClient } from '../contracts/index.ts'
 import { CannotTest } from '../evals/check.ts'
-import { judgeRun, type RoomForJudges, toldTo } from '../evals/judges.ts'
+import { judgeRun, type RoomForJudges } from '../evals/judges.ts'
 import { modelJudge } from '../evals/model-judge.ts'
 import { NO_MODEL_AT_WORK } from '../evals/run-test.ts'
 import { AGENT_IN_TALK, type AskedForm, type Bench, type JudgedMessage, type OpenAsk, type Room, type RunFacts, type SaidInTalk } from '../evals/types.ts'

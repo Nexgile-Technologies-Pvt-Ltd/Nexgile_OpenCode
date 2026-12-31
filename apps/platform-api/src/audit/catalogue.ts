@@ -9068,9 +9068,22 @@ export const AUDIT_ACTIONS = {
   // QUA-1: the library of judges (ids, numbers and which kind it is; never a word of a judge, an answer or a reason, and never a mark)
   'studio.judge.written': {
     targetType: 'studio_judge',
-    details: z.strictObject({ version: Count, kind: z.enum(['yes_no', 'percent', 'points', 'levels', 'program']) }),
-    description: 'A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a program looks at the answer.',
+    details: z.strictObject({ version: Count, kind: z.enum(['yes_no', 'percent', 'points', 'levels', 'program']), projectId: Uuid.optional(), language: z.enum(['python', 'javascript']).optional() }),
+    description: 'A person wrote a judge of the organisation, or a new version of it. No project has it before somebody takes it there. `kind`: how it counts, or that a ready program looks at the answer. `language`: the judge is a program of its own, which came out of the project `projectId`, and it waits until a second person has read it.',
     sample: { version: 2, kind: 'points' },
+  },
+  // EVA-5: a judge that is a program (never a word of the program, and never what it said)
+  'studio.judge.decided': {
+    targetType: 'studio_judge',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']), own: z.boolean() }),
+    description: 'A person approved the program of a version of a judge in the library, so that projects can take it, or refused it. `own`: they wrote it themselves, which only somebody who is alone in the organisation can approve.',
+    sample: { number: 2, decision: 'approve', own: false },
+  },
+  'studio.judge.tried': {
+    targetType: 'studio_project',
+    details: z.strictObject({ orderId: Uuid, from: z.enum(['tests', 'tries']), answers: Count, language: z.enum(['python', 'javascript']), version: Count }),
+    description: 'A person let a judge that is a program look at the last runs of a project, in the sealed box of an area for tests. `from`: the last tests, or the last tries of its drafts. `answers`: how many it looked at. `orderId`: the order for the connected Runtime.',
+    sample: { orderId: '0192f0c1-1111-7000-8000-000000000004', from: 'tests', answers: 20, language: 'python', version: 12 },
   },
   'studio.judge.deleted': {
     targetType: 'studio_judge',

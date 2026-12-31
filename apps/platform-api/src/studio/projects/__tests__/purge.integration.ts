@@ -31,7 +31,7 @@ const many = Object.fromEntries(PARTS.map(({ table, rows }) => [table, rows * 2 
 const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => part.table === table).map((part) => part.rows))
 /** What hangs on a project and has no part, because a project has few of them. */
 const FEW: Record<string, string> = {
-  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
+  studio_judged_runs: 'one for each project', studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', studio_text_uses: 'at most 100 for each project', studio_text_shares: 'one for each skill that is for some projects only',
   studio_project_people: 'at most 500 for each project',
   // a branch itself is a project, and goes before the main one
   studio_branches: 'one for each project',
@@ -163,6 +163,8 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
     select ${org}, gen_random_uuid(), ${id}, gen_random_uuid(), 'finance', gen_random_uuid(), 'refused', 'x', ${at} from generate_series(1, ${n('studio_improve_decisions')}::int)`
   await s`insert into studio_model_tries (org_id, id, set_id, kind, project_id, project_version, agent, work, runtime, area, role, created_at)
     select ${org}, gen_random_uuid(), gen_random_uuid(), 'tests', ${id}, 1, 'refund', repeat('a', 64), 'Finance', 'try-out', 'main', ${at} from generate_series(1, ${n('studio_model_tries')}::int)`
+  await s`insert into studio_judge_tries (org_id, id, project_id, created_at, rows_encrypted) select ${org}, gen_random_uuid(), ${id}, ${at}, 'x' from generate_series(1, ${n('studio_judge_tries')}::int)`
+  await s`insert into studio_judged_runs (org_id, project_id, order_id, version, runs, left_out, content_encrypted, at) values (${org}, ${id}, gen_random_uuid(), 1, 1, 0, 'x', ${at})`
   await s`insert into studio_answer_marks (org_id, id, project_id, tool_hash, is_right, about, said_encrypted, version, at)
     select ${org}, gen_random_uuid(), ${id}, sha256(i::text::bytea), true, '{}', 'x', 1, ${at} from generate_series(1, ${n('studio_answer_marks')}::int) i`
   await s`insert into studio_try_pins (org_id, id, project_id, place_hash, pin_encrypted, bytes, answered_at, pinned_at, used_at)

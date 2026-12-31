@@ -1,4 +1,5 @@
 /** One case from its start to its result. */
+import type { JudgedRun } from '@nexgile/agent-spec/judges'
 import { overVariants } from '@nexgile/agent-spec/make-tests'
 import { type AgentPackage, byPlace, durationMs, type EventInTest, modelLabelsOf, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
@@ -9,7 +10,7 @@ import { changesBetween, type Change } from './changes.ts'
 import { couldNotBe, ofAllVariants } from './each-variant.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
 import { askedKept, checkKept } from './kept.ts'
-import { judgeRun } from './judges.ts'
+import { judgedRun, judgeRun } from './judges.ts'
 import { sayingWhatIsMissing } from './no-answer.ts'
 import { recordedConnections } from './recorded.ts'
 import { outputOfTalk, talk } from './talks.ts'
@@ -28,6 +29,8 @@ export interface CaseAtEnd {
   /** The step of every question to a person, also of those that nobody answered. */
   asked: readonly string[]
   evidence(): Promise<Evidence>
+  /** What a judge could look at here, whatever it asks for. Null: no agent has worked. */
+  judged(): Promise<JudgedRun | null>
 }
 
 const LONGEST_MS = 5 * 60_000
@@ -108,7 +111,8 @@ async function runCase(bench: Bench, pkg: AgentPackage, written: PackageTest, { 
       result.notes.push(...judged.notes)
       result.costUsd = sum([result.costUsd, judged.costUsd])
     }
-    if (atEnd) await atEnd({ facts, asked: people.asked, evidence: () => room!.evidence(result.runId!) })
+    const evidence = () => room!.evidence(result.runId!)
+    if (atEnd) await atEnd({ facts, asked: people.asked, evidence, judged: async () => judgedRun(pkg, test, files, room!, result.runId!, facts, await evidence()) })
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
   } catch (error) {

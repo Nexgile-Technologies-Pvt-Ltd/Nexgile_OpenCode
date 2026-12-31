@@ -2259,6 +2259,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.judges.answer` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId/answers/:answerId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.answers` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId/answers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.create` (POST /api/v1/orgs/:orgId/studio/judges) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.decide` (POST /api/v1/orgs/:orgId/studio/judges/:judgeId/versions/:version/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.delete` (DELETE /api/v1/orgs/:orgId/studio/judges/:judgeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.deleteAnswer` (DELETE /api/v1/orgs/:orgId/studio/judges/:judgeId/answers/:answerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.get` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
@@ -2266,10 +2267,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.judges.mark` (PATCH /api/v1/orgs/:orgId/studio/judges/:judgeId/answers/:answerId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.measure` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/:judgeId/measure) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.ofProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/judges) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.propose` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/propose) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.runs` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/judges/try) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.setSeverity` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/judges/severity) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.severity` (PUT /api/v1/orgs/:orgId/studio/judges/:judgeId/severity) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/:judgeId/measure/:id/stop) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.stopTry` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/try/:id/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.takeAll` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.tried` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/judges/try/:id) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
+| `studio.judges.try` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/try) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.use` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/judges/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.version` (GET /api/v1/orgs/:orgId/studio/judges/:judgeId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |
 | `studio.judges.write` (POST /api/v1/orgs/:orgId/studio/judges/:judgeId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-1 |

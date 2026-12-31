@@ -880,8 +880,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-mail-designs.json (STP-3): the versions of designs for emails that the person took into use or signed, and the pages before ours that they allowed
     studio_mail_design_versions: ['org_id', 'design_id', 'number', 'title', 'taken_by', 'taken_at', 'signed_by', 'signed_at'],
     studio_mail_fronts: ['org_id', 'address', 'reason', 'added_by', 'added_at'],
-    // studio-judges.json (QUA-1): the versions of judges that the person wrote, and the answers that they marked
-    studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at'],
+    // studio-judges.json (QUA-1, EVA-5): the versions of judges that the person wrote or decided about, and the answers that they marked
+    studio_judge_versions: ['org_id', 'judge_id', 'version', 'title', 'note', 'written_by', 'written_at', 'state', 'decided_by', 'decided_at', 'reason'],
     studio_judge_answers: ['org_id', 'id', 'judge_id', 'ready', 'mark', 'marked_by', 'marked_at'],
     // studio-class-cases.json (FLW-6): for which cases of a step the person said which class is right
     studio_class_cases: ['org_id', 'id', 'project_id', 'workflow', 'step', 'class', 'marked_by', 'marked_at'],

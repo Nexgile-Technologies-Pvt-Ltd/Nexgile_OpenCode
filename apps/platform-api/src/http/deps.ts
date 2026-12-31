@@ -62,7 +62,10 @@ import { createPackagePlaces, type PackagePlaces } from '../studio/reading/place
 import { RELEASES } from '../studio/releases/list.ts'
 import { classesKeeper } from '../studio/classes/measure.ts'
 import { hostedHeard } from '../studio/hosted/real/heard.ts'
+import type { JudgeEnv } from '../studio/judges/answers.ts'
 import { measurementKeeper } from '../studio/judges/measure.ts'
+import { judgesPrograms } from '../studio/judges/on.ts'
+import { tryKeeper } from '../studio/judges/tries.ts'
 import { newsTeller } from '../studio/improve/all/news.ts'
 import { groupsKeeper, improveKeeper } from '../studio/improve/told.ts'
 import { keepersWithTries } from '../studio/pick-model/keeper.ts'
@@ -425,6 +428,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const packagePlaces = overrides.packagePlaces ?? createPackagePlaces({ connections: config.database.poolMax })
   const rulesOfUnits = rulesForRuntimes(orgRulesHold(flags))
+  const judgeEnv: JudgeEnv = {
+    ...studioEnv({ auditSink, db: ownDb, flags, now }),
+    encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+  }
   const studioLink =
     overrides.studioLink ??
     new StudioLinkService({
@@ -437,7 +444,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
       testsWanted: (orgId) => 
         flags.isEnabled('studio.gaps.cnx', { orgId })
-          ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value) }, tx, runtimeId, wanted)
+          ? (tx, runtimeId, wanted) => runTestsFor({ audit: auditSink, now, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), triesPrograms: (org) => judgesPrograms(flags, { orgId: org }) }, tx, runtimeId, wanted)
           : null,
       takesCases: (orgId) => flags.isEnabled('studio.gaps.qua', { orgId }),
       releases: RELEASES,
@@ -449,11 +456,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       objects: () => objects,
       keepers: {
         ...keepersWithTries({ now }, {
-          tests: reportKeeper(studioEnv({ auditSink, db: ownDb, flags, now })),
-          judge: measurementKeeper({
-            ...studioEnv({ auditSink, db: ownDb, flags, now }),
-            encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
-          }),
+          tests: reportKeeper(judgeEnv),
+          judge: tryKeeper(judgeEnv, measurementKeeper(judgeEnv)),
         }),
         simulate: roundKeeper,
         groups: groupsKeeper({

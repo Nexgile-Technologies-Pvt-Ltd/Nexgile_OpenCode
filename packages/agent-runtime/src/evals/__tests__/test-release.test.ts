@@ -1,6 +1,8 @@
 /** The runs before a release, on the example "refund" in memory: the new version and the active one on the same cases. */
 import { describe, expect, test } from 'bun:test'
+import type { JudgedRun } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { JudgedRunSchema } from '@nexgile/agent-spec/studio-link'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { ManualClock, type Reply } from '../../testing/index.ts'
 import { mainPart, passedWithReserve, START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
@@ -174,6 +176,20 @@ describe('the runs before a release', () => {
       onResult: (_, { reserveFor, standIn = null }) => void heard.push(`${reserveFor} ${standIn}`),
     })
     expect(heard).toEqual(['null null', 'main medium', 'main small'].flatMap((one) => [one, one, one]))
+  })
+
+  test('whoever tries a judge later gets the first run of each open test, of the new version with its first model alone (EVA-5)', async () => {
+    const seen: Array<[string, JudgedRun]> = []
+    const bench = (name: string, more = {}) => ({ bench: new MemoryBench({ model: () => reader }), models: () => ({ main: { name, version: null } }), ...more })
+    const report = await release(version('1.1.0', [refund('small'), open]), version('1.0.0', [refund('small')]), {
+      benches: [bench('large'), bench('small', { reserveFor: 'main' })], locked: [refund('secret')], onJudged: ({ id }, run) => void seen.push([id, run]),
+    })
+    expect(report.result).toBe('passed')
+    expect(seen.map(([id]) => id).sort()).toEqual(['open-invoice', 'small'])
+    const [, run] = seen.find(([id]) => id === 'small')!
+    expect(run).toMatchObject({ answer: { refundId: 'R-1' }, output: { refundId: 'R-1' }, input: { invoiceId: 'INV-1' }, named: [], work: { calls: [{ tool: 'get-invoice', state: 'done' }] } })
+    expect(Object.keys(run.steps)).toContain('invoice')
+    expect(JudgedRunSchema.safeParse(JSON.parse(JSON.stringify(run))).success).toBe(true)
   })
 
   test('one bench after the other, each with a judge of its own, and whoever listens knows of which version a run is', async () => {

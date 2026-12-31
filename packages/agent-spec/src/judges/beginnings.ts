@@ -156,6 +156,7 @@ const words: Make = ({ word }) => ({
     return {"mark": "right", "reason": "Every word stands in the list"}
 `,
     javascript: `export function judge(seen, { words = [] }) {
+  if (seen.output.${word} === undefined) throw new ReferenceError('${word} is not defined')
   const found = [seen.output.${word}].flat()
   const known = new Set(words.map((word) => word.trim().toLowerCase()))
   const others = found.filter((one) => !known.has(String(one).trim().toLowerCase()))
@@ -265,6 +266,7 @@ def judge(seen, text):
     javascript: `const words = (text) => text.toLowerCase().match(/[\\p{L}\\p{N}_]+/gu) ?? []
 
 export function judge(seen, { text }) {
+  if (seen.output.${text} === undefined) throw new ReferenceError('${text} is not defined')
   // The answer that a test knows to be right counts more
   const [found, right] = [words(seen.output.${text}), words(seen.known ?? text)]
   const left = Map.groupBy(right, (word) => word)

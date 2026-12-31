@@ -2281,6 +2281,12 @@
   "studio_judge_measurements": {
     "optional": true
   },
+  "studio_judge_tries": {
+    "optional": true
+  },
+  "studio_judged_runs": {
+    "optional": true
+  },
   "studio_model_tries": {
     "optional": true
   },

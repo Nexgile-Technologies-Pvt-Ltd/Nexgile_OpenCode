@@ -58,7 +58,7 @@ export interface TestReleaseOptions extends Omit<RunTestsOptions, 'only' | 'runs
   onResult?(result: TestResult, of: ReleaseRun): void
 }
 
-export async function testRelease({ package: pkg, digest, active, benches, locked = [], rules = START_RULES, againstOneAgent = true, madeBy, program, clock, onResult, ...options }: TestReleaseOptions): Promise<TestReportFile> {
+export async function testRelease({ package: pkg, digest, active, benches, locked = [], rules = START_RULES, againstOneAgent = true, madeBy, program, clock, onResult, onJudged, ...options }: TestReleaseOptions): Promise<TestReportFile> {
   // the active version runs the cases of the new one, and the same judges look at it: its own set may be older. A case that it cannot run is
   // named and not compared
   const tests = Object.fromEntries([...Object.values(pkg.tests), ...locked].map((test) => [test.id, test]))
@@ -66,11 +66,11 @@ export async function testRelease({ package: pkg, digest, active, benches, locke
   const parts: PartInput[] = []
   const withLevels: LevelsInput[] = []
   let oneAgent: ReportInput['oneAgent']
-  for (const one of benches) {
+  for (const [index, one] of benches.entries()) {
     const { bench, judge, reserveFor, standIn, levels } = one
     const run = async (version: AgentPackage, cases = tests, isOneAgent = false) => {
       const of: ReleaseRun = { version: version.manifest.version, isBefore: version === active?.package, isOneAgent, reserveFor: reserveFor ?? null, ...(standIn !== undefined && { standIn }), ...(levels && { levelsFor: levels.role }) }
-      return (await runTests(bench, { ...version, tests: cases, judges: pkg.judges }, { ...options, ...(judge && { judge }), locked: isLocked, clock, runs: rules.runs, onResult: (result) => onResult?.(result, of) })).results
+      return (await runTests(bench, { ...version, tests: cases, judges: pkg.judges }, { ...options, ...(judge && { judge }), locked: isLocked, clock, runs: rules.runs, ...(onJudged && index === 0 && version === pkg && { onJudged }), onResult: (result) => onResult?.(result, of) })).results
     }
     const firstRunAt = clock.now()
     const results = await run(pkg)

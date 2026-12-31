@@ -232,10 +232,12 @@ has nothing of the real work:
   work needs most of that, because a pod that needs more than it may have is killed, with its real work.
 - **A temporary folder** for the draft, the locked cases and what the tests store. The Helm chart gives one to each pod. A container that is
   started by hand with `--read-only` needs `--tmpfs /tmp` too. Without it the page says so, and no test runs.
+- **What a judge could look at** goes to Studio beside the report when `studio.orders` has `try` too: the answer, the input, the calls and the sources of the first run of each test, for the last 20 tests, so that
+  somebody can [try a judge](judges.md#write-one-in-studio-and-try-it) that is a program on them. Never of a locked case, and nothing longer than 200 KB. Without `try` only the report goes.
 - **When the program ends, so do the tests.** The next program begins them again.
 
 What goes wrong is said on the page. The log of the Runtime has the errors of the process with the tests too, with the id of the order, and
-one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`, and with `--first-models` for the first model of each role alone.
+one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`, with `--first-models` for the first model of each role alone, and with `--judged` for a line of JSON for each test with what a judge could look at.
 
 ### The tables of a database
 
