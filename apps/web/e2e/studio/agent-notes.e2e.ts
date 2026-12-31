@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import type { StudioField } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, signInAs, test } from '../support/fixtures.ts'
+import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -427,4 +427,53 @@ test('with the keyboard alone, and in small windows with strange words', async (
     }
   }
   await expectAccessible(page)
+})
+
+test('what somebody typed is still there after a new sign-in and a reload, and goes when it is saved or taken back', async ({ page, org, browser }) => {
+  await makeProject(page.request, org, 'Shop', shop)
+  // A sign-in of its own, so that its end is not the end of the one that the other tests use
+  const theirs = await (await browser.newContext()).newPage()
+  const [value, field] = [dialog(theirs, 'registry-value'), dialog(theirs, 'registry-field')]
+  const begin = async (agent: string) => {
+    await openRegistry(theirs, org)
+    await rowOf(theirs, agent).locator('[data-choose-agent]').check()
+    await notes(theirs).locator('[data-add-note]').click()
+  }
+  const typed = () => [value.locator('[data-value-name]'), value.locator('textarea')] as const
+  await signInAs(theirs, org.owner.email, `/o/${org.slug}/studio/agents`, { fresh: true })
+  await begin('Refunds')
+  await typed()[0].fill('Told to')
+  await typed()[1].fill('The works council, on 12 May.')
+  await signInEnds(theirs, value.locator('button[type="submit"]'))
+  await signInAs(theirs, org.owner.email, `/o/${org.slug}/studio/agents`, { fresh: true })
+  await begin('Turnover')
+  await expect(typed()[1]).toHaveValue('') // of another agent
+  await value.getByRole('button', { name: en('common.cancel') }).click()
+
+  await begin('Refunds')
+  await expect(typed()[0]).toHaveValue('Told to')
+  await theirs.reload()
+  await begin('Refunds')
+  await expect(typed()[0]).toHaveValue('Told to')
+  await expect(typed()[1]).toHaveValue('The works council, on 12 May.')
+  await send(value)
+  await expect(value).toHaveCount(0)
+  await notes(theirs).locator('[data-add-note]').click()
+  await expect(typed()[1]).toHaveValue('')
+  await value.getByRole('button', { name: en('common.cancel') }).click()
+
+  await theirs.locator('[data-add-field]').click()
+  await field.locator('[data-field-name]').fill('Region')
+  await field.locator('[data-field-kind]').selectOption('choice')
+  await field.locator('[data-field-choices]').fill('North\nSouth')
+  await field.locator('[data-field-required]').check()
+  await theirs.reload()
+  await isReady(theirs)
+  await theirs.locator('[data-add-field]').click()
+  await expect(field.locator('[data-field-choices]')).toHaveValue('North\nSouth')
+  await expect(field.locator('[data-field-required]')).toBeChecked()
+  await field.getByRole('button', { name: en('common.cancel') }).click()
+  await theirs.locator('[data-add-field]').click()
+  await expect(field.locator('[data-field-name]')).toHaveValue('')
+  await theirs.context().close()
 })

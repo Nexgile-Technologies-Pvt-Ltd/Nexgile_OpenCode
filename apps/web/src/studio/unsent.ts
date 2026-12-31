@@ -74,3 +74,25 @@ export function useUnsentFields<Field extends string>(place: string, was: Fields
   }, [isKept, forget])
   return { first, fields, type, forget }
 }
+
+/**
+ * A form that has more than texts, as one value. `about` says what it is about and in which state that is: as above, what was chosen comes back only
+ * for the same. A place keeps one form, the last that was typed into.
+ */
+export function useUnsentForm<Form extends object>(place: string, about: string, first: Form, isOne: (kept: unknown) => kept is Form): { form: Form; change(part: Partial<Form>): void; forget(): void } {
+  const [form, setForm] = useState<Form>(() => {
+    const kept = unsentOf(place, isGroup)
+    return kept?.about === about && isOne(kept.form) ? kept.form : first
+  })
+  const now = useRef(form)
+  const change = useCallback((part: Partial<Form>) => {
+    now.current = { ...now.current, ...part }
+    keepUnsent(place, { about, form: now.current })
+    setForm(now.current)
+  }, [place, about])
+  // What was typed about something else stays: only the last one is kept, and this form has not typed over it
+  const forget = useCallback(() => {
+    if (unsentOf(place, isGroup)?.about === about) keepUnsent(place, null)
+  }, [place, about])
+  return { form, change, forget }
+}

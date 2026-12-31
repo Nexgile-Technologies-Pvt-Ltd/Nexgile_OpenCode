@@ -13,6 +13,7 @@ import { codeOf, detailString, reasonOf } from '../../../shell/errors'
 import type { StudioClient } from '../../home-store'
 import { useOnce } from '../../once'
 import { FIELD, LABEL, useStep } from '../../release/parts'
+import { isGroup, isText, isTyped, useUnsentForm } from '../../unsent'
 import { Refused, useOrgPeople } from './dialogs'
 import { draftOf, EMPTY_DRAFT, NoteField, valuesIn, type NoteDef, type NoteDraft } from './NoteFields'
 import { problemWords, valueWords } from './note-words'
@@ -59,16 +60,26 @@ const inCommon = (targets: readonly NoteTarget[], note: string): NoteDraft => {
   return drafts.length > 0 && drafts.every((draft) => idsOf(draft) === idsOf(drafts[0]!)) ? drafts[0]! : EMPTY_DRAFT
 }
 
+interface ValueForm {
+  which: string | null
+  /** Of a new note. */
+  name: string
+  drafts: Readonly<Record<string, NoteDraft>>
+}
+const isDraft = (kept: unknown): kept is NoteDraft => isGroup(kept) && Array.isArray(kept.values) && kept.values.every(isText) && (kept.person === null || (isTyped(kept.person) && 'userId' in kept.person && 'displayName' in kept.person && 'email' in kept.person))
+const isValueForm = (kept: unknown): kept is ValueForm => isGroup(kept) && (kept.which === null || isText(kept.which)) && isText(kept.name) && isGroup(kept.drafts) && Object.values(kept.drafts).every(isDraft)
+
 export function ValueDialog({ client, orgId, title, targets, defs: given = [], offers, names = [], mayStayEmpty = false, onChanged, onDone, onClose }: ValueDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [which, setWhich] = useState<string | null>(offers && offers.length > 0 ? null : NEW)
+  const { form: { which, name, drafts }, change: keep, forget } = useUnsentForm<ValueForm>(
+    `registry-value.${orgId}`, JSON.stringify([targets.map(({ of, now }) => [of, ...(offers ?? given).map(({ note }) => now[note]?.revision ?? 0)]), offers !== undefined, mayStayEmpty]),
+    { which: offers && offers.length > 0 ? null : NEW, name: '', drafts: {} }, isValueForm,
+  )
   const defs = offers ? offers.filter(({ note }) => note === which) : given
   const isNew = defs.length === 0
   const isAsked = offers !== undefined && which === null
-  const [name, setName] = useState('')
   const shown: readonly NoteDef[] = isNew ? [{ ...OWN, note: name.trim(), name: t('studio.registry.value.value') }] : defs
-  const [drafts, setDrafts] = useState<Readonly<Record<string, NoteDraft>>>({})
   const [wrong, setWrong] = useState<{ of: 'which' | 'name' | number; words: string } | null>(null)
   const people = useOrgPeople(client, orgId, shown.some(({ kind }) => kind === 'person'))
   /** What the service said stands at the refused ones, by agent and note. The next press is about that, also before the page has read it again. */
@@ -79,7 +90,12 @@ export function ValueDialog({ client, orgId, title, targets, defs: given = [], o
   const draftNow = (def: NoteDef): NoteDraft => drafts[keyOf(def)] ?? (isNew ? EMPTY_DRAFT : inCommon(targets, def.note))
   const change = (def: NoteDef, draft: NoteDraft) => {
     setWrong(null)
-    setDrafts((before) => ({ ...before, [keyOf(def)]: draft }))
+    keep({ drafts: { ...drafts, [keyOf(def)]: draft } })
+  }
+
+  const close = () => {
+    forget()
+    onClose()
   }
 
   const wrongHere = (): NonNullable<typeof wrong> | null => {
@@ -111,6 +127,7 @@ export function ValueDialog({ client, orgId, title, targets, defs: given = [], o
       try {
         const body = { changes }
         const { changed } = await once(body, (idempotencyKey) => client.call('studio.registry.setValues', { params: { orgId }, body }, { idempotencyKey }))
+        forget()
         onDone(changed)
       } catch (caught) {
         const reason = reasonOf(caught)
@@ -141,8 +158,8 @@ export function ValueDialog({ client, orgId, title, targets, defs: given = [], o
   const canTakeAway = !isNew && !mayStayEmpty && targets.some(({ now }) => defs.some(({ note }) => now[note]?.value))
   return (
     <SettingsDialog
-      name="registry-value" title={title} busy={busy !== null} onClose={onClose} onSubmit={send} wide
-      actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null}>{t(busy ? 'studio.registry.note.busy' : 'studio.registry.note.save')}</PrimaryButton></>}
+      name="registry-value" title={title} busy={busy !== null} onClose={close} onSubmit={send} wide
+      actions={<><SecondaryButton onClick={close} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy !== null}>{t(busy ? 'studio.registry.note.busy' : 'studio.registry.note.save')}</PrimaryButton></>}
     >
       <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-value-about={targets.length}>{about}</p>
       {wasThere ? <Notice><p data-registry-refused="">{t('studio.registry.refused.there', { count: refused.length, number: formatNumber(refused.length), agents: formatList(refused.slice(0, NAMED).map(({ agent }) => written(agent))) })}</p></Notice>
@@ -157,7 +174,7 @@ export function ValueDialog({ client, orgId, title, targets, defs: given = [], o
         {offers && offers.length > 0 && (
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-which`} className={LABEL}>{t('studio.registry.value.which')}</label>
-            <select id={`${id}-which`} autoFocus value={which ?? ''} disabled={busy !== null} aria-invalid={wrong?.of === 'which' || undefined} aria-describedby={wrong?.of === 'which' ? `${id}-which-wrong` : undefined} onChange={({ target }) => { setWrong(null); setWhich(target.value) }} className={`${FIELD} h-9 w-full text-label-sm max-sm:h-11`} data-value-which="">
+            <select id={`${id}-which`} autoFocus value={which ?? ''} disabled={busy !== null} aria-invalid={wrong?.of === 'which' || undefined} aria-describedby={wrong?.of === 'which' ? `${id}-which-wrong` : undefined} onChange={({ target }) => { setWrong(null); keep({ which: target.value }) }} className={`${FIELD} h-9 w-full text-label-sm max-sm:h-11`} data-value-which="">
               <option value="" disabled>{t('studio.registry.value.chooseNote')}</option>
               {offers.map(({ note, name: known }) => <option key={note} value={note}>{known}</option>)}
               <option value={NEW}>{t('studio.registry.value.newNote')}</option>
@@ -167,7 +184,7 @@ export function ValueDialog({ client, orgId, title, targets, defs: given = [], o
         )}
         {isNew && !isAsked && (
           <>
-            <TextField id={`${id}-name`} label={t('studio.registry.value.name')} hint={t('studio.registry.value.nameHint')} list={`${id}-names`} value={name} maxLength={V.name} dir="auto" autoFocus={!offers} autoComplete="off" disabled={busy !== null} error={wrong?.of === 'name' ? wrong.words : null} onChange={({ target }) => { setWrong(null); setName(target.value) }} data-value-name="" />
+            <TextField id={`${id}-name`} label={t('studio.registry.value.name')} hint={t('studio.registry.value.nameHint')} list={`${id}-names`} value={name} maxLength={V.name} dir="auto" autoFocus={!offers} autoComplete="off" disabled={busy !== null} error={wrong?.of === 'name' ? wrong.words : null} onChange={({ target }) => { setWrong(null); keep({ name: target.value }) }} data-value-name="" />
             <datalist id={`${id}-names`}>{names.map((known) => <option key={known} value={known} />)}</datalist>
           </>
         )}

@@ -58985,7 +58985,7 @@
   "studio.registry.file.row.not_yours": "You may not change this note of this agent.",
   "studio.registry.file.row.only_look": "You may only look at this agent.",
   "studio.registry.file.row.secret": "A password or a key stands there.",
-  "studio.registry.file.row.several_agents": "Several agents have this name. Name the project too.",
+  "studio.registry.file.row.several_agents": "Several agents have this name. Say with the columns “Project” and “File name” which one it is.",
   "studio.registry.file.row.several_members": "Several members have this name. Write the email address.",
   "studio.registry.file.row.too_long": "It has too many characters.",
   "studio.registry.file.row.too_many": "The agent would have too many notes.",

@@ -16,6 +16,7 @@ import { CARD, SECTION_TITLE } from '../../layout'
 import { useOnce } from '../../once'
 import { FIELD, LABEL, useStep } from '../../release/parts'
 import { studioProblem, untilGone } from '../../studio-errors'
+import { isGroup, isText, useUnsentForm } from '../../unsent'
 import { Refused } from './dialogs'
 import { EVERYTHING, filtersPath } from './filters'
 import { conflictOf } from './registry-words'
@@ -28,19 +29,28 @@ export const kindWords = (t: TFunction, { kind, choices, several }: Pick<StudioF
 export const choicesIn = (typed: string): string[] =>
   typed.split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter((line, index, all) => line !== '' && all.findIndex((one) => one.toLowerCase() === line.toLowerCase()) === index)
 
+interface FieldForm extends Pick<StudioField, 'name' | 'kind' | 'several' | 'isRequired' | 'changedBy'> {
+  /** One in each line, as they are typed. */
+  choices: string
+}
+const NEW_FIELD: FieldForm = { name: '', kind: 'text', choices: '', several: false, isRequired: false, changedBy: 'edit' }
+const isFieldForm = (kept: unknown): kept is FieldForm =>
+  isGroup(kept) && isText(kept.name) && isText(kept.choices) && typeof kept.several === 'boolean' && typeof kept.isRequired === 'boolean'
+  && STUDIO_FIELD_KINDS.some((one) => one === kept.kind) && STUDIO_FIELD_CHANGERS.some((one) => one === kept.changedBy)
+
 function FieldDialog({ client, orgId, field, onRead, onDone, onClose }: { client: StudioClient; orgId: string; field: StudioField | null; onRead(): void; onDone(): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [name, setName] = useState(field?.name ?? '')
-  const [kind, setKind] = useState<StudioField['kind']>(field?.kind ?? 'text')
-  const [choices, setChoices] = useState(field?.choices.join('\n') ?? '')
-  const [several, setSeveral] = useState(field?.several ?? false)
-  const [isRequired, setRequired] = useState(field?.isRequired ?? false)
-  const [changedBy, setChangedBy] = useState<StudioField['changedBy']>(field?.changedBy ?? 'edit')
+  const { form, change, forget } = useUnsentForm(`registry-field.${orgId}`, `${field?.id} ${field?.revision}`, field ? { name: field.name, kind: field.kind, choices: field.choices.join('\n'), several: field.several, isRequired: field.isRequired, changedBy: field.changedBy } : NEW_FIELD, isFieldForm)
+  const { name, kind, choices, several, isRequired, changedBy } = form
   const [wrong, setWrong] = useState<{ at: 'name' | 'choices'; words: string } | null>(null)
   const once = useOnce()
   const { busy, error, run } = useStep()
   const isBusy = busy !== null
+  const close = () => {
+    forget()
+    onClose()
+  }
   const send = () => {
     const all = kind === 'choice' ? choicesIn(choices) : []
     const long = all.find((choice) => [...choice].length > V.choice)
@@ -62,6 +72,7 @@ function FieldDialog({ client, orgId, field, onRead, onDone, onClose }: { client
         if (conflict?.reason === 'field_changed') onRead()
         throw caught
       }
+      forget()
       onRead()
       onDone()
       if (isThere()) onClose()
@@ -70,14 +81,14 @@ function FieldDialog({ client, orgId, field, onRead, onDone, onClose }: { client
   const at = (which: 'name' | 'choices') => (wrong?.at === which ? wrong.words : null)
   return (
     <SettingsDialog
-      name="registry-field" wide title={t(field ? 'studio.registry.fields.change' : 'studio.registry.fields.new')} busy={isBusy} onClose={onClose} onSubmit={send}
-      actions={<><SecondaryButton onClick={onClose} disabled={isBusy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={isBusy}>{t(isBusy ? 'studio.registry.note.busy' : 'studio.registry.note.save')}</PrimaryButton></>}
+      name="registry-field" wide title={t(field ? 'studio.registry.fields.change' : 'studio.registry.fields.new')} busy={isBusy} onClose={close} onSubmit={send}
+      actions={<><SecondaryButton onClick={close} disabled={isBusy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={isBusy}>{t(isBusy ? 'studio.registry.note.busy' : 'studio.registry.note.save')}</PrimaryButton></>}
     >
       <Refused error={error} />
-      <TextField id={`${id}-name`} label={t('studio.registry.value.name')} hint={field ? undefined : t('studio.registry.fields.nameHint')} value={name} maxLength={V.name} dir="auto" autoFocus autoComplete="off" disabled={isBusy} error={at('name')} onChange={({ target }) => { setWrong(null); setName(target.value) }} data-field-name="" />
+      <TextField id={`${id}-name`} label={t('studio.registry.value.name')} hint={field ? undefined : t('studio.registry.fields.nameHint')} value={name} maxLength={V.name} dir="auto" autoFocus autoComplete="off" disabled={isBusy} error={at('name')} onChange={({ target }) => { setWrong(null); change({ name: target.value }) }} data-field-name="" />
       <div className="flex min-w-0 flex-col gap-1">
         <label htmlFor={`${id}-kind`} className={LABEL}>{t('studio.registry.fields.kind')}</label>
-        <select id={`${id}-kind`} value={kind} disabled={isBusy} onChange={({ target }) => { setWrong(null); setKind(target.value as StudioField['kind']) }} className={`${FIELD} h-9 w-full text-label-sm max-sm:h-11`} data-field-kind="">
+        <select id={`${id}-kind`} value={kind} disabled={isBusy} onChange={({ target }) => { setWrong(null); change({ kind: target.value as StudioField['kind'] }) }} className={`${FIELD} h-9 w-full text-label-sm max-sm:h-11`} data-field-kind="">
           {STUDIO_FIELD_KINDS.map((one) => <option key={one} value={one}>{t(`studio.registry.fieldKind.${one}`)}</option>)}
         </select>
       </div>
@@ -85,17 +96,17 @@ function FieldDialog({ client, orgId, field, onRead, onDone, onClose }: { client
         <>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-choices`} className={LABEL}>{t('studio.registry.fields.choices')}</label>
-            <textarea id={`${id}-choices`} rows={5} dir="auto" value={choices} disabled={isBusy} aria-invalid={at('choices') !== null || undefined} aria-describedby={`${id}-choices-hint`} onChange={({ target }) => { setWrong(null); setChoices(target.value) }} className={`${FIELD} w-full py-1.5 text-label-sm`} data-field-choices="" />
+            <textarea id={`${id}-choices`} rows={5} dir="auto" value={choices} disabled={isBusy} aria-invalid={at('choices') !== null || undefined} aria-describedby={`${id}-choices-hint`} onChange={({ target }) => { setWrong(null); change({ choices: target.value }) }} className={`${FIELD} w-full py-1.5 text-label-sm`} data-field-choices="" />
             <p id={`${id}-choices-hint`} className={`text-label-sm ${at('choices') ? 'text-destructive' : 'text-secondary'}`}>{at('choices') ?? t('studio.registry.fields.choicesHint')}</p>
           </div>
-          <label className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm"><input type="checkbox" checked={several} disabled={isBusy} onChange={({ target }) => setSeveral(target.checked)} className="size-4 shrink-0" data-field-several="" />{t('studio.registry.fields.several')}</label>
+          <label className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm"><input type="checkbox" checked={several} disabled={isBusy} onChange={({ target }) => change({ several: target.checked })} className="size-4 shrink-0" data-field-several="" />{t('studio.registry.fields.several')}</label>
         </>
       )}
-      <label className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm"><input type="checkbox" checked={isRequired} disabled={isBusy} onChange={({ target }) => setRequired(target.checked)} className="size-4 shrink-0" data-field-required="" />{t('studio.registry.fields.required')}</label>
+      <label className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm"><input type="checkbox" checked={isRequired} disabled={isBusy} onChange={({ target }) => change({ isRequired: target.checked })} className="size-4 shrink-0" data-field-required="" />{t('studio.registry.fields.required')}</label>
       <fieldset className="flex min-w-0 flex-col gap-1" disabled={isBusy}>
         <legend className={LABEL}>{t('studio.registry.fields.changedBy')}</legend>
         {STUDIO_FIELD_CHANGERS.map((one) => (
-          <label key={one} className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm"><input type="radio" name={`${id}-by`} value={one} checked={changedBy === one} onChange={() => setChangedBy(one)} className="size-4 shrink-0" />{t(`studio.registry.fieldBy.${one}`)}</label>
+          <label key={one} className="flex min-h-8 min-w-0 items-center gap-2 text-label-sm"><input type="radio" name={`${id}-by`} value={one} checked={changedBy === one} onChange={() => change({ changedBy: one })} className="size-4 shrink-0" />{t(`studio.registry.fieldBy.${one}`)}</label>
         ))}
         {changedBy !== 'manages' && <p className="text-label-sm text-secondary">{t('studio.registry.fields.managersToo')}</p>}
       </fieldset>

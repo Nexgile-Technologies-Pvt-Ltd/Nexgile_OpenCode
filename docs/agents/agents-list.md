@@ -108,8 +108,8 @@ When only Owners and Admins may change that note, the line says whom to ask.
 ### Notes out of a file
 
 **Take notes in from a file** reads an Excel file (`.xlsx`) or a CSV file, up to 4 MB, 10,000 rows and 100 columns. The first row has the names of the columns. One column says which
-agent a row is about: `Agent`, with its name or its id. When two projects have an agent of this name, a column `Project` says which one. Every other column is
-a note. **Save as CSV** writes such a file, so you can save the list, fill it in and take it in again.
+agent a row is about: `Agent`, with its name or its id. When several agents have this name, a column `Project` says which one, or a column `File name` with its id.
+Every other column is a note. **Save as CSV** writes such a file, so you can save the list, fill it in and take it in again.
 
 First the page looks at the file and says what it found: how many rows are right, which are wrong and why, and how many values it would write over. You choose
 which columns are taken in; a note with a new name only when you tick it. Nothing is written before you press **Take in**. Rows that are wrong are left out, the others are taken in, and an empty cell changes nothing.
@@ -158,6 +158,7 @@ Press the name of an agent. The page says:
 
 The list shows the newest version of each project. An agent that somebody took out of the project, and that an older release still has at work, stays in the
 list and says so. A release that was taken back is no last release any more. When a Runtime goes on with it, the list still says that it is at work there.
+A package that was never in Studio, because somebody signed it with the program, is not in the list: **Runtimes** shows where it is active.
 
 ## Agents of other platforms
 
