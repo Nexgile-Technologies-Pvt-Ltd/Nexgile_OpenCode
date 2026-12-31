@@ -4462,6 +4462,20 @@ async function aSystemSignIn(ctx: TwoOrgContext) {
   return { id, state, ids: [id, ...Object.values(made)] }
 }
 
+/** DOR-1: the page of a chat program that A's owner has open, before they come back from it. */
+async function aChatInstall(ctx: TwoOrgContext) {
+  const { deps, clock, t } = ctx.world
+  const [id, programId, state] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `cc.${A(ctx)}.${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')}`]
+  const userId = ctx.members.A.owner.userId
+  await t.db.withOrg(
+    A(ctx),
+    async (tx) => tx.sql`insert into cowork_chat_installs (id, org_id, user_id, kind, way, program_id, state_hash, credential_encrypted, created_at, expires_at) values (${id}, ${A(ctx)}, ${userId}, 'made_up', 'install', ${programId},
+      ${createHash('sha256').update(state).digest()}, ${packEncrypted(await deps.keys.encryptForOrg(tx, { label: 'cowork-chat-install', id }, '{}'))}, ${new Date(clock.now)}, ${new Date(clock.now + 600_000)})`,
+    { userId },
+  )
+  return { programId, state }
+}
+
 /** KNW-6: a Zoom that A connected, where A's person is signed in, with what they chose for A's project and a meeting that waits for them. */
 function arrivingMeetingFixture(build: (m: { projectId: string; connectionId: string; choiceId: string; meetingId: string }) => { params: Record<string, string>; body?: unknown; query?: Record<string, string> }): IsolationFixture {
   return {
@@ -9523,7 +9537,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // no chat program can be connected in this suite: another organisation's answer is the same with and without one
   'chatPrograms.connect': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { kind: 'made_up', way: 'token', programId: '01a2273d-97a2-7000-9e62-918f72541c90', fields: { token: 'x' } } }, ids: [] }) },
   'chatPrograms.prepare': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { kind: 'made_up', way: 'token' } }, ids: [] }) },
-  'chatPrograms.installed': { exempt: "where the page of a chat program sends the person back to: it names no organisation, and does something only with the state that this person's own installation has, which holds for ten minutes and once (cowork/chat/__tests__/slack-installs.integration.ts)" },
+  // what A's person began at the page of a chat program, in the hands of B's people, is not_yours: 303 without A's address or the program
+  'chatPrograms.installed': {
+    setup: async (ctx) => {
+      const c = await aChatInstall(ctx)
+      return { input: { query: { state: c.state, code: 'iso-code' } }, ids: [c.programId, ctx.orgA.slug], expect: 303, signedOutRedirect: { status: 303, location: '/' } }
+    },
+  },
   'chatPrograms.update': chatProgramFixture((c) => ({ params: { programId: c.id }, body: { paused: true, version: 1 } })),
   'chatPrograms.check': chatProgramFixture((c) => ({ params: { programId: c.id } })),
   'chatPrograms.problems': chatProgramFixture((c) => ({ params: { programId: c.id } })),
