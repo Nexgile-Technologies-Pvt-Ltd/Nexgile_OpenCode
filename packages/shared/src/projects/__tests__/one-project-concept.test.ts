@@ -152,7 +152,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   // SRC-13 (#916): and of Slack and Teams that a thread becomes a file in the Specs project that people pick there
   const isChatKey = (key: string) => key === 'web.settings.connections.slack.sentIn' || key === 'web.settings.connections.teams.sentIn';
   // KNW-6 (#1945): and of Teams, Zoom and Google Meet that people choose in a Specs project which of their meetings come there
-  const isMeetingsKey = (key: string) => key === 'web.settings.connections.meetings.chosen' || key === 'web.settings.connections.meetings.readers';
+  // SWI-2: and where a Google app has its APIs turned on, which Google calls a project
+  const isMeetingsKey = (key: string) => ['chosen', 'readers', 'apisOff'].some((name) => key === `web.settings.connections.meetings.${name}`);
   // and of any other system over MCP that its agent is let in for each Specs project
   const isMcpKey = (key: string) => key.startsWith('web.settings.connections.mcp.');
   // SRC-17 (#920): and of a place to publish to that Specs projects choose it, and which of them do
