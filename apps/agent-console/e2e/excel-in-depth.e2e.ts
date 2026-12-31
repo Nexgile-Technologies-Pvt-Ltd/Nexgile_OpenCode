@@ -144,6 +144,7 @@ test('a sheet for the next month is made, sorted, drawn, shared and deleted agai
   const made = await does('Make a sheet', { 'Name of the sheet': 'February', 'Sheet whose content': 'January' })
   // as far as C where the first test has written into C2 before
   await expect(made).toContainText(/A1:[BC]5/)
+  const used = /A1:[BC]5/.exec(await made.innerText())![0]
   const sorted = await does('Sort cells of a workbook', { 'Sheet and range': 'February!A1:B4' })
   await expect(sorted.getByRole('table').getByRole('row')).toHaveCount(5)
   await expect(sorted.getByRole('row', { name: /^A2/ })).toHaveText(/^A2Rent/)
@@ -166,7 +167,7 @@ test('a sheet for the next month is made, sorted, drawn, shared and deleted agai
   await says(waits, 'No')
   await expect(waits).toHaveAttribute('data-state', 'failed')
   await expect(await does('Read cells of a workbook', { 'Sheet and range': 'February!A1:B5' })).toContainText('5 entries')
-  const again = await does('Delete a sheet', { 'Name of the sheet': 'February', 'Which cells': 'A1:B5' })
+  const again = await does('Delete a sheet', { 'Name of the sheet': 'February', 'Which cells': used })
   await says(again, 'Yes, do it')
   await expect(again).toHaveAttribute('data-state', 'done')
   await expect(await does('Read cells of a workbook', { 'Sheet and range': 'February!A1:B5' })).toContainText('February')
