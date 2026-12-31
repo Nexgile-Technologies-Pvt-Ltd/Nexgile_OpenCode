@@ -7,6 +7,8 @@ import { PLACES, type Place } from './places.ts'
 export const PROGRAMS_DIR = join(import.meta.dir, 'programs')
 
 export interface Found {
+  /** In the list of findings. */
+  id?: string
   kind: string
   path: string | null
   startLine: number | null

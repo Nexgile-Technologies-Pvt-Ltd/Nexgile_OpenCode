@@ -251,7 +251,10 @@ export class SearchWorld {
     const claims = [...prompt.matchAll(/<untrusted_claim id="(C\d+)"[^>]*>([\s\S]*?)<\/untrusted_claim>/g)].map(([, id, text]) => {
       const steps = [...text!.matchAll(/^\d+\. (\S+):(\d+) `(.*)` (.*)$/gm)].map(([, file, line, code, what]) => ({ file: file!, line: Number(line), code, what }))
       const last = steps.at(-1)!
-      return { id, holds: isWeak(last.file, last.line), why: 'I followed it.', severity: 'high', certainty: 'sure', steps }
+      // of a file that is claimed as a whole, each piece has its line
+      const pieces = [...(/^Its pieces: (.*)$/m.exec(text!)?.[1] ?? '').matchAll(/"([^"]+)" \(line (\d+)\)/g)].map(([, name, line]) => ({ name: name!, isWeak: isWeak(last.file, Number(line)) }))
+      const holds = pieces.length > 0 ? pieces.every((one) => one.isWeak) : isWeak(last.file, last.line)
+      return { id, holds, why: 'I followed it.', severity: 'high', certainty: 'sure', steps, ...(pieces.length > 0 && !holds ? { unused: pieces.filter((one) => one.isWeak).map((one) => one.name) } : {}) }
     })
     const known = [...prompt.matchAll(/<untrusted_known_finding id="(K\d+)" file="([^"]*)"[^>]*>\n(.*)\n/g)].map(([, id, , title]) => {
       for (const [file, text] of files) {

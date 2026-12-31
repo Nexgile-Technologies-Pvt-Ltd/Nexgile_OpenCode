@@ -169,6 +169,29 @@ describe('code that nobody uses', () => {
     expect(s.questions).toEqual([])
     expect((await s.found()).map((f) => f.state)).toEqual(['not_a_problem', 'repaired'])
   })
+  test('of a file that somebody needs, the pieces that nobody uses are on the list, and are known the next time', async () => {
+    await s.anew({ ...FILES, 'src/old.ts': FILES['src/old.ts'].replace('exportXml() { // WEAK', 'exportXml() { // a text calls it') })
+    s.questions.length = 0
+    s.graph = graph([thing('exportCsv', 'src/old.ts', 1, { whole: true }), thing('exportXml', 'src/old.ts', 4, { whole: true })])
+    let asked: unknown
+    s.before = (channel, args) => void (channel === 'codeGraph:unused' && (asked = args))
+    const id = await s.begin({ search: 'unused_code' })
+    await s.settle()
+    s.before = () => undefined
+    expect(JSON.stringify(asked)).toContain('"forReview":true')
+    expect(s.questions[0]!.request.prompt).toContain('Its pieces: "exportCsv" (line 1), "exportXml" (line 4)')
+    expect((await s.call('GET', `/${id}`)).body).toMatchObject({ status: 'completed', counts: { suspicions: 1, disproved: 0, holds: 1, added: 1 } })
+    const [one, ...others] = await s.found()
+    expect([one!.title, one!.kind, one!.path, one!.line, one!.amount, one!.description, others.length]).toEqual([
+      'Nobody uses `exportCsv`', 'unused_code', 'src/old.ts', 1, { value: 3, unit: 'lines', of: null }, 'Nothing in the code of this repository names it.\n\nI followed it.', 0,
+    ])
+    // the next search asks only about the other piece, and does not take the known one for gone
+    s.questions.length = 0
+    await s.begin({ search: 'unused_code' })
+    await s.settle()
+    expect(s.questions.map((q) => /<untrusted_claim[^>]*>\n(.*)/.exec(q.request.prompt)?.[1])).toEqual(['Nobody uses `exportXml`'])
+    expect((await s.found()).map((f) => [f.title, f.state])).toEqual([['Nobody uses `exportCsv`', 'new']])
+  })
   test('what a list of production saw, or a person put back in Specs, is not claimed', async () => {
     await s.anew(FILES)
     s.graph = graph([thing('exportCsv', 'src/old.ts', 1, { whole: true }), thing('exportXml', 'src/old.ts', 4, { whole: true }), thing('legacy', 'src/used.ts', 4)])
