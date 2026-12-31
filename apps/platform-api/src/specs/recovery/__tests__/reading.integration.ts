@@ -1074,6 +1074,23 @@ describe('a second run says only what is new (WLK-3)', () => {
     expect(Object.fromEntries(changed.features.filter((f) => f.code.startsWith('ORD')).map((f) => [f.code, f.state]))).toEqual({ ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'left_out' })
   })
 
+  test('what was a shared part of a run is known in every run after it, also when each of them calls it a feature, until its code changes', async () => {
+    const { s, first } = await wroteOnce()
+    await w.t.admin`update recovery_runs r set tree = jsonb_set(r.tree, '{shared}', jsonb_build_array(jsonb_build_object('name', 'Payments', 'places', f.places, 'usedBy', '[]'::jsonb)))
+      from recovery_features f where r.id = ${first} and f.run_id = r.id and f.code = 'ORD-PAY'`
+    await w.t.admin`delete from recovery_features where run_id = ${first} and code = 'ORD-PAY'`
+    // and no page names a line of it
+    await w.t.admin`delete from requirement_source_code where project_id = ${s.projectId} and path like 'src/payments/%'`
+    const later = async () => {
+      const id = await readAll(s)
+      await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+      return byCode(await treeOf(id)).get('ORD-PAY')
+    }
+    for (let i = 0; i < 3; i++) expect(await later()).toMatchObject({ state: 'left_out', reason: null, changed: [], changedBy: null })
+    await push(OWN, { 'src/payments/charge.ts': 'export const TRIES = 9\n' })
+    expect(await later()).toMatchObject({ state: 'in' })
+  })
+
   test('a document that came after the last run keeps the feature that it speaks of', async () => {
     await fill(OWN, SHOP[SERVICE])
     const { s } = await wroteOnce()

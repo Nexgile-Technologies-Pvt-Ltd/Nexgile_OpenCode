@@ -10,7 +10,7 @@ const feature = (code: string, places: PlacedPath[], over: Partial<PlacedFeature
 const now = (over: Partial<CodeNow> = {}): CodeNow => ({ repositories: [{ repositoryId: 'shop', code: CODE }], compared: new Set(['shop']), changed: new Set(), ...over })
 const TITLES = new Map([['b', 'Shopping basket'], ['o', 'Placing an order'], ['v', 'Vouchers'], ['p', 'Paying'], ['s', 'Shipping']])
 /** Pages by the file, each with how often it names it. */
-const told = (pages: Record<string, Record<string, number>>, over: Partial<ToldCode> = {}): ToldCode => ({ pages: new Map(Object.entries(pages).map(([path, of]) => [`shop:${path}`, new Map(Object.entries(of))])), titles: TITLES, unwritten: [], documents: new Map([['handbook', new Map([['o', 2], ['b', 1]])], ['letter', new Map()]]), shared: [], leftOut: [], dropped: [], isWhole: true, ...over })
+const told = (pages: Record<string, Record<string, number>>, over: Partial<ToldCode> = {}): ToldCode => ({ pages: new Map(Object.entries(pages).map(([path, of]) => [`shop:${path}`, new Map(Object.entries(of))])), titles: TITLES, unwritten: [], documents: new Map([['handbook', new Map([['o', 2], ['b', 1]])], ['letter', new Map()]]), shared: [], leftOut: [], dropped: [], passed: [], isWhole: true, ...over })
 const BASKET = { 'src/basket/basket.ts': { b: 3, v: 1 }, 'src/basket/merge.ts': { b: 8 }, 'src/basket/deep/limits.ts': { b: 1 } }
 const out = (features: PlacedFeature[], t: ToldCode, n = now()) => Object.fromEntries(writtenBefore(features, n, t))
 
@@ -227,6 +227,16 @@ describe('what pages tell already', () => {
     expect(out(both, told(BASKET, { shared }))).toEqual({ SHO: ['Shopping basket'] })
     expect(out(both, told(BASKET, { shared }), now({ changed: new Set(['shop:src/routes.ts']) }))).toEqual({})
     expect(out([feature('SHO', [at('src/routes.ts')])], told(BASKET, { shared }))).toEqual({ SHO: [] })
+  })
+
+  test('what the last run left out since an earlier one had it stays known, until its code changes', () => {
+    const loyalty = [feature('LOY', [at('src/routes.ts')])]
+    const t = told(BASKET, { passed: [at('src/routes.ts')] })
+    expect(out(loyalty, told(BASKET))).toEqual({})
+    expect(out(loyalty, t)).toEqual({ LOY: [] })
+    expect(out(loyalty, t, now({ changed: new Set(['shop:src/routes.ts']) }))).toEqual({})
+    // what the last run was to write and did not is missing, also when another feature of it was passed over
+    expect(out(loyalty, { ...t, unwritten: [at('src/routes.ts')] })).toEqual({})
   })
 
   test('90,000 files and 1,000 features take no time that anybody notices', () => {

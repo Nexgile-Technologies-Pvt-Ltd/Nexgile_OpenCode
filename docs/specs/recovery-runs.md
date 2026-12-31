@@ -212,7 +212,7 @@ page was made of it (in the report of the run: *Known since the last run, withou
 changes or a new document speaks of it: *Take back in* asks for it again. In doubt a feature stays in the tree:
 
 - one of its files is new or changed, or it reads a new one. When it has no file of its own, every file that it reads counts;
-- no page rests on one of its files, and it was no shared part; or the file belongs to a feature whose page was never written, or was deleted;
+- no page rests on one of its files, and it was no shared part, nor known without a page, in the last run; or the file belongs to a feature whose page was never written, or was deleted;
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
 
