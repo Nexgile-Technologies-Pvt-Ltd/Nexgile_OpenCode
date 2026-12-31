@@ -525,7 +525,8 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     <div className="flex min-w-0 items-center gap-1">
       <button
         type="button"
-        className="grid size-7 shrink-0 place-items-center rounded-md bg-fill-hover transition-colors duration-micro hover:bg-fill-pressed"
+        // On a phone the name needs its room; Settings in the name's menu opens the same page
+        className="grid size-7 shrink-0 place-items-center rounded-md bg-fill-hover transition-colors duration-micro hover:bg-fill-pressed in-data-compact:pointer-coarse:hidden"
         aria-label={t('projectWorkspace.customizeIcon')}
         title={t('projectWorkspace.customizeIcon')}
         onClick={() => openSettings('general')}
@@ -660,7 +661,8 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath} onUrlClick={openProjectUrl}>
     <div className="@container/chatpage flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
-      <PanelHeader titleRow={headerTitle} actions={headerActions} className="border-b border-subtle" />
+      {/* On a phone an open thread has the page to itself: its own header leads back here */}
+      <PanelHeader titleRow={headerTitle} actions={headerActions} className={cn('border-b border-subtle', isCompactMode && paneThread && !compared && 'hidden')} />
       <div ref={rowRef} className={cn('flex min-h-0 flex-1', projectBrowserOpen && '@max-[719px]/chatpage:flex-col')}>
         <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', ((panelOpen && fill) || (projectBrowserOpen && browserExpanded)) && 'hidden')}>
           {archived && (

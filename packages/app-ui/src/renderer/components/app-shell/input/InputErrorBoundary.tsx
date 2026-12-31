@@ -81,7 +81,7 @@ function InputErrorFallback({
   return (
     <div className="rounded-xl bg-raised p-3.5 shadow-elev-2 ring-1 ring-[color:var(--destructive-border)]">
       <div className="flex items-start gap-2.5">
-        <div className="grid size-control shrink-0 place-items-center rounded-md bg-destructive-tint text-destructive">
+        <div className="grid size-7 shrink-0 place-items-center rounded-md bg-destructive-tint text-destructive">
           <AlertCircle className="h-4 w-4" />
         </div>
         <div className="min-w-0 flex-1">

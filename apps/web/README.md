@@ -58,7 +58,7 @@ bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods
 bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
 bun run web:build && bun run perf:bundle:web               # the build against apps/web/quality/budgets.json (WEB-12)
 bun run test:e2e:web -- accessibility.e2e.ts                # every screen under axe, desktop browsers and the two phones
-bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility.e2e.ts and touch.e2e.ts
+bun run test:e2e:web -- --project=mobile-webkit             # the phone projects run accessibility, touch and cowork-phone.e2e.ts
 ```
 
 The development-runner suite (`e2e/dev-runner/`) runs in Chromium, then Firefox, then WebKit on the

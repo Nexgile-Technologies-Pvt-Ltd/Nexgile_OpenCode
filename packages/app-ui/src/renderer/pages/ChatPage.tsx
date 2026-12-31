@@ -138,8 +138,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
 
   // The session's browser, docked beside the transcript (desktop only)
   const browserDockOpen = useAtomValue(browserDockSessionsAtom).has(sessionId)
-  // Expanded pane: the browser takes the whole panel
-  const browserDockExpanded = useAtomValue(browserDockTabsAtom)[sessionId]?.expanded ?? false
+  // Expanded pane, and always on a phone: the browser takes the whole panel
+  const browserDockExpanded = (useAtomValue(browserDockTabsAtom)[sessionId]?.expanded ?? false) || !!isCompactMode
   const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
   const closeBrowserDock = React.useCallback(
     () => toggleBrowserDock({ sessionId, open: false }),
@@ -423,6 +423,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // A preview or the session details column beside the transcript: the title row gets the hairline a
   // side pane gives it
   const previewOpen = !!planPreviewMessageId || !!specPreviewPath
+  // On a phone what opens beside the chat takes its place until it is closed: under each other neither could be read
+  const fillsPhone = !!isCompactMode && (previewOpen || !!shownImage)
   const sendEditorCommandMessage = React.useCallback(
     (text: string) => onSendMessage(sessionId, text),
     [onSendMessage, sessionId],
@@ -439,6 +441,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     () => toggleTerminalDock({ sessionId, open: false }),
     [toggleTerminalDock, sessionId],
   )
+  // On a phone both are opened from the chat's menu: the terminal over the chat, to be read, and only when asked for,
+  // since a server that the agent starts opens the panel by itself on a wide window
+  const [phoneTerminalOf, setPhoneTerminalOf] = React.useState<string | null>(null)
+  const phoneTerminalOpen = !!isCompactMode && terminalAvailable && phoneTerminalOf === sessionId
+  const closePhoneTerminal = React.useCallback(() => setPhoneTerminalOf(null), [])
+  const openPhoneTerminal = React.useCallback(() => setPhoneTerminalOf(sessionId), [sessionId])
+  const showTerminalOnPhone = isCompactMode && terminalAvailable ? openPhoneTerminal : undefined
+  const browserOpenable = useChannelAvailable('browser-pane:create')
+  const browserWatchable = useChannelAvailable('browser-pane:list')
+  const openBrowserDock = React.useCallback(() => toggleBrowserDock({ sessionId, open: true }), [toggleBrowserDock, sessionId])
+  const showBrowserOnPhone = isCompactMode && (browserOpenable || browserWatchable) ? openBrowserDock : undefined
 
   // Use the unified session options hook for clean access
   const {
@@ -941,6 +954,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           besideTranscript={previewOpen || sessionDetailsShown ? 'pane' : undefined}
           sessionDetailsShown={sessionDetailsShown}
           onToggleSessionDetails={toggleSessionDetails}
+          onShowBrowser={showBrowserOnPhone}
+          onShowTerminal={showTerminalOnPhone}
         />
       )}
       <TaskUpdateStatusBar />
@@ -962,7 +977,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           conversation, goes in ChatDisplay's transcript (`transcriptOverlay`), above the chat box. */}
       <div ref={chatColumnRef} className={cn(
         "relative flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
-        browserDockOpen && browserDockExpanded && "hidden",
+        ((browserDockOpen && browserDockExpanded) || fillsPhone) && "hidden",
         sourceControlOpen && "@min-[980px]/chatpage:min-w-[320px]",
         stacksWhenNarrow && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
       )}>
@@ -1032,6 +1047,22 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         )}
         </FloatingInsetsProvider>
       </div>
+      {phoneTerminalOpen && (
+        <section
+          aria-label={t('terminal.title')}
+          data-testid="phone-terminal"
+          className="absolute inset-0 z-20 flex flex-col bg-paper"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return
+            event.preventDefault()
+            closePhoneTerminal()
+          }}
+        >
+          <React.Suspense fallback={null}>
+            <TerminalDock sessionId={sessionId} onClose={closePhoneTerminal} phone className="flex-1" />
+          </React.Suspense>
+        </section>
+      )}
       {/* The session details panel as a column at the chat window's right edge (no side pane open) */}
       {sessionDetailsAt === 'side' && (
         <SessionDetailsPanel sessionId={sessionId} placement="side" onClose={closeSessionDetails} onlyWithContent={hideHeader} />
@@ -1063,7 +1094,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         <LiveDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} onPageArea={handleBrowserPageArea} />
       )}
       {shownImage && (
-        <section aria-label="Image side panel" data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+        <section aria-label="Image side panel" data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
           <ImagePreviewOverlay key={shownImage.filePath} isOpen embedded filePath={shownImage.filePath} title={shownImage.title} loadDataUrl={loadPreviewImage} onClose={closeImagePreview} />
         </section>
       )}
@@ -1071,7 +1102,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         ? <SpecPreviewPanel key={`${sessionId}:${specPreviewPath}`} sessionId={sessionId} filePath={specPreviewPath} onClose={closeSpecPreview} onOpenFile={handleOpenFile} onOpenUrl={onOpenUrl} />
         : <MarkdownReviewOverlay key={`${sessionId}:${specPreviewPath}`} dock sessionId={sessionId} filePath={specPreviewPath} onClose={closeSpecPreview} onOpenFile={handleOpenFile} onOpenUrl={onOpenUrl} onSendToAgent={async () => {}} sendTarget="current" />)}
       {planPreviewMessageId && (
-        <section aria-label={`${t('turnCard.plan')} ${t('overlay.preview')}`} data-plan-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+        <section aria-label={`${t('turnCard.plan')} ${t('overlay.preview')}`} data-plan-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
           <div className="flex h-10 shrink-0 items-center justify-between border-b border-subtle px-3">
             <span className="text-label font-medium">{t('turnCard.plan')} · {t('overlay.preview')}</span>
             <button type="button" aria-label={t('common.close')} onClick={closePlanPreview} className="rounded p-1.5 text-secondary hover:bg-fill-hover">

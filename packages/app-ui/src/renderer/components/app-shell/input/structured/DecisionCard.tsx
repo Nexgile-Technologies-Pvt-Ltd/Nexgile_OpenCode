@@ -59,6 +59,18 @@ export const DecisionCard = React.forwardRef<HTMLDivElement, DecisionCardProps>(
   )
 })
 
+/** Title and the first lines of what is asked, in rem. */
+const LEAST_BODY = 6
+
+/**
+ * A card too low for its actions and the first lines of its question (a phone turned to its side, an open keyboard,
+ * letters at 200 %) left the question no line at all: a person saw Yes and No and not what for. There the whole card
+ * scrolls, from the question down to the actions.
+ */
+export function isDecisionTooLow({ card, others, body, rem }: { card: number; others: number; body: number; rem: number }): boolean {
+  return card - others < Math.min(body, LEAST_BODY * rem) - 1
+}
+
 /**
  * Scroll region: grows to the available height and scrolls before the actions disappear. It opens at its top: the card
  * is still low when its first field takes the focus, and the browser scrolled that field into view, past the title that
@@ -67,8 +79,26 @@ export const DecisionCard = React.forwardRef<HTMLDivElement, DecisionCardProps>(
 export function DecisionBody({ className, children }: { className?: string; children: React.ReactNode }) {
   const bodyRef = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0 }, [])
+  React.useLayoutEffect(() => {
+    const body = bodyRef.current, card = body?.parentElement
+    if (!body || !card || typeof ResizeObserver === 'undefined') return
+    const others = [...card.children].filter((el): el is HTMLElement => el !== body && el instanceof HTMLElement)
+    const measure = () => {
+      const isLow = isDecisionTooLow({
+        card: card.clientHeight,
+        others: others.reduce((sum, el) => sum + el.offsetHeight, 0),
+        body: body.scrollHeight,
+        rem: Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+      })
+      body.toggleAttribute('data-low', isLow)
+      card.style.overflowY = isLow ? 'auto' : ''
+    }
+    const observer = new ResizeObserver(measure)
+    for (const el of [card, ...others]) observer.observe(el)
+    return () => { observer.disconnect(); card.style.overflowY = '' }
+  }, [])
   return (
-    <div ref={bodyRef} className={cn('min-h-0 flex-1 overflow-y-auto px-3.5 pt-3.5', className)}>
+    <div ref={bodyRef} className={cn('min-h-0 flex-1 overflow-y-auto px-3.5 pt-3.5 data-low:flex-[1_0_auto]', className)}>
       {children}
     </div>
   )
@@ -88,7 +118,7 @@ export function DecisionHeader({
 }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className={cn('grid size-control shrink-0 place-items-center rounded-md [&_svg]:size-4', ICON_TILE_TONE[tone])} aria-hidden="true">
+      <span className={cn('grid size-7 shrink-0 place-items-center rounded-md [&_svg]:size-4', ICON_TILE_TONE[tone])} aria-hidden="true">
         {icon}
       </span>
       <div className="min-w-0 text-label-lg font-semibold">

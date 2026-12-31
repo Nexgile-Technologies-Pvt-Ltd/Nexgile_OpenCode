@@ -33,7 +33,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Columns2,
   Copy,
   FileCode,
   FileDown,
@@ -41,6 +40,7 @@ import {
   Flag,
   FlagOff,
   FolderOpen,
+  Globe,
   Info,
   MailOpen,
   MessageSquare,
@@ -48,6 +48,7 @@ import {
   RefreshCw,
   ArrowUpToLine,
   Send,
+  SquareTerminal,
   Tag,
   Trash2,
 } from 'lucide-react'
@@ -107,6 +108,9 @@ export interface CompactSessionMenuProps {
   onDelete: () => void
   /** Adds a "Session info" row (the chat header moves its Info button in here on phones). */
   onShowInfo?: () => void
+  /** Adds "Browser" and "Terminal", which a wide window has in its title bar (EVR-2). */
+  onShowBrowser?: () => void
+  onShowTerminal?: () => void
 
   // ---------------------------------------------------------------------------
   // Controlled-component shim — used by SessionItem and the chat header so a
@@ -145,6 +149,8 @@ export function CompactSessionMenu({
   onSendToWorkspace,
   onDelete,
   onShowInfo,
+  onShowBrowser,
+  onShowTerminal,
   open: controlledOpen,
   onOpenChange,
   initialView = 'root',
@@ -254,6 +260,8 @@ export function CompactSessionMenu({
               hasUnread={_hasUnread}
               hasTransferTargets={hasTransferTargets}
               onShowInfo={closeAfter(onShowInfo)}
+              onShowBrowser={closeAfter(onShowBrowser)}
+              onShowTerminal={closeAfter(onShowTerminal)}
               onSendToWorkspace={closeAfter(onSendToWorkspace)}
               onGoToCloud={canGoToCloud ? closeAfter(() => openToCloud(item.id)) : undefined}
               onOpenStatusSub={() => setView('status')}
@@ -267,7 +275,6 @@ export function CompactSessionMenu({
               onMarkUnread={closeAfter(onMarkUnread)}
               onRename={closeAfter(onRename)}
               onRefreshTitle={closeAfter(actions.refreshTitle)}
-              onOpenInNewPanel={closeAfter(actions.openInNewPanel)}
               onOpenInNewWindow={closeAfter(onOpenInNewWindow)}
               onShowInFinder={closeAfter(actions.showInFinder)}
               onCopyPath={closeAfter(actions.copyPath)}
@@ -317,6 +324,8 @@ interface RootPaneProps {
   hasUnread: boolean
   hasTransferTargets?: boolean
   onShowInfo?: () => void
+  onShowBrowser?: () => void
+  onShowTerminal?: () => void
   onSendToWorkspace?: () => void
   onGoToCloud?: () => void
   onOpenStatusSub: () => void
@@ -330,7 +339,6 @@ interface RootPaneProps {
   onMarkUnread?: () => void
   onRename?: () => void
   onRefreshTitle?: () => void
-  onOpenInNewPanel?: () => void
   onOpenInNewWindow?: () => void
   onShowInFinder?: () => void
   onCopyPath?: () => void
@@ -351,6 +359,8 @@ function RootPane({
   hasUnread,
   hasTransferTargets,
   onShowInfo,
+  onShowBrowser,
+  onShowTerminal,
   onSendToWorkspace,
   onGoToCloud,
   onOpenStatusSub,
@@ -364,7 +374,6 @@ function RootPane({
   onMarkUnread,
   onRename,
   onRefreshTitle,
-  onOpenInNewPanel,
   onOpenInNewWindow,
   onShowInFinder,
   onCopyPath,
@@ -388,6 +397,8 @@ function RootPane({
   return (
     <div className="flex flex-col">
       <Row icon={<Info className="h-4 w-4" />} label={t('chat.sessionInfo')} onTap={onShowInfo} />
+      <Row icon={<Globe className="h-4 w-4" />} label={t('browser.togglePane')} onTap={onShowBrowser} />
+      <Row icon={<SquareTerminal className="h-4 w-4" />} label={t('terminal.title')} onTap={onShowTerminal} />
 
       {hasTransferTargets && onSendToWorkspace && (
         <Row icon={<Send className="h-4 w-4" />} label={t('sessionMenu.sendToWorkspace')} onTap={onSendToWorkspace} />
@@ -443,7 +454,7 @@ function RootPane({
 
       <Separator />
 
-      <Row icon={<Columns2 className="h-4 w-4" />} label={t('sessionMenu.openInNewPanel')} onTap={onOpenInNewPanel} />
+      {/* No "Open in New Panel": a phone shows one panel at a time */}
       {onOpenInNewWindow && (
         <Row icon={<AppWindow className="h-4 w-4" />} label={t('sessionMenu.openInNewWindow')} onTap={onOpenInNewWindow} />
       )}

@@ -36,6 +36,7 @@ import remarkPlaceholderTags from './remarkPlaceholderTags'
 import remarkSpecTaskMarkers, { SPEC_TASK_TAG_ATTRIBUTE, SPEC_TASK_TAG_ELEMENT } from './remarkSpecTaskMarkers'
 import { SpecTaskTag, isSpecTaskTagKind } from './SpecTaskTag'
 import { TaskBox } from './TaskBox'
+import { WideTable } from './WideTable'
 import { CollapsibleSection } from './CollapsibleSection'
 import { useCollapsibleMarkdown } from './CollapsibleMarkdownContext'
 import { wrapWithSafeProxy } from './safe-components'
@@ -480,9 +481,9 @@ function createComponents(
       },
       // Clean tables
       table: ({ children }) => (
-        <div className="my-3 overflow-x-auto">
+        <WideTable className="my-3 overflow-x-auto">
           <table className={cn('min-w-full text-label-lg', TABLE_WRAP)}>{children}</table>
-        </div>
+        </WideTable>
       ),
       thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="border-b">{children}</thead>),
       th: ({ children }) => (
@@ -616,9 +617,9 @@ function createComponents(
     ),
     // Beautiful tables
     table: ({ children }) => (
-      <div className="my-4 overflow-x-auto rounded-md border">
+      <WideTable className="my-4 overflow-x-auto rounded-md border">
         <table className={cn('min-w-full divide-y divide-border', TABLE_WRAP)}>{children}</table>
-      </div>
+      </WideTable>
     ),
     thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="bg-fill-hover">{children}</thead>),
     tbody: ({ children }) => <tbody className="divide-y divide-border">{children}</tbody>,

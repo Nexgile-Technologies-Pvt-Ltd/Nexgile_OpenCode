@@ -5,9 +5,10 @@ import {
   SETTINGS_ITEMS,
   type SettingsMenuItem,
 } from '../../../shared/menu-schema'
+import type { MenuPlace } from './types'
 
-/** Identifies one of the mobile menu pages. */
-export type MobileMenuPageId = 'root' | 'settings' | 'help' | 'debug'
+/** Identifies one of the mobile menu pages; `place:<id>` holds the places inside another one (`customize`, `more`). */
+export type MobileMenuPageId = 'root' | 'settings' | 'help' | 'debug' | `place:${string}`
 
 /**
  * What a mobile menu row does on tap.
@@ -18,6 +19,7 @@ export type MobileMenuPageId = 'root' | 'settings' | 'help' | 'debug'
 export type MobileMenuAction =
   | { kind: 'navigate'; to: MobileMenuPageId }
   | { kind: 'callback'; key: 'newChat' | 'newWindow' | 'openSettings' }
+  | { kind: 'place'; open: () => void }
   | { kind: 'settingsSubpage'; subpage: SettingsMenuItem['id'] }
   | { kind: 'url'; url: string }
   | { kind: 'electronApi'; method: 'checkForUpdates' | 'installUpdate' | 'menuToggleDevTools' }
@@ -25,7 +27,11 @@ export type MobileMenuAction =
 export interface MobileMenuRow {
   id: string
   iconName: string
+  /** The icon itself, for a place, which names none of the schema's */
+  icon?: MenuPlace['icon']
   labelKey: string
+  /** The words themselves, for a place: they are translated already */
+  title?: string
   description?: string
   action: MobileMenuAction
 }
@@ -34,6 +40,7 @@ export interface MobileMenuPage {
   id: MobileMenuPageId
   /** i18n key for the page title shown in the header. */
   titleKey: string
+  title?: string
   rows: MobileMenuRow[]
 }
 
@@ -44,7 +51,13 @@ interface BuildOptions {
   isDebugMode: boolean
   /** The settings rows the host offers (`useSettingsMenuItems`, FND-03); all of them when left out */
   settingsItems?: readonly SettingsMenuItem[]
+  /** Where the sidebar of a wide window leads (`MenuPlace`): they stand under New chat */
+  places?: readonly MenuPlace[]
 }
+
+const placeRow = ({ id, title, icon, open }: MenuPlace): MobileMenuRow => ({
+  id: `place-${id}`, iconName: '', labelKey: '', icon, title, action: open ? { kind: 'place', open } : { kind: 'navigate', to: `place:${id}` },
+})
 
 /**
  * Build the mobile menu page graph from the shared schema.
@@ -58,7 +71,7 @@ interface BuildOptions {
  * Adding a new help link requires only an addition to `HELP_LINKS`. Adding a new
  * settings page requires only an addition to `SETTINGS_PAGES`. Both fan out here.
  */
-export function buildMobileMenuPages({ hasNewWindow, mayStart = true, isDebugMode, settingsItems = SETTINGS_ITEMS }: BuildOptions): MobileMenuPage[] {
+export function buildMobileMenuPages({ hasNewWindow, mayStart = true, isDebugMode, settingsItems = SETTINGS_ITEMS, places = [] }: BuildOptions): MobileMenuPage[] {
   const rootRows: MobileMenuRow[] = []
   if (mayStart) {
     rootRows.push({
@@ -68,6 +81,7 @@ export function buildMobileMenuPages({ hasNewWindow, mayStart = true, isDebugMod
       action: { kind: 'callback', key: 'newChat' },
     })
   }
+  rootRows.push(...places.map(placeRow))
   if (hasNewWindow) {
     rootRows.push({
       id: ROOT_MENU.newWindow.id,
@@ -148,5 +162,6 @@ export function buildMobileMenuPages({ hasNewWindow, mayStart = true, isDebugMod
     { id: 'settings', titleKey: 'sidebar.settings', rows: settingsRows },
     { id: 'help', titleKey: 'menu.help', rows: helpRows },
     { id: 'debug', titleKey: DEBUG_MENU.labelKey, rows: debugRows },
+    ...places.flatMap(({ id, title, places: inside }): MobileMenuPage[] => inside ? [{ id: `place:${id}`, titleKey: '', title, rows: inside.map(placeRow) }] : []),
   ]
 }

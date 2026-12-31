@@ -34,7 +34,8 @@ export function FabNewChat({ onClick, className }: FabNewChatProps) {
         // The one primary treatment (spec D5): solid accent with its solved label color, floating elevation
         "state-overlay motion-press bg-accent-solid text-on-accent shadow-elev-2",
         "flex items-center justify-center",
-        "bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)]",
+        // Above a bar that the host has at the bottom of the window (the web app's products)
+        "bottom-[calc(env(safe-area-inset-bottom,0px)+var(--host-bottom-bar,0px)+1rem)]",
         className,
       )}
     >

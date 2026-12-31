@@ -349,16 +349,16 @@ function SearchPaletteBody({
       </div>
 
       {/* Types */}
-      <div role="tablist" className="flex items-center gap-1 border-b border-subtle px-4 pb-3">
+      <div role="tablist" className="flex items-center gap-1 overflow-x-auto border-b border-subtle px-4 pb-3">
         {TABS.map(id => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={tab === id}
-            onClick={() => { setTab(id); inputRef.current?.focus() }}
+            onClick={(event) => { setTab(id); event.currentTarget.scrollIntoView({ inline: "nearest", block: "nearest" }); inputRef.current?.focus() }}
             className={cn(
-              "h-7 rounded-md px-2.5 text-label-lg text-secondary transition-[background-color,color] duration-micro hover:text-foreground",
+              "h-7 shrink-0 rounded-md px-2.5 text-label-lg text-secondary transition-[background-color,color] duration-micro hover:text-foreground",
               tab === id && "bg-fill-selected text-foreground",
             )}
           >
@@ -395,8 +395,8 @@ function SearchPaletteBody({
         ))}
       </div>
 
-      {/* Key hints */}
-      <div className="flex items-center gap-5 border-t border-subtle px-5 py-2.5 text-label text-tertiary">
+      {/* Key hints, for who has the keys */}
+      <div className="flex items-center gap-5 pointer-coarse:hidden border-t border-subtle px-5 py-2.5 text-label text-tertiary">
         <Hint label={t("searchPalette.hintClose")} keys={["Esc"]} />
         <Hint label={t("searchPalette.hintChangeType")} keys={["←", "→"]} />
         <Hint label={flat[activeIndex]?.kind === "artifact" ? t("searchPalette.hintOpenBeside") : t("searchPalette.hintActions")} keys={["Alt", "↵"]} />

@@ -84,6 +84,9 @@ export interface ChatHeaderProps {
   sessionDetailsShown?: boolean
   /** The Session details button: the chat page shows or hides the panel, as its room allows */
   onToggleSessionDetails?: () => void
+  /** On a phone: rows of the chat's menu for what a wide window has in its title bar; undefined where the server offers none */
+  onShowBrowser?: () => void
+  onShowTerminal?: () => void
 }
 
 type DrawerState = { open: boolean; view: 'root' | 'status' }
@@ -118,6 +121,8 @@ function sameHeaderProps(prev: ChatHeaderProps, next: ChatHeaderProps): boolean 
     && prev.besideTranscript === next.besideTranscript
     && prev.sessionDetailsShown === next.sessionDetailsShown
     && prev.onToggleSessionDetails === next.onToggleSessionDetails
+    && prev.onShowBrowser === next.onShowBrowser
+    && prev.onShowTerminal === next.onShowTerminal
     && sameFields(prev.item, next.item)
 }
 
@@ -141,6 +146,8 @@ export const ChatHeader = React.memo(function ChatHeader({
   besideTranscript,
   sessionDetailsShown = false,
   onToggleSessionDetails,
+  onShowBrowser,
+  onShowTerminal,
 }: ChatHeaderProps) {
   const { t } = useTranslation()
   const {
@@ -463,6 +470,8 @@ export const ChatHeader = React.memo(function ChatHeader({
             onOpenInNewWindow={handleOpenInNewWindow}
             onDelete={handleDelete}
             onShowInfo={showInfo}
+            onShowBrowser={onShowBrowser}
+            onShowTerminal={onShowTerminal}
             open={drawer.open}
             onOpenChange={handleDrawerOpenChange}
             initialView={drawer.view}

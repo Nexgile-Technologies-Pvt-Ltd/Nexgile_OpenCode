@@ -8,6 +8,7 @@ import type { LoadedSkill, LoadedSource, FileSearchResult } from '../../../share
 import { AGENTS_PLUGIN_NAME } from '@nexgile/shared/skills/types'
 import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import {
+  INLINE_MENU_FITTED,
   INLINE_MENU_ITEM,
   INLINE_MENU_ITEM_SELECTED,
   INLINE_MENU_LIST,
@@ -20,7 +21,7 @@ import { FileText, ListTodo } from 'lucide-react'
 import { answersFor, fileItems, filterSections, narrowed, specsItems, type FileAnswer } from './mention-search'
 import { isInputMethodKey } from '@nexgile/ui/input-method'
 import { mentionTrigger } from './menu-trigger'
-import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuMaxHeight, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
 // Types
@@ -196,10 +197,11 @@ export function InlineMentionMenu({
     <div
       ref={menuRef}
       data-inline-menu
-      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
+      className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_FITTED, className)}
       style={{
         ...inlineMenuBox(position, maxWidth),
         bottom: bottomPosition,
+        maxHeight: inlineMenuMaxHeight(position),
       }}
     >
       {/* Menu header — sticky above scroll area */}
@@ -207,7 +209,7 @@ export function InlineMentionMenu({
         {t(withSpecs ? 'chat.mentionWithSpecs' : 'chat.mentionFilesSkillsSources')}
       </div>
 
-      <div ref={listRef} className={cn(MENU_LIST_STYLE, 'pt-0')}>
+      <div ref={listRef} data-menu-list className={cn(MENU_LIST_STYLE, 'pt-0')}>
         {flatItems.length === 0 && filter && (
           <div className="px-2 py-2 text-label-sm text-tertiary">{t('chat.noResults')}</div>
         )}

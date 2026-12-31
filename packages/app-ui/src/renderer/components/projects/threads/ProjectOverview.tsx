@@ -613,18 +613,19 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
       .finally(() => setBusy(false))
   }
   return (
+    // On a phone what follows the title has the row's whole width: beside the time and the menu an ask had half of it
     <li
-      className="group relative flex min-h-10 items-start gap-2.5 rounded-lg py-2 pr-1.5 pl-2.5 text-label transition-colors duration-micro hover:bg-fill-hover has-[[data-state=open]]:bg-fill-hover"
+      className="group relative flex min-h-10 items-start gap-2.5 rounded-lg in-data-compact:flex-wrap in-data-compact:items-center in-data-compact:gap-y-1 py-2 pr-1.5 pl-2.5 text-label transition-colors duration-micro hover:bg-fill-hover has-[[data-state=open]]:bg-fill-hover"
       data-thread-id={thread.id}
       data-thread-state={state}
       data-unread={thread.unread ? 'true' : undefined}
       data-pinned={thread.pinned ? 'true' : undefined}
     >
       <ThreadColorStripe color={thread.color} />
-      <span className="mt-0.5 shrink-0" role="img" aria-label={t(threadStateLabelKey(thread))} title={t(threadStateLabelKey(thread))}>
+      <span className="mt-0.5 shrink-0 in-data-compact:mt-0" role="img" aria-label={t(threadStateLabelKey(thread))} title={t(threadStateLabelKey(thread))}>
         <StateIcon className={cn('size-4', stateClass)} aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1 space-y-1">
+      <div className="min-w-0 flex-1 space-y-1 in-data-compact:contents in-data-compact:[&>:first-child]:min-w-0 in-data-compact:[&>:first-child]:flex-1">
         {renaming ? (
           <RenameField
             title={thread.title}
@@ -643,7 +644,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           </div>
         )}
         {/* What follows takes clicks of its own above the row's title button (its after: covers the row) */}
-        <div className="relative space-y-1 empty:hidden">
+        <div className="relative space-y-1 empty:hidden in-data-compact:order-1 in-data-compact:min-w-0 in-data-compact:basis-full in-data-compact:pl-6.5">
           {/* THR-16: its pull request's state as a badge. */}
           {thread.pr && (
             <div className="flex flex-wrap gap-1" data-testid="overview-row-pr">
@@ -686,7 +687,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
           )}
         </div>
       </div>
-      <span className="relative mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary" title={new Date(lastChangedAt(thread)).toLocaleString()}>
+      <span className="relative mt-0.5 shrink-0 text-label-sm tabular-nums text-tertiary in-data-compact:mt-0" title={new Date(lastChangedAt(thread)).toLocaleString()}>
         {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : ago(lastChangedAt(thread), now)}
       </span>
       <DropdownMenu>

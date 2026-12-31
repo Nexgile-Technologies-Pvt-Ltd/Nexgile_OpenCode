@@ -24,6 +24,7 @@
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
+@import "../../../packages/ui/src/styles/finger-room.css";
 @import "./shell/select.css";
 @import "../../../packages/ui/src/styles/tour.css";
 /* Last of the shared styles: what a contrast theme of the system leaves out */

@@ -10,12 +10,14 @@
 import { atom } from 'jotai'
 import {
   createInitialWorkbenchState,
+  getActiveTab,
   makeChatTab,
   makeFileTab,
   openTab,
   setWorkbenchOpen,
   showSideView,
   type WorkbenchState,
+  type WorkbenchTab,
 } from '@/components/workbench/workbench-state'
 import { requestReveal, type RevealRequest } from '@/lib/editor-status'
 
@@ -32,6 +34,19 @@ export const WORKBENCH_UPDATE_EVENT = 'nexgile:workbench-update'
 
 function update(fn: (state: WorkbenchState) => WorkbenchState): void {
   window.dispatchEvent(new CustomEvent<(state: WorkbenchState) => WorkbenchState>(WORKBENCH_UPDATE_EVENT, { detail: fn }))
+}
+
+/**
+ * On a phone there is no editor to apply an update to. `show` gets what the update would have opened there, to show it in
+ * another way: null for one that only opens the editor or a view of its side panel. Returns its end.
+ */
+export function showInsteadOfWorkbench(show: (tab: WorkbenchTab | null) => void): () => void {
+  const onUpdate = (event: Event) => {
+    const fn = (event as CustomEvent<(state: WorkbenchState) => WorkbenchState>).detail
+    if (typeof fn === 'function') show(getActiveTab(fn(createInitialWorkbenchState())))
+  }
+  window.addEventListener(WORKBENCH_UPDATE_EVENT, onUpdate)
+  return () => window.removeEventListener(WORKBENCH_UPDATE_EVENT, onUpdate)
 }
 
 /** Files opened to be read only (a managed policy file): the editor takes no edits for them. */

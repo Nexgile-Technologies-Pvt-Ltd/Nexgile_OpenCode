@@ -76,6 +76,10 @@ export function ProjectSettingsDialog({
   const sections = SECTIONS.filter(s => threadsEnabled || !s.threadsOnly)
   const current = sections.some(s => s.id === section) ? section : 'general'
 
+  // On a phone the menu is a row that scrolls sideways: the open section is in view, also when a link opened it
+  const navRef = React.useRef<HTMLElement>(null)
+  React.useEffect(() => { navRef.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [current, open])
+
   // Environment → Folder: a picked folder is saved at once
   const chooseFolder = async () => {
     try {
@@ -100,8 +104,8 @@ export function ProjectSettingsDialog({
         <div className="flex h-12 shrink-0 items-center border-b border-separator px-5">
           <DialogTitle>{t('projectWorkspace.settingsTitle')}</DialogTitle>
         </div>
-        <div className="flex min-h-0 flex-1">
-          <nav className="w-52 shrink-0 space-y-0.5 overflow-y-auto border-r border-separator p-2" aria-label={t('projectSettings.pages')} data-testid="project-settings-nav">
+        <div className="flex min-h-0 flex-1 max-sm:flex-col">
+          <nav ref={navRef} className="w-52 shrink-0 space-y-0.5 overflow-y-auto border-r border-separator p-2 max-sm:flex max-sm:w-full max-sm:gap-1 max-sm:space-y-0 max-sm:overflow-x-auto max-sm:border-r-0 max-sm:border-b" aria-label={t('projectSettings.pages')} data-testid="project-settings-nav">
             {sections.map(({ id, labelKey, icon: Icon }) => (
               <button
                 key={id}
@@ -109,7 +113,7 @@ export function ProjectSettingsDialog({
                 aria-current={current === id ? 'page' : undefined}
                 onClick={() => onSectionChange(id)}
                 className={cn(
-                  'flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-label transition-colors duration-micro',
+                  'flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-label transition-colors duration-micro max-sm:w-auto max-sm:shrink-0',
                   current === id ? 'bg-fill-hover font-medium text-foreground' : 'text-secondary hover:bg-fill-hover hover:text-foreground',
                 )}
                 data-settings-section={id}
@@ -119,7 +123,7 @@ export function ProjectSettingsDialog({
               </button>
             ))}
           </nav>
-          <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-5" data-testid={`project-settings-page-${current}`}>
+          <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-5 max-sm:px-3.5" data-testid={`project-settings-page-${current}`}>
             {current === 'general' && (
               <Info_Section title={t('projectSettings.general.tab')}>
                 <ProjectGeneralSettings workspaceId={workspaceId} project={project} />
@@ -194,12 +198,12 @@ export function ProjectSettingsDialog({
 
 function SettingRow({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 px-3.5 py-3">
+    <div className="flex items-start justify-between gap-4 px-3.5 py-3 max-sm:flex-wrap max-sm:gap-y-2">
       <div className="min-w-0">
         <div className="text-label font-medium text-foreground">{label}</div>
         {hint && <div className="mt-0.5 text-label-sm text-tertiary">{hint}</div>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="max-w-full shrink-0">{children}</div>
     </div>
   )
 }

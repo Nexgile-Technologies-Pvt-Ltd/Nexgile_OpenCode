@@ -80,6 +80,8 @@ export interface TerminalPanelProps {
   onEnded?: () => void
   /** Hide the panel (the shell keeps running) */
   onClose?: () => void
+  /** On a phone: its output can be read and nothing typed, and it says where that can be done */
+  phone?: boolean
   /** Focus the terminal once it is ready (default true) */
   autoFocus?: boolean
   className?: string
@@ -111,7 +113,7 @@ function shellName(path: string): string {
   return folderName(path).replace(/\.exe$/i, '')
 }
 
-export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 'shell', name, onClose, onEnded, autoFocus = true, className }: TerminalPanelProps) {
+export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 'shell', name, onClose, onEnded, phone = false, autoFocus = true, className }: TerminalPanelProps) {
   const terminalId = terminalIdProp ?? sessionId
   const isTask = kind === 'task'
   const { t } = useTranslation()
@@ -126,8 +128,10 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
   // In the web app: keys go out under the gateway's message limit, and since the browser keeps Ctrl+W and Cmd+W,
   // closing the tab asks while a running terminal has the keyboard
   const inWebApp = useHostCapabilities().kind === 'web'
-  // A workspace viewer reads the output and sends nothing (RUN-07: opening, typing and restarting need an editor)
-  const readOnly = !useRoleAllows(RPC_CHANNELS.terminal.OPEN)
+  // A workspace viewer reads the output and sends nothing (RUN-07: opening, typing and restarting need an editor), and so
+  // does a phone, whose keyboard has no Ctrl, Tab or arrows (EVR-2)
+  const mayType = useRoleAllows(RPC_CHANNELS.terminal.OPEN)
+  const readOnly = phone || !mayType
   const readOnlyRef = React.useRef(readOnly)
   readOnlyRef.current = readOnly
   // OPS-16's switch: off while the flags say so, or after the gateway refused for it under the flag value of then
@@ -416,7 +420,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
         )}
         <span className="flex-1" />
         {readOnly && (
-          <span data-terminal-view-only="" title={t('cloud.terminal.viewOnlyHint')} className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[0.75rem] font-medium text-foreground">
+          <span data-terminal-view-only="" title={mayType ? undefined : t('cloud.terminal.viewOnlyHint')} className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[0.75rem] font-medium text-foreground">
             {t('cloud.terminal.viewOnly')}
           </span>
         )}
@@ -453,6 +457,9 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
           </PanelButton>
         )}
       </div>
+      {phone && mayType && status.state !== 'off' && (
+        <p className="shrink-0 border-b border-subtle px-3 py-2 text-label-sm text-secondary" data-terminal-phone="">{t('terminal.phone')}</p>
+      )}
       <div className="relative min-h-0 flex-1">
         {/* Padding on the wrapper: the fit addon measures the host's parent */}
         <div className="absolute inset-0 pb-1 pl-3 pt-1.5">
@@ -470,7 +477,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
         )}
         {status.state === 'none' && (
           <div role="status" data-terminal-none="" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[0.8125rem] text-secondary">
-            {t('cloud.terminal.noneOpen')}
+            {t(phone && mayType ? 'terminal.phoneNone' : 'cloud.terminal.noneOpen')}
           </div>
         )}
       </div>

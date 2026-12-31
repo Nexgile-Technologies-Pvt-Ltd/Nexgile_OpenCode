@@ -284,7 +284,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
                 className="rounded-lg px-3 py-2 text-start text-label hover:bg-fill-hover aria-pressed:bg-accent-tint aria-pressed:text-accent"
                 onClick={() => { book.chooseModel(id); setPanel(null); input.current?.focus() }}>{id}</button>)}
               {!models?.models.length && <p className="px-2 text-label-sm text-secondary">{t(inWorkspace ? 'cloud.cowork.direct.workspaceNote' : models ? 'cloud.cowork.direct.noModel' : 'cloud.cowork.direct.modelFallback')}</p>}
-              {mayConnect && <ShellLink href={settingsPath(slug, 'ai')} className="px-3 py-2 text-label-sm text-accent">{t('cloud.cowork.direct.settingsAI')}</ShellLink>}
+              {mayConnect && <ShellLink href={settingsPath(slug, 'ai')} className="flex items-center px-3 py-2 text-label-sm text-accent pointer-coarse:min-h-11">{t('cloud.cowork.direct.settingsAI')}</ShellLink>}
             </div>}
         </section>}
         {storageFailed && <p className="mb-2 text-label-sm text-secondary">{t('cloud.cowork.direct.temporary')}</p>}

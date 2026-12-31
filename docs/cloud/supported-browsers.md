@@ -184,5 +184,5 @@ above the keyboard and the page does not zoom. Then rotate the phone: the compos
 **Contrast.** In light and in dark mode, open the custom themes (Settings > Appearance) and check text, icons and focus
 rings against their backgrounds. axe judges colours as they are drawn, but not every theme a person can pick.
 
-The automated part (`accessibility.e2e.ts`, `keyboard.e2e.ts`, `touch.e2e.ts`, `responsive.e2e.ts`, `browsers.e2e.ts`)
-runs on every change; `docs/quality.md` ("Web app") lists what it covers.
+The automated part (`accessibility.e2e.ts`, `keyboard.e2e.ts`, `touch.e2e.ts`, `responsive.e2e.ts`, `cowork-phone.e2e.ts`,
+`browsers.e2e.ts`) runs on every change; `docs/quality.md` ("Web app") lists what it covers.

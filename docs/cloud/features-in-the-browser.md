@@ -40,6 +40,8 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   chat there goes back to the workspace in that tab.
 - **Settings files open in the app's editor.** Edit mcp.json, Create hooks and a mode's config or rules file open the
   workspace's or a folder's file in the app; the user and global files belong to the runner in the cloud and do not open.
+- **On a phone the terminal and the editor are there to read.** The terminal shows what was printed and takes no keys; a file
+  opens in a preview, where only Markdown can be changed. Both say so (see `docs/cloud/on-the-phone.md`).
 - **Keyboard shortcuts are read-only.** Settings > Keyboard shortcuts lists them; change them in the desktop app.
 - **Notifications need your browser's permission.** Turning them on in Settings > App asks once. They show while the tab is
   in the background. Some browsers (Chrome on Android, Safari on iPhone and iPad outside a home-screen app) show none for the

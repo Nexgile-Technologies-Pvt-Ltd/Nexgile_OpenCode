@@ -39,7 +39,7 @@ export interface SidebarNavRow {
   /** Small trailing tag (e.g. "Beta") */
   tag?: string
   hotkey?: string | null
-  onClick?: (e: React.MouseEvent) => void
+  onClick?: (e?: React.MouseEvent) => void
   /** Renders a dropdown (items only — wrapped in DropdownMenuProvider) instead of navigating */
   menu?: React.ReactNode
   dataTutorial?: string

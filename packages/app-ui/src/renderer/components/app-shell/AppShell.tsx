@@ -9,6 +9,7 @@ import {
   Settings,
   ChevronRight,
   ChevronDown,
+  MessagesSquare,
   MoreHorizontal,
   RotateCw,
   Flag,
@@ -59,6 +60,7 @@ import { cn } from "@/lib/utils"
 import { controlHasFocus, shiftTabCyclesPermissionMode } from "@/lib/tab-focus"
 import { confirmDelete } from "@/lib/confirm-delete"
 import { isMac } from "@/lib/platform"
+import { isMarkdownReviewPath } from "@/lib/markdown-review"
 import { Button } from "@/components/ui/button"
 import { HeaderIconButton } from "@/components/ui/HeaderIconButton"
 import { resolveInheritedFilterParams, withoutTaskLabels, type FilterMode } from "./inherited-filter-params"
@@ -90,7 +92,7 @@ import { PanelStackContainer } from "./PanelStackContainer"
 import { WorkbenchPane, getWorkbenchPaneWidth } from "@/components/workbench/WorkbenchPane"
 import { MIN_WORKBENCH_WIDTH, WORKBENCH_TITLE_ROW_MIN_WIDTH } from "@/components/workbench/workbench-state"
 import { PANEL_HEADER_CORNER_GAP } from "./PanelHeaderRow"
-import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench } from "@/atoms/workbench"
+import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench, showInsteadOfWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
 import { SendCopyDialogHost, SharedArtifactOpeningHost } from "@/components/artifacts/ArtifactShare"
 import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
@@ -102,6 +104,8 @@ import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
+import { customizePlaces, morePlaces } from "../app-menu/sidebar-places"
+import type { MenuPlace } from "../app-menu/types"
 import { DetailEmptyState } from "./DetailEmptyState"
 import { peekAppHost, useDatabasesOffered, useFeatureOn, useHostCapabilities, useRoleAllows, withoutWorkspaceText } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
@@ -134,6 +138,7 @@ import { EscapeInterruptProvider, useEscapeInterrupt } from "@/context/EscapeInt
 import { useTheme } from "@/context/ThemeContext"
 import { getResizeGradientStyle } from "@/hooks/useResizeGradient"
 import { useAction, useActionLabel } from "@/actions"
+import { holdFingerRoom } from "@nexgile/ui/finger-room"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useFocusContext } from "@/context/FocusContext"
 import { getSessionTitle, isListedChat } from "@/utils/session"
@@ -164,7 +169,7 @@ import { resolveEntityColor } from "@nexgile/shared/colors"
 import { NEXGILE_SPECS_SOURCE_SLUG } from "@nexgile/shared/cloud/config"
 import * as storage from "@/lib/local-storage"
 import { toast } from "sonner"
-import { navigate, routes } from "@/lib/navigate"
+import { navigate, routes, type Route } from "@/lib/navigate"
 import { OPEN_WHATS_NEW_EVENT } from "./update-status/task-update-status"
 import {
   useNavigation,
@@ -391,6 +396,19 @@ function AppShellContent({
   const isAutoCompact = shellWidth > 0 && shellWidth < MOBILE_THRESHOLD
 
   const effectiveSidebarAndNavigatorHidden = isSidebarAndNavigatorHidden || isAutoCompact
+
+  // Everything that a finger presses is large enough for it (EVR-2)
+  React.useLayoutEffect(() => holdFingerRoom(), [])
+
+  // A phone has no room for the editor: a file is shown to be read, and a message says where it can be changed
+  const { onOpenFile } = contextValue
+  React.useEffect(() => isAutoCompact ? showInsteadOfWorkbench((tab) => {
+    if (tab?.kind === 'chat') return navigate(routes.view.allSessions(tab.sessionId))
+    if (tab?.path) void Promise.resolve(onOpenFile(tab.path))
+    // A Markdown file opens where it can be changed on a phone too
+    if (isMarkdownReviewPath(tab?.path)) return
+    toast.info(t('workbench.phone'), { id: 'workbench-phone' })
+  }) : undefined, [isAutoCompact, onOpenFile, t])
 
   // What's New overlay
   const [showWhatsNew, setShowWhatsNew] = React.useState(false)
@@ -2653,6 +2671,25 @@ function AppShellContent({
   const selectedSessionMeta = effectiveSessionId ? sessionMetaMap.get(effectiveSessionId) : undefined
   const isNewSessionShowing = isSessionsNavigation(navState) && !!selectedSessionMeta && (selectedSessionMeta.messageCount ?? 0) === 0
 
+  const customizeActions = {
+    onSources: handleSourcesClick,
+    onSkills: handleSkillsClick,
+    onSpecs: handleSpecsClick,
+    onAutomations: handleAutomationsClick,
+    onHooks: handleHooksClick,
+    onSteering: handleSteeringClick,
+  }
+  const moreActions = {
+    hasUnseenReleaseNotes,
+    onPinned: handleFlaggedClick,
+    onArchived: handleArchivedClick,
+    onBoard: () => navigate(routes.view.board()),
+    onWorkflows: workflowsEnabled ? () => navigate(routes.view.workflows()) : undefined,
+    onWhatsNew: canShowReleaseNotes ? handleWhatsNewClick : undefined,
+    onSendFeedback: canSendFeedback ? () => setFeedbackDialogOpen(true) : undefined,
+    onOutput: canOpenOutput ? () => navigate(routes.view.settings('output')) : undefined,
+  }
+
   const sidebarNavRows: SidebarNavRow[] = [
     {
       id: 'nav:search',
@@ -2689,14 +2726,7 @@ function AppShellContent({
       active: isCustomizeView,
       dataTutorial: "sources-nav",
       menu: (
-        <SidebarCustomizeMenu
-          onSources={handleSourcesClick}
-          onSkills={handleSkillsClick}
-          onSpecs={handleSpecsClick}
-          onAutomations={handleAutomationsClick}
-          onHooks={handleHooksClick}
-          onSteering={handleSteeringClick}
-        />
+        <SidebarCustomizeMenu {...customizeActions} />
       ),
     },
     {
@@ -2709,20 +2739,24 @@ function AppShellContent({
           hasWorkspace={!noWorkspace}
           sessionStatuses={effectiveSessionStatuses}
           labelTree={labelTree}
-          hasUnseenReleaseNotes={hasUnseenReleaseNotes}
           onStatus={handleSessionStatusClick}
           onLabel={handleLabelClick}
-          onPinned={handleFlaggedClick}
-          onArchived={handleArchivedClick}
-          onBoard={() => navigate(routes.view.board())}
-          onWorkflows={workflowsEnabled ? () => navigate(routes.view.workflows()) : undefined}
-          onWhatsNew={canShowReleaseNotes ? handleWhatsNewClick : undefined}
           onKeyboardShortcuts={onOpenKeyboardShortcuts}
-          onSendFeedback={canSendFeedback ? () => setFeedbackDialogOpen(true) : undefined}
-          onOutput={canOpenOutput ? () => navigate(routes.view.settings('output')) : undefined}
+          {...moreActions}
         />
       ),
     },
+  ]
+
+  // EVR-2: a phone has no sidebar, so its rows stand in the menu of the bar at the top. Without a keyboard there is nothing to say about its shortcuts.
+  // It shows one thing at a time: a list opens as the list, not as its first entry.
+  const openList = (route: Route) => () => navigate(route, { skipAutoSelect: true })
+  const { views: moreViews, app: moreApp } = morePlaces(t, { ...moreActions, onPinned: openList(routes.view.flagged()), onArchived: openList(routes.view.archived()) })
+  const phonePlaces: MenuPlace[] = [
+    { id: 'chats', title: t("sidebar.allSessions"), icon: <MessagesSquare />, open: openList(routes.view.allSessions()) },
+    ...sidebarNavRows.filter(row => !row.menu).map(({ id, title, icon, onClick }) => ({ id: id.replace('nav:', ''), title, icon, open: () => onClick?.() })),
+    { id: 'customize', title: t("sidebar.customize"), icon: <Briefcase />, places: customizePlaces(t, { ...customizeActions, onSources: openList(routes.view.sources()), onSkills: openList(routes.view.skills()) }) },
+    { id: 'more', title: t("sidebar.more"), icon: <MoreHorizontal />, places: [...moreViews, ...moreApp] },
   ]
 
   const setHistoryView = useCallback((view: HistoryViewOptions) => {
@@ -2856,6 +2890,7 @@ function AppShellContent({
           onAddSessionPanel={() => handleNewChat(true)}
           onAddBrowserPanel={() => { void handleNewBrowserWindow() }}
           isCompact={isAutoCompact}
+          places={phonePlaces}
         />
         ) : null}
 

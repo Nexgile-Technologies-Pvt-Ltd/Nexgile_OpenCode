@@ -23,6 +23,11 @@
     background: color-mix(in srgb, var(--surface-navigator) 72%, transparent);
   }
 
+  /* A word longer than its line, such as a long address in an answer, breaks: past the edge of a phone it could not be read */
+  .markdown-content {
+    overflow-wrap: break-word;
+  }
+
   body {
     font-family: var(--font-default);
     color: var(--text);

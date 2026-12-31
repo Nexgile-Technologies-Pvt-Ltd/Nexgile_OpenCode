@@ -285,7 +285,7 @@ export function FullscreenOverlayBaseHeader({
         aria-label={t('common.closeEsc')}
         title={t('common.closeEsc')}
       >
-        <kbd className="rounded border border-foreground/15 px-1 font-sans text-[0.6875rem] font-medium leading-4 text-tertiary">Esc</kbd>
+        <kbd className="pointer-coarse:hidden rounded border border-foreground/15 px-1 font-sans text-[0.6875rem] font-medium leading-4 text-tertiary">Esc</kbd>
         <X className="size-4" aria-hidden="true" />
       </button>
     </div>
