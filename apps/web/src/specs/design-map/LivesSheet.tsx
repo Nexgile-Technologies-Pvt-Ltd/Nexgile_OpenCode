@@ -3,7 +3,7 @@
  * And the same of a box for somebody with a role on a part of the project, who cannot open its text (`?sheet=box:<tab>:<box>`).
  */
 import { useTranslation } from 'react-i18next'
-import type { DesignMapBox, SpecProjectDetail } from '@nexgile/platform-client'
+import type { DesignMapBox, FeatureOfDesigns, SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SideSheet } from '../components/SideSheet'
 import { openSheet, type SheetRef } from '../components/sheet-address'
@@ -37,12 +37,13 @@ function Tabs<T extends Tab>({ tabs, tab, onTab }: { tabs: readonly T[]; tab: T;
   )
 }
 
-export function LivesSheet({ org, project, sheet, feature: id, tab: asked, index, read, isReading, tabs = LIVES_TABS }: Shared & { feature: string; tab: LivesTab; tabs?: readonly LivesTab[] }) {
+export function LivesSheet({ org, project, sheet, feature: id, tab: asked, index, read, isReading, tabs = LIVES_TABS, designs = [] }: Shared & { feature: string; tab: LivesTab; tabs?: readonly LivesTab[]; /** The features in the tree of the designs, with the place of each. */ designs?: readonly FeatureOfDesigns[] }) {
   const { t } = useTranslation()
   const feature = index?.byId.get(id)
   if (!index || !feature) return <SideSheet sheet={sheet} title="" is={!index && isReading ? 'loading' : 'missing'} />
   const at = { orgSlug: org.slug, projectKey: project.key }
   const tab = tabs.includes(asked) ? asked : tabs[0]!
+  const place = designs.find((d) => d.featureId === id && d.isPlace)
   return (
     <SideSheet sheet={sheet} makesRoom title={<span title={feature.title} dir="auto">{feature.title}</span>} openFull={featurePath(org.slug, project.key, feature.name)} is="ready">
       <div className="box-sheet" data-lives-sheet={feature.name} data-lives-tab={tab}>
@@ -54,7 +55,7 @@ export function LivesSheet({ org, project, sheet, feature: id, tab: asked, index
               {tab === 'flags' && <AboutFlags about={about} index={index} at={at} />}
               {tab === 'work' && <AboutWork about={about} at={at} />}
               {tab === 'tests' && <AboutTests about={about} at={at} />}
-              {tab === 'design' && <AboutDesigns about={about} at={at} />}
+              {tab === 'design' && <AboutDesigns about={about} at={at} place={place?.name ? { name: place.name, title: place.title } : null} />}
               {tab === 'code' && <AboutCode about={about} index={index} isOfOne={(index.below.get(id) ?? []).length === 0} />}
             </>
           )}

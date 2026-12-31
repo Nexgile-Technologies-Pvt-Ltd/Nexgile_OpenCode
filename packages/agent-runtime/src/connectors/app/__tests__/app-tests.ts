@@ -22,6 +22,7 @@ import { NOBODY } from '../connector.ts'
 import { uuidOf } from '../values.ts'
 import { EVENTS, type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ShownBefore, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
+import { paused } from '../../deadline.ts'
 import { givenToUndo } from '../../../gateway/undo-input.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
 import { NO_PAUSES } from '../../http/__tests__/paces-world.ts'
@@ -39,6 +40,10 @@ const RUN = { key: KEY, uuid: uuidOf(KEY), uuid4: uuidOf(KEY, 4), attempt: attem
 /** A second after the end of the time that a start asks for. A function that counts back from now asks for the same each time. */
 const NOW = new Date('2027-03-30T11:00:01Z')
 const SHORT_MS = 300
+/** The pauses before a request goes again, a fiftieth as long: 42 systems fail here thousands of times, and `way.test.ts` holds the pauses themselves. */
+const shortly: typeof paused = (ms, signal) => paused(ms / 50, signal)
+/** Calls within a second: more than any example has, so that nobody waits here for the next second. `gate.test.ts` holds the pace that a system asks for. */
+const UNHURRIED = 1_000
 const LIMIT = 1_000
 /** So many questions of a function are on their way together at most. */
 const AT_ONCE = 20
@@ -167,6 +172,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   /** Those that take a signature with other words. */
   const signed = signsAt(app)
   const keyInPath = typeof as === 'object' && 'path' in as ? `${as.path}${SECRET}` : ''
+  /** Where a key is asked about itself, it stands behind the path, and the examples have it without. */
+  const ofItself = (request: SentExample): SentExample => (typeof as === 'object' && 'header' in as && as.asks_itself === request.path ? { ...request, path: `${request.path}/${SECRET}` } : request)
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}${name === 'api' ? keyInPath : ''}`]))
 
@@ -181,8 +188,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
 
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
-    const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : signed.length > 0 ? JSON.stringify({ key: SECRET, signing_key: SIGNS }) : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
+    const settings: JsonObject = { app: app.id, sign_in, per_second: UNHURRIED, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, pause: shortly, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : signed.length > 0 ? JSON.stringify({ key: SECRET, signing_key: SIGNS }) : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
@@ -257,7 +264,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const { also } = app.account
     let refuses = false
     const { connector, seen } = connected((one, count) => {
-      const wrong = also && count % 2 === 0 ? strict(app, addresses, also.at, one, { method: also.method, path: also.path, ...(also.query && { query: also.query }) } as SentExample) : strict(app, addresses, app.account.request.at, one, withRun(examples.account.request, RUN))
+      const wrong = also && count % 2 === 0 ? strict(app, addresses, also.at, one, { method: also.method, path: also.path, ...(also.query && { query: also.query }) } as SentExample) : strict(app, addresses, app.account.request.at, one, ofItself(withRun(examples.account.request, RUN)))
       if (also && count % 2 === 0 && refuses) return { status: 403 }
       return wrong === null ? { body: count % 2 === 0 && also ? {} : examples.account.answer } : { status: 400, body: { message: wrong } }
     })
@@ -450,7 +457,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       const busy = connect((seen, count) => (count <= 2 ? { status: 429, headers: { 'retry-after': '0' } } : good(seen, count - 2)))
       const outcome = await askOf(busy.connector, id, call())
       if (isSentAgain) expect(outputOf(outcome)?.output).toEqual(example.output as Json)
-      else expect([outcome.kind, 'code' in outcome && outcome.code, requests(busy.seen).length]).toEqual(['refused', 'too_many_calls', 1])
+      // a function that reads this answer itself knows that nothing was done
+      else expect([outcome.kind, 'code' in outcome && outcome.code, requests(busy.seen).length]).toEqual([example.takes?.includes(429) ? 'not_sent' : 'refused', 'too_many_calls', 1])
       for (const broken of [{ status: 500 }, { status: 503 }, { lost: true }] as Reply[]) {
         const { connector, seen } = connect((one, count) => (count <= 2 ? broken : good(one, count - 2)))
         const again = await askOf(connector, id, call())
@@ -486,7 +494,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     if (app.refusals) {
       test.concurrent('a code says more than a bad status, and a day whose calls are used up is no refusal of this one', async () => {
         const { code, codes } = app.refusals!
+        const isTaken = example.takes?.includes(403) === true
         for (const [name, meaning] of Object.entries(codes)) {
+          // what a 403 means for it, such a function says itself. Only a day that is used up ends every call
+          if (isTaken && meaning !== 'day_used_up') continue
           const { connector, seen } = connect(() => ({ status: 403, body: withAt(undefined, code, name) }))
           const outcome = await askOf(connector, id, call({ timeoutMs: 5_000 }))
           if (meaning === 'still_running') {
@@ -501,7 +512,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           expect(seen.length).toBe(before)
         }
         // another code leaves the status its meaning
-        expect(await askOf(connect(() => ({ status: 403, body: withAt(undefined, code, 'something-else') })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+        if (!isTaken) expect(await askOf(connect(() => ({ status: 403, body: withAt(undefined, code, 'something-else') })).connector, id, call())).toMatchObject({ kind: 'refused', code: 'not_allowed' })
       }, 30_000)
 
       test.concurrent('the words beside a code can mean another thing, and a person reads which field is wrong', async () => {
@@ -717,7 +728,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       })
       test.concurrent('a refusal, a failure and an answer of another form say what they are', async () => {
         for (const ask of [read, ...(app.fields_of!.kinds || app.fields_of!.by_name ? [] : [readKinds])]) {
-          for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect(await ask(connected(() => ({ status: Number(status) })).connector)).toMatchObject({ ok: false, code })
+          const refused = ask === readKinds ? example.kinds!.refused : undefined
+          for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect(await ask(connected(() => ({ status: Number(status) })).connector)).toMatchObject(status === '403' && refused ? { ok: true, found: refused } : { ok: false, code })
           for (const body of ['<html>', '{}', 'null', '7', '[]']) expect(await ask(connected(() => ({ body })).connector)).toMatchObject({ ok: false })
         }
       }, 60_000)
@@ -747,7 +759,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         }
       })
       test.concurrent('a refusal, a failure and an answer of another form say what they are', async () => {
-        for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect({ status, ...(await asking(connected(() => ({ status: Number(status) })).connector)) }).toMatchObject({ status, ok: false, code })
+        const { refused } = played[0]!
+        for (const [status, code] of Object.entries({ 401: 'sign_in_needed', 403: 'not_allowed', 404: 'not_found', 500: 'server_error' })) expect({ status, ...(await asking(connected(() => ({ status: Number(status) })).connector)) }).toMatchObject(status === '403' && refused ? { status, ok: true, found: refused } : { status, ok: false, code })
         for (const body of ['<html>', '{}', 'null', '7', '"text"']) expect({ body, ...(await asking(connected(() => ({ body })).connector)) }).toMatchObject({ body, ok: false })
       }, 60_000)
     })

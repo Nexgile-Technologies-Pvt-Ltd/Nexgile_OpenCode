@@ -50,7 +50,7 @@ const BESIDE = 1280
 /** Only for areas that have the part `run_questions`. */
 const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity', 'usage')).AskRuns }
 const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity', 'usage')).RunFiles }
-const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'severity', 'usage')).RunBeside }
+const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity', 'usage')).RunBeside }
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const texts = useTexts()
@@ -123,7 +123,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const mayMakeTests = isHere({ feature: 'quality' }, area) && maySee({ needs: 'case_sets.make' }, area.roles)
   const mayJudge = isHere({ feature: 'quality' }, area) && maySee({ needs: 'quality_rounds.start' }, area.roles)
   const ask = isHere({ feature: 'run_questions' }, area) && !isEmpty && <OpenPage page={ASK} area={area} filter={filter} choices={choices} isBeside={isBeside} pathOf={(next: Filter) => pathOf(next, { view: '' })} />
-  const beside = open !== null && <OpenPage key="run" page={BESIDE_LIST} area={area} run={open} isBeside={isBeside} seesAll={seesAll} hasScores={cardsFor(area).includes('scores')} timeZone={timeZone} onOpen={openBeside} pathOf={(only: Filter) => pathOf(only, { view: '', more: {} })} />
+  const beside = open !== null && <OpenPage key="run" page={BESIDE_LIST} area={area} run={open} ofMany={rows.find(({ run }) => run.id === open)?.runs ?? 1} isBeside={isBeside} seesAll={seesAll} hasScores={cardsFor(area).includes('scores')} timeZone={timeZone} onOpen={openBeside} pathOf={(only: Filter) => pathOf(only, { view: '', more: {} })} />
   return (
     <Page
       title={t('runs.title')}

@@ -74,7 +74,26 @@ export async function startOf(on: On, tx: OrgTx, who: { userId: string; projectI
     agent: agent.reason,
     hasMachines: installed.hasMachines,
     last: last ? { runId: last.id, state: last.state, endedAt: last.endedAt!.toISOString() } : null,
+    waiting: await pagesThatWait(tx, who.projectId),
   }
+}
+
+/**
+ * The newest run that ended with pages that nobody took over, and how many. An agent of the next run is told of the pages of the project only, so it
+ * writes these once more. A page that somebody made of the same name meanwhile is none of them; the pages of an old system are written by runs of their own.
+ */
+async function pagesThatWait(tx: OrgTx, projectId: string): Promise<RecoveryStart['waiting']> {
+  const [row] = await tx.named('specs.recovery.pages_waiting')<{ runId: string; pages: number }>`
+    select r.id as "runId", w.pages
+    from recovery_runs r cross join lateral (
+      select count(*)::int as pages from recovery_documents d
+      where d.org_id = r.org_id and d.run_id = r.id and d.document_id is null
+        and exists (select 1 from spec_agent_chat_messages m where m.org_id = d.org_id and m.id = d.message_id)
+        and not exists (select 1 from spec_documents s where s.org_id = d.org_id and s.project_id = r.project_id and s.spec_id is null and s.kind = d.kind and s.name = d.name and s.deleted_at is null)) w
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.kind = 'write' and r.ended_at is not null and w.pages > 0
+      and not exists (select 1 from old_system_repositories o where o.org_id = r.org_id and o.project_id = r.project_id and o.repository_id = any(r.repository_ids))
+    order by r.ended_at desc, r.id desc limit 1`
+  return row ?? null
 }
 
 /** For Get started: where the newest run that makes one tree of the product stands; `state` null: there was none. Null: the person may start none. */
@@ -87,7 +106,7 @@ export async function wholeProductOf(on: On, tx: OrgTx, who: { userId: string; p
 }
 
 /**
- * For the home: the project has code or documents, nothing says what the product does, and no run writes it or wrote it to its end. Whether the
+ * For the home: the project has code, documents or pages about the product itself, nothing says what the product does, and no run writes it or wrote it to its end. Whether the
  * person may start one is asked before. A project with neither is asked what it is about first (Get started).
  */
 export async function lacksWholeProduct(tx: OrgTx, who: { userId: string; projectId: string }, knowledgeOn: boolean): Promise<boolean> {
@@ -97,7 +116,8 @@ export async function lacksWholeProduct(tx: OrgTx, who: { userId: string; projec
       not exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.deleted_at is null)
         and not exists (select 1 from recovery_runs x where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.kind = 'write' and (x.ended_at is null or x.state = 'done')) as lacks`
   if (!row?.lacks) return false
-  return row.hasCode || (knowledgeOn && (await hasOwnDocuments(tx, userId, projectId)))
+  // WLK-1: what Get started wrote of the product is a source as well
+  return row.hasCode || (knowledgeOn && (await hasOwnDocuments(tx, userId, projectId))) || (await writtenForProduct(tx, who, [{ kind: 'page' }])).length > 0
 }
 
 /** Whether a run over the whole product writes its pages now, or wrote them to its end: they may all still wait for somebody to take them over. */

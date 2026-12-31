@@ -168,6 +168,41 @@ describe('a file on its way', () => {
     }
   })
 
+  test('says how long it still takes once it knows how quick the line is, and where it went on after a break', async () => {
+    const it = runtime()
+    it.pieceMs = 500
+    const heard: Array<Pick<SentFile, 'state' | 'sent' | 'secondsLeft' | 'wentOnAt'>> = []
+    it.files.subscribe(() => {
+      const { state, sent, secondsLeft, wentOnAt } = one(it.files)
+      if (heard.at(-1)?.sent !== sent || heard.at(-1)?.state !== state) heard.push({ state, sent, secondsLeft, wentOnAt })
+    })
+    let pieces = 0
+    it.before = ({ id }) => (id === 'files.go_on' && ++pieces === 6 ? new Unreachable(true) : null)
+    it.files.add(pdf(12_000 * 1024), { types: null, most: 25 * MB })
+    await ended(it.files)
+    const [KB, sends] = [1024, heard.filter(({ state, sent }) => state === 'sends' && sent > 0)]
+    // 256, 512 and 1000 KB, half a second each: from then on, a second for every 2 MB with the first ones counted a little
+    expect(sends.slice(0, 3).map(({ sent, secondsLeft }) => [sent / KB, secondsLeft === null ? null : Math.round(secondsLeft)])).toEqual([[256, null], [768, null], [1768, 10]])
+    const broken = heard.findIndex(({ state }) => state === 'broken')
+    expect(heard[broken]).toMatchObject({ sent: 3768 * KB, secondsLeft: null, wentOnAt: null })
+    const after = heard.slice(broken + 1).filter(({ state, sent }) => state === 'sends' && sent > 3768 * KB)
+    expect(new Set(after.map(({ wentOnAt }) => wentOnAt))).toEqual(new Set([3768 * KB]))
+    expect(after.every(({ secondsLeft }, index) => secondsLeft !== null && (index === 0 || secondsLeft < after[index - 1]!.secondsLeft!))).toBe(true)
+    expect(one(it.files)).toMatchObject({ state: 'ready', secondsLeft: null, wentOnAt: null })
+  })
+
+  test('takes no more than one start may have together, and one that is taken out makes room', async () => {
+    const it = runtime()
+    const limits = { types: null, most: 25 * MB, together: 3 * MB }
+    const [first, second, small] = [it.files.add(pdf(2 * MB, 'a.pdf'), limits), it.files.add(pdf(2 * MB, 'b.pdf'), limits), it.files.add(pdf(MB, 'c.pdf'), limits)]
+    await ended(it.files)
+    expect([first, second, small].map((key) => it.files.get().get(key)!.problem)).toEqual([null, 'together', null])
+    it.files.remove(first)
+    const again = it.files.add(pdf(2 * MB, 'b.pdf'), limits)
+    await until(() => !isOnItsWay(it.files.get().get(again)!))
+    expect(it.files.get().get(again)!.state).toBe('ready')
+  })
+
   test('goes on from what the Runtime says it has, when that is something else than the page thought', async () => {
     const it = runtime()
     let isLost = false

@@ -32,10 +32,12 @@ import { projectRepositories } from '../design-docs/coverage.ts'
 import { sharedTrees } from '../design-docs/link-check.ts'
 import { TreeReadingError } from '../design-docs/tree-store.ts'
 import { compareRun, planRun, registerRecoveryJobs, type RecoveryPlanEnv } from '../recovery/jobs.ts'
+import { comparesForPush } from '../recovery/pushes.ts'
 import { areaFinder } from '../recovery/plan.ts'
 import { recoveryPlanEnv } from '../recovery/routes.ts'
 import { endRun, RECOVERY_COMPARE_JOB, RECOVERY_PLAN_JOB } from '../recovery/service.ts'
 import { readRun } from '../recovery/store.ts'
+import type { GitEvent } from '../../modules/git/event-bus.ts'
 import type { GitHostClient, GitTreeEntry } from '../repo-sync/git-host.ts'
 import { saysUnused } from '../unused-code/__tests__/known.ts'
 import { putBack } from '../unused-code/store.ts'
@@ -649,6 +651,48 @@ describe('what changed since (RPO-7.1, step 9)', () => {
     await compareRun(withDifference({ files: [{ path, mode: '100644' }, { path, mode: '100644' }], truncated: false }), A, m.runId, FIRST)
     expect(await changed()).toBe(1)
     await push(ALPHA, { [path]: null })
+  })
+
+  test('WLK-2: a push after the run counts them again, once however often the host sends it; no other branch, no older run, not while it is off', async () => {
+    const older = await started({ filesPerArea: 30 })
+    await work(holding(await areas(older), 'src/orders/'), 'done', 1)
+    ok(await call(P.editor, 'specs.recovery.stop', older))
+    w.clock.now += 61_000
+    // another run of the same project
+    const { id } = ok(await call(P.editor, 'specs.recovery.create', older, { filesPerArea: 30, withCovered: true }), 201)
+    await planRun(env, A, id, FIRST)
+    const m = { projectId: older.projectId, runId: id }
+    ok(await call(P.admin, 'specs.recovery.setBudget', m, { budgetUsd: 50 }))
+    ok(await call(P.editor, 'specs.recovery.start', m))
+    await work(holding(await areas(m), 'src/orders/'), 'done', 1)
+    ok(await call(P.editor, 'specs.recovery.stop', m))
+    await compareRun(env, A, m.runId, FIRST)
+    const changed = async () => holding(await areas(m), 'src/orders/').changedFiles
+    expect(await changed()).toBe(0)
+
+    await push(ALPHA, { 'src/orders/later.ts': 'export const later = 1\n' })
+    const event = (deliveryId: string, ref = 'refs/heads/main', repositoryId = git.alpha) =>
+      ({ provider: 'github', orgId: A, repositoryId, event: 'push', action: null, deliveryId, payload: { ref, before: '1'.repeat(40), after: '2'.repeat(40), repository: { default_branch: 'main' } } }) as unknown as GitEvent
+    const on = { db: w.t.db, enabled: () => true }
+    expect(await comparesForPush({ ...on, enabled: () => false }, event('d-1'))).toEqual([])
+    expect(await comparesForPush(on, event('d-1', 'refs/heads/topic'))).toEqual([])
+    expect(await comparesForPush(on, event('d-1', 'refs/tags/v1'))).toEqual([])
+    expect(await comparesForPush(on, event('d-1', undefined, Bun.randomUUIDv7()))).toEqual([])
+    const before = (await jobsOf(RECOVERY_COMPARE_JOB, m.runId)).length
+    const olderBefore = (await jobsOf(RECOVERY_COMPARE_JOB, older.runId)).length
+    for (const _ of [1, 2]) expect(await comparesForPush(on, event('d-2'))).toContain(m.runId)
+    expect(await comparesForPush(on, event('d-2'))).not.toContain(older.runId)
+    expect((await jobsOf(RECOVERY_COMPARE_JOB, m.runId)).length).toBe(before + 1)
+    expect((await jobsOf(RECOVERY_COMPARE_JOB, older.runId)).length).toBe(olderBefore)
+    sharedTrees.clear()
+    // whoever has the page of the run open reads the areas again when their mark is another one
+    const mark = async () => ok(await call(P.editor, 'specs.recovery.get', m)).areasMark
+    const marks = [await mark(), await mark()]
+    await compareRun(env, A, m.runId, FIRST)
+    expect(await changed()).toBe(1)
+    marks.push(await mark(), await mark())
+    expect([marks[0] === marks[1], marks[1] === marks[2], marks[2] === marks[3]]).toEqual([true, false, true])
+    await push(ALPHA, { 'src/orders/later.ts': null })
   })
 
   test('a run that has not ended is not compared, and one that ends without a finished area queues nothing', async () => {

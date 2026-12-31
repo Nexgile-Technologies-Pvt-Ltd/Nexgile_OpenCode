@@ -42,7 +42,7 @@ const RIGHTS_WITHIN_MS = 5 * 60_000
 export interface SourceKeeperParts {
   store: Store
   clock: Clock
-  files: Pick<Files, 'begin' | 'receive' | 'drop'>
+  files: Pick<Files, 'begin' | 'receive' | 'drop' | 'mostOf'>
   /** `Network.fetch` of the program: with its proxy and the company's certificates. */
   fetch: Fetch
   /** The hosts of the own network that sources of this area may read. */

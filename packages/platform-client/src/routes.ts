@@ -5,6 +5,8 @@
  */
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
+import { BUDGET_ASK_ROUTES } from './schemas/budget-asks.ts'
+import { BUDGET_GROUP_ROUTES } from './schemas/budget-groups.ts'
 import { BUDGET_ROUTES } from './schemas/budgets.ts'
 import { OWN_USE_ROUTES } from './schemas/own-use.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
@@ -20,6 +22,7 @@ import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FILE_TRANSFER_ROUTES } from './schemas/file-transfers.ts'
 import { PREVIEW_ROUTES } from './schemas/previews.ts'
 import { WEB_EDITOR_ROUTES } from './schemas/web-editor.ts'
+import { ALL_WORK_ROUTES } from './schemas/all-work.ts'
 import { CHAT_MOVE_ROUTES } from './schemas/chat-moves.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
@@ -37,6 +40,7 @@ import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GIT_COMMIT_ROUTES } from './schemas/git-commits.ts'
 import { GIT_SIGN_IN_ROUTES } from './schemas/git-sign-ins.ts'
+import { GIT_SIGNING_ROUTES } from './schemas/git-signing.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { HOME_ROUTES } from './schemas/home.ts'
@@ -59,12 +63,14 @@ import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
 import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { RULE_SET_ROUTES } from './schemas/rule-sets.ts'
+import { MESSAGE_RULE_ROUTES } from './schemas/message-rules.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { ADDRESS_LIST_ROUTES } from './schemas/address-list.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
 import { DATA_NOTE_ROUTES } from './schemas/data-notes.ts'
+import { DATA_PAGE_ROUTES } from './schemas/data-pages.ts'
 import { PULL_REQUEST_REVIEW_ROUTES } from './schemas/pull-request-review.ts'
 import { PULL_REQUESTS_ROUTES } from './schemas/pull-requests.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
@@ -206,7 +212,9 @@ import { SPECS_SEARCH_EVERYWHERE_ROUTES } from './schemas/specs-search-everywher
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { CODE_FINDING_ROUTES } from './schemas/code-findings.ts'
 import { FINDING_SOURCE_ROUTES } from './schemas/finding-sources.ts'
+import { INCIDENT_ROUTES } from './schemas/incidents.ts'
 import { CODE_SEARCH_ROUTES } from './schemas/code-searches.ts'
+import { PUBLIC_CODE_ROUTES } from './schemas/public-code.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
@@ -238,14 +246,17 @@ import { SPECS_THEME_VERDICT_ROUTES } from './schemas/specs-theme-verdicts.ts'
 import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
+import { TASK_TRIGGER_ROUTES } from './schemas/task-triggers.ts'
 import { TICKET_START_ROUTES } from './schemas/ticket-starts.ts'
 import { CHAT_PROGRAM_ROUTES } from './schemas/chat-programs.ts'
+import { COMMENT_COMMAND_ROUTES } from './schemas/comment-commands.ts'
 import { COWORK_THREAD_ROUTES } from './schemas/cowork-threads-api.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
 import { ENVIRONMENT_PROPOSAL_ROUTES } from './schemas/environment-proposals.ts'
+import { ENVIRONMENT_WORKSPACE_ROUTES } from './schemas/environment-workspaces.ts'
 import { CONTAINERS_ROUTES } from './schemas/containers.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
@@ -277,6 +288,7 @@ export const ROUTES = {
   ...GIT_IDENTITY_ROUTES,
   ...GIT_COMMIT_ROUTES,
   ...GIT_SIGN_IN_ROUTES,
+  ...GIT_SIGNING_ROUTES,
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
   ...REVIEW_APPROVAL_ROUTES,
@@ -285,14 +297,18 @@ export const ROUTES = {
   ...REPOSITORY_WIKI_ROUTES,
   ...DATA_CONNECTION_ROUTES,
   ...DATA_NOTE_ROUTES,
+  ...DATA_PAGE_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
+  ...TASK_TRIGGER_ROUTES,
   ...TICKET_START_ROUTES,
   ...CHAT_PROGRAM_ROUTES,
+  ...COMMENT_COMMAND_ROUTES,
   ...COWORK_THREAD_ROUTES,
   ...ENVIRONMENT_ROUTES,
   ...ENVIRONMENT_PROPOSAL_ROUTES,
+  ...ENVIRONMENT_WORKSPACE_ROUTES,
   ...CONTAINERS_ROUTES,
   ...THREAD_MACHINE_ROUTES,
   ...CODE_INDEX_ROUTES,
@@ -304,6 +320,7 @@ export const ROUTES = {
   ...FILE_TRANSFER_ROUTES,
   ...PREVIEW_ROUTES,
   ...WEB_EDITOR_ROUTES,
+  ...ALL_WORK_ROUTES,
   ...CHAT_MOVE_ROUTES,
   ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
@@ -483,7 +500,9 @@ export const ROUTES = {
   ...SPECS_FINDING_ROUTES,
   ...CODE_FINDING_ROUTES,
   ...FINDING_SOURCE_ROUTES,
+  ...INCIDENT_ROUTES,
   ...CODE_SEARCH_ROUTES,
+  ...PUBLIC_CODE_ROUTES,
   ...SPECS_STANDARDS_ROUTES,
   ...SSO_ROUTES,
   ...PRIVACY_ROUTES,
@@ -495,9 +514,12 @@ export const ROUTES = {
   ...DICTATION_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...BUDGET_ROUTES,
+  ...BUDGET_GROUP_ROUTES,
+  ...BUDGET_ASK_ROUTES,
   ...OWN_USE_ROUTES,
   ...OWN_ROLE_ROUTES,
   ...RULE_SET_ROUTES,
+  ...MESSAGE_RULE_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_AREA_ROUTES,
 } as const

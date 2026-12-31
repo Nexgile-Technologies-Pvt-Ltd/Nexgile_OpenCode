@@ -142,6 +142,8 @@ export interface PackedLargeFile {
   entry: string
   /** Where it lies in the commit that the folder stands at; none when only an older commit has it. */
   path?: string
+  /** Its copies there: the same content under other names. */
+  copies?: string[]
 }
 
 export interface PackedGit {

@@ -104,9 +104,9 @@ export class MemoryServiceDesk {
   }
 
   /** The other companies that have entries of this area too, by the names of their services. */
-  async keptAt(areaId: string): Promise<string[]> {
+  async keptAt(areaId: string): Promise<Array<{ kind: string; title: string }>> {
     const rows = await this.parts.store.inArea(areaId, (tx) => getMemoryServices(tx), 'memory_service.kept_at')
-    return rows.map(({ kind }) => memoryServiceKind(kind)?.title ?? kind)
+    return rows.map(({ kind }) => ({ kind, title: memoryServiceKind(kind)?.title ?? kind }))
   }
 
   /** What somebody has changed or deleted in the service. One more than `limit` when there are more. */

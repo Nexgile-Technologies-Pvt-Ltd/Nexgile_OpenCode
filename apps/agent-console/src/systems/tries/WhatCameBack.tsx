@@ -192,7 +192,7 @@ function Outside({ system, schema, input, shown, times }: { system: string; sche
   const message = 'cut' in shown ? null : messageIn(schema, shown.value, input)
   const beside = 'cut' in shown ? null : besideIn(schema, shown.value as Json)
   const { schema: shape, rest: value } = beside ?? { schema, rest: 'cut' in shown ? null : (shown.value as Json) }
-  const { tables, rest } = 'cut' in shown ? { tables: [], rest: null } : tablesIn(shape, inOrder(shape, value))
+  const { tables, rest, after } = 'cut' in shown ? { tables: [], rest: null, after: null } : tablesIn(shape, inOrder(shape, value))
   return (
     <OutsideBox source={t('connections.try.from', { system })}>
       {'cut' in shown ? (
@@ -215,6 +215,7 @@ function Outside({ system, schema, input, shown, times }: { system: string; sche
           {tables.map((records, index) => (
             <RecordTable key={index} records={records} times={times} />
           ))}
+          {after !== null && <Values value={after} fields={fieldsOf(schema)} times={times} />}
         </div>
       )}
     </OutsideBox>

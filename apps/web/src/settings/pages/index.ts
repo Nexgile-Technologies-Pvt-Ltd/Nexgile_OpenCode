@@ -27,7 +27,7 @@ registerOrgSettingsPage({ id: 'workspaces', group: 'agents', titleKey: 'web.sett
 // MCH-3: what a repository needs, built ahead. Every member sees it (`environment.read`); owners and admins change it (`environment.manage`)
 registerOrgSettingsPage({ id: 'environments', group: 'agents', titleKey: 'web.settings.environments.title', flag: 'cloud.environments', load: () => import('./EnvironmentsPage') })
 // MCH-9: the organisation's own machines, on which workspaces can run. Owners and admins; a personal space can have some too
-registerOrgSettingsPage({ id: 'machines', group: 'agents', titleKey: 'web.settings.machines.title', action: 'machine.read', flag: 'cloud.own_machines', load: withSpecsStrings(i18n, () => import('./MachinesPage')) })
+registerOrgSettingsPage({ id: 'machines', group: 'agents', titleKey: 'web.settings.machines.title', action: 'machine.read', flag: 'cloud.own_machines', load: () => import('./MachinesPage') })
 // WIS-4: the databases and warehouses that a chat can ask. Whoever may ask sees those that are open for them; owners and admins connect them (`data.manage`)
 registerOrgSettingsPage({ id: 'databases', group: 'agents', titleKey: 'web.settings.databases.title', order: 38, action: 'data.ask', flag: 'cloud.data_agent', load: withCoworkStrings(i18n, () => import('../../cloud/data/DataPage')) })
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
@@ -35,6 +35,8 @@ registerOrgSettingsPage({ id: 'databases', group: 'agents', titleKey: 'web.setti
 registerOrgSettingsPage({ id: 'git', group: 'agents', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })
 // PRQ-2: the settings, numbers and rules of the automatic review, opened from the Git page. Every member reads the numbers of the repositories that they may open
 registerOrgSettingsPage({ id: 'automatic-review', group: 'agents', under: 'git', titleKey: 'web.settings.review.title', order: 41, flag: 'cloud.auto_review', load: () => import('./automatic-review/ReviewPage') })
+// CTL-6: what differs from the organisation, by name, and where it holds. A personal space has repositories and workspaces, and no groups
+registerOrgSettingsPage({ id: 'rule-sets', group: 'security', titleKey: 'web.settings.ruleSets.title', order: 43, action: 'rules.manage', flag: 'cloud.rule_sets', load: () => import('../../rule-sets/RuleSetsPage') })
 // Whoever may see which secrets there are (`secret.org.read`: owners, admins, and the right of an own role), and change them with `secret.org.manage`; a workspace's owner manages its own secrets on the Workspaces page's tab.
 registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.read', load: () => import('./SecretsPage') })
 // WEB-17: the organisation's shared AI connections and policies. Every member reads it (keys never shown); owners and
@@ -42,6 +44,8 @@ registerOrgSettingsPage({ id: 'secrets', group: 'security', titleKey: 'web.setti
 registerOrgSettingsPage({ id: 'ai', group: 'agents', titleKey: 'web.settings.ai.title', load: () => import('../AiSettingsOrgPage') })
 // Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
 registerOrgSettingsPage({ id: 'network', group: 'security', titleKey: 'web.settings.network.title', action: 'org.update', load: () => import('./NetworkAccessPage') })
+// CTL-13: what is looked for in a text before a model gets it. Whoever may set rules; a personal space can have some too
+registerOrgSettingsPage({ id: 'message-rules', group: 'security', titleKey: 'web.settings.messages.title', order: 43.5, action: 'rules.manage', flag: 'cloud.message_rules', load: () => import('./MessageRulesPage') })
 // CTL-4: from which addresses the organisation is reached. Owners and Admins
 registerOrgSettingsPage({ id: 'sign-in-data', group: 'security', titleKey: 'web.settings.signInData.title', order: 44, action: 'org.addresses.manage', flag: 'cloud.ip_list', load: () => import('./SignInDataPage') })
 // SHW-2: the addresses at which apps of workspaces are open to others, and how far people may share

@@ -11,6 +11,9 @@ import type { ShownFile } from './question.ts'
 const FILE_BYTES = 400_000
 const AT_ONCE = 6
 
+/** npm's and Yarn's name and password in one, which a general look for secrets does not know: `//registry/:_auth=bmFtZTpwYXNz`. */
+const withoutSecrets = (text: string): string => redactSecretsInText(text).replace(/^([^=\n]{0,300}\b_auth[ \t]*=|[ \t]*npmAuthIdent:)[^\n]*$/gm, '$1 [REDACTED]')
+
 export interface RepositoryText {
   commit: string
   files: ShownFile[]
@@ -37,7 +40,11 @@ export async function readRepository(env: Pick<SourceEnv, 'db'>, at: Connected, 
       if (bytes) ruleFiles.push({ path, text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes) })
     }
     const rules = new RepositoryRules({ files: [...blobs.keys()], ruleFiles, blobs: true })
-    const isHidden = (path: string): boolean => ['ignored', 'setting', 'dependency'].includes(rules.verdict(path, null).verdict)
+    // `type`: the index does not search files of this kind (`.python-version`, `.nvmrc`, `.npmrc`), but they say what the machine needs
+    const isHidden = (path: string): boolean => {
+      const { verdict, cause } = rules.verdict(path, null)
+      return cause !== 'type' && ['ignored', 'setting', 'dependency'].includes(verdict)
+    }
     const paths = [...blobs.keys()].filter((path) => !isHidden(path))
     const wanted = filesToShow(paths, folder)
     const texts: Array<string | null> = Array.from({ length: wanted.length }, () => null)
@@ -50,7 +57,7 @@ export async function readRepository(env: Pick<SourceEnv, 'db'>, at: Connected, 
         if (text && !text.includes('\0')) texts[i] = text
       }
     }))
-    const files = wanted.flatMap((path, i) => (texts[i] ? [{ path, text: redactSecretsInText(texts[i]) }] : []))
+    const files = wanted.flatMap((path, i) => (texts[i] ? [{ path, text: withoutSecrets(texts[i]) }] : []))
     const inFolder = folder === '' ? '' : `${folder}/`
     const own = [ENVIRONMENT_FILE, ENVIRONMENT_FILE.replace(/\.yaml$/, '.yml')].map((name) => `${inFolder}${name}`)
     const target = own.find((path) => blobs.has(path)) ?? own[0]!

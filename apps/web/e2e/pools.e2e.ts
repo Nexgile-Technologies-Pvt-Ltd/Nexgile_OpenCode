@@ -380,16 +380,20 @@ test.describe('with the answers put in', () => {
     await answerWith(page, org, { items, pools: hundred })
     const { value: took } = await alone(async () => {
       const times: number[] = []
+      // the app has started; what its start takes is measured in performance.e2e.ts
+      await page.goto(`/o/${org.slug}/settings/api-tokens`)
+      const link = `nav a[href="${machinesPage(org)}"]`
       for (let i = 0; i < 20; i++) {
-        await page.goto(`/o/${org.slug}/settings/api-tokens`)
-        const link = `nav a[href="${machinesPage(org)}"]`
-        await expect(page.locator(link)).toBeVisible()
+        await page.locator(`nav a[href="/o/${org.slug}/settings/api-tokens"]`).click()
+        await expect(card(page)).toHaveCount(0)
+        // that page is whole: its own answers are there
+        await expect(page.locator('[data-org-tokens-empty]')).toHaveCount(2)
         times.push(await pressToShown(page, link, '[data-machine-pools="100"] tbody tr, [data-settings-table="machines"] tbody tr', 600))
       }
       return times
     })
     const p95 = percentile(took, 0.95)
-    console.log(`[pools] 500 machines in 100 pools, from the press to the rows: p50 ${percentile(took, 0.5)} ms, p95 ${p95} ms`)
+    console.log(`[pools] 500 machines in 100 pools, from the press to the rows: p50 ${percentile(took, 0.5)} ms, p95 ${p95} ms, the first one ${took[0]} ms`)
     if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
     for (const name of odd.slice(3)) await expect(row(page, name).locator('[data-machine-open]')).toHaveText(name)
     // a long one is cut in the table, and whole for whoever points at it and where it is opened

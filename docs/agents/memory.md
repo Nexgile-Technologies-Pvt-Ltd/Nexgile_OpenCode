@@ -287,7 +287,7 @@ Every night the Runtime looks at everything that is remembered in the area and w
 | **Contradict** | Two entries about the same one cannot both be true | **This one is right**: the other one is deleted |
 | **Old, never read** | No agent has ever read the entry, and nobody has written it for 180 days | **Delete** |
 | **Nobody keeps it up to date** | The agent that wrote it is in no release any more, or the access key of the program has ended and no other one sends from the same source | **Delete** |
-| **Person has left** | The entry is about somebody who cannot sign in here any more | **Delete** |
+| **Person has left** | The entry is about somebody whose account the sign-in service has closed, or of whom an administrator has said **Has left** under **People and keys** and who has no role in the area since then | **Delete** |
 
 **Keep both** and **Keep it** leave everything as it is, and the next nights do not show it again: an old entry for as long again, the others until one of their entries has another text. **Delete all of them** deletes a whole list with one reason. What [has to stay for a legal case](#what-has-to-stay-for-a-legal-case) can be on the list, and it is not deleted. **Look now** does not wait for the night, nor until a model that did not answer is asked again.
 
@@ -470,7 +470,7 @@ This holds for every such server:
 
 - **Behind each text stands one line of the Runtime**, such as `[nexgile:nexgile-0193f0aa-…:0193f1bc-…/2:a9b40555…:mybditah]`: the area, the entry, whom it is about, and when it was written. By it the Runtime knows its entries again, and which text is the newest. Agents and people never see it. Whoever corrects a text at the server leaves this line as it is: without it, the entry counts as deleted there.
 - **Give the Runtime a place of its own at the server**: a project, a namespace, or an account that nothing else writes into. Entries without the line are not the Runtime's. It leaves them alone, gives them to no agent, and does not delete them, also not when a person has to be forgotten.
-- **The list has to show everything.** The Runtime compares the list with its book, and deletes a person by it. A list that ends without saying so, or that shortens texts, does not pass the check. When a list is full later and has no way to a next page, the page says so, and agents go on with the database.
+- **The list has to show everything.** The Runtime compares the list with its book, and deletes a person by it. A list that ends without saying so, or that shortens texts, does not pass the check. The Runtime knows the usual names for the next page in an answer, such as `next_cursor` or `nextPageToken`; for another one, enter the place under **What leads to the next page**. When a list is full later and has no way to a next page, the page says so, and agents go on with the database.
 - **A tool that writes facts of its own out of a text cannot be used** until that is switched off, mostly with a field such as `infer`. The proposal does this where it knows the field.
 - **A tool that is described in another way than when it was joined gets nothing more.** What it does could be something else now. The page says so, and agents go on with the database until an administrator presses **Join its tools again** and has looked at it.
 - **Another way of joining is tried first**, with the entries that stand there: when its list does not show them, it is refused. So nothing stands there twice.
@@ -478,7 +478,7 @@ This holds for every such server:
 
 A constant in a field that looks like a key or a password is refused, because everybody who sees the settings of the area could read it. The key of the server is given with its address and nowhere else.
 
-This was tried with four made-up servers that name their tools, fields and answers in different ways. One goes on in its list with a mark, two with the number of the page, and one by how many entries came already. One keeps entries by a name, and one answers only about one customer at a time. It was not tried with the server of another company yet.
+This was tried with five made-up servers that name their tools, fields and answers in different ways. Two go on in their list with a mark, two with the number of the page, and one by how many entries came already. One keeps entries by a name, and one answers only about one customer at a time. It was also tried with a small server written with the official software development kit of MCP for TypeScript (1.32.3), with sessions and without them, and with answers that are only text. It was not tried with the server of another company yet.
 
 ### What holds then
 

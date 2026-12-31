@@ -2,6 +2,7 @@
  * What a workflow or an agent does as a tool over MCP (TLK-3). A call begins a run by the same way as a start over REST, or says something in a conversation as
  * its person does in the Console, so the limits, the approvals, the checks of the content and the record are the same. docs/agents/ready-code.md
  */
+import { CHOICES_HEADER, choicesInHeader, type NamedChoices, NO_CHOICES_IN_HEADER } from '@nexgile/agent-runtime/connection-choices'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type ReadyServer, type ReadyTool, type ToolAnswer } from '@nexgile/agent-runtime/ready-tool'
 import { listEndsOfRuns, listRuns, type RunSummary } from '@nexgile/agent-runtime/store'
@@ -71,6 +72,13 @@ async function saidOfRun(ctx: Context, caller: Caller, { run, waits }: { run: Ru
   })
 }
 
+/** Never a field of the tool: the program around the agent chooses, and the agent does not (docs/agents/connection-choices.md). */
+function chosenIn({ headers }: Request): NamedChoices | undefined {
+  const chosen = choicesInHeader(headers.get(CHOICES_HEADER))
+  if (chosen === null) throw new HttpError('bad_request', NO_CHOICES_IN_HEADER, { reason: 'choice_wrong' })
+  return chosen
+}
+
 /** A tool has no field for it, so it takes the first start that is for this caller, as over A2A. Undefined: there is none, and the start says why. */
 function startFor(caller: Caller, area: string, { pkg, id }: ToolPlace): string | undefined {
   return caller.kind === 'person' ? startByHand(rolesOf(caller, area), pkg, id) : pkg.workflows[id]!.triggers.find(({ kind }) => kind === 'api')?.id
@@ -87,7 +95,7 @@ function toolsOfWorkflow(ctx: Context, caller: Exclude<Caller, { kind: 'nobody' 
       description: `${wordsOf(description, place.pkg)} It begins the work and gives the result, or says that a person has to do something first.`,
       input: jsonSchemaOf(input),
       call: (given) => orRefused(async () => {
-        const { runId } = await beginRun({ runtime, request, caller, area, params: { workflow: place.id } }, { input: given, package: place.pkg.manifest.name, trigger: startFor(caller, area, place), ...(caller.kind === 'person' && { inMyName: true }) })
+        const { runId } = await beginRun({ runtime, request, caller, area, params: { workflow: place.id } }, { input: given, connections: chosenIn(request), package: place.pkg.manifest.name, trigger: startFor(caller, area, place), ...(caller.kind === 'person' && { inMyName: true }) })
         const seen = await wait(runId)
         return seen ? await saidOfRun(ctx, caller, seen) : noRun()
       }),
@@ -143,7 +151,7 @@ function toolsOfAgent(ctx: Context, { person, throughKey }: Speaker, { pkg, id }
         // a conversation with another agent is not one of this tool
         const known = conversation === '' ? null : await runtime.conversations.get(area, person.id, conversation)
         if (conversation !== '' && (known?.package !== pkg.manifest.name || known.agent !== id)) return refused('no_such_conversation', 'There is no such conversation with this agent. Leave "conversation" out to begin a new one.')
-        const taken = await (known === null ? runtime.conversations.begin({ ...common, package: pkg.manifest.name, agent: id }) : runtime.conversations.send({ ...common, conversation }))
+        const taken = await (known === null ? runtime.conversations.begin({ ...common, package: pkg.manifest.name, agent: id, connections: chosenIn(request) }) : runtime.conversations.send({ ...common, conversation }))
         if (taken.kind === 'refused') return refused(taken.reason, taken.say ?? taken.message)
         const place = { person, conversation: taken.conversation, turn: taken.turn }
         return (await whenEnough(runtime, { area, run: taken.runId }, { look: () => saidInTalk(ctx, place), isEnough: (seen) => seen.isEnough, longestMs: WAIT_MS, signal: request.signal })).answer

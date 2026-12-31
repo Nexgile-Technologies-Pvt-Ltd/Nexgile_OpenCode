@@ -3,10 +3,12 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import { fieldOfChoice } from '../../choices/later.ts'
+import { type TextKey, withLateTexts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { type SettingButtonProps, useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import type { Setting } from '../../settings/words.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { fieldOf } from '../../starts/input.ts'
 import { GoAway } from '../../starts/pages/GoAway.tsx'
 import { useNewOne } from '../../starts/pages/use-new-one.ts'
@@ -37,6 +39,9 @@ import { NextFive } from './NextFive.tsx'
 import { TriesFields } from './TriesFields.tsx'
 import { useLook } from './use-look.ts'
 import { WhenFields } from './WhenFields.tsx'
+
+/** Loaded for a workflow that has something to choose: most have nothing. */
+const CHOOSE = { path: 'schedules/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseForLater.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseForLater }
 
 export const SCHEDULE_HEADING = 'schedule-heading'
 
@@ -100,8 +105,9 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
   if (one === null && whose !== '' && !names.current.has(whose)) names.current.set(whose, newName(whose))
   const name = one?.schedule.name ?? names.current.get(whose) ?? ''
 
-  const safe = one ? one.schedule.safeAgain : (choices.workflows.find((each) => `${each.package}/${each.workflow}` === draft.workflow)?.safeAgain ?? null)
-  const found = read(draft, input, ofPackage, safe, { connections: choices.connections, times: choices.timeValues.map(({ id }) => id), mayChangeOutside: choices.mayChangeOutside })
+  const its = choices.workflows.find((each) => `${each.package}/${each.workflow}` === draft.workflow)
+  const safe = one ? one.schedule.safeAgain : (its?.safeAgain ?? null)
+  const found = read(draft, input, ofPackage, safe, { connections: choices.connections, times: choices.timeValues.map(({ id }) => id), mayChangeOutside: choices.mayChangeOutside }, its?.connections)
   const isCallWrong = [...found.problems.keys()].some((field) => field.startsWith('call.'))
   const isShown = name !== '' && !found.problems.has('when')
   // a new one can be looked at before it has a title
@@ -147,7 +153,7 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
   const ofRuntime = (problems: ReadonlyArray<{ field: string; message: string }>): Wrong => new Map(problems.toReversed().map(({ field, message }) => [placeOf(field), said(message)]))
   const show = (problems: Wrong): void => {
     setWrong(problems)
-    if (problems.size > 0) focusOn(() => [box.current, beside].map((part) => part?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] :is(input, select, textarea, button), [data-wrong] :is(input, select)')).find(Boolean))
+    if (problems.size > 0) focusOn(() => [box.current, beside].map((part) => part?.querySelector<HTMLElement>('[aria-invalid="true"]:is(input, select, textarea), [aria-invalid="true"] :is(input, select, textarea, button), [data-wrong] :is(input, select, button)')).find(Boolean))
   }
   /** False: something is missing, and the form says what. `only`: of what is called alone, because the times do not matter to who calls it now. */
   const isReady = (only?: 'call'): boolean => {
@@ -215,7 +221,7 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
           chosen={draft.workflow}
           error={wrongOf('workflow')}
           // the title of the workflow, as long as nobody has written another one. Its fields are others
-          onChoose={(workflow, title, before) => set('workflow', { workflow, fields: {}, ...((draft.title.trim() === '' || draft.title === before) && { title }) })}
+          onChoose={(workflow, title, before) => set('workflow', { workflow, fields: {}, connections: {}, ...((draft.title.trim() === '' || draft.title === before) && { title }) })}
         />
       )}
       {(one === null || isCall) && <Title draft={draft} ofPackage={ofPackage} isOwn={isOwn} error={wrongOf('title')} set={(part) => set('title', part)} />}
@@ -248,6 +254,7 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
           forget={(field) => heal(`input.${field}`)}
         />
       )}
+      {draft.workflow !== '' && !isCall && ((its?.connections ?? []).length > 0 || Object.keys(draft.connections).length > 0) && <OpenPage page={CHOOSE} all={its?.connections ?? []} chosen={draft.connections} wrongOf={(name) => wrongOf(fieldOfChoice(name))} set={(name, connections) => set(fieldOfChoice(name), { connections })} hint={t('chosen.later.schedule')} />}
       {isOwn && !isCall && (draft.eachTime || look?.isSameCase || wrong.has('case')) && (
         <label data-field="case" data-wrong={wrong.has('case') ? '' : undefined} className="flex min-h-7 items-start gap-2 text-label pointer-coarse:min-h-11">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={draft.eachTime} onChange={(event) => set('case', { eachTime: event.target.checked })} />

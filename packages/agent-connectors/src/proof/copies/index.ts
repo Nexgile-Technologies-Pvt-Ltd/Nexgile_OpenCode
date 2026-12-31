@@ -2,6 +2,7 @@
 import type { CopyRecord } from '../copy.ts'
 
 export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> = {
+  algolia: async () => (await import('./algolia.json', { with: { type: 'json' } })).default,
   apollo: async () => (await import('./apollo.json', { with: { type: 'json' } })).default,
   arxiv: async () => (await import('./arxiv.json', { with: { type: 'json' } })).default,
   asana: async () => (await import('./asana.json', { with: { type: 'json' } })).default,

@@ -24,7 +24,7 @@ let ann: TestCaller
 let adam: TestCaller
 let eve: TestCaller
 
-const inFinance = (text: string): string => withFeatures('memory', 'settings')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n')
+const inFinance = (text: string): string => withFeatures('memory', 'settings', 'connections')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n    memory: { people: { customer_id: email } }\n')
 const PARTS: NonNullable<Parameters<TestInstallation['start']>[0]>['parts'] = ({ memoryServices, areaSettingsPart }) => [areaSettingsPart, memoryServices]
 beforeAll(async () => {
   for (const one of [ledger, facts]) await one.service.open()
@@ -92,10 +92,15 @@ test('an administrator looks at the tools, joins them as proposed, and the memor
   expect(looked.body.tools[0]).toMatchObject({ name: 'add_memory', description: 'Stores one memory.', problem: null, fields: expect.arrayContaining([{ name: 'content', description: null, isRequired: true, kinds: ['string'], choices: null }, { name: 'infer', description: null, isRequired: false, kinds: ['boolean'], choices: null }]) })
   expect([ledger.kept.size, (await at()).service]).toEqual([0, null])
 
+  // whom an entry is about learns where it is, and that no other company has it
+  const mia = await addPerson(program, 'Mia', {}, { email: 'C-1' })
+  const mine = async () => (await call(program, mia, 'GET', '/api/v1/areas/finance/my-memory')).body
+  expect(await mine()).toMatchObject({ count: 2, alsoAt: null, alsoAtServices: [] })
   const answer = await connect(ledger, { join: looked.body.proposal })
   expect([answer.status, answer.body]).toEqual([200, { state: 'connected', foundAfterMs: null }])
   const { service } = await become('used')
   expect(service).toMatchObject({ title: hostOf(ledger), address: ledger.setting({ isDirect: true }).address, without: [], key: 'kept', isBroken: false, away: null, counts: { there: 2, waiting: 0 }, tried: { problem: null, lines: expect.any(Array) } })
+  expect(await mine()).toMatchObject({ count: 2, alsoAt: 'MCP server', alsoAtServices: [{ kind: 'mcp', title: 'MCP server' }] })
   // with what the trial has found out about the answers
   expect(service.join).toEqual(ledger.joined())
   expect(shown()).toEqual(['Has a dog.', 'Pays with an invoice.'])
@@ -206,4 +211,27 @@ test('a tool that is described in another way than when it was joined gets nothi
   } finally {
     add!.description = before
   }
+}, 60_000)
+
+test('where two administrators have to agree, a server gets no named secret of the area before the second one has', async () => {
+  await program.stop()
+  program = await t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => text.replace(/^( {2}finance:\n)/m, '$1    twoPeople: [memoryServices]\n')))
+  const ada = await addPerson(program, 'Ada', { finance: ['administrator', 'operator'] })
+  expect((await call(program, adam, 'POST', '/api/v1/areas/finance/secrets', { name: 'team-brain-key', value: ledger.key, reason: 'For the memory of the company.' })).status).toBe(201)
+  await keep(['Has a dog.'])
+  const asked = ledger.service.asked.length
+  const key = { named: 'team-brain-key' }
+  // nobody looks at its tools with it, and nobody tries it
+  const looked = await look(ledger, { key })
+  expect([looked.status, looked.body.error.fields]).toEqual([400, [{ field: 'key', message: 'A second administrator has to agree before a server gets a secret of the area, and nobody asks it before. Give the key itself to look at its tools.' }]])
+  const proposed = await connect(ledger, { key })
+  expect([proposed.status, proposed.body.error.fields]).toEqual([400, [{ field: 'join.list.entries', message: expect.stringContaining('comes only after a second administrator has agreed to the secret') }]])
+  expect([(await at()).service, (await at()).waits, ledger.service.asked.length]).toEqual([null, null, asked])
+  // with everything said by hand it waits, and the server has still heard nothing
+  expect((await connect(ledger, { key, join: ledger.joined() })).body).toEqual({ state: 'waits', foundAfterMs: null })
+  expect([(await at()).service, (await at()).waits.service, ledger.service.asked.length]).toEqual([null, 'mcp', asked])
+  const [{ id, digest }] = (await call(program, ada, 'GET', '/api/v1/areas/finance/settings/proposals')).body.proposals
+  expect((await call(program, ada, 'POST', `/api/v1/areas/finance/settings/proposals/${id}/approve`, { digest })).status).toBe(200)
+  await become('used')
+  expect(shown()).toEqual(['Has a dog.'])
 }, 60_000)

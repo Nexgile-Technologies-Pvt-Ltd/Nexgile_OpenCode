@@ -1,6 +1,6 @@
 /** CTL-1 and CTL-12: what Account > Usage shows of a person's own use, which time its address names, and what its lines are called and open. */
 import { describe, expect, test } from 'bun:test'
-import type { OwnBudgets, OwnUse as Use, OwnUsePlace } from '@nexgile/platform-client'
+import type { OwnAsks, OwnBudgets, OwnUse as Use, OwnUsePlace } from '@nexgile/platform-client'
 import { i18n, render, textOf } from '../../../specs/__tests__/fixtures'
 import { after, askedOf, before, placeHref, placeKind, placeName, spanWords, timeWords, usagePath, workspaceHref } from '../model'
 import { limitedOf, OwnUse, spanOfNow } from '../OwnNow'
@@ -23,7 +23,7 @@ const place = (of: Partial<OwnUsePlace> = {}): OwnUsePlace => ({
 const quick = place({ key: 'work:chat', kind: 'work', title: null, workspace: null, opens: null, usedUsd: 1.3, seconds: 0 })
 const thread = place({ key: 'w-1:t-9', kind: 'thread', work: 'thread', title: 'Tests under a minute', opens: { sessionId: 's-2', threadId: 't-9', runnerProjectId: 'till' }, usedUsd: 11.2, seconds: 600 })
 const coordinator = place({ kind: 'thread', work: 'thread', title: null, coordinatorOf: 'till-returns', opens: { sessionId: 's-hidden', threadId: null, runnerProjectId: 'till-returns' } })
-const card = (of?: Partial<OwnBudgets>, places: OwnUsePlace[] = [thread, place(), quick]) => render(<OwnUse own={own(of)} places={places} orgSlug="acme-dev" onShow={() => {}} />)
+const card = (of?: Partial<OwnBudgets>, places: OwnUsePlace[] = [thread, place(), quick], asks: OwnAsks | null = null) => render(<OwnUse own={own(of)} places={places} asks={asks} orgId="o-1" orgSlug="acme-dev" onShow={() => {}} onChanged={() => {}} />)
 
 describe('what is used and left now', () => {
   test('in the order of the drawing: how much of what, what is left and when it is new, then what it went to, the most expensive first', () => {

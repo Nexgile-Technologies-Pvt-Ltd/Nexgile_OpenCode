@@ -14,7 +14,7 @@ import type { Fetch } from '../../../http/index.ts'
 import { secretCleaner } from '../../../secrets/without.ts'
 import { MOST_BYTES } from '../http.ts'
 import { ServiceProblem } from '../service.ts'
-import { answerOf, filled, type JoinedTool, type JoinValues, mostIn } from './join.ts'
+import { answerOf, filled, type JoinedTool, type JoinValues, mostIn, uses } from './join.ts'
 
 /** So long nobody asks for the list of tools again, unless one of them gives an error. */
 const TOOLS_HOLD_MS = 5 * 60_000
@@ -108,8 +108,11 @@ export class McpMemoryServer {
     return found
   }
 
-  /** Calls a tool with these values, and gives its answer. */
-  call = async (joined: JoinedTool, values: JoinValues, signal: AbortSignal): Promise<unknown> => (await this.listed(joined, values, signal)).got
+  /** Calls a tool with these values, and gives its answer. One that wants an id is never called without one: some take that for every entry that they have. */
+  call = async (joined: JoinedTool, values: JoinValues, signal: AbortSignal): Promise<unknown> => {
+    if (values.id === undefined && uses(joined, 'id')) throw new ToolError(joined.tool, 'It was not asked, because the id of the entry is not known')
+    return (await this.listed(joined, values, signal)).got
+  }
   /** The same, and for how many entries it was asked at most. */
   async listed(joined: JoinedTool, values: JoinValues, signal: AbortSignal): Promise<{ got: unknown; most: number }> {
     const tool = await this.toolOf(joined, signal)
@@ -173,7 +176,8 @@ export class McpMemoryServer {
     all.catch(() => this.lists.get(scope) === one && this.lists.delete(scope))
     return all
   }
-  private touch(entry: string): void {
+  /** From now on no list from before says anything about this entry. */
+  touch(entry: string): void {
     if (this.touched.size >= MOST_KNOWN) {
       this.touched.clear()
       this.lists.clear()

@@ -3,7 +3,7 @@
  * keeps its workflow, its case, its rights and its limits: the area says how the sender signs, which events are taken, and what of the message becomes
  * which value of the run. An area can also make addresses of its own, for a workflow that a package has. The secret is never a part of it.
  */
-import { FieldNameSchema, JsonSchema } from '@nexgile/agent-spec/schema'
+import { FieldNameSchema, IdSchema, JsonSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Json } from '../contracts/json.ts'
 import { namedPlace } from '../secrets/places.ts'
@@ -80,6 +80,19 @@ const Given = z
   }) as unknown as z.ZodType<{ from: string; or?: Json } | { value: Json }>
 export type GivenValue = z.output<typeof Given>
 
+/** Never the word of the sender itself: an administrator has written down which choice belongs to which word. */
+const MOST_WORDS = 1_000
+const ChosenByEvent = z
+  .strictObject({
+    key: IdSchema.describe('The same choice for every event: "south".').optional(),
+    from: PlaceText.describe('Where the word stands in the message that says it: "body.branch".').optional(),
+    keys: z.record(z.string().min(1).max(200), IdSchema).refine((all) => Object.keys(all).length > 0 && Object.keys(all).length <= MOST_WORDS, `has between 1 and ${MOST_WORDS.toLocaleString('en-US')} words`)
+      .describe('Which choice belongs to which word: {"DE-01": "south"}. An event with another word is refused.').optional(),
+  })
+  .superRefine(({ key, from, keys }, ctx) => {
+    if (key !== undefined ? from !== undefined || keys !== undefined : from === undefined || keys === undefined) ctx.addIssue({ code: 'custom', message: 'has to be one choice, {"key": "south"}, or a place in the message with the words that stand there, {"from": "body.branch", "keys": {"DE-01": "south"}}' })
+  })
+
 /** The secret of before holds for so long after a new one is there, so that the other system can change without a hurry. */
 export const OLD_SECRET_MS = 24 * 3_600_000
 
@@ -92,6 +105,7 @@ export const addressSchema = z.strictObject({
   take: z.array(z.string().trim().min(1).max(200)).min(1).max(100).refine((all) => new Set(all).size === all.length, 'names an event twice')
     .describe('Only these events: "order.returned", or "order.*" for all that begin so. The others are answered and make no run.').optional(),
   input: z.record(FieldNameSchema, Given).describe('Which value of the run comes out of which place of the message. Without it, the message is the input.').optional(),
+  connections: z.record(IdSchema, ChosenByEvent).describe('Which of several connections of the area the run works with, by what the package calls it. Without it, the usual one.').optional(),
   most: z.strictObject({
     kilobytes: z.int().min(1).max(MOST_KILOBYTES).describe(`The largest message. Without it, 1024, or 7850 where the area takes files.`).optional(),
     perMinute: z.int().min(1).max(MOST_PER_MINUTE).describe(`So many messages in a minute. Without it, ${DEFAULT_PER_MINUTE}.`).optional(),

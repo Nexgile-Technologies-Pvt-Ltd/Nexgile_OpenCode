@@ -59,6 +59,7 @@ describe('the groups', () => {
     expect(cameOf(change(1, { state: 'waiting', ended: null, verdict: null }))).toBe('working')
     expect(cameOf(change(1))).toBe('proposed')
     expect(cameOf(change(1, { verdict: 'worse' }))).toBe('worse')
+    expect(cameOf(change(1, { verdict: 'same' }))).toBe('same')
     expect(cameOf(change(1, { verdict: 'worse', decision: 'refused' }))).toBe('refused')
     expect(cameOf(change(1, { decision: 'taken' }))).toBe('taken')
     for (const over of [{ ended: 'no_way' }, { ended: 'no_cases' }, { ended: 'no_model' }] as Array<Partial<StudioImproveChange>>) expect(cameOf(change(1, over))).toBe('nothing')

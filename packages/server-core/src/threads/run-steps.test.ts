@@ -13,6 +13,7 @@ import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, C
 import { getThreadReportCallbacks, threadHasRunSteps } from '@nexgile/shared/agent'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { RUN_STEP_LIMITS, RUN_STEP_REASONS, RUN_STEP_STATES, RUN_STEPS, runStepNumbersSchema } from '@nexgile/shared/threads/run-steps'
 import { agent, chats, dir, FAIL, folder, git, github, goodRun, heard, INPUT, PASS, root, service, settled, slug, start, startAgain, states, step, thread, told, useRunOfSteps, write } from './__fixtures__/run-of-steps'
 
@@ -363,6 +364,28 @@ describe('another round', () => {
     await service.pauseProject('ws', slug())
     expect(await ask(2)).toMatchObject({ ok: false, code: 'paused' })
     expect(thread().runSteps).toMatchObject({ round: 1, ended: true })
+  })
+
+  it('while a set of rules has no place for its thread a change is refused with the reason, and it is there for who asked (CTL-6)', async () => {
+    const from = ['person:olivia', 'automation:nightly']
+    await start({ from })
+    await settled()
+    expect(thread().from).toEqual(from)
+    await agent.finish()
+    setRulesOfSessions(null, of => (of.includes('automation:nightly') ? { rules: { threadsAtOnce: 0, threadsADay: 0 }, saidBy: { threadsAtOnce: ['Runs'], threadsADay: ['Runs'] } } : null))
+    try {
+      const count = chats.sent.length
+      expect(await ask(2)).toMatchObject({ ok: false, code: 'paused', message: expect.stringContaining('(set of rules: Runs)') })
+      expect([thread().runSteps!.round, chats.sent.length]).toEqual([1, count])
+      expect(await service.startWorkItemThread('ws', { folder, input: { ...INPUT, item: { ...INPUT.item, runId: 'another' } }, from })).toMatchObject({ ok: false, code: 'daily_cap', message: expect.stringContaining('(set of rules: Runs)') })
+    } finally {
+      setRulesOfSessions(null)
+    }
+    expect(await service.startWorkItemThread('ws', { folder, input: INPUT, change: { round: 2, text: 'More', askedBy: 'Mia' }, from: ['person:mia'] })).toMatchObject({ ok: true, round: 2 })
+    expect(thread().from).toEqual([...from, 'person:mia'])
+    for (const wrong of ['x', [''], [1], Array.from({ length: 21 }, () => 'person:a'), ['a'.repeat(201)]]) {
+      expect(await service.startWorkItemThread('ws', { folder, input: INPUT, from: wrong as never })).toMatchObject({ ok: false, code: 'invalid_input' })
+    }
   })
 
   it('a thread that was resolved and whose worktree went is there again for the change', async () => {

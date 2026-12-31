@@ -15,14 +15,30 @@ export async function setChatPrograms(request: APIRequestContext, org: Pick<Test
   await setFlag(CHAT_FLAG, on ? '--allow-org' : '--remove-allow-org', org.slug)
   await expect.poll(async () => (await platformClient(request).call('flags.org', { params: { orgId: org.id } })).flags[CHAT_FLAG], { timeout: 30_000 }).toBe(on)
 }
+/** The platform itself answers too: beside its own switch the page needs the one of everything from outside. */
+export async function setChatProgramsWhole(request: APIRequestContext, org: Pick<TestOrg, 'id' | 'slug'>): Promise<void> {
+  await setFlag('cloud.start_outside', '--enabled', 'true', '--allow-org', org.slug)
+  await setChatPrograms(request, org, true)
+  await expect.poll(() => platformClient(request).call('chatPrograms.list', { params: { orgId: org.id } }).then(() => 'on', (error: { code?: string }) => error.code), { timeout: 30_000 }).toBe('on')
+}
 
 /** Where the made-up chat program has its pages. */
 export const SLACK_PAGES = 'https://slack.test'
+export const TEAMS_PLACE = 'https://admin.teams.microsoft.com/policies/manage-apps'
 export const RIGHTS = [
   { name: 'app_mentions:read', why: 'Hears a message that names the bot.' },
   { name: 'chat:write', why: 'Writes the answers, and changes them while the work goes on.' },
   { name: 'files:read', why: 'Reads pictures and files that belong to a task.' },
 ]
+/** What Microsoft Teams calls a consent that somebody gives for one team, and the ways to sign in there. */
+export const TEAM_RIGHT = { name: 'ChannelMessage.Read.Group', why: 'Reads the message above a task, and what is written below it without a mention.' }
+const TEAMS_BOTH = [{ name: 'appId', label: 'Microsoft App ID', hint: 'On the page Configuration of the bot.', isSecret: false }, { name: 'tenant', label: 'Tenant', hint: 'App Tenant ID on the same page, or the domain of the tenant.', isSecret: false }]
+const TEAMS_WAYS = [
+  { way: 'secret', hasFile: true, fileAfter: true, asksThere: false, rights: [TEAM_RIGHT], fields: [...TEAMS_BOTH, { name: 'secret', label: 'Client secret', hint: 'What stands under "Value".', isSecret: true }] },
+  { way: 'certificate', hasFile: true, fileAfter: true, asksThere: false, rights: [TEAM_RIGHT], fields: [...TEAMS_BOTH, { name: 'certificate', label: 'Certificate and its key', hint: 'One text with both, as PEM.', isSecret: true, isLong: true }] },
+]
+/** What a made-up app file of Teams holds. */
+export const TEAMS_FILE = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0x80, 0x0a])
 const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString()
 export const PEOPLE = ['Dana Bright', 'Sam Okafor', 'Vera Lindt', 'Mika Sato'].map((displayName) => ({ userId: randomUUID() as string, displayName }))
 const [dana, sam, vera, mika] = PEOPLE as [Named, Named, Named, Named]
@@ -30,7 +46,7 @@ type Named = (typeof PEOPLE)[number]
 
 export const programOf = (over: Partial<ChatProgram> = {}): ChatProgram => ({
   id: randomUUID(), kind: 'slack', title: 'Slack', name: 'acme', botName: 'nexgile', state: 'works', word: null, since: null, heardAt: ago(4), rooms: 6, linked: 12,
-  way: 'address', missing: [], appPage: `${SLACK_PAGES}/apps/A0MADEUP/oauth`, address: `https://app.nexgile.test/api/v1/webhooks/chat/${randomUUID()}`, connectedBy: { userId: randomUUID(), displayName: 'Adam Admin' }, createdAt: '2027-01-04T09:00:00.000Z', version: 1, ...over,
+  way: 'address', missing: [], appPage: `${SLACK_PAGES}/apps/A0MADEUP/oauth`, address: `https://app.nexgile.test/api/v1/webhooks/chat/${randomUUID()}`, connectedBy: { userId: randomUUID(), displayName: 'Adam Admin' }, createdAt: '2026-12-04T09:00:00.000Z', version: 1, ...over,
 })
 export const roomOf = (program: ChatProgram, name: string | null, over: Partial<ChatRoom> = {}): ChatRoom => ({
   id: randomUUID(), programId: program.id, name, isPrivate: false, isThere: true, isArchived: false, isShared: false, repository: null, who: 'linked', people: [], shows: { reports: true, code: false, cost: false }, version: 1, ...over,
@@ -46,7 +62,7 @@ export interface ChatWorld {
   people: ChatPerson[]
   problems: ChatProblem[]
   /** The next request whose path ends so is answered with this instead. */
-  refuse(ends: string, status: number, code: string, details?: Record<string, unknown>): void
+  refuse(ends: string, status: number, code: string, details?: Record<string, unknown> | unknown[]): void
   /** What was sent, the newest last. */
   sent: Array<{ method: string; path: string; body: unknown }>
   /** Somebody allows the app on the page of the chat program. */
@@ -58,7 +74,7 @@ export interface ChatWorld {
 /** Two programs, one of which misses a consent, with channels and people as a team has them. */
 export function teamWorld(): Pick<ChatWorld, 'list' | 'rooms' | 'repositories' | 'people' | 'problems'> {
   const slack = programOf()
-  const teams = programOf({ kind: 'teams', title: 'Microsoft Teams', name: 'Acme GmbH', state: 'missing', word: 'ChannelMessage.Read.Group', rooms: 1, linked: 3, heardAt: ago(90) })
+  const teams = programOf({ kind: 'teams', title: 'Microsoft Teams', name: 'Acme GmbH', state: 'missing', word: TEAM_RIGHT.name, missing: [{ ...TEAM_RIGHT, where: ['Support', 'Finance'] }], way: 'secret', appPage: null, rooms: 1, linked: 3, heardAt: ago(90) })
   const repositories = ['acme/shop', 'acme/backend', 'acme/website'].map((fullName) => ({ id: randomUUID() as string, fullName }))
   return {
     list: {
@@ -67,11 +83,11 @@ export function teamWorld(): Pick<ChatWorld, 'list' | 'rooms' | 'repositories' |
         {
           kind: 'slack', title: 'Slack', guide: 'cowork-slack',
           ways: [
-            { way: 'address', hasFile: true, asksThere: true, rights: RIGHTS, fields: [{ name: 'clientId', label: 'Client ID', hint: 'In the app at Slack: Basic Information.', isSecret: false }, { name: 'clientSecret', label: 'Client Secret', hint: null, isSecret: true }] },
-            { way: 'line', hasFile: true, asksThere: false, rights: RIGHTS, fields: [{ name: 'botToken', label: 'Bot User OAuth Token', hint: 'It begins with xoxb-.', isSecret: true }, { name: 'appToken', label: 'App-Level Token', hint: 'It begins with xapp-.', isSecret: true }] },
+            { way: 'address', hasFile: true, fileAfter: false, asksThere: true, rights: RIGHTS, fields: [{ name: 'clientId', label: 'Client ID', hint: 'In the app at Slack: Basic Information.', isSecret: false }, { name: 'clientSecret', label: 'Client Secret', hint: null, isSecret: true }] },
+            { way: 'line', hasFile: true, fileAfter: false, asksThere: false, rights: RIGHTS, fields: [{ name: 'botToken', label: 'Bot User OAuth Token', hint: 'It begins with xoxb-.', isSecret: true }, { name: 'appToken', label: 'App-Level Token', hint: 'It begins with xapp-.', isSecret: true }] },
           ],
         },
-        { kind: 'teams', title: 'Microsoft Teams', guide: null, ways: [{ way: 'address', hasFile: false, asksThere: false, rights: [], fields: [{ name: 'tenant', label: 'Tenant ID', hint: 'It stands in the Entra admin center.', isSecret: false }] }] },
+        { kind: 'teams', title: 'Microsoft Teams', guide: 'cowork-teams', ways: TEAMS_WAYS },
       ],
     },
     rooms: [
@@ -96,7 +112,7 @@ export function teamWorld(): Pick<ChatWorld, 'list' | 'rooms' | 'repositories' |
 
 /** Answers every route of the page from `world`; what the page changes is changed there. */
 export async function answerChat(page: Page, org: Pick<TestOrg, 'id' | 'slug'>, start: Partial<ChatWorld> = teamWorld()): Promise<ChatWorld> {
-  const refusals: Array<{ ends: string; status: number; code: string; details?: Record<string, unknown> }> = []
+  const refusals: Array<{ ends: string; status: number; code: string; details?: Record<string, unknown> | unknown[] }> = []
   let held: Promise<void> | null = null
   const nextId = randomUUID()
   const world: ChatWorld = {
@@ -109,7 +125,7 @@ export async function answerChat(page: Page, org: Pick<TestOrg, 'id' | 'slug'>, 
       return go
     },
   }
-  const refusal = (status: number, code: string, details?: Record<string, unknown>) => ({ status, json: { error: { code, message: 'x', requestId: randomUUID(), ...(details && { details }) } } })
+  const refusal = (status: number, code: string, details?: Record<string, unknown> | unknown[]) => ({ status, json: { error: { code, message: 'x', requestId: randomUUID(), ...(details && { details }) } } })
   const gone = refusal(404, 'not_found')
   const stale = refusal(409, 'conflict', { reason: 'version_conflict' })
   const paged = <T>(rows: T[], url: URL, words: (row: T) => string) => {
@@ -147,13 +163,19 @@ export async function answerChat(page: Page, org: Pick<TestOrg, 'id' | 'slug'>, 
     if (id === 'prepare' && method === 'POST') {
       const text = JSON.stringify({ display_information: { name: 'Nexgile' }, made: body.way })
       const programId = (body.programId as string | undefined) ?? nextId
-      return { json: { programId, address: `https://app.nexgile.test/api/v1/webhooks/chat/${programId}`, file: { name: 'nexgile-slack-app.json', type: 'application/json', text }, link: `${SLACK_PAGES}/apps?manifest_json=${encodeURIComponent(text)}` } }
+      const address = `https://app.nexgile.test/api/v1/webhooks/chat/${programId}`
+      if (body.kind === 'teams') {
+        // the file names the bot by its number, so it is there once the bot is connected
+        const isThere = list.items.some((p) => p.id === programId)
+        return { json: { programId, address, file: isThere ? { name: 'nexgile-teams-app.zip', type: 'application/zip', text: Buffer.from(TEAMS_FILE).toString('base64'), isBase64: true } : null, link: isThere ? TEAMS_PLACE : null } }
+      }
+      return { json: { programId, address, file: { name: 'nexgile-slack-app.json', type: 'application/json', text, isBase64: false }, link: `${SLACK_PAGES}/apps?manifest_json=${encodeURIComponent(text)}` } }
     }
     if (!id) {
       const { kind, way, programId } = body as { kind: string; way: string; programId: string }
       const known = list.kinds.find((k) => k.kind === kind)!
       const made = list.items.find((p) => p.id === programId)
-      const program = made ? { ...made, way, state: 'works' as const, word: null, missing: [], version: made.version + 1 } : programOf({ id: programId, kind, way, title: known.title, rooms: 0, linked: 0, heardAt: null, ...(way === 'line' && { address: null }) })
+      const program = made ? { ...made, way, state: 'works' as const, word: null, missing: [], version: made.version + 1 } : programOf({ id: programId, kind, way, title: known.title, rooms: 0, linked: 0, heardAt: null, ...(way === 'line' && { address: null }), ...(kind === 'teams' && { name: 'fabrikam.test', appPage: null }) })
       const comesIn = () => { list.items = made ? list.items.map((p) => (p.id === made.id ? program : p)) : [...list.items, program] }
       if (known.ways.find((one) => one.way === way)!.asksThere) {
         world.comesIn = comesIn

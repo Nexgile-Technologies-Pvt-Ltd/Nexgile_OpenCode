@@ -6,7 +6,7 @@ import { ANSWER_LIMITS, aroundTheEnd, firstQuestion, isAllowed, nextQuestion, re
 
 const known: WhatIsKnown = {
   repository: 'acme/shop', folder: '', files: [{ path: 'package.json', text: '{"scripts":{"test":"bun test"}}' }], paths: 'package.json\nsrc/… (12 more files)',
-  hosts: ['registry.npmjs.org', '*.githubusercontent.com'], hasPackages: false, secrets: ['NPM_TOKEN'], machine: '4 processors and 8 GB of memory',
+  hosts: ['registry.npmjs.org', '*.githubusercontent.com'], hasPackages: false, hasDatabases: false, secrets: ['NPM_TOKEN'], machine: '4 processors and 8 GB of memory',
 }
 const FILE = 'steps:\n  - npm ci\ncheck: npm test'
 const answer = (file: string, why = '- npm, because of the lock file', hosts = '') => `<environment>\n${file}\n</environment>\n<why>\n${why}\n</why>\n<hosts>\n${hosts}\n</hosts>`
@@ -92,7 +92,7 @@ describe('the answer', () => {
     ['cut in the middle', '<environment>\nsteps:\n  - npm', /no <environment>/],
     ['an empty file', '<environment>\n\n</environment>', /empty/],
     ['another language', answer('{"steps": [}'), /cannot be used: /],
-    ['a field that is not there', answer('steps: [npm ci]\ncheck: npm test\nservices: [postgres]'), /services/],
+    ['a field that is not there', answer('steps: [npm ci]\ncheck: npm test\nservers: [postgres]'), /servers/],
     ['twenty thousand characters', answer(`steps: [npm ci]\ncheck: npm test\nname: ${'x'.repeat(20_000)}`), /far too long/],
     ['the format of the organisation', answer('repositories: [acme/shop]\nsteps: [npm ci]\ncheck: npm test'), /cannot be used|repositories/],
   ])('%s is said back', (_, text, wanted) => {
@@ -104,6 +104,19 @@ describe('the answer', () => {
     expect(why(read('steps: [npm ci]'))).toMatch(/no "check"/)
     for (const step of ['npm ci || true', 'npm ci; true', 'set +e; npm ci']) expect(why(read(`steps: [${JSON.stringify(step)}]\ncheck: npm test`))).toMatch(/hides that it failed/)
     for (const check of ['npm test', 'npx tsc --noEmit', 'python -m pytest tests/unit -q', 'go build ./...', 'test -d node_modules && npm test']) expect(read(`steps: [npm ci]\ncheck: ${JSON.stringify(check)}`).ok).toBe(true)
+  })
+
+  test('no answer turns off the check of what is downloaded', () => {
+    const lines = [
+      'npm ci --no-strict-ssl', 'npm config set strict-ssl false && npm ci', 'npm ci --strict-ssl=false', 'curl -fsSLk https://go.dev/x.tgz -o x.tgz', 'curl --insecure https://go.dev/x.tgz', 'wget --no-check-certificate https://go.dev/x.tgz',
+      'pip install --trusted-host pypi.org -r requirements.txt', 'git config --global http.sslVerify false', 'uv sync --allow-insecure-host pypi.org', 'mvn -Dmaven.wagon.http.ssl.insecure=true compile', 'composer config disable-tls true',
+      'NODE_TLS_REJECT_UNAUTHORIZED=0 npm ci', 'GOSUMDB=off go mod download',
+    ]
+    for (const line of lines) expect([line, why(read(`steps: [${JSON.stringify(line)}]\ncheck: npm test`))]).toEqual([line, expect.stringMatching(/turns off a check/)])
+    for (const [name, value] of [['NODE_TLS_REJECT_UNAUTHORIZED', '0'], ['npm_config_strict_ssl', 'false'], ['GIT_SSL_NO_VERIFY', '1'], ['BUNDLE_SSL_VERIFY_MODE', 'none']]) {
+      expect(why(read(`${FILE}\nvariables:\n  ${name}: "${value}"`))).toMatch(/turns off a check/)
+    }
+    for (const line of ['curl -fsSL https://go.dev/x.tgz -o kit.tgz', 'npm ci --ignore-scripts', 'npm config set strict-ssl true', 'curl -o task https://go.dev/task-k']) expect([line, read(`steps: [${JSON.stringify(line)}]\ncheck: npm test`).ok]).toEqual([line, true])
   })
 
   test('a secret only when it is for builds and a file of the repository uses it: a sentence in a README cannot ask for others', () => {
@@ -118,6 +131,19 @@ describe('the answer', () => {
     expect(why(read(packages))).toMatch(/libpq-dev/)
     expect(read(packages, { hasPackages: true }).ok).toBe(true)
     expect(why(read('steps: ["sudo apt-get install -y x"]\ncheck: npm test'))).toMatch(/sudo and apt-get/)
+  })
+
+  test('databases only where the organisation has them, and never with a password of their own', () => {
+    const databases = 'services:\n  postgres: { version: 17, fill: db/seed.sql }\nsteps: [npm ci]\ncheck: npm test'
+    expect(why(read(databases))).toMatch(/No database can be used here/)
+    expect(read(databases, { hasDatabases: true }).ok).toBe(true)
+    expect(why(read('services: [oracle]\nsteps: [npm ci]\ncheck: npm test', { hasDatabases: true }))).toMatch(/oracle/)
+    // Databases alone are something: it is tried as well
+    expect(read('services: [redis]\nsteps: []\ncheck: npm test', { hasDatabases: true })).toMatchObject({ ok: true, isNothing: false })
+    const { instructions } = firstQuestion({ ...known, hasDatabases: true })
+    expect(instructions).toContain('DATABASE_URL')
+    expect(instructions).not.toContain('No database can be used here')
+    expect(firstQuestion(known).instructions).toContain('No database can be used here')
   })
 
   test('a repository that needs nothing says so, and one with a devcontainer that installs something does not', () => {

@@ -1,6 +1,6 @@
 /**
  * AUT-1: what came in from outside and started a run of a scheduled task, on the thread's card and in its pane: "Started by message 41
- * to the address of “Nightly check”". The task's name opens its page. A run that its schedule or a person started has no such line.
+ * to the address of “Nightly check”", or by one of its triggers (AUT-2). The task's name opens its page. A run that its schedule or a person started has no such line.
  */
 
 import * as React from 'react'
@@ -18,7 +18,7 @@ export function ThreadStartedLine({ thread }: { thread: ThreadRecord }) {
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <TypedTextTrans
           // a kind of a newer release has no words here yet
-          i18nKey={start.kind === 'address' ? 'threads.started.address' : 'threads.started.outside'}
+          i18nKey={start.kind === 'address' ? 'threads.started.address' : start.kind === 'trigger' ? 'threads.started.trigger' : 'threads.started.outside'}
           values={{ number: String(start.number), name: name || taskId }}
           components={{ task: <button type="button" className="text-left text-secondary hover:underline" onClick={() => navigate(routes.view.automationsScheduled(taskId))} data-testid="thread-started-task" /> }}
         />

@@ -109,6 +109,18 @@ describe('the words of a line', () => {
     expect([waitTitle(paused, en), said(paused)]).toEqual(['Reading the work already done is paused', 'It goes on when you say so · 3 hours ago'])
   })
 
+  test('WLK-1: a long run says what it needs: its tree, that it goes on, its pages, and then what stands open in them, which leads to its report', () => {
+    const of = (over: Partial<Extract<ProjectWait, { kind: 'long_run' }>>) => {
+      const wait = { ...WAITS.long_run, ...over } as ProjectWait
+      return [waitTitle(wait, en), said(wait), waitHref(wait, PLACE)]
+    }
+    expect(of({ needs: 'tree', action: 'decide' })).toEqual(['The tree of the whole product is ready', 'Nothing is written before you approve it · 3 hours ago', '/o/acme/specs/NEX/recovery'])
+    expect(of({ needs: 'go_on', action: 'go_on' })).toEqual(['The run that writes the whole product is paused', 'It goes on when you say so · 3 hours ago', '/o/acme/specs/NEX/recovery'])
+    const report = `/o/acme/specs/NEX/recovery/report?run=${ID(9)}`
+    expect(of({ needs: 'decisions', action: 'decide', waiting: 1_036 })).toEqual(['Decide what the whole product leaves open', 'Its report names what is still open, the most important first · 3 hours ago', report])
+    expect(matchSpecsRoute(report.split('?')[0]!.slice('/o/acme/specs/'.length)).page).not.toBe('notFound')
+  })
+
   test('a sample of which nothing is graded, and one of a server that does not say how large it is: only what waits', () => {
     const title = (over: object) => waitTitle({ ...WAITS.rule_sample, ...over } as ProjectWait, en)
     expect([title({ waiting: 40, size: 40 }), title({ size: undefined }), title({ waiting: 1, size: 61 }), title({ waiting: 1_200, size: 2_400 })]).toEqual(['40 rules of a sample', '38 rules of a sample', '1 of the 61 rules of a sample', '1,200 of the 2,400 rules of a sample'])

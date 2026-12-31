@@ -11,6 +11,7 @@ import { forgetAskedTasks } from './a2a-tasks.ts'
 import { forgetAsked } from './asked-back.ts'
 import { forgetEventMessages } from './event-addresses.ts'
 import { forgetConnectionWaits } from './connection-tests.ts'
+import { forgetPageWaits } from './page-waits.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { isCaseHeld } from './area-files.ts'
 import { deleteSetRuns, forgetSetRuns } from './case-sets.ts'
@@ -72,6 +73,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetTalks(tx, runIds)
   await forgetAskedTasks(tx, runIds)
   await forgetConnectionWaits(tx, runIds)
+  await forgetPageWaits(tx, runIds)
   await forgetNotes(tx, runIds)
   await forgetLeaving(tx, runIds)
   await forgetReadPages(tx, runIds)
@@ -132,6 +134,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at 
   await forgetTalks(tx, runs)
   await forgetAskedTasks(tx, runs)
   await forgetConnectionWaits(tx, runs)
+  await forgetPageWaits(tx, runs)
   await forgetNotes(tx, runs)
   await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)
@@ -171,6 +174,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetTalks(tx, runs)
   await forgetAskedTasks(tx, runs)
   await forgetConnectionWaits(tx, runs)
+  await forgetPageWaits(tx, runs)
   await forgetNotes(tx, runs)
   await forgetLeaving(tx, runs)
   await forgetReadPages(tx, runs)

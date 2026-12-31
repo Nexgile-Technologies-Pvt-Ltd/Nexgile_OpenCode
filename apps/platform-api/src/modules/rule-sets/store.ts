@@ -167,14 +167,14 @@ export async function listPlaces(tx: OrgTx, setId: string, { q, offset }: { q: s
   return { items, total, nextOffset: offset + items.length < total && items.length > 0 ? offset + items.length : null }
 }
 
-/** What can get the set, by name, those that begin with the words first. The doors are few and always the same: the page shows all of them, in its own words. */
-export async function findPlaces(tx: OrgTx, setId: string, kind: RulePlace, q: string): Promise<{ found: RulePlaceCandidate[]; more: boolean }> {
+/** What can have a set, by name, those that begin with the words first. The doors are few and always the same: the page shows all of them, in its own words. */
+export async function findPlaces(tx: OrgTx, setId: string | null, kind: RulePlace, q: string): Promise<{ found: RulePlaceCandidate[]; more: boolean }> {
   const words = like(q)
   const begins = words.slice(1)
-  const has = (column: SqlFragment, id: SqlFragment) => tx.fragment`exists (select 1 from org_rule_set_places p where p.org_id = ${tx.orgId} and p.set_id = ${setId} and p.${column} = ${id})`
+  const has = (column: SqlFragment, id: SqlFragment) => tx.fragment`exists (select 1 from org_rule_set_places p where p.org_id = ${tx.orgId} and p.set_id = ${setId}::uuid and p.${column} = ${id})`
   const none = tx.fragment`null::uuid as "workspaceId", null::text as text, null::int as people`
   if (kind === 'door') {
-    const given = new Set((await tx.named('rule_sets.doors')<{ door: string }>`select door from org_rule_set_places where org_id = ${tx.orgId} and set_id = ${setId} and door is not null`).map((r) => r.door))
+    const given = new Set((await tx.named('rule_sets.doors')<{ door: string }>`select door from org_rule_set_places where org_id = ${tx.orgId} and set_id = ${setId}::uuid and door is not null`).map((r) => r.door))
     return { found: RULE_DOORS.map((door) => ({ kind, id: door, name: door, about: about({ workspaceId: null, text: null, people: null }), has: given.has(door) })), more: false }
   }
   const from: Record<Exclude<RulePlace, 'door'>, SqlFragment> = {
@@ -182,10 +182,10 @@ export async function findPlaces(tx: OrgTx, setId: string, kind: RulePlace, q: s
     group: tx.fragment`select g.id::text as id, g.name::text as name, null::uuid as "workspaceId", null::text as text, ${peopleInGroup(tx, tx.fragment`g.id`)} as people, ${has(tx.fragment`group_id`, tx.fragment`g.id`)} as has from org_groups g where g.org_id = ${tx.orgId}`,
     directory: tx.fragment`select d.id::text as id, d.display_name::text as name, null::uuid as "workspaceId", null::text as text, ${peopleInDirectoryGroup(tx, tx.fragment`d.id`)} as people, ${has(tx.fragment`directory_group_id`, tx.fragment`d.id`)} as has from org_directory_groups d where d.org_id = ${tx.orgId}`,
     workspace: tx.fragment`select w.id::text as id, w.name, null::uuid as "workspaceId", ${PERSON(tx, tx.fragment`o`)} as text, null::int as people,
-      exists (select 1 from org_rule_set_places p where p.org_id = ${tx.orgId} and p.set_id = ${setId} and p.workspace_id = w.id and p.task is null) as has
+      exists (select 1 from org_rule_set_places p where p.org_id = ${tx.orgId} and p.set_id = ${setId}::uuid and p.workspace_id = w.id and p.task is null) as has
       from workspaces w join users o on o.id = w.owner_user_id where w.org_id = ${tx.orgId} and w.kind = 'interactive' and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'`,
     task: tx.fragment`select t.task_id as id, t.name, t.workspace_id as "workspaceId", w.name as text, null::int as people,
-      exists (select 1 from org_rule_set_places p where p.org_id = ${tx.orgId} and p.set_id = ${setId} and p.workspace_id = t.workspace_id and p.task = t.task_id) as has
+      exists (select 1 from org_rule_set_places p where p.org_id = ${tx.orgId} and p.set_id = ${setId}::uuid and p.workspace_id = t.workspace_id and p.task = t.task_id) as has
       from cowork_tasks t join workspaces w on w.id = t.workspace_id and w.state not in ('deleting', 'deleted') where t.org_id = ${tx.orgId} and t.gone_at is null`,
     automation: tx.fragment`select a.id::text as id, a.name, null::uuid as "workspaceId", s.name as text, null::int as people, ${has(tx.fragment`automation_id`, tx.fragment`a.id`)} as has
       from automations a join spec_projects s on s.org_id = a.org_id and s.id = a.project_id where a.org_id = ${tx.orgId}`,

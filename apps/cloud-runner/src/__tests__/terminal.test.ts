@@ -624,6 +624,22 @@ describe('shared terminals (C15)', () => {
     expect(terminals.openedBy('s1')).toBe(B.sub)
   })
 
+  it('CTL-6: everybody who opened a shell or wrote into it is at it, from before it starts until it ends', async () => {
+    const { rpc, terminals, launched } = setup()
+    expect(terminals.peopleAt('s1')).toEqual([])
+    const opening = rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await opening
+    expect([terminals.peopleAt('s1'), terminals.peopleAt('s2'), launched.length]).toEqual([[A.sub], [], 1])
+    await rpc.call(B, RPC_CHANNELS.terminal.OPEN, 's1')
+    expect(terminals.peopleAt('s1')).toEqual([A.sub])
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect(terminals.peopleAt('s1').sort()).toEqual([A.sub, B.sub].sort())
+    await rpc.call(B, RPC_CHANNELS.terminal.RESTART, 's1')
+    expect(terminals.peopleAt('s1')).toEqual([B.sub])
+    await rpc.call(B, RPC_CHANNELS.terminal.CLOSE, 's1')
+    expect(terminals.peopleAt('s1')).toEqual([])
+  })
+
   it('a refused write (over 64 KiB) is neither input nor a shared write, and nothing reaches the shell (N1)', async () => {
     const { rpc, logged, terminals, pty } = setup()
     await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')

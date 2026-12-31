@@ -184,6 +184,7 @@ describe('the fields of the organisation', () => {
     expect((await r.call(r.admin, 'PATCH', `/fields/${module.id}`, { name: 'SAP part', kind: 'choice', choices: ['FI', 'HR', 'MM', 'SD'], several: true, isRequired: true, changedBy: 'answers', revision: 1 })).status).toBe(200)
     expect((await r.call(r.admin, 'DELETE', `/fields/${module.id}`)).status).toBe(204)
     expect((await r.call(r.admin, 'DELETE', `/fields/${module.id}`)).status).toBe(404)
+    expect((await r.call(r.viewer, 'GET', `/values?note=${module.id}`)).status).toBe(404)
     expect((await r.call(r.admin, 'PATCH', `/fields/${module.id}`, { name: 'x', kind: 'text', revision: 2 })).status).toBe(404)
     const told = (await r.audits('studio.registry.field_changed')).slice(-3)
     expect(told.map(({ actor, details }) => [actor, details.change, details.kind, details.changedBy])).toEqual([[r.admin.userId, 'made', 'choice', 'edit'], [r.owner.userId, 'changed', 'choice', 'answers'], [r.admin.userId, 'deleted', 'choice', 'answers']])

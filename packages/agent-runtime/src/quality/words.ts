@@ -1,7 +1,7 @@
 /** What people think of a run, and what judges and people have written about it (QUA-2), for whoever may read it. */
 import type { Clock } from '../contracts/index.ts'
 import { readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { forgetNotRight, getRun, holdEntryStates, isRunDeleted, type JudgedPieceRow, type JudgedRunRow, listMarks, type MarkRow, putMark, type ScoreRow, type Store, type WrongAnswer } from '../store/index.ts'
+import { forgetNotRight, getRun, holdEntryStates, isRunDeleted, type JudgedPieceRow, type JudgedRunRow, listJudgedRuns, listMarks, listSaidBeside, type MarkRow, putMark, type ScoreRow, type Store, type WrongAnswer } from '../store/index.ts'
 import { askedIn, type Releases, tellNotRight } from './not-right.ts'
 import { closeWords, openWords, type Writer, writerOf } from './reasons.ts'
 
@@ -69,4 +69,19 @@ export async function openReasons<Row extends { runId: string; caseId: string; s
   return Promise.all(rows.map((row) => Promise.all(row.scores.map(async ({ reason, ...one }) => ({
     ...one, reason: await openWords(store.objects, { areaId, runId: row.runId }, writer(row, one.judge), keyOf.get(row.caseId) ?? null, reason),
   }) as Read<Row['scores'][number], 'reason'>))))
+}
+
+/** What the judges say who did not find the work of a run good, in the daily sample and beside it. `agent`: only of its work. */
+export async function whyNotGood(options: Pick<WordsOptions, 'store' | 'keys'>, areaId: string, { runId, caseId, agent }: { runId: string; caseId: string; agent: string | null }): Promise<Array<{ title: string; reason: string }>> {
+  const { rows, beside, key } = await options.store.inArea(areaId, async (tx) => ({ rows: await listJudgedRuns(tx, { runId }), beside: await listSaidBeside(tx, runId), key: await readCaseKey(options.keys, tx, { areaId, caseId }) }), 'quality.not_good')
+  const isIts = (row: { agent: string }) => agent === null || row.agent === agent
+  const said = await reasonsOf(options, areaId, rows.filter((row) => row.isLow && isIts(row)))
+  // of the whole conversation, which counts for the run that ended it, of one call, and in rounds that somebody asked for
+  const others = await Promise.all(beside.filter(isIts).map(async ({ reason, ...row }) => {
+    const writer = row.round === null ? writerOf(row.piece, row.agent, row.judge) : { round: row.round, agent: row.agent, judge: row.judge }
+    return { ...row, reason: await openWords(options.store.objects, { areaId, runId }, writer, key, reason) }
+  }))
+  const low = [...said.flat(), ...others].flatMap(({ title, result, goodFrom, reason }) => (result !== null && result < goodFrom && reason ? [{ title, reason }] : []))
+  // the same judge can have said the same in two of them
+  return [...new Map(low.map((one) => [`${one.title}\n${one.reason}`, one])).values()]
 }

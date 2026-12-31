@@ -57,8 +57,8 @@ ports: [5173, "6006"]
       ],
       check: { label: 'npm test', command: { line: 'npm test', strict: true }, folder: '', minutes: 30 },
       variables: { NODE_ENV: 'test', RETRIES: '3', DEBUG: 'false' },
-      pathBefore: [],
-      pathAfter: ['~/.local/tools/bin'],
+      pathBefore: ['~/.local/tools/bin'],
+      pathAfter: [],
       secrets: ['NPM_TOKEN'],
       rebuild: ['nightly'],
       watch: ['requirements/*.txt'],
@@ -145,9 +145,48 @@ ports: [5173, "6006"]
   })
 
   test('a field that nobody knows is noted, and the rest is used', () => {
-    const r = own('steps: [npm ci]\nservices: [postgres]\n')
+    const r = own('steps: [npm ci]\nmachines: [large]\n')
     expect(r.problems).toEqual([])
-    expect(r.notes).toContainEqual({ file: ENVIRONMENT_FILE, field: 'services', state: 'not_understood', code: 'unknown' })
+    expect(r.notes).toContainEqual({ file: ENVIRONMENT_FILE, field: 'machines', state: 'not_understood', code: 'unknown' })
+  })
+
+  describe('databases (MCH-6)', () => {
+    const services = (yaml: string) => own(`services:${yaml}`)
+    test('as a list, as names with a version, and with all that can be said of one', () => {
+      expect(services(' [postgres, redis]\n').description.services).toEqual({ postgres: {}, redis: {} })
+      expect(services(' postgres\n').description.services).toEqual({ postgres: {} })
+      expect(services('\n  postgresql: 18\n  mysql: "8.4"\n  valkey:\n').description.services).toEqual({ postgres: { version: '18' }, mysql: { version: '8.4' }, redis: {} })
+      expect(services('\n  postgres: true\n  mysql: 8\n  redis: false\n').description.services).toEqual({ postgres: {}, mysql: { version: '8.4' } })
+      expect(services('\n  postgres: { version: 16.4, port: 5433, fill: ./db/seed.sql, variables: SHOP_DB }\n').description.services).toEqual({ postgres: { version: '16', port: 5433, fill: 'db/seed.sql', variables: ['SHOP_DB'] } })
+    })
+    test('it is used, and a description with nothing else is not empty', () => {
+      const r = services(' [redis]\n')
+      expect(r.notes).toContainEqual({ file: ENVIRONMENT_FILE, field: 'services', state: 'used' })
+      expect(isEmptyDescription(r.description)).toBe(false)
+      expect(own('services: []\n').description.services).toBeUndefined()
+      expect(own('steps: [npm ci]\n').description).not.toHaveProperty('services')
+    })
+    test('what is wrong is said with its field and line, and none of them is half used', () => {
+      const cases: Array<[string, string, string]> = [
+        [' [mongo]', 'services', '"mongo" is not one of postgres, mysql, redis'],
+        [' [toString]', 'services', '"toString" is not one of'],
+        ['\n  postgres: 9.6', 'services.postgres.version', 'There is 18, 17, 16'],
+        ['\n  postgres: { image: x }', 'services.postgres', '"image" is not known here'],
+        ['\n  postgres: { port: 80 }', 'services.postgres.port', 'from 1024 to 65535'],
+        ['\n  postgres: { port: "5432" }', 'services.postgres.port', 'from 1024 to 65535'],
+        ['\n  postgres: { fill: ../x.sql }', 'services.postgres.fill', 'inside the repository'],
+        ['\n  postgres: { fill: /etc/passwd }', 'services.postgres.fill', 'inside the repository'],
+        ['\n  postgres: { version: [16] }', 'services.postgres.version', 'a number, such as 16'],
+        ['\n  redis: { variables: [PATH] }', 'services.redis.variables', 'the workspace itself uses'],
+        ['\n  redis: { variables: [1] }', 'services.redis.variables', 'is a text'],
+        ['\n  redis: { port: 5432 }\n  postgres:', 'services.postgres.port', 'cannot have the same port'],
+      ]
+      for (const [yaml, field, message] of cases) {
+        const r = services(`${yaml}\n`)
+        expect(r.problems.map((p) => [p.field, p.message.includes(message), p.line]), yaml).toEqual([[field, true, 1]])
+        expect(r.description.services).toBeUndefined()
+      }
+    })
   })
 
   test('names of the prototype are ordinary names', () => {

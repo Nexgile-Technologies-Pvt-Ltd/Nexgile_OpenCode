@@ -112,7 +112,8 @@ test('what starts while the home is open is there within five seconds, changes i
   await expect(line(page, 'chat_answer')).toContainText(w('answering'), LIVE)
   // two more kinds that need a runner
   await agentsDo(o, [['aRecoveryRun', { areas: ['done', 'running', 'waiting'] }], ['aJob', {}]])
-  await expect(line(page, 'recovery_run')).toContainText(w('areas_other', { done: 1, total: 3 }), LIVE)
+  // where Specs is in full depth it counts the features that have their page (WHL-4), as this one has none
+  await expect(line(page, 'recovery_run')).toContainText(new RegExp(`${w('areas_other', { done: 1, total: 3 })}|(?<!\\d)${w('written_other', { total: 0 })}`), LIVE)
   await expect(line(page, 'document_job')).toBeVisible(LIVE)
   await expect(read(page, 5)).toBeVisible()
 

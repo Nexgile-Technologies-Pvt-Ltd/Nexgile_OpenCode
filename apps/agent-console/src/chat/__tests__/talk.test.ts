@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { ApiError, Unreachable } from '../../api/client.ts'
 import type { Console } from '../../state/console.tsx'
-import { type AnswerMessage, type Message, type Part, partsOf, Talk, textOf, withPiece } from '../talk.ts'
+import { type AnswerMessage, mayRead, type Message, type Part, partsOf, Talk, textOf, withPiece } from '../talk.ts'
 import { answer, approval, person, tool } from './made-up.ts'
 
 type Told = Parameters<typeof withPiece>[1]
@@ -252,6 +252,17 @@ describe('a conversation on a page', () => {
     // the first was on its way, and one more behind it is enough for the four others
     expect(page.asked).toHaveLength(3)
   })
+})
+
+test('while the pages of a long file are read, or may be, the page asks again soon, and otherwise the events tell it', () => {
+  const file: Part<'file'> = { kind: 'file', id: 'f1', name: 'plans.pdf', type: 'application/pdf', size: 9, isDrawn: false }
+  const [withFile, works] = [{ ...person(2), parts: [file] }, (more: Partial<AnswerMessage> = {}) => answer(2, { state: 'works', parts: [], ...more })]
+  expect(mayRead([withFile, works()])).toBe(true)
+  expect(mayRead([withFile, works({ reads: { name: 'plans.pdf', pages: { read: 1, of: 9 } }, parts: [tool()] })])).toBe(true)
+  expect(mayRead([withFile, works({ parts: [tool()] })])).toBe(false)
+  expect(mayRead([person(2), works()])).toBe(false)
+  expect(mayRead([{ ...person(1), parts: [file] }, answer(1), person(2), works()])).toBe(false)
+  expect(mayRead([withFile, answer(2)])).toBe(false)
 })
 
 test('a part knows its kind', () => {

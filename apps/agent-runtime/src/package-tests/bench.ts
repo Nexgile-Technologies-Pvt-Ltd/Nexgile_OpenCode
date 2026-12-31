@@ -26,6 +26,7 @@ import { enginePart } from '../engine-part.ts'
 import { hasFeature } from '../features.ts'
 import { startProgram, type PartsBase, type Program, type ProgramOptions } from '../program.ts'
 import type { Part } from '../parts.ts'
+import { KEYS_OF_TESTS } from '../protect-keys.ts'
 import { releasesPart } from '../releases-part.ts'
 import type { Runtime } from '../runtime.ts'
 import { SettingsError, type AreaSettings, type Settings } from '../settings.ts'
@@ -33,7 +34,7 @@ import { SharedTime, TestClock } from './clock.ts'
 import { basesOf, furnishBase, type TestBase } from './bases.ts'
 import { type Shelf, TestDocuments } from './documents.ts'
 import { OneWait } from './one-wait.ts'
-import { TestPages } from './pages.ts'
+import { searchFor, TestPages } from './pages.ts'
 import { TestRepositories } from './repositories.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
@@ -290,7 +291,7 @@ export class ProgramBench implements Bench {
       const { kind, sites } = pkg.connections!.connections[connection]!
       if (kind === 'web') {
         const pages = read(connection, 'pages', TestPagesSchema)
-        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites, programs: this.forPrograms(connection) })]
+        return [connection, () => this.pages.shelf({ areaId, connection, pages, sites, search: searchFor(pkg, connection), programs: this.forPrograms(connection) })]
       }
       if (kind === 'git') {
         const { repositories } = start[connection] === undefined ? { repositories: [] } : read<{ repositories: TestRepository[] }>(connection, 'repositories', TestRepositoriesSchema)
@@ -532,7 +533,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), protectKeys: KEYS_OF_TESTS, computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     for (const id of left) inTime(endRuns(program.runtime, id), this.options.endRunsMs ?? END_RUNS_MS).catch(() => {})
     return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }

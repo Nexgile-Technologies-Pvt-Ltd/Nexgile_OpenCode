@@ -13,6 +13,7 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+connection_choices.list GET /api/v1/areas/{area}/connection-choices
 secrets.list GET /api/v1/areas/{area}/secrets
 secrets.make POST /api/v1/areas/{area}/secrets
 secrets.choices GET /api/v1/areas/{area}/secret-choices
@@ -21,6 +22,10 @@ secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
 secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
 secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
 secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
 secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
 secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
 secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -296,6 +301,7 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+outside_places.get GET /api/v1/areas/{area}/outside-places
 page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
@@ -329,6 +335,8 @@ mail_designs.get GET /api/v1/areas/{area}/mail-designs
 mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+public_agents.list GET /api/v1/areas/{area}/public-agents
+public_agents.unanswered GET /api/v1/areas/{area}/public-agents/{agent}/unanswered
 libraries.get GET /api/v1/areas/{area}/libraries
 grpc.look GET /api/v1/areas/{area}/grpc
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
@@ -361,7 +369,7 @@ class MeAreasSees(_MeAreasSees):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     isCheck: Any
 
 
@@ -774,6 +782,8 @@ class StartFormFiles(TypedDict):
     """Of `starts.form`."""
 
     most: int
+    ofArea: int
+    together: int | None
     lookedBy: str | None
 
 
@@ -783,6 +793,41 @@ class StartFormExamples(TypedDict):
     id: str
     title: str
     input: dict[str, Any]
+
+
+class StartFormConnectionsChoicesLeadsTo(TypedDict):
+    """Of `starts.form`."""
+
+    connection: str
+    kind: str | None
+    host: str | None
+    state: Literal["works", "away", "paused", "not_tested", "gone"] | str
+
+
+class StartFormConnectionsChoicesForKeys(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    name: str | None
+
+
+class StartFormConnectionsChoicesFor(TypedDict):
+    """Of `starts.form`."""
+
+    roles: list[str]
+    keys: list[StartFormConnectionsChoicesForKeys]
+
+
+StartFormConnectionsChoices = TypedDict("StartFormConnectionsChoices", {"key": "str", "title": "str", "isForYou": "bool", "leadsTo": "StartFormConnectionsChoicesLeadsTo | None", "for": "StartFormConnectionsChoicesFor | None"})
+
+
+class StartFormConnections(TypedDict):
+    """Of `starts.form`."""
+
+    name: str
+    title: str | None
+    usual: str | None
+    choices: list[StartFormConnectionsChoices]
 
 
 class StartForm(TypedDict):
@@ -801,6 +846,7 @@ class StartForm(TypedDict):
     isInYourName: bool
     files: StartFormFiles | None
     examples: list[StartFormExamples]
+    connections: list[StartFormConnections]
 
 
 class _StartRequestWebhook(TypedDict, total=False):
@@ -829,6 +875,7 @@ class StartRequestTryAgain(_StartRequestTryAgain):
 
 
 class _StartRequest(TypedDict, total=False):
+    connections: dict[str, str]
     package: str
     trigger: str
     inMyName: bool
@@ -1009,6 +1056,7 @@ class FileInfo(TypedDict):
     until: str | None
     run: str | None
     written: FileInfoWritten | None
+    isShut: bool
     read: FileInfoRead | None
     recognised: FileInfoRecognised | None
     hasPictures: bool
@@ -1107,6 +1155,7 @@ class RunFile(TypedDict):
     until: str | None
     run: str | None
     written: RunFileWritten | None
+    isShut: bool
     read: RunFileRead | None
     recognised: RunFileRecognised | None
     hasPictures: bool
@@ -1127,10 +1176,17 @@ class RunRowStartedBy(TypedDict):
     name: str | None
 
 
+class RunRowWaitsForPages(TypedDict):
+    """Of `runs.list`."""
+
+    read: int
+    of: int
+
+
 class RunRowWaitsFor(TypedDict):
     """Of `runs.list`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1138,6 +1194,7 @@ class RunRowWaitsFor(TypedDict):
     key: str | None
     since: str
     until: str | None
+    pages: RunRowWaitsForPages | None
 
 
 class RunRowDoor(TypedDict):
@@ -1145,6 +1202,15 @@ class RunRowDoor(TypedDict):
 
     agent: str
     namedCase: bool
+
+
+class RunRowConnections(TypedDict):
+    """Of `runs.list`."""
+
+    name: str
+    nameTitle: str | None
+    key: str
+    title: str | None
 
 
 class RunRowFactsTools(TypedDict):
@@ -1168,6 +1234,7 @@ class RunRowFacts(TypedDict):
 
 
 class _RunRow(TypedDict, total=False):
+    connections: list[RunRowConnections]
     facts: RunRowFacts | None
 
 
@@ -1210,10 +1277,17 @@ class RunInfoStartedBy(TypedDict):
     name: str | None
 
 
+class RunInfoWaitsForPages(TypedDict):
+    """Of `runs.get`."""
+
+    read: int
+    of: int
+
+
 class RunInfoWaitsFor(TypedDict):
     """Of `runs.get`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1221,6 +1295,7 @@ class RunInfoWaitsFor(TypedDict):
     key: str | None
     since: str
     until: str | None
+    pages: RunInfoWaitsForPages | None
 
 
 class RunInfoDoor(TypedDict):
@@ -1228,6 +1303,15 @@ class RunInfoDoor(TypedDict):
 
     agent: str
     namedCase: bool
+
+
+class RunInfoConnections(TypedDict):
+    """Of `runs.get`."""
+
+    name: str
+    nameTitle: str | None
+    key: str
+    title: str | None
 
 
 class RunInfoRelease(TypedDict):
@@ -1482,6 +1566,7 @@ class RunInfoBudget(_RunInfoBudgetAlways, _RunInfoBudget):
 
 
 class _RunInfo(TypedDict, total=False):
+    connections: list[RunInfoConnections]
     others: RunInfoOthers
     hasTries: bool
     throughKey: RunInfoThroughKey

@@ -10,6 +10,7 @@ connections.get GET /api/v1/areas/{area}/connections/{connection}
 connections.test POST /api/v1/areas/{area}/connections/{connection}/test
 connections.uses GET /api/v1/areas/{area}/connections/{connection}/uses
 connections.changes GET /api/v1/areas/{area}/connections/{connection}/changes
+connection_choices.list GET /api/v1/areas/{area}/connection-choices
 secrets.list GET /api/v1/areas/{area}/secrets
 secrets.make POST /api/v1/areas/{area}/secrets
 secrets.choices GET /api/v1/areas/{area}/secret-choices
@@ -18,6 +19,10 @@ secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
 secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
 secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
 secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
 secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
 secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
 secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -293,6 +298,7 @@ files.pages GET /api/v1/areas/{area}/files/{file}/pages
 files.page GET /api/v1/areas/{area}/files/{file}/pages/{page}
 files.page_picture GET /api/v1/areas/{area}/files/{file}/pages/{page}/picture
 files.table GET /api/v1/areas/{area}/files/{file}/table
+outside_places.get GET /api/v1/areas/{area}/outside-places
 page_reading.get GET /api/v1/areas/{area}/page-reading
 files.versions GET /api/v1/areas/{area}/files/{file}/versions
 files.lines GET /api/v1/areas/{area}/files/{file}/lines
@@ -326,6 +332,8 @@ mail_designs.get GET /api/v1/areas/{area}/mail-designs
 mail_designs.shown GET /api/v1/areas/{area}/mail-designs/{design}/shown
 webhooks.list GET /api/v1/areas/{area}/webhooks
 webhook_calls.list GET /api/v1/areas/{area}/webhook-calls
+public_agents.list GET /api/v1/areas/{area}/public-agents
+public_agents.unanswered GET /api/v1/areas/{area}/public-agents/{agent}/unanswered
 libraries.get GET /api/v1/areas/{area}/libraries
 grpc.look GET /api/v1/areas/{area}/grpc
 telemetry.content GET /api/v1/areas/{area}/telemetry/content
@@ -357,7 +365,7 @@ export interface MeAreas {
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   isCheck?: unknown
 }
 
@@ -711,6 +719,8 @@ export interface StartFormNeedsPerson {
 /** Of `starts.form`. */
 export interface StartFormFiles {
   most: number
+  ofArea: number
+  together: number | null
   lookedBy: string | null
 }
 
@@ -719,6 +729,43 @@ export interface StartFormExamples {
   id: string
   title: string
   input: Record<string, unknown>
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnectionsChoicesLeadsTo {
+  connection: string
+  kind: string | null
+  host: string | null
+  state: 'works' | 'away' | 'paused' | 'not_tested' | 'gone' | (string & {})
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnectionsChoicesForKeys {
+  id: string
+  name: string | null
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnectionsChoicesFor {
+  roles: Array<string>
+  keys: Array<StartFormConnectionsChoicesForKeys>
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnectionsChoices {
+  key: string
+  title: string
+  isForYou: boolean
+  leadsTo: StartFormConnectionsChoicesLeadsTo | null
+  for: StartFormConnectionsChoicesFor | null
+}
+
+/** Of `starts.form`. */
+export interface StartFormConnections {
+  name: string
+  title: string | null
+  usual: string | null
+  choices: Array<StartFormConnectionsChoices>
 }
 
 /** Of `starts.form`. */
@@ -736,6 +783,7 @@ export interface StartForm {
   isInYourName: boolean
   files: StartFormFiles | null
   examples: Array<StartFormExamples>
+  connections: Array<StartFormConnections>
 }
 
 /** Of `runs.start`. */
@@ -758,6 +806,7 @@ export interface StartRequestTryAgain {
 /** Of `runs.start`. */
 export interface StartRequest {
   input: Record<string, unknown>
+  connections?: Record<string, string>
   package?: string
   trigger?: string
   inMyName?: boolean
@@ -909,6 +958,7 @@ export interface FileInfo {
   until: string | null
   run: string | null
   written: FileInfoWritten | null
+  isShut: boolean
   read: FileInfoRead | null
   recognised: FileInfoRecognised | null
   hasPictures: boolean
@@ -997,6 +1047,7 @@ export interface RunFile {
   until: string | null
   run: string | null
   written: RunFileWritten | null
+  isShut: boolean
   read: RunFileRead | null
   recognised: RunFileRecognised | null
   hasPictures: boolean
@@ -1016,8 +1067,14 @@ export interface RunRowStartedBy {
 }
 
 /** Of `runs.list`. */
+export interface RunRowWaitsForPages {
+  read: number
+  of: number
+}
+
+/** Of `runs.list`. */
 export interface RunRowWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1025,12 +1082,21 @@ export interface RunRowWaitsFor {
   key: string | null
   since: string
   until: string | null
+  pages: RunRowWaitsForPages | null
 }
 
 /** Of `runs.list`. */
 export interface RunRowDoor {
   agent: string
   namedCase: boolean
+}
+
+/** Of `runs.list`. */
+export interface RunRowConnections {
+  name: string
+  nameTitle: string | null
+  key: string
+  title: string | null
 }
 
 /** Of `runs.list`. */
@@ -1067,6 +1133,7 @@ export interface RunRow {
   costUsd: string
   waitsFor: Array<RunRowWaitsFor>
   door: RunRowDoor | null
+  connections?: Array<RunRowConnections>
   workflowTitle: string | null
   facts?: RunRowFacts | null
 }
@@ -1086,8 +1153,14 @@ export interface RunInfoStartedBy {
 }
 
 /** Of `runs.get`. */
+export interface RunInfoWaitsForPages {
+  read: number
+  of: number
+}
+
+/** Of `runs.get`. */
 export interface RunInfoWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1095,12 +1168,21 @@ export interface RunInfoWaitsFor {
   key: string | null
   since: string
   until: string | null
+  pages: RunInfoWaitsForPages | null
 }
 
 /** Of `runs.get`. */
 export interface RunInfoDoor {
   agent: string
   namedCase: boolean
+}
+
+/** Of `runs.get`. */
+export interface RunInfoConnections {
+  name: string
+  nameTitle: string | null
+  key: string
+  title: string | null
 }
 
 /** Of `runs.get`. */
@@ -1333,6 +1415,7 @@ export interface RunInfo {
   costUsd: string
   waitsFor: Array<RunInfoWaitsFor>
   door: RunInfoDoor | null
+  connections?: Array<RunInfoConnections>
   release: RunInfoRelease
   parentRunId: string | null
   children: Array<RunInfoChildren>

@@ -109,6 +109,8 @@ export const PROJECT_HOME_LIMITS = {
   chatQuestionDays: 35,
   /** The days for which pages that the agent wrote in a chat of theirs or in a long run of theirs, and that nobody took over, wait there. */
   writtenPageDays: 35,
+  /** Pages of a long run whose report is read for the home, when no flag is open in them: reading it takes about 3 ms for each page. */
+  reportPages: 150,
   /** SHL-4: the documents, and the work items, that one question about the last opened ones may name. */
   opened: 10,
   /** QAL: with fewer things opened than this the answer says where to begin: so many documents of each kind, and so many names. */
@@ -387,7 +389,7 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
  * A `page_alert` is one of the alerts beside a page that the person looks after (PGE-6): those of `HOME_PAGE_ALERTS`, because the heavier
  * ones are there as a `difference` or a `comment`. A `chat_question` is a chat of the person with the agent that ended with questions to
  * them (GRN-2): the agent goes on once they answered. A `written_page` is a chat of theirs with pages that the agent wrote and nobody took over yet (BIG). A `long_run` is one of theirs that
- * writes the product and does not go on without them, or whose pages nobody took over yet (WLK-1). `past_work` is the reading of the work already done that they started: it does not go on
+ * writes the product and does not go on without them, or whose pages nobody took over yet, or have open flags since (WLK-1; `waiting` counts these). `past_work` is the reading of the work already done that they started: it does not go on
  * without them, or its finished items wait for somebody who takes them over (PAS-2). An `open_point` is one that somebody gave the person to decide (REG-1);
  * `proposed_point` is one entry for all that their agent proposed and nobody accepted yet.
  */
@@ -424,8 +426,8 @@ export const PROJECT_WAIT_KINDS = [
 ] as const
 export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
 
-/** What a long run needs of its person: a yes to its tree, that it goes on after a pause, or somebody who takes its pages over. */
-export const LONG_RUN_NEEDS = ['tree', 'go_on', 'pages'] as const
+/** What a long run needs of its person: a yes to its tree, that it goes on after a pause, somebody who takes its pages over, or, once they are in the project, who decides what stands open in them. */
+export const LONG_RUN_NEEDS = ['tree', 'go_on', 'pages', 'decisions'] as const
 export type LongRunNeed = (typeof LONG_RUN_NEEDS)[number]
 
 /** What the reading of the work already done needs of its person: that it goes on after a pause, or somebody who looks at the finished items and takes them over. */

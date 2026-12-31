@@ -24,6 +24,7 @@ export const waitingId = (entry: OrgHomeWaitingEntry): string => {
     case 'comments': return `comments:${entry.threadId}`
     case 'join_requests': return 'join_requests'
     case 'role_requests': return 'role_requests'
+    case 'budget_requests': return 'budget_requests'
   }
 }
 

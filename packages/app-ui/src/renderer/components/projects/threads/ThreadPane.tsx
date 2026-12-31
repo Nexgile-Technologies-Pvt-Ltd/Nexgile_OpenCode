@@ -54,6 +54,7 @@ import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
+import { ThreadIncident } from './ThreadIncident'
 import { ThreadOutside } from './ThreadOutside'
 import { TextWithCode } from './TextWithCode'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
@@ -129,7 +130,7 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   return { steps, more, rewind, state: stepsState(steps, failed), load }
 }
 
-export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
+export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsConnection, runInsights, changes, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
   workspaceId: string
   projectSlug: string
   thread: ThreadRecord
@@ -143,6 +144,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   runningElsewhere?: boolean
   /** Opened from What went wrong? in the project chat: it runs as the pane opens. */
   runInsights?: boolean
+  /** Opens at "Review changes". */
+  changes?: boolean
   /** Closes the panel: the project chat alone again. */
   onClose: () => void
   /** "Threads" in the header: back to the project's threads list. */
@@ -162,8 +165,9 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   const looksOnly = useLooksOnly(thread)
   const looksBack = !!thread.lastReport || (!!thread.stopped && thread.stopped.reason !== 'rewound') || !!thread.resolvedAt
   // Another thread opened here starts on its chat (on What went wrong? when opened from it).
-  const [view, setView] = useState<PaneView>(runInsights ? 'insights' : 'chat')
-  useEffect(() => { setView(runInsights ? 'insights' : 'chat') }, [thread.id, runInsights])
+  const first: PaneView = runInsights ? 'insights' : changes ? 'review' : 'chat'
+  const [view, setView] = useState<PaneView>(first)
+  useEffect(() => { setView(first) }, [thread.id, first])
   /** What Review changes lists: "#1 · 2 files, +61 −1". */
   const [changed, setChanged] = useState<string>()
   const toggle = (next: PaneView) => setView(current => (current === next ? 'chat' : next))
@@ -260,6 +264,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       <ThreadStartedLine thread={thread} />
       {/* DOR-1: who started it from outside the app, the words that came, and the way back. */}
       <ThreadOutside thread={thread} />
+      {/* AUT-6: what it found out about its alarm. */}
+      <ThreadIncident thread={thread} />
       {/* THR-10: what it waits for; its spend, and Approve / Deny at its budget. */}
       <ThreadWaitsLine thread={thread} threads={threads} ways />
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
@@ -528,6 +534,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
     onChatMatchInfoChange: undefined,
     // As Claude shows a turn: the model's words between its steps, not folded into "N steps"
     showTurnCommentary: true,
+    sendsWordsOnly: true,
     onSendMessage: (sessionId, message, attachments) => {
       // A reply the box handed over goes with the words (taken first, whatever happens next)
       const replyTo = takeOutgoingReply(sessionId)

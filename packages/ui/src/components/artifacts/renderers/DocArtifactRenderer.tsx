@@ -17,6 +17,7 @@ import { ShikiThemeProvider } from '../../../context/ShikiThemeContext'
 import { cn } from '../../../lib/utils'
 import { slideThere } from '../../../motion/reduced'
 import { ensureArtifactFonts, useArtifactTheme } from '../artifact-theme'
+import { DataInPictureContext } from '../../data-answer/actions'
 import { Markdown } from '../../markdown/Markdown'
 import { DOC_HEADING_PREFIX, contentsEntries, extractDocContents, type DocHeading } from './doc-contents'
 import { scrollParent } from './scroll-parent'
@@ -190,16 +191,18 @@ export function DocArtifactRenderer({ artifact, version, content, theme, surface
           <div className="artifact-doc-body">
             {/* Code blocks in the artifact's theme, not the app's */}
             <ShikiThemeProvider shikiTheme={theme === 'dark' ? 'github-dark' : 'github-light'}>
-            <Markdown
-              mode="full"
-              headingIdPrefix={DOC_HEADING_PREFIX}
-              showMermaidErrors
-              hideFirstMermaidExpand={false}
-              onUrlClick={onOpenUrl}
-              onFileClick={onOpenFile}
-            >
-              {doc.body}
-            </Markdown>
+              <DataInPictureContext.Provider value={surface === 'card'}>
+                <Markdown
+                  mode="full"
+                  headingIdPrefix={DOC_HEADING_PREFIX}
+                  showMermaidErrors
+                  hideFirstMermaidExpand={false}
+                  onUrlClick={onOpenUrl}
+                  onFileClick={onOpenFile}
+                >
+                  {doc.body}
+                </Markdown>
+              </DataInPictureContext.Provider>
             </ShikiThemeProvider>
           </div>
         </article>

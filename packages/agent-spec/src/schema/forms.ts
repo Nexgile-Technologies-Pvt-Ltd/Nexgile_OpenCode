@@ -45,6 +45,7 @@ export const FormFieldSchema = z
       z.strictObject({
         ...head('file'),
         ...FILE_FIELDS,
+        max_bytes: z.int().min(1).max(PACKAGE_LIMITS.answerFileBytes).describe('The largest file, in bytes.').optional(),
       }),
     ],
     { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? 'The kind of a field is one of "choice", "number", "date", "text" and "file".' : undefined) },

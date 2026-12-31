@@ -19,7 +19,7 @@ import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { inTurn, nearRule, type NearRule } from '@nexgile/spec-model/decided-rules'
 import { splitRuleRef } from '@nexgile/spec-model/feature-rules'
 import { buildRuleMeaningPrompt, parseRuleMeaningReply, RULE_MEANING_LIMITS, type RuleMeaningAnswer, type RuleMeaningInput, type RulePlaceText } from '@nexgile/spec-model/rule-meaning'
-import { likeness, stemsIn } from '@nexgile/spec-model/value-places'
+import { likeness, namesBoth, stemsIn } from '@nexgile/spec-model/value-places'
 import { buildValueMeaningPrompt, parseValueMeaningReply, VALUE_MEANING_LIMITS, type MeaningPlace } from '@nexgile/spec-model/value-meaning'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CODE_READING_LIMITS, type CodeReadingSearchRequest, type CodeReadingSearchResult } from '@nexgile/shared/protocol'
@@ -201,7 +201,8 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
           const meaning = answer.get(key)
           // somebody wrote another sentence there meanwhile, or said it already
           if (!p || !meaning || !isAsked(p) || p.sentence !== then.sentence) return []
-          return [{ ...p, means: meaning.same === null ? 'unsure' : meaning.same ? 'same' : 'other', why: meaning.why || null, judgedBy: 'agent' }]
+          const isUnsure = meaning.same === null || (meaning.same && change.facts.kind === 'value' && namesBoth(p.sentence, change.facts.was, change.facts.now))
+          return [{ ...p, means: isUnsure ? 'unsure' : meaning.same ? 'same' : 'other', why: meaning.why || null, judgedBy: 'agent' }]
         })
         await writePlaces(tx, said, await nowOf(tx))
       })

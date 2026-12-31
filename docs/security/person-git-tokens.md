@@ -2,7 +2,7 @@
 
 This page says what Nexgile keeps of a person's account at a Git server for commits and pull requests in their name (PRQ-6, #2320), who can use it,
 and how it ends. It is for whoever reviews the code of it or answers a customer's question. The guide for the people who use it is in
-[github-app.md](../cloud/github-app.md#whose-name-stands-on-commits).
+[github-app.md](../cloud/github-app.md#whose-name-stands-on-commits). Their own key for signing commits is no access, and is described in [signed commits](../cloud/signed-commits.md#your-own-key).
 
 ## What an organisation chooses decides what is kept
 
@@ -96,7 +96,9 @@ before the agent's first command. While the feature is off, or the organisation 
 
 - **A folder for each session** beside the runner's credential socket (`/run/nexgile/git/<name>`) has the session's Git settings and two sockets: one for the
   access that Git asks for, one for `gh`. The sandbox of the session shows this folder alone, read-only, and not the socket that all shared before.
-  When the first folder is made, that socket is made anew, so a command that began earlier has nothing more of it.
+  When the first folder is made, that socket is made anew, so a command that began earlier has nothing more of it. The runner's own
+  Git (the clones, the refreshes) has a second socket beside it, `git-credentials.sock.own`, which no command's sandbox shows and
+  which stays: a clone that is under way goes on.
 - **`git commit`** gets the person's name and address as settings of the command, which count more than those of the checkout. A hook refuses a commit
   that would have our bot's name where only the person's may stand.
 - **`git push`** goes to the platform's address (`pushInsteadOf`), and the access for it is asked for at that moment. **`git fetch`** goes to the Git server as

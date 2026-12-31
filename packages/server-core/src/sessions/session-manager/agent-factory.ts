@@ -75,6 +75,7 @@ import { loadLabelConfig } from '@nexgile/shared/labels/storage'
 import { extractLabelId, resolveSessionLabels } from '@nexgile/shared/labels'
 import { loadStatusConfig } from '@nexgile/shared/statuses/storage'
 import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
+import { forChat } from '@nexgile/shared/rule-sets/in-force'
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions, spawnRequestError } from '../spawn-options'
 import { answerCodeGraph, getCodeGraphAccess } from '../../services/code-graph'
@@ -127,11 +128,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
   await this.releaseIdleAgents({ roomMb: ROOM_FOR_TURN_MB, keep: managed.id })
 
   const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
-  const backendContext = resolveBackendContext({
+  const backendContext = forChat(managed.id, () => resolveBackendContext({
     sessionConnectionSlug: managed.llmConnection,
     workspaceDefaultConnectionSlug: workspaceConfig?.defaults?.defaultLlmConnection,
     managedModel: managed.model,
-  })
+  }))
   const connection = backendContext.connection
   const sigInput = {
     connection,
@@ -140,7 +141,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     resolvedModel: backendContext.resolvedModel,
   }
   const runtimeSignature = buildBackendRuntimeSignature(sigInput)
-  const restartSignature = buildRestartRequiredSignature(sigInput)
+  const restartSignature = forChat(managed.id, () => buildRestartRequiredSignature(sigInput))
 
   if (!managed.agent) {
     const end = perf.start('agent.create', { sessionId: managed.id })
@@ -888,6 +889,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           emulation: (action) => bpm.browserEmulationAsync(sid, browserSession, action),
           redactSecrets: (text) => bpm.redactBrowserSecretsAsync(sid, text),
           pageTool: (request) => bpm.browserPageToolAsync(sid, browserSession, request),
+          ...(bpm.checkPageEdits && {
+            pageEdits: {
+              onPage: async () => {
+                const own = (await listWindows()).find(one => (one.boundSessionId ?? one.ownerSessionId) === sid && (one.browserSession || DEFAULT_BROWSER_SESSION) === browserSession)
+                return own ? bpm.pageEditsOnPage?.(own.id) ?? 0 : 0
+              },
+              check: async () => bpm.checkPageEdits!(await resolveSessionBrowserInstance('browser_check_edits')),
+            },
+          }),
         }
       }
       sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })

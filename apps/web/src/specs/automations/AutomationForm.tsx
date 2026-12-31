@@ -19,20 +19,20 @@ import {
   AGENT_PROMPT_READ_TOOL_NAMES,
   AGENT_PROMPT_TOOL_POLICIES,
   AGENT_PROMPT_WRITE_TOOL_NAMES,
-  AUTOMATION_APPROVAL_TRIGGER_TYPES,
   AUTOMATION_DOCUMENT_KINDS,
   AUTOMATION_LABEL_STARTER_ROLES,
   AUTOMATION_LIMITS,
   AUTOMATION_PHASES,
-  AUTOMATION_TESTS_TRIGGER_TYPES,
-  AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
+  TRIGGER_GROUPS,
+  triggersInGroup,
   WORK_ITEM_TYPES,
   type AgentPromptToolPolicy,
   type AutomationActionType,
   type GitProvider,
   type ModelWork,
   type ReleaseBranch,
+  type TriggerGroup,
   bodyTemplateIsJson,
   isPhaseTriggerType,
 } from '@nexgile/platform-client'
@@ -43,6 +43,7 @@ import { ROLE_KEYS } from '../components/parts'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import { TRIGGER_NAMES } from '../../shell/trigger-names'
 import { mayChooseModel } from '../model-words/model-words'
 import type { ModelWordsHere } from '../model-words/use-model-words'
 import { ModelWordPicker } from '../model-words/ModelWordPicker'
@@ -54,7 +55,6 @@ import {
   DOCUMENT_KIND_KEYS,
   FIELD_LABEL_KEYS,
   fieldReason,
-  isGroupedTrigger,
   JOB_KIND_KEYS,
   JOB_TARGET_KEYS,
   JOB_TARGETS,
@@ -66,7 +66,6 @@ import {
   isProgrammeTool,
   toolAlwaysAsks,
   toolWords,
-  TRIGGER_TYPE_KEYS,
   draftJobNeeds,
   draftBuildsLabeledItems,
   draftHasTriggerWorkItem,
@@ -124,6 +123,8 @@ export interface AutomationFormProps {
   repositories: readonly AutomationRepository[]
   /** RPO-14: the branches the project's releases name; null when release branches are not offered (its kill switch). */
   releaseBranches?: readonly ReleaseBranch[] | null
+  /** AUT-2: a trigger on a run of tests can be narrowed to the runs that failed. One that is narrowed already always says so. */
+  hasFailedOnly?: boolean
   /** AUTO-1.3: the project's skills an agent prompt may follow (null while they are read, or when they could not be). */
   skills?: readonly AutomationSkill[] | null
   /** SYNC-5: the knowledge files an agent prompt may check against (null while they are read, or when they could not be). */
@@ -319,6 +320,7 @@ function TriggerFields({
   problem,
   repositories,
   releaseBranches,
+  hasFailedOnly,
   specs,
   phases,
   onChange: set,
@@ -331,6 +333,7 @@ function TriggerFields({
   problem(field: FieldKey): string | null
   repositories: readonly AutomationRepository[]
   releaseBranches: readonly ReleaseBranch[] | null
+  hasFailedOnly: boolean
   specs: readonly { id: string; title: string }[]
   phases: readonly { id: string; name: string }[]
   onChange(patch: Partial<TriggerDraft>): void
@@ -339,24 +342,16 @@ function TriggerFields({
 }) {
   const { t } = useTranslation()
   // a field of this trigger (`statusFrom`, `specId` and the checkboxes have no problem of their own)
-  const key = (field: TriggerField | 'statusFrom' | 'specId' | 'phaseId' | 'itemTypes' | 'linkedFilesOnly' | 'releaseBranches' | 'ofReleases'): FieldKey => (index === 0 ? (field as FieldKey) : (`triggers.${index}.${field}` as FieldKey))
+  const key = (field: TriggerField | 'statusFrom' | 'specId' | 'phaseId' | 'itemTypes' | 'linkedFilesOnly' | 'failedOnly' | 'releaseBranches' | 'ofReleases'): FieldKey => (index === 0 ? (field as FieldKey) : (`triggers.${index}.${field}` as FieldKey))
+  /** AUT-2: the choices come from the one list of triggers of both products. */
+  const options = (group: TriggerGroup) => triggersInGroup('specs', group).map((type) => <option key={type} value={type}>{t(TRIGGER_NAMES[type])}</option>)
   return (
     <>
       <Select id={`${uid}-trigger`} field={key('triggerType')} label={t('specs.automations.editor.triggerType')} value={d.triggerType} disabled={off} error={problem(key('triggerType'))} onChange={(v) => set({ triggerType: v as TriggerDraft['triggerType'] })}>
-        {AUTOMATION_TRIGGER_TYPES.filter((type) => !isGroupedTrigger(type)).map((type) => (
-          <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
-        ))}
-        <optgroup label={t('specs.automations.editor.triggerGroupApprovals')}>
-          {AUTOMATION_APPROVAL_TRIGGER_TYPES.map((type) => (
-            <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
-          ))}
-        </optgroup>
+        {TRIGGER_GROUPS.filter((group) => group !== 'approvals' && group !== 'tests').map(options)}
+        <optgroup label={t('specs.automations.editor.triggerGroupApprovals')}>{options('approvals')}</optgroup>
         {/* TST-6: a project's Tests, in a group of their own */}
-        <optgroup label={t('specs.automations.editor.triggerGroupTests')}>
-          {AUTOMATION_TESTS_TRIGGER_TYPES.map((type) => (
-            <option key={type} value={type}>{t(TRIGGER_TYPE_KEYS[type])}</option>
-          ))}
-        </optgroup>
+        <optgroup label={t('specs.automations.editor.triggerGroupTests')}>{options('tests')}</optgroup>
       </Select>
       {d.triggerType === 'schedule' && (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -388,6 +383,9 @@ function TriggerFields({
       )}
       {(d.triggerType === 'document_edited' || d.triggerType === 'test_case_edited') && (
         <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t(d.triggerType === 'test_case_edited' ? 'specs.automations.editor.quietMinutesHintCase' : 'specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem(key('quietMinutes')) ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field={key('quietMinutes')} />
+      )}
+      {d.triggerType === 'test_run_completed' && (hasFailedOnly || d.failedOnly) && (
+        <Check id={`${uid}-failed`} field={key('failedOnly')} label={t('specs.automations.editor.failedOnly')} hint={t('specs.automations.editor.failedOnlyHint')} checked={d.failedOnly} disabled={off} onChange={(v) => set({ failedOnly: v })} />
       )}
       {d.triggerType === 'work_item_labeled' && (
         <Area id={`${uid}-labels`} field={key('labels')} rows={2} label={t('specs.automations.editor.labels')} hint={t('specs.automations.editor.labelsAddedHint')} value={d.labels} disabled={off} error={problem(key('labels'))} onChange={(v) => set({ labels: v })} />
@@ -601,7 +599,7 @@ export function AutomationForm(p: AutomationFormProps) {
 
       <Section title={t('specs.automations.editor.when')}>
         {d.moreTriggers.length > 0 && <p className="text-label-sm text-foreground/70" data-automation-triggers-hint="">{t('specs.automations.editor.triggersAny')}</p>}
-        <TriggerFields uid={`${uid}-t0`} index={0} draft={d} off={off} problem={problem} repositories={p.repositories} releaseBranches={p.releaseBranches ?? null} specs={p.specs} phases={p.phases ?? []} starters={starters(0, d, set)} onChange={(patch) => set(patch)} />
+        <TriggerFields uid={`${uid}-t0`} index={0} draft={d} off={off} problem={problem} repositories={p.repositories} releaseBranches={p.releaseBranches ?? null} hasFailedOnly={p.hasFailedOnly ?? false} specs={p.specs} phases={p.phases ?? []} starters={starters(0, d, set)} onChange={(patch) => set(patch)} />
         {d.moreTriggers.map((more, i) => (
           <fieldset key={i} className="flex flex-col gap-3 rounded-md border border-dashed border-border p-3" data-automation-trigger={i + 1}>
             <legend className="px-1 text-label-sm font-semibold">{t('specs.automations.editor.triggerN', { n: i + 2 })}</legend>
@@ -613,6 +611,7 @@ export function AutomationForm(p: AutomationFormProps) {
               problem={problem}
               repositories={p.repositories}
               releaseBranches={p.releaseBranches ?? null}
+              hasFailedOnly={p.hasFailedOnly ?? false}
               specs={p.specs}
               phases={p.phases ?? []}
               starters={starters(i + 1, more, (patch) => changeMore(i, patch))}

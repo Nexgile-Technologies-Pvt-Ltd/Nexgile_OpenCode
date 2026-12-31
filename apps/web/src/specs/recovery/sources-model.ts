@@ -16,6 +16,7 @@ export const SOURCES_SHOWN = 8
 export const PROMISES_SHOWN = 10
 
 export const NOT_READ_KEYS = {
+  left_out: 'specs.recovery.sources.why.leftOut',
   waiting: 'specs.recovery.sources.why.waiting',
   replaced: 'specs.recovery.sources.why.replaced',
   withdrawn: 'specs.recovery.sources.why.withdrawn',

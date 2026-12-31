@@ -59,6 +59,15 @@ describe('one run of the set', () => {
     expect(show(aRun({ state: 'left_out', because: null }))).toContain('data-mark="left out"')
     expect(show(aRun({ because: 'was_wrong' }))).toContain('data-write-right')
   })
+  test('what a judge said of it stands in the row while somebody has to look at it, and not once it is decided', () => {
+    const run = { note: 'The judge ‘Sums are right’ did not find it good: <b>The discount of Ella Winter</b> is missing.\nIt was late.' }
+    const open = show(aRun({ run }))
+    expect(open).toContain('data-run-note=""')
+    expect(words(open).split('is missing.')).toHaveLength(2)
+    expect(open).not.toContain('<b>The discount')
+    expect(show(aRun({ state: 'ready', because: null, right: { result: 'refused' }, run }))).not.toContain('data-run-note')
+    expect(show(aRun({ run: { note: ' ' } }))).not.toContain('data-run-note')
+  })
   test('a run that is a file of the package has no buttons any more, and one that cannot be run says why', () => {
     const file = show(aRun({ state: 'ready', because: null, right: { result: 'refused' }, run: { path: 'tests/refund-1.yaml' } }))
     expect(file).not.toMatch(/data-say|data-write-right/)

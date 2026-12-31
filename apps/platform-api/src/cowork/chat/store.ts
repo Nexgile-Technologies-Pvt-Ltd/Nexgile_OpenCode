@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { ChannelEvent, Room } from '@nexgile/agent-runtime/chat'
 import type { ChatRoomWho } from '@nexgile/platform-client'
+import { type Standing, standingIn } from '../../authz/own-roles.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 
 const CREDENTIAL_LABEL = 'cowork-chat-program'
@@ -97,7 +98,8 @@ export async function noteNames(tx: OrgTx, id: string, names: { bot: string; pla
     update cowork_chat_programs set bot_name = ${nameOf(names.bot)}, name = coalesce(${names.place === null ? null : nameOf(names.place)}, name) where org_id = ${tx.orgId} and id = ${id}`
 }
 
-const RIGHT = /^[\w:.-]{1,100}$/
+/** `<right>@<team>` where each team gives it by itself. */
+const RIGHT = /^[\w:.-]{1,100}(?:@[\w:.@-]{1,200})?$/
 /** What the chat program said of the rights of the app: all that it lacks, or one more that a call needed. */
 export async function noteRights(tx: OrgTx, id: string, rights: { all: readonly string[] } | { one: string }): Promise<void> {
   const [all, one] = 'all' in rights ? [`{${rights.all.filter((name) => RIGHT.test(name)).slice(0, 50).join(',')}}`, null] : [null, RIGHT.test(rights.one) ? rights.one : null]
@@ -174,6 +176,26 @@ export async function seeRoom(tx: OrgTx, programId: string, seen: RoomSeen, at: 
       is_there = coalesce(${isThere ?? null}, r.is_there), is_archived = coalesce(${isArchived ?? null}, r.is_archived), is_shared = coalesce(${isShared ?? null}, r.is_shared)
     returning id`
   return row!.id
+}
+
+/** Those whose number begins with `prefix` and that are not in the list are not there any more. */
+export async function roomsLeft(tx: OrgTx, programId: string, prefix: string, there: readonly string[]): Promise<void> {
+  await tx.named('cowork_chat.rooms_left')`
+    update cowork_chat_rooms set is_there = false where org_id = ${tx.orgId} and program_id = ${programId} and is_there and starts_with(outside_id, ${prefix}) 
+      and not exists (select 1 from jsonb_array_elements_text(${JSON.stringify(there)}::text::jsonb) as t(id) where t.id = outside_id)`
+}
+
+/** The numbers of the channels in which the bot is, as the chat program calls them. */
+export async function knownRooms(tx: OrgTx, programId: string): Promise<string[]> {
+  const rows = await tx.named('cowork_chat.known_rooms')<{ id: string }>`select outside_id as id from cowork_chat_rooms where org_id = ${tx.orgId} and program_id = ${programId} and is_there order by updated_at desc limit 5000`
+  return rows.map(({ id }) => id)
+}
+
+/** The teams of channels that have one: `<team>/<channel>` is called `<its name> / <name of the channel>`. */
+export async function teamNames(tx: OrgTx): Promise<{ programId: string; id: string; name: string }[]> {
+  return tx.named('cowork_chat.team_names')<{ programId: string; id: string; name: string }>`
+    select distinct on (program_id, split_part(outside_id, '/', 1)) program_id as "programId", split_part(outside_id, '/', 1) as id, regexp_replace(name, ' / [^/]*$', '') as name
+    from cowork_chat_rooms where org_id = ${tx.orgId} and outside_id like '%/%' and name like '% / %' order by program_id, split_part(outside_id, '/', 1), updated_at desc`
 }
 
 export async function saveRoom(tx: OrgTx, id: string, set: Partial<Pick<RoomRow, 'repositoryId' | 'who' | 'people' | 'showsReports' | 'showsCode' | 'showsCost'>>, by: string, at: Date): Promise<void> {
@@ -261,6 +283,17 @@ export async function unlinkAccount(tx: OrgTx, id: string, at: Date): Promise<st
     with before as (select id, user_id from cowork_chat_accounts where org_id = ${tx.orgId} and id = ${id} and user_id is not null for update)
     update cowork_chat_accounts a set user_id = null, linked_at = null, asked_at = null, updated_at = ${at} from before b where a.org_id = ${tx.orgId} and a.id = b.id returning b.user_id as "userId"`
   return row?.userId ?? null
+}
+
+/**
+ * What somebody may do in the organisation now, or null. No sign-in stands before a message of a chat program, so what a sign-in refuses is
+ * refused here: an account that is switched off or suspended, and a member whose last day is over.
+ */
+export async function memberNow(tx: OrgTx, userId: string): Promise<Standing | null> {
+  const [row] = await tx.named('cowork_chat.member_now')<{ may: boolean }>`
+    select (u.disabled_at is null and u.suspended_at is null and u.deleted_at is null and (m.ends_at is null or m.ends_at > now())) as may
+    from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
+  return row?.may === true ? standingIn(tx, userId) : null
 }
 
 /** The names of members, as the app shows them. */
@@ -415,11 +448,16 @@ export async function resultOfEvent(tx: OrgTx, programId: string, key: string): 
 }
 
 /** What the writer of a message has made of it since, as far as somebody told it. `text` null: it was taken back. */
-export async function laterWords(tx: OrgTx, programId: string, place: string, key: string): Promise<{ text: string | null } | null> {
+export async function laterWords(tx: OrgTx, programId: string, place: string, key: string, at: Date): Promise<{ text: string | null } | null> {
   const [row] = await tx.named('cowork_chat.later_words')<{ kind: string; text: string | null }>`
     select kind, content->>'text' as text from cowork_chat_events
     where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and kind in ('changed', 'deleted') and content->>'about' = ${key} order by (kind = 'deleted') desc, written_at desc, id desc limit 1`
-  return row ? { text: row.kind === 'deleted' ? null : row.text } : null
+  if (!row) return null
+  // these words count from the start, so nobody is told afterwards that a change came too late. They stay, for a message that is read once more
+  await tx.named('cowork_chat.end_changes')`
+    update cowork_chat_events set done_at = ${at}, result = 'words_changed', due_at = null
+    where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and kind in ('changed', 'deleted') and content->>'about' = ${key} and done_at is null`
+  return { text: row.kind === 'deleted' ? null : row.text }
 }
 
 // ── what the bot says ──────────────────────────────────────────────────────────
@@ -516,6 +554,13 @@ export async function endMessage(tx: OrgTx, id: string, set: { version: number; 
     update cowork_chat_messages set held_by = null, held_until = null, tries = 0, sent_version = ${set.version}, problem = ${set.problem ?? null}, problem_word = ${set.word ?? null}, problem_at = ${set.problem ? set.at : null},
       due_at = case when version > ${set.version} then coalesce(due_at, ${set.at}) else ${set.again}::timestamptz end, content = case when ${set.forget} and version = ${set.version} then null else content end
     where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** A message that was not sent yet comes after everything that is wanted by now. */
+export async function sayAfterwards(tx: OrgTx, { programId, place, slot }: { programId: string; place: string; slot: string }, at: Date): Promise<void> {
+  await tx.named('cowork_chat.say_afterwards')`
+    update cowork_chat_messages set position = default, held_by = null, held_until = null, tries = 0, due_at = ${at}
+    where org_id = ${tx.orgId} and program_id = ${programId} and place = ${place} and slot = ${slot} and sent = '[]'::jsonb and not may_be_sent and due_at is not null`
 }
 
 export async function putOffMessage(tx: OrgTx, id: string, until: Date, problem: { code: string; word: string; at: Date }): Promise<void> {

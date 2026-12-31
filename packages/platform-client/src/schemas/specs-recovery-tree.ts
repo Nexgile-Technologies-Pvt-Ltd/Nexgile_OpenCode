@@ -158,7 +158,10 @@ export const RecoveryFeature = z.strictObject({
   /** WHL-7: no document asks for it: why the agent thinks that people will expect it; empty: it did not say. Absent: somebody asks for it. */
   idea: z.string().max(L.ideaChars).optional(),
   state: z.enum(RECOVERY_FEATURE_STATES),
-  /** Why it is left out, in the words of who left it out. */
+  /**
+   * Why it is left out, in the words of who left it out. While `changed` has neither `left_out` nor `added`, nobody did: its files are as the last run
+   * read them, and these are the titles of the pages that tell of them.
+   */
   reason: z.string().max(L.reasonChars).nullable(),
   /** The feature that it was left out with: it comes back with that one. */
   leftWith: Id.nullable(),
@@ -496,6 +499,8 @@ export const RecoveryStart = z.strictObject({
   hasMachines: z.boolean(),
   /** What the last run that ended left: a run from now on writes only what is new since, or what it did not reach. Null: there was none. */
   last: z.strictObject({ runId: Id, state: z.enum(RECOVERY_RUN_STATES), endedAt: Timestamp }).nullable(),
+  /** Pages of the newest run that has any that nobody took over: a new run does not know them and writes them once more. Null: there are none. */
+  waiting: z.strictObject({ runId: Id, pages: z.number().int().min(1) }).nullable(),
 })
 export type RecoveryStart = z.infer<typeof RecoveryStart>
 /** `start` null: the switch is off, or the person may start no run in the project. */

@@ -32,7 +32,7 @@
  */
 import { EMAIL_SIGN_IN_CODE_LENGTH, type EmailSignInRefusal, type ROUTES } from '@nexgile/platform-client'
 import { randomInt } from 'node:crypto'
-import { betaSignupGate } from '../../beta/allowlist.ts'
+import { signupGateFor } from '../../beta/allowlist.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -95,7 +95,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
 } {
   const { config, metrics } = deps
   const names = cookieNames(config)
-  const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink, betaSignupGate(deps.flags))
+  const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink, signupGateFor(deps.flags, config.singleOrg))
   const allowedOrigins = new Set(config.allowedOrigins)
 
   /** 404 while PLATFORM_EMAIL_SIGNIN is off, as for a route that does not exist. */

@@ -29,7 +29,7 @@ import type { AuditExportFormat, AuditExportResult, AuditVerifyResult } from '@n
 import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
-import { permittedPermissionMode } from '@nexgile/shared/managed-settings/match'
+import { permittedPermissionMode, shownEntry } from '@nexgile/shared/managed-settings/match'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
 import { useHostCapabilities, useProviderHost } from '@/host'
 import type { ProviderHostKind } from '@config/provider-availability'
@@ -169,7 +169,7 @@ function ManagedSettingsSection() {
       case 'allowedMcpServers':
       case 'teamSteeringPaths': {
         const list = settings[key] ?? []
-        return list.length > 0 ? list.join(', ') : t('settings.enterprise.managed.noneAllowed')
+        return list.length > 0 ? list.map(shownEntry).join(', ') : t('settings.enterprise.managed.noneAllowed')
       }
       case 'teamSteering':
         return (settings.teamSteering ?? []).map(doc => doc.name).join(', ')

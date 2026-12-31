@@ -24,7 +24,7 @@ export async function createProposal(env: ProposalsEnv, tx: OrgTx, by: Environme
   if (repository.provider === 'generic') throw conflict('plain_server', 'This Git server has no way to read single files and to open pull requests. Write the file by hand.')
   if (!env.sources.isHostOn(tx.orgId, repository.provider)) throw conflict('host_off', 'The files of this kind of Git host are not read here.')
   if (!(await env.machines.mayLieInCloud(tx, [repositoryId]))) throw conflict('own_machines_only', 'This repository is worked on only on the organisation’s own machines, and a build lies in our cloud.')
-  if ((await env.models.names(tx)).length === 0) throw conflict('no_model', 'The organisation has no AI connection that this service can ask.')
+  if ((await env.models.names(tx, { userId: by.userId, repositoryIds: [repositoryId] })).length === 0) throw conflict('no_model', 'The organisation has no AI connection that this service can ask.')
   // Two requests at once: the second sees what the first one added
   await tx.named('environments.lock')`select pg_advisory_xact_lock(hashtextextended(${`environments:${tx.orgId}`}, 0))`
   const there = await activeProposal(tx, repositoryId, folder)

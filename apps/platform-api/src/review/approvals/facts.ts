@@ -92,8 +92,8 @@ export async function readFacts(env: FactsEnv, orgId: string, repository: Review
   if (last?.headSha !== headSha || last.baseRef !== data.baseRef || last.state !== 'open') throw moved()
   return {
     pr: {
-      headSha, us, files, modes, ownerOf, authorMayWrite, checks, isDraft: data.draft || last.draft, fork: data.fork, author: request.author, isByProgram: request.isByProgram, moreFiles: isMore,
-      moreChecks: checks.length >= CHECKS_CUT, reviewers: request.reviewers,
+      headSha, us, files, modes, ownerOf, authorMayWrite, checks: checks ?? [], isDraft: data.draft || last.draft, fork: data.fork, author: request.author, isByProgram: request.isByProgram, moreFiles: isMore,
+      moreChecks: checks === null || checks.length >= CHECKS_CUT, reviewers: request.reviewers,
     },
     commits,
   }

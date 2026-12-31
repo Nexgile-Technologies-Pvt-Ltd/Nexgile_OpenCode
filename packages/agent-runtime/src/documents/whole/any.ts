@@ -1,6 +1,7 @@
 /** The files that an area reads: those of before, or every kind where `files` is among its features (FIL-3). For whoever needs the text alone. */
 import { type Cutting, noteOfScans, type ReadFile, type Unreadable, unreadable } from '@nexgile/agent-spec/documents'
-import { kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { kindOfBytes, kindOfFile, TYPES } from '@nexgile/agent-spec/file-kinds'
+import { type GivenBytes, isAskedFor } from '../../own-process/index.ts'
 import { formOf, type Form } from '../convert.ts'
 import type { DocumentReader } from '../reader.ts'
 import { readerTypeOf } from './kinds.ts'
@@ -46,13 +47,13 @@ export function withoutPictures(whole: WholeFile): AnyFile {
 }
 
 /** Pages that are pictures are named in the notes. */
-export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>, file: NamedFile & { bytes: Uint8Array }, everyKind: boolean, signal?: AbortSignal, cutting?: Cutting): Promise<AnyFile> {
+export async function readAny(reader: Pick<DocumentReader, 'read' | 'readWhole'>, file: NamedFile & { bytes: GivenBytes }, everyKind: boolean, signal?: AbortSignal, cutting?: Cutting): Promise<AnyFile> {
   const { name, bytes } = file
   if (!everyKind) {
     const why = cannotRead(file, false)
     return why === null ? reader.read((file.type && FORM_BY_TYPE[file.type]) || formOf(name)!, bytes, signal, cutting) : unreadable(why)
   }
-  const type = readerTypeOf({ name, type: file.type ?? (await kindOfBytes(bytes, name)).type })
+  const type = readerTypeOf({ name, type: file.type ?? (await (isAskedFor(bytes) ? kindOfFile(bytes, name) : kindOfBytes(bytes, name))).type })
   if (type === null) return unreadable('other_file')
   return withoutPictures(await reader.readWhole(type, bytes, signal, cutting))
 }

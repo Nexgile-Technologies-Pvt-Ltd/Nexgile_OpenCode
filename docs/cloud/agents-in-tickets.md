@@ -50,6 +50,7 @@ The page has a switch for each of the three. In a project of Jira Service Manage
 
 The work item of the ticket goes to **In progress**, and to **In review** with its pull request, as with the label, unless a person set another status
 or [Jira decides the status](../specs/jira.md#who-decides). The status of the ticket follows by the rules that the project has.
+A ticket that has no work item in Specs keeps its status.
 
 | What somebody does in the ticket | What the agent does |
 | --- | --- |

@@ -29,7 +29,9 @@ import { TEST_TABLE_FILES } from './export-test-tables.ts'
 import { DATA_ORG_COLUMNS, DATA_PERSONAL_COLUMNS } from '../data-connections/export-columns.ts'
 import { ENVIRONMENT_ORG_COLUMNS, ENVIRONMENT_PERSONAL_COLUMNS } from '../environments/export-columns.ts'
 import { SECURITY_ORG_COLUMNS, SECURITY_PERSONAL_COLUMNS } from '../security/findings/export-columns.ts'
+import { PUBLIC_CODE_ORG_COLUMNS } from '../security/public-code/export-columns.ts'
 import { SEARCH_ORG_COLUMNS, SEARCH_PERSONAL_COLUMNS } from '../security/search/export-columns.ts'
+import { INCIDENT_ORG_COLUMNS, INCIDENT_PERSONAL_COLUMNS } from '../incidents/export-columns.ts'
 import { PULL_REQUEST_PERSONAL_COLUMNS } from '../pull-requests/export-columns.ts'
 import { WIKI_ORG_COLUMNS, WIKI_PERSONAL_COLUMNS } from '../wiki/export-columns.ts'
 import type { ExportKind } from './exports.ts'
@@ -377,10 +379,10 @@ export const TABLE_FILES: Record<string, TableFile> = {
   // DOR-1: threads of Cowork that somebody started from outside the app, the states they were in and the messages that came for them; what was asked
   // and written is in the workspace's own export of its chats
   cowork_threads: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'acts_for', 'door', 'is_service', 'token_id', 'from_name', 'from_url', 'title', 'workspace_choice', 'permission_mode', 'open_pull_request', 'base_branch', 'onto_base', 'landed_commit', 'sources', 'budget_usd', 'spent_usd', 'without_price', 'level', 'started_in', 'state', 'state_at', 'plan', 'question', 'report', 'alarm_rules', 'incident_report', 'error_code', 'error_message', 'branch', 'pr_url', 'pr_number', 'stopped_by', 'created_at', 'started_at', 'ended_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_threads')<Row>`
-      select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, sources,
-        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
+      select id, org_id, workspace_id, repository_id, acts_for, door, is_service, token_id, from_name, from_url, title, workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, landed_commit, sources,
+        budget_usd, spent_usd, without_price, level, started_in, state, state_at, plan, question, report, alarm_rules, incident_report, error_code, error_message, branch, pr_url, pr_number, stopped_by, created_at, started_at, ended_at, updated_at
       from cowork_threads where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -442,10 +444,18 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   agent_commits: {
-    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    columns: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'signature', 'signature_doubt', 'committed_at', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_agent_commits')<Row>`
-      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, committed_at, created_at
+      select id, org_id, workspace_id, repository_id, sha, session_id, title, named_as, user_id, why, signature, signature_doubt, committed_at, created_at
       from agent_commits where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  commit_signing_keys: {
+    // never the private half
+    columns: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signer_name', 'signer_email', 'signs_from', 'ends_at', 'checks', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_commit_signing_keys')<Row>`
+      select id, org_id, user_id, public_key, fingerprint, origin, signer_name, signer_email, signs_from, ends_at, checks, created_by, created_at, updated_at
+      from commit_signing_keys where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
   runner_events: {
@@ -626,10 +636,39 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from spend_budgets where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // CTL-2 (#2382): the budgets of groups, which group counts for somebody, the names of the groups, and who asked for more
+  spend_group_budgets: {
+    columns: ['org_id', 'id', 'group_id', 'directory_group_id', 'share', 'work', 'period', 'amount_microusd', 'warn_percent', 'owner_user_id', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_group_budgets')<Row>`
+      select org_id, id, group_id, directory_group_id, share, work, period, amount_microusd, warn_percent, owner_user_id, version, created_by, created_at, updated_by, updated_at
+      from spend_group_budgets where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  spend_group_choices: {
+    columns: ['org_id', 'user_id', 'group_id', 'directory_group_id', 'chosen_by', 'chosen_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_group_choices')<Row>`
+      select org_id, user_id, group_id, directory_group_id, chosen_by, chosen_at
+      from spend_group_choices where org_id = ${tx.orgId} and (${afterId(after, 'user_id')}::uuid is null or user_id > ${afterId(after, 'user_id')}::uuid)
+      order by user_id limit ${limit}`,
+  },
+  spend_groups: {
+    columns: ['org_id', 'id', 'name', 'from_directory'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_groups')<Row>`
+      select org_id, id, name, from_directory
+      from spend_groups where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  spend_requests: {
+    columns: ['org_id', 'id', 'user_id', 'scope', 'group_id', 'budget_id', 'work', 'period', 'period_start', 'period_end', 'amount_microusd', 'until_at', 'reason', 'state', 'granted_microusd', 'by_rule', 'first_user_id', 'told_all_at', 'decided_by', 'decided_at', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spend_requests')<Row>`
+      select org_id, id, user_id, scope, group_id, budget_id, work, period, period_start, period_end, amount_microusd, until_at, reason, state, granted_microusd, by_rule, first_user_id, told_all_at, decided_by, decided_at, created_at
+      from spend_requests where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   spend_entries: {
-    columns: ['org_id', 'key', 'at', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at', 'work_ms'],
+    columns: ['org_id', 'key', 'at', 'user_id', 'group_id', 'workspace_id', 'repositories', 'session_id', 'thread_id', 'work', 'model', 'connection_kind', 'microusd', 'priced', 'purse_id', 'recorded_at', 'work_ms'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spend_entries')<Row>`
-      select org_id, key, at, user_id, workspace_id, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at, work_ms
+      select org_id, key, at, user_id, group_id, workspace_id, repositories, session_id, thread_id, work, model, connection_kind, microusd, priced, purse_id, recorded_at, work_ms
       from spend_entries where org_id = ${tx.orgId} and (${afterId(after, 'key')}::text is null or key > ${afterId(after, 'key')}::text)
       order by key limit ${limit}`,
   },
@@ -771,6 +810,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SECURITY_ORG_COLUMNS,
     // SCN-2's part (security/search/privacy.ts), which does the same
     ...SEARCH_ORG_COLUMNS,
+    // AUT-6's part (incidents/privacy.ts), which does the same
+    ...INCIDENT_ORG_COLUMNS,
+    ...PUBLIC_CODE_ORG_COLUMNS,
     ...ENVIRONMENT_ORG_COLUMNS,
     // WIS-3's part (wiki/privacy.ts), which does the same
     ...WIKI_ORG_COLUMNS,
@@ -785,10 +827,12 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
     person_git_accounts: ['org_id', 'user_id', 'provider', 'base_url', 'host_user_id', 'login', 'display_name', 'commit_email', 'state', 'linked_at', 'updated_at'],
+    // git-signing-keys.json (PRQ-7), only when they have a key of their own for commits in their name; never the private half
+    commit_signing_keys: ['id', 'org_id', 'user_id', 'public_key', 'fingerprint', 'origin', 'signs_from', 'ends_at', 'checks', 'created_at', 'updated_at'],
     // outside-accounts.json (NXT-1), only when they gave a token of their own for a connected system
     outside_action_accounts: ['org_id', 'user_id', 'connection_id', 'account_id', 'account_name', 'expires_at', 'ended_at', 'added_at'],
     // git-commits.json (PRQ-6), only when their name stands on one that is still listed
-    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
+    agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'signature', 'signature_doubt', 'committed_at', 'created_at'],
     user_sessions: [
       'id',
       'user_id',
@@ -876,6 +920,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     ...SECURITY_PERSONAL_COLUMNS,
     // code-searches.json (SCN-2, security/search/privacy.ts): the searches that the person started
     ...SEARCH_PERSONAL_COLUMNS,
+    // incidents.json (AUT-6, incidents/privacy.ts): what the person did with incidents
+    ...INCIDENT_PERSONAL_COLUMNS,
     ...ENVIRONMENT_PERSONAL_COLUMNS,
     // wiki-pages.json (WIS-3, wiki/privacy.ts): the parts of a repository's wiki that the person wrote
     ...WIKI_PERSONAL_COLUMNS,
@@ -916,6 +962,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // studio-locks.json (ORG-4): what the person locked in projects, unlocked and asked to unlock
     studio_project_locks: ['org_id', 'project_id', 'path', 'reason', 'locked_by', 'locked_at', 'ended_by', 'ended_at'],
     studio_unlock_asks: ['org_id', 'project_id', 'lock_id', 'user_id', 'words', 'asked_at'],
+    // studio-promotions.json (BLD-9): what the person brought from one branch of a project into another, took back or brought back, and what they said yes or no to
+    studio_promotions: ['org_id', 'id', 'project_id', 'source_name', 'target_name', 'state', 'message', 'asked_by', 'asked_at', 'ended_by', 'ended_at', 'undone_by', 'undone_at'],
+    studio_promotion_answers: ['org_id', 'promotion_id', 'user_id', 'said', 'note', 'at'],
     // differences.json (DFT-1's part, drift/differences/privacy.ts): whom the person asked which side is right, what they decided, and what they handed over
     drift_differences: ['org_id', 'project_id', 'number', 'state', 'asked_by', 'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'responsible_by', 'responsible_at', 'responsible_words'],
     // skill-proposals.json (LRN-4's part, specs/skill-learning/privacy.ts): what the person decided about proposals for skills
@@ -995,6 +1044,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // address-refusals.json and ways-back.json (CTL-4's part, modules/address-lists/privacy.ts): when the person came from an address that is not in a list, and the way back of an Owner
     org_address_refusals: ['org_id', 'refused', 'caller', 'app', 'address', 'user_agent', 'times', 'first_at', 'last_at'],
     org_address_ways_back: ['org_id', 'sent_at', 'used_at', 'let_in_until'],
+    // message-rules-found.json (CTL-13's part, modules/message-rules/privacy.ts): what rules found in what the person wrote, attached or had read
+    message_rule_hits: ['org_id', 'at', 'rule_name', 'kind', 'count', 'outcome', 'place', 'workspace_id'],
     // editor-settings.json (SHW-6's part, modules/web-editor/privacy.ts): what the person has in the editor of the workspaces, opened
     web_editor_profiles: ['org_id', 'user_id', 'updated_at', 'profile_encrypted'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
@@ -1011,6 +1062,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // what-i-used.json (CTL-12's part, modules/usage/privacy.ts): what the person used, by day, chat and model
     spend_entries: ['org_id', 'at', 'user_id', 'work', 'model', 'workspace_id', 'session_id', 'thread_id', 'microusd', 'work_ms'],
     spend_places: ['org_id', 'user_id', 'workspace_id', 'session_id', 'thread_id', 'runner_project_id', 'title', 'at'],
+    // asked-for-more.json (CTL-2, the same part): what the person asked for more of, with their reasons, and what was said
+    spend_requests: ['org_id', 'user_id', 'scope', 'work', 'period', 'amount_microusd', 'until_at', 'reason', 'state', 'granted_microusd', 'by_rule', 'decided_at', 'created_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

@@ -15,7 +15,7 @@
  */
 import { bitbucketDelivery, bitbucketServerDelivery } from '../../apps/platform-api/test/fakes/bitbucket-webhook.ts'
 import { createFakeBitbucketCloud, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeTokenKind } from '../../apps/platform-api/test/fakes/fake-bitbucket-cloud.ts'
-import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerRepository, type FakeServerToken } from '../../apps/platform-api/test/fakes/fake-bitbucket-server.ts'
+import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerBuild, type FakeServerRepository, type FakeServerToken } from '../../apps/platform-api/test/fakes/fake-bitbucket-server.ts'
 import { madeUpJobs } from '../../apps/platform-api/test/fakes/pipelines.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
@@ -147,6 +147,18 @@ function serverCommandsOf(dataCenter: FakeBitbucketServer): Commands {
         return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, builds: repository.builds(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
       },
     },
+    server_build: {
+      takes: '{ project, name, branch, state?: "SUCCESSFUL" | "FAILED" | "INPROGRESS" }: a build of the head of a branch, as a build server reports one',
+      run(i) {
+        const repository = repositoryOf(i)
+        const kept = repository.builds(need(repository.git.head(need(i.branch, 'branch')), `the branch ${i.branch}`)) as FakeServerBuild[]
+        const state = need(['SUCCESSFUL', 'FAILED', 'INPROGRESS'].find(one => one === (i.state ?? 'SUCCESSFUL')), 'state')
+        const own = kept.find(build => build.key === 'ci')
+        if (own) Object.assign(own, { state, updates: own.updates + 1 })
+        else kept.push({ key: 'ci', name: 'ci', url: 'https://ci.contoso.test/builds/1', description: '', ref: null, state, updates: 1 })
+        return { builds: kept }
+      },
+    },
     server_comment: {
       takes: '{ project, name, pullRequest: <number>, body, answers?: <id of a comment>, person?: <name> }: a comment, or an answer below one; { project, name, pullRequest, resolve: <id>, open?: true }: a conversation, and its task, is closed or open again',
       run(i) {
@@ -227,7 +239,7 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
       },
     },
     pull_request: {
-      takes: '{ workspace, name, source?, destination?, title?, description?, draft?, merge?: <number>, squash?, decline?: <number> }: opens a pull request, or merges or declines one; the answer lists them all with their comments and the build statuses of their commits',
+      takes: '{ workspace, name, source?, destination?, title?, description?, draft?, merge?: <number>, squash?, decline?: <number> }: opens a pull request, or merges or declines one; the answer lists them all with their comments, who approved them, and the build statuses of their commits',
       run(i) {
         const repository = repositoryOf(i)
         const known = (id: number) => need(repository.pullRequests.find(pr => pr.id === id), `the pull request ${id}`).id
@@ -244,7 +256,7 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
           repository.decline(known(i.decline))
           tell(repository, 'pullrequest:rejected', { pullRequest: i.decline })
         }
-        return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, statuses: repository.statuses(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
+        return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, verdicts: [...pr.verdicts].map(([who, is]) => ({ who: who.uuid, is })), statuses: repository.statuses(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
       },
     },
     comment: {

@@ -499,6 +499,8 @@ describe('the branches of a tree (WHL-1)', () => {
     await pass(ids, 60, isOver(ids))
     expect(problems).toEqual([])
     expect(await run(ids)).toMatchObject({ state: 'done', way: 'tree', areas: { done: 3, failed: 0 }, merges: [] })
+    // the message about ready pages speaks of families of features
+    expect([...(await w.t.admin`select payload ->> 'way' as way from notifications where type = 'specs.recovery_run.areas_ready' and payload ->> 'runId' = ${ids.runId}`)]).toEqual([{ way: 'tree' }])
     // one answer for each branch, and after them one for the designs of each (DGN-3)
     expect((await jobs(ids)).map((j) => j.kind)).toEqual(Array.from({ length: 6 }, () => 'area'))
     expect(turns.map((t) => t.place === 'designs')).toEqual([false, false, false, true, true, true])

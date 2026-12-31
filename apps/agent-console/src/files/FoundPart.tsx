@@ -153,11 +153,11 @@ function StateOf({ everything: { state, why, dueAt, isWanted }, level }: { every
       return isWanted && level === 'text' ? t('pieces.state.wanted') : null
     case 'open':
     case 'reading':
-      return t(`pieces.state.${state}`)
+      return t(why === 'stopped' ? 'pieces.state.stopped' : `pieces.state.${state}`)
     case 'waiting':
       return [t(why === 'no_money' ? 'pieces.state.noMoney' : 'pieces.state.away'), dueAt && t('pieces.state.next', { at: momentIn(language, Date.parse(dueAt)) })].filter(Boolean).join(' ')
     case 'failed':
-      return t(`pieces.failed.${why ?? 'broken'}`)
+      return t(`pieces.failed.${why === null || why === 'stopped' ? 'broken' : why}`)
   }
 }
 

@@ -140,6 +140,15 @@ describe('a long run writes the design of the system (DGN-2)', () => {
     expect(overview!.markdown).toContain('_What the system is for')
     expect((await pending(overview!.id)).length).toBe(hintsOf(written.at(-1)!).length)
     expect(areas.at(-1)!.page).toMatchObject({ documentId: overview!.id, suggested: hintsOf(written.at(-1)!).length })
+    // WLK-2: whoever takes the pages over is told of what waits there, until somebody decided it
+    const waiting = (await pending(overview!.id)).map((s) => s.id as string)
+    const there = async () => (await x.ok(P.viewer, 'GET', `${at(p)}/${id}/pages`)).there
+    expect(await there()).toEqual([{ documentId: overview!.id, documentType: 'system_design', name: overview!.name, title: 'System overview', waiting: waiting.length, suggestionId: expect.any(String) }])
+    expect(waiting).toContain((await there())[0].suggestionId)
+    for (const suggestion of waiting.slice(1)) await x.ok(P.editor, 'POST', `/suggestions/${suggestion}/reject`)
+    expect(await there()).toMatchObject([{ waiting: 1, suggestionId: waiting[0] }])
+    await x.ok(P.editor, 'POST', `/suggestions/${waiting[0]}/accept`)
+    expect(await there()).toBeUndefined()
 
     // its tools, and what it is told
     const ordering = written.find((t) => t.page!.title === 'Ordering')!

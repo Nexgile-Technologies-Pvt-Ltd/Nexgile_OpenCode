@@ -28,6 +28,21 @@ describe('utils/redaction', () => {
     for (const kept of ['task_live_updates_of_the_whole_team', 'sk_live_…', 'the prefix whsec_ stands before it', 'glpat-<your token>', 'eyJhbGciOiJIUzI1NiJ9', 'pk_live_ keys are public']) expect(redactSecretsInText(kept)).toBe(kept);
   });
 
+  it('hides the tokens of the services that Cowork connects, and our own (LST-5)', () => {
+    const mixed = 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0';
+    const keys: Array<[begin: string, rest: string]> = [
+      ['xapp-', `1-A0123ABCD-1234567890-${mixed}`], ['xoxe-', `1-${mixed}`], ['xoxe.xoxb-', `1-${mixed}`], ['xoxe.xapp-', `1-${mixed}`],
+      ['gloas-', mixed], ['gldt-', mixed.slice(0, 20)], ['glrt-', `t1_${mixed}`], ['glptt-', mixed], ['glsoat-', mixed],
+      ['ATATT', `3xFfGF0${mixed}_${mixed}=ABCDEF01`], ['ATCTT', `3xFfGN0${mixed}`], ['lin_api_', mixed], ['lin_oauth_', mixed + mixed], ['lin_wh_', mixed], ['figd_', `${mixed}-_x`],
+      ['ngp_', `${mixed}-_abc`], ['ngs_', mixed], ['ngat_', mixed], ['ngrt_', mixed], ['ngac_', mixed], ['nrb_', mixed], ['nrs_', mixed], ['nxs_', mixed + mixed], ['nfs_', mixed], ['nfa_', mixed], ['nxkp_', mixed], ['nxr_', mixed], ['ngt_', `0192_${mixed}`], ['NXM-', 'AB12-CD34-EF56-GH78'],
+    ];
+    for (const [begin, rest] of keys) expect(redactSecretsInText(`Use ${begin}${rest}, then wait.`)).toBe(`Use ${begin}${REDACTED_VALUE}, then wait.`);
+    expect(redactSecretsInText(`curl https://app.example.test/api/v1/starts/nxs_${mixed}`)).toBe(`curl https://app.example.test/api/v1/starts/nxs_${REDACTED_VALUE}`);
+    for (const name of ['nexgile_session', '__Host-nexgile_session', '__Host-nexgile_signin', '__Host-nexgile-preview']) expect(redactSecretsInText(`document.cookie: ${name}=${mixed}; Path=/`)).toBe(`document.cookie: ${name}=${REDACTED_VALUE}; Path=/`);
+    // the public key of a sender is no secret; names, hints and examples only look alike
+    for (const kept of [`nfb_${mixed}`, 'ngp_…', 'lin_api_key_of_the_project_and_its_owner', 'nxs_<the secret of the address>', 'NXM-0000', 'figma_frames_of_the_whole_project_and_its_parts', 'glrt-<token>', 'ngs_kept_for_builds', 'nfs_mount_options_for_the_server', 'nexgile_session=…; Path=/']) expect(redactSecretsInText(kept)).toBe(kept);
+  });
+
   it('leaves a sentence that goes on after the colon as it is (#1918)', () => {
     for (const said of [
       'Signed in with a wrong password: the lamp is still in the basket.', 'With the old password: it says "They do not fit together".', 'An empty password: nothing happens.', 'Without a token: The page asks for one.',
@@ -50,6 +65,24 @@ describe('utils/redaction', () => {
     for (const [text, hidden] of [
       ['password: must', 'password: *'], ['password: minimum9 is it', 'password: * is it'], ['password: min 12ab34cd', 'password: * 12ab34cd'], ['password: write', 'password: *'],
       ['password=write where', 'password=* where'], ['password: "at least 12"', 'password: "* least 12"'], ['secret: useWhere a', 'secret: * a'], ['password: atleast12 characters', 'password: * characters'],
+    ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
+  });
+
+  it('leaves the shortest length of a password in code, and what a page puts into a field when it is shown (#2284)', () => {
+    for (const said of [
+      'export const SHORTEST_PASSWORD = 10', 'const minPassword = 8;', '{"minPassword": 12, "lang": "en"}', 'MIN_PASSWORD := 8', 'if (password.length < SHORTEST_PASSWORD) refuse()', 'MAX_TOKEN = 256', 'min-password: 8', 'check({ maximumPassword: 64 })',
+      'export async function signIn(email: string, password: string): Promise<Account> {', 'interface Card { token: string; lastFour: string }', 'def sign_in(name: str, password: str | None = None) -> str:',
+      '<add key="MinPassword" value="8"/>', '<input type="hidden" name="token" value="${url.searchParams.get(\'token\') ?? \'\'}">', '<input type="hidden" name="csrf_token" value="{{ csrf_token }}">',
+      '<input name="token" type="hidden" value="<%= link.token %>">', '<input type="hidden" name="token" value="<?= $_GET[\'token\'] ?>">',
+    ]) expect(redactSecretsInText(said)).toBe(said);
+    // a number that is no length, a name that only looks alike, and a value that stands in the page itself
+    for (const [text, hidden] of [
+      ['SHORTEST_PASSWORD = 1234', 'SHORTEST_PASSWORD = *'], ['SHORTEST_PASSWORD = "10"', 'SHORTEST_PASSWORD = "*"'], ['SHORTEST_PASSWORD = 10ab', 'SHORTEST_PASSWORD = *'], ['MIN_PASSWORD = 8-4', 'MIN_PASSWORD = *'],
+      ['password: string9', 'password: *'], ['password=string', 'password=*'], ['password: string.x', 'password: *'],
+      ['PASSWORD = 10', 'PASSWORD = *'], ['adminPassword = 123', 'adminPassword = *'], ['admin_password = 123', 'admin_password = *'], ['gemini_api_key: 123', 'gemini_api_key: *'], ['MAX_USER_PASSWORD = 123', 'MAX_USER_PASSWORD = *'],
+      ['<add key="MinPassword" value="Summer8"/>', '<add key="MinPassword" value="*"/>'], ['<add key="AdminPassword" value="123"/>', '<add key="AdminPassword" value="*"/>'],
+      ['<input name="token" value="a81f">', '<input name="token" value="*">'], ['<input name="password" value="${typed ?? \'Summer8\'}">', '<input name="password" value="*">'], ['<input name="token" value="${a} b81f">', '<input name="token" value="*">'],
+      ['<input name="token" value="${pick(\'x9 z\')}">', '<input name="token" value="*">'],
     ] as const) expect(redactSecretsInText(text)).toBe(hidden.replace('*', REDACTED_VALUE));
   });
 

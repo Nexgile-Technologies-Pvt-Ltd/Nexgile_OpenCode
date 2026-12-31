@@ -45,7 +45,7 @@ export function AgainstStandards({ rules, edit, roles }: CardProps & { roles: Re
       {!isOn && <p className="text-label-sm text-secondary" data-judged-none="">{t(edit ? 'studio.contentRules.judged.standards.begin' : 'studio.contentRules.judged.standards.none')}</p>}
       {lines.length > 0 && <Questions lines={lines} edit={edit} />}
       {isOn && (
-        <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] items-start gap-3">
           {edit ? (
             <>
               <Choice<WhereAsked>

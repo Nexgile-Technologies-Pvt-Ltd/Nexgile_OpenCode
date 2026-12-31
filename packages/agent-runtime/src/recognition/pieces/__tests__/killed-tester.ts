@@ -16,8 +16,8 @@ const tests = new ReadingTests({
     reader: {
       async read({ bytes }) {
         await Bun.sleep(10 + 30 * Math.random())
-        appendFileSync(log, `read ${bytes[0]}\n`)
-        return answered([hand(3, `Note ${bytes[0]}`)], '0.01')
+        appendFileSync(log, `read ${(bytes as Uint8Array)[0]}\n`)
+        return answered([hand(3, `Note ${(bytes as Uint8Array)[0]}`)], '0.01')
       },
     },
   }),

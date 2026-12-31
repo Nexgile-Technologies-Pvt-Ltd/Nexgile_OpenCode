@@ -174,6 +174,8 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
   An organisation links accounts of a server of its own only after an administrator registered Nexgile there. Until then, and at a server behind a relay, the
   button in Nexgile does the same.
 - At GitLab, Azure DevOps and Bitbucket the webhook needs one more event for an answer at once, for comments. Without it the next look finds the comment.
+- With [commands in comments](pull-request-commands.md) on, people also give an agent any other task on the pull request, and ask for a new review with
+  `/nexgile review`. `/nexgile fix` below a finding stays as it is described here.
 - One thread at a time repairs a finding. Who asks while one works is shown that one. Not for a finding that is solved or closed, for a pull request that is
   closed, or for a branch in a fork.
 

@@ -777,6 +777,9 @@
   "web_editor_profiles": {
     "optional": true
   },
+  "commit_signing_keys": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },
@@ -793,6 +796,18 @@
     "optional": true
   },
   "org_roles": {
+    "optional": true
+  },
+  "message_rule_days": {
+    "optional": true
+  },
+  "message_rule_hits": {
+    "optional": true
+  },
+  "org_message_rules": {
+    "optional": true
+  },
+  "org_message_rules_for_all": {
     "optional": true
   },
   "org_rule_set_places": {
@@ -973,6 +988,12 @@
     "optional": true
   },
   "chat_moves": {
+    "optional": true
+  },
+  "work_lists": {
+    "optional": true
+  },
+  "work_entries": {
     "optional": true
   },
   "preview_rules": {
@@ -1245,6 +1266,12 @@
     "optional": true
   },
   "review_kinds": {
+    "optional": true
+  },
+  "comment_command_repositories": {
+    "optional": true
+  },
+  "comment_commands": {
     "optional": true
   },
   "review_repositories": {
@@ -1709,6 +1736,18 @@
   "spend_entries": {
     "optional": true
   },
+  "spend_group_budgets": {
+    "optional": true
+  },
+  "spend_group_choices": {
+    "optional": true
+  },
+  "spend_group_notices": {
+    "optional": true
+  },
+  "spend_groups": {
+    "optional": true
+  },
   "spend_notices": {
     "optional": true
   },
@@ -1719,6 +1758,9 @@
     "optional": true
   },
   "spend_purses": {
+    "optional": true
+  },
+  "spend_requests": {
     "optional": true
   },
   "sso_break_glass_uses": {
@@ -1786,6 +1828,12 @@
     "optional": true
   },
   "studio_branches": {
+    "optional": true
+  },
+  "studio_promotions": {
+    "optional": true
+  },
+  "studio_promotion_answers": {
     "optional": true
   },
   "studio_project_origins": {
@@ -2404,6 +2452,21 @@
   "studio_watch_limits": {
     "optional": true
   },
+  "incident_agents": {
+    "optional": true
+  },
+  "incident_alarms": {
+    "optional": true
+  },
+  "incident_events": {
+    "optional": true
+  },
+  "incident_messages": {
+    "optional": true
+  },
+  "incidents": {
+    "optional": true
+  },
   "code_search_parts": {
     "optional": true
   },
@@ -2411,6 +2474,12 @@
     "optional": true
   },
   "code_searches": {
+    "optional": true
+  },
+  "public_code_checks": {
+    "optional": true
+  },
+  "public_code_settings": {
     "optional": true
   },
   "security_finding_events": {
@@ -2494,7 +2563,16 @@
   "data_notes": {
     "optional": true
   },
+  "data_pages": {
+    "optional": true
+  },
   "data_questions": {
+    "optional": true
+  },
+  "data_schedule_runs": {
+    "optional": true
+  },
+  "data_schedules": {
     "optional": true
   },
   "data_tables": {

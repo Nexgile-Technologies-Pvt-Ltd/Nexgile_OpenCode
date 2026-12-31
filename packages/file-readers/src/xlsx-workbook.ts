@@ -3,6 +3,7 @@
  * the notes and comments on them, the names a person gave to cells, and the number formats.
  */
 import { cellFormats, columnIndex, type CellFormat } from '@nexgile/sheet-cells'
+import { type FileBytes } from './bytes.ts'
 import { openPackage, partText, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
 import { themeColours } from './unseen.ts'
 import { attribute, child, children, descendants, parseXml, type XmlElement } from './xml.ts'
@@ -83,7 +84,7 @@ const NOT_UNPACKED = /(^|\/)(worksheets|pivotCache|pivotTables|externalLinks|que
 /** Whether `openWorkbook` unpacks this part. */
 export const opensWith = (path: string): boolean => !NOT_UNPACKED.test(path)
 
-export function openWorkbook(bytes: Uint8Array): WorkbookParts {
+export function openWorkbook(bytes: FileBytes): WorkbookParts {
   const parts = openPackage(bytes, opensWith)
   const main = relationships(parts, '').find((r) => r.kind === 'officeDocument' && !r.external)?.target ?? 'xl/workbook.xml'
   const text = partText(parts, main)

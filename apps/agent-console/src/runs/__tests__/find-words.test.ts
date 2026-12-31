@@ -12,6 +12,7 @@ const plain = (text: string): string => text.replace(/[\u00A0\u2009\u202F]/g, ' 
 const CHOICES: Choices = {
   packages: [{ id: 'bookings', title: 'Bookings', workflows: [{ id: 'pay', title: 'Pay once' }], agents: [], tools: [{ id: 'get-invoice', title: 'Read an invoice' }], releases: [{ id: 'r1', version: '1.2.0' }] }],
   who: [{ id: 'p1', kind: 'person', name: 'Ada Example' }], startedBy: ['person'], models: ['own/made-up'], errors: ['unavailable'], costCentres: [{ id: '4711', title: 'Service' }, { id: '99', title: null }, { id: '-', title: null }], channels: [], languages: [], rules: ['rule/promises-return', 'value/iban', 'own/Discounts, large ones'], tags: ['x'],
+  choices: [{ package: 'bookings', name: 'supplier', nameTitle: 'Supplier', key: 'south', title: 'South' }, { package: 'bookings', name: 'ledger', nameTitle: null, key: 'de', title: null }],
 }
 
 test('a length has the two largest parts, and no more than a person reads', () => {

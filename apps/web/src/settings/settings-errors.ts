@@ -10,6 +10,7 @@
  * - 429: the wait from `Retry-After`; 404: the thing is gone; no answer: offline.
  */
 import { budgetWords } from '../budgets/refusal'
+import { ruleSetWords } from '../rule-sets/refusal'
 import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
 
 export interface SettingsProblem {
@@ -63,6 +64,8 @@ export function settingsProblem(error: unknown): SettingsProblem {
   if (code === 'validation_failed') return { key: 'web.settings.invalid', fields: invalidFields(error) }
   if (code === 'feature_disabled') return { key: 'web.flags.disabled' }
   if (code === 'address_refused') return { key: 'cloud.errors.addressRefused' }
+  const rules = ruleSetWords(error)
+  if (rules) return rules
   if (status === 403 || code === 'forbidden') return { key: 'web.settings.notAllowed', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'web.settings.gone', gone: true }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }

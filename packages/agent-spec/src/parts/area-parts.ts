@@ -96,7 +96,7 @@ export const AREA_PARTS = {
   },
   flows: {
     title: { en: 'People outside and repeated runs', de: 'Personen außerhalb und wiederholte Läufe' },
-    does: { en: 'People outside answer by email, without an account, and emails have the design of your organisation. An operator repeats a run from one of its steps. A package works with flows and agents of another one.', de: 'Personen außerhalb antworten per E-Mail, ohne Konto, und E-Mails haben die Gestaltung Ihrer Organisation. Wer die Rolle „Betrieb“ hat, wiederholt einen Lauf ab einem seiner Schritte. Ein Paket arbeitet mit Abläufen und Agenten eines anderen.' },
+    does: { en: 'People outside answer by email, without an account, and emails have the design of your organisation. An operator repeats a run from one of its steps. A package works with flows and agents of another one. An agent gets long lists in a short form.', de: 'Personen außerhalb antworten per E-Mail, ohne Konto, und E-Mails haben die Gestaltung Ihrer Organisation. Wer die Rolle „Betrieb“ hat, wiederholt einen Lauf ab einem seiner Schritte. Ein Paket arbeitet mit Abläufen und Agenten eines anderen. Ein Agent bekommt lange Listen in einer kurzen Form.' },
     needs: [{ kind: 'mail', must: false, why: { en: 'for questions to people outside', de: 'für Fragen an Personen außerhalb' } }],
     leaves: { to: 'places', what: { en: 'Emails go to people outside at the domains that an administrator allows, with the values that may stand in them.', de: 'E-Mails gehen an Personen außerhalb bei den Domains, die jemand mit der Rolle „Verwaltung“ erlaubt, mit den Werten, die darin stehen dürfen.' } },
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'The emails with a made-up mail server, all else with the real Runtime and its database.', de: 'Die E-Mails mit einem nachgebauten Mailserver, alles andere mit der echten Runtime und ihrer Datenbank.' } },
@@ -182,6 +182,15 @@ export const AREA_PARTS = {
     leaves: { to: 'places', what: { en: 'Which run is over, and how, goes to the addresses that an administrator allows. What a run brought out only where an administrator chooses it.', de: 'Welcher Lauf zu Ende ist und wie, geht an die Adressen, die jemand mit der Rolle „Verwaltung“ erlaubt. Was ein Lauf ergab, nur, wo es jemand mit dieser Rolle so wählt.' } },
     tried: { with: 'made_up', on: '2026-12-29', how: { en: 'With made-up programs on one machine, also after the network was cut. No real finance system was called yet.', de: 'Mit nachgebauten Programmen auf einem Rechner, auch nach einem getrennten Netz. Ein echtes Finanzsystem wurde noch nicht gerufen.' } },
     guide: 'programs',
+  },
+  public_agents: {
+    title: { en: 'Public agents', de: 'Öffentliche Agenten' },
+    does: { en: 'People without an account talk with an agent: on a page with a link, in a window on your website, or over A2A. An administrator opens each one, with a reason.', de: 'Menschen ohne Konto reden mit einem Agenten: auf einer Seite mit einem Link, in einem Fenster auf Ihrer Website oder über A2A. Jemand mit der Rolle „Verwaltung“ öffnet jeden einzeln, mit einem Grund.' },
+    under: ['chat'],
+    needs: [{ kind: 'mail', must: false, why: { en: 'for the code with which a visitor proves who they are', de: 'für den Code, mit dem Besucher zeigen, wer sie sind' } }],
+    leaves: { to: 'places', what: { en: 'What the agent answers is read by whoever writes to it. A code goes to the email address that stands in your own system.', de: 'Was der Agent antwortet, liest, wer ihm schreibt. Ein Code geht an die E-Mail-Adresse, die in Ihrem eigenen System steht.' } },
+    tried: { with: 'program', on: '2026-12-31', how: { en: 'With a made-up shop on another host, a scripted model and a made-up mail server. No real visitor has written yet.', de: 'Mit einem nachgebauten Shop auf einem anderen Host, einem Modell nach Drehbuch und einem nachgebauten Mailserver. Echte Besucher haben noch nicht geschrieben.' } },
+    guide: 'public-agents',
   },
   quality: {
     title: { en: 'Quality', de: 'Qualität' },

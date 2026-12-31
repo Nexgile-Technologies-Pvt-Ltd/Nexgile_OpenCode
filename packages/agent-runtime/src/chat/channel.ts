@@ -51,6 +51,8 @@ export interface ReceivedFile {
   size: number | null
   /** How the chat program finds it. */
   ref: string
+  /** Why nobody can fetch it, in a sentence for whoever has sent it. */
+  cannot?: string
 }
 
 export interface ChannelEvent {
@@ -69,10 +71,19 @@ export interface ChannelEvent {
   stranger?: 'guest' | 'other_company' | 'bot'
   /** It stands in a thread of a channel and does not name the bot. */
   isAside?: true
+  /** Of the kind `changed`: the message names the bot now, and the chat program does not say whether it did so before. */
+  isCall?: true
   place: Place
+  /**
+   * Of `added`, `removed` and `room`, where a bot comes into many channels at once, as into a team of Teams: all of them whose number begins with `prefix`,
+   * as they are now. One that is not in the list is gone.
+   */
+  whole?: { prefix: string; rooms: Room[] }
   /** Of the kind `added`: this person has put the bot into their own chats, and waits for its first word. */
   isWaitingForWords?: true
   text: string
+  /** What it is about, for a list of tasks, where `text` says it in other words. */
+  title?: string
   files: ReceivedFile[]
   /** When it was written, where the chat program brings also what is older. ISO 8601 */
   writtenAt?: string
@@ -87,6 +98,10 @@ export interface ChannelEvent {
   /** Of the kind `file`: which one, as `OutgoingFile.ref` had it, and where the person wants it. `to` is null when they do not. */
   file?: { ref: string; to: string | null }
   language: Language
+  /** What the message belongs to and stands not in its thread, the oldest first: the one that it answers, or the one that somebody chose. */
+  above?: SaidBefore[]
+  /** The bot says this first, such as why it answers in another place. */
+  says?: string
   /** What the chat program said and the event does not hold yet. `Channel.complete` reads it, and asks for the rest. */
   rest?: string
 }
@@ -252,8 +267,8 @@ export interface Channel {
   readonly beginsInWords?: boolean
   /** It takes the changes of messages only so often, in all places together. Every second without it. */
   readonly growsEveryMs?: number
-  /** Gives an event that has a `rest` whole: who this is, their language, and where the answer goes. `nobody`: why nobody answers it, in a word for the record. */
-  complete?(event: ChannelEvent): Promise<ChannelEvent | { nobody: string }>
+  /** Gives an event that has a `rest` whole: who this is, their language, and where the answer goes. `nobody`: why nobody answers it, in a word for the record. `says`: what the person hears about that, and where. */
+  complete?(event: ChannelEvent): Promise<ChannelEvent | { nobody: string; says?: { place: string; text: string } }>
   /**
    * What others have written in this thread before the message `key`, the oldest first, and nothing else of the channel. `since`: only after the
    * message with this key. `without`: numbers of messages of the bot that the conversation has already.
@@ -263,8 +278,10 @@ export interface Channel {
   after?(place: string, key: string): Promise<ChannelEvent[]>
   /** The address at which a person opens a message there. */
   linkTo?(place: string, key: string): Promise<string | null>
-  /** The channels in which the bot is now. */
-  rooms?(): Promise<Room[]>
+  /** The channels in which the bot is now. `known`: the numbers of those in which it was, for a chat program that has no list of them. */
+  rooms?(known?: readonly string[]): Promise<Room[]>
+  /** `named`: there the bot reads only what names it. A person is told so, because nobody sees it. */
+  limits?(place: string): Promise<'named' | null>
   /**
    * People can answer approvals and questions there: it shows an `AskCard` with its fields, and `ChannelEvent.fields` has what they typed. `names`:
    * it says only what waits for somebody, with a way to the Console.
@@ -283,9 +300,12 @@ export interface Channel {
   leave?(): Promise<void>
   /** Bytes of a file that somebody has sent. */
   file?(ref: string): Promise<Uint8Array>
+  /** Why a file did not come, by the word of the `ChannelProblem`, in a sentence for whoever has sent it. Null: there is nothing that they could do. */
+  whyNoFile?(word: string): string | null
   /**
    * The name of the bot and of its tenant or workspace, or null where only a number of it is known. Whoever asks learns whether the login still holds.
-   * `missing`: rights that it needs and its app does not have, by their names in the chat program.
+   * `missing`: rights that it needs and its app does not have, by their names in the chat program. One that is given for each team by itself is named
+   * `<right>@<team>`. `known`: as in `rooms`.
    */
-  about(): Promise<{ bot: string; place: string | null; missing?: readonly string[] }>
+  about(known?: readonly string[]): Promise<{ bot: string; place: string | null; missing?: readonly string[] }>
 }

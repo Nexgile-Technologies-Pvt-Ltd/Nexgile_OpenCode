@@ -91,6 +91,16 @@ web app open the question that brings a chat of the cloud to this computer: into
 its own beside yours, in yours while nothing is open in it, or in a new one ([Back to the
 computer](../cloud/move-a-chat.md#back-to-the-computer)).
 
+## All work
+
+**All work** in the side bar has the chats and threads of this computer and of all your cloud workspaces in one list: what
+waits for you comes first, and questions, commands and calls of connected programs are answered there. `Ctrl+J` (`⌘J` on a
+Mac) goes to the next one that waits, from everywhere. The number beside it, and on the icon of the app, says how many
+wait. It is there when an organisation of yours has the switch `cloud.handoff` on. [All work](../cloud/all-work.md)
+describes the list and what an entry holds.
+
+The list of the cloud is read with your sign-in; nothing about the chats of this computer is sent.
+
 ## The Work items view
 
 **Work items** appears in the sidebar while the active workspace has the `nexgile-specs` source. Without a
@@ -223,6 +233,8 @@ lists is sent, and nothing else.
 | `<CONFIG_DIR>/work-items-runs.json` | The runs started here: item key and id, project, thread or spec task, the status the run last set, linked pull requests. No text. Mode 0600. |
 | `<CONFIG_DIR>/chat-moves/` | Chats that are on their way to a cloud workspace: for each a small record (workspaces, chat, size, how far it is) and the packed file until it is there. Mode 0600; both are deleted when the chat is there or was stopped. What arrived stands in the chat itself. |
 | `<CONFIG_DIR>/chats-from-cloud/` | The same for chats that come from the cloud: a record and the file while it is loaded, and in `taking` what is needed to take back a move that did not end. Mode 0600; deleted when the chat is here or was stopped. |
+
+| `<CONFIG_DIR>/all-work.json` | The cloud address and the names of your organisations that have the list **All work**, so that it is there after a start without a line. No chat, no title. Mode 0600; deleted at sign-out. |
 
 `CONFIG_DIR` is `~/.nexgile-opencode` unless `NEXGILE_CONFIG_DIR` is set. Tokens are kept only in the app's
 encrypted credential store.

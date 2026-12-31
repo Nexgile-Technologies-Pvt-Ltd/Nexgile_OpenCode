@@ -11,6 +11,7 @@ const WORDS: Readonly<Record<string, TextKey>> = {
   not_started_this_way: 'starts.refused.gone',
   not_open: 'starts.refused.notOpen',
   case_taken: 'starts.refused.taken',
+  other_choice: 'starts.refused.otherChoice',
   budget_over: 'starts.refused.budget',
   runtime_full: 'starts.refused.runtimeFull',
   release_revoked: 'starts.refused.release',
@@ -22,6 +23,8 @@ export function refusalText({ code, reason }: Pick<Refusal, 'code' | 'reason'>, 
   if (code === 'too_large') return 'starts.refused.tooLarge'
   // the form is that of the release before, or the workflow makes the key of something that no field holds
   if (reason === 'input_wrong') return hasPlace ? 'starts.refused.fields' : 'starts.refused.changed'
+  // somebody has taken a choice away, or given it to others, while the form was open
+  if (reason === 'choice_wrong') return 'starts.refused.choice'
   if (reason === 'no_case_key') return hasPlace ? 'starts.refused.key' : 'starts.refused.noKey'
   return reason !== null && Object.hasOwn(WORDS, reason) ? WORDS[reason]! : null
 }

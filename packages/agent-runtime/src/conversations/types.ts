@@ -1,4 +1,5 @@
 /** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
+import type { ChoicesToSee, ConnectionChoices, NamedChoices, RunConnections } from '../connection-choices/index.ts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { CellChange, SheetContent, SheetKind, WhyNoCell } from '@nexgile/agent-spec/sheets'
 import type { OpenSheet, SheetHead } from '../sheets/types.ts'
@@ -15,6 +16,7 @@ import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
 import type { HeldPart } from './held.ts'
 import type { OutsidePlace, TalksElsewhere } from './outside.ts'
+import type { SignOfMessage } from './signs.ts'
 import type { ToolPart } from './steps.ts'
 import type { SaidBefore, SaidFile } from './texts.ts'
 
@@ -40,6 +42,8 @@ export type TalkRefusal =
   | 'content_refused'
   /** A header that a connection of the area passes on (`pass_on`) cannot go through, or holds what the area hides. */
   | 'header_wrong'
+  /** The conversation begins with a choice of a connection that is not there for this person, or with none, and the area has no usual one (`../connection-choices`). */
+  | 'choice_wrong'
   /** A file cannot come with this message. `fields` says which one, and why. */
   | 'files_wrong'
   /** The program that looks for viruses is away, or not done yet. */
@@ -120,11 +124,17 @@ export interface TalkRequest {
   /** `StartRequest.throughKey` */
   throughKey?: string
   /** What goes with a new message in the same transaction. What it throws, the sender gets, and nothing of the message is written. */
-  alsoWrite?(tx: AreaTx, taken: Omit<MessageTaken, 'kind' | 'isNew'>): Promise<void>
+  alsoWrite?(tx: AreaTx, taken: Omit<MessageTaken, 'kind' | 'isNew'> & { /** What the message says of the answer before it: `isVisitor`, or an area that looks at real work. */ sign: SignOfMessage | null }): Promise<void>
+  /** Somebody without an account writes it (#2177): what a person of the area would have to let in is refused, because nobody of them waits there. */
+  isVisitor?: true
+  /** A new conversation is kept so long at most after its last message, also when its agent would keep it longer. */
+  keepAtMostMs?: number
 }
 export interface BeginRequest extends TalkRequest {
   package: string
   agent: string
+  /** `StartRequest.connections`. Every answer of the conversation works with it. */
+  connections?: NamedChoices
 }
 export interface SendRequest extends TalkRequest {
   conversation: string
@@ -151,6 +161,8 @@ export interface TalkAgentView {
   examples: readonly string[]
   /** How long a conversation with it is kept after its last message. Null: its release cannot be read. */
   keepMs: number | null
+  /** What a conversation has to choose when it begins, as `StartForm.connections`. */
+  connections: ChoicesToSee[]
 }
 
 export interface ConversationView {
@@ -180,6 +192,8 @@ export interface ConversationView {
   until: Date
   /** Where a copy of it stands too. Null: nowhere. Left out in lists. */
   outside?: OutsidePlace | null
+  /** Which of several connections of the area it works with, as it was chosen when it began. Null: there was nothing to choose. Left out in lists. */
+  connections?: RunConnections | null
 }
 
 export type MessagePart =
@@ -288,6 +302,8 @@ export type MessageView = {
       problem: AnswerProblem | null
       /** Of an answer that waits for a budget. */
       waitsFor: BudgetStopTold | null
+      /** Of an answer that is made: a long scan whose pages are read first. */
+      reads: { name: string; pages: { read: number; of: number } } | null
       /** The person can let it be answered once more. */
       canTryAgain: boolean
       release: { version: string; digest: string }
@@ -440,6 +456,8 @@ export interface ConversationsOptions {
   room?: WholeRoom | undefined
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
+  /** `StartsOptions.choices` */
+  choices?(areaId: string): ConnectionChoices
   /** Whether anybody looks at how good the work of the area is. Then it is written down when somebody asks the same once more or wants a person (EVA-7). Left out: nobody does. */
   looksAtWork?(areaId: string): boolean
   /** Gets a run whose rows are written and that may begin now. */

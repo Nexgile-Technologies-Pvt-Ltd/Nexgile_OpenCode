@@ -1,4 +1,4 @@
-/** "Search the web" and "Open a page in a browser" among the tools of an agent (CNX-10): what stands there, and what a press does to the files. */
+/** What an agent may do on the web, as switches among its tools (CNX-10, APP-4): what stands there, and what a press does to the files. */
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
@@ -17,7 +17,10 @@ setupI18n()
 const AGENT = 'letter-reader'
 const READER = `agents/${AGENT}.yaml`
 const refund = example('refund')
-const WORDS = { connection: 'The web', search: 'Search the web', page: 'Read a page of the web', browse: 'Open a page in a browser' }
+const WORDS = {
+  connection: 'The web', answers: 'Answers from the web', press: 'News, pictures and videos', search: 'Search the web', page: 'Read a page of the web', ask_web: 'Ask Perplexity',
+  news: 'Search the news', pictures: 'Search pictures', videos: 'Search videos', browse: 'Open a page in a browser',
+}
 const DAY = '2026-12-29'
 const after = (files: PackageFiles, commands: readonly Command[]): PackageFiles =>
   commands.reduce((now, command) => {
@@ -40,12 +43,14 @@ const narrow = (files: PackageFiles, ...sites: string[]) => after(files, [{ do: 
 /** Its owner has done that on the business map. */
 const approved = (files: PackageFiles, ...reads: string[]) => after(files, reads.map((id) => ({ do: 'setField', file: `ontology/reads/${id}.yaml`, path: ['state'], value: 'approved' })))
 
-describe('the two rows', () => {
+describe('the rows', () => {
   test('stand among the tools, off, before what an agent writes and calculates', () => {
     const html = formOf(refund, { groupsOn: new Set(['cnx', 'sbx', 'fil']) })
     expect(textOf(html)).toContain('Search the web Only sites that the area allows Read')
     expect(textOf(html)).toContain('Open a page in a browser Reads and clicks on allowed sites, never signs in Read')
-    const places = ['data-field="tools"', 'data-web-search="off"', 'data-web-browse="off"', 'data-calculate="off"', 'data-writes="off"'].map((mark) => html.indexOf(mark))
+    expect(textOf(html)).toContain('Ask Perplexity Answers a question with its sources, as a text from outside Read')
+    expect(textOf(html)).toContain('Find news, pictures and videos With Brave Search, only on sites that the area allows Read')
+    const places = ['data-field="tools"', 'data-web-search="off"', 'data-web-ask="off"', 'data-web-media="off"', 'data-web-browse="off"', 'data-calculate="off"', 'data-writes="off"'].map((mark) => html.indexOf(mark))
     expect(places.every((place) => place > 0)).toBe(true)
     expect(places).toEqual([...places].sort((a, b) => a - b))
   })
@@ -188,4 +193,84 @@ test('half a file is no reason to fall over', () => {
     expect(webToolsOf(files, AGENT).search.isOn).toBe(false)
     expect(formOf(files)).toContain('data-web-search="off"')
   }
+})
+
+describe('a question to Perplexity, and news, pictures and videos', () => {
+  const MEDIA = ['search-news', 'search-pictures', 'search-videos']
+  const connectionsOf = (files: PackageFiles) => valueOf(files, 'connections.yaml').connections as Record<string, Json>
+
+  test('the question brings a connection of its own and one read, which the checks take as it is', () => {
+    const files = give(refund, 'ask')
+    expect(mistakes(files)).toEqual(['READ_NOT_APPROVED ontology/reads/ask-perplexity.yaml'])
+    expect(mistakes(approved(files, 'ask-perplexity'))).toEqual([])
+    expect(connectionsOf(files).answers).toEqual({ kind: 'web', title: 'Answers from the web', access: 'itself' })
+    expect(valueOf(files, 'ontology/reads/ask-perplexity.yaml')).toMatchObject({
+      title: 'Ask Perplexity', connection: 'answers', call: { ask_web: '${input.question}', since: '${input.since}' }, input: { required: ['question'] }, state: 'draft',
+    })
+    expect(valueOf(files, 'ontology/reads/ask-perplexity.yaml').output).not.toHaveProperty('maxItems')
+    expect((valueOf(files, READER).tools as string[]).at(-1)).toBe('read:ask-perplexity')
+    expect(rightOf(files, { part: 'agents', id: AGENT }, 'ask-perplexity')).toBe('allowed')
+    expect(webToolsOf(files, AGENT)).toMatchObject({ ask: { isOn: true, goesTo: [{ connection: 'answers', sites: null }] }, search: { isOn: false }, media: { isOn: false }, browse: { isOn: false } })
+  })
+
+  test('news, pictures and videos are one switch with three reads, and none of them counts as the search of pages', () => {
+    const files = give(refund, 'media')
+    expect(mistakes(approved(files, ...MEDIA))).toEqual([])
+    expect(connectionsOf(files).press).toEqual({ kind: 'web', title: 'News, pictures and videos', access: 'itself' })
+    expect((valueOf(files, READER).tools as string[]).slice(-3)).toEqual(MEDIA.map((id) => `read:${id}`))
+    expect(MEDIA.map((id) => (valueOf(files, `ontology/reads/${id}.yaml`).call as Record<string, Json>).finds)).toEqual(['news', 'pictures', 'videos'])
+    // a picture has no day, so nobody asks for its age
+    expect(valueOf(files, 'ontology/reads/search-pictures.yaml').call).toEqual({ search: '${input.words}', finds: 'pictures', limit: 5 })
+    for (const id of MEDIA) expect(valueOf(files, `ontology/reads/${id}.yaml`).output).toMatchObject({ type: 'array', maxItems: 5 })
+    expect(webToolsOf(files, AGENT)).toMatchObject({ media: { isOn: true }, search: { isOn: false, has: [] } })
+    expect(giveWeb(files, AGENT, 'media', WORDS, DAY)).toEqual([])
+    expect(valueOf(take(files, 'media'), READER).tools).toEqual(valueOf(refund, READER).tools)
+  })
+
+  test('no service does both, so all four switches in any order never put them on one connection', () => {
+    const orders: WebTool[][] = [['search', 'ask', 'media', 'browse'], ['media', 'ask', 'browse', 'search'], ['ask', 'media', 'search', 'browse'], ['browse', 'media', 'search', 'ask'], ['ask', 'search', 'media', 'browse']]
+    for (const order of orders) {
+      const files = order.reduce((now, tool) => give(now, tool), refund)
+      const goes = webToolsOf(files, AGENT)
+      const [ask, media] = [goes.ask, goes.media].map(({ goesTo }) => goesTo.map(({ connection }) => connection))
+      expect({ order, ask, media }).toEqual({ order, ask: ['answers'], media: ['press'] })
+      for (const tool of order) expect(goes[tool].isOn).toBe(true)
+      expect(mistakes(approved(files, 'ask-perplexity', ...MEDIA, 'search-web', 'read-page', 'use-browser'))).toEqual([])
+      // switched off one after the other, nothing of it is left at the agent
+      expect(valueOf(order.reduce((now, tool) => take(now, tool), files), READER).tools).toEqual(valueOf(refund, READER).tools)
+    }
+  })
+
+  test('the search and the browser stay on the connection for pages, also when the agent got the question last', () => {
+    const files = give(give(give(refund, 'search'), 'ask'), 'browse')
+    expect(webToolsOf(files, AGENT).browse.goesTo).toEqual([{ connection: 'the-web', sites: null }])
+    // where there is only the one for questions, it finds pages too, and nobody has to set up a second one
+    expect(webToolsOf(give(give(refund, 'ask'), 'search'), AGENT).search.goesTo).toEqual([{ connection: 'answers', sites: null }])
+  })
+
+  test('a project that names fewer sites names them for the new connection too', () => {
+    const files = give(narrow(give(refund, 'search'), 'post.example.test'), 'ask')
+    expect(connectionsOf(files).answers).toMatchObject({ sites: ['post.example.test'] })
+    expect(textOf(formOf(files))).toContain('Ask Perplexity Only: post.example.test Read')
+    // and what stands there is a list of its own
+    expect(connectionsOf(narrow(files, 'customs.example.test')).answers).toMatchObject({ sites: ['post.example.test'] })
+  })
+
+  test('the reads of the example package are known, whatever they are called, and a second agent takes them', () => {
+    const own = example('customs-news')
+    expect(webToolsOf(own, 'customs-reporter')).toMatchObject({ ask: { isOn: true }, media: { isOn: true }, search: { isOn: false } })
+    const without = after(own, [{ do: 'setField', file: 'agents/customs-reporter.yaml', path: ['tools'], value: [] }])
+    for (const tool of ['ask', 'media'] as const) expect(giveWeb(without, 'customs-reporter', tool, WORDS, DAY).filter((command) => command.do === 'addThing')).toEqual([])
+  })
+
+  test('an agent with only the news has the switch on, and the press takes away just that', () => {
+    const files = after(give(refund, 'media'), [{ do: 'setField', file: READER, path: ['tools'], value: ['read:search-news'] }])
+    expect(webToolsOf(files, AGENT).media).toMatchObject({ isOn: true, has: [{ index: 0, id: 'search-news' }] })
+    expect(valueOf(take(files, 'media'), READER).tools).toEqual([])
+  })
+
+  test('a kind that nobody knows is a search like any other for this page, and the check says the rest', () => {
+    const files = after(give(refund, 'media'), [{ do: 'setField', file: 'ontology/reads/search-news.yaml', path: ['call', 'finds'], value: 'toString' }, { do: 'setField', file: READER, path: ['tools'], value: ['read:search-news'] }])
+    expect(webToolsOf(files, AGENT)).toMatchObject({ search: { isOn: true }, media: { isOn: false } })
+  })
 })

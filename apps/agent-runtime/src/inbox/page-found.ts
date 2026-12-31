@@ -14,8 +14,8 @@ import type { Runtime } from '../runtime.ts'
 
 /** `open`: somebody wants it, and it is read next. `waiting`: it is asked for again at `dueAt`. */
 const FoundState = z.enum(['open', 'reading', 'waiting', 'read', 'failed'])
-/** `no_money`: the limit of the day or of the file is reached. `too_many`: the file has more such pages than the area reads. `not_allowed`: the rules of the area keep the page from who reads it. */
-const WhyNotFound = z.enum(['too_much', 'broken', 'not_allowed', 'no_money', 'too_many', 'away'])
+/** `no_money`: the limit of the day or of the file is reached. `too_many`: the file has more such pages than the area reads. `not_allowed`: the rules of the area keep the page from who reads it. `stopped`: somebody has stopped the area, and the page is read once it goes on. */
+const WhyNotFound = z.enum(['too_much', 'broken', 'not_allowed', 'no_money', 'too_many', 'away', 'stopped'])
 
 export const PageReaderView = z.object({
   /** `here`: the small models of this machine, so nothing left it. */

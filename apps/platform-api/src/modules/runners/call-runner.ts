@@ -631,18 +631,26 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
           }
         }
 
+        const nextPush = async (): Promise<IteratorResult<unknown>> => {
+          opened ??= listenFrom(target, service, checked.actSub, start())
+          await opened
+          if (queue.length > 0) return { value: queue.shift(), done: false }
+          if (ended) {
+            if (ended.error) throw ended.error
+            return { value: undefined, done: true }
+          }
+          return new Promise((resolve, reject) => {
+            waiting = { resolve, reject }
+          })
+        }
+
         return {
-          async next(): Promise<IteratorResult<unknown>> {
-            opened ??= listenFrom(target, service, checked.actSub, start())
-            await opened
-            if (queue.length > 0) return { value: queue.shift(), done: false }
-            if (ended) {
-              if (ended.error) throw ended.error
-              return { value: undefined, done: true }
-            }
-            return new Promise((resolve, reject) => {
-              waiting = { resolve, reject }
-            })
+          next(): Promise<IteratorResult<unknown>> {
+            const push = nextPush()
+            // Who reads writes the push before this one down first, and the connection may be lost meanwhile: they hear it when they look. Without
+            // this the failure had nobody yet, and Bun ends the process for that.
+            push.catch(() => {})
+            return push
           },
           async return(): Promise<IteratorResult<unknown>> {
             finish(null)

@@ -1,4 +1,5 @@
 /** What people ask about their own data (GRD-2), for the tests of the routes. */
+import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
 
@@ -17,7 +18,7 @@ export async function newRequest(program: Program): Promise<string> {
 }
 
 const looked = new WeakMap<Program, Promise<number>>()
-/** The same one for each call: proven, and the program is through with looking. */
+/** The same one for each call: proven, and the program is through with looking. In an area without the part nobody looks, and nobody is waited for. */
 export async function lookedRequest(program: Program): Promise<{ path: string; version: number }> {
   const desk = program.runtime.personRequests
   const prove = async (): Promise<number> => {
@@ -28,7 +29,7 @@ export async function lookedRequest(program: Program): Promise<{ path: string; v
   const number = await (looked.get(program) ?? looked.set(program, prove()).get(program)!)
   for (let tries = 0; tries < 400; tries++) {
     const { request } = (await desk.get('finance', number))!
-    if (request.work === null) return { path: `${PERSON_REQUESTS}/${number}`, version: request.version }
+    if (request.work === null || !hasFeature(program.runtime.settings, 'finance', 'organization_rules')) return { path: `${PERSON_REQUESTS}/${number}`, version: request.version }
     await Bun.sleep(25)
   }
   throw new Error('The program does not come to an end with looking for what is of a person.')

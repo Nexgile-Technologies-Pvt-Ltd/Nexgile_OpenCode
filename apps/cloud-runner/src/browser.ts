@@ -40,7 +40,7 @@ import { format } from 'node:util'
 import type { IncomingMessage } from 'node:http'
 import { tryOutMayReach } from '@nexgile/server-core/browser/try-out-sessions'
 import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
-import { hostAllowedByRules } from '@nexgile/shared/rule-sets/in-force'
+import { hostAllowedByRules, rulesOfSession } from '@nexgile/shared/rule-sets/in-force'
 import { startEgressProxy, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import {
   BrowserMetrics,
@@ -59,7 +59,7 @@ import {
 import { BrowserProxyUsers, devServerRoute, devServerScreen, isDevServerHost, refusalLog } from './dev-server-ports.ts'
 import { addressRefusal, allowListAnswer, DEV_HOST, DEV_HOST_PORTS, GATEWAY_START_ALLOW_LIST, normalizeHostName, parseAllowEntry, type AllowEntry } from './egress-allow-list.ts'
 import type { RunnerBrowserConfig, RunnerEnvironment } from './config.ts'
-import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
+import { isFeatureDisabled, onDisabledFeaturesChanged, PAGE_EDITS_FEATURE } from './disabled-features.ts'
 import { logEvent, redact, registerSecretValue } from './log.ts'
 
 /** OPS-16's key that switches the agent's browser and the Browser panel off for a workspace (RUN-08's heartbeat). */
@@ -206,7 +206,7 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
     // (CWK-4: and where a change is tried out, only what that session may reach; CTL-6: and only what the rules of the chat name)
     isAllowed: (host, port, req) => {
       const { sessionId } = users.check(req.headers['proxy-authorization'])
-      return check(new URL(`${port === 443 ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}/`)).allowed && tryOutMayReach(sessionId, host, port) && hostAllowedByRules(sessionId, host, port)
+      return check(new URL(`${port === 443 ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}/`)).allowed && tryOutMayReach(sessionId, host, port) && hostAllowedByRules(rulesOfSession(sessionId), host, port)
     },
     ...(direct ? { checkAddress: (address: string) => addressRefusal(address) } : {}),
     ...(options.lookup ? { lookup: options.lookup } : {}),
@@ -326,6 +326,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     memberOf: options.memberOf,
     ...(options.signInsRefusal ? { signInsRefusal: options.signInsRefusal } : {}),
     projectFolderOf: options.projectFolderOf,
+    isPageEditsOff: () => isFeatureDisabled(PAGE_EDITS_FEATURE),
     sitePolicy: await storedSitePolicySource(options.configDir),
     isSwitchedOff,
     metrics,

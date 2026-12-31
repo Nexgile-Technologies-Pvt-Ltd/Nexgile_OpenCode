@@ -5,6 +5,7 @@
  */
 import { NotNow } from '@nexgile/agent-runtime/contracts'
 import { type Paper, paperOf, type PrintedForLook } from '@nexgile/agent-runtime/documents'
+import type { GivenBytes } from '@nexgile/agent-runtime/own-process'
 import { FileLost } from '@nexgile/agent-runtime/files'
 import { type Corrected, formOfFile, type KeptWord, linesOfPage, type Owner, type OwnerOfFile, type PageOfFile, type PagesAsked, type PieceContent, type PieceCorrected, usedOf } from '@nexgile/agent-runtime/recognition'
 import { keepPages, listPrintsOf, loadFile, namesOfIds } from '@nexgile/agent-runtime/store'
@@ -16,7 +17,7 @@ import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
-import { askedAboutFile, type Found } from './given-file.ts'
+import { askedAboutFile, fileIsShut, type Found, isShut } from './given-file.ts'
 import { FoundOnPage, foundOnPage, foundSummary, FoundSummary } from './page-found.ts'
 import { isPrinted, PageState, stateOf } from './recognised.ts'
 
@@ -74,20 +75,20 @@ export const summaryOf = (page: PageOfFile): z.input<typeof FilePageSummary> => 
 
 /** The photos, scans and PDFs in the file, or the file itself. None: no page of it can be shown. */
 export const papersIn = async (runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<readonly Paper[]> =>
-  isPrinted(runtime.files, found.file) ? [{ name: '', inside: null, form: 'pdf', first: 1, count: Infinity, scans: [] }] : runtime.files.papers.of(area, found.file, () => bytesOf(runtime, area, found), signal)
+  isPrinted(runtime.files, found.file) ? [{ name: '', inside: null, form: 'pdf', first: 1, count: Infinity, scans: [] }] : runtime.files.papers.of(area, found.file, () => openedOf(runtime, area, found), signal)
 
 /**
  * The bytes of which the pages of a file are drawn: its own, or those of the PDF that is printed of a file of Word or PowerPoint. Where the Runtime has
  * made a PDF of it, that one is shown, because it is the one that goes out.
  */
-async function drawnFrom(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<{ ok: true; bytes: Uint8Array } | Extract<PrintedForLook, { ok: false }> | { ok: false; why: 'away' }> {
+async function drawnFrom(runtime: Runtime, area: string, found: Found, signal: AbortSignal): Promise<{ ok: true; bytes: GivenBytes } | Extract<PrintedForLook, { ok: false }> | { ok: false; why: 'away' }> {
   const { file } = found
   if (!isPrinted(runtime.files, file)) {
-    const bytes = await bytesOf(runtime, area, found)
+    const bytes = await openedOf(runtime, area, found)
     return bytes === null ? { ok: false, why: 'lost' } : { ok: true, bytes }
   }
   const [made] = await runtime.store.inArea(area, (tx) => listPrintsOf(tx, file.id), 'files.printed')
-  const bytes = made?.told === null ? await bytesOf(runtime, area, { kind: 'start', file: made }) : null
+  const bytes = made?.told === null ? await bytesOf(runtime, area, { ...found, kind: 'start', file: made }) : null
   if (bytes !== null) return { ok: true, bytes }
   const { printed } = runtime.files
   try {
@@ -137,6 +138,7 @@ export async function viewOfPage(runtime: Runtime, area: string, page: PageOfFil
   const people = [...new Set([...lines.flat(2), ...(pieces?.found?.pieces ?? [])].flatMap(({ corrected }) => corrected?.by ?? []))]
   const names = people.length === 0 ? {} : (await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people }), 'files.who')).people
   const used = pieces?.found ? usedOf(content, pieces.found) : null
+  const isHeldBack = pieces?.state === 'open' && !pieces.isBusy && (await runtime.stops.covering({ areaId: area })) !== null
   let number = 0
   const view = (word: KeptWord) => {
     const { text, x, y, w, h, isSure, corrected } = word
@@ -144,7 +146,7 @@ export async function viewOfPage(runtime: Runtime, area: string, page: PageOfFil
   }
   return {
     ...summaryOf(page), width, height, angle, lines: lines.map((cells) => cells.map((cell) => cell.map(view))),
-    everything: pieces ? foundOnPage(runtime, area, pieces, { width, used: used?.pieces ?? null }, (person) => names[person] ?? null) : null, text: linesOfPage(page), mayCorrect: mayCorrect && (content !== null || (pieces?.found ?? null) !== null),
+    everything: pieces ? foundOnPage(runtime, area, isHeldBack ? { ...pieces, why: 'stopped' } : pieces, { width, used: used?.pieces ?? null }, (person) => names[person] ?? null) : null, text: linesOfPage(page), mayCorrect: mayCorrect && (content !== null || (pieces?.found ?? null) !== null),
   }
 }
 
@@ -197,12 +199,23 @@ const WHY_NO_PAGES: Readonly<Record<'not_here' | 'too_much' | 'broken', string>>
   too_much: 'The pages of this file took more time or memory than one file may. Save it, and open it with a program of your own.',
   broken: 'The program that shows the pages could not read this file. Save it, and open it with a program of your own.',
 }
+const refuseNotReady = (): never => {
+  throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
+}
 export const fileLost = (): HttpError => new HttpError('not_found', 'This file is not there any more as it was given.', { reason: 'file_lost' })
 
-/** Null: they are lost. */
-export async function bytesOf({ store, files }: Runtime, area: string, { kind, file }: Found): Promise<Uint8Array | null> {
+/** The file for a process that asks for the places that it needs. Whoever finds out then that the bytes are gone rejects with `FileLost`, which a person hears as `fileLost`. */
+export async function openedOf({ store, files }: Runtime, area: string, found: Found): Promise<GivenBytes | null> {
+  if (isShut(found)) throw fileIsShut()
+  if (found.kind === 'answer') return loadFile(store.objects, area, found.file)
+  return found.file.state === 'ready' ? files.opened(area, found.file) : refuseNotReady()
+}
+/** All of it at once. Null: they are lost. */
+export async function bytesOf({ store, files }: Runtime, area: string, found: Found): Promise<Uint8Array | null> {
+  const { kind, file } = found
+  if (isShut(found)) throw fileIsShut()
   if (kind === 'answer') return loadFile(store.objects, area, file)
-  if (file.state !== 'ready') throw new HttpError('conflict', 'Nobody has looked into this file yet, or it was refused. Nobody gets it.', { reason: 'file_not_ready' })
+  if (file.state !== 'ready') return refuseNotReady()
   try {
     return Buffer.concat(await Array.fromAsync(files.read(area, file)))
   } catch (err) {

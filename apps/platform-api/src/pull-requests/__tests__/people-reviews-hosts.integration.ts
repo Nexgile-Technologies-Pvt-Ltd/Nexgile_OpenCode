@@ -22,6 +22,53 @@ const twelve = (over: Record<number, string> = {}) => `${Array.from({ length: 12
 const FILES = { 'src/orders.ts': twelve(), 'src/old.ts': 'old one\nold two\n' }
 const CHANGED = { 'src/orders.ts': twelve({ 3: 'new 3', 4: 'new 4' }), 'src/old.ts': null, 'src/state.ts': 'one\ntwo\nthree\n' }
 
+/** A change with what moves lines or makes them hard to count: every line of it is there once, so that its words say which one it is. */
+function hardToCount() {
+  const at = (name: string, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `${name} ${from + i}`)
+  const text = (lines: string[], end = '\n') => lines.join(end) + end
+  const far = at('far', 1, 90)
+  const name = at('name', 1, 30)
+  const odd = ['odd one', '--- odd two', '+++ odd three', '@@ -1,2 +1,2 @@ odd four', '\todd five', '-odd six', '+odd seven', 'odd „acht“ 🚀', '\\ No newline at end of odd nine', 'odd ten']
+  const before: Record<string, string> = {
+    'src/far.ts': text(far), 'src/straße/größe 1.ts': text(at('umlaut', 1, 12)), 'src/windows.ts': text(at('crlf', 1, 14), '\r\n'), 'docs/a b#c.md': at('end', 1, 9).join('\n'),
+    'src/was.ts': text(name), 'src/gone.ts': text(at('gone', 1, 6)), 'src/odd.ts': text(odd),
+  }
+  const after: Record<string, string | null> = {
+    // three places far from each other, each with another shift
+    'src/far.ts': text(['far new a', 'far new b', ...far.slice(0, 39), 'far new c', ...far.slice(42, 79), 'far new d', 'far new e', ...far.slice(79)]),
+    'src/straße/größe 1.ts': text([...at('umlaut', 1, 4), 'umlaut neu', ...at('umlaut', 6, 12)]), 'src/windows.ts': text([...at('crlf', 1, 6), 'crlf new', ...at('crlf', 7, 14)], '\r\n'),
+    'docs/a b#c.md': [...at('end', 1, 8), 'end new', 'end last'].join('\n'), 'src/was.ts': null, 'src/is.ts': text([...name.slice(0, 12), 'name new', ...name.slice(14)]), 'src/gone.ts': null,
+    'src/new.ts': text(at('new file', 1, 7)), 'src/odd.ts': text([odd[0]!, '--- odd new', ...odd.slice(2, 8), '\\ odd newer', odd[9]!]),
+  }
+  return { before, after }
+}
+
+/** Everything that somebody can mark in the difference of a file: each line at each of its sides, and three lines at once where they stand together. */
+function everyMark(path: string, patch: string | null): Array<{ path: string; side: 'old' | 'new'; from: number; to: number }> {
+  const marks: Array<{ path: string; side: 'old' | 'new'; from: number; to: number }> = []
+  const next = { old: 0, new: 0 }
+  const together = { old: 0, new: 0 }
+  let left = { old: 0, new: 0 }
+  for (const line of (patch ?? '').split('\n')) {
+    const hunk = left.old + left.new === 0 ? /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line) : null
+    if (hunk) {
+      Object.assign(next, { old: Number(hunk[1]), new: Number(hunk[3]) })
+      Object.assign(together, { old: 0, new: 0 })
+      left = { old: Number(hunk[2] ?? 1), new: Number(hunk[4] ?? 1) }
+      continue
+    }
+    for (const side of ['old', 'new'] as const) {
+      if (left.old + left.new === 0 || line.startsWith('\\') || line.startsWith(side === 'old' ? '+' : '-')) continue
+      const to = next[side]++
+      left[side] -= 1
+      together[side] += 1
+      marks.push({ path, side, from: to, to })
+      if (together[side] >= 3) marks.push({ path, side, from: to - 2, to })
+    }
+  }
+  return marks
+}
+
 const only = process.env.TALKING_HOST
 for (const name of TALKING.filter((n) => !only || n === only)) {
   describe(`a review from the page to ${name}`, () => {
@@ -75,6 +122,36 @@ for (const name of TALKING.filter((n) => !only || n === only)) {
       expect(talk.conversations.filter((c) => c.path === 'src/orders.ts').map((c) => [c.place!.side, c.place!.to, c.comments[0]!.body]).sort()).toEqual([['new', 4, 'Both of these'], ['new', 7, 'This one stayed'], ['old', 4, 'This one went']])
       expect((await vera.talk()).conversations.filter((c) => c.path === 'src/orders.ts').every((c) => c.comments[0]!.author.isMe)).toBe(true)
       expect((await x.audited(there.id)).at(-1)).toEqual(['success', { pr_number: number, decision: 'approve', as_person: true, comments: 4 }])
+    }, 60_000)
+
+    test('each of 25 comments stands on the line where it was written, however the change looks', async () => {
+      const { before, after } = hardToCount()
+      host.git.write('main', { ...FILES, ...before })
+      const number = await host.open({ branch: `lines-${Bun.randomUUIDv7().slice(-8)}`, title: 'Hard to count', files: after })
+      const vera = x.on(there.id, number)
+      const files = (await host.requests.filesToRead(number, 100)).files
+      const marked = files.flatMap((file) => everyMark(file.path, file.patch))
+      const linesOf = (text: string | null | undefined) => (text ?? '').split(/\r?\n/)
+      const previous: Record<string, string> = { 'src/is.ts': 'src/was.ts' }
+      // evenly from all, and other ones at each host
+      const step = marked.length / 25
+      const offset = TALKING.indexOf(name) / TALKING.length
+      const chosen = Array.from({ length: 25 }, (_, i) => marked[Math.floor((i + offset) * step)]!)
+      expect(new Set(chosen.map((m) => m.path)).size).toBeGreaterThan(5)
+      const wordsAt = ({ path, side, to }: { path: string; side: 'old' | 'new'; to: number }) => linesOf(side === 'new' ? after[path] : before[path] ?? before[previous[path] ?? ''])[to - 1]
+      for (const [i, { path, side, from, to }] of chosen.entries()) {
+        expect(wordsAt({ path, side, to })).toBeTruthy()
+        await vera.comment(path, side, from, to, `Case ${i}`)
+      }
+      expect((await vera.press('comment')).status).toBe(202)
+      await x.send()
+      expect((await vera.review()).sending).toMatchObject({ state: 'sent', there: 25, problem: null })
+      const wanted = chosen.map((mark, i) => [`Case ${i}`, wordsAt(mark)]).sort()
+      expect(host.standing(number).map((c) => [c.body, c.text?.replace(/\r$/, '')]).sort()).toEqual(wanted)
+      // and the page has them there too: a line that did not change stands in one row for both sides, and GitLab names the new one
+      const shown = (await vera.talk()).conversations.filter((c) => c.path !== null)
+      expect(shown.map((c) => [c.comments[0]!.body, c.place && wordsAt(c.place)]).sort()).toEqual(wanted)
+      host.git.write('main', { ...Object.fromEntries(Object.keys(before).map((path) => [path, null])), ...FILES })
     }, 60_000)
 
     test('a new commit: comments go with their lines, one whose lines are gone waits for its writer, and nobody approves what they did not read', async () => {

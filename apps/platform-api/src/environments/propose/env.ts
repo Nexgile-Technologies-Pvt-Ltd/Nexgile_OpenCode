@@ -16,7 +16,7 @@ export interface ProposalsEnv extends EnvironmentsEnv {
   /** May write a branch and open a pull request. */
   writeHost: SourceEnv['host']
   /** What a build of the organisation reaches and may use. */
-  offerOf(tx: OrgTx): Promise<{ hosts: string[]; hasPackages: boolean; secrets: string[] }>
+  offerOf(tx: OrgTx): Promise<{ hosts: string[]; hasPackages: boolean; hasDatabases: boolean; secrets: string[] }>
 }
 
 /** The kind of work in the budgets, and the name in the use of AI. */
@@ -26,7 +26,7 @@ export const PROPOSAL_USE = { work: 'other', source: 'environment_proposal', fak
 function models(deps: AppDeps): WikiModels {
   const all = wikiModels(deps, PROPOSAL_USE)
   const usesAi = (orgId: string) => deps.flags.isEnabled('cloud.ai', { orgId })
-  return { of: async (orgId, wanted, userId) => (usesAi(orgId) ? all.of(orgId, wanted, userId) : null), names: async (tx) => (usesAi(tx.orgId) ? all.names(tx) : []) }
+  return { of: async (orgId, wanted, by) => (usesAi(orgId) ? all.of(orgId, wanted, by) : null), names: async (tx, by) => (usesAi(tx.orgId) ? all.names(tx, by) : []) }
 }
 
 export function proposalsEnvOf(deps: AppDeps, env: EnvironmentsEnv = environmentsEnvOf(deps)): ProposalsEnv {
@@ -44,6 +44,7 @@ export function proposalsEnvOf(deps: AppDeps, env: EnvironmentsEnv = environment
       return {
         hosts: [...new Set([...STARTING_EGRESS_HOSTS, ...allowed])],
         hasPackages: deps.flags.isEnabled('cloud.containers', { orgId: tx.orgId }) && (await settingsOf(tx)).isOn,
+        hasDatabases: deps.flags.isEnabled('cloud.side_services', { orgId: tx.orgId }),
         secrets: secrets.map((s) => s.name),
       }
     },

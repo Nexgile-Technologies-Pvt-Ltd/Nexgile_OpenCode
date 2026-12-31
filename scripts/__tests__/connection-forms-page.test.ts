@@ -84,6 +84,7 @@ const FULL: Record<Exclude<Kind, 'app' | 'http' | 'sql'>, { problem(settings: un
     settings: [
       { sites: ['customs.house.example'] },
       { search: 'brave', sites: ['*'], country: 'DE', language: 'de', at_once: 4, per_second: 1 },
+      { search: 'perplexity', sites: ['*'], country: 'DE' },
       { search: 'anthropic', model: 'the-model', url: 'https://gateway.house.example/v1', tls: 'verify', sites: ['*.house.example', 'post.example'], never: ['old.house.example'], inside: ['wiki.house.example'], browser: true, forms: ['post.example'], hide: ['iban', 'name'] },
     ],
   },
@@ -194,6 +195,9 @@ describe('the web', () => {
     expect(placesOf({}, 'first')).toEqual(['search', 'sites', 'browser', 'programs', 'packages'])
     expect(placesOf({}, 'more')).toEqual(['never', 'inside'])
     expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'never', 'inside', 'country', 'language', 'at_once', 'per_second'])
+    // Perplexity has a model of its own for questions, so naming one is what few need
+    expect(placesOf({ search: 'perplexity' }, 'first')).not.toContain('model')
+    expect(placesOf({ search: 'perplexity' }, 'more')).toContain('model')
     expect(placesOf({ search: 'openai', browser: 'yes' }, 'first')).toEqual(['search', 'model', 'sites', 'browser', 'forms', 'sign_ins', 'programs', 'packages'])
   })
   test('only a search needs a key, and another search needs another one', () => {

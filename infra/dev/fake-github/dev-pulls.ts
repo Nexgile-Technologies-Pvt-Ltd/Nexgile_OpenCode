@@ -5,12 +5,13 @@
  * | Route (no auth)                                            | Changes                         | Webhook sent                         |
  * |------------------------------------------------------------|---------------------------------|--------------------------------------|
  * | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft?, labels?, files?, fork? }` → `{ number }` | a new open PR (the head branch is made from the base with one empty commit when it does not exist, and gets `files` as one more commit; `fork` is the account whose fork the branch is in, PRQ-1) | `pull_request` `opened` |
+ * | `POST /_dev/pulls/:owner/:repo/before` `{ number, title, body?, head, author?, createdAt, mergedAt, headSha, baseSha, mergeSha }` | a PR that was merged before, whose commits are in the repository already (AUT-6, `infra/dev/fake-incidents`) | nothing |
  * | `POST /_dev/pulls/:owner/:repo/:number/edit` `{ title?, body? }` | the title or body           | `pull_request` `edited`              |
  * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
  * | `POST /_dev/pulls/:owner/:repo/:number/draft`              | draft on (PRQ-1)                | `pull_request` `converted_to_draft`  |
  * | `POST /_dev/pulls/:owner/:repo/:number/labels` `{ labels }` | its labels, by name (IMP-5)     | `pull_request` `labeled` (`unlabeled` when one went) |
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
- * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' \| 'COMMENTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/ask` `{ reviewers: string[] }` | who is asked for a review, by login or `team/<slug>` (PRQ-4) | `pull_request` `review_requested` |
  * | `POST /_dev/pulls/:owner/:repo/:number/needs` `{ approvals }` | how many approvals the base branch asks for (PRQ-5) | nothing |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
@@ -26,18 +27,19 @@
  * (server.ts, SYNC-6) gives a person a role on a repository (`admin`, `maintain`, `write`, `triage`, `read`, or `none`
  * to take it away), which `GET /repos/:owner/:repo/collaborators/:login/permission` answers.
  *
- * `answer`, `resolve` and `delete-comment` (comments beside the lines, PRQ-1) are in reviews.ts.
+ * `answer`, `beside`, `resolve` and `delete-comment` (comments beside the lines, PRQ-1) are in reviews.ts.
  *
  * Each answers `{ number, delivery, status }` (the delivery id and platform-api's answer). The issue comment routes
  * (an installation token with pull requests or issues write, as GitHub accepts for a pull request's comments) are
- * `GET` and `POST /repos/:owner/:repo/issues/:number/comments` and `PATCH /repos/:owner/:repo/issues/comments/:id`.
+ * `GET` (with `since`) and `POST /repos/:owner/:repo/issues/:number/comments`, `GET` and `PATCH /repos/:owner/:repo/issues/comments/:id`, and
+ * `POST …/issues/comments/:id/reactions` (DOR-9).
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { mergedCommit, mergeIntoBase } from './git-data.ts'
 import { git, gitEnv } from './repos.ts'
-import { devReviewsRoute } from './reviews.ts'
+import { devReviewsRoute, reactionRoute } from './reviews.ts'
 import { authorJson, checkRunJson, pullJson, repoJson, type Bases } from './rest.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type FakeState, type Pull } from './state.ts'
 
@@ -155,12 +157,12 @@ function commitOnBranch(s: FakeState, fullName: string, branch: string, files: R
 }
 
 /** `pull_request_review.submitted`. */
-export function reviewPayload(s: FakeState, p: Pull, review: { id: number; state: string; author: string; submittedAt: string }, b: Bases): Record<string, unknown> {
+export function reviewPayload(s: FakeState, p: Pull, review: { id: number; state: string; author: string; body: string; submittedAt: string }, b: Bases): Record<string, unknown> {
   const repo = s.repo(p.repo)!
   const installation = installationOf(s, p.repo)
   return {
     action: 'submitted',
-    review: { id: review.id, state: review.state.toLowerCase(), user: authorJson(s, review.author, b), submitted_at: review.submittedAt, html_url: `${b.web}/${p.repo}/pull/${p.number}#pullrequestreview-${review.id}` },
+    review: { id: review.id, body: review.body || null, state: review.state.toLowerCase(), user: authorJson(s, review.author, b), submitted_at: review.submittedAt, html_url: `${b.web}/${p.repo}/pull/${p.number}#pullrequestreview-${review.id}` },
     pull_request: pullJson(s, p, b),
     repository: repoJson(s, repo, b),
     sender: authorJson(s, review.author, b),
@@ -204,6 +206,16 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     p.labels = labelsOf(body.labels)
     if (typeof body.fork === 'string' && body.fork) p.fork = body.fork
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'opened', b, ctx.author), p.number)
+  }
+  if (seg.length === 5 && seg[4] === 'before') {
+    const text = (name: string): string => (typeof body[name] === 'string' ? (body[name] as string) : '')
+    const wanted = ['title', 'head', 'headSha', 'baseSha', 'mergeSha'].filter((name) => !text(name))
+    if (wanted.length > 0 || !Number.isSafeInteger(body.number) || Number.isNaN(Date.parse(text('mergedAt')))) return json({ message: `these are needed: number, mergedAt, ${wanted.join(', ')}` }, 400)
+    const added = s.addMergedPull(repo.fullName, {
+      number: body.number as number, title: text('title'), body: text('body'), head: text('head'), base: repo.defaultBranch, author: text('author') || ctx.author, createdAt: text('createdAt') || text('mergedAt'), mergedAt: text('mergedAt'),
+      headSha: text('headSha'), baseSha: text('baseSha'), mergeSha: text('mergeSha'),
+    })
+    return json({ number: added.number }, 201)
   }
   const p = /^[1-9]\d*$/.test(seg[4] ?? '') ? s.pull(repo.fullName, Number(seg[4])) : undefined
   if (!p) return json({ message: `${repo.fullName} has no pull request ${seg[4]}` }, 404)
@@ -252,7 +264,7 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
   }
   if (what === 'reviews') {
     const state = body.state
-    if (state !== 'APPROVED' && state !== 'CHANGES_REQUESTED') return json({ message: "state must be 'APPROVED' or 'CHANGES_REQUESTED'" }, 400)
+    if (state !== 'APPROVED' && state !== 'CHANGES_REQUESTED' && state !== 'COMMENTED') return json({ message: "state must be 'APPROVED', 'CHANGES_REQUESTED' or 'COMMENTED'" }, 400)
     const author = typeof body.login === 'string' && body.login ? body.login : ctx.author
     p.asked = p.asked?.filter((who) => who.toLowerCase() !== author.toLowerCase())
     const review = { id: s.id(), author, state, body: typeof body.body === 'string' ? body.body : '', submittedAt: s.iso() } as const
@@ -347,7 +359,7 @@ function issueCommentJson(s: FakeState, p: Pull, c: { id: number; author: string
 
 /**
  * GitHub's issue comment routes for the fake's pull requests (a pull request is an issue): list and create
- * `…/issues/:number/comments`, edit `…/issues/comments/:id`. Null when the path is not one of them.
+ * `…/issues/:number/comments`, read and edit `…/issues/comments/:id`, and react to it. Null when the path is not one of them.
  */
 export async function issueCommentsRoute(s: FakeState, actor: Actor, req: Request, fullName: string, rest: string[], b: Bases, url: URL): Promise<Response | null> {
   if (rest[0] !== 'issues') return null
@@ -360,7 +372,9 @@ export async function issueCommentsRoute(s: FakeState, actor: Actor, req: Reques
     if (req.method === 'GET') {
       const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get('per_page') ?? 30)))
       const page = Math.max(1, Number(url.searchParams.get('page') ?? 1))
-      return json(p.comments.slice((page - 1) * perPage, page * perPage).map((c) => issueCommentJson(s, p, c, b)))
+      const since = Date.parse(url.searchParams.get('since') ?? '')
+      const listed = p.comments.filter((c) => Number.isNaN(since) || Date.parse((c as { updatedAt?: string }).updatedAt ?? c.createdAt) >= since)
+      return json(listed.slice((page - 1) * perPage, page * perPage).map((c) => issueCommentJson(s, p, c, b)))
     }
     if (req.method === 'POST') {
       if (!canWrite()) return forbidden()
@@ -372,12 +386,14 @@ export async function issueCommentsRoute(s: FakeState, actor: Actor, req: Reques
     }
     return null
   }
-  if (rest.length === 3 && rest[1] === 'comments' && /^[1-9]\d*$/.test(rest[2]!) && req.method === 'PATCH') {
-    const id = Number(rest[2])
+  const id = rest[1] === 'comments' && /^[1-9]\d*$/.test(rest[2] ?? '') ? Number(rest[2]) : null
+  if (id !== null && ((rest.length === 3 && (req.method === 'GET' || req.method === 'PATCH')) || (rest.length === 4 && rest[3] === 'reactions' && req.method === 'POST'))) {
     const p = s.pullsOf(fullName).find((x) => x.comments.some((c) => c.id === id))
     const c = p?.comments.find((x) => x.id === id)
     if (!p || !c) return json({ message: 'Not Found', documentation_url: 'https://docs.github.com/rest' }, 404)
+    if (req.method === 'GET') return json(issueCommentJson(s, p, c, b))
     if (!canWrite()) return forbidden()
+    if (req.method === 'POST') return reactionRoute(s, actor, req, c, b, 'create-reaction-for-an-issue-comment')
     const body = (await req.json().catch(() => ({}))) as { body?: unknown }
     if (typeof body.body !== 'string' || !body.body) return json({ message: 'Validation Failed', errors: [{ resource: 'IssueComment', field: 'body', code: 'missing_field' }] }, 422)
     c.body = body.body

@@ -4,12 +4,13 @@
  *
  * - A chat that went out comes back into its first one, in a folder beside the person's, whose open work stays as it is.
  * - Both went on: both stay, and both say it.
- * - A link opens the question and brings nothing; one of another address, and one that names no chat, are refused.
+ *   The whole way with the keyboard only.
+ * - A link opens the question and brings nothing; one of another address, and one that names no chat, are refused. A long and odd name stays as it is.
  * - The app is killed while the chat is on its way, and goes on after its start: it is here once.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { cloudChatLink } from '@nexgile/shared/chat-moves/to-computer'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 import { sendPrompt, transcriptMessage } from './support/chat'
@@ -42,6 +43,16 @@ const bring = (window: Page) => window.getByTestId('chat-to-computer-bring')
 const places = (window: Page) => window.getByTestId('chat-to-computer-place')
 const link = (chatId = CLOUD_CHAT, address = cloud.address) => cloudChatLink({ address, organisation: 'acme-dev', workspaceId: cloud.moves.workspaces[0]!.id, chatId })
 
+/** With Tab to an element of the question, as somebody without a mouse; the focus never leaves the question. */
+async function tabTo(window: Page, target: Locator): Promise<void> {
+  for (let i = 0; i < 25; i++) {
+    if (await target.evaluate(element => element === document.activeElement)) return
+    await window.keyboard.press('Tab')
+    expect(await question(window).evaluate(element => element.contains(document.activeElement))).toBe(true)
+  }
+  throw new Error('Tab does not lead there')
+}
+
 async function sendOut(window: Page): Promise<void> {
   await button(window).click()
   await panel(window).getByRole('button', { name: 'Leave it out' }).click()
@@ -69,7 +80,7 @@ test('a chat that went out comes back into its first one, beside the open work o
   workThere(await chatThere(window, cloud, folder, SAID))
   const before = says(folder)
 
-  await window.getByTestId('chat-move').getByRole('button', { name: 'Bring it back' }).click()
+  await window.getByTestId('chat-move').getByRole('button', { name: 'Bring it back' }).press('Enter')
   await expect(question(window)).toContainText('from shop-demo, at Acme Dev')
   await expect(question(window).getByTestId('chat-to-computer-joins')).toContainText('that is here already')
   const along = window.getByTestId('chat-to-computer-along')
@@ -87,10 +98,13 @@ test('a chat that went out comes back into its first one, beside the open work o
   expect(cloud.moves.requests).toEqual([])
 
   cloud.moves.doing = ['ending_step', 'packing']
-  await bring(window).click()
+  await tabTo(window, bring(window))
+  await window.keyboard.press('Enter')
   await expect(question(window).getByTestId('chat-to-computer-here')).toContainText('it goes on where it was', { timeout: 60_000 })
   await picture(window, 'here')
-  await question(window).getByRole('button', { name: 'Open the chat' }).click()
+  const open = question(window).getByRole('button', { name: 'Open the chat' })
+  await tabTo(window, open)
+  await window.keyboard.press('Enter')
   await expect(question(window)).toHaveCount(0)
 
   await expect(transcriptMessage(window, 'ran all tests, repaired two more')).toBeVisible()
@@ -149,10 +163,15 @@ test('a link asks and brings nothing by itself; without a sign-in, for another a
   test.setTimeout(240_000)
   const { window, folder, app } = await signedInWithShop(launch, { home: profile.home, cloud, llm })
   await chatThere(window, cloud, folder, SAID)
+  const name = `Größe <b>prüfen</b> 🎟️ שלום ${'sehrlangeswort'.repeat(11)}`
+  cloud.moves.chat!.name = name
   cloud.moves.starting = 1
   await openLink(app.app, link())
   await expect(question(window)).toContainText('The workspace sleeps')
   await expect(bring(window)).toBeVisible({ timeout: 20_000 })
+  await expect(question(window)).toContainText(`“${name}” from shop-demo, at Acme Dev`)
+  expect(await question(window).evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+  await picture(window, 'odd-name')
   // Focus is in the question, Escape closes it, and nothing was asked for but the look
   expect(await question(window).evaluate(element => element.contains(globalThis.document.activeElement))).toBe(true)
   await window.keyboard.press('Escape')

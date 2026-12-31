@@ -148,6 +148,16 @@ describe('judging', () => {
     expect((await ask([texts[0]!.repeat(5)], models)).notJudged).toBe('too_long')
     expect(requests).toHaveLength(3)
   })
+  test('the last sentences of a part are read again with the next one, and what stands in them is found once', async () => {
+    const texts = [Array.from({ length: 1_500 }, (_, i) => `This is sentence number ${i} of a long text about the garden.`).join(' ')]
+    const [first, second] = partsOf(texts)
+    const last = first!.sentences.at(-1)!
+    const words = texts[0]!.slice(last.start, last.end)
+    expect(second!.sentences.map(({ start, end }) => texts[0]!.slice(start, end))).toContain(words)
+    const { models, requests } = scriptedJudge({ 'Promises a return': new RegExp(words.replace('.', String.raw`\.`)) })
+    const judged = await ask(texts, models, { rules: [PROMISES] })
+    expect([requests.length, wordsOf(texts, judged).map(([, sentence]) => sentence)]).toEqual([3, [words]])
+  })
   test('what one part has found holds, also when another part got no answer', async () => {
     const texts = [Array.from({ length: 1_500 }, (_, i) => `This is sentence number ${i} of a long text about the garden.`).join(' ')]
     const { models } = scriptedJudge({ 'Promises a return': /number 3 of/ }, { before: (_request, call) => (call === 2 ? failed() : undefined) })

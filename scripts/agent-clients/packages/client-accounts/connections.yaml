@@ -1,0 +1,2 @@
+connections:
+  shop: { kind: http, title: The shop, access: itself }

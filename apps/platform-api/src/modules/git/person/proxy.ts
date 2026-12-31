@@ -23,7 +23,7 @@ import type { AppDeps } from '../../../http/deps.ts'
 import { gitRefusal, withLastWord } from '../../../relay/git-wire.ts'
 import { rulesOf } from '../connections.ts'
 import { readAccess } from './access.ts'
-import { askServer, ownAccess, type Job } from './at-server.ts'
+import { askServer, ownAccess, type Asking, type Job } from './at-server.ts'
 import { guardOf, workAt } from './guard.ts'
 import { gitUrlOf, MAX_COMMAND_BYTES, personAuthorization, readCommands, refusalOf, type PushCommand } from './host-git.ts'
 import { HostAway } from './hosts.ts'
@@ -49,7 +49,7 @@ const SILENCE_SECONDS = 255
 const FIRST_ANSWER_MS = 30_000
 const MAX_REDIRECTS = 3
 
-const RECEIVE = 'git-receive-pack'
+export const RECEIVE = 'git-receive-pack'
 const UPLOAD = 'git-upload-pack'
 /** What Git LFS asks a server before and after it uploads. */
 const LFS_PATHS: ReadonlyArray<readonly [method: string, path: RegExp]> = [
@@ -84,7 +84,7 @@ function askedFor(method: string, reads: boolean, below: string, search: string)
 type PushJob = Job<Worker>
 
 /** The branches and tags of a repository, and where it is now: one that was renamed, before anybody told us, answers from there. */
-async function refsOf(job: Job, service: typeof RECEIVE | typeof UPLOAD, authorization: string, headers: Record<string, string> = {}): Promise<{ res: Response; at: string }> {
+export async function refsOf(job: Asking, service: typeof RECEIVE | typeof UPLOAD, authorization: string, headers: Record<string, string> = {}): Promise<{ res: Response; at: string }> {
   let at = gitUrlOf(job.repository)
   let res = await askServer(job, `${at}/info/refs?service=${service}`, authorization, { headers })
   for (let hop = 0; hop < MAX_REDIRECTS && [301, 302, 307, 308].includes(res.status); hop++) {

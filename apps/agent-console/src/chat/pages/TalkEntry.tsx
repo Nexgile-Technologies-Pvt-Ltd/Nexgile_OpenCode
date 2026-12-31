@@ -3,6 +3,7 @@ import { memo, useRef, useState, type ReactNode } from 'react'
 import { addressOf, type Answer, ApiError, Unreachable } from '../../api/client.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
 import { toldSentence } from '../../runs/budget.ts'
+import { FileIsRead } from '../../runs/pages/FileIsRead.tsx'
 import type { Times } from '../../runs/times.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -177,6 +178,7 @@ function HowItStands({ place, answer, conversation, talk, times }: Pick<TalkEntr
     case 'in_line':
       return <Quiet>{answer.waitsFor ? toldSentence(texts, answer.waitsFor, { does: 'waits', isTheirs: true, moment: times.moment }) : t('chat.state.in_line')}</Quiet>
     case 'works': {
+      if (answer.reads) return <FileIsRead {...answer.reads} then="answer" />
       const tool = partsOf(answer, 'tool').findLast(({ state }) => state === 'works')
       return (
         <Quiet>

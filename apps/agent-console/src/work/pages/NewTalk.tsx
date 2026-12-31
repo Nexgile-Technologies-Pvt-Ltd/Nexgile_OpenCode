@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { EXAMPLE } from '../../chat/example.ts'
 import { Composer, draftOfNew } from '../../chat/pages/Composer.tsx'
+import { useChoiceOfTalk } from '../../choices/for-talk.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -23,12 +24,14 @@ export interface NewTalkProps {
   /** There are other agents to choose from. */
   hasOthers: boolean
   onBegan(conversation: string): void
+  onFailed(): void
 }
 
-export function NewTalk({ area, look, agent, files, example, hasOthers, onBegan }: NewTalkProps) {
+export function NewTalk({ area, look, agent, files, example, hasOthers, onBegan, onFailed }: NewTalkProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const [wanted, setWanted] = useState(() => (agent.examples[example - 1] === undefined ? null : { text: agent.examples[example - 1]! }))
+  const choice = useChoiceOfTalk(agent.connections)
   const title = visible(agent.title)
   return (
     <Page title={title} above={hasOthers && <Link to={workPath(area.id, 'chat')} data-tour-at="to-talks" className="mb-2 inline-flex min-h-9 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">{t('work.agents.all')}</Link>}>
@@ -49,18 +52,21 @@ export function NewTalk({ area, look, agent, files, example, hasOthers, onBegan 
             </ul>
           </section>
         )}
+        {choice.field}
         <Composer
           area={area.id}
           agent={title}
           files={files}
           wanted={wanted}
           isFirst
+          isReady={choice.isReady}
           newest={null}
           at={null}
           draft={draftOfNew(agent)}
-          send={(message, key) => client('conversations.begin', { params: { area: area.id }, body: { package: agent.package, agent: agent.agent, ...message } }, { idempotencyKey: key })}
+          send={(message, key) => client('conversations.begin', { params: { area: area.id }, body: { package: agent.package, agent: agent.agent, ...message, ...choice.body } }, { idempotencyKey: key })}
           onTaken={(taken) => taken && onBegan(taken.conversation)}
-          onFailed={() => {}}
+          // somebody can have changed what there is to choose
+          onFailed={onFailed}
         />
       </div>
     </Page>

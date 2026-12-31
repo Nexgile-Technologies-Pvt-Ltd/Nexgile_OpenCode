@@ -18,6 +18,8 @@ export type FieldCode =
   | 'not_possible'
   /** The value was right. The area hides it, and the workflow cannot work with the sign that stands there now. */
   | 'hidden'
+  /** Of `connections`: the choice is not there for this caller, or is not said (`../connection-choices`). */
+  | 'choice'
   | FileFieldCode
 
 export function fieldCode(schema: DataSchema, input: unknown, { path, code }: DataProblem): FieldCode {

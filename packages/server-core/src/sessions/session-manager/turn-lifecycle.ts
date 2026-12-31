@@ -6,6 +6,9 @@
  */
 
 import { AbortReason } from '@nexgile/shared/agent'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
+import { getManagedSettings, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
+import { saidBySets } from '@nexgile/shared/rule-sets/in-force'
 import { appendToSessionDraft } from '@nexgile/shared/config'
 import { RESPONSE_INTERRUPTED } from '@nexgile/shared/sessions/turn-stopped'
 import { generateMessageId } from '@nexgile/shared/protocol'
@@ -14,6 +17,7 @@ import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { finishLargeResultExcerpts } from '../../decisions/large-results'
 import { sessionLog, sessionRuntimeHooks, turnTimeLimitMs } from './runtime'
 import { endBudgetWait } from './budget-end'
+import { sessionModelNow } from './mini-completion'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
 import { thisProcess } from './process-mark'
@@ -84,18 +88,50 @@ function clearTurnLimit(managed: ManagedSession): void {
   managed.turnLimitTimer = undefined
 }
 
-/** Say why, then stop the turn as the person's Stop does (what the agent wrote stays). */
 async function stopTurnAtTimeLimit(this: SessionManager, managed: ManagedSession, limitMs: number): Promise<void> {
   if (!managed.isProcessing || managed.stopRequested) return
   const minutes = Math.max(1, Math.round(limitMs / 60_000))
-  const text = translated('cloud.task.durationLimit', turnTimeLimitNotice(minutes), { minutes: String(minutes) })
+  sessionLog.warn(`Session ${managed.id}: the turn ran longer than the turn time limit (${minutes} min) and is stopped`)
+  await stopTurnSaying.call(this, managed, translated('cloud.task.durationLimit', turnTimeLimitNotice(minutes), { minutes: String(minutes) }))
+}
+
+/** Say why, then stop the turn as the person's Stop does (what the agent wrote stays). */
+async function stopTurnSaying(this: SessionManager, managed: ManagedSession, text: string): Promise<void> {
   const notice: Message = { id: generateMessageId(), role: 'info', content: text, timestamp: this.monotonic(), infoLevel: 'warning' }
   managed.messages.push(notice)
   managed.turnLimitNotice = text
   this.persistSession(managed)
   this.sendEvent({ type: 'info', sessionId: managed.id, message: text, level: 'warning', timestamp: notice.timestamp }, managed.workspace.id)
-  sessionLog.warn(`Session ${managed.id}: the turn ran longer than the turn time limit (${minutes} min) and is stopped`)
   await this.cancelProcessing(managed.id)
+}
+
+export interface ModelNotAllowed {
+  model: string
+  /** The sentence that the person reads. */
+  why: string
+  /** A set of rules says so, and not only the organisation. */
+  isBySet: boolean
+}
+
+/** Why the chat may not work with the model that it has now, or null when it may (CTL-6). */
+export function modelNotAllowedNow(this: SessionManager, sessionId: string): ModelNotAllowed | null {
+  const managed = this.sessions.get(sessionId)
+  const model = managed && sessionModelNow(managed)
+  const notAllowed = model && !isAutoModel(model) ? modelNotAllowedMessage(getManagedSettings(sessionId), model) : null
+  if (!model || !notAllowed) return null
+  const sets = saidBySets(sessionId, 'models')
+  return { model, why: `${notAllowed.replace(/\.$/, '')}${sets}.`, isBySet: sets !== '' }
+}
+
+/** The sets of rules say something else now (CTL-6): a turn whose model is not allowed any more stops and says why. */
+export async function stopTurnsNotAllowed(this: SessionManager): Promise<void> {
+  for (const managed of [...this.sessions.values()]) {
+    if (!managed.isProcessing || managed.stopRequested) continue
+    const notAllowed = modelNotAllowedNow.call(this, managed.id)
+    if (!notAllowed) continue
+    sessionLog.info(`Session ${managed.id}: its model is not allowed any more, and its turn is stopped`)
+    await stopTurnSaying.call(this, managed, notAllowed.why)
+  }
 }
 
 export async function cancelProcessing(this: SessionManager, sessionId: string, silent = false, options: { ownEnd?: boolean } = {}): Promise<void> {

@@ -3,7 +3,7 @@
  *
  * - With `specs.full_depth` on for the organisation: "voucher ends" stands in a requirement, a handbook and a message. The quick field shows the
  *   first of three kinds and leads to the page; each tab has its count; the passage of the chosen result stands beside the list; each of the
- *   three opens at its place; the address brings the search back, also for somebody else, who finds what they may see. With the keyboard alone,
+ *   three opens at its place; the field stands in the header of every page and looks in the project of the page first; the address brings the search back, also for somebody else, who finds what they may see. With the keyboard alone,
  *   light and dark with axe, and on a phone of 390 and 320 pixels, where the tabs scroll and nothing else does.
  * - One index does not answer: the page names its kind, shows the others and tries again. Nothing found: what could be tried instead.
  * - With it off the page is the one of before.
@@ -46,7 +46,7 @@ async function theShop(team: SpecsTeam) {
   const { item } = await client.call('specs.feedback.submit', { params, body: { title: 'My present is worth nothing', body: 'The voucher ends in May, and nobody told me.' } }, { idempotencyKey: randomUUID() })
   // what the viewer may not see
   const hidden = await createProject(team, { name: 'Hidden plans', key: 'HID' })
-  await client.call('specs.feedback.submit', { params: { orgId: team.orgId, projectId: hidden.id }, body: { title: 'Between us', body: 'The voucher ends the shop.' } }, { idempotencyKey: randomUUID() })
+  await client.call('specs.feedback.submit', { params: { orgId: team.orgId, projectId: hidden.id }, body: { title: 'Between us', body: 'The voucher ends at the lighthouse.' } }, { idempotencyKey: randomUUID() })
   await platformScript(['scripts/specs-search-reindex.ts', '--project', target.project.id, '--restart'])
   await expect.poll(async () => (await client.call('specs.search.everywhere', { params: { orgId: team.orgId }, query: { q: 'voucher ends' } })).total, { message: 'all four are found', timeout: 30_000, intervals: [1_000] }).toBe(4)
   return { target, fileId, key: item.key }
@@ -128,6 +128,73 @@ test.describe('with the switch on', () => {
       await expect(other.locator('[data-search-choice="project"] option')).toHaveText([en('specs.search.all.anyProject'), /Editor SHOP/])
     } finally {
       await other.context().close()
+    }
+  })
+
+  test('the search stands in the header of every page, looks in the project first, and is a button in a small window', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(240_000)
+    const team = await specsTeam(browser, [{ email: VIC, orgRole: 'viewer' }])
+    await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+    const { target, fileId } = await theShop(team)
+    const params = { orgId: team.orgId, projectId: target.project.id }
+    await Promise.all(Array.from({ length: 5 }, (_, n) => uploadFile({ team, params }, `minutes-${n}.txt`, Buffer.from(`Meeting ${n} about the garden.`), 'text/plain')))
+    const quick = page.locator('header [data-header-search="field"] [data-search-input]')
+    const options = page.locator('[data-search-option]')
+    const seeAll = page.locator('[data-search-see-all]')
+
+    // on the home, whose main button is another one; and the many files are one line there
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, specsPaths.project(team.orgSlug, KEY), quick)
+    await expect(page.locator('[data-search-input]')).toHaveCount(1)
+    const files = page.locator('[data-activity-verb="specs.knowledge.file_added"]')
+    await expect(files).toHaveCount(1)
+    await expect(files.locator('[data-activity-others]')).toHaveAttribute('data-activity-others', '5')
+    await expect(files).toContainText(en('specs.project.activity.times_other', { count: 6 }))
+    await page.locator('[data-page-bar-menu]').click()
+    await expect(page.getByRole('menuitem').first()).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: en('specs.search.box.everything') })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // this project first: the message of the other project is not among them
+    await page.keyboard.press('Control+Shift+KeyF')
+    await expect(quick).toBeFocused()
+    await page.keyboard.type('voucher ends')
+    await expect(options).toHaveCount(3)
+    await expect(page.locator('[data-header-search] [data-project-key]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    await page.locator('[data-search-option="knowledge"]').click()
+    await expect(page).toHaveURL(new RegExp(`/knowledge/${fileId}\\?passage=\\d+$`))
+    await expect(quick).toHaveValue('')
+
+    // beside the text of a document it is the same field, and the tree has none of its own
+    await openShown(page, team, specsPaths.spec(team.orgSlug, KEY, target.spec.slug), quick)
+    await expect(editorContent(page)).toBeVisible()
+    await expect(page.locator('[data-search-input]')).toHaveCount(1)
+    await editorContent(page).click()
+    await page.keyboard.press('Control+Shift+KeyF')
+    await expect(quick).toBeFocused()
+    // nothing in this project: the other ones are one press away
+    await page.keyboard.type('lighthouse')
+    await expect(page.locator('[data-search-none]')).toBeVisible()
+    await expect(seeAll).toHaveText(en('specs.search.all.widenProject'))
+    await page.keyboard.press('Enter')
+    await expect(rows(page)).toHaveCount(1)
+    await expect(page.locator('[data-search-choice="project"]')).toHaveValue('')
+    // the page of the search has its own field, and only that one
+    await expect(page.locator('[data-header-search]')).toHaveCount(0)
+    await expect(field(page)).toHaveValue('lighthouse')
+
+    for (const width of [1100, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      const button = page.locator('header [data-header-search="button"]')
+      await openShown(page, team, specsPaths.project(team.orgSlug, KEY), button)
+      await expect(button).toBeInViewport({ ratio: 1 })
+      expect(await sideways(page), `${width} px`).toEqual([])
+      await expectNoSeriousViolations(page)
+      if (width === 390) await button.click()
+      else await page.keyboard.press('Control+Shift+KeyF')
+      await expect(field(page)).toBeFocused()
+      await expect(page.locator('[data-search-choice="project"]')).toHaveValue(KEY)
     }
   })
 
@@ -251,6 +318,8 @@ test('with the switch off the page and the quick field are those of before', asy
   await openShown(page, team, address(team, { q: 'voucher ends' }), page.locator('[data-search-group="document"]'))
   await expect(page.locator('[data-search-tabs]')).toHaveCount(0)
   await expect(page.locator('[data-search-chips]')).toBeVisible()
+  await openShown(page, team, specsPaths.project(team.orgSlug, KEY), page.locator('[data-page-bar]'))
+  await expect(page.locator('[data-header-search]')).toHaveCount(0)
   const refused = await clientOf(team).call('specs.search.everywhere', { params: { orgId: team.orgId }, query: { q: 'voucher' } }).then(() => null, (error: { code?: string }) => error.code)
   expect(refused).toBe('feature_disabled')
 })

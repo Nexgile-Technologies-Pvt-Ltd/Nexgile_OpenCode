@@ -1,6 +1,7 @@
 /** The test of a ready connection (CNX-1, #2009): it asks the system whose account this is and what it may do, and changes nothing there. */
 import { type ConnectionTest, notAsked, notTested, type Said, saidNo, saidYes, type TestAsked } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
+import { missingRights, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
 import { isProgram } from '@nexgile/agent-connectors/settings'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
 import { aboutSignIn, oldOf, orFailure, TEST_MS, testOverHttp } from '../test-over-http.ts'
@@ -22,18 +23,28 @@ export async function testApp(options: AppConnectorOptions, { signal, ...asked }
   const isOfPeople = typeof signIn === 'object' && 'person' in signIn
   let account: AppAccount | null = null
   const test = await testOverHttp({
-    system: app.name, address: url, fetch: options.fetch ?? globalThis.fetch, lacksPerson: isOfPeople && asked.forPerson === null,
+    system: app.name, address: url, fetch: options.fetch ?? globalThis.fetch, ca: open.ca, trusted_at: open.trusted_at, lacksPerson: isOfPeople && asked.forPerson === null,
     async look(uses) {
       const answer = await createAppConnector({ ...options, connectionOf: onlyWith(options, uses) }).account(asked.areaId, asked.connection, isOfPeople ? asked.forPerson : null, signal, { withinMs: TEST_MS, asksForEach: true })
       if (uses === 'new') account = answer
       if (!answer.ok) return aboutSignIn(answer) ?? { signIn: notTested('Does the server take the account? Not tested yet.'), canRead: saidNo(answer) }
       if (way === 'none') return { signIn: saidYes(`${app.name} needs no account, and it answers.`), canRead: rightsOf(answer) }
-      return { signIn: saidYes(`${app.name} takes the account. It is "${answer.name}" (${answer.id}).`), canRead: rightsOf(answer) }
+      return { signIn: saidYes(`${app.name} takes the account. It is "${answer.name}" (${answer.id}).`), canRead: rightsOf(answer), warnings: moreThanNeeded(answer) }
     },
     old: () => oldOf(line.lookedUp({ ...asked, forPerson: isOfPeople ? asked.forPerson : null })),
   }, signal)
   const reached = test.steps.find(({ state }) => state === 'no')
   return { test, account: account ?? { ok: false, code: reached?.code ?? 'not_tested', message: reached?.message ?? 'Nobody has asked yet.' } }
+
+  /** Whoever gets hold of a key can do with it whatever it may do, and not only what the connection allows. */
+  function moreThanNeeded({ granted }: Extract<AppAccount, { ok: true }>): string[] {
+    if (way !== 'key' || granted === null) return []
+    const needed = rightsNeeded(app, open.allowed)
+    const more = missingRights(app, rightsIn(granted), needed)
+    if (more.length === 0 || needed.length === 0) return []
+    const others = more.length - MOST_NAMED
+    return [`The key may do more in ${app.name} than this connection allows: ${more.slice(0, MOST_NAMED).join(', ')}${others > 0 ? ` and ${others} more` : ''}. Take one that has only this: ${needed.join(', ')}.`]
+  }
 
   function rightsOf({ granted, without = [], withoutRights = [] }: Extract<AppAccount, { ok: true }>): Said {
     const lacks = rightsLackingIn(open, granted)

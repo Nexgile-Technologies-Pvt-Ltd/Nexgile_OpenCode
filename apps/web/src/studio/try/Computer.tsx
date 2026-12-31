@@ -54,8 +54,9 @@ export function ComputerBox({ step, title, children }: { step: Pick<TryStep, 'co
   const control = act !== null && act.on !== null && HAS_PLACE.has(act.does) ? act.on : null
   return (
     <section aria-label={title} className="flex min-w-0 max-w-2xl flex-col gap-3" data-computer="">
-      <div className="flex min-w-0 items-start gap-3">
-        <h4 dir="auto" className="min-w-0 grow font-medium wrap-anywhere">{title}</h4>
+      {/* the clock goes below the name where both have no room: beside it, a word of the name broke in its middle on a small phone */}
+      <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1">
+        <h4 dir="auto" className="min-w-0 grow basis-32 font-medium wrap-anywhere">{title}</h4>
         <Clock computer={computer} />
       </div>
       <figure aria-label={t('studio.computer.screen')} className="min-w-0 overflow-hidden rounded-xl border-8 border-[color:var(--foreground)] bg-background">

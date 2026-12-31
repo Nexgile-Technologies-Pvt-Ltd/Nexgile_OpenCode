@@ -131,8 +131,10 @@ export async function aLongRun(sql: Admin, o: WaitsFor, of: { at?: Date; person?
   const at = of.at ?? new Date(o.now - MINUTE)
   const state = of.state ?? 'planned'
   const who = of.person ?? o.person
-  await sql`insert into recovery_runs (id, org_id, project_id, state, pause, files_per_area, kind, way, repository_ids, created_by, started_by, created_at, planned_at, updated_at, ended_at)
-    values (${run}, ${o.orgId}, ${o.projectId}, ${state}, ${state === 'paused' ? (of.pause ?? 'budget') : null}, 10, 'write', 'tree', ${of.repositories ? `{${of.repositories.join(',')}}` : null}::uuid[], ${who}, ${state === 'planned' ? null : who}, ${at}, ${at}, ${at}, ${state === 'done' ? at : null})`
+  // it is planned at once, reads for a while, and only then its tree waits
+  const began = new Date(at.getTime() - 30 * MINUTE)
+  await sql`insert into recovery_runs (id, org_id, project_id, state, pause, files_per_area, kind, way, repository_ids, created_by, started_by, created_at, planned_at, read_at, updated_at, ended_at)
+    values (${run}, ${o.orgId}, ${o.projectId}, ${state}, ${state === 'paused' ? (of.pause ?? 'budget') : null}, 10, 'write', 'tree', ${of.repositories ? `{${of.repositories.join(',')}}` : null}::uuid[], ${who}, ${state === 'planned' ? null : who}, ${began}, ${began}, ${at}, ${at}, ${state === 'done' ? at : null})`
   if (!of.pages) return run
   const [chat, answer, area] = [id(), id(), id()]
   const pages = Array.from({ length: of.pages }, (_, i) => ({ id: `p${i + 1}`, kind: 'document', summary: 'A new page', documentType: 'feature', title: `Room ${i + 1}`, name: `room-${run.slice(-6)}-${i + 1}`, specType: null, flow: null, scope: null, markdown: '## Overview\n\nWhat it is.\n', applied: null }))

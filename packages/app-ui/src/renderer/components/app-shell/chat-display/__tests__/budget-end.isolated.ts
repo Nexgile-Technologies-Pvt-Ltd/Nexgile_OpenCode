@@ -15,8 +15,8 @@ import { BudgetEndCard } from '../BudgetEndCard'
 beforeAll(() => { setupI18n([initReactI18next]) })
 afterEach(() => resetAppHostForTests())
 
-const as = (memberId: string | undefined, workspaceAccess: WorkspaceAccess = 'editor') =>
-  installAppHost({ capabilities: { kind: 'web', isMethodAvailable: () => true }, memberId, workspaceAccess, minRoleOf: (channel: string) => cloudChannel(channel)?.minRole } as unknown as Parameters<typeof installAppHost>[0])
+const as = (memberId: string | undefined, workspaceAccess: WorkspaceAccess = 'editor', ownUse?: object) =>
+  installAppHost({ ...(ownUse ? { ownUse } : {}), capabilities: { kind: 'web', isMethodAvailable: () => true }, memberId, workspaceAccess, minRoleOf: (channel: string) => cloudChannel(channel)?.minRole } as unknown as Parameters<typeof installAppHost>[0])
 
 const tomorrow = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1)).toISOString()
 const END: NonNullable<Message['budgetEnd']> = {
@@ -76,6 +76,48 @@ describe('the notice in a chat', () => {
     resetAppHostForTests()
     as('victor', 'viewer')
     expect(card(WAIT)).not.toContain('<button')
+  })
+})
+
+describe('asking for more (CTL-2)', () => {
+  const Ask = ({ end, onGiven }: { end: typeof END; onGiven?(): void }) => React.createElement('button', { type: 'button' }, `Ask about ${end.scope} ${end.period}${onGiven ? '' : ', and nothing starts'}`)
+  const hasAsk = (html: string) => html.includes('Ask about')
+
+  test('is offered while the chat waits: to the person whose budget it is, first of all buttons, also for what their group shares', () => {
+    as('mia', 'editor', { Ask })
+    expect(text(card(WAIT))).toContain('Ask about person day Go on with a free model Do not go on by itself')
+    const shared = text(card(WAIT, { end: { scope: 'group', group: 'Mobile', amountUsd: 600 } }))
+    expect(shared).toStartWith('The budget of Mobile for today is used.')
+    expect(shared).toContain('Ask about group day')
+    // not once it went on
+    for (const html of [card(null), card(WAIT, { isLast: false })]) expect(hasAsk(html)).toBe(false)
+    // whoever may only read the workspace still has a budget of their own
+    resetAppHostForTests()
+    as('mia', 'viewer', { Ask })
+    expect(hasAsk(card(WAIT))).toBe(true)
+  })
+
+  test('the chat goes on once there is more, but not where the person may not write, nor where they said that it does not go on by itself', () => {
+    as('mia', 'editor', { Ask })
+    expect(card(WAIT)).not.toContain('nothing starts')
+    expect(card({ ...WAIT, isLeft: true })).toContain('nothing starts')
+    resetAppHostForTests()
+    as('mia', 'viewer', { Ask })
+    expect(card(WAIT)).toContain('nothing starts')
+  })
+
+  test('is offered to nobody for the budget of somebody else, and to everybody for that of the organisation', () => {
+    as('adam', 'editor', { Ask })
+    expect(hasAsk(card(WAIT))).toBe(false)
+    expect(text(card(WAIT, { end: { scope: 'group', group: undefined } }))).toStartWith("Today's budget of the group that this work counts in is used.")
+    expect(hasAsk(card(WAIT, { end: { scope: 'group' } }))).toBe(false)
+    expect(hasAsk(card(WAIT, { end: { scope: 'organization' } }))).toBe(true)
+  })
+
+  test('where the platform has no such page, as in an older one, the notice is as before', () => {
+    as('mia', 'editor', {})
+    expect(hasAsk(card(WAIT))).toBe(false)
+    expect(card(WAIT)).toContain('budget-end-free')
   })
 })
 

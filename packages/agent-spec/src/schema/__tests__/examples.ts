@@ -183,6 +183,15 @@ export const everyStep: Step[] = [
   { kind: 'keep-in-knowledge', id: 'keep-files', title: 'Keep the files', connection: 'solutions', items: '${input.files}', key: 'file-${index}', file: '${item}', then: 'go_on' },
   { kind: 'keep-in-knowledge', id: 'is-kept', title: 'Is it there?', connection: 'solutions', key: 'ticket-${input.invoiceId}', look: true },
   { kind: 'keep-in-knowledge', id: 'not-any-more', title: 'Take it out', connection: 'solutions', key: 'ticket-${input.invoiceId}', take_out: true },
+  {
+    kind: 'protect', id: 'open-salaries', title: 'Open the salaries', do: 'decrypt', way: 'openpgp', key: 'salary-pgp', value: '${input.salaries}', signed_by: 'provider-pgp', agents_may_read: ['Personnel number'],
+    file_name: 'Salaries ${input.month}.csv', on_failure: 'stop',
+  },
+  { kind: 'protect', id: 'lock-accounts', title: 'Lock the accounts', do: 'encrypt', way: 'aes-256-gcm', key: 'accounts', value: '${steps.rows.output}', fields: ['iban', 'bank.code'], layout: { as: 'hex', order: ['nonce', 'tag', 'text'] }, bound_to: 'salaries ${input.month}' },
+  { kind: 'protect', id: 'for-bank', title: 'For the bank', do: 'encrypt', way: 'openpgp', key: 'bank-pgp', more_keys: ['audit-pgp'], sign_with: 'salary-pgp', value: '${steps.table.output.file}' },
+  { kind: 'protect', id: 'open-receipt', title: 'Open the receipt', do: 'decrypt', way: 'rsa-oaep-256', key: 'receipts', value: '${input.receipt}', output: { type: 'object', properties: { number: { type: 'string' } } }, agents_may_read: true },
+  { kind: 'protect', id: 'sign-answer', title: 'Sign the answer', do: 'sign', way: 'ed25519', key: 'our-signature', value: '${steps.answer.output}', layout: { as: 'jws' } },
+  { kind: 'protect', id: 'is-right', title: 'Is it right?', do: 'check', way: 'hmac-sha256', key: 'bank-signature', value: '${input.receipt}', signature: '${input.signature}', layout: { as: 'hex' } },
   { kind: 'workflow', id: 'tell', title: 'Tell the customer', workflow: 'tell-customer', with: { text: 'Done' }, on_failure: 'continue' },
   { kind: 'end', id: 'done', title: 'Done', result: 'booked' },
 ]

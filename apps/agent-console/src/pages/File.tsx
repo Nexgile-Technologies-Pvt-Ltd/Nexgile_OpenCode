@@ -29,14 +29,14 @@ function FileAlone({ area, id, page }: { area: string; id: string; page: number 
   const { address } = useConsole()
   const known = useAnswer('files.get', { params: { area, file: id } })
   const file = known.data
-  const mayLook = file !== undefined && file.state === 'ready' && file.hasPictures
+  const mayLook = file !== undefined && file.state === 'ready' && file.hasPictures && !file.isShut
   const pages = useAnswer('files.pages', { params: { area, file: id } }, { timeoutMs: MOST_WAITED_MS, waits: !mayLook, every: (last) => askAgainIn(stateNow(last)) })
   const goTo = (to: number): void => address.go(areaPath(area, 'file', id, String(to)))
   const refresh = async (): Promise<void> => void (await known.refresh())
   const reading = pages.data?.reading ?? null
   return (
     <Page title={file ? visible(file.name) : t('areaFiles.title')} known={known} above={file?.run ? <BackToRun area={area} run={file.run} file={id} page={page} /> : file?.base && <BackToDocument area={area} base={file.base} />} actions={reading && <LevelSwitch area={area} file={id} known={pages} reading={reading} onDone={refresh} />}>
-      {file && (mayLook ? <PageViewer isAlone area={area} file={file} values={[]} title="" page={page} goTo={goTo} onCorrected={refresh} beside={reading && <WellCard area={area} reading={reading} />} /> : <Notice>{t(file.hasPassword ? 'files.password' : 'paper.case.noPages')}</Notice>)}
+      {file && (mayLook ? <PageViewer isAlone area={area} file={file} values={[]} title="" page={page} goTo={goTo} onCorrected={refresh} beside={reading && <WellCard area={area} reading={reading} />} /> : <Notice>{t(file.isShut ? 'files.shut' : file.hasPassword ? 'files.password' : 'paper.case.noPages')}</Notice>)}
     </Page>
   )
 }

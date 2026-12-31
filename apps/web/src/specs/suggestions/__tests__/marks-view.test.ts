@@ -9,7 +9,7 @@ import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import type { Suggestion } from '@nexgile/platform-client'
 import { parseSpecMarkdown, proposeBlockSuggestion, proposeSuggestion, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { describeRun, installSuggestionMarks, suggestionAuthorLabel, suggestionColour, suggestionDecorations, suggestionMarksKey } from '../marks-view'
-import { createSuggestionRecords, RECORDS_MIN_GAP_MS, RECORDS_RETRIES } from '../records'
+import { createSuggestionRecords, isBehind, NO_RECORDS, RECORDS_MIN_GAP_MS, RECORDS_RETRIES } from '../records'
 import { suggestionErrorKey, SUGGESTION_ERROR_KEYS } from '../errors'
 import { PlatformApiError } from '@nexgile/platform-client'
 import { fakeEditor, fakeTimers, settle } from './fake-editor'
@@ -275,6 +275,47 @@ describe('installSuggestionMarks and the records', () => {
     records.want(['gone1', 'mia1'])
     await settle()
     expect(reads).toBe(4 + RECORDS_RETRIES)
+  })
+
+  test('#2288: a change that stands in the text before the list has it is not "nothing waits": the list is behind until it has it, or every read went by', async () => {
+    const timers = fakeTimers()
+    let clock = 50_000
+    let items: Suggestion[] = []
+    let told = 0
+    const records = createSuggestionRecords({ list: async () => items, now: () => clock, setTimer: timers.setTimer })
+    records.subscribe(() => told++)
+    // before anything was asked for too
+    expect(isBehind(['mia1'], records)).toBe(true)
+    records.want(['mia1', 'gone1'])
+    await settle()
+    expect(isBehind(['mia1'], records)).toBe(true)
+    items = [record('mia1', { authorName: 'Mia' })]
+    await records.refresh(true)
+    expect(isBehind(['mia1'], records)).toBe(false)
+    expect(isBehind([], records)).toBe(false)
+    // decided meanwhile: its marks may go a moment later
+    items = []
+    await records.refresh(true)
+    expect(isBehind(['mia1'], records)).toBe(false)
+    // one that no read ever has: whoever waits hears that it is over, once, and it stays so when the text changes again
+    expect(isBehind(['gone1'], records)).toBe(true)
+    while (timers.pending().length > 0) {
+      clock += timers.pending()[0]!
+      timers.run()
+      await settle()
+    }
+    expect([records.gaveUp('gone1'), isBehind(['gone1'], records)]).toEqual([true, false])
+    const heard = told
+    clock += RECORDS_MIN_GAP_MS
+    records.want(['gone1'])
+    await settle()
+    expect([told, isBehind(['gone1'], records)]).toEqual([heard, false])
+    // found after all
+    items = [record('gone1')]
+    await records.refresh(true)
+    expect([records.get('gone1')?.id, isBehind(['gone1', 'mia1'], records)]).toEqual(['gone1', false])
+    // who may not read the list is not kept waiting for it
+    expect(isBehind(['mia1'], NO_RECORDS)).toBe(false)
   })
 
   test('#1116: a new id does not wait with an id that is never found', async () => {

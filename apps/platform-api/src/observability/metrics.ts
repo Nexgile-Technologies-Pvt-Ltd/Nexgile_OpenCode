@@ -267,6 +267,7 @@ export interface HttpMetrics {
   flagEvaluations: Counter
   /** Failed reads of the stored flag rules; the last values stay in use (OPS-16). */
   flagRefreshFailures: Counter
+  unhandledRejections: Counter
   /** Reads that found a kill switch's rules changed, by flag; each instance counts its own (OPS-16's alert). */
   flagKillSwitchChanges: Counter
   /** Decryptions of organisation data (secrets, workspace keys, encryptForOrg values), by outcome (PLT-09). */
@@ -374,6 +375,7 @@ export interface HttpMetrics {
   /** SCN-2: searches of whole repositories whose work ended or stands still, and what became of what the agents claimed. */
   codeSearches: Counter
   codeSearchClaims: Counter
+  publicCodeChecks: Counter
   /** SAG-05: feedback items stored (by source), public form posts refused (by reason), and the public form's answer time. */
   feedbackItems: Counter
   feedbackFormRejected: Counter
@@ -633,6 +635,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     authzDecisions: registry.counter('authz_decisions_total', 'Decisions of authorize(), by action and whether it allowed it.', ['action', 'allowed']),
     flagEvaluations: registry.counter('flags_evaluations_total', 'Feature flag evaluations, by flag key and result (on or off).', ['key', 'result']),
     flagRefreshFailures: registry.counter('flags_refresh_failures_total', 'Reads of the stored feature flag rules that failed (the last values stay in use).'),
+    unhandledRejections: registry.counter('unhandled_rejections_total', 'Promises that failed while nobody waited for them (logged with their stack; the service keeps serving).'),
     flagKillSwitchChanges: registry.counter('flags_kill_switch_changes_total', 'Reads that found a kill switch changed, by flag (each instance counts its own).', ['flag']),
     secretsDecrypt: registry.counter('secrets_decrypt_total', 'Decryptions of organisation secrets and keys, by outcome (success or failure).', ['outcome']),
     keysRotationLastSuccess: registry.gauge('keys_rotation_last_success_timestamp', 'When the newest signing key was created (kind signing), in seconds since the epoch.', ['kind']),
@@ -696,10 +699,11 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     pullRequestApprovals: registry.counter('pull_request_approvals_total', 'Approvals of pull requests by a rule, by end (approved, refused, withdrawn) and why (PRQ-9).', ['end', 'why']),
     codeSearches: registry.counter('code_searches_total', 'Searches of whole repositories whose work ended or stands still, by search, scope (all, changed), status (completed, stopped, failed) and reason (SCN-2).', ['search', 'scope', 'status', 'reason']),
     codeSearchClaims: registry.counter('code_search_claims_total', 'What agents claimed in searches of whole repositories, by end: holds, disproved, or not_in_code for lines that are not there (SCN-2).', ['end']),
+    publicCodeChecks: registry.counter('public_code_checks_total', 'New code compared with public code before a pull request, by state (checked, partly, not_checked) and outcome (free, noted, rewrite, held; SCN-7).', ['state', 'outcome']),
     feedbackItems: registry.counter('feedback_items_total', 'Feedback items stored, by source (web_form, api, mcp, member, application, alarm; SAG-05).', ['source']),
     feedbackFormRejected: registry.counter('feedback_form_rejected_total', 'Public feedback form posts refused or dropped, by reason (honeypot, rate_limited, disabled, origin, validation, csrf, sign_in; SAG-05).', ['reason']),
     feedbackApplicationRejected: registry.counter('feedback_application_rejected_total', "Messages of customers' own applications refused or dropped, by reason (key, origin, signature, off, rate_limited, honeypot, validation; BTN-1).", ['reason']),
-    taskMessages: registry.counter('cowork_task_messages_total', "Messages to the addresses of tasks, by outcome (taken, repeated, started, skipped, refused, expired; and what was not taken: address, off, task_off, rate_limited, signature, unreadable, too_many; AUT-1).", ['outcome']),
+    taskMessages: registry.counter('cowork_task_messages_total', "What came in for tasks through their addresses and triggers, by outcome (taken, repeated, started, skipped, refused, expired; and what was not taken: address, off, task_off, rate_limited, signature, unreadable, too_many; and of a trigger that would go round in a circle: looped; AUT-1, AUT-2).", ['outcome']),
     taskMessageSeconds: registry.histogram('cowork_task_message_seconds', 'Seconds the address of a task took to answer (AUT-1).', [], FEEDBACK_FORM_BUCKETS),
     taskStartSeconds: registry.histogram('cowork_task_start_seconds', 'Seconds from a message to an address until its workspace took it (AUT-1).', [], TASK_START_BUCKETS),
     feedbackAlarms: registry.counter('feedback_alarms_total', 'Alarms of monitoring tools, by tool (alertmanager, grafana, sentry, datadog, pagerduty, own) and outcome (new, again, back, resolved, many, repeated, unknown; BTN-4).', ['tool', 'outcome']),

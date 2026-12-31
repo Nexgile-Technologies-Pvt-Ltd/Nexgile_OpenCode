@@ -46,7 +46,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
   const { address } = useConsole()
   const [text, setText] = useState('')
   const search = useMemo(() => new CatalogueSearch([summaryOf(app)]), [app])
-  const found = text.trim() === '' ? null : new Set(search.find(text, { most: Infinity }).map(({ kind, id }) => `${kind}/${id}`))
+  const found = text.trim() === '' ? null : new Set(search.find(text, { most: Infinity, inOne: true }).map(({ kind, id }) => `${kind}/${id}`))
   const [kind, setKind] = useState<Kind>('all')
   const [part, setPart] = useState('')
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
@@ -346,10 +346,12 @@ function WhoseAccount({ app, one }: { app: AppDescription; one: Needing }) {
   )
 }
 
+/** An action of Jira needs seven rights of small steps, and a line of the list has room for three. */
+const MOST_RIGHTS = 3
 type Needing = Pick<ActionDescription, 'right' | 'right_with' | 'input'> & Partial<Pick<ActionDescription, 'person_only'>>
 /**
  * What it needs. `inFull` also says what it needs in place of it when a field says something, such as the address of a shared mailbox. The list
- * says of those only what is missing, so that a line of it stays short.
+ * says of those only what is missing, and of many rights the first ones and each that is missing, so that a line of it stays short.
  */
 function Rights({ app, one, missing, inFull = false }: { app: AppDescription; one: Needing; missing: ReadonlySet<string>; inFull?: boolean }) {
   const { t, language } = useTexts()
@@ -357,6 +359,7 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
   const others = Object.entries(one.right_with ?? {}).filter(([, right]) => inFull || rightsOf({ right }).some((name) => missing.has(name)))
   // where people agree with their own accounts, a sentence of its own says it
   const isForPeople = inFull && app.sign_in.consent === undefined && worksAsProgram(app) && isForPeopleOnly(app, one)
+  const first = inFull || rights.length <= MOST_RIGHTS ? rights : rights.filter((right, at) => at < MOST_RIGHTS - 1 || missing.has(right))
   const list = (all: readonly string[]) =>
     all.map((right) => (
       <span key={right} title={app.rights[right]?.title[language]} className="block">
@@ -368,7 +371,8 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
     ))
   return (
     <>
-      {rights.length === 0 ? t('connections.actions.right.none') : list(rights)}
+      {rights.length === 0 ? t('connections.actions.right.none') : list(first)}
+      {first.length < rights.length && <span className="block text-secondary">{t('connections.actions.right.more', { count: rights.length - first.length })}</span>}
       {others.map(([field, right]) => (
         <span key={field} className="mt-1 block">
           <span className="block text-secondary">{t('connections.actions.right.with', { field: one.input.properties[field]?.title ?? field })}</span>

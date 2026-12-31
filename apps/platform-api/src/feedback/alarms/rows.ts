@@ -9,13 +9,16 @@ import { textArray } from '../../specs/requirement-sources.ts'
 import { uuidArray } from '../store.ts'
 import { noMinutes, type Minutes } from './minutes.ts'
 
-/** One alarm of "Many alarms at once": which, its title, state, count and last time (ms). */
+/** One alarm of "Many alarms at once": which, its title, state, count and last time (ms); its severity (`v`), service (`w`) and environment (`e`), for what waits for an alarm (AUT-2). */
 export interface ListedOther {
   f: string
   t: string
   s: AlarmState
   n: number
   a: number
+  v?: string
+  w?: string
+  e?: string
 }
 /** `more`: the ones beyond the list, by their marks only. */
 export interface Others {

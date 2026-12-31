@@ -11,6 +11,7 @@
  *
  * Browser-safe: no Node imports.
  */
+import { choiceProblem, SIDE_SERVICE_KINDS, SIDE_SERVICE_LIMITS, SIDE_SERVICE_VERSIONS, usualChoice, type SideServiceChoice, type SideServiceKind, type SideServiceProblem } from '@nexgile/protocol/side-services'
 import { LineCounter, parseDocument } from 'yaml'
 import { stripJsonComments } from '../keybindings/format.ts'
 import { projectEnvNameProblem } from '../projects/environment.ts'
@@ -24,6 +25,7 @@ import {
   type EnvironmentNote,
   type EnvironmentPort,
   type EnvironmentProblem,
+  type EnvironmentServices,
   type EnvironmentStep,
   type ReadEnvironment,
   type RebuildWhen,
@@ -364,7 +366,7 @@ function addStep(r: Reading, file: string, field: string, step: EnvironmentStep)
 
 // ── Our own file ────────────────────────────────────────────────────────────────────────────────────────────────
 
-const OWN_FIELDS = ['name', 'from', 'packages', 'steps', 'check', 'rebuild', 'watch', 'secrets', 'variables', 'path', 'ports', 'repositories'] as const
+const OWN_FIELDS = ['name', 'from', 'packages', 'services', 'steps', 'check', 'rebuild', 'watch', 'secrets', 'variables', 'path', 'ports', 'repositories'] as const
 
 /** The content of our own file, and its fields with their lines. */
 interface OwnFile {
@@ -482,6 +484,12 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
 
   d.packages = texts('packages', L.packages, (t) => (/^[a-z0-9][a-z0-9+.-]{1,99}(?::[a-z0-9]{2,20})?(?:=[A-Za-z0-9.+:~-]{1,100})?$/.test(t) ? null : 'This is not the name of a Debian package'), 'A package is a text')
 
+  if (data.services !== undefined && data.services !== null) {
+    const services = readServices(data.services, problem)
+    if (services) d.services = services
+    r.note(file, 'services', 'used')
+  }
+
   if (data.steps !== undefined && data.steps !== null) {
     for (const [i, v] of (Array.isArray(data.steps) ? data.steps : [data.steps]).entries()) {
       const s = step(v, `steps[${i}]`)
@@ -524,7 +532,8 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
   if (data.path !== undefined && data.path !== null) {
     const folders = Array.isArray(data.path) ? data.path : [data.path]
     if (folders.some((f) => typeof f !== 'string')) problem('path', 'A folder is a text, such as ~/.local/tools/bin')
-    else addFolders(r, file, 'path', folders as string[], d.pathAfter)
+    // before the others: who names a folder with another Node.js in it means that one, not ours
+    else addFolders(r, file, 'path', folders as string[], d.pathBefore)
     r.note(file, 'path', 'used')
   }
   readPorts(r, file, 'ports', data.ports, false)
@@ -534,6 +543,70 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
 }
 
 const line = (n: number | undefined) => (n ? { line: n } : {})
+
+const SERVICE_WORDS: Readonly<Record<string, SideServiceKind>> = { postgres: 'postgres', postgresql: 'postgres', mysql: 'mysql', redis: 'redis', valkey: 'redis' }
+const SERVICE_PROBLEMS: Readonly<Record<SideServiceProblem, { field: string; message: (kind: SideServiceKind) => string }>> = {
+  version: { field: '.version', message: (kind) => `There is ${SIDE_SERVICE_VERSIONS[kind].all.join(', ')}` },
+  port: { field: '.port', message: () => 'A port here is a whole number from 1024 to 65535' },
+  portTaken: { field: '.port', message: () => 'Two of them cannot have the same port' },
+  fill: { field: '.fill', message: () => 'This has to be a file inside the repository, such as db/seed.sql' },
+  variable: { field: '.variables', message: () => 'The name of a variable has letters, digits and _, begins with no digit, and is none that the workspace itself uses' },
+  variables: { field: '.variables', message: () => `At most ${SIDE_SERVICE_LIMITS.variables} are allowed here` },
+  variableTwice: { field: '.variables', message: () => 'Each name can stand here once' },
+}
+
+/** `services: [postgres, redis]`, or `services: { postgres: 16, mysql: { version: "8.4", fill: db/seed.sql } }`. */
+function readServices(value: unknown, problem: (field: string, message: string) => void): EnvironmentServices | null {
+  const entries: Array<[string, unknown]> = Array.isArray(value) ? value.map((one) => [typeof one === 'string' ? one : '', null]) : isObject(value) ? Object.entries(value) : [[typeof value === 'string' ? value : '', null]]
+  const out: EnvironmentServices = {}
+  const chosen: Partial<Record<SideServiceKind, SideServiceChoice>> = {}
+  let isRight = true
+  const wrong = (field: string, message: string) => { isRight = false; problem(field, message) }
+  for (const [name, said] of entries) {
+    const kind = Object.hasOwn(SERVICE_WORDS, name) ? SERVICE_WORDS[name]! : null
+    if (!kind) {
+      wrong('services', `"${oneLine(name, 40)}" is not one of ${SIDE_SERVICE_KINDS.join(', ')}`)
+      continue
+    }
+    const field = `services.${name}`
+    // "redis:" alone, and "redis: true", are Redis as it usually is; false leaves it out
+    if (said === false) continue
+    const from = said === null || said === true ? {} : isObject(said) ? said : { version: said }
+    const unknown = Object.keys(from).find((key) => !['version', 'port', 'fill', 'variables'].includes(key))
+    if (unknown) {
+      wrong(field, `"${oneLine(unknown, 40)}" is not known here: a database has version, port, fill and variables`)
+      continue
+    }
+    const { version, port, fill, variables } = from
+    if ((version ?? null) !== null && typeof version !== 'string' && typeof version !== 'number') wrong(`${field}.version`, 'The version is a number, such as 16')
+    else if ((port ?? null) !== null && typeof port !== 'number') wrong(`${field}.port`, SERVICE_PROBLEMS.port.message(kind))
+    else if ((fill ?? null) !== null && (typeof fill !== 'string' || !folderInside(fill.trim()))) wrong(`${field}.fill`, SERVICE_PROBLEMS.fill.message(kind))
+    else if ((variables ?? null) !== null && !(Array.isArray(variables) ? variables : [variables]).every((one) => typeof one === 'string')) wrong(`${field}.variables`, 'The name of a variable is a text')
+    else {
+      const some = {
+        ...((version ?? null) !== null ? { version: versionOf(kind, String(version)) } : {}),
+        ...((port ?? null) !== null ? { port: port as number } : {}),
+        ...((fill ?? null) !== null ? { fill: folderInside((fill as string).trim())! } : {}),
+        ...((variables ?? null) !== null ? { variables: (Array.isArray(variables) ? variables : [variables]) as string[] } : {}),
+      }
+      const choice: SideServiceChoice = { ...usualChoice(kind), ...some, isOn: true }
+      const code = choiceProblem(kind, choice, chosen)
+      if (code) {
+        wrong(`${field}${SERVICE_PROBLEMS[code].field}`, SERVICE_PROBLEMS[code].message(kind))
+        continue
+      }
+      chosen[kind] = choice
+      out[kind] = some
+    }
+  }
+  return isRight && Object.keys(out).length > 0 ? out : null
+}
+
+/** Numbers of YAML: `8` is MySQL 8.4, `16.4` is PostgreSQL 16. */
+function versionOf(kind: SideServiceKind, said: string): string {
+  const { all } = SIDE_SERVICE_VERSIONS[kind]
+  return all.includes(said) ? said : all.find((one) => said.startsWith(`${one}.`) || one.startsWith(`${said}.`)) ?? said
+}
 
 /** `shop-demo` names `acme/shop-demo`; both sides without regard to capital letters. */
 export function sameRepository(fullName: string, written: string): boolean {
@@ -606,5 +679,5 @@ export function readOrganisationEnvironment(text: string): ReadEnvironment {
 
 /** Whether nothing of the description would run or change anything. */
 export function isEmptyDescription(d: EnvironmentDescription): boolean {
-  return d.steps.length === 0 && !d.check && d.packages.length === 0 && d.features.length === 0
+  return d.steps.length === 0 && !d.check && d.packages.length === 0 && d.features.length === 0 && !d.services
 }

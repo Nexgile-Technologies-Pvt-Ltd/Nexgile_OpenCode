@@ -375,7 +375,8 @@ async function judgeAll(p: At, data: PullRequestData, us: OwnAccount | null, rul
 // ── registration ────────────────────────────────────────────────────────────
 
 /**
- * Queues a look at what is still open. The older it is, the seldomer: the hosts mostly tell of what happens. Where the switch was turned off, everything that stands is
+ * Queues a look at what is still open: each time while it is fresh, and the older it is, the seldomer. GitHub tells of everything by itself and
+ * counts the calls of an hour, so it is asked only now and then, for what got lost. Where the switch was turned off, everything that stands is
  * looked at now.
  */
 export async function approvalSweep(env: Pick<ReviewEnv, 'db' | 'now' | 'approves'>): Promise<number> {
@@ -389,12 +390,12 @@ export async function approvalSweep(env: Pick<ReviewEnv, 'db' | 'now' | 'approve
   const rows = await env.db.system(
     'review.approval_sweep',
     (tx) => tx.named('review.approval_list')<{ orgId: string; repositoryId: string; prNumber: number }>`
-      select org_id as "orgId", repository_id as "repositoryId", pr_number as "prNumber" from review_approvals
-      where decided is null and superseded_at is null and created_at > ${new Date(now - OPEN_DAYS * 86_400_000)}
-        and (org_id = any(${textArray(off)}::uuid[]) and state in ('approving', 'approved') or state in ('approving', 'taking') and looked_at < ${new Date(now - GIVING_MS)}
-          or state in ('waits', 'would', 'approved', 'refused', 'withdrawn') and looked_at < ${new Date(now)}::timestamptz - least(interval '6 hours', greatest(interval '5 minutes', (${new Date(now)}::timestamptz - created_at) / 12))
-          or state = 'no' and why in ('check_failed', 'changes_requested', 'finding', 'draft', 'not_reviewed') and looked_at < ${new Date(now)}::timestamptz - least(interval '6 hours', greatest(interval '15 minutes', (${new Date(now)}::timestamptz - created_at) / 6)))
-      group by 1, 2, 3 order by min(looked_at) limit ${SWEEP_MAX}`,
+      select a.org_id as "orgId", a.repository_id as "repositoryId", a.pr_number as "prNumber" from review_approvals a join repositories r on r.org_id = a.org_id and r.id = a.repository_id
+      where a.decided is null and a.superseded_at is null and a.created_at > ${new Date(now - OPEN_DAYS * 86_400_000)}
+        and (a.org_id = any(${textArray(off)}::uuid[]) and a.state in ('approving', 'approved') or a.state in ('approving', 'taking') and a.looked_at < ${new Date(now - GIVING_MS)}
+          or a.state in ('waits', 'would', 'approved', 'refused', 'withdrawn') and a.looked_at < ${new Date(now)}::timestamptz - least(interval '6 hours', greatest(case when r.provider = 'github' then interval '30 minutes' end, (${new Date(now)}::timestamptz - a.created_at) / 12))
+          or a.state = 'no' and a.why in ('check_failed', 'changes_requested', 'finding', 'draft', 'not_reviewed') and a.looked_at < ${new Date(now)}::timestamptz - least(interval '6 hours', greatest(case when r.provider = 'github' then interval '30 minutes' else interval '15 minutes' end, (${new Date(now)}::timestamptz - a.created_at) / 6)))
+      group by 1, 2, 3 order by min(a.looked_at) limit ${SWEEP_MAX}`,
     { name: 'review.approval_sweep' },
   )
   for (const { orgId, repositoryId, prNumber } of rows) await env.db.withOrg(orgId, (tx) => enqueueApproval(tx, repositoryId, prNumber, now, { always: true }), { name: 'review.approval_enqueue' })

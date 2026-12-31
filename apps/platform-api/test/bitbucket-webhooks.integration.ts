@@ -224,9 +224,9 @@ describe('events', () => {
     const rows = await until(() => deliveries(s), (r) => r.length === 3 && finished(r))
     expect(rows.map((r) => [r.event, r.action, r.status])).toEqual([['pullrequest:created', 'open', 'done'], ['pullrequest:comment_created', 'open', 'done'], ['pullrequest:fulfilled', 'merged', 'done']])
     expect(mine(s).map((e) => [e.event, e.push, (e.payload as { pullRequest: unknown }).pullRequest])).toEqual([
-      ['pullrequest:created', undefined, { number: pr.id, state: 'open', branch: 'feature/returns', headSha: head, mergeCommitSha: null }],
-      ['pullrequest:comment_created', undefined, { number: pr.id, state: 'open', branch: 'feature/returns', headSha: head.slice(0, 12), mergeCommitSha: null }],
-      ['pullrequest:fulfilled', undefined, { number: pr.id, state: 'merged', branch: 'feature/returns', headSha: null, mergeCommitSha: pr.mergeCommit! }],
+      ['pullrequest:created', undefined, { number: pr.id, state: 'open', branch: 'feature/returns', target: 'main', headSha: head, mergeCommitSha: null }],
+      ['pullrequest:comment_created', undefined, { number: pr.id, state: 'open', branch: 'feature/returns', target: 'main', headSha: head.slice(0, 12), mergeCommitSha: null }],
+      ['pullrequest:fulfilled', undefined, { number: pr.id, state: 'merged', branch: 'feature/returns', target: 'main', headSha: null, mergeCommitSha: pr.mergeCommit! }],
     ])
   })
 

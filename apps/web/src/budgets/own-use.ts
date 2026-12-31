@@ -14,6 +14,8 @@ export interface UseSign {
   /** Null: a budget of the organisation, of which a person learns only that it is used up. */
   amountUsd: number | null
   leftUsd: number
+  /** What the people of a group share (CTL-2). */
+  isShared: boolean
   isEnd: boolean
   resetsAt: string
   timeZone: string
@@ -29,8 +31,8 @@ export function signOf(own: Pick<OwnBudgets, 'budgets' | 'timeZone'>, works: rea
     .filter(({ b, percent }) => b.state !== 'ok' && (!isQuiet || percent >= USE_SIGN_LATE_PERCENT))
     .sort((x, y) => y.percent - x.percent)[0]?.b
   if (!near) return null
-  const { id, period, amountUsd, usedUsd, state, resetsAt } = near
-  return { budgetId: id, period, amountUsd, leftUsd: Math.max(0, (amountUsd ?? 0) - (usedUsd ?? 0)), isEnd: state === 'ended', resetsAt, timeZone: own.timeZone }
+  const { id, scope, period, amountUsd, usedUsd, state, resetsAt } = near
+  return { budgetId: id, period, amountUsd, isShared: scope === 'group', leftUsd: Math.max(0, (amountUsd ?? 0) - (usedUsd ?? 0)), isEnd: state === 'ended', resetsAt, timeZone: own.timeZone }
 }
 
 type Read = (orgId: string) => Promise<OwnBudgets>

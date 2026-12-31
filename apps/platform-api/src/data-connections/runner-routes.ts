@@ -147,8 +147,8 @@ export function dataRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)):
             if (body.isEstimate) return { line: 'estimate', estimate: await estimate(env, of, signal) }
             const { question, answer } = await ask(env, { ...of, questionId: body.id, workspaceId, sessionId: body.sessionId, title: body.title ?? body.statement.trim().replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), isHere: (tx) => isIn(tx, workspaceId, body.personId) }, signal)
             ctx.log.info('A session asked a database', { event: 'data.session_asked', org_id: orgId, workspace_id: workspaceId, runner_instance_id: runnerInstanceId, connection_id: of.connectionId, question_id: body.id, state: question.state, reason: question.reason, rows: question.rows, ms: question.ms })
-            const { id, state, reason, message, statedBytes, readBytes, usd, ms, at } = question
-            return { line: 'answer', answer: { id, state, reason, message, statedBytes, readBytes, usd, ms, at: at.toISOString(), rows: answer, notes: await notesOfQuestion(orgId, question) } }
+            const { id, state, reason, message, statedBytes, readBytes, usd, ms, at, tables } = question
+            return { line: 'answer', answer: { id, state, reason, message, statedBytes, readBytes, usd, ms, at: at.toISOString(), rows: answer, tables: tables.slice(0, 200), notes: await notesOfQuestion(orgId, question) } }
           } catch (error) {
             // it was deleted, or closed for this person, between the two steps
             if (error instanceof ApiError && error.code === 'not_found') return { line: 'no', why: 'no_connection' }

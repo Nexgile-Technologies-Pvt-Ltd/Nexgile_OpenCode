@@ -56,6 +56,11 @@ export async function closeAsks(tx: OrgTx, c: ConversationRow, at: Date, { but, 
   }
 }
 
+const SAME = 200
+/** It has worked again and ended, in so short a time that nobody heard of the start. A report may only be cut at another place than before. */
+const endedAnew = (before: ThreadRow, after: ThreadRow): boolean =>
+  hasEnded(before) && hasEnded(after) && before.report !== null && after.report !== null && before.report.slice(0, SAME) !== after.report.slice(0, SAME)
+
 export function chatThreadListener(env: Pick<ChatEnv, 'publicUrl' | 'now' | 'kinds' | 'enabled'>): ThreadListener {
   return async (tx, { before, after }) => {
     if (![...env.kinds.values()].some((kind) => kind.door === after.door) || !env.enabled(tx.orgId)) return
@@ -63,7 +68,7 @@ export function chatThreadListener(env: Pick<ChatEnv, 'publicUrl' | 'now' | 'kin
     if (!found) return
     const now = new Date(env.now())
     const isOver = hasEnded(after)
-    const isAgain = before !== null && hasEnded(before) && !isOver
+    const isAgain = before !== null && ((hasEnded(before) && !isOver) || endedAnew(before, after))
     const c = isAgain ? await saveConversation(tx, found, { round: found.round + 1 }, now) : found
     const room = c.roomId === null ? null : await readRoom(tx, c.roomId)
     const slot = { programId: c.programId, place: c.place }

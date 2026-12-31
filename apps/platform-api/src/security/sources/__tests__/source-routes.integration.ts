@@ -231,6 +231,9 @@ describe('a scanner is changed', () => {
 
   test('paused: nothing is read, not by hand either, until somebody lets it go on', async () => {
     const { sourceId } = await read()
+    // its next reading stands in the line already
+    s.f.after(3_700_000)
+    expect((await s.ask(P().editor, 'POST', `/sources/${sourceId}/reading`)).status).toBe(202)
     expect((await s.ask(P().admin, 'PUT', `/sources/${sourceId}`, { version: 1, isPaused: true })).body).toMatchObject({ isPaused: true })
     expect((await s.ask(P().editor, 'POST', `/sources/${sourceId}/reading`)).status).toBe(409)
     s.server.forget()

@@ -153,7 +153,8 @@ export type AnnotationBlockType =
   | 'html-preview'
   | 'slides'
   | 'design'
-  | 'dashboard';
+  | 'dashboard'
+  | 'data-answer';
 
 /**
  * Selector union used to anchor an annotation target.
@@ -366,7 +367,10 @@ export interface SkillProposalCard {
 
 /** A budget in money that is at its end (CTL-1, docs/cloud/budgets.md): what a chat says about it. */
 export interface BudgetEndNotice {
-  scope: 'organization' | 'person';
+  /** `group`: what the people of a group share (CTL-2). */
+  scope: 'organization' | 'person' | 'group';
+  /** The name of that group, for the person whose work counts in it. */
+  group?: string;
   /** The kind of work that the budget is for, or `all`. */
   work: string;
   period: 'day' | 'week' | 'month';
@@ -376,7 +380,7 @@ export interface BudgetEndNotice {
   resetsAt: string;
   /** The organisation's time zone (IANA). */
   timeZone: string;
-  /** Whose budget it is; absent when nobody known asked. */
+  /** Whose budget it is, or whose work counts in the group's; absent when nobody known asked. */
   person?: string;
   /** The turn was under way: its last step was finished. */
   isCut?: boolean;

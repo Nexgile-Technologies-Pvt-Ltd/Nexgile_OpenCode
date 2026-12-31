@@ -24,6 +24,9 @@ export const FLAG_KEYS = [
   'cloud.cowork.direct',
   'cloud.findings',
   'cloud.weakness_search',
+  'cloud.incident_agent',
+  // SCN-7: new code is compared with public code before a pull request
+  'cloud.public_code_check',
   'cloud.environments',
   // MCH-5: Docker and system packages in a workspace
   'cloud.containers',
@@ -45,6 +48,8 @@ export const FLAG_KEYS = [
   'cloud.git_relay',
   // PRQ-6: commits and pull requests in the person's name
   'cloud.person_commits',
+  // PRQ-7: commits that a Git server calls verified
+  'cloud.signed_commits',
   'cloud.own_machines',
   // MCH-10: the size with a graphics card in our own cloud
   'cloud.gpu_size',
@@ -60,11 +65,15 @@ export const FLAG_KEYS = [
   'cloud.own_roles',
   // CTL-6: named sets of rules for repositories, groups, workspaces, automations and doors
   'cloud.rule_sets',
+  // CTL-13: what people write, files and results are checked before they go to a model
+  'cloud.message_rules',
   // CTL-7: sources that each person signs in to with their own account
   'cloud.personal_sign_ins',
   'cloud.previews',
   // SHW-6: an open build of VS Code in the browser, for each person of a workspace
   'cloud.web_editor',
+  // SHW-5: a page in the Browser panel changed by hand, for the agent to write into the code
+  'cloud.page_edits',
   'cloud.handoff',
   'cloud.private_network',
   // PRQ-4: the open pull requests, and a page that shows and explains one
@@ -302,8 +311,10 @@ export const FLAG_KEYS = [
   'cloud.desktop_workspaces',
   // DOR-1: threads of Cowork that are started from outside the app
   'cloud.start_outside',
+  'cloud.comment_commands',
   // MCH-7: a workspace's screen for programs that are no web page
   'cloud.desktop_screen',
+  'cloud.side_services',
   // STU-1: the Studio area and every route of it, off until the owner opens it
   'studio.enabled',
   'studio.given_projects',

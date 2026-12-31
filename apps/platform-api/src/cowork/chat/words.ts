@@ -162,10 +162,13 @@ export function threadLine(t: ShownThread, shows: Shows, now: Date): string {
   return [where, what, `${time}${shows.cost ? `, ${usd(t.spentUsd)}` : ''}.`].filter(Boolean).join(' ')
 }
 
-function stateMessage({ thread: t, conversationId, isOver }: Contents['state'], shows: Shows, now: Date): Message {
+/** Of a place in which the chat program gives the bot only what names it. */
+const ONLY_NAMED = 'Here I read only messages that name me, so name me when you write below.'
+
+function stateMessage({ thread: t, conversationId, isOver }: Contents['state'], shows: Shows, now: Date, onlyNamed = false): Message {
   // the first moments have no time worth reading, so that the first message is there at once and does not change for it
   return {
-    text: lines(`**${said(t.title)}** · ${isOver && t.state === 'needs_you' ? WORD.working : stateWord(t)}`, threadLine(t, shows, now)),
+    text: lines(`**${said(t.title)}** · ${isOver && t.state === 'needs_you' ? WORD.working : stateWord(t)}`, threadLine(t, shows, now), onlyNamed && ONLY_NAMED),
     agent: SPEAKER,
     buttons: [openIn(t.link), ...(isOver || t.state === 'finished' || t.state === 'failed' || t.state === 'stopped' ? [] : [{ label: 'Stop', choice: `stop:${conversationId}` }])],
   }
@@ -253,7 +256,7 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
   const left = pr ? `Pull request #${pr.number} ${PULL_REQUEST[pr.state]}.` : t.branch && t.state !== 'finished' ? `What was done until then is in the branch ${said(t.branch, 200)}.` : ''
   const buttons: Button[] = [
     ...(pr ? [{ label: `Open pull request #${pr.number}`, link: pr.url, isMain: true }] : []),
-    { label: t.state === 'finished' && files && files.count > 0 ? 'Review changes' : 'Open in Cowork', link: t.link },
+    t.state === 'finished' && files && files.count > 0 ? { label: 'Review changes', link: t.link.includes('&thread=') ? `${t.link}&show=changes` : t.link } : openIn(t.link),
   ]
   const numbers = [files && files.count > 0 && `${files.count}${files.more ? ' or more' : ''} ${files.count === 1 && !files.more ? 'file' : 'files'} changed`, t.endedAt && lasted(t.since, new Date(t.endedAt)), shows.cost && usd(t.spentUsd)].filter(Boolean).join(', ')
   if (t.state === 'stopped') return { text: lines(`**Stopped: ${said(t.title)}**`, t.stoppedBy ? `${said(t.stoppedBy, 100)} stopped it.` : 'It was stopped.', left), agent: SPEAKER, buttons }
@@ -271,12 +274,12 @@ function endMessage({ thread: t, files, report }: Contents['end'], shows: Shows,
 export const REPOSITORIES_SHOWN = 10
 
 /** `id`: that of the row, which its buttons name. */
-export function messageOf({ kind, content }: AnyContent, o: { id: string; shows: Shows; now: Date }): Message {
+export function messageOf({ kind, content }: AnyContent, o: { id: string; shows: Shows; now: Date; onlyNamed?: boolean }): Message {
   switch (kind) {
     case 'say':
       return { text: content.text, ...(content.buttons ? { buttons: content.buttons } : {}) }
     case 'state':
-      return stateMessage(content, o.shows, o.now)
+      return stateMessage(content, o.shows, o.now, o.onlyNamed)
     case 'ask':
       return askMessage(content, o.id, o.shows)
     case 'app':
@@ -318,7 +321,7 @@ export const WORDS = {
   stranger: 'I cannot start work for you: only people of the company that this bot belongs to can.',
   home_who: 'Give me a coding task by naming me in a channel, or write it to me under "Messages". First connect your account: then everything happens with your own rights.',
   home: (name: string, org: string) => `You are connected as ${name} of ${org}. Give me a task by naming me in a channel, with "Work on this" in the menu of a message, or under "Messages". These are the threads that began outside the app and work for you.`,
-  no_member: 'I cannot start work for you: you are no member of the organisation any more.',
+  no_member: 'I cannot start work for you: you are no member of the organisation any more, or your account is switched off.',
   viewer: 'Your role in the organisation lets you read, and start nothing. Ask an administrator.',
   room_who: 'In this channel I take work only from some people. An administrator decides who they are, in the settings under "Chat programs".',
   not_there: 'I cannot pass this on: you may not work in the workspace of this thread.',
@@ -355,9 +358,9 @@ export const WORDS = {
   limits: 'I cannot start now: a limit of the organisation is reached. Ask me again later.',
   too_many_waiting: 'Too many messages wait for this thread already. Write this one again when it has answered.',
   too_long: 'This is too long for me. Write it shorter, or start the work in the app.',
-  help: (room: boolean) =>
+  help: (room: boolean, onlyNamed = false) =>
     [
-      `Give me a task${room ? ' by naming me' : ''}, such as "Repair the total of orders with a voucher". Everything that you write here after it goes to the same thread. I understand too:`,
+      `Give me a task${room ? ' by naming me' : ''}, such as "Repair the total of orders with a voucher". ${onlyNamed ? 'What you write below it with my name in it' : 'Everything that you write here after it'} goes to the same thread. I understand too:`,
       '• status: how the thread stands',
       '• stop: ends its work',
       '• repo owner/name: the repository for new work in this conversation',
@@ -374,6 +377,9 @@ export const FILES_LEFT = 'I could not take every file: at most 5, each at most 
 // ── what the thread is told ──────────────────────────────────────────────────────────
 
 export const CONTEXT_TITLE = 'What was written before in this conversation of the chat'
+/** Some chat programs show which message somebody answers, in place of a thread. */
+export const ANSWERS_NOTE = (by: string): string => `This answers a message of ${by}:`
+export const quoted = (text: string): string => text.split('\n').map((line) => `> ${line}`).join('\n')
 export const LATE_NOTE = 'This was written before some of what you were told already.'
 
 // ── commands ──────────────────────────────────────────────────────────

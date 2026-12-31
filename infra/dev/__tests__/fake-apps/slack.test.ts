@@ -213,6 +213,26 @@ describe('what the bot writes', () => {
   })
 })
 
+describe('an incoming webhook', () => {
+  const hook = (path: string, body: unknown, method = 'POST') => fetch(`${apps.at('hooks.slack.com')}/services/${path}`, { method, headers: { 'content-type': 'application/json' }, ...(method === 'POST' ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) })
+  it('writes into its channel, for whoever has the address, and says so in plain text', async () => {
+    const [name, address] = Object.entries(apps.signIns('slack').webhooks as Record<string, string>)[0]!
+    const before = channel(name).messages.length
+    const answer = await hook(new URL(address).pathname.replace('/services/', ''), { text: 'Checkout answers 500 <https://app.nexgile.test/1|Report>' })
+    expect([answer.status, await answer.text()]).toEqual([200, 'ok'])
+    expect(channel(name).messages.slice(before)).toMatchObject([{ bot: true, text: 'Checkout answers 500 <https://app.nexgile.test/1|Report>' }])
+  })
+  it('refuses as the real one', async () => {
+    const path = (name: string) => `T0MADEUPTM/B0MADEUPBOT/${name}-made-up`
+    const name = apps.state('slack').channels.find((c: any) => c.name && !c.archived).name
+    for (const [at, body, wanted] of [[path('nowhere'), { text: 'x' }, [404, 'channel_not_found']], ['T1/B1/x', { text: 'x' }, [404, 'no_service']], [path(name), '{', [400, 'invalid_payload']], [path(name), {}, [400, 'no_text']]] as const) {
+      const answer = await hook(at, body)
+      expect([at, answer.status, await answer.text()]).toEqual([at, ...wanted])
+    }
+    expect((await hook(path(name), null, 'GET')).status).toBe(405)
+  })
+})
+
 describe('it refuses', () => {
   const long = (n: number) => 'x'.repeat(n)
   it('a call without a token, with an unknown one, or with the one of the sockets', async () => {

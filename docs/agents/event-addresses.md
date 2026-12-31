@@ -82,6 +82,7 @@ Without a word about it, the message is the input of the run. With **What the ru
 | `headers.x-shop` | A header. Those that can hold a key are not there |
 | `event`, `id`, `at` | The name, the id and the time of the event, in whichever place the system writes them |
 
+- **Which account.** Where the area has [several connections under one name](connection-choices.md) for this workflow, the address says which one its runs work with: always the same one, or by a word in the message. `body.branch` with `berlin` for `south` and `oslo` for `north` is such a list. An event with another word is refused, and the other system hears the place and never the choices. One without a word gets the usual one, or is refused where there is none.
 - **Forms and XML** are read too. A field of a form is `body.name`, and a list when it is there twice. In XML, the names go without their prefix, an attribute begins with `_`, and everything is a text. A date and a number are turned into what the workflow wants when nothing is lost by it.
 - **When a value is missing**, the event is refused and the page says which place is empty. Name a value for **Something else when nothing stands there** if the run can do without.
 - **Take only the event** names the events that begin a run: `order.returned`, or `order.*` for all that begin so. The others are answered, stand in the list as not wanted, and begin nothing. GitHub and GitLab say what happened in two parts, and both `issues` and `issues.opened` work.

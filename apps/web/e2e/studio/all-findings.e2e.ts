@@ -84,7 +84,7 @@ test('the head: the worst agents first, the worst finding goes to a person until
     await expect(lines(page).locator('[data-open-agent]')).toHaveText(['Help desk', 'Refunds', 'Turnover'])
     const [first, second, third] = ['Help desk', 'Refunds', 'Turnover'].map((name) => line(page, name)) as [ReturnType<typeof line>, ReturnType<typeof line>, ReturnType<typeof line>]
     await expect(cell(first, 'open')).toContainText(/critical1.*medium3/)
-    await expect(first.locator('[data-agent-of]')).toHaveText('IT · Nobody')
+    await expect(first.locator('[data-agent-of]')).toHaveText('IT · without an owner')
     await expect(cell(first, 'runs')).toContainText('2,910')
     await expect(cell(first, 'trend').getByRole('img')).toHaveAccessibleName('The marks of judges stay at 4.2 of 5 in 30 days.')
     await expect(cell(second, 'trend').getByRole('img')).toHaveAccessibleName(/^The marks of judges fall, from 4\.6 to 3\.\d of 5 in 30 days\.$/)

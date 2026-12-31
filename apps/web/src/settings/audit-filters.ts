@@ -34,12 +34,14 @@ const DAY_MS = 86_400_000
  * organisation's log has the accounts that people linked for commits in their name (PRQ-6).
  */
 export const AUDIT_ACTION_FAMILIES = [
+  'address_list',
   'org',
   'member',
   'invitation',
   'join_request',
   'role_request',
   'guest',
+  'incident',
   'workspace',
   'preview',
   'cowork_chat',
@@ -67,6 +69,8 @@ export const AUDIT_ACTION_FAMILIES = [
   'work_item',
   'role',
   'rule_set',
+  'message_rule',
+  'message_rules',
   'runner',
   'sso',
   'directory',
@@ -90,6 +94,8 @@ export const AUDIT_ACTION_FAMILIES = [
   'agent_limits',
   'code_index',
   'code_search',
+  'comment_command',
+  'public_code',
   'machine',
   'machine_pool',
   'environment',
@@ -103,6 +109,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'skills',
   'studio',
   'setup',
+  'web_editor',
 ] as const
 export type AuditActionFamily = (typeof AUDIT_ACTION_FAMILIES)[number]
 

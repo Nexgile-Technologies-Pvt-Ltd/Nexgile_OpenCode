@@ -1,0 +1,93 @@
+/** Kept answers and their schedules (WIS-5): addresses, the id of a page, the words of a schedule, and why something was refused. */
+import { describe, expect, test } from 'bun:test'
+import { PlatformApiError } from '@nexgile/platform-client'
+import i18next from 'i18next'
+import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
+import { dayName, keptPagesPath, keptProblem, noAnswerWords, pageIdOf, pageOf, placeWords, runWords, scheduleState, whenWords } from '../kept'
+import { tableFrom } from '../NotesCard'
+import { titleOf } from '../AnswerActions'
+
+const words = i18next.createInstance()
+await words.init({ lng: 'en', resources: { en: { translation: en } }, keySeparator: false, nsSeparator: false, interpolation: { escapeValue: false } })
+const t = words.t
+const [ONE, OTHER, ME] = ['0197b7a0-1111-7abc-8def-0123456789ab', '0197b7a0-1111-7abc-8def-0123456789ac', '0197b7a0-0000-7000-8000-0000000000aa']
+
+describe('addresses', () => {
+  test('the list, a page, and what can be none', () => {
+    expect(keptPagesPath('acme')).toBe('/o/acme/agents/data')
+    expect(keptPagesPath('a b', ONE)).toBe(`/o/a%20b/agents/data/${ONE}`)
+    expect(pageOf('')).toEqual({ pageId: null, isWrong: false })
+    expect(pageOf(`${ONE.toUpperCase()}/`)).toEqual({ pageId: ONE, isWrong: false })
+    for (const wrong of ['new', `${ONE}/edit`, '../x', '%00']) expect(pageOf(wrong)).toEqual({ pageId: null, isWrong: true })
+  })
+})
+
+describe('the id of a page', () => {
+  test('is the same for the same question of the same person, and else another one', () => {
+    expect(pageIdOf(ONE, ME)).toBe(pageIdOf(ONE.toUpperCase(), ME))
+    expect(new Set([pageIdOf(ONE, ME), pageIdOf(OTHER, ME), pageIdOf(ONE, OTHER), ONE, ME]).size).toBe(5)
+  })
+  test('is an id of the seventh version with the time of the question', () => {
+    for (const id of [pageIdOf(ONE, ME), pageIdOf('ffffffff-ffff-ffff-ffff-ffffffffffff', ME), pageIdOf('00000000-0000-0000-0000-000000000000', '')]) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(pageIdOf(ONE, ME).slice(0, 13)).toBe(ONE.slice(0, 13))
+  })
+})
+
+test('a title is one line and never longer than a page takes, also with signs of two halves', () => {
+  expect(titleOf({ question: '  What did\n we sell? ' })).toBe('What did we sell?')
+  const long = titleOf({ question: `${'a'.repeat(118)}😀😀` })
+  expect(long).toBe(`${'a'.repeat(118)}…`)
+  expect(titleOf({ question: 'b'.repeat(120) })).toBe('b'.repeat(120))
+})
+
+test('a table is its schema and its name, and a dot more belongs to the name', () => {
+  expect(tableFrom(' sales.orders ')).toEqual({ schema: 'sales', table: 'orders' })
+  expect(tableFrom('sales.orders.2026')).toEqual({ schema: 'sales', table: 'orders.2026' })
+  for (const none of ['', 'orders', '.orders', 'sales.', ' . ']) expect(tableFrom(none)).toBeNull()
+})
+
+describe('words', () => {
+  test('when: one day, several, each day, and a day of the month', () => {
+    expect(dayName(1)).toBe('Monday')
+    expect(dayName(7)).toBe('Sunday')
+    const at = (when: Parameters<typeof whenWords>[0]['when'], time = '08:00') => whenWords({ when, time }, t).replace(/\u202f/g, ' ')
+    expect(at({ days: [1] })).toMatch(/^Each Monday at (8:00 AM|08:00)$/)
+    expect(at({ days: [1, 5] })).toMatch(/^Each Monday and Friday at /)
+    expect(at({ days: [1, 2, 3, 4, 5, 6, 7] })).toMatch(/^Each day at /)
+    expect(at({ monthDay: 28 }, '00:00')).toMatch(/^On day 28 of each month at (12:00 AM|00:00)$/)
+  })
+  test('where: also a place that is gone, and a channel without a name', () => {
+    expect(placeWords({ goesTo: { to: 'me' } }, t)).toBe('It goes to you')
+    expect(placeWords({ goesTo: { to: 'chat', program: null } }, t)).toBe('The place it went to is gone')
+    expect(placeWords({ goesTo: { to: 'channel', room: null } }, t)).toBe('The place it went to is gone')
+    expect(placeWords({ goesTo: { to: 'channel', room: { id: ONE, name: null, program: 'Slack' } } }, t)).toBe('It goes to the channel “channel without a name” in Slack')
+  })
+  test('the state of a schedule and of each of its times has words', () => {
+    const run = (state: 'waiting' | 'sent' | 'left_out' | 'failed', reason: string | null, nextTryAt: string | null = null) => ({ id: ONE, dueAt: '2027-01-04T07:00:00.000Z', state, reason, message: null, endedAt: null, nextTryAt })
+    const states = [scheduleState({ paused: null, runs: [] }), scheduleState({ paused: null, runs: [run('waiting', null)] }), scheduleState({ paused: null, runs: [run('waiting', 'away')] }), ...(['person', 'no_right', 'no_place'] as const).map((paused) => scheduleState({ paused, runs: [run('waiting', null)] }))]
+    expect(states.map(({ key }) => t(key))).toEqual(['On', 'Asking now', 'Waiting for the database', 'Paused', 'Stopped', 'Stopped'])
+    const runs = [run('waiting', null), run('waiting', 'away', '2027-01-04T07:15:00.000Z'), run('sent', null), run('sent', 'no_rows'), ...['away', 'late', 'paused', 'something new', null].map((reason) => run('left_out', reason)), ...['no_right', 'no_place', 'other', null].map((reason) => run('failed', reason))]
+    for (const one of runs) {
+      const { key, values } = runWords(one, t)
+      expect(Object.hasOwn(en, key), key).toBe(true)
+      expect(t(key, values)).not.toContain('{{')
+    }
+  })
+  test('why there is no number: what the database said stands beside it only where it helps', () => {
+    expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t).more).toBeNull()
+    expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t)).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
+    for (const why of ['away', 'limit', 'closed', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
+  })
+})
+
+describe('what was refused', () => {
+  const refused = (status: number, code: string, details?: unknown) => keptProblem(new PlatformApiError({ status, code, message: 'no', details } as never)).key
+  test('names the page, the schedule or the note, and not the database', () => {
+    expect(refused(409, 'conflict', { reason: 'version_conflict', currentVersion: 3 })).toBe('web.data.kept.changed')
+    expect(refused(404, 'not_found')).toBe('web.data.kept.gone')
+    expect(refused(403, 'forbidden')).toBe('web.data.kept.notAllowed')
+    for (const [limit, key] of [['data_pages', 'pages'], ['data_schedules', 'schedules'], ['data_schedules_of_person', 'schedulesOfPerson'], ['data_notes', 'notes']]) expect(refused(422, 'limit_reached', { limit, max: 5 })).toBe(`web.data.full.${key}`)
+    expect(refused(400, 'validation_failed', [{ path: 'body.goesTo.roomId', message: 'gone' }])).toBe('web.data.clock.where.lost')
+    expect(refused(400, 'validation_failed', [{ path: 'body.about.table', message: 'gone' }])).toBe('web.data.notes.noTable')
+  })
+})

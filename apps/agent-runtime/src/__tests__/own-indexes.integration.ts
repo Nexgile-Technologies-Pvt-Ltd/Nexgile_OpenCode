@@ -26,7 +26,7 @@ let people: Record<'ada' | 'max' | 'olga' | 'sven' | 'nora', TestCaller>
 
 /** With the switch `outside_index`, or without it. */
 const startWith = (isOn = true): Promise<Program> =>
-  t.start({ fetch: undefined, search: { models: madeUpModels(madeUpVectorModel()) } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+  t.start({ fetch: undefined, search: { models: madeUpModels(madeUpVectorModel()) } }, t.settings((text) => withFeatures('knowledge', 'settings', 'connections', ...(isOn ? (['outside_index'] as const) : []))(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n'), isOn ? undefined : ['outside_index']))
 
 beforeAll(async () => {
   store = await startQdrant({ key: KEY })

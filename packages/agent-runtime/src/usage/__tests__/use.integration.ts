@@ -101,6 +101,7 @@ const nameOf = (key: UseKey): string => {
     case 'model': return `${key.connection}/${key.model}`
     case 'person': return `${key.kind} ${key.id}`.trim()
     case 'cost_centre': return key.costCentre
+    case 'choice': return `${key.package} ${key.choices.map(({ name, key: chosen }) => `${name}=${chosen}`).join(' ')}`
     default: return key.at
   }
 }
@@ -134,6 +135,8 @@ interface RawRun {
   workflow: string
   release: string
   centre: string
+  /** Of an area with several accounts under one name of a package: with which the run worked. */
+  chosen: Record<string, { key: string }> | null
   payer: string
   state: string
   workedMs: number
@@ -158,9 +161,9 @@ class Pencil {
         (e.details #>> '{usage,input}')::int + (e.details #>> '{usage,cacheRead}')::int as input, (e.details #>> '{usage,cacheRead}')::int as cached, (e.details #>> '{usage,output}')::int as output
       from run_events e where e.area_id = ${area.id} and e.type = 'model.called'`) as Array<RawCall & { at: Date }>
     const runs = (await world.sql`
-      select f.run_id as id, f.at, f.package, f.workflow, f.release_id as release, coalesce(f.cost_centre, '') as centre, trim(p.kind || ' ' || p.payer) as payer, f.state, f.worked_ms::int as "workedMs", f.first_word_ms::int as "firstWordMs",
+      select f.run_id as id, f.at, f.package, f.workflow, f.release_id as release, coalesce(f.cost_centre, '') as centre, r.connections as chosen, trim(p.kind || ' ' || p.payer) as payer, f.state, f.worked_ms::int as "workedMs", f.first_word_ms::int as "firstWordMs",
         f.person_ms::int as "personMs", f.begins_talk as talks, array(select substring(u from 7) from unnest(f.uses) u where u like 'agent:%') as agents, array(select substring(u from 7) from unnest(f.uses) u where u like 'model:%') as models, q.score
-      from run_facts f cross join lateral usage_payer(f.area_id, f.run_id, true) p left join quality_runs q on q.run_id = f.run_id where f.area_id = ${area.id}`) as RawRun[]
+      from run_facts f join runs r on r.area_id = f.area_id and r.id = f.run_id cross join lateral usage_payer(f.area_id, f.run_id, true) p left join quality_runs q on q.run_id = f.run_id where f.area_id = ${area.id}`) as RawRun[]
     return new Pencil(calls.map(({ at, ...call }) => ({ ...call, day: dayOf(at, ZONE) })), runs, saves)
   }
 
@@ -177,6 +180,7 @@ class Pencil {
       case 'workflow': return [`${run.package} ${run.workflow}`]
       case 'release': return [`${run.package} ${run.release}`]
       case 'cost_centre': return [run.centre]
+      case 'choice': return [run.chosen ? `${run.package} ${Object.entries(run.chosen).map(([name, { key }]) => `${name}=${key}`).toSorted().join(' ')}` : ' ']
       case 'person': return [run.payer]
       case 'agent': return (run.agents.length > 0 ? run.agents : ['']).map((agent) => `${run.package} ${agent}`)
       case 'model': return run.models.length > 0 ? run.models : ['/']
@@ -225,6 +229,11 @@ const times = (all: number[]) => {
 }
 const sum = (numbers: Array<number | null>): number | null => numbers.reduce<number | null>((all, one) => (one === null ? all : (all ?? 0) + one), null)
 
+/** Two accounts at one supplier, and one of them with a ledger beside it. */
+const CHOSEN = [
+  '{"supplier":{"key":"south","connection":"shop-south"}}', '{"supplier":{"key":"north","connection":"shop-north"}}',
+  '{"supplier":{"key":"south","connection":"shop-south"},"ledger":{"key":"de","connection":"ledger-de"}}',
+] as const
 /** So many runs with calls over some months, with everything that a report tells made by chance. */
 async function work(count: number, seed: number): Promise<void> {
   const next = dice(seed)
@@ -233,6 +242,7 @@ async function work(count: number, seed: number): Promise<void> {
   for (let n = 0; n < count; n++) {
     const by = [{ by: { kind: 'person', id: 'mia' } }, { by: { kind: 'person', id: 'tom' } }, { by: { kind: 'api', id: 'mailbox' } }, { by: { kind: 'api', id: 'daily' } }][next(4)] as object
     const run = await area.started({ order: `${seed}-${n}`, ...(next(3) > 0 && { centre: ['4100', '4200'][next(2)]! }) }, { workflow: ['returns', 'letters'][next(2)]!, ...by })
+    if (n % 5 < 3) await world.sql`update runs set connections = ${CHOSEN[n % 5]!}::text::jsonb where id = ${run}`
     if (next(3) === 0) {
       await talk(run, next(2) === 0 ? null : (talks.at(-1) ?? null))
       talks.push(run)

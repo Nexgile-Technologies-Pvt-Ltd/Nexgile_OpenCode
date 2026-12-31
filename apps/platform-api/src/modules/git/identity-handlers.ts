@@ -72,7 +72,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx) {
         const identities = await gitIdentitiesOf(git, signedIn(ctx))
-        const organisations = (await gitOrganisationsOf(deps.db, people, signedIn(ctx))).filter((org) => !deps.addressLists.outside(ctx.principal, org.id))
+        const organisations = (await gitOrganisationsOf(deps.db, people, deps.commitSigning, signedIn(ctx))).filter((org) => !deps.addressLists.outside(ctx.principal, org.id))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { identities, github: { available: git.app !== null }, ...(organisations.length > 0 ? { organisations } : {}) }
       },
@@ -166,7 +166,8 @@ export function gitIdentityHandlers(deps: AppDeps): {
             // what is not needed any more goes in the same moment: the accounts with our bot, the access with names only
             const taken = choice.identity === was.identity || choice.identity === 'person' ? []
               : choice.identity === 'bot' ? await people.take(tx, null, {}, 'setting', { type: 'user', id: userId }, metaOf(ctx)) : await people.forgetAccess(tx)
-            if (choice.identity === 'bot' && was.identity !== 'bot') await forgetCommits(tx)
+            if (choice.identity === 'bot' && was.identity !== 'bot') await forgetCommits(tx, deps.commitSigning)
+            if (choice.identity !== 'person' && was.identity === 'person') await deps.commitSigning.forgetPeople(tx)
             if (reads?.changed || isAnother || isOwnChanged) {
               await deps.auditSink.record(
                 {

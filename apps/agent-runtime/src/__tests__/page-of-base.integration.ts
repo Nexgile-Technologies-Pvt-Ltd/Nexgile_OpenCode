@@ -194,6 +194,15 @@ test('a document that is not for somebody has no file for them either, by no add
     expect([path, (await as('sven', 'GET', path)).status]).toEqual([path, 404])
     expect([path, (await as('olga', 'GET', path)).status]).toEqual([path, 200])
   }
+  // the files of a base go with it when the area has no knowledge bases any more
+  const area = program.runtime.settings.areas.find(({ id }) => id === 'finance')!
+  const { features } = area
+  Object.assign(area, { features: ['files'] })
+  expect((await as('olga', 'GET', `/files/${file}/pages/2`)).status).toBe(404)
+  // and nobody reads its scans where the files are off
+  Object.assign(area, { features: ['knowledge'] })
+  expect((await as('olga', 'GET', `${base}/scans`)).body.error).toMatchObject({ code: 'not_found', reason: 'no_files' })
+  Object.assign(area, { features })
   await good(as('olga', 'DELETE', `${base}/document?name=may.pdf`), 204)
   for (const path of [`/files/${file}`, `/files/${file}/pages`, `/files/${file}/pages/2`]) expect([path, (await as('olga', 'GET', path)).status]).toEqual([path, 404])
 })

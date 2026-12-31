@@ -14,8 +14,8 @@ import { type FromOrganization, fromOf, OfOrganization } from './organization.ts
 
 export const keysOf = <K extends string>(value: Record<K, unknown>): K[] => Object.keys(value) as K[]
 
-/** What only the small model finds. */
-const BY_MEANING: readonly Kind[] = ['name', 'address', 'user_name']
+/** What only the small models find. */
+export const BY_MEANING: readonly Kind[] = ['name', 'address', 'user_name', 'town', 'country', 'region', 'organisation', 'job']
 
 /** What is hidden in some texts only has the look of `ask`: it goes on somewhere. */
 const LOOKS: Record<Rule, string> = {
@@ -70,7 +70,7 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, notKept,
   const isInPart = lines.some(({ rules }) => rules.reduce((sum, { at }) => sum + at.length, 0) < count)
   const missing = namesNotPossible === null ? [] : BY_MEANING.filter((kind) => keysOf<Place>(places).some((place) => places[place][kind] !== 'let_through'))
   const isHidden = (kind: Kind) => keysOf<Place>(places).some((place) => places[place][kind] === 'hide')
-  const hides = shownToPeople.filter((kind) => isHidden(kind) && !notKept.includes(kind))
+  const hides = shownToPeople.filter((kind) => kind === 'opened' || (isHidden(kind) && !notKept.includes(kind)))
   const gone = notKept.filter(isHidden)
   return (
     <>

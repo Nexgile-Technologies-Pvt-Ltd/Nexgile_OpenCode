@@ -397,6 +397,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
             <PlaceEmpty
               place="feedback"
               mayMake={canTriage}
+              note={canSend ? t('specs.help.empty.feedback.whoConnects') : undefined}
               ways={[
                 canTriage && { label: t(senders?.some(({ workItem, lastHeardAt }) => workItem || lastHeardAt) ? 'specs.help.empty.feedback.connectOn' : 'specs.help.empty.feedback.connect'), href: connectHref },
                 canSend && { label: t('specs.help.empty.feedback.write'), onPress: newFeedback },

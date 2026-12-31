@@ -40,6 +40,11 @@ export interface SessionWork {
    * the message, and sends it again then (the platform for Specs and Studio, a project's coordinator, the parent of a sub-task).
    */
   goesOnBy?: 'thread' | 'sender'
+  /**
+   * CTL-6: what this work comes from, beside whoever writes in the session: named sets of rules hold for the work of a scheduled task (`task:<id>`), an automation
+   * (`automation:<id>`), a door for threads from outside (`door:<name>`) and of a person (`person:<id>`), and for everything that is made on the way.
+   */
+  from?: readonly string[]
 }
 
 /** What is kept of a session: for whom its last turn worked (null: somebody unknown), for whom it works by itself, and what kind of work it does. */
@@ -128,9 +133,23 @@ export function noteSteerPerson(managed: Persons, options?: SendMessageOptions):
 
 /** From now on the session works for this person by itself (undefined: for nobody known), and does this kind of work. */
 export function setWorksFor(managed: Persons, person: string | undefined, work: SessionWork | undefined = managed.work): void {
+  recall(managed)
   managed.worksFor = person
-  managed.work = work
+  // Whoever says what kind of work it is knows not always what it comes from
+  managed.work = work && !work.from && managed.work?.from ? { ...work, from: managed.work.from } : work
   if (person !== undefined || work || managed.turnPersons) keep(managed)
+}
+
+/** The work of an agent of Specs, which a person asked for or an automation (`automation:<id>`). */
+export const specsWork = (askedBy: string | undefined): SessionWork =>
+  ({ kind: 'specs', goesOnBy: 'sender', ...(askedBy ? { askedBy, from: [askedBy.startsWith('automation:') ? askedBy : `person:${askedBy}`] } : {}) })
+
+/** What the session does comes from there too, from now on (CTL-6). */
+export function alsoFrom(managed: Persons, from: readonly string[], kind: SessionWorkKind): void {
+  recall(managed)
+  const known = managed.work?.from ?? []
+  const more = from.filter(one => !known.includes(one))
+  if (more.length > 0) setWorksFor(managed, managed.worksFor, { ...(managed.work ?? { kind }), from: [...known, ...more] })
 }
 
 /** The session was deleted. */
@@ -152,6 +171,12 @@ export function turnPersonOf(managed: Persons): TurnPerson {
 
 /** Everybody known for whom the session works now, each once: what it does only with a right needs that right of all of them (CTL-3). */
 export const personsBehind = (managed: Persons): string[] => [...new Set(behindOf(managed).filter((one): one is string => !isNobody(one)).map(personIn))]
+
+/** The same of whoever a session is made for (`worksFor`). */
+export const fromPerson = (worksFor: string | undefined): string[] => (worksFor === undefined || isNobody(worksFor) ? [] : [`person:${personIn(worksFor)}`])
+
+/** What the session's work comes from now, for the sets of rules that hold for it (CTL-6): the people behind it, and `SessionWork.from`. */
+export const comesFrom = (managed: Persons): string[] => [...new Set([...personsBehind(managed).map(id => `person:${id}`), ...managed.work?.from ?? []])]
 
 /** The person in whose name the session commits now (PRQ-6): one who asked for it themselves. */
 export function gitPersonOf(managed: Persons): GitTurnPerson {

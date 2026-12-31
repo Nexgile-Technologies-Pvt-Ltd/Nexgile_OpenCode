@@ -1,7 +1,7 @@
 # Sets of rules
 
 An organisation has one set of rules for everybody. Where some code, some people or some runs need stricter ones, it makes a **set of rules** with a name
-("Strict", "Trying things", "Payments"), says in it only what differs, and gives it to a repository, a group, a workspace, a scheduled task, an automation or a
+("Strict", "Trying things out", "Payments"), says in it only what differs, and gives it to a repository, a group, a workspace, a scheduled task, an automation or a
 door for threads from outside (CTL-6, issue #2386). This page is for the person who makes such sets, and for whoever runs or changes the service.
 
 It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#cloudrule_sets), off by default. Without it the routes answer 403
@@ -18,7 +18,11 @@ It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#clo
   and a thread have the people of the chat that started them. What nobody started counts as the work of the owner of the workspace.
 - **A set of a task, an automation or a door** counts for the work that comes from it, and for all threads and sub-tasks that it starts.
 - **A change holds within a minute**, without a restart: the runner hears of it with its next heartbeat. A turn that works with a model that is no longer allowed
-  stops and says why. Smaller machines and secrets that a set takes away hold from the next start of the workspace; the page says so.
+  stops and says why. A thread goes on by itself once the model is allowed again. In a chat the person picks another one; the coordinator of a project where nobody chose a
+  model takes one that is allowed, and its own again when the rules let it. A chat whose permission mode a set lowered stays there until somebody raises it.
+  Secrets that a set takes away are gone for every command that starts from then on; one that runs already keeps what it began with. One
+  that is allowed again comes with the next message. A smaller machine comes with the next start of the workspace, because a start makes the machine new; the page says so. What was shared further than a set
+  allows is closed at the next visit, and leaves the lists within five minutes.
 
 ## The rules
 
@@ -30,17 +34,26 @@ It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#clo
 | `network` | only these addresses, with or without the registries of packages | what both allow | the proxy of the chat's sandbox, and the web tools |
 | `sources` | only these sources and MCP servers | what both allow | the runner, when a source is offered and at each call |
 | `skills` | only these skills | what both allow | the runner, when a skill is offered and at each use |
-| `secrets` | only these of the secrets that the workspace gets otherwise | what both allow | the platform, when it hands secrets out |
+| `secrets` | only these of the secrets that the workspace gets otherwise | what both allow | the platform for the sets of the workspace, when it hands secrets out; the runner for those of a person, a task, an automation or a door, for each command |
 | `threadsAtOnce` | how many threads of a workspace work at the same time | the smaller number | the coordinator: the others wait and say why |
 | `threadsADay` | how many threads a workspace starts in a day | the smaller number | the coordinator, and the doors from outside |
-| `mergeWhenReady` | nobody switches on that a pull request of an agent merges when it is ready | off | the runner |
-| `sharing` | how far apps, files and chats may be shared | the smaller circle | the platform, when something is shared and at each visit |
-| `size` | the largest machine | the smaller one | the platform, when a machine is made or starts |
+| `mergeWhenReady` | nobody switches on that a pull request of an agent merges when it is ready | off | the runner: it can not be switched on, and does not merge where it was on before |
+| `sharing` | how far apps, files and chats may be shared | the smaller circle | the platform for apps and chats, when something is shared and at each visit; the runner for creations |
+| `size` | the largest machine | the smaller one | the platform, when a machine is made, gets another size or starts, also after a crash and for a thread's own machine |
+
+How far something is shared, from the smallest circle to the largest: nobody, the workspace, named people, the organisation, everybody with the link and a password.
+For an app of a workspace that is whom its address lets in ([previews.md](previews.md)). A chat of a specification needs "the workspace", a copy of a creation to send
+"named people", and publishing a creation "everybody".
+
+Who types in a terminal of the workspace is a person like any other: the terminal has the network and the secrets that the rules of everybody at it allow. The same holds for [the editor in the browser](web-editor.md), which runs like a terminal of its one person.
+
+`mergeWhenReady` is about the switch in this product. Whoever turns on the same thing on the page of the Git server itself does that with their own rights there, and
+the rules of the protected branch decide.
 
 `network` never cuts off the Git host of the workspace's repositories, the platform itself or the services of the AI connections: without them nothing would work at
 all. Everything else that is not named is refused, also for commands of the agent and for the tests that they run.
 
-Two sets stand ready to begin with: **Strict** (asks before everything, packages only, four threads, nothing is shared or merges by itself) and **Trying things**
+Two sets stand ready to begin with: **Strict** (asks before everything, packages only, four threads, nothing is shared or merges by itself) and **Trying things out**
 (auto mode, two threads at a time and twenty a day, a small machine). They are ordinary sets: change them or delete them.
 
 ## How a workspace gets them
@@ -49,11 +62,13 @@ The platform puts together which sets can hold for some work in a workspace, sig
 each heartbeat. The runner asks for the answer when it is another one, checks the signature, the machine, the time and the version, and keeps it in a file of its
 own that no command of an agent can reach.
 
-- An answer that was changed on the way, that is older than the one it has, or that is meant for another machine is refused. The rules that it has stay, and the
-  operator reads `runner_rules_refused` in the log.
+- An answer that was changed on the way, that is older than the one it has, or that is meant for another machine is refused. Until a genuine one comes all sets that
+  the runner knows count for everybody, the refusals say so, and the operator reads `runner_rules_refused` in the log.
 - When the platform is away the rules stay as they are. After 24 hours without an answer all sets that the runner knows count for everybody, because it cannot know who
   is in which group any more; the refusals say so.
 - When the runner starts and gets no answer, it takes the one of its file. With none at all it is as strict as it can be, until it gets one: no agent works.
+- When the switch is turned on for an organisation whose workspaces run, nothing is refused before the first answer is there, some seconds later. If none comes
+  within a minute, or one that is not genuine, the runner is as strict as it can be.
 - A runner that is too old for a kind of rule holds the others and says so. **What holds here?** names the workspace and the rule that does not hold there yet: it does
   once the workspace has started with the new version.
 
@@ -79,8 +94,12 @@ All of them need the right "Manage sets of rules" (`rules.manage`; Owners and Ad
 - The kinds and their form: `packages/platform-client/src/schemas/rule-sets.ts` (`RULE_KINDS`, `SetRules`). How two meet: `packages/shared/src/rule-sets/join.ts`,
   one function for the runner, the platform and the page.
 - **A new kind** needs a line in `SetRules` and `RULE_KINDS`, its way to join in `join.ts`, a part that holds it, a row on the page, a line above, and its case in
-  `apps/cloud-runner/src/rules/__tests__/kinds.test.ts`, which fails for a kind that nobody holds.
+  `apps/cloud-runner/src/rules/__tests__/rules.test.ts` ("no kind is shown that nobody holds"), which fails for a kind that nobody holds.
 - What the platform holds itself: `apps/platform-api/src/modules/rule-sets/hold.ts`. What a runner gets: `runner.ts` beside it, and
   `packages/platform-client/src/internal/rules.ts` for its form. What a runner does with it: `apps/cloud-runner/src/rules/`.
 - Engine code asks `rulesOfSession(sessionId)` of `@nexgile/shared/rule-sets/in-force`. On the desktop and in tests nobody answers, so nothing is held.
+- That answers only in the runner's own process. The agent's commands and the pages it fetches start in a process of its own (`packages/pi-agent-server`), which
+  holds what it is told: the addresses, and the secrets that a command does not get any more (`set_rules`, `chat-rules.ts` there; before its first call, at each
+  change and before each answer to a call). Whatever else starts something in another process has to tell it too. `apps/web/e2e/rule-sets-in-a-workspace.e2e.ts`
+  tries every kind of rule from inside a real workspace.
 - Tables: `org_rule_sets`, `org_rule_set_places` and `workspace_rules_held` ([database.md](database.md)).

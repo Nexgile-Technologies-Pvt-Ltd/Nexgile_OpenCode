@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (707 of the app's 952 client methods go to it). Another 79 are answered by the browser tab itself:
+run on the cloud runner (716 of the app's 966 client methods go to it). Another 79 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -64,7 +64,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   allows it; ChatGPT's sign-in then asks you to paste the address its last page ended on (see `docs/cloud/ai-connections.md`).
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (166 methods)
+## What is not in the browser (171 methods)
 
 The controls for these are not shown in the web app.
 
@@ -209,6 +209,11 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | account | `getNexgileAccountStatus` | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. | WEB-03 |
 | account | `signOutNexgileAccount` | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. | WEB-03 |
 | account | `startNexgileSignIn` | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. | WEB-03 |
+| allWork | `findWork` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |  |
+| allWork | `getAllWork` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |  |
+| allWork | `onAllWorkChanged` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |  |
+| allWork | `readAllWorkAgain` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |  |
+| allWork | `replyToWork` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |  |
 | app | `onTransferProgress` | Moving a session between workspaces on the computer. |  |
 | app | `removeWorkspace` | Cloud workspaces are removed in the workspace list. | WEB-04 |
 | app | `showBrowserPanelMenu` | The Browser panel draws its own menu in the web app (WEB-08): reload, copy link, and open a public address in a new tab. |  |

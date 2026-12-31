@@ -113,6 +113,15 @@ describe('when the approved sources say it', () => {
     }
   })
 
+  test('an agent that wants its lists in the short form gets them so, and whoever reads a document for it gets JSON, as nobody tells it how to read the other one', async () => {
+    const input = { lines: Array.from({ length: 12 }, (_, at) => ({ part: `P-${at}`, quantity: at })) }
+    const { model } = await play({ documents: [page('a', 'days: 14')], request: requestFor({ lists: { as: 'table' } }, { input }) })
+    const textOf = (request: ModelRequest) => (request.messages[0] as { text: string }).text
+    expect(textOf(model.agents[0]!)).toContain('lines[12]{part,quantity}:')
+    expect(model.readers).toHaveLength(1)
+    expect(textOf(model.readers[0]!)).toContain(JSON.stringify(input, null, 2))
+  })
+
   test('the answer counts, and the record has each source with its owner and date, and what was not used', async () => {
     const { result, compared, questions } = await play({ documents: [page('returns', 'days: 14'), old('letter', 'not_approved'), old('other', 'other_version', { approval: { owner: 'role:x', until: '2027-12-31', holdsFor: {} } })] })
     expect(messageOf(result)).toBe('done: {"reason":"It says so.","days":14}')

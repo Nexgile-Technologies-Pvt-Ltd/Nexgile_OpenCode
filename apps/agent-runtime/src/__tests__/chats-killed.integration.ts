@@ -43,8 +43,11 @@ interface Kind {
 const HERE = { channel: [DISCORD_CATEGORY, ...Object.values(DISCORD_CHANNELS)] }
 const inGeneral = { channel: DISCORD_CHANNELS.general }
 const members = PEOPLE.map(discordUser)
-const SAID = ['messages', inGeneral, 'len(${output}) >= 0'] as const
+const SAID = ['messages', inGeneral, 'contains(join(pick(${output}, "text"), " | "), ${input.text})'] as const
+const NAMED = 'len(where(${output}, "name", "==", ${input.name})) == 1'
 const has = (one: any, words: string): boolean => JSON.stringify(one).includes(words)
+
+const COLUMN = ['database', { database: '${input.database}' }, 'len(where(${output.fields}, "name", "==", ${input.name})) == 1'] as const
 
 const KINDS: Kind[] = [
   {
@@ -54,16 +57,16 @@ const KINDS: Kind[] = [
       ...Object.fromEntries(['send-message', 'answer-message', 'change-message', 'delete-message', 'make-thread'].map((action) => [action, HERE])),
     },
     reads: { messages: ['read-messages', ['channel'], {}], channels: ['list-channels', [], { server: DISCORD_SERVER }], member: ['read-member', ['person'], { server: DISCORD_SERVER }] },
-    undone: { 'delete-message': { takes: { message: '' }, values: inGeneral, check: SAID } },
+    undone: { 'delete-message': { takes: { message: '' }, values: inGeneral, check: ['messages', inGeneral, 'len(where(${output}, "message", "==", ${input.message})) == 0'] } },
     work: {
-      'open-channel': [{ action: 'make-channel', takes: { name: '${input.title}' }, values: { server: DISCORD_SERVER, under: DISCORD_CATEGORY }, check: ['channels', {}, 'len(${output}) > 0'] }],
-      'open-thread': [{ action: 'make-thread', takes: { name: '${input.title}' }, values: inGeneral, check: ['channels', {}, 'len(${output}) > 0'] }],
+      'open-channel': [{ action: 'make-channel', takes: { name: '${input.title}' }, values: { server: DISCORD_SERVER, under: DISCORD_CATEGORY }, check: ['channels', {}, NAMED] }],
+      'open-thread': [{ action: 'make-thread', takes: { name: '${input.title}' }, values: inGeneral, check: ['channels', {}, NAMED] }],
       tell: [{ action: 'send-message', takes: { text: LONG }, values: inGeneral, check: SAID }],
       correct: [
         { action: 'answer-message', takes: { message: '${input.of}', text: 'First words of ${input.title}.' }, values: inGeneral, check: SAID, undo: 'delete-message' },
         { action: 'change-message', takes: { message: '${steps.work-0.output.message}', text: 'Better words of ${input.title}.' }, values: inGeneral, check: SAID },
       ],
-      promote: [{ action: 'give-role', takes: { person: '${input.of}' }, values: { server: DISCORD_SERVER, role: DISCORD_ROLES.tester }, check: ['member', { person: '${input.person}' }, 'len(${output.roles}) > 0'] }],
+      promote: [{ action: 'give-role', takes: { person: '${input.of}' }, values: { server: DISCORD_SERVER, role: DISCORD_ROLES.tester }, check: ['member', { person: '${input.person}' }, `len(where(\${output.roles}, "role", "==", "${DISCORD_ROLES.tester}")) == 1`] }],
     },
     async before(apps, title, index) {
       const { id } = await apps.do('discord', 'say', { person: 'mia', text: `Question of ${title}`, channel: 'general' }) as { id: string }
@@ -72,7 +75,7 @@ const KINDS: Kind[] = [
     there(state, work, title, { of }) {
       const said = state.channels.general.filter(({ by }: any) => by === DEV_DISCORD_BOT.name).map((one: any) => one.text)
       switch (work) {
-        case 'open-channel': case 'open-thread': return state.made.filter(({ name }: any) => name === title || name === title.replaceAll(' ', '-')).length
+        case 'open-channel': case 'open-thread': return state.made.filter(({ name }: any) => name === title).length
         // in two messages, one with its beginning and one with its end
         case 'tell': return [...said.filter((one: string) => one.startsWith(`${title} begins`)), ...said.filter((one: string) => one.endsWith(`${title} ends here.`))].length / 2
         case 'correct': return said.some((one: string) => one === `First words of ${title}.`) ? said : said.filter((one: string) => one === `Better words of ${title}.`).length
@@ -83,29 +86,29 @@ const KINDS: Kind[] = [
   {
     app: 'notion', key: notionToken('eddie'), only: {},
     reads: {
-      page: ['read-page', ['page'], {}], databases: ['find-databases', [], {}], database: ['read-database', ['database'], {}], notes: ['read-comments', ['page'], {}], blocks: ['read-blocks', ['page'], {}],
+      page: ['read-page', ['page'], {}], databases: ['find-databases', [], {}], database: ['read-database', ['database'], {}], notes: ['read-comments', ['page'], {}], blocks: ['read-blocks', ['page'], {}], pages: ['find-pages', ['words'], {}],
     },
     undone: {
-      'delete-column': { takes: { database: '', column: '' }, values: {}, check: ['database', { database: '${input.database}' }, 'len(${output.fields}) > 0'] },
-      'delete-block': { takes: { page: '', block: '' }, values: {}, check: ['blocks', { page: '${input.page}' }, 'len(${output}) >= 0'] },
+      'delete-column': { takes: { database: '', column: '' }, values: {}, check: ['database', { database: '${input.database}' }, 'len(where(${output.fields}, "field", "==", ${input.column})) == 0'] },
+      'delete-block': { takes: { page: '', blocks: '' }, values: {}, check: ['blocks', { page: '${input.page}' }, 'len(where(${output}, "text", "==", "Beside it.")) == 0'] },
     },
     work: {
-      'new-database': [{ action: 'make-database', takes: { parent: '${input.of}', name: '${input.title}' }, values: { columns: [{ name: 'Country', kind: 'choice', choices: ['France'] }, { name: 'Checked on', kind: 'day' }] }, check: ['page', { page: '${input.parent}' }, '${output.isInTrash} == false'] }],
+      'new-database': [{ action: 'make-database', takes: { parent: '${input.of}', name: '${input.title}' }, values: { columns: [{ name: 'Country', kind: 'choice', choices: ['France'] }, { name: 'Checked on', kind: 'day' }] }, check: ['databases', {}, NAMED] }],
       'new-column': [
-        { action: 'add-column', takes: { database: '${input.database}', name: '${input.title}' }, values: { kind: 'number' }, check: ['database', { database: '${input.database}' }, 'len(${output.fields}) > 0'], undo: 'delete-column' },
-        { action: 'change-column', takes: { database: '${input.database}', column: '${steps.work-0.output.column}', name: '${input.title} as a text' }, values: { kind: 'text' }, check: ['database', { database: '${input.database}' }, 'len(${output.fields}) > 0'] },
+        { action: 'add-column', takes: { database: '${input.database}', name: '${input.title}' }, values: { kind: 'number' }, check: COLUMN, undo: 'delete-column' },
+        { action: 'change-column', takes: { database: '${input.database}', column: '${steps.work-0.output.column}', name: '${input.title} as a text' }, values: { kind: 'text' }, check: COLUMN },
       ],
-      'write-below': [
-        { action: 'add-blocks', takes: { page: '${input.of}', text: 'Beside it.\n\n- [ ] First words of ${input.title}' }, values: {}, check: ['blocks', { page: '${input.page}' }, 'len(${output}) > 0'], undo: 'delete-block' },
-        { action: 'change-block', takes: { page: '${input.of}', block: '${steps.work-0.output.blocks[1]}', text: 'Better words of ${input.title}', isDone: true }, values: {}, check: ['blocks', { page: '${input.page}' }, 'len(${output}) > 0'] },
-      ],
-      copy: [{ action: 'copy-page', takes: { page: '${input.of}', title: '${input.title}' }, values: {}, check: ['page', { page: '${input.page}' }, '${output.isInTrash} == false'] }],
-      reply: [{ action: 'answer-comment', takes: { page: '${input.of}', comment: '${input.comment}', text: 'Answer of ${input.title}' }, values: {}, check: ['notes', { page: '${input.page}' }, 'len(${output}) > 0'] }],
+      'write-below': [{ action: 'add-blocks', takes: { page: '${input.of}', text: 'Beside it.\n\n- [ ] First words of ${input.title}' }, values: {}, check: ['blocks', { page: '${input.page}' }, 'contains(join(pick(${output}, "text"), " | "), "Beside it.")'], undo: 'delete-block' }],
+      tick: [{ action: 'change-block', takes: { page: '${input.of}', block: '${input.block}', text: 'Better words of ${input.title}' }, values: { isDone: true }, check: ['blocks', { page: '${input.page}' }, 'contains(join(pick(${output}, "text"), " | "), ${input.text})'] }],
+      copy: [{ action: 'copy-page', takes: { page: '${input.of}', title: '${input.title}' }, values: {}, check: ['pages', { words: '${input.title}' }, 'len(where(${output}, "title", "==", ${input.title})) == 1'] }],
+      reply: [{ action: 'answer-comment', takes: { page: '${input.of}', comment: '${input.comment}', text: 'Answer of ${input.title}' }, values: {}, check: ['notes', { page: '${input.page}' }, 'len(where(${output}, "text", "==", ${input.text})) == 1'] }],
     },
     async before(apps, title) {
-      const { page } = await apps.do('notion', 'page', { title: `Page of ${title}`, person: 'eddie', below: 'Handbook', text: `The text of ${title}.` }) as { page: string }
+      const { page } = await apps.do('notion', 'page', { title: `Page of ${title}`, person: 'eddie', below: 'Handbook', text: `The text of ${title}.\n\n- [ ] To be done` }) as { page: string }
       const { comment } = await apps.do('notion', 'comment', { page, text: 'Is this right?', person: 'eddie' }) as { comment: string }
-      return { of: page, comment, database: (apps.state('notion') as any).databases.find((one: any) => one.title === 'Tasks: Tasks').id }
+      const headers = { authorization: `Bearer ${notionToken('eddie')}`, 'notion-version': '2026-12-01' }
+      const { results } = await (await fetch(`${apps.at('api.notion.com')}/v1/blocks/${page}/children`, { headers })).json() as { results: Array<{ id: string; type: string }> }
+      return { of: page, comment, block: results.find(({ type }) => type === 'to_do')!.id, database: (apps.state('notion') as any).databases.find((one: any) => one.title === 'Tasks: Tasks').id }
     },
     there(state, work, title, { of }) {
       const one = state.pages.find(({ id }: any) => id === of)
@@ -113,7 +116,8 @@ const KINDS: Kind[] = [
       switch (work) {
         case 'new-database': return state.databases.filter((each: any) => each.title.startsWith(`${title}:`) || each.title === title).length
         case 'new-column': return fields.filter((name) => name.startsWith(title)).join() === `${title} as a text: rich_text` ? 1 : fields
-        case 'write-below': return one.text.split('Beside it.').length === 2 && one.text.split(`- [x] Better words of ${title}`).length === 2 && !one.text.includes('First words') ? 1 : one.text
+        case 'write-below': return one.text.split('Beside it.').length === 2 && one.text.split(`- [ ] First words of ${title}`).length === 2 ? 1 : one.text
+        case 'tick': return one.text.split(`- [x] Better words of ${title}`).length === 2 && !one.text.includes('To be done') ? 1 : one.text
         case 'copy': return state.pages.filter((each: any) => each.title === title && each.text.includes(`The text of ${title}.`)).length
         default: return one.comments.filter((each: any) => has(each, `Answer of ${title}`)).length
       }
@@ -127,14 +131,14 @@ const KINDS: Kind[] = [
       write: [{ action: 'send-message', takes: { text: 'Words of ${input.title}' }, values: { chat: CHAT }, check: ['facts', {}, `\${output.chat} == "${CHAT}"`] }],
       poll: [{ action: 'send-poll', takes: { question: 'Words of ${input.title}' }, values: { chat: CHAT, choices: ['Yes', 'No'] }, check: ['facts', {}, `\${output.chat} == "${CHAT}"`] }],
       choose: [{ action: 'send-choices', takes: { text: 'Words of ${input.title}' }, values: { chat: CHAT, choices: [{ choice: 'yes', title: 'Yes' }] }, check: ['facts', {}, `\${output.chat} == "${CHAT}"`] }],
-      invite: [{ action: 'make-invitation', takes: { name: '${input.title}' }, values: { chat: CHAT, forPeople: 1 }, check: ['facts', {}, `\${output.chat} == "${CHAT}"`] }],
+      invite: [{ action: 'make-invitation', takes: { name: '${input.title}' }, values: { chat: CHAT, most: 1 }, check: ['facts', {}, `\${output.chat} == "${CHAT}"`] }],
     },
     there: (state, work, title) => (work === 'invite' ? state.invitations.filter((one: any) => one.name === title) : state.messages.filter((one: any) => has(one, `Words of ${title}`))).length,
   },
 ]
 
 describe.each(KINDS)('$app', ({ app, key, only, reads, work, undone = {}, before, there }) => {
-  const FIELDS = ['title', 'of', 'comment', 'database']
+  const FIELDS = ['title', 'of', 'comment', 'block', 'database']
   let apps: FakeApps
   let line: SlowLine
   let programs: ProgramsWithSystems
@@ -172,7 +176,7 @@ describe.each(KINDS)('$app', ({ app, key, only, reads, work, undone = {}, before
   interface Work { id: string; title: string; input: Record<string, string> }
   async function workOf(word: string, each: number): Promise<Work[]> {
     const all: Work[] = []
-    for (const id of Object.keys(work)) for (const [index, title] of names(`${word} ${id} `, each).entries()) all.push({ id, title, input: { of: 'none', comment: 'none', database: 'none', ...(await before?.(apps, title, index)) } })
+    for (const id of Object.keys(work)) for (const [index, title] of names(`${word}-${id}-`, each).entries()) all.push({ id, title, input: { of: 'none', comment: 'none', block: 'none', database: 'none', ...(await before?.(apps, title, index)) } })
     return all
   }
   const order = ({ id, title, input }: Work) => programs.order(id, { title, ...input })
@@ -180,7 +184,6 @@ describe.each(KINDS)('$app', ({ app, key, only, reads, work, undone = {}, before
   async function expectDone(all: Work[]): Promise<void> {
     const titles = all.map(({ title }) => title)
     const states = await programs.whenOver(titles)
-    if (process.env.SHOW) console.log(JSON.stringify([(apps.state(app) as any).made, (apps.state(app) as any).channels?.general]).slice(0, 3000))
     if (app !== 'telegram') {
       expect(titles.map((title) => [title, states[title]])).toEqual(allDone(titles))
       expect(found(all)).toEqual(titles.map((title) => [title, 1]))

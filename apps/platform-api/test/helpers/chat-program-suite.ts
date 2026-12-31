@@ -76,10 +76,23 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       expect(end.text).toContain('3 files changed')
       expect(end.text).toContain('Pull request #214 waits for a review.')
       expect(labels(end)).toEqual(['Open pull request #214', 'Review changes'])
+      expect(end.buttons[1]!.link).toMatch(/[?&]thread=[^&]+&show=changes$/)
       expect(end.buttons[0]!.link).toBe('https://github.com/a/shop/pull/214')
       // merging is offered nowhere
       expect(JSON.stringify(shown(at)).toLowerCase()).not.toContain('merge')
       expect(labels(shown(at)[0]!)).toEqual(['Open in Cowork'])
+
+      // somebody merges it at its host: the same message says so, and nobody gets a new one
+      await W.says({ pr: { number: 214, url: 'https://github.com/a/shop/pull/214', state: 'merged', checks: 'passing' } as never })
+      expect(shown(at)).toHaveLength(2)
+      expect(last(at).id).toBe(end.id)
+      expect(last(at).text).toContain('Pull request #214 was merged.')
+
+      // it works again for so short a time that only its end is heard: what it said before stays, and the new report is a message of its own
+      await W.says(W.T.report('finished', 'It stands in the notes too.'))
+      expect(shown(at)).toHaveLength(3)
+      expect(shown(at)[1]!.text).toContain('The total was rounded twice.')
+      expect(last(at).text).toContain('It stands in the notes too.')
       expect(W.errors).toEqual([])
     })
 
@@ -231,7 +244,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
     test('a guest, somebody of another company and a program are told once that they cannot start work', async () => {
       const { at } = await spot()
       const before = W.T.at.size
-      for (const stranger of ['guest', 'other_company', 'bot'] as const) {
+      for (const stranger of W.fake.strangers ?? (['guest', 'other_company', 'bot'] as const)) {
         const by = { id: `U-${stranger}-${tag}`, name: `A ${stranger}` }
         const count = shown(at).length
         await says(by, at, TASK, { stranger })
@@ -611,7 +624,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
     const events = await W.events()
     const raw = await W.fake.write({ by: who.dana, in: at, text: TASK })
     expect((await W.post(W.fake.forged(raw))).status).toBe(401)
-    W.T.w.clock.now += 6 * 60_000
+    W.T.w.clock.now += (W.fake.proofLastsMs ?? 5 * 60_000) + 60_000
     expect((await W.post(raw)).status).toBe(401)
     await W.settle()
     expect(await W.events()).toBe(events)

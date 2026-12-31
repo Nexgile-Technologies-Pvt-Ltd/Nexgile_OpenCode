@@ -1,0 +1,23 @@
+id: early-days
+title: How early an invoice is paid
+description: Some suppliers give a discount for an early payment.
+input:
+  type: object
+  properties:
+    supplier: { type: string }
+  required: [supplier]
+output:
+  type: object
+  properties:
+    days: { type: integer }
+  required: [days]
+table:
+  fits: one
+  rows:
+    - { id: lamps, when: { supplier: Lamps and more }, then: { days: 10 } }
+    - { id: paper, when: { supplier: "Paper, pens and ink" }, then: { days: 5 } }
+  otherwise: { days: 0 }
+state: approved
+source: { kind: document, ref: suppliers.pdf, place: page 3 }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

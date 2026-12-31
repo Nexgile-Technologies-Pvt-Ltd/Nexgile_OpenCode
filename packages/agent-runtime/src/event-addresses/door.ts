@@ -13,7 +13,7 @@ import { type NotProvenWord, RefusedEvents } from '../triggers/event-door.ts'
 import type { StartRefusal, StartRefused, StartResult } from '../triggers/types.ts'
 import type { Starts } from '../triggers/starts.ts'
 import { challengeIn, eventsIn, type FoundEvent, isBareSecret, isTaken, type Message, proofOf, questionOf } from './forms.ts'
-import { inputOf, placeOfField } from './input.ts'
+import { choicesOfEvent, inputOf, placeOfField } from './input.ts'
 import { headersToKeep, type KeptMessage, messageOf, sealMessage } from './kept.ts'
 import { type NotRead, readMessage } from './message.ts'
 import { PerMinute } from './per-minute.ts'
@@ -102,7 +102,7 @@ interface Known {
 
 const STATUS: Record<StartRefusal, number> = {
   no_such_workflow: 404, not_started_this_way: 409, not_open: 403, case_taken: 409, say_which: 422, release_revoked: 409, release_unusable: 409, no_connection: 409, input_wrong: 422, no_case_key: 422, case_key_hidden: 422,
-  content_refused: 422, header_wrong: 422, no_json: 400, other_input: 409, busy: 503, files_wait: 503, budget_over: 429, tries_wrong: 422, runtime_full: 503,
+  content_refused: 422, header_wrong: 422, no_json: 400, choice_wrong: 422, other_choice: 409, other_input: 409, busy: 503, files_wait: 503, budget_over: 429, tries_wrong: 422, runtime_full: 503,
 }
 /** The sender comes again with the same event, and then it may go. */
 const isForLater = (status: number): boolean => status === 429 || status === 503
@@ -255,6 +255,7 @@ export class AddressDoor {
     const result: StartResult = await this.options.starts.startByEvent({
       areaId, trigger, id, accessKey: key?.id ?? null, input: null,
       makesInput: (shape) => inputOf(address.input, event, message, shape),
+      ...(address.connections && { connections: choicesOfEvent(address.connections, event, message) }),
       // a signature says nothing about the headers that a connection passes on
       ...(key && { headers: new Headers([...arrived.headers]) }),
       ...(address.case === 'each_event' && { ownCase: `${nameInFile(row).slice(1)} ${id}` }),
@@ -391,7 +392,9 @@ function refusedStart(refused: StartRefused, address: EventAddress): Result {
   const [first] = fields ?? []
   if (!first) return { ...refusal(status, reason, message), refused }
   const path = first.field === '' ? [] : first.field.split('.').map((step) => (/^\d+$/.test(step) ? Number(step) : step))
-  const [field = null] = path
+  const [field = null, name] = path
+  // which connection it works with is no value of the run: the place is the one where the word stands that says it
+  if (reason === 'choice_wrong' || reason === 'other_choice') return { ...refusal(status, reason, message), place: address.connections?.[String(name)]?.from ?? null, field: name === undefined ? null : String(name), refused }
   return { ...refusal(status, reason === 'input_wrong' ? (first.code ?? reason) : reason, message), place: placeOfField(address.input, path), field: field === null ? null : String(field), refused }
 }
 

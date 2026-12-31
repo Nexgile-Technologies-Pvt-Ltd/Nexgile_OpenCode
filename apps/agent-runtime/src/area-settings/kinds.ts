@@ -17,11 +17,14 @@ import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, contentSchema, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, waitingRules, withoutPlaces } from '../settings.ts'
+import { type FileSizesInMb, largerSizes, lessOf, USUAL_SIZES_IN_MB } from '../files-settings.ts'
 import { alertsKind } from './alerts.ts'
 import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
+import { type AroundChoices, connectionChoicesKind } from './connection-choices.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
-import { memoryServicesKind, type OrganizationAbove } from './memory-services.ts'
+import { memoryServicesKind, type OrganizationRulesAbove } from './memory-services.ts'
+import { outsidePlacesKind } from './outside-places.ts'
 import { pageServicesKind, readsPages } from './page-services.ts'
 import { modelConnectionsKind, NO_CONNECTION, problemsWith } from './model-connections.ts'
 import { modelUsers } from './model-users.ts'
@@ -40,13 +43,13 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, memoryAbove?: OrganizationAbove, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network, clientCertificateHeader }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network' | 'clientCertificateHeader'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections & AroundChoices, aroundSchedules?: AroundSchedules, aroundAddresses?: AroundAddresses, { memory: memoryAbove, outside: outsideAbove }: OrganizationRulesAbove = {}, parts: { now: PartsNow; around?: AroundParts } = { now: partsNow({ areas }) }) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -129,6 +132,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.confirmWithinDays, value),
       write: (value) => value,
     }),
+    connectionChoices: connectionChoicesKind({ areas }, around),
     connections: connectionsKind({ areas, development, folder }, clock, rules, around),
     content: oneKind<ContentPolicy>({
       console: { how: 'stricter', than: 'always', join: joinPolicies },
@@ -161,6 +165,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       isInFile: isInFile('fileDays'),
       read: (_id, value) => readValue(AREA_VALUES.fileDays, value),
       write: (value) => value,
+    }),
+    // larger files give nobody a right: they take room, for which the area has a limit of its own, and reading them takes no more memory
+    fileSizes: oneKind<FileSizesInMb>({
+      isThere: (id) => byId.get(id)?.features.includes('files') ?? false,
+      console: { how: 'stricter', than: 'written', join: lessOf },
+      looser: largerSizes,
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('fileSizes'),
+      isInFile: isInFile('fileSizes'),
+      read: (_id, value) => readValue(AREA_VALUES.fileSizes, value),
+      write: ({ file, start }) => ({ file, start }),
     }),
     guards: guardsKind({ areas }),
     // cases of this area work in another one then, with made-up data, and the names of what went wrong go to Studio
@@ -228,6 +244,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       },
     }),
     observationDays: most('observationDays'),
+    outsidePlaces: outsidePlacesKind({ areas }, rules, outsideAbove),
     pageOwners: oneKind<string[]>({
       console: { how: 'free' },
       // it says who may decide which documents agents work with: nobody gives that right alone

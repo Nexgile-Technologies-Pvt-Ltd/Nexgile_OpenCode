@@ -49,6 +49,7 @@ import { comparedOf, lastTree, pagesWithCode, readProduct, toRepair, type ReadPr
 import { givenModel } from './step-models.ts'
 import { readRepositories, readRun } from './store.ts'
 import { keptAnswer, sourceKey, type KeyMeaning, type NamedSource } from './tree-findings.ts'
+import { toldProduct } from './written-before.ts'
 
 export const READING_KINDS = { part: 'read_product', tree: 'product_tree' } as const
 export type ReadingStep = keyof typeof READING_KINDS
@@ -106,7 +107,7 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
       const names = new Map((await readRepositories(tx, run.id)).map((r) => [r.id, r.fullName]))
 
       if (step === 'tree') {
-        const product = readProduct(readings, names)
+        const product = await toldProduct(tx, run, readings, readProduct(readings, names))
         context.product = product
         if (mine.kind === 'repair') {
           const tree = lastTree(readings)

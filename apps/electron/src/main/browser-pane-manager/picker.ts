@@ -17,6 +17,7 @@
 import type { BrowserAnnotateCapture, BrowserPickResult, BrowserPickedElement } from '@nexgile/shared/protocol'
 import {
   CANCEL_PICKER_SCRIPT,
+  DEEP_PICKER_SCRIPT,
   PICKER_SCRIPT,
   checkedPickedElement as checkedElement,
   elementAtScript,
@@ -36,11 +37,11 @@ export { CANCEL_PICKER_SCRIPT, DESCRIBE_ELEMENT_SOURCE, PICKER_SCRIPT, elementAt
  * Select an element: the picker runs until the user clicks an element (its description and a
  * picture cropped to it come back) or cancels (null). Rejects when the page cannot run it.
  */
-export async function pickElement(this: BrowserPaneManager, id: string): Promise<BrowserPickResult | null> {
+export async function pickElement(this: BrowserPaneManager, id: string, options: { edit?: boolean } = {}): Promise<BrowserPickResult | null> {
   const instance = this.requireAliveInstance(id)
   const contents = instance.pageView.webContents
   mainLog.info(`[browser-pane] picker started id=${id}`)
-  const picked = await contents.executeJavaScriptInIsolatedWorld(PICKER_WORLD_ID, [{ code: PICKER_SCRIPT }], true)
+  const picked = await contents.executeJavaScriptInIsolatedWorld(PICKER_WORLD_ID, [{ code: options.edit ? DEEP_PICKER_SCRIPT : PICKER_SCRIPT }], true)
   if (!isDescribed(picked)) return null
   const element = checkedElement(picked)
   const result: BrowserPickResult = { element, url: contents.getURL() }
@@ -59,6 +60,8 @@ export async function pickElement(this: BrowserPaneManager, id: string): Promise
     }
   }
   mainLog.info(`[browser-pane] picker picked id=${id} tag=${element.tagName}`)
+  const look = options.edit && !contents.isDestroyed() ? await this.pageEditor(id).look('picked').catch(() => null) : null
+  if (look) result.look = look
   return result
 }
 

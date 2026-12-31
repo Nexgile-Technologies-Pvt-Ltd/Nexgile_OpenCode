@@ -148,6 +148,7 @@ import { runRoundNote } from '@nexgile/shared/threads/run-steps-prompt'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged, type WorkItemThreadStepsChanged, type WorkItemThreadTried } from './work-item-events'
 import { TaskRunEvents, type TaskRunChanged } from './task-run-events'
 import { OutsideThreads, type StartRefusal } from './outside'
+import { fromField, heldBackRefusal, threadFrom, threadsADay } from './rules'
 import { OutsideThreadEvents, type OutsideThreadChanged } from './outside-events'
 import { projectOfFolder, realFolder } from './checkout-project'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
@@ -395,10 +396,10 @@ export class ThreadsService {
           reopenThread: (workspaceId, project, threadId) => this.runner.reopenThread(workspaceId, project.config.id, threadId),
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
           // THR-24: Daily cap, over every project of every workspace.
-          dailyCapRefusal: () => dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday()),
+          dailyCapRefusal: from => this.dailyCapRefusal(from),
           machinesOffer: () => this.farThreadsOf()?.knownOffer() ?? null,
-          dailyCapRoom: () => {
-            const cap = (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap
+          dailyCapRoom: (from = []) => {
+            const cap = Math.min((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, threadsADay(from)?.most ?? Infinity)
             return { left: cap - this.threadsMadeToday(), cap }
           },
           // THR-17: what attempts run on, and the past usage their expected costs come from.
@@ -508,6 +509,8 @@ export class ThreadsService {
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
           lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),
           followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
+          followCode: (workspaceId, projectId, threadId, target, at) => this.runner.followCode(workspaceId, projectId, threadId, target, at),
+          notifyFromApp: (workspaceId, projectId, threadId, text) => this.runner.tellFromApp(workspaceId, projectId, threadId, text),
           changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
           log: this.host.log,
         },
@@ -893,9 +896,17 @@ export class ThreadsService {
     return made
   }
 
-  /** Why a new thread may not start now (the daily cap is reached), or null. */
-  dailyCapRefusal(): string | null {
-    return dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, this.threadsMadeToday())
+  /** The sets of rules say something else now (CTL-6): threads beyond how many may work at the same time stop, and those that waited look again. */
+  async rulesChanged(workspaceId: string): Promise<void> {
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (root && this.host.sessions) await this.runner.rulesChanged(workspaceId, loadWorkspaceProjects(root))
+  }
+
+  /** Why a new thread may not start now (the daily cap is reached, or that of a set of rules for work `from` there: CTL-6), or null. */
+  dailyCapRefusal(from: readonly string[] = []): string | null {
+    const made = this.threadsMadeToday()
+    const rule = threadsADay(from)
+    return rule && made >= rule.most ? rule.refusal : dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, made)
   }
 
   /**
@@ -1146,13 +1157,24 @@ export class ThreadsService {
    * this work. Undefined for any other chat.
    */
   outsideOf(workspaceId: string, sessionId: string): string | undefined {
+    return this.fromAskers(workspaceId, sessionId, thread => thread.outside?.id)
+  }
+
+  /** AUT-2: the platform's id of the start that this chat's run of a task came from, or the run whose thread asked for this work. */
+  startOf(workspaceId: string, sessionId: string): string | undefined {
+    return this.fromAskers(workspaceId, sessionId, thread => thread.scheduled?.start?.id)
+  }
+
+  /** The first answer of a chat's thread, of the one that asked for it, and so on. */
+  private fromAskers(workspaceId: string, sessionId: string, of: (thread: ThreadRecord) => string | undefined): string | undefined {
     const chat = this.threadOfSession(workspaceId, sessionId)
     const root = this.host.resolveWorkspaceRoot(workspaceId)
     if (!chat || !root) return undefined
     const { threads } = readThreadsIndex(root, chat.slug)
     const seen = new Set<string>()
     for (let thread: ThreadRecord | undefined = chat.thread; thread && !seen.has(thread.id);) {
-      if (thread.outside) return thread.outside.id
+      const found = of(thread)
+      if (found) return found
       seen.add(thread.id)
       const asker: string | undefined = thread.askedBy?.threadId
       thread = threads.find(one => one.id === asker)
@@ -1716,10 +1738,13 @@ export class ThreadsService {
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === latest.id)
         if (th?.scheduled) {
+          const from = threadFrom(th)
           th.scheduled = {
             ...th.scheduled, trigger: keptTrigger(input.trigger), lastRunAt: at.toISOString(),
             start: input.start ? taskStartMark(input.start) : undefined,
           }
+          // CTL-6: the thread has read what came through each door before
+          th.from = fromField([...from, ...threadFrom(th)])
           if (input.runUsd !== undefined) th.budget = continuedBudget(th, input.runUsd, spentUsd)
         }
       })
@@ -1840,6 +1865,7 @@ export class ThreadsService {
     if (sources !== undefined && (!Array.isArray(sources) || sources.length > 100 || sources.some(slug => !text(slug)))) {
       return refuse('invalid_input', 'The sources a thread may use are a list of at most 100 source names.')
     }
+    if (request.from !== undefined && (!Array.isArray(request.from) || request.from.length > 20 || request.from.some(one => !text(one) || one.length > 200))) return refuse('invalid_input', 'Where a thread comes from is a list of at most 20 names.')
     const budget = request.budgetUsd === undefined ? undefined : parseBudget(request.budgetUsd)
     if (request.budgetUsd !== undefined && (typeof request.budgetUsd !== 'number' || budget === undefined)) {
       return refuse('budget_invalid', `A budget is an amount in USD of at least $0.0001 and at most ${MAX_BUDGET_USD}.`)
@@ -1869,6 +1895,14 @@ export class ThreadsService {
       }
       const same = threads.find(th => threadCloudRunId(th) === runId)
       if (same) {
+        // Whoever asks for a change stands behind its work from now on too
+        if (request.from?.some(one => !same.from?.includes(one))) {
+          same.from = fromField([...same.from ?? [], ...request.from])
+          updateThreads(root, project.config.slug, all => {
+            const th = all.find(t => t.id === same.id)
+            if (th) th.from = same.from
+          })
+        }
         if (request.change) return this.runChange(workspaceId, project, same, request.change, request.check === true, models)
         this.host.log?.info(`[threads] ${project.config.slug}: run ${runId} already has thread ${same.id}`)
         return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch && same.mode !== 'chat' ? { branch: same.branch } : {}), ...(same.runSteps ? { round: same.runSteps.round } : {}) }
@@ -1890,7 +1924,7 @@ export class ThreadsService {
       project = found
     }
     const { config } = project
-    const refusal = await this.startRefusal(workspaceId, project)
+    const refusal = await this.startRefusal(workspaceId, project, request.from)
     if (refusal) return refuse(refusal.code, refusal.message)
 
     let started: { threadId: string }
@@ -1898,6 +1932,7 @@ export class ThreadsService {
       if (input?.contracts?.length) keepRunContracts(root, config.slug, runId, input.contracts)
       if (steps) keepRunFiles(root, config.slug, runId, runFilesOf(input!))
       const common = {
+        ...(request.from ? { from: request.from } : {}),
         ...(budget !== undefined ? { budgetUsd: budget } : {}),
         ...(readOnly ? { mode: 'chat' as const } : {}),
         ...(baseBranch ? { baseBranch } : {}),
@@ -1931,10 +1966,8 @@ export class ThreadsService {
     } catch (error) {
       if (input?.contracts?.length) dropRunContracts(root, config.slug, runId)
       if (steps) dropRunFiles(root, config.slug, runId)
-      if (error instanceof ThreadStartRefusal) {
-        // The Daily cap was reached meanwhile, or RUN-09's full volume
-        return this.dailyCapRefusal() ? refuse('daily_cap', error.message) : refuse('disk_full', error.message)
-      }
+      // The Daily cap was reached meanwhile, or RUN-09's full volume
+      if (error instanceof ThreadStartRefusal) return refuse(error.code, error.message)
       throw error
     }
     this.host.log?.info(`[threads] ${config.slug}: run ${runId}${workItem ? ` of ${workItem.key}` : ' (a cloud task)'} started thread ${started.threadId}`)
@@ -1960,13 +1993,13 @@ export class ThreadsService {
   }
 
   /** Why the platform starts no thread in the project now, or null. */
-  private async startRefusal(workspaceId: string, { config, workspaceRootPath: root }: LoadedProject): Promise<StartRefusal | null> {
+  private async startRefusal(workspaceId: string, { config, workspaceRootPath: root }: LoadedProject, from: readonly string[] = []): Promise<StartRefusal | null> {
     const folder = config.workingDirectory?.trim()
     if (!folder || !existsSync(expandPath(folder))) return { code: 'folder_missing', message: `The project "${config.name}" has no folder on this computer.` }
     if (!isFolderTrusted(expandPath(folder))) return { code: 'folder_not_trusted', message: `The folder of "${config.name}" is not trusted.` }
     if (config.archivedAt) return { code: 'paused', message: `"${config.name}" is archived.` }
     if (readThreadsIndex(root, config.slug).paused) return { code: 'paused', message: `"${config.name}" is paused.` }
-    const capRefusal = this.dailyCapRefusal()
+    const capRefusal = this.dailyCapRefusal(from)
     if (capRefusal) return { code: 'daily_cap', message: capRefusal }
     const usage = await this.host.sessions?.getProjectUsage?.(workspaceId, config.id).catch(() => null)
     return usage?.reached ? { code: 'cost_limit', message: `"${config.name}" has reached its cost limit.` } : null
@@ -1983,8 +2016,7 @@ export class ThreadsService {
       threadsOn: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled,
       switchedOff: () => this.host.outsideOff?.() ?? false,
       projectOfCheckout: (workspaceId, root, folder, repository) => this.projectOfCheckout(workspaceId, root, folder, repository, true),
-      startRefusal: (workspaceId, project) => this.startRefusal(workspaceId, project),
-      dailyCapRefusal: () => this.dailyCapRefusal(),
+      startRefusal: (workspaceId, project, from) => this.startRefusal(workspaceId, project, from),
       coordinator: () => this.coordinator,
       runner: () => this.runner,
       chat: (sessionId) => this.sessionMessages(sessionId),
@@ -2038,6 +2070,8 @@ export class ThreadsService {
     if (thread.runSteps.round > round || (thread.runSteps.round === round && thread.runSteps.asked)) return answer(thread)
     const usage = await this.host.sessions?.getProjectUsage?.(workspaceId, config.id).catch(() => null)
     if (usage?.reached) return refuse('cost_limit', `"${config.name}" has reached its cost limit.`)
+    const held = thread.running ? undefined : this.runner.heldByRules(project, thread)
+    if (held) return refuse('paused', heldBackRefusal(held))
     // One at a time: a second call while the first is under way finds its round
     const key = `${thread.id}:${round}`
     const running = this.runChanges.get(key)
@@ -2300,7 +2334,7 @@ export class ThreadsService {
     if (!targets.projects.some(p => p.id === config.id)) return { outcome: 'refused', reason: 'no_project' }
     // THR-24: a paused project takes no chat, and a moved chat is a new thread under the Daily cap.
     if (readThreadsIndex(root, config.slug).paused) return { outcome: 'refused', reason: 'failed', detail: `"${config.name}" is paused. Resume it to move a chat into it.` }
-    const cap = this.dailyCapRefusal()
+    const cap = this.dailyCapRefusal(this.host.sessions?.comesFrom?.(sessionId))
     if (cap) return { outcome: 'refused', reason: 'failed', detail: cap }
     const sessions = this.host.sessions!
     if (!sessions.updateWorkingDirectory || !sessions.setSessionProjectId) return { outcome: 'refused', reason: 'failed', detail: 'This app cannot move a chat' }
@@ -2353,6 +2387,7 @@ export class ThreadsService {
       doneWhen: [],
       labels: [],
       movedFromChat: { at, folder },
+      from: fromField(sessions.comesFrom?.(sessionId) ?? []),
     }
     updateThreads(root, config.slug, threads => { threads.push(record) })
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'moved_to_thread', threadId, folder, detail: title })
@@ -2422,8 +2457,12 @@ export class ThreadsService {
     for (const id of projectIds) this.farThreads?.projectChanged(id)
   }
 
+  /** CLI-8: called at each change of a thread. */
+  readonly changeListeners = new Set<() => void>()
+
   changed(workspaceId: string, projectId: string): void {
     this.host.onChanged({ workspaceId, projectId })
+    for (const listener of this.changeListeners) listener()
     this.runner.followRunSteps(workspaceId, projectId)
     this.host.guest?.changed()
     this.farThreads?.projectChanged(projectId)

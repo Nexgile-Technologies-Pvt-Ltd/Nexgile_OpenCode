@@ -1,0 +1,99 @@
+/**
+ * What is remembered of each chat about the rules for messages (CTL-13), in a file that no command of an agent sees: which finds are written down already, so
+ * that a conversation that goes to the model again and again stands in the record once, and what a person let through. It holds digests, never a value, made
+ * with a key of its own that lies beside them.
+ */
+import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { z } from 'zod'
+import { atomicWriteJson } from '../atomic-json.ts'
+
+/** For each chat and all of them, the newest ones stay. */
+const MOST_IDS = 20_000
+const MOST_CHATS = 2_000
+const WRITE_MS = 1_000
+
+const Ids = z.array(z.string().max(100))
+const Book = z.object({ secret: z.string().min(32), chats: z.record(z.string(), z.object({ found: Ids, through: Ids })) })
+
+interface Chat {
+  found: Set<string>
+  through: Set<string>
+}
+
+export class MessageBook {
+  readonly secret: string
+  private readonly chats = new Map<string, Chat>()
+  private writing: ReturnType<typeof setTimeout> | null = null
+
+  constructor(private readonly file: string, private readonly log?: (fields: Record<string, unknown>) => void) {
+    let read: z.infer<typeof Book> | null = null
+    try {
+      read = Book.parse(JSON.parse(readFileSync(file, 'utf8')))
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'ENOENT') log?.({ result: 'unreadable', effect: 'what people let through is asked again' })
+    }
+    this.secret = read?.secret ?? randomBytes(32).toString('base64url')
+    for (const [id, { found, through }] of Object.entries(read?.chats ?? {})) this.chats.set(id, { found: new Set(found), through: new Set(through) })
+    if (!read) this.write()
+  }
+
+  through(chat: string): readonly string[] {
+    return [...(this.chats.get(chat)?.through ?? [])]
+  }
+
+  letThrough(chat: string, ids: readonly string[]): void {
+    add(this.of(chat).through, ids)
+    // a kill right after somebody said yes must not ask them again
+    this.write()
+  }
+
+  /** How many of these things nobody wrote down in this chat yet. They are known from now on. */
+  isNew(chat: string, rule: string, ids: readonly string[]): number {
+    const { found } = this.of(chat)
+    const next = ids.map((id) => `${rule.slice(-12)}${id}`).filter((id) => !found.has(id))
+    if (next.length > 0) {
+      add(found, next)
+      this.writing ??= setTimeout(() => this.write(), WRITE_MS)
+    }
+    return next.length
+  }
+
+  forget(chat: string): void {
+    if (this.chats.delete(chat)) this.write()
+  }
+
+  stop(): void {
+    if (this.writing) this.write()
+  }
+
+  private of(chat: string): Chat {
+    const known = this.chats.get(chat) ?? { found: new Set<string>(), through: new Set<string>() }
+    // the one that was used last stands last
+    this.chats.delete(chat)
+    this.chats.set(chat, known)
+    for (const id of this.chats.keys()) {
+      if (this.chats.size <= MOST_CHATS) break
+      this.chats.delete(id)
+    }
+    return known
+  }
+
+  private write(): void {
+    if (this.writing) clearTimeout(this.writing)
+    this.writing = null
+    try {
+      atomicWriteJson(this.file, { secret: this.secret, chats: Object.fromEntries([...this.chats].map(([id, { found, through }]) => [id, { found: [...found], through: [...through] }])) })
+    } catch (error) {
+      this.log?.({ result: 'not_written', reason: error instanceof Error ? error.name : 'unknown' })
+    }
+  }
+}
+
+function add(to: Set<string>, ids: readonly string[]): void {
+  for (const id of ids) to.add(id)
+  for (const id of to) {
+    if (to.size <= MOST_IDS) break
+    to.delete(id)
+  }
+}

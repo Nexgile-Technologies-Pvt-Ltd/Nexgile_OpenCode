@@ -6,7 +6,7 @@ export { type PrintedForLook, PrintedFiles, type PrintedFilesOptions } from './o
 export { createPrinter, type Printed, type Printer } from './office/printer.ts'
 export { OfficeAway, RemoteOffice, type RemoteOfficeOptions } from './office/remote.ts'
 export { type OfficeServiceOptions, serveOffice } from './office/service.ts'
-export { createDocumentReader, type DocumentReader, type DocumentReaderOptions, isReadOnce, officeProcess, type OpensOldFiles } from './reader.ts'
+export { createDocumentReader, type DocumentReader, type DocumentReaderOptions, officeProcess, type OpensOldFiles } from './reader.ts'
 export { type AnyFile, cannotRead, FORM_BY_TYPE, isInPart, type NamedFile, readAny, withoutPictures } from './whole/any.ts'
 export { readerTypeOf, type WholeType } from './whole/kinds.ts'
 export { type InsideOf, nameOfPage, type Paper, paperOf } from './whole/papers.ts'

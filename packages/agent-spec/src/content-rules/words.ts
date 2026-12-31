@@ -21,13 +21,14 @@ export const CONTENT_SHAPES = [
   'tax_id', 'national_id', 'health_id', 'passport', 'driving_licence', 'number_plate', 'bank_code',
   'ip_address', 'mac_address', 'location',
   'link', 'date', 'time', 'age', 'device_number',
+  'town', 'country', 'region', 'organisation', 'job',
 ] as const
 export type ContentShape = (typeof CONTENT_SHAPES)[number]
 /**
  * Those that belong to nearly every work (GRD-7). They are looked for only where somebody has named them one by one: whoever hides "all personal data", as the
  * tests that are made from a case do, does not mean every date in it.
  */
-export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number'] as const satisfies readonly ContentShape[]
+export const SHAPES_BY_CHOICE = ['link', 'date', 'time', 'age', 'device_number', 'town', 'country', 'region', 'organisation', 'job'] as const satisfies readonly ContentShape[]
 
 /**
  * What is left to read of a date that is hidden, from what tells the most to what tells nothing.
@@ -117,8 +118,10 @@ export type TopicRule = (typeof TOPIC_RULES)[number]
 export const OUTSIDE_FAILS = ['note', 'approval', 'refuse'] as const
 export type OutsideFails = (typeof OUTSIDE_FAILS)[number]
 
+/** `opened`: what a step has decrypted with a key of the area. No rule finds it, and people read it only where the area says so. */
+export type KindForPeople = ContentShape | 'opened'
 /** What people may see behind a sign. A key or a token never: nobody has to read one to decide. */
-export const SHAPES_FOR_PEOPLE = CONTENT_SHAPES.filter((kind) => kind !== 'secret')
+export const KINDS_FOR_PEOPLE: readonly KindForPeople[] = [...CONTENT_SHAPES.filter((kind) => kind !== 'secret'), 'opened']
 
 /** The company, its products and its own people, which everybody may read: so many entries of this length. */
 export const READABLE_MOST = 2_000

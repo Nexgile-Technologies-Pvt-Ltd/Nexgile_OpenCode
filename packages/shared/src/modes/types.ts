@@ -105,6 +105,8 @@ export const modeConfigSchema = z.object({
   model: z.string().min(1).max(256).optional(),
   /** Left out of the mode picker and the `/` menu; can still be started by its slug. */
   hidden: z.boolean().optional(),
+  /** Offered only where there is a database that the person may ask (WIS-5). */
+  onlyWith: z.literal('databases').optional(),
   /** Only these tools, of the ones the groups give. Never grants a tool the groups do not. */
   tools: modeToolListSchema.optional(),
   /** Tools taken away from the mode. */

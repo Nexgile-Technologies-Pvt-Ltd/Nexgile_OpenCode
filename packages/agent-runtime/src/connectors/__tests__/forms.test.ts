@@ -209,11 +209,11 @@ describe('a form that is filled in is right', () => {
   })
   test('a ready connection with what its description asks for, and a worker with the secrets of its functions', () => {
     const [app] = formsOf('app')
-    expect(app!.signIn.map(({ way }) => way)).toEqual(['key', 'channel', 'program', 'certificate', 'area', 'person', 'service_account'])
-    expect(app!.fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['actions list', 'starts list', 'asks_nobody list', 'at_once number', 'per_second number', 'made_up text', 'tls choice'])
-    expect(appSettingsProblem({ app: 'todoist', ...some(app!, { actions: ['find-tasks'], starts: ['task-finished'], made_up: 'http://127.0.0.1:4154' }, app!.signIn[0]!, true), asks_nobody: undefined })).toBeNull()
+    expect(app!.signIn.map(({ way }) => way)).toEqual(['key', 'channel', 'none', 'program', 'certificate', 'area', 'person', 'service_account'])
+    expect(app!.fields.map(({ name, type }) => `${name} ${type}`)).toEqual(['actions list', 'starts list', 'asks_nobody list', 'at_once number', 'per_second number', 'made_up text', 'tls choice', 'ca long_text'])
+    expect(appSettingsProblem({ app: 'todoist', ...some(app!, { actions: ['find-tasks'], starts: ['task-finished'], made_up: 'http://127.0.0.1:4154' }, app!.signIn[0]!, true), asks_nobody: undefined, ca: undefined })).toBeNull()
     // only what waits for a person in the catalogue can be let go without one
-    const github = (asks_nobody: string[]) => appSettingsProblem({ app: 'github', ...some(app!, { actions: ['find-issues', 'publish-release'], starts: ['issue-made'], made_up: 'http://127.0.0.1:4154', asks_nobody }, app!.signIn[0]!, true) })
+    const github = (asks_nobody: string[]) => appSettingsProblem({ app: 'github', ...some(app!, { actions: ['find-issues', 'publish-release'], starts: ['issue-made'], made_up: 'http://127.0.0.1:4154', asks_nobody }, app!.signIn[0]!, true), ca: undefined })
     expect([github(['publish-release']), github(['find-issues'])]).toEqual([null, expect.stringContaining('Nobody is asked before "find-issues" anyway')])
     const [worker] = formsOf('worker')
     expect(worker!.fields).toEqual([{ name: 'functions', type: 'entries', isRequired: false, fields: [{ name: 'secrets', type: 'list', isRequired: true, least: 1, most: 20 }] }])

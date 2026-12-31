@@ -48,7 +48,7 @@ import { requireBudget } from '../../modules/usage/budget-gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
-import { followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
+import { type AlarmRules, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
 /** The switch of all doors. */
 export const START_OUTSIDE_FLAG = 'cloud.start_outside' as const
@@ -176,6 +176,11 @@ export interface StartThreadInput {
   /** Its id, or `owner/name`. */
   repository?: string
   baseBranch?: string
+  /**
+   * DOR-9: `baseBranch` is the branch of an open pull request, and its commits go onto it, never by force. Only for a door that asked the code host
+   * whether anything protects that branch: no route offers it.
+   */
+  ontoBase?: boolean
   budgetUsd?: number
   permissionMode?: CoworkThreadPermissionMode
   openPullRequest?: boolean
@@ -189,6 +194,8 @@ export interface StartThreadInput {
   /** How deep it is when a thread starts it, and that thread (DOR-3). Absent: it comes from outside, which is the first level. */
   level?: number
   startedIn?: string
+  /** AUT-6: it begins because of an alarm, and gets no more than this. */
+  alarmRules?: AlarmRules
 }
 
 export interface StartedThread {
@@ -518,6 +525,8 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
   if (!COWORK_THREAD_PERMISSION_MODES.includes(permissionMode)) throw invalid('permissionMode', `must be one of ${COWORK_THREAD_PERMISSION_MODES.join(', ')}`)
   const baseBranch = input.baseBranch?.trim() || null
   if (baseBranch && !BranchName.safeParse(baseBranch).success) throw invalid('baseBranch', 'is not a branch name')
+  const ontoBase = input.ontoBase === true && permissionMode !== 'safe' && input.openPullRequest !== false
+  if (ontoBase && !baseBranch) throw invalid('baseBranch', 'must name the branch that the commits go onto')
   const sources = sourceSlugs(input.sources)
   const level = input.level ?? 1
   if (level > L.levels) throw tooDeep()
@@ -553,7 +562,7 @@ export async function startThread(caller: DoorCaller, input: StartThreadInput, w
           fromName: fromNameOf(caller), fromUrl: checkedUrl(caller.fromUrl), title, task, context, workspaceChoice: chosen.choice, permissionMode,
           // one that only reads changes nothing that a pull request could hold
           openPullRequest: permissionMode === 'safe' ? false : (input.openPullRequest ?? true),
-          baseBranch, sources, budgetUsd, level, startedIn: input.startedIn ?? null, waitsFor,
+          baseBranch, ontoBase, sources, budgetUsd, level, startedIn: input.startedIn ?? null, alarmRules: input.alarmRules ?? null, waitsFor,
         },
         at,
       )

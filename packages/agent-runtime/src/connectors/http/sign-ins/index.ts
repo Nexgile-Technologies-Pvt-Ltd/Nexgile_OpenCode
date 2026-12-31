@@ -14,7 +14,7 @@ import { withSession } from '../soap.ts'
 import { digestOf, Tokens } from '../tokens.ts'
 import { AwsIdentities, signedByAws } from './aws.ts'
 import { keyOf, signedBody } from './body.ts'
-import { checkHolds, showing, trusting } from './certificate.ts'
+import { checkHolds, showing, type Trust, trusting } from './certificate.ts'
 import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
@@ -25,7 +25,7 @@ import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
 
 /** The settings of every kind of connection over HTTP. `area`: an administrator has agreed once for the whole area. */
-export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: InOwnHeader | OfProgram } | { oauth: OfInstalledApp } | { oauth: OfStatement } | KeyInHeader | KeyInAddress }
+export type SignInSettings = Trust & Pick<HttpSettings, 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: InOwnHeader | OfProgram } | { oauth: OfInstalledApp } | { oauth: OfStatement } | KeyInHeader | KeyInAddress }
 
 /** Takes what must stand in no message and no answer. */
 export type Hide = (secret: string) => void
@@ -103,6 +103,15 @@ function behindAddress({ name, below }: NonNullable<KeyInHeader['in_address']>, 
         return { ...request, url: url.href }
       },
     }
+  }
+}
+
+/** At this one address the system tells about the key that stands behind it, and it is this key and no other. */
+function aboutItself({ at }: NonNullable<KeyInHeader['asks_itself']>, key: string, system: string, elsewhere: SignIn): SignIn {
+  if (!/^[\w:.~-]+$/.test(key)) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a sign in it that cannot stand in an address.`)
+  return async () => {
+    const access = (await elsewhere())!
+    return { ...access, signed: (request, ...rest) => access.signed(request.url === at ? { ...request, url: `${at}/${key}` } : request, ...rest) }
   }
 }
 
@@ -235,7 +244,8 @@ export class SignIns {
       if (before.endsWith('"') && key.includes('"')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a quotation mark in it, which cannot stand in its header.`)
       const inHeader = fixed(sign_in.header, key, before, after)
       const orBehind = 'in_address' in sign_in && sign_in.in_address ? behindAddress(sign_in.in_address, key, system, inHeader) : inHeader
-      return 'signs' in sign_in && sign_in.signs ? signingBelow(sign_in.signs, parts.signing_key, system, orBehind) : orBehind
+      const orItself = 'asks_itself' in sign_in && sign_in.asks_itself ? aboutItself(sign_in.asks_itself, key, system, orBehind) : orBehind
+      return 'signs' in sign_in && sign_in.signs ? signingBelow(sign_in.signs, parts.signing_key, system, orItself) : orItself
     }
     if ('path' in sign_in) return inAddress(settings.url, sign_in.path, word(parts.key), system)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')

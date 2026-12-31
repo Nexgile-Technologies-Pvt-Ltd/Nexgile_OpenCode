@@ -464,6 +464,8 @@ export const RecoveryRun = z.strictObject({
   noMachine: z.boolean(),
   /** It works on nothing until then, because its last tries failed; a person who has a part tried again ends the wait. Absent: it does not wait for that. */
   restsUntil: z.string().optional(),
+  /** WLK-2: of a run that paused because its budget was used up: the smallest budget with which it goes on. */
+  leastBudgetUsd: Usd.optional(),
   /** What its areas proposed and asked, and how many of the documents a person created. */
   documents: Count,
   created: Count,
@@ -539,6 +541,8 @@ export type RecoveryReadState = (typeof RECOVERY_READ_STATES)[number]
 
 /** Why a file was not read. */
 export const RECOVERY_NOT_READ = [
+  /** Whoever started the run left it out, or the agent of the tree saw that it is about another product. */
+  'left_out',
   /** The run has not come to it yet. */
   'waiting',
   /** It says nothing about now: a newer file is in its place, somebody withdrew it, its time is over or has not begun. */

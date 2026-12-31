@@ -1522,6 +1522,8 @@ export interface CreateProjectScheduleInput {
   timezone?: string
   /** Once (PRJ-06): the one time the task runs (ISO 8601); it is turned off afterwards */
   runAt?: string
+  /** AUT-2: the task has no times of its own (`cron` is empty): only its address, a trigger, a GitHub event or **Run now** starts it */
+  noTimes?: boolean
   /** THR-20: each run continues the task's own thread, or starts a new thread (the default) */
   runMode?: 'inside_thread' | 'new_thread'
   /** THR-20: a GitHub event that also starts a run; null removes it on an edit, absent keeps it */
@@ -1753,6 +1755,8 @@ export interface BrowserInstanceInfo {
   stepsRevision?: number
   /** How many steps the step rail lists (BRW-05). */
   stepCount?: number
+  /** Changes by hand on the page (SHW-5): the number of their list, which goes up with each change of it, and how many there are. */
+  pageEdits?: { rev: number; count: number }
   /** The page's open dialog, file chooser or field picker, shown as a card (BRW-11). */
   pageCard?: import('./browser-page-cards').BrowserPageCard
   /** A GIF or video recording of this browser runs (BRW-08). */

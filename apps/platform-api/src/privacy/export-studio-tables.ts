@@ -28,10 +28,28 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // BLD-8: from where each branch was made, and what holds for it
   studio_branches: {
-    columns: ['org_id', 'project_id', 'made_from', 'made_from_name', 'made_from_version', 'main_version', 'own_version', 'ahead_before', 'is_protected', 'may_release', 'made_by', 'made_at'],
+    columns: ['org_id', 'project_id', 'made_from', 'made_from_name', 'made_from_version', 'main_version', 'own_version', 'ahead_before', 'counted_own', 'counted_main', 'ahead_then', 'behind_then', 'is_protected', 'may_release', 'made_by', 'made_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_branches')<Row>`
-      select org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, is_protected, may_release, made_by, made_at
+      select org_id, project_id, made_from, made_from_name, made_from_version, main_version, own_version, ahead_before, counted_own, counted_main, ahead_then, behind_then, is_protected, may_release, made_by, made_at
       from studio_branches where org_id = ${tx.orgId} and (${id(after, 'project_id')}::uuid is null or project_id > ${id(after, 'project_id')}::uuid) order by project_id limit ${limit}`,
+  },
+  // BLD-9: what was brought from one branch into another. `decisions` says for each place that both had changed whose words were taken, and has no words of the package
+  studio_promotions: {
+    columns: [
+      'id', 'org_id', 'project_id', 'source_id', 'source_name', 'source_version', 'target_id', 'target_name', 'target_before', 'target_version', 'way', 'state', 'message', 'decisions', 'deciders',
+      'changed_count', 'approved_before', 'request', 'asked_by', 'asked_at', 'ended_by', 'ended_at', 'undone_version', 'undone_by', 'undone_at',
+    ],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_promotions')<Row>`
+      select id, org_id, project_id, source_id, source_name, source_version, target_id, target_name, target_before, target_version, way, state, message, decisions, to_jsonb(deciders) as deciders,
+        changed_count, approved_before, request, asked_by, asked_at, ended_by, ended_at, undone_version, undone_by, undone_at
+      from studio_promotions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_promotion_answers: {
+    columns: ['org_id', 'promotion_id', 'project_id', 'user_id', 'said', 'note', 'at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_promotion_answers')<Row>`
+      select org_id, promotion_id, project_id, user_id, said, note, at from studio_promotion_answers where org_id = ${tx.orgId}
+        and (${id(after, 'promotion_id')}::uuid is null or (promotion_id, user_id) > (${id(after, 'promotion_id')}::uuid, ${id(after, 'user_id')}::uuid)) order by promotion_id, user_id limit ${limit}`,
   },
   // ORG-1: who may see and change it, with the groups that the organisation made
   studio_project_people: {
@@ -79,6 +97,30 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
     page: (tx, after, limit) => tx.named('privacy.export_t_org_rule_set_places')<Row>`
       select org_id, id, set_id, repository_id, group_id, directory_group_id, workspace_id, task, automation_id, door, given_by, given_at
       from org_rule_set_places where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // CTL-13: the rules for messages, and the record of what they found. The secret of a service and the words of an excerpt stay out
+  org_message_rules: {
+    columns: ['org_id', 'id', 'name', 'what', 'action', 'is_on', 'set_id', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_message_rules')<Row>`
+      select org_id, id, name::text as name, what, action, is_on, set_id, version, created_by, created_at, updated_by, updated_at
+      from org_message_rules where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  org_message_rules_for_all: {
+    columns: ['org_id', 'contact', 'exceptions', 'excerpts', 'version', 'updated_by', 'updated_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_org_message_rules_for_all')<Row>`select org_id, contact, exceptions, excerpts, version, updated_by, updated_at from org_message_rules_for_all where org_id = ${tx.orgId}`,
+  },
+  message_rule_hits: {
+    columns: ['org_id', 'id', 'at', 'rule_id', 'rule_name', 'kind', 'count', 'outcome', 'place', 'user_id', 'workspace_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_message_rule_hits')<Row>`
+      select org_id, id, at, rule_id, rule_name, kind, count, outcome, place, user_id, workspace_id
+      from message_rule_hits where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  message_rule_days: {
+    columns: ['org_id', 'rule_id', 'day', 'hits', 'calls', 'failed', 'took_ms'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_message_rule_days')<Row>`
+      select org_id, rule_id, to_char(day, 'YYYY-MM-DD') as day, hits, calls, failed, took_ms from message_rule_days
+      where org_id = ${tx.orgId} and (${id(after, 'rule_id')}::uuid is null or (rule_id, day) > (${id(after, 'rule_id')}::uuid, ${id(after, 'day')}::date)) order by message_rule_days.rule_id, message_rule_days.day limit ${limit}`,
   },
   // ORG-3: the units of the organisation, and who has a place in one
   org_units: {

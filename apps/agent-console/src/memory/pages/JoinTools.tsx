@@ -2,7 +2,7 @@
  * Which tool of an MCP server does which call of a memory service (REM-2, #2166). The Runtime proposes it, an administrator changes what is not right, and
  * the trial finds out whether it works and where the answers have the entries. So most of it stays folded.
  */
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -44,6 +44,12 @@ export function JoinTools({ form, set, look, known, failed, error }: { form: Joi
   const [failure, setFailure] = useState<Failure | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const id = useId()
+  /** Tools that come after somebody has given another address, or has closed the dialog, are nobody's any more. */
+  const isHere = useRef(false)
+  useEffect(() => {
+    isHere.current = true
+    return () => void (isHere.current = false)
+  }, [])
   const lookNow = async (): Promise<void> => {
     if (isLooking) return
     const asked = look()
@@ -53,6 +59,7 @@ export function JoinTools({ form, set, look, known, failed, error }: { form: Joi
     setSaid(null)
     try {
       const offered = await asked
+      if (!isHere.current) return
       set({ offered, draft: draftOf(offered, form ? joinOf(form.draft, form.offered.tools).join : known), wrong: new Map() })
       setSaid(t('memoryService.join.found', { count: offered.tools.length }))
     } catch (problem) {

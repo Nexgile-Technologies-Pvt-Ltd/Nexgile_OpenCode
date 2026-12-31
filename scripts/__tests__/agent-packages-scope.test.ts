@@ -287,6 +287,11 @@ describe('borders within the Runtime', () => {
       `packages/agent-runtime/src/agent-step/index.ts:1: imports "../connectors/http/index.ts", ${why}`,
       `packages/agent-runtime/src/agent-step/index.ts:2: imports "@nexgile/agent-runtime/connectors/http", ${why}`,
     ])
+    // of the memory services two files may, and not the ones beside them
+    const memory = 'packages/agent-runtime/src/agent-memory/service'
+    expect(problemsWith({ ...files, [`${memory}/http.ts`]: statement, [`${memory}/mcp/server.ts`]: statement, [`${memory}/mcp/door.ts`]: statement }, { inner })).toEqual([
+      `${memory}/mcp/door.ts:1: imports "@nexgile/agent-runtime/connectors/http", ${why}`,
+    ])
   })
 
   test('a test double does not get into the Runtime, but the tests may use it', () => {

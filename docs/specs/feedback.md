@@ -565,6 +565,8 @@ the charts, who is on duty and who is woken at night.
   [looks at the theme](#what-a-theme-is). An alarm is nobody: it does not count under "people behind it".
 - **Many at once**: from the 51st different alarm of a project within an hour on, they stand together in one item **Many alarms at once**
   with the list. After an hour without a further one it is over.
+- **Somebody who looks**: an [agent in Cowork](../cloud/alerts-and-incidents.md) can begin at an alarm, read the logs, and say in the channel of the
+  team what the likely cause is. The alarm's page then leads to what it found out.
 
 ### The address
 

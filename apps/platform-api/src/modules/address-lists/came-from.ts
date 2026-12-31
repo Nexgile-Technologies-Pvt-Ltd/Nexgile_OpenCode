@@ -29,8 +29,8 @@ export function trustedAddress(clientIp: string | null | undefined, forwardedFor
   if (trustProxyHops > 0) {
     const entries = (forwardedFor ?? '').split(',').map((one) => one.trim()).filter((one) => one !== '')
     const ours = entries.at(-trustProxyHops)
-    // an entry may have a port behind the address (`203.0.113.7:4711`), and one of version 6 brackets
-    if (entries.length < trustProxyHops || !ours || !/^\[?[0-9a-fA-F:.]+\]?(?::\d+)?$/.test(ours) || clientIp === 'unknown') return null
+    // fewer entries than our proxies: none of ours. An entry may have a port behind the address (`203.0.113.7:4711`), and one of version 6 brackets
+    if (!ours || !/^\[?[0-9a-fA-F:.]+\]?(?::\d+)?$/.test(ours) || clientIp === 'unknown') return null
     const bare = ours.replace(/^\[([^\]]+)\](?::\d+)?$/, '$1').replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1')
     const [seen, taken] = [readAddress(bare), readAddress(clientIp)]
     return seen && taken && writeAddress(seen) === writeAddress(taken) ? taken : null

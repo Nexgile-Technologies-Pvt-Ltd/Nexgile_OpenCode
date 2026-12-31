@@ -2,16 +2,19 @@
  * WIS-4 (#2366): the work on the databases that nobody waits for (docs/cloud/data-connections.md):
  *
  * - `data.check` checks one connection and reads what is in it (check.ts).
- * - `data.due`, once a minute: orders the check of a day and those whose program was stopped, ends questions that nobody waits for any more, and takes entries
- *   out of the record whose 180 days are over.
+ * - `data.due`, once a minute: orders the check of a day and those whose program was stopped, ends questions that nobody waits for any more, takes entries
+ *   out of the record whose 180 days are over, and looks what is to be asked by the clock (clock.ts, WIS-5).
+ * - `data.by_clock` asks one of those and sends its answer.
  *
  * With `cloud.data_agent` off for an organisation none of its databases is called.
  */
-import { DATA_LIMITS } from '@nexgile/platform-client'
+import { DATA_LIMITS, DATA_PAGE_LIMITS } from '@nexgile/platform-client'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { beginCheck, CHECK_JOB, check } from './check.ts'
 import { tellAsked } from './ask.ts'
+import { askByTheClock, CLOCK_JOB, lookAtTheClock } from './clock.ts'
 import type { DataEnv } from './env.ts'
+import { dropOldRuns } from './pages.ts'
 import { connectionById, dropOldQuestions, dueConnections, endForgotten, forgottenQuestions, lockConnection, organisationsWithConnections, questionById } from './store.ts'
 
 export const DATA_DUE_JOB = 'data.due'
@@ -21,7 +24,7 @@ const IN_A_LOOK = 200
 const FORGOTTEN_MS = 90_000
 const DAY_MS = 86_400_000
 
-export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise<{ checks: number; stopped: number; dropped: number }> {
+export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise<{ checks: number; stopped: number; dropped: number; asked: number }> {
   const at = new Date(env.now())
   const before = new Date(at.getTime() - FORGOTTEN_MS)
   const { due, forgotten, dropped } = await env.db.system('data.due', async (tx) => {
@@ -29,7 +32,7 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
     return {
       due: orgs.length === 0 ? [] : await dueConnections(tx, orgs, at, IN_A_LOOK),
       forgotten: await forgottenQuestions(tx, before, IN_A_LOOK),
-      dropped: await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000),
+      dropped: (await dropOldQuestions(tx, new Date(at.getTime() - DATA_LIMITS.questionsKeptDays * DAY_MS), 5_000)) + (await dropOldRuns(tx, new Date(at.getTime() - DATA_PAGE_LIMITS.runsKeptDays * DAY_MS), 5_000)),
     }
   }, { name: 'data.due' })
   let stopped = 0
@@ -54,7 +57,8 @@ export async function lookWhatIsDue(env: DataEnv, signal?: AbortSignal): Promise
       checks += 1
     }, { name: 'data.due_check' })
   }
-  return { checks, stopped, dropped }
+  const { due: asked, again } = await lookAtTheClock(env, IN_A_LOOK)
+  return { checks, stopped, dropped, asked: asked + again }
 }
 
 export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv): void {
@@ -76,8 +80,20 @@ export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv): v
     schedule: { everySeconds: DUE_EVERY_SECONDS },
     maxAttempts: 1,
     async handler(_payload, ctx) {
-      const { checks, stopped, dropped } = await lookWhatIsDue(envOf(), ctx.signal)
-      if (checks + stopped + dropped > 0) ctx.log.info('Databases that chats can ask', { event: DATA_DUE_JOB, checks, stopped, dropped })
+      const { checks, stopped, dropped, asked } = await lookWhatIsDue(envOf(), ctx.signal)
+      if (checks + stopped + dropped + asked > 0) ctx.log.info('Databases that chats can ask', { event: DATA_DUE_JOB, checks, stopped, dropped, asked })
+    },
+  })
+  registry.register(CLOCK_JOB, {
+    samplePayload: { runId: '0190a0a0-0000-7000-8000-000000000001' },
+    maxAttempts: 3,
+    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
+    async handler({ runId }, ctx) {
+      const env = envOf()
+      const { orgId } = ctx
+      if (!orgId || typeof runId !== 'string' || !env.isOn(orgId)) return
+      const state = await askByTheClock(env, orgId, runId, ctx.signal)
+      ctx.log.info('A question that is asked by the clock', { event: CLOCK_JOB, run_id: runId, state })
     },
   })
 }

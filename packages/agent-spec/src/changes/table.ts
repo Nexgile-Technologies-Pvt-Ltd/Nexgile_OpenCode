@@ -34,6 +34,8 @@ interface Optional {
   types?: readonly string[]
   /** Only a field right in the input of an action has it. */
   inAction?: true
+  /** Its name in the key of a change, when a field with the same name says something else in another form. */
+  called?: string
 }
 
 export type Field =
@@ -74,7 +76,7 @@ export interface Shape {
 }
 
 /** The key of a field. Every key is written with `_`, also of a field that another form of files writes with a hyphen. */
-export const keyOf = (of: Shape, field: string): string => `${of.name}.${field.replaceAll('-', '_')}`
+export const keyOf = (of: Shape, name: string, field: Field): string => `${of.name}.${(('called' in field && field.called) || name).replaceAll('-', '_')}`
 
 const value = (risk: RiskRule = neutral, more: Partial<Extract<Field, { as: 'value' }>> = {}): Field => ({ as: 'value', risk, ...more })
 /** A length of time. `24h` and `1d` are the same. */
@@ -224,9 +226,12 @@ const APP = { action: value(unclear), version: value(unclear), values: { as: 'va
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
+/** Of what age, for which country and in which language is searched on the web. */
+const ofTheWeb = { since: value(unclear, optional), until: value(unclear, optional), country: value(unclear, optional), language: value(unclear, optional) } satisfies Shape['fields']
+
 /** A folder, or a record that has files. */
 const FILE_PLACE = { covers: ['table', 'record'] }
-const callForm = (call: JsonObject): string => ('git' in call ? 'git' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('git' in call ? 'git' : 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'ask_facts' in call ? 'ask_facts' : 'ask_web' in call ? 'ask_web' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -252,11 +257,12 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       question: { name: 'call', fields: { question: { as: 'set', one: gives() }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
-      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, limit: value(more(count), optional) } },
+      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
       ask_facts: { name: 'call', fields: { ask_facts: value(unclear), limit: rows.limit } },
+      ask_web: { name: 'call', fields: { ask_web: value(unclear), ...ofTheWeb } },
       page: { name: 'call', fields: { page: value(unclear), about: value(unclear, optional), limit: rows.limit } },
       browse: { name: 'browser', fields: { browse: value(unclear), steps: value(gives(), optional) } },
       function: FUNCTION,
@@ -343,6 +349,36 @@ const outsideWith = (own: Readonly<Record<string, Field>>): Field => ({
   risk: gives(),
   optional: true,
 })
+
+/** Everybody on the internet can use one more tool, or one of them without proving who they are. */
+const givesVisitors: RiskRule = (before, after, around) =>
+  before === undefined || after === undefined ? gives()(before, after, around) : guards()(own(before, 'proof'), own(after, 'proof'), around)
+const publicWords: Field = {
+  as: 'group',
+  optional: true,
+  risk: neutral,
+  shape: {
+    name: 'public.words',
+    // what becomes of the data is a promise, and the rest are words
+    fields: { name: value(neutral), greeting: { as: 'text', risk: neutral }, data: { as: 'text', risk: unclear }, questions: { as: 'set', one: neutral, optional: true }, closed: { as: 'text', risk: neutral, optional: true }, other_way: { as: 'text', risk: neutral, optional: true } },
+  },
+}
+/** An agent for people without an account. */
+const PUBLIC: Field = {
+  as: 'group',
+  optional: true,
+  risk: gives(),
+  shape: {
+    name: 'agent.chat.public',
+    fields: {
+      tools: { as: 'items', covers: ['use', 'proof', 'proof.email', 'proof.number', 'proof.asks', 'proof.asks.en', 'proof.asks.de'], like: (one) => String(one.use), one: givesVisitors },
+      texts: { as: 'group', shape: { name: 'public.texts', fields: { en: publicWords, de: publicWords } } },
+      look: { as: 'group', optional: true, risk: neutral, shape: { name: 'public.look', fields: { color: value(neutral, optional), sign: value(neutral, optional) } } },
+      privacy: value(unclear, optional),
+      hand_over: { as: 'group', optional: true, risk: gives('unclear'), shape: { name: 'public.hand_over', fields: { workflow: value(unclear), contact: value(unclear), message: value(unclear), talk: value(gives(), optional) } } },
+    },
+  },
+}
 
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
@@ -639,6 +675,7 @@ const AGENT: Shape = {
     skills: { as: 'set', one: neutral, optional: true },
     // the order counts, so the list is one value
     always_read: value(neutral, optional),
+    lists: { as: 'group', optional: true, shape: { name: 'agent.lists', fields: { as: value(neutral, optional), input: value(neutral, optional), tools: value(neutral, optional), knowledge: value(neutral, optional), answer: value(neutral, optional) } } },
     prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)), propose: { as: 'group', optional: true, shape: { name: 'agent.memory.propose', fields: {
       kinds: { as: 'set', one: neutral },
@@ -685,6 +722,7 @@ const AGENT: Shape = {
           examples: { as: 'set', one: neutral, optional: true },
           // it shows what it has read in another form, to the same people
           sheets: { as: 'set', one: neutral, optional: true },
+          public: PUBLIC,
         },
       },
     },
@@ -982,6 +1020,24 @@ export const STEP: Shape = {
         deadline: time(neutral, optional),
         on_failure,
       }),
+      // whoever has another key can open it, and what was open before can be hidden from then on
+      protect: step({
+        do: value(unclear),
+        way: value(unclear),
+        key: value(unclear, { called: 'protect_key' }),
+        more_keys: { as: 'set', one: gives(), optional: true },
+        value: { as: 'expression', risk: unclear, called: 'protect_value' },
+        fields: { as: 'set', one: unclear, whole: unclear, optional: true, called: 'protect_fields' },
+        signature: { as: 'expression', risk: unclear, optional: true },
+        sign_with: value(guards(), optional),
+        signed_by: value(guards(), optional),
+        layout: { as: 'group', optional: true, risk: neutral, called: 'protect_layout', shape: { name: 'step.layout', fields: { as: value(neutral, optional), order: value(neutral, absent(['nonce', 'text', 'tag'])) } } },
+        bound_to: value(guards(), optional),
+        output: { as: 'data', in: 'output', optional: true },
+        agents_may_read: value(agentsRead, optional),
+        file_name: { as: 'text', risk: neutral, optional: true },
+        on_failure,
+      }),
       code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
       workflow: step({
         workflow: value(unclear),
@@ -992,12 +1048,20 @@ export const STEP: Shape = {
           as: 'group', optional: true,
           shape: { name: 'step.expects', fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output', optional: true }, changes: value(more(yes), absent(false)) } },
         },
+        // another account of the same system: other money, and other data
+        connections: { as: 'values', one: unclear, optional: true },
         with: with_,
         on_failure,
       }),
       end: step({ result: value(), state: value(neutral, absent('done')), message: optionalText }),
     },
   },
+}
+/** All of it, some of it by name, or nothing. */
+function agentsRead(...[before, after, around]: Parameters<RiskRule>): ReturnType<RiskRule> {
+  const named = (value: Json | undefined) => (Array.isArray(value) ? value : [])
+  if (Array.isArray(before) && Array.isArray(after)) return after.every((one) => before.includes(one)) ? 'safer' : 'riskier'
+  return more(level((value) => (value === true ? 2 : named(value).length > 0 ? 1 : 0)))(before, after, around)
 }
 /** Which kinds of steps guard, and which can change something. The rest is between them. */
 const STEP_LEVELS: Readonly<Record<string, number>> = { ask: 0, rule: 0, action: 2, 'keep-in-knowledge': 2, workflow: 2 }
@@ -1293,6 +1357,7 @@ const TEST: Shape = {
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     events: value(neutral, { ...optional, covers: ['step', 'brings', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
+    protect: value(neutral, { ...optional, covers: ['at', 'do', 'of', 'way', 'key', 'more_keys', 'sign_with', 'fields', 'layout', 'layout.as', 'layout.order', 'bound_to'] }),
     // the same case for more variants or for fewer, and another right answer in one of them
     variants: value(neutral, { ...optional, covers: ['in', 'but', 'but.state', 'but.output'] }),
     recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),
@@ -1369,7 +1434,7 @@ export function changeKeys(): Map<string, ReadonlySet<ChangeKind>> {
     if (seen.has(of)) return
     seen.add(of)
     if (of.and) shape(of.and)
-    for (const [name, one] of Object.entries(of.fields)) field(keyOf(of, name), one)
+    for (const [name, one] of Object.entries(of.fields)) field(keyOf(of, name, one), one)
     if (!of.forms) return
     add(`${of.name}.kind`, 'changed')
     for (const form of Object.values(of.forms.shapes)) shape(form)

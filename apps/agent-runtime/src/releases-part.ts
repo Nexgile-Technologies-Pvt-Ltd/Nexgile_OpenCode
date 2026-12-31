@@ -6,6 +6,7 @@ import { dollarsFor, lacksInRole, reportValuesOf, withoutTools } from '@nexgile/
 import { FILE_LINKS, ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
 import { listModelTests, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
+import { choicesNow } from './area-settings/connection-choices.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -37,7 +38,12 @@ export function createReleases({ settings, areaSettings, store, clock, pageKeys,
     },
     dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
+    choices: choicesNow(settings, areaSettings),
     leftOut: (area) => areas.get(area)?.connectionsLeftOut ?? [],
+    hasKey: (area, name, purpose) => {
+      const all = areaSettings.of(area, 'secrets')
+      return settings.development !== null || (Object.hasOwn(all, name) && all[name]!.purposes?.includes(purpose) === true)
+    },
     features: (area) => {
       const own = areas.get(area)
       return own ? [...own.features, ...(own.files.linkMinutes === null ? [] : [FILE_LINKS])] : []

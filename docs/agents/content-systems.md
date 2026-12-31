@@ -1,6 +1,6 @@
-# n8n, Contentful, arXiv and Hacker News
+# n8n, Contentful, Algolia, arXiv and Hacker News
 
-This page says how an administrator connects n8n, Contentful, arXiv and Hacker News, four of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. All of them were tried with a [made-up copy](made-up-apps.md). The questions to arXiv and Hacker News were also asked at the real services once, on 31 December 2026.
+This page says how an administrator connects n8n, Contentful, Algolia, arXiv and Hacker News, five of the [ready connections](ready-connections.md), what a package can do there, and what these systems do not say by themselves. arXiv and Hacker News, which need no account, were tried themselves on 31 December 2026, with every action; the other three only with a [made-up copy](made-up-apps.md).
 
 ## n8n
 
@@ -17,7 +17,8 @@ areas:
           app: n8n
           sign_in: key
           fields: { host: flows.acme.example }     # with its path when it has one: acme.example/n8n
-          # ca: ...                                # when the server has a certificate of the company itself
+          # ca: |                                  # when the company itself has signed its certificate
+          #   -----BEGIN CERTIFICATE-----
         secret: { env: N8N_SECRET }                # {"key": "...", "signing_key": "..."}
 ```
 
@@ -127,6 +128,69 @@ with:
 - **What cannot be done here:** nothing is deleted for good, an entry goes into the archive instead. Kinds of content, languages, environments and people are left to the pages of Contentful.
 - **A search is some seconds behind** what was just written. Reading an entry by its number is not.
 - **What stays in the record.** The number and the title of an entry, what was changed in it, and who has published it.
+
+## Algolia
+
+What visitors find with the search of a shop or of a website is searched, read, added, changed and deleted, and the numbers of the searches say what people look for and do not find.
+
+```yaml
+areas:
+  marketing:
+    features: [connections]
+    connections:
+      algolia:
+        kind: app
+        settings:
+          app: algolia
+          sign_in: key
+          fields:
+            app: YOURAPPID1                        # the Application ID, beside the keys
+            region: us                             # or de: where the numbers of the searches are kept
+          actions: [find, read-record]             # what the Search API Key opens
+        secret: { env: ALGOLIA_KEY }
+```
+
+**The key.** Each application has a [Search API Key](https://www.algolia.com/doc/guides/security/api-keys) from its first day. It opens `find` and `read-record`, and nothing else, and it stands in the pages of most shops anyway. So the Console asks for this key first, and a new connection allows only these two actions. For more, allow the actions first: the form then names the rights that a key of your own needs, and you make one under API keys. Restrict it to the indexes that the agent works in. Never give the Admin API Key: it may do everything, and nobody can take a single right from it.
+
+A key of Algolia may ask what it may do. The test of the connection does that: it names what the key lacks for the actions that are allowed, and it warns when the key may do more than the connection needs.
+
+<!-- rights: written by `bun run catalogue` in packages/agent-connectors -->
+| Right | What it opens | What needs it |
+| --- | --- | --- |
+| `search` | Search and read records | Find records, Read a record, Add records, Change records, Delete records |
+| `listIndexes` | List indexes | List indexes |
+| `settings` | Read the settings of an index | Read the settings of an index |
+| `analytics` | Read the numbers of searches | Read the numbers of the searches |
+| `addObject` | Add and change records | Add records, Change records |
+| `deleteObject` | Delete records | Delete records |
+<!-- /rights -->
+
+**Adding a record.** Each value has the name of its field, and it is written as text:
+
+```yaml
+with:
+  index: products
+  records:
+    - record: sofa-1
+      values:
+        - { field: name, value: Sofa }
+        - { field: price, value: "990" }
+        - { field: colours, value: '["grey","green"]' }
+```
+
+- **A number stays a number.** A value goes over in the way in which the other records have this field: `990` as a number where the others have numbers. A text that does not fit is refused, and `as: text`, `number`, `yes_no`, `json` or `empty` says it for a field that is new.
+- **Nothing is written over by mistake.** `add-records` refuses a record whose number is there already. `change-records` changes only the fields that it names, and makes no record that is not there. Algolia knows no versions of a record, so the action reads the values first, and a second try writes nothing where somebody has changed one of them since.
+- **Before and now.** A person sees each value that becomes another one, and each record that goes, before they say yes. The answer of a change has the values of before in the form in which they can be written again, and so has the answer of deleting.
+- **A slip of the pen makes no index.** Algolia makes an index when a record goes into one that does not exist. The action does so only with `isNewIndex: true`.
+- **All or none.** One record that is too large stops the whole call. The most is 500 records in one action, and 100 to delete.
+- **Some seconds until visitors see it.** The action waits for Algolia for up to eight seconds. `isVisible: false` says that it was still at work then: the change is there, and the search shows it soon.
+- **A field that is hidden** by the settings of the index does not come with a record. After deleting and adding again it would be missing, so change such records instead.
+- **An empty answer has a reason.** Algolia filters only by fields that the settings of the index open for it, and gives nothing for the others without a word. The action says so in a note.
+- **The first thousand.** A search reaches as many records as the index allows, mostly 1,000. In a large index, `total` is an estimate, and `isExact` says so. Take conditions to see the others.
+- **The numbers of the searches** keep what people type. The searches of an agent do not count there. Algolia allows 100 questions for numbers in a minute, and one action takes three.
+- **What cannot be done here:** the settings of an index are only read, and no index is cleared, copied or deleted.
+
+**What stays in the record.** The names of the index and of the records, and what was changed in them. What visitors have searched for leaves the record with the hours of the answers.
 
 ## arXiv and Hacker News without an account
 

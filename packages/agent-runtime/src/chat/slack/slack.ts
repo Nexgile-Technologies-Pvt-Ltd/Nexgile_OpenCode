@@ -7,6 +7,7 @@
  * rights than this one uses.
  */
 import { fieldName, listIn, type Json, objectIn, readObject, wordIn } from '../calls.ts'
+import { newestOf, saidAbove } from '../above.ts'
 import { type Channel, type ChannelEvent, ChannelProblem, type HomePage, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type Room, type SaidBefore } from '../channel.ts'
 import { inPieces, piecesOf } from '../markdown.ts'
 import { say } from '../words.ts'
@@ -25,10 +26,6 @@ const KEEP_ROOM_MS = MINUTE
 const MOST_KEPT = 5000
 /** "50+ per minute" for all changes of messages of an app, with what comes at the end of each answer. */
 const GROWS_EVERY_MS = 3000
-/** Of a thread before a question: the first message, and of the others the newest, with all their words. */
-const MOST_BEFORE = 50
-const MOST_CHARACTERS_BEFORE = 20_000
-const MOST_CHARACTERS_OF_ONE = 4000
 const PAGE = 200
 const MOST_PAGES = 10
 /** Clocks of two machines differ. */
@@ -261,7 +258,10 @@ export class SlackChannel implements Channel {
   /** The bot reads and writes only where it is: whoever chooses a message elsewhere hears how to change that. */
   private async completeChosen(event: ChannelEvent, about: NonNullable<Rest['about']>, respond: string): Promise<ChannelEvent | { nobody: string }> {
     const { place, person } = event
-    if (place.room && (await this.roomOf(place.room.id)) !== null) return { ...event, text: `Work on this message: “${oneLine(saidOf(about.text, this.bot.works!.user, await this.namesIn(about.text, this.bot.works!.user)), 120) || 'the last one above'}”` }
+    if (place.room && (await this.roomOf(place.room.id)) !== null) {
+      const words = oneLine(saidOf(about.text, this.bot.works!.user, await this.namesIn(about.text, this.bot.works!.user)), 120)
+      return { ...event, ...(words && { title: words }), text: `Work on this message: “${words || 'the last one above'}”` }
+    }
     if (place.isPrivate && place.id === (await this.openPrivate(person!.id))) {
       const names = await this.namesIn(about.text, this.bot.works!.user)
       return { ...event, text: saidOf(about.text, this.bot.works!.user, names) }
@@ -340,26 +340,14 @@ export class SlackChannel implements Channel {
       const at = wordIn(ts)
       return !(works && user === own.user) && at !== '' && (oldest === undefined || Number(at) > Number(oldest)) && !without.has(at) && (wordIn(text).trim() !== '' || listIn(files).length > 0)
     })
-    const [first, ...others] = all
-    if (first === undefined) return []
-    const sizeOf = (one: Json): number => Math.min(wordIn(one.text).length, MOST_CHARACTERS_OF_ONE)
-    const newest: Json[] = []
-    let room = MOST_CHARACTERS_BEFORE - sizeOf(first)
-    for (const one of others.slice(-(MOST_BEFORE - 1)).toReversed()) {
-      room -= sizeOf(one)
-      if (room < 0) break
-      newest.unshift(one)
-    }
-    const shown = [first, ...newest]
+    const { shown, leftOut } = newestOf(all, (one) => wordIn(one.text))
+    if (shown.length === 0) return []
     const people = [...new Set(shown.flatMap((one) => [wordIn(one.user), ...namedPeople(wordIn(one.text), own.user)]))].filter((id) => id !== '' && id !== own.user)
     const names = new Map((await Promise.all(people.map(async (id) => [id, (await this.whoIs(id))?.name ?? 'somebody'] as const))))
-    const said = shown.map((one): SaidBefore => {
-      const text = saidOf(wordIn(one.text), own.user, names)
-      const files = listIn(one.files).map(({ name }) => `[File: ${wordIn(name) || 'without a name'}]`)
-      return { ...(works && { key: `${channel}/${wordIn(one.ts)}`, files: filesIn(one) }), by: one.user === own.user ? own.name : names.get(wordIn(one.user)) ?? (wordIn(one.username) || 'an app'), at: timeOf(wordIn(one.ts)), text: [[...text].length > MOST_CHARACTERS_OF_ONE ? `${[...text].slice(0, MOST_CHARACTERS_OF_ONE).join('')} …` : text, ...files].filter((part) => part !== '').join('\n') }
-    })
-    const leftOut = others.length - newest.length
-    return leftOut === 0 ? said : [said[0]!, { by: this.title, at: said[0]!.at, text: `[${leftOut} messages are left out here.]` }, ...said.slice(1)]
+    return saidAbove(shown.map((one) => ({
+      by: one.user === own.user ? own.name : names.get(wordIn(one.user)) ?? (wordIn(one.username) || 'an app'), at: timeOf(wordIn(one.ts)), text: saidOf(wordIn(one.text), own.user, names),
+      ...(works && { key: `${channel}/${wordIn(one.ts)}` }), files: { names: listIn(one.files).map(({ name }) => wordIn(name)), ...(works && { fetched: filesIn(one) }) },
+    })), leftOut, this.title)
   }
 
   async after(place: string, key: string): Promise<ChannelEvent[]> {

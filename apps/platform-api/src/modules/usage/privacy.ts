@@ -2,7 +2,8 @@
  * CTL-12: what a person used, in their personal export: the part `own_use` writes `what-i-used.json`, one entry for each day (UTC), chat, kind of work and
  * model, with what it cost, how long agents worked, what the chat is called, and the thread and the project it belongs to; also a chat that is kept by its name
  * and cost nothing yet. The organisation's export has everybody's rows (privacy/export-tables.ts).
- * The columns it carries are `EXPORTED_COLUMNS.personal.spend_entries` and `.spend_places`.
+ * CTL-2: `asked-for-more.json` beside it: each request for more of a budget, with the person's reason and what was said.
+ * The columns it carries are `EXPORTED_COLUMNS.personal.spend_entries`, `.spend_places` and `.spend_requests`.
  */
 import { registerExportPart, type ExportPartContext } from '../../privacy/index.ts'
 import { toUsd } from './budget-rules.ts'
@@ -23,6 +24,20 @@ interface Row {
   ms: number
 }
 
+interface Asked {
+  scope: string
+  work: string
+  period: string
+  amount: number
+  until_at: Date
+  reason: string
+  state: string
+  granted: number | null
+  by_rule: boolean
+  decided_at: Date | null
+  created_at: Date
+}
+
 /** The part: the first day first, organisation by organisation. */
 export async function ownUsePart(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
@@ -34,6 +49,7 @@ export async function ownUsePart(ctx: ExportPartContext): Promise<void> {
     { name: 'own_use.export_orgs' },
   )
   const all: object[] = []
+  const asked: object[] = []
   for (const { org_id } of orgs) {
     const rows = await ctx.db.withOrg(
       org_id,
@@ -53,9 +69,24 @@ export async function ownUsePart(ctx: ExportPartContext): Promise<void> {
         chat: r.title, usedUsd: toUsd(r.microusd), seconds: Math.round(r.ms / 1000),
       })),
     )
+    const requests = await ctx.db.withOrg(
+      org_id,
+      (tx) => tx.named('own_use.export_asked')<Asked>`
+        select scope, work, period, amount_microusd::float8 as amount, until_at, reason, state, granted_microusd::float8 as granted, by_rule, decided_at, created_at
+        from spend_requests where org_id = ${tx.orgId} and user_id = ${ctx.userId} order by created_at, id`,
+      { name: 'own_use.export', userId: ctx.userId },
+    )
+    asked.push(
+      ...requests.map((r) => ({
+        orgId: org_id, askedAt: r.created_at.toISOString(), budget: r.scope, work: r.work, period: r.period, moreUsd: toUsd(r.amount), until: r.until_at.toISOString(), reason: r.reason,
+        state: r.state, givenUsd: r.granted === null ? null : toUsd(r.granted), byRule: r.by_rule, answeredAt: r.decided_at?.toISOString() ?? null,
+      })),
+    )
   }
   ctx.archive.addRedactedJson('what-i-used.json', all)
+  ctx.archive.addRedactedJson('asked-for-more.json', asked)
   ctx.count('spend_entries', all.length)
+  ctx.count('spend_requests', asked.length)
 }
 
 let registered = false

@@ -1,5 +1,6 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
 import { CHAT_STEP } from '../chats/index.ts'
+import { connectionsReached } from '../changes/connections-reached.ts'
 import { closest } from '../expr/problem.ts'
 import { callsFrom } from '../others/calls.ts'
 import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
@@ -136,6 +137,19 @@ export function checkNames(known: Known, add: Add): void {
       if (step.kind === 'agent' && step.sources?.model !== undefined) inside(from, [...path, 'sources', 'model'], 'models', step.sources.model)
       if (step.kind === 'classify' || step.kind === 'rank') inside(from, [...path, 'model'], 'models', step.model)
       if (step.kind === 'plan' && step.worker?.model !== undefined) inside(from, [...path, 'worker', 'model'], 'models', step.worker.model)
+      if (step.kind === 'workflow' && step.connections && step.package === undefined && Object.hasOwn(pkg.workflows, step.workflow)) {
+        const reached = connectionsReached(pkg, { part: 'workflows', id: step.workflow })
+        for (const name of Object.keys(step.connections)) {
+          const at = [...path, 'connections', name]
+          if (inside(from, at, 'connections', name) === null || reached.has(name)) continue
+          const near = closest(name, [...reached])
+          add({
+            code: 'UNKNOWN_NAME', file: from, path: at,
+            message: `The workflow "${step.workflow}" does not work with the connection "${name}".${hint(name, [...reached])}`,
+            fix: near === null ? `Take "${name}" out ${HERE}.` : `Write "${near}" ${HERE}, or take it out.`,
+          })
+        }
+      }
       if (step.kind === 'computer') {
         const kind = inside(from, [...path, 'browser', 'connection'], 'connections', step.browser.connection)
         if (kind !== null && kind !== 'web') {
@@ -383,7 +397,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('skill' in call) return ['a2a']
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'knowledge', 'sharepoint', 'web']
-  if ('page' in call || 'browse' in call) return ['web']
+  if ('page' in call || 'browse' in call || 'ask_web' in call) return ['web']
   if ('facts' in call) return ['documents']
   if ('ask_facts' in call) return ['knowledge']
   if ('action' in call) return ['app']
@@ -407,5 +421,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   tables: '"question"',
   app: '"action" and "version"',
   knowledge: '"search" or "ask_facts"',
-  web: '"search", "page" or "browse"',
+  web: '"search", "ask_web", "page" or "browse"',
 }

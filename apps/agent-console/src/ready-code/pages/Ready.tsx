@@ -49,14 +49,14 @@ export function Ready({ here, trigger, ...given }: Pick<ReadyProps, 'area' | 'me
                 above={<Segments label={t('readyCode.language')} field="language" chosen={language} options={CODE_LANGUAGES.map((id) => ({ id, name: nameOf(id) }))} onChoose={(language) => go({ language })} />}
               />
               <Before area={area} chosen={chosen} go={go} code={code} hook={typed.hook?.trim() || hookFor(facts)} />
-              <OwnValues own={own} facts={facts} way={way} />
+              <OwnValues own={own} facts={facts} choices={found.choices} way={way} />
               <TryHere key={`${way} ${facts.name}`} {...props} wish={wish} own={own} />
             </>
           )}
         </section>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           {code.kind === 'code' && <KeyForIt key={way} area={area} found={found} way={way} needs={code.needs} />}
-          <Settings facts={facts} />
+          <Settings facts={{ ...facts, connections: { ...facts.connections, ...typed.connections } }} />
           <section aria-label={t('readyCode.tests')} className={CARD}>
             <p className="text-label">
               <Pill tone="good">{t('readyCode.tests')}</Pill> {t('readyCode.tests.what')}
@@ -134,7 +134,7 @@ function Before({ area, chosen: { language, shell }, go, code, hook }: Pick<Read
 function Settings({ facts }: { facts: CodeFacts }) {
   const { t } = useTexts()
   const id = useId()
-  const text = useMemo(() => JSON.stringify(settingsOf(facts), null, 2), [facts])
+  const text = useMemo(() => JSON.stringify(settingsOf(facts), null, 2), [JSON.stringify(facts)])
   return (
     <section aria-labelledby={id} className={CARD}>
       <h2 id={id} className="text-label-lg font-semibold">{t('readyCode.settings')}</h2>

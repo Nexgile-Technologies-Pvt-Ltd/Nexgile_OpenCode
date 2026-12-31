@@ -11,7 +11,7 @@
 /** The first part of every route that shows a page of the app. */
 export const APP_VIEW_PREFIXES: readonly string[] = [
   'allSessions', 'flagged', 'archived', 'state', 'label', 'view', 'board', 'sources', 'skills', 'specs', 'steering',
-  'automations', 'hooks', 'projects', 'pages', 'artifacts', 'workflows', 'work-items', 'settings',
+  'automations', 'hooks', 'projects', 'pages', 'artifacts', 'workflows', 'work-items', 'all-work', 'settings',
 ]
 
 export function isAppViewPrefix(firstSegment: string | undefined): boolean {

@@ -14,8 +14,8 @@ import {
 import { LFS_POINTER_MAX_BYTES, lfsPointerOf } from '@nexgile/shared/codebase-index/git-pointers'
 import { git, gitLine, gitStream } from './git-call'
 import {
-  ContentElsewhere, contentsOf, filesOfCommits, folderName, gitPlaceOf, hiddenChanges, ignoredIn, indexOf, inFolder, LINK_MODE, linkTarget,
-  ownCommits, readGitState, remotesOf, SUBMODULE_MODE, type ChangedPath, type GitState, type ObjectOfCommits,
+  ContentElsewhere, contentsOf, filesOfCommits, folderName, gitPlaceOf, hiddenChanges, ignoredIn, indexOf, inFolder, LINK_MODE, linkTarget, namesOfCommits,
+  ownCommits, ownWithTitles, readGitState, remotesOf, SUBMODULE_MODE, type ChangedPath, type GitState, type ObjectOfCommits,
 } from './git-look'
 import type { PackWriter } from './pack-file'
 
@@ -145,29 +145,56 @@ export interface FolderLook {
 
 export const keyId = (folder: number, path: string): string => `${folder}:${path}`
 
-/** What a person sees of a folder. `number`: its place among the folders of this move, which the answers name. */
-export async function lookAtFolder(opened: OpenFolder, number: number): Promise<FolderLook> {
+/** What this side has that no remote of its has. It is asked once for a state: in a workspace each call of Git starts a sandbox. */
+const ownOf = (() => {
+  interface Own { count: number; titles: string[]; begin: string[]; tips: string[]; stashes: number }
+  const asked = new WeakMap<GitState, Promise<Own>>()
+  const ask = async (state: GitState): Promise<Own> => {
+    const [own, refs] = await Promise.all([ownWithTitles(state), git(state.root, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/remotes', 'refs/stash'])])
+    const all = refs.toString('utf8').split('\n').filter(Boolean)
+    const tips = all.filter(line => !line.endsWith(' refs/stash'))
+    const stashes = tips.length === all.length ? null : await gitLine(state.root, ['rev-list', '--walk-reflogs', '--count', 'refs/stash', '--'])
+    return {
+      count: own.length, titles: own.slice(0, 10).map(commit => commit.title).filter(Boolean),
+      // Where the own commits begin: the newest one that a Git host has
+      begin: own.at(-1)?.parents ?? (state.head ? [state.head] : []),
+      tips: [...new Set(tips.map(line => line.split(' ')[0]!))], stashes: Number(stashes ?? 0) || 0,
+    }
+  }
+  return (state: GitState) => {
+    const now = asked.get(state) ?? ask(state)
+    asked.set(state, now)
+    return now
+  }
+})()
+
+/**
+ * What a person sees of a folder. `number`: its place among the folders of this move, which the answers name. Nobody is
+ * asked about keys on the way from the cloud to the person's own computer, so there they are not searched (`keys: false`).
+ */
+export async function lookAtFolder(opened: OpenFolder, number: number, { keys: isSearched = true }: { keys?: boolean } = {}): Promise<FolderLook> {
   const { state, plain, env } = opened
-  const files = await changedFiles(opened)
-  const commits = plain ? [] : await ownCommits(state)
-  const ignored = await ignoredIn(state.root, env)
-  const [titles, hidden, stashes] = await Promise.all([
-    commits.length ? git(state.root, ['log', '-z', '--format=%s', `--max-count=${Math.min(10, commits.length)}`, 'HEAD', '--not', '--remotes', '--']) : null,
+  // Beside each other: in a workspace each call of Git starts a sandbox, and somebody waits for this
+  const [files, own, ignored, hidden] = await Promise.all([
+    changedFiles(opened),
+    plain ? null : ownOf(state),
+    ignoredIn(state.root, env),
     plain ? [] : hiddenChanges(state.root),
-    plain ? null : gitLine(state.root, ['rev-list', '--walk-reflogs', '--count', 'refs/stash', '--']),
   ])
-  const fresh = commits.length ? await filesOfCommits(state.root, ['HEAD'], await remoteTips(state.root)) : []
-  const bytes = files.reduce((sum, file) => sum + file.bytes, 0) + fresh.reduce((sum, file) => sum + Math.ceil(file.size / 3), 0)
+  const fresh = own?.count && isSearched ? await namesOfCommits(state.root, ['HEAD'], own.tips) : []
+  // Where nobody searches the files of the commits, Git says at once how much they need
+  const packed = own?.count && !isSearched ? Number(await gitLine(state.root, ['rev-list', '--objects', '--disk-usage', 'HEAD', '--not', '--remotes', '--'])) || 0 : 0
+  const bytes = files.reduce((sum, file) => sum + file.bytes, 0) + [...new Map(fresh.map(file => [file.sha, file.size])).values()].reduce((sum, size) => sum + Math.ceil(size / 3), 0) + packed
   const look: MoveFolderLook = {
     name: opened.name, folder: opened.folder, kind: plain ? 'folder' : 'repository', ...(opened.at ? { at: opened.at } : {}),
     branch: state.branch, commit: state.head?.slice(0, 7) ?? null,
-    commits: commits.length, commitTitles: titles ? titles.toString('utf8').split('\0').filter(Boolean) : [],
+    commits: own?.count ?? 0, commitTitles: own?.titles ?? [],
     files: files.slice(0, SHOWN_FILES), fileCount: files.length,
     ignored: ignored.slice(0, SHOWN_IGNORED), ignoredCount: ignored.length,
-    hidden, nested: state.nested, stashes: Number(stashes ?? 0) || 0, bytes,
+    hidden, nested: state.nested, stashes: own?.stashes ?? 0, bytes,
     ...(state.busy ? { blocked: 'git_busy' as const } : state.changed.length > CHAT_MOVE_MAX_FILES ? { blocked: 'too_many_files' as const } : bytes > CHAT_MOVE_MAX_BYTES ? { blocked: 'too_large' as const } : {}),
   }
-  if (look.blocked === 'too_many_files') return { look, keys: [], notSearched: [] }
+  if (!isSearched || look.blocked === 'too_many_files') return { look, keys: [], notSearched: [] }
   const { keys, notSearched } = await keysOf(opened, number, fresh)
   return { look, keys, notSearched }
 }
@@ -210,18 +237,24 @@ async function keysOf(opened: OpenFolder, number: number, fresh: readonly Object
     note(change.path, 'file', search(await readFile(at).catch(() => Buffer.alloc(0))))
   }
 
-  const staged = new Map(state.index.filter(entry => entry.sha !== null && entry.mode !== SUBMODULE_MODE).map(entry => [entry.sha!, entry.path]))
+  const staged = new Map<string, string[]>()
+  for (const { sha, mode, path } of state.index) if (sha !== null && mode !== SUBMODULE_MODE) staged.set(sha, [...staged.get(sha) ?? [], path])
   const look = async (place: MoveKeyFinding['place'], objects: readonly ObjectOfCommits[], limit: number) => {
     let bytes = 0
-    const wanted: ObjectOfCommits[] = []
+    // The same content may lie in several files: each of them is a place of the key
+    const wanted = new Map<string, string[]>()
     for (const object of objects) {
-      if (object.size > SEARCH_BYTES || (bytes += object.size) > limit) {
+      const others = wanted.get(object.sha)
+      if (others) others.push(object.path)
+      else if (object.size > SEARCH_BYTES || (bytes += object.size) > limit) {
         notSearched.add(object.path)
         note(object.path, place, [])
-      } else wanted.push(object)
+      } else wanted.set(object.sha, [object.path])
     }
-    const pathOf = new Map(wanted.map(object => [object.sha, object.path]))
-    for await (const { sha, content } of contentsOf(state.root, [...pathOf.keys()], env)) note(pathOf.get(sha)!, place, search(content))
+    for await (const { sha, content } of contentsOf(state.root, [...wanted.keys()], env)) {
+      const lines = search(content)
+      for (const path of wanted.get(sha)!) note(path, place, lines)
+    }
   }
   await look('file', await sizesOf(state.root, staged, env), SEARCH_COMMITS_BYTES)
   await look('commit', fresh, SEARCH_COMMITS_BYTES)
@@ -238,12 +271,12 @@ async function firstBytes(path: string): Promise<Buffer> {
   }
 }
 
-async function sizesOf(root: string, paths: ReadonlyMap<string, string>, env: Record<string, string>): Promise<ObjectOfCommits[]> {
+async function sizesOf(root: string, paths: ReadonlyMap<string, readonly string[]>, env: Record<string, string>): Promise<ObjectOfCommits[]> {
   if (paths.size === 0) return []
   const objects: ObjectOfCommits[] = []
   for (const line of (await git(root, ['cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)'], { input: `${[...paths.keys()].join('\n')}\n`, env })).toString('latin1').split('\n')) {
     const [sha, type, size] = line.split(' ')
-    if (type === 'blob' && sha) objects.push({ sha, path: paths.get(sha)!, size: Number(size) })
+    if (type === 'blob' && sha) for (const path of paths.get(sha)!) objects.push({ sha, path, size: Number(size) })
   }
   return objects
 }
@@ -254,14 +287,11 @@ async function sizesOf(root: string, paths: ReadonlyMap<string, string>, env: Re
 export async function commitsToAskFor(state: GitState): Promise<string[]> {
   if (!state.head) return []
   const asked = new Set<string>()
-  const own = await ownCommits(state)
-  const first = own.at(-1) ?? null
-  // Where the own commits begin: the newest one that a Git host has
-  const parents = first ? (await gitLine(state.root, ['rev-list', '--parents', '--max-count=1', first]))?.split(' ').slice(1) ?? [] : [state.head]
-  for (const sha of parents) asked.add(sha)
-  const past = (await git(state.root, ['rev-list', '--first-parent', '--max-count=2000', 'HEAD'])).toString('latin1').split('\n').filter(Boolean)
+  const [{ begin, tips }, history] = await Promise.all([ownOf(state), git(state.root, ['rev-list', '--first-parent', '--max-count=2000', 'HEAD'])])
+  for (const sha of begin) asked.add(sha)
+  const past = history.toString('latin1').split('\n').filter(Boolean)
   for (let i = 0, step = 1; i < past.length; i += step, step = Math.min(step * 2, 256)) asked.add(past[i]!)
-  for (const sha of (await remoteTips(state.root)).slice(0, 200)) asked.add(sha)
+  for (const sha of tips.slice(0, 200)) asked.add(sha)
   for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
     const sha = state.underWay[name]?.trim().split('\n')[0]
     if (sha) asked.add(sha)
@@ -349,7 +379,7 @@ async function lastCommitWithout(state: GitState, paths: ReadonlySet<string>): P
   const known = await remoteTips(state.root)
   const past = (await git(state.root, ['rev-list', '--first-parent', '--max-count=5000', 'HEAD', '--not', '--remotes', '--'])).toString('latin1').split('\n').filter(Boolean)
   for (const commit of past) {
-    if (!(await filesOfCommits(state.root, [commit], known)).some(file => paths.has(file.path))) return commit
+    if (!(await namesOfCommits(state.root, [commit], known)).some(file => paths.has(file.path))) return commit
   }
   const first = past.at(-1)
   return first ? gitLine(state.root, ['rev-parse', '--verify', '--quiet', `${first}^1`]) : state.head
@@ -422,19 +452,22 @@ async function packFiles(writer: PackWriter, opened: OpenFolder, changed: readon
 async function packLargeFiles(writer: PackWriter, state: GitState, wants: readonly string[], has: readonly string[], prefix: string, signal?: AbortSignal): Promise<PackedLargeFile[]> {
   const fresh = (await filesOfCommits(state.root, wants, [...has, ...(await remoteTips(state.root))])).filter(file => file.size < LFS_POINTER_MAX_BYTES && file.size > 100)
   if (fresh.length === 0) return []
-  const pathOf = new Map(fresh.map(file => [file.sha, file.path]))
+  const here = new Map(fresh.map(file => [file.sha, [] as string[]]))
+  for (const bytes of (await git(state.root, ['ls-files', '-s', '-z'])).toString('utf8').split('\0')) {
+    const [, sha, path] = /^\d+ ([0-9a-f]+) 0\t([\s\S]+)$/.exec(bytes) ?? []
+    if (sha && path) here.get(sha)?.push(path)
+  }
   const storage = (await gitLine(state.root, ['config', '--type=path', '--get', 'lfs.storage'])) ?? join(state.commonDir, 'lfs')
   const files: PackedLargeFile[] = []
-  for await (const { sha, content } of contentsOf(state.root, [...pathOf.keys()])) {
+  for await (const { sha, content } of contentsOf(state.root, [...here.keys()])) {
     const pointer = lfsPointerOf(content.toString('utf8'))
     if (!pointer || files.some(file => file.oid === pointer.oid)) continue
     signal?.throwIfAborted()
     const at = join(storage, 'objects', pointer.oid.slice(0, 2), pointer.oid.slice(2, 4), pointer.oid)
     if ((await lstat(at).catch(() => null))?.size !== pointer.size) continue
-    const path = pathOf.get(sha)!
-    const inHead = await gitLine(state.root, ['rev-parse', '--verify', '--quiet', `:${path}`])
+    const [path, ...copies] = here.get(sha)!
     const { name: entry } = await writer.add(`${prefix}/large/${pointer.oid}`, createReadStream(at))
-    files.push({ oid: pointer.oid, size: pointer.size, entry, ...(inHead === sha ? { path } : {}) })
+    files.push({ oid: pointer.oid, size: pointer.size, entry, ...(path ? { path } : {}), ...(copies.length ? { copies } : {}) })
   }
   return files
 }

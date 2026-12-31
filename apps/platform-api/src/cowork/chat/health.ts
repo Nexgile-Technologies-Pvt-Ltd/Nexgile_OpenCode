@@ -6,7 +6,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { type Channel, ChannelProblem, problemOf, wordOf } from '@nexgile/agent-runtime/chat'
 import { channelOf, type ChatEnv } from './env.ts'
 import { enqueueCheck } from './queue.ts'
-import { noteChecked, noteNames, noteProblem, noteRights, readProgram } from './store.ts'
+import { knownRooms, noteChecked, noteNames, noteProblem, noteRights, readProgram } from './store.ts'
 
 export interface Health {
   names: Awaited<ReturnType<Channel['about']>> | null
@@ -14,10 +14,10 @@ export interface Health {
 }
 
 /** Asks the chat program. Null: there is no login. */
-export async function healthOf(channel: Channel | null): Promise<Health> {
+export async function healthOf(channel: Channel | null, known: readonly string[] = []): Promise<Health> {
   try {
     if (!channel) throw new ChannelProblem('login', 'no_login')
-    return { names: await channel.about(), problem: null }
+    return { names: await channel.about(known), problem: null }
   } catch (error) {
     return { names: null, problem: problemOf(error) }
   }
@@ -51,12 +51,12 @@ export async function checksDue(db: Db, now: number, enabled: (orgId: string) =>
 }
 
 export async function checkNow(env: ChatEnv, orgId: string, programId: string): Promise<void> {
-  const channel = await env.db.withOrg(orgId, async (tx) => {
+  const { channel, known } = await env.db.withOrg(orgId, async (tx) => {
     const program = env.enabled(orgId) ? await readProgram(tx, programId) : null
-    return program && channelOf(env, tx, program)
+    return { channel: program && (await channelOf(env, tx, program)), known: await knownRooms(tx, programId) }
   }, { name: 'cowork_chat.program' })
   if (!channel) return
-  const health = await healthOf(channel)
+  const health = await healthOf(channel, known)
   if (health.problem) env.logger.warn('A chat program does not take the bot', { event: 'cowork_chat.unhealthy', org_id: orgId, program_id: programId, code: health.problem.code, word: wordOf(health.problem) })
   await env.db.withOrg(orgId, (tx) => noteHealth(tx, programId, health, new Date(env.now())), { name: 'cowork_chat.health' })
 }

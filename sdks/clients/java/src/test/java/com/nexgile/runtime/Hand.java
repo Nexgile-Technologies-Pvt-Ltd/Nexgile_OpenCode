@@ -125,14 +125,14 @@ public final class Hand {
         DOES.put("start", w -> {
             Area area = w.kept("on");
             var input = Json.object(nativeOf(w.map("input")));
-            var run = w.keeps(w.has("webhook") || w.has("headers") || w.has("package") ? area.start(w.text("workflow"), input, new Area.Start(w.text("key"), w.text("package"), w.text("trigger"), null, w.texts("headers")))
+            var run = w.keeps(w.has("webhook") || w.has("headers") || w.has("package") || w.has("connections") ? area.start(w.text("workflow"), input, new Area.Start(w.text("key"), w.text("package"), w.text("trigger"), null, w.texts("headers"), w.texts("connections")))
                 : w.has("key") ? area.start(w.text("workflow"), input, w.text("key")) : area.start(w.text("workflow"), input));
             return of("run", run.id(), "isNew", run.isNew());
         });
         DOES.put("run", w -> { w.keeps(w.<Area>kept("on").run(w.text("id"))); return null; });
         DOES.put("info", w -> {
             var info = w.<Run>kept("of").info();
-            return of("id", info.id(), "state", info.state(), "workflow", info.workflow(), "endedAt", info.endedAt());
+            return of("id", info.id(), "state", info.state(), "workflow", info.workflow(), "endedAt", info.endedAt(), "connections", info.connections() == null ? null : info.connections().stream().map(one -> of("name", one.name(), "key", one.key(), "title", one.title())).toList());
         });
         DOES.put("result", w -> {
             var result = w.<Run>kept("of").result(w.limit());
@@ -146,8 +146,10 @@ public final class Hand {
         DOES.put("starts", w -> of("starts", w.<Area>kept("on").starts().starts().stream().map(one -> of("workflow", one.workflow())).toList()));
         DOES.put("call", w -> w.has("body") ? w.<Area>kept("on").call(w.text("operation"), w.map("values"), nativeOf(w.map("body")), w.texts("headers")) : w.<Area>kept("on").call(w.text("operation"), w.map("values")));
         DOES.put("sendFile", w -> {
-            var sent = w.keeps(w.<Area>kept("on").sendFile(w.text("name"), madeUp(w), Duration.ofMinutes(10)));
-            return of("id", sent.id(), "name", sent.info().name(), "state", sent.info().state());
+            var far = new ArrayList<Long>();
+            var how = new Area.Sending().onPiece(one -> far.add(one.sent()));
+            var sent = w.keeps(w.<Area>kept("on").sendFile(w.text("name"), madeUp(w), w.has("goesOnWith") ? how.goesOnWith(w.text("goesOnWith")) : how));
+            return of("id", sent.id(), "name", sent.info().name(), "state", sent.info().state(), "far", far);
         });
         DOES.put("fetchFile", w -> {
             var bytes = w.<Area>kept("on").fetchFile(w.has("id") ? w.text("id") : w.<SentFile>kept("file").id());
@@ -156,7 +158,7 @@ public final class Hand {
         DOES.put("digest", w -> digest(madeUp(w)));
         DOES.put("send", w -> {
             var files = w.map("files").entrySet().stream().map(one -> new Agent.InputFile(one.getKey(), (String) Json.object(one.getValue()).get("name"), madeUp(new Values(Json.object(one.getValue()))))).toList();
-            var agent = w.<Area>kept("on").agent(w.text("agent"));
+            var agent = w.has("connections") ? w.<Area>kept("on").agent(w.text("agent"), w.texts("connections")) : w.<Area>kept("on").agent(w.text("agent"));
             return taskOf(w.keeps(w.has("text") ? agent.send(w.text("text")) : agent.send(Json.object(nativeOf(w.map("data"))), new Agent.Send(w.text("messageId"), w.text("contextId"), files, w.limit()))));
         });
         DOES.put("begin", w -> {

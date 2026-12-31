@@ -58,18 +58,18 @@ describe('the head of the report', () => {
   const written = (over: Partial<RecoveryReport['written']>) => ({ written: { ...report().written, ...over } })
 
   test('pages, time and money, as far as they are known, and that nothing counts yet', () => {
-    expect(head({})).toEqual(['23 feature pages and 19 design pages, written in 52 minutes for $7.80.', 'Nothing counts until you accept it.'])
-    expect(head({ costUsd: null })[0]).toBe('23 feature pages and 19 design pages, written in 52 minutes.')
+    expect(head({})).toEqual(['23 feature pages and 19 design pages, written in 52 minutes of work for $7.80.', 'Nothing counts until you accept it.'])
+    expect(head({ costUsd: null })[0]).toBe('23 feature pages and 19 design pages, written in 52 minutes of work.')
     expect(head({ minutes: null, costUsd: 3 })[0]).toBe('23 feature pages and 19 design pages.')
-    expect(head({ minutes: 1, ...written({ features: 1, designs: 1 }) })[0]).toBe('1 feature page and 1 design page, written in 1 minute for $7.80.')
-    expect(head(written({ designs: 0 }))[0]).toBe('23 feature pages, written in 52 minutes for $7.80.')
-    expect(head(written({ features: 0 }))[0]).toBe('19 design pages, written in 52 minutes for $7.80.')
+    expect(head({ minutes: 1, ...written({ features: 1, designs: 1 }) })[0]).toBe('1 feature page and 1 design page, written in 1 minute of work for $7.80.')
+    expect(head(written({ designs: 0 }))[0]).toBe('23 feature pages, written in 52 minutes of work for $7.80.')
+    expect(head(written({ features: 0 }))[0]).toBe('19 design pages, written in 52 minutes of work for $7.80.')
   })
 
   test('WLK-1: the pages about the product are pages too, so the head says as many as the list of Take over', () => {
-    expect(head(written({ products: 4 }))[0]).toBe('23 feature pages, 19 design pages and 4 pages about the product, written in 52 minutes for $7.80.')
-    expect(head(written({ products: 1, designs: 0 }))[0]).toBe('23 feature pages and 1 page about the product, written in 52 minutes for $7.80.')
-    expect(head(written({ features: 0, designs: 0, products: 4 }))[0]).toBe('4 pages about the product, written in 52 minutes for $7.80.')
+    expect(head(written({ products: 4 }))[0]).toBe('23 feature pages, 19 design pages and 4 pages about the product, written in 52 minutes of work for $7.80.')
+    expect(head(written({ products: 1, designs: 0 }))[0]).toBe('23 feature pages and 1 page about the product, written in 52 minutes of work for $7.80.')
+    expect(head(written({ features: 0, designs: 0, products: 4 }))[0]).toBe('4 pages about the product, written in 52 minutes of work for $7.80.')
     // 42 of 46 is not every page
     expect(head(written({ products: 4, taken: 42 }))[1]).toBe('42 pages are taken over. The rest does not count until you accept it.')
     expect(head(written({ products: 4, taken: 46 }))[1]).toBe('Every page is taken over.')
@@ -78,7 +78,7 @@ describe('the head of the report', () => {
   test('what somebody took over, all of it, and a run that wrote nothing', () => {
     expect(head(written({ taken: 1 }))[1]).toBe('1 page is taken over. The rest does not count until you accept it.')
     expect(head(written({ taken: 42 }))[1]).toBe('Every page is taken over.')
-    expect(head(written({ features: 0, designs: 0 }))).toEqual(['0 feature pages, written in 52 minutes for $7.80.'])
+    expect(head(written({ features: 0, designs: 0 }))).toEqual(['0 feature pages, written in 52 minutes of work for $7.80.'])
   })
 
   test('why it ended early comes first', () => {

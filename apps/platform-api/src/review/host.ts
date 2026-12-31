@@ -63,8 +63,8 @@ export interface ReviewApprovals {
   give(number: number, headSha: string, us: OwnAccount, body: string): Promise<StandingApproval | 'moved'>
   /** Takes our approval back; none there is fine. */
   take(number: number, approval: StandingApproval, us: OwnAccount, body: string): Promise<void>
-  /** The checks of this commit one by one, where those of `requestToRead` are fewer, or may be of an older commit. */
-  checks?(number: number, headSha: string): Promise<HostCheck[]>
+  /** The checks of this commit one by one, where those of `requestToRead` are fewer, or may be of an older commit. Null: we may not see all of them. */
+  checks?(number: number, headSha: string): Promise<HostCheck[] | null>
   /** Where an approval has no text of its own: the one comment that says by which rule it was given, made or changed. */
   note?(number: number, body: string): Promise<void>
 }
@@ -113,6 +113,8 @@ export interface HostComment {
   conversation: number | null
   /** Null: a program wrote it, or nobody whom the host names. */
   writer: HostWriter | null
+  /** Written with the credential that this platform uses there; null: the host does not tell which account that is. */
+  isOurs: boolean | null
 }
 
 /** `accountId`: the host's own number or name of the account, which stays when the person takes another login. */

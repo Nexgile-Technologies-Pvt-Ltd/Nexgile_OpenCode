@@ -13,6 +13,7 @@ import { DEV_DOCUSIGN, docusignUser } from './fake-apps/docusign.ts'
 import { DEV_DYNAMICS } from './fake-apps/dynamics.ts'
 import { DEV_GOOGLE_MAPS, googleMapsKey } from './fake-apps/google-maps.ts'
 import { instantlyKey } from './fake-apps/instantly.ts'
+import { algoliaKey, DEV_ALGOLIA } from './fake-apps/algolia.ts'
 import { contentfulToken, DEV_CONTENTFUL } from './fake-apps/contentful.ts'
 import { DEV_N8N, n8nKey, n8nPassphrase } from './fake-apps/n8n.ts'
 import { DEV_SALESFORCE } from './fake-apps/salesforce.ts'
@@ -52,6 +53,7 @@ const APPS: Record<TrialApp, MadeUpApp> = {
   trello: { settings: { sign_in: 'key', fields: { api_key: DEV_TRELLO.key } }, secret: trelloToken('olivia') },
   instantly: { settings: { sign_in: 'key' }, secret: instantlyKey('fabrikam') },
   instagram: agreed(DEV_INSTAGRAM.clientId, DEV_INSTAGRAM.clientSecret),
+  algolia: { settings: { sign_in: 'key', fields: { app: DEV_ALGOLIA.fabrikam, region: 'us' } }, secret: algoliaKey() },
   contentful: { settings: { sign_in: 'key', fields: { host: 'contentful.com', space: DEV_CONTENTFUL.fabrikam, environments: 'master' } }, secret: contentfulToken() },
   n8n: { settings: { sign_in: 'key', fields: { host: DEV_N8N.host } }, secret: JSON.stringify({ key: n8nKey(), signing_key: n8nPassphrase() }) },
   linkedin: agreed(DEV_LINKEDIN.clientId, DEV_LINKEDIN.clientSecret),

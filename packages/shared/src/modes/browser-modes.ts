@@ -51,7 +51,7 @@ export const BROWSER_MOCK_COMMANDS: ReadonlySet<string> = new Set(['route', 'rou
 /**
  * `browser_tool` commands that only read the page or keep a record of it: the agent's tools with
  * Playwright's `readOnlyHint` (snapshot, find, wait, screenshots, console and network, the verify
- * tools, locators, tracing and video, the accessibility check, the route list), plus this app's
+ * tools, locators, tracing and video, the accessibility check, the check of changes by hand, the route list), plus this app's
  * own listings (help, windows, downloads, the clipboard read).
  */
 export const BROWSER_READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
@@ -61,7 +61,7 @@ export const BROWSER_READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'console', 'network', 'network-request',
   'verify-element', 'verify-text', 'verify-list', 'verify-value', 'generate-locator',
   'start-tracing', 'stop-tracing', 'start-video', 'stop-video', 'video-chapter',
-  'check-accessibility', 'route-list',
+  'check-accessibility', 'check-edits', 'route-list',
   'windows', 'downloads', 'get-clipboard',
 ]);
 

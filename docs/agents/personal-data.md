@@ -60,6 +60,9 @@ an operation does. So nobody looks for them until a rule names them, and no read
 | `age` | How old somebody is: `42 years old`, `im Alter von 42 Jahren`, `aged 42`, `a 42-year-old`, `in her forties` | Shape, beside its word |
 | `link` | A page of the web or the way to a file: `https://shop.example/u/kim`, `shop.example/u/kim`, `git://…` | Shape |
 | `device_number` | The number of a phone or of its SIM card: IMEI, IMSI, ICCID | Shape and check digit, beside its word |
+| `town`, `country`, `region` | `Essen`, `Austria`, `Yorkshire`, `Kanton Zug`, `the Black Forest` | By the second small model. The sentence decides: "I moved to Reading, but I like reading", "Paris Hilton lives in Paris". A name that can be a town and a region gets the kind that your rules ask for. The town in a postal address is a part of `address` |
+| `organisation` | Firms, offices, schools, clubs, hospitals: `Northwind Lamps Ltd`, `Stadtwerke Hameln`, `Theater Laterne` | By the second small model |
+| `job` | What somebody does for a living: `head of buying`, `Krankenpfleger`, `retired teacher` | By the second small model. "The customer", "a colleague" and "the seller" say nothing of the kind |
 
 An address in the network and a place on the map are the kinds `ip_address` and `location` of the first table.
 
@@ -95,7 +98,7 @@ A package says the same with [`hidden_as`](package-format.md) under its `content
 
 ### Dates that are moved
 
-All days of a case move by the same number of weeks, 2 to 104, back in time. The number is drawn once for a case and is kept with its hidden values, encrypted like them.
+All days of a case move by the same number of weeks, 3 to 104, back in time. The number is drawn once for a case and is kept with its hidden values, encrypted like them.
 
 > Ordered on 3 May 2026, delivered on 10 May 2026.
 >
@@ -153,24 +156,26 @@ What stands in one line of a table, a file with rows or a form is not read toget
 
 `bun test ./packages/agent-runtime/src/content-checks/__tests__/spaces.test.ts` writes 664 made-up values in nine such ways, and prints how many stay readable. The same values were printed by two programs into PDF files with wide, narrow, justified and spaced text: every number is found, and 3 to 13 names, addresses and keys stay readable in each file.
 
-## The small model
+## The small models
 
-Names, addresses and user names have no shape. A small model of our own finds them. It is part of the Runtime, 2 MB large, and needs no graphics card.
+Names, addresses and user names have no shape, nor have towns, countries, regions, organisations and jobs. Two small models of our own find them: one the first three kinds, the other one the rest. They are part of the Runtime, 2 and 3 MB large, and need no graphics
+card. Each is asked only where an area has a rule for one of its kinds.
 
-- **No text leaves the server for it.** It runs in a process of its own beside the Runtime. This process gets no key and no address of the
+- **No text leaves the server for them.** They run in a process of their own beside the Runtime. This process gets no key and no address of the
   database, calls nobody, and writes nothing down.
-- **It works together with rules and lists**: words such as "Mrs" and "sincerely", names that are frequent, words that are no names although
-  somebody is called so.
-- **It is made for German, English, French and Spanish.** It also finds most names in Italian, Dutch, Polish and Portuguese texts, which
-  nobody has measured. Names in Arabic, Chinese or other scripts are not found.
-- Whatever changes the model changes what is found. Its version belongs to the version of the Runtime, and `bun test personal-data` prints
-  what it finds.
+- **They work together with rules and lists**: words such as "Mrs" and "sincerely", names that are frequent, words that are no names although
+  somebody is called so, towns and regions of the world, organisations that encyclopedias write about, and jobs. A name of a list alone hides nothing: "Essen" is a meal, too.
+- **They are made for German, English, French and Spanish.** They also find most names in Italian, Dutch, Polish and Portuguese texts, which
+  nobody has measured. Names in Arabic, Chinese or other scripts are not found. The second one was measured in German and English alone.
+- Whatever changes a model changes what is found. Its version belongs to the version of the Runtime, and `bun test personal-data` and `bun test places` print
+  what they find.
+- **Where both speak of the same words**, one of them holds: "Weber" in "Weber GmbH" is a part of the organisation, and in "Mr Weber" the person. "Anna Essen" stays a person.
 
-How it was chosen and made stands in [ADR 0038](../adr/0038-personal-data-by-meaning.md).
+How they were chosen and made stands in [ADR 0038](../adr/0038-personal-data-by-meaning.md) and [ADR 0052](../adr/0052-towns-organisations-and-jobs-by-meaning.md).
 
-### When it cannot run
+### When they cannot run
 
-The process needs 250 MB of free memory. Without it, or when its file is damaged, the kinds `name`, `address` and `user_name` are **not possible
+The process needs 250 MB of free memory. Without it, or when a file is damaged, the kinds `name`, `address`, `user_name`, `town`, `country`, `region`, `organisation` and `job` are **not possible
 here**. Then no text goes on without having been looked at:
 
 | What | What happens |
@@ -211,7 +216,7 @@ A person who writes `[person 1]` into a letter gets no value: a sign has five le
 | Conditions and rules of a workflow | [The true value](content-checks.md#what-a-workflow-does-with-it), and only yes, no or the answer of the rule comes out |
 
 `shownToPeople` names the kinds that these people may read. Without it, they read all kinds of the table above, and signs for cards, IBANs, social security
-numbers of the USA, email addresses and phone numbers. A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
+numbers of the USA, email addresses, phone numbers and [what a step has decrypted](protect.md) (`opened`). A key or a token is never shown. Somebody who has to compare a letter with a passport cannot do
 it with a sign, so think twice before you take a kind out.
 
 **What a person writes beside a yes or a no**, and what they ask back, is looked at before it is kept, by the rules of the area for `input`. When something is
@@ -227,7 +232,8 @@ When the key of a case is deleted, its signs mean nothing any more, here as ever
 - An entry counts as a whole: with `Rose & Partner`, "Rose & Partner" stays, and "Petra Rose" is still a person.
 - Small and capital letters, accents and more spaces make no difference.
 - `@harbour.test` keeps every mailbox of this domain readable.
-- Entries hold for names, addresses, user names, email addresses and phone numbers. A tax number or a passport has no reason to stand there.
+- Entries hold for names, addresses, user names, email addresses, phone numbers, towns, countries, regions, organisations and jobs. A tax number or a passport has no reason to stand there.
+- An area that hides organisations writes its own names here first: with `Northwind Lamps`, "Northwind Lamps Ltd" stays readable too.
 
 ## How much is found
 
@@ -255,6 +261,19 @@ The kinds that you ask for one by one, in 100 made-up sentences each, and in 100
 In 12,000 made-up business papers of others in English ([Nemotron-PII](https://huggingface.co/datasets/nvidia/Nemotron-PII), CC BY 4.0), 10,718 of 11,419 places that are marked there as a date were found, 3,738 of 4,501 times, 904 of 1,000 ages and 4,843 of 4,844
 links. Most of the others are a year alone, "Q3 2024", "60 seconds" or an empty line for a date, which are none here.
 
+Towns, countries, regions, organisations and jobs, one of each in every letter or note (`bun test places`). The middle columns are the 200 texts of each language that were read while the model was made. The last ones
+are 50 more that were written before it was ready and were read once, when nothing changed any more:
+
+| | English | German | Taken for one by mistake | New texts, English | New texts, German | By mistake |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `town` | 202 of 205 | 200 of 205 | 5 of 401 | 50 of 50 | 50 of 50 | 2 of 100 |
+| `country` | 200 of 200 | 198 of 200 | 0 of 401 | 49 of 50 | 50 of 50 | 1 of 100 |
+| `region` | 197 of 200 | 194 of 200 | 1 of 401 | 49 of 50 | 49 of 50 | 1 of 100 |
+| `organisation` | 197 of 200 | 192 of 200 | 6 of 401 | 43 of 50 | 42 of 50 | 2 of 100 |
+| `job` | 193 of 201 | 195 of 200 | 4 of 401 | 41 of 50 | 43 of 50 | 0 of 100 |
+
+So count on about 85 of 100 organisations and jobs in texts of your own, not on 97. An organisation of yours that has to be hidden always belongs into the [words of the area](content-checks.md#words-patterns-and-topics-of-the-area).
+
 **Read this with care.** These texts were written by the same hand as the rules. In made-up letters, contracts and chats of others that the model was not trained
 with, 1 to 7 of 100 names stayed readable, and in single sentences of an encyclopedia 5 to 16 ([all numbers](../adr/0038-personal-data-by-meaning.md#what-was-measured)).
 So hiding names lowers what the vendor of a model learns about people. It does not take the place of a contract with that vendor, and nobody may promise a
@@ -280,10 +299,10 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 
 | | |
 | --- | --- |
-| A page of 3,000 characters | 8 milliseconds more, 14 at most in 95 of 100 pages, on a machine with four processors |
+| A page of 3,000 characters | 8 milliseconds more, 14 at most in 95 of 100 pages, on a machine with four processors. With a rule for towns, countries, regions, organisations or jobs 4 more, 5 at most in 95 of 100 pages |
 | A document of a million characters | About 2 seconds, beside everything else that goes on |
 | The same text again, such as the messages before in a long talk with a model | Nothing: what was found is remembered while the program runs, by a digest of the text |
-| Memory | 130 MB for the process with the [models for harmful content](harmful-content.md), up to 200 MB with a very long document. It starts with the first text and ends after ten minutes without one |
+| Memory | 130 MB for the process with the [models for harmful content](harmful-content.md), 25 MB more with towns and jobs, up to 245 MB with a very long document. It starts with the first text and ends after ten minutes without one |
 
 ## What is missed
 
@@ -291,6 +310,8 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 - Names in Arabic, Chinese, Japanese and other scripts.
 - Some names, user names and addresses whose parts stand in two short lines (17 of 664 values stay readable in a quoted mail with 40 signs a line, 4 in the plain text).
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
+- About every seventh organisation and job, as the numbers above say: most often a firm whose name is made of plain words ("The Paper Boat", "Zum Alten Bahnhof"), and a job that is only spoken of ("the treasurer is against it").
+- A town or a country that somebody is called like, now and then the other way round: "Florian und Regina heiraten" hides a town.
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
 - A year alone, a quarter, a season and "the day after", with the kind `date`. How long something takes, with the kind `time`.
 - Who "Kim (42)" is: a number behind a name is no age without its word.

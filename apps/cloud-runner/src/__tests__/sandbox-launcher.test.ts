@@ -5,17 +5,19 @@
  * but the Git credential socket, and fails (counted, never run outside) when no sandbox can start.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { getSecretCommandEnv, setExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
+import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import { join } from 'node:path'
-import { detectSandboxBackend, OTHER_COMMANDS, SANDBOX_DOCKER_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
+import { detectSandboxBackend, OTHER_COMMANDS, SANDBOX_DOCKER_ENV, SANDBOX_SERVICES_ENV, SANDBOX_SYSTEM_ENV, SandboxUnavailableError, SESSION_GIT_ENV, sessionGitName, shellOf } from '@nexgile/shared/sandbox'
 import { setSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
-import { commandEnv, createSandboxLauncher, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
+import { commandEnv, createSandboxLauncher, ownGitSocketOf, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
@@ -44,14 +46,15 @@ describe('commandEnv', () => {
 
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
     const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', gitCredentialSocket: '/run/nexgile/git-credentials.sock', tokenFiles: ['/srv/dev-token'] }
-    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-docker', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/.nexgile-editor', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
+    expect(runnerHiddenPaths(paths)).toEqual(['/run/nexgile', '/run/nexgile-bootstrap', '/run/nexgile-dev', '/tmp/nexgile-screen', '/tmp/.nexgile-systems', '/tmp/.nexgile-docker', '/tmp/.nexgile-services', '/opt/nexgile/git-sandbox', '/data/.nexgile-volume.json', '/data/.lease', '/data/containers', '/data/side-services', '/data/.nexgile-editor', '/data/home/.claude', '/data/home/.nexgile', '/srv/dev-token'])
     expect(sandboxEnv(paths)).toEqual({
-      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-docker:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/.nexgile-editor:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
+      NEXGILE_SANDBOX_EXTRA_HIDDEN: '/run/nexgile:/run/nexgile-bootstrap:/run/nexgile-dev:/tmp/nexgile-screen:/tmp/.nexgile-systems:/tmp/.nexgile-docker:/tmp/.nexgile-services:/opt/nexgile/git-sandbox:/data/.nexgile-volume.json:/data/.lease:/data/containers:/data/side-services:/data/.nexgile-editor:/data/home/.claude:/data/home/.nexgile:/srv/dev-token',
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
     expect(sandboxEnv({ ...paths, sessionGitDir: '/run/nexgile/git' }).NEXGILE_SANDBOX_SESSION_GIT).toBe('/run/nexgile/git:/run/nexgile/git-credentials.sock')
     expect(sandboxEnv({ ...paths, screenSocketDir: '/tmp/.X11-unix' }).NEXGILE_SANDBOX_SCREEN).toBe('/tmp/.X11-unix')
     expect(sandboxEnv({ ...paths, dockerFolder: '/tmp/.nexgile-docker/shared' }).NEXGILE_SANDBOX_DOCKER).toBe('/tmp/.nexgile-docker/shared')
+    expect(sandboxEnv({ ...paths, servicesFolder: '/tmp/.nexgile-services/shared' }).NEXGILE_SANDBOX_SERVICES).toBe('/tmp/.nexgile-services/shared')
     // Certificates that a machine brings are for the workspace's own system folders, and none from a folder that is hidden
     const certificates = ['/etc/ssl/certs/ca-certificates.crt', '/run/nexgile-bootstrap/rpc-ca.crt']
     expect(sandboxEnv({ ...paths, systemFolder: '/data/system' }, certificates)).toMatchObject({ NEXGILE_SANDBOX_SYSTEM: '/data/system', NEXGILE_SANDBOX_TRUSTED: certificates[0] })
@@ -309,6 +312,12 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
       const runners = { NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' }
       expect(await seen({ sessionId: 'chat', purpose: 'script' })).toMatchObject(runners)
       expect(await seen({ sessionId: 'chat' }, {}, createSandboxLauncher({ ...made, runnersOwn: true }))).toMatchObject(runners)
+      // the runner's own Git has a socket that is never made again, also in the middle of a clone; what it does for a session names the session's
+      const withSockets = { ...paths, gitCredentialSocket: runners.NEXGILE_GIT_CREDENTIAL_SOCKET, ownGitSocket: ownGitSocketOf(runners.NEXGILE_GIT_CREDENTIAL_SOCKET) }
+      const ownGit = createSandboxLauncher({ ...made, paths: withSockets, runnersOwn: true })
+      expect(await seen({ sessionId: 'chat' }, {}, ownGit)).toMatchObject({ NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock.own' })
+      expect(await seen({ sessionId: 'chat' }, { NEXGILE_GIT_CREDENTIAL_SOCKET: `${folderOf('chat')}/credentials.sock` }, ownGit)).toMatchObject({ NEXGILE_GIT_CREDENTIAL_SOCKET: `${folderOf('chat')}/credentials.sock` })
+      expect(await seen({ sessionId: 'chat', purpose: 'script' }, {}, createSandboxLauncher({ ...made, paths: withSockets }))).toMatchObject(runners)
       // nobody's name counts here any more: as without all this
       rmSync(folderOf(OTHER_COMMANDS), { recursive: true })
       expect(await seen({ purpose: 'setup' })).toMatchObject(runners)
@@ -316,6 +325,30 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
       if (before === undefined) delete process.env[SESSION_GIT_ENV]
       else process.env[SESSION_GIT_ENV] = before
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('CTL-6: a command has the secrets that the rules of its chat allow, a terminal those for everybody who is at it', async () => {
+    const strict = (secrets: string[]) => ({ rules: { secrets }, saidBy: {} })
+    setExtraCommandEnv(() => ({ NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x' }))
+    setRulesOfSessions(id => id === 'chat' ? strict(['NPM_*']) : id === null ? strict(['STRIPE_KEY']) : null)
+    const asked: string[] = []
+    try {
+      const launcher = createSandboxLauncher({
+        paths, env: { ...rules, workspaceSecrets: getSecretCommandEnv }, limitRun: () => [], terminalRules: id => { asked.push(id); return { secrets: [] } },
+        createSandbox: () => ({ wrapSpawn: async (f, a) => ({ file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true }), dispose: async () => {} }),
+      })
+      const secrets = async (over: Partial<LaunchRequest>) => { const { env } = await launcher.launch(req(over)); return ['NPM_TOKEN', 'STRIPE_KEY'].filter(name => name in env) }
+      expect(await secrets({ sessionId: 'chat', purpose: 'mcp' })).toEqual(['NPM_TOKEN'])
+      expect(await secrets({ sessionId: 'free', purpose: 'mcp' })).toEqual(['NPM_TOKEN', 'STRIPE_KEY'])
+      // The preparing of the workspace is nobody's chat
+      expect(await secrets({ purpose: 'setup' })).toEqual(['STRIPE_KEY'])
+      expect(asked).toEqual([])
+      expect(await secrets({ sessionId: 'free', purpose: 'terminal', interactive: true })).toEqual([])
+      expect(new Set(asked)).toEqual(new Set(['free']))
+    } finally {
+      setExtraCommandEnv(null)
+      setRulesOfSessions(null)
     }
   })
 
@@ -503,21 +536,21 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
     }
   })
 
-  it('gives the workspace\'s own system folders and Docker to the commands of people and agents, not to the runner\'s own (MCH-5)', async () => {
-    const [system, docker] = [join(paths.dataDir, 'system'), join(root, 'docker')]
-    for (const dir of [system, docker]) mkdirSync(dir, { recursive: true })
+  it('gives the workspace\'s own system folders, Docker and the databases to the commands of people and agents, not to the runner\'s own (MCH-5, MCH-6)', async () => {
+    const [system, docker, services] = [join(paths.dataDir, 'system'), join(root, 'docker'), join(root, 'services')]
+    for (const dir of [system, docker, services]) mkdirSync(dir, { recursive: true })
     writeFileSync(join(system, 'ready'), '')
-    const before = [SANDBOX_SYSTEM_ENV, SANDBOX_DOCKER_ENV].map(name => [name, process.env[name]] as const)
-    Object.assign(process.env, { [SANDBOX_SYSTEM_ENV]: system, [SANDBOX_DOCKER_ENV]: docker })
+    const before = [SANDBOX_SYSTEM_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SERVICES_ENV].map(name => [name, process.env[name]] as const)
+    Object.assign(process.env, { [SANDBOX_SYSTEM_ENV]: system, [SANDBOX_DOCKER_ENV]: docker, [SANDBOX_SERVICES_ENV]: services })
     const launchers = [false, true].map(runnersOwn => createSandboxLauncher({ paths, env: rules, limitRun: () => [], ...(runnersOwn ? { runnersOwn } : {}) }))
     try {
       const has = async (purpose: LaunchRequest['purpose'], launcher = launchers[0]!) => {
         const { args } = await launcher.launch({ command: 'true', cwd: join(paths.workspaceRoot, 'repo'), env: {}, purpose })
-        return [args.includes(join(system, 'usr')), args.includes(docker)]
+        return [args.includes(join(system, 'usr')), args.includes(docker), args.includes(services)]
       }
-      for (const purpose of ['hook', 'setup', 'mcp', 'terminal', 'other'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, true, true])
-      for (const purpose of ['lsp', 'script', 'engine'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, false, false])
-      expect(await has('other', launchers[1])).toEqual([false, false])
+      for (const purpose of ['hook', 'setup', 'mcp', 'terminal', 'other'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, true, true, true])
+      for (const purpose of ['lsp', 'script', 'engine'] as const) expect([purpose, ...await has(purpose)]).toEqual([purpose, false, false, false])
+      expect(await has('other', launchers[1])).toEqual([false, false, false])
     } finally {
       for (const [name, value] of before) {
         if (value === undefined) delete process.env[name]

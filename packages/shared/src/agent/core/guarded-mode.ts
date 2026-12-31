@@ -42,7 +42,7 @@ import { tempFolders } from './folder-scope.ts';
 import { isAutoModePaused, reviewWithAutoMode, sendsBackForLength, type AutoModeHost } from './auto-mode-review.ts';
 import { AUTO_MODE_ACTION_MAX_CHARS } from '../auto-mode/index.ts';
 import { destructiveGit, installsSoftware } from '../auto-mode/never-auto.ts';
-import { ownBranchPushCommands, type ThreadOwnBranches } from '../../threads/approvals.ts';
+import { ownBranchPushCommands, pushOntoCommand, pushOntoCommands, type ThreadOwnBranches } from '../../threads/approvals.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
@@ -312,10 +312,11 @@ const FOLDER_WORD = String.raw`'[^']*'|"[^"$\`\\]*"|[^\s;&|<>()$\`'"\\]+`;
 /**
  * The landing push as models write it: `git push [-u|--set-upstream] origin <branch>`, perhaps in
  * one of the thread's folders (`cd <folder> &&`, `git -C <folder>`), perhaps with its output
- * trimmed (`2>&1`, `| tail -n 20`, `| head -20`, `| cat`). Nothing else may be on the line.
+ * trimmed (`2>&1`, `| tail -n 20`, `| head -20`, `| cat`). Nothing else may be on the line. DOR-9: with both branches named,
+ * `git push origin <own>:<branch>`.
  */
 const LANDING_PUSH = new RegExp(
-  String.raw`^(?:cd\s+(${FOLDER_WORD})\s*&&\s*)?git\s+(?:-C\s+(${FOLDER_WORD})\s+)?(push\s+(?:(?:-u|--set-upstream)\s+)?origin\s+[^\s;&|<>()$\`'"\\:]+)`
+  String.raw`^(?:cd\s+(${FOLDER_WORD})\s*&&\s*)?git\s+(?:-C\s+(${FOLDER_WORD})\s+)?(push\s+(?:(?:-u|--set-upstream)\s+)?origin\s+[^\s;&|<>()$\`'"\\:]+(?::[^\s;&|<>()$\`'"\\:]+)?)`
   + String.raw`(?:\s+2>&1)?(?:\s*\|\s*(?:(?:tail|head)(?:\s+-n)?(?:\s+-?\d+)?|cat))?$`,
 );
 
@@ -336,13 +337,15 @@ function folderOf(word: string, dir: string): string {
  * (`refs/heads/x:refs/heads/main`) and `remote.origin.mirror` pushes every ref, so either, or a
  * configuration git cannot read, makes it a push like any other. Each of the thread's worktrees
  * is read as well as the folders the call names: a shell keeps the folder a previous command went to.
+ * DOR-9: of a thread whose commits go onto the branch of an open pull request, the push onto that one branch too (`own.onto`).
  */
 export function isOwnBranchPush(command: string, own: ThreadOwnBranches, dir: string | undefined): boolean {
   if (!dir) return false;
   const match = LANDING_PUSH.exec(command.trim());
   if (!match) return false;
   const [, cd, gitDir, push] = match;
-  if (!own.branches.some(branch => ownBranchPushCommands(branch).includes(`git ${push!.replace(/\s+/g, ' ')}`))) return false;
+  const written = `git ${push!.replace(/\s+/g, ' ')}`;
+  if (!own.branches.some(branch => ownBranchPushCommands(branch).includes(written)) && !(own.onto && pushOntoCommands(own.onto).includes(written))) return false;
   const named = [cd, gitDir].filter((word): word is string => !!word).map(word => folderOf(word, dir));
   // `git -C` is relative to the folder `cd` went to
   if (cd && gitDir) named[1] = folderOf(gitDir, named[0]!);
@@ -414,12 +417,19 @@ const UNNAMED_PUSH = new RegExp(
   + String.raw`(?:\s+2>&1)?(?:\s*\|\s*(?:(?:tail|head)(?:\s+-n)?(?:\s+-?\d+)?|cat))?\s*$`,
 );
 
+/** A push that names one branch and nothing else. */
+const PUSH_OF_ONE = new RegExp(
+  String.raw`^\s*git\s+(?:-C\s+(${FOLDER_WORD})\s+)?push(?:\s+(?:-u|--set-upstream))?\s+origin\s+([^\s;&|<>()$\`'"\\:]+)`
+  + String.raw`(?:\s+2>&1)?(?:\s*\|\s*(?:(?:tail|head)(?:\s+-n)?(?:\s+-?\d+)?|cat))?\s*$`,
+);
+
 /**
  * The landing push of a line whose `git push` does not name the branch, when naming it would make it one and nothing else on
  * the line needs a person. Where such a push goes is git's configuration's to say, so it is not the thread's to run; but the
  * agent can name the branch at once, and a cloud run waited for a person instead (DeepSeek's second push of a run was
  * `cd <worktree> && git push 2>&1`). The branch is the one that is checked out where the push would run, and one of the
- * thread's own. Null for any other line. It never lets a command run.
+ * thread's own. Null for any other line. It never lets a command run. DOR-9: a thread whose commits go onto another branch is told that
+ * push, also when it names only that branch, which would push what this machine has under that name.
  */
 export function unnamedOwnBranchPush(command: string, own: ThreadOwnBranches, dir: string | undefined): string | null {
   if (!dir) return null;
@@ -429,11 +439,11 @@ export function unnamedOwnBranchPush(command: string, own: ThreadOwnBranches, di
   for (const [i, part] of parts.entries()) {
     const cd = CD_ALONE.exec(part.trim());
     if (cd) folder = folderOf(cd[1]!, folder);
-    const unnamed = UNNAMED_PUSH.exec(part);
-    if (!unnamed) continue;
+    const unnamed = UNNAMED_PUSH.exec(part) ?? (own.onto ? PUSH_OF_ONE.exec(part) : null);
+    if (!unnamed || (unnamed[2] !== undefined && unnamed[2] !== own.onto?.branch)) continue;
     const branch = branchIn(unnamed[1] ? folderOf(unnamed[1], folder) : folder);
     if (!branch || !own.branches.includes(branch)) return null;
-    push = `git push origin ${branch}`;
+    push = own.onto?.own === branch ? pushOntoCommand(branch, own.onto.branch) : `git push origin ${branch}`;
     parts[i] = ` ${push}`;
   }
   if (!push) return null;
@@ -534,7 +544,9 @@ export async function applyGuardedModeCheck(
         ctx.onDebug?.(`Auto mode: ${ctx.toolName} sent back (a push that does not name the thread's own branch)`);
         return {
           type: 'block',
-          reason: `Nothing on this line ran. A push of this thread's own branch needs no approval, but only when it names the branch and is a command of its own: ${named}`,
+          reason: own.onto
+            ? `Nothing on this line ran. This thread's push needs no approval, but only when it names both branches and is a command of its own: ${named}`
+            : `Nothing on this line ran. A push of this thread's own branch needs no approval, but only when it names the branch and is a command of its own: ${named}`,
         };
       }
       return leave('irreversible', DESTRUCTIVE_GIT_NOTE);

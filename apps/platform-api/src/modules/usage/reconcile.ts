@@ -118,6 +118,21 @@ export async function runUsageRetention(db: Db, now: Date): Promise<UsageRetenti
     (await db.system('retention.sweep', (tx) => tx.named('spend.retention_notices')`
       delete from spend_notices where ctid in (select ctid from spend_notices where sent_at < ${new Date(monthsAgo(13))} limit ${BATCH}) returning 1`)).length,
   )
+  // CTL-2: the same for the budgets of groups; requests as long as the notices; the name of a group that is gone as long as something of its use is there
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_group_notices')`
+      delete from spend_group_notices where ctid in (select ctid from spend_group_notices where sent_at < ${new Date(monthsAgo(13))} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_requests')`
+      delete from spend_requests where ctid in (select ctid from spend_requests where until_at < ${new Date(monthsAgo(13))} limit ${BATCH}) returning 1`)).length,
+  )
+  out.spend += await loop(async () =>
+    (await db.system('retention.sweep', (tx) => tx.named('spend.retention_group_names')`
+      delete from spend_groups where ctid in (select n.ctid from spend_groups n
+        where not exists (select 1 from org_groups g where g.org_id = n.org_id and g.id = n.id) and not exists (select 1 from org_directory_groups d where d.org_id = n.org_id and d.id = n.id)
+          and not exists (select 1 from spend_buckets b where b.org_id = n.org_id and b.subject = 'group:' || n.id::text) limit ${BATCH}) returning 1`)).length,
+  )
   out.notices = await loop(async () =>
     (await db.system('retention.sweep', (tx) => tx.named('usage.retention_notices')`
       delete from quota_notices where ctid in (select ctid from quota_notices where sent_at < ${new Date(monthsAgo(13))} limit ${BATCH}) returning 1`)).length,

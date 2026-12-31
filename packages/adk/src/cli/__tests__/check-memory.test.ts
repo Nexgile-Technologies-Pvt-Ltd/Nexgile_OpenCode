@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { buildCli, type TestCli } from './cli.ts'
-import { type Change, changed, EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, MISTAKES, type OwnMemory, startMemory } from './memory-double.ts'
+import { type Change, changed, EXAMPLE_IN_PYTHON, EXAMPLE_IN_TYPESCRIPT, MEMORY_KEY, type OwnMemory, startMemory } from '../../../../../infra/dev/own-memory-example.ts'
+import { MISTAKES } from './memory-double.ts'
 
 // a service that does not show what it should is asked for ten seconds, and a machine can be busy
 setDefaultTimeout(90_000)
@@ -129,6 +130,20 @@ describe('the command', () => {
   test('says that nobody is there', async () => {
     expect(await cli.call(['check-memory', 'http://localhost:1'], withKey)).toMatchObject({ exit: 4, error: expect.stringContaining('Cannot reach the service') })
   })
+})
+
+test('whoever stops it in the middle leaves nothing there', async () => {
+  const service = await startMemory(EXAMPLE_IN_TYPESCRIPT)
+  try {
+    const { exit } = await cli.call(['check-memory', service.address], { ...withKey, started: (child) => {
+      // it has written its long list by then
+      const looks = setInterval(() => { if (service.kept().length > 40) { clearInterval(looks); child.kill('SIGINT') } }, 5)
+      child.on('exit', () => clearInterval(looks))
+    } })
+    expect({ hasEnded: exit !== 0, kept: service.kept() }).toEqual({ hasEnded: true, kept: [] })
+  } finally {
+    service.close()
+  }
 })
 
 test('the guide is there', () => expect(existsSync(page)).toBe(true))

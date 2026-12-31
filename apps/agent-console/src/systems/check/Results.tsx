@@ -43,7 +43,7 @@ export function Results({ heading, of, last, asks, timeZone }: ResultsProps) {
     <section aria-labelledby="found" className="space-y-3 rounded-lg border bg-paper py-4 text-label">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4">
         <h2 id="found" ref={heading} tabIndex={-1} className="min-w-0 text-label-lg font-semibold wrap-anywhere">
-          {app.name} · {account === null ? connection : t('connections.check.account', { name: visible(account) })}
+          {app.name}{app.sign_in.none === undefined && ` · ${account === null ? connection : t('connections.check.account', { name: visible(account) })}`}
         </h2>
         <p className="text-secondary">
           {t('connections.check.size', { actions: t('connections.check.size.actions', { count: Object.keys(app.actions).length }), starts: t('connections.check.size.starts', { count: Object.keys(app.starts ?? {}).length }) })}

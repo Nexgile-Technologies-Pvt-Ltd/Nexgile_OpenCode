@@ -3,8 +3,10 @@ export { BroughtFiles, type BroughtInput, type FetchFile, MOST_AS_BASE64, MOST_W
 export { type CameAlongOptions, type CameFrom, StoredCameAlong } from './came-along.ts'
 export { eventOfFile } from './event.ts'
 export { bytesTold, type FileProblem, type FileRefused, Files, type FilesOptions, type NewComer } from './files.ts'
-export { fieldOf, type FileFieldCode, type FileFieldProblem, fileIdsIn, filesStandingIn, type FileBeside, type FilePlace, filePlaces, fileProblems, isWaiting, whyRefused, withFilesBeside } from './in-input.ts'
+export { fieldOf, type FileFieldCode, type FileFieldProblem, fileIdsIn, filesStandingIn, type FileBeside, type FilePlace, filePlaces, fileProblems, isWaiting, tooLargeTogether, whyRefused, withFilesBeside } from './in-input.ts'
 export { fileName, MOST_OF_A_NAME, nameOfPage } from './name.ts'
 export { FileLost, FileParts } from './parts.ts'
-export { type FileRules, MOST_FOR_BASES, MOST_FOR_SOURCE, MOST_OF_A_FILE, MOST_UNUSED, USUAL_FILE_RULES, USUAL_MOST_OF_A_FILE } from './rules.ts'
+export {
+  type FileRules, type FileSizes, MOST_FOR_BASES, MOST_FOR_SOURCE, mostFor, MOST_OF_A_FILE, MOST_OF_A_MADE_FILE, MOST_OF_A_START, MOST_UNUSED, USUAL_FILE_RULES, USUAL_FILE_SIZES, USUAL_MOST_OF_A_FILE, USUAL_MOST_OF_AN_AREA,
+} from './rules.ts'
 export { type Finding, scannerAddressProblem, scannerAt, ScannerAway, type VirusScanner } from './viruses/index.ts'

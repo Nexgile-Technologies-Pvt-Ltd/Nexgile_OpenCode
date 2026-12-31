@@ -198,6 +198,32 @@ describe('the titles of a page', () => {
     expect(far(pages)).toEqual([{ written: 2, planned: 2, left: [] }])
   })
 
+  test('a plan with the marks of the page, and a section that its agent has nothing for: nobody asks for them again', () => {
+    const page = (rules: string, more = '') => `# Paying\n\n## Overview\n\nPay it.\n\n## Requirements\n\n### REQ-PAY-001: Pay an invoice\n\nAs a clerk, I want to pay.\n${more}\n${rules}## Not part of this\n\n- Reminders.\n`
+    const outline = ['# Paying', '## Overview', '## Requirements', '### REQ-PAY-001: Pay an invoice', '## Rules', '## Not part of this']
+    const put = (pages: StoredPage[], more: Partial<Parameters<typeof withPiece>[1]>) => withPiece(pages, card({ title: 'Paying', kind: 'feature', outline, ...more }))
+    const far = (pages: StoredPage[]) => pagesJson(pages, []).map(({ written, planned, left }) => ({ written, planned, left }))
+    const none = page('## Rules\n\n_None._\n\n')
+    // the card leaves the empty heading out: what was handed in says that nothing is missing
+    let pages = put([], { text: page(''), given: none })
+    expect(far(pages)).toEqual([{ written: 1, planned: 1, left: [] }])
+    // and stays so with the next piece, which says its plan again
+    pages = put(pages, { text: page('', '\n### REQ-PAY-002: Stop a payment\n\nAs a clerk, I want to stop it.\n'), given: '### REQ-PAY-002: Stop a payment\n\nAs a clerk, I want to stop it.' })
+    expect(far(pages)).toEqual([{ written: 2, planned: 2, left: [] }])
+    expect(pages[0]!.nothing).toEqual(['## Rules'])
+    // until there is a rule
+    expect(put(pages, { text: page('## Rules\n\nDays are working days.\n\n') })[0]!.nothing).toBeUndefined()
+
+    // a heading that the template put there, or that comes with the next piece, is still to be written
+    expect(far(put([], { text: none, given: page('') }))).toEqual([{ written: 1, planned: 1, left: ['## Rules'] }])
+    const two = [...outline, '### REQ-PAY-002: Stop a payment']
+    expect(far(put([], { text: page(''), given: none, outline: two }))).toEqual([{ written: 1, planned: 2, left: ['## Rules', '### REQ-PAY-002: Stop a payment'] }])
+    // the name of the page is no title that its text has to say
+    expect(far(put([], { text: page('').replace('# Paying\n\n', ''), given: none }))).toEqual([{ written: 1, planned: 1, left: [] }])
+    // what a page has to have is missing also when it was handed in empty
+    expect(titlesLeft(put([], { text: none.replace('- Reminders.', '_Nothing._') })[0]!)).toEqual(['## Rules', '## Not part of this'])
+  })
+
   test('a small change to a page that exists is no page; a new requirement in it is one', () => {
     const change = { page: { documentId: 'd1' }, title: 'Payments', kind: 'requirements', whole: false }
     expect(withPiece([], { ...change, text: 'I want to pay' })).toEqual([])

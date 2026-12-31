@@ -233,12 +233,14 @@ export async function changeFolder(reader: PackReader, packed: PackedFolder, fol
   }
   for (const [name, text] of Object.entries(source.underWay)) if (/^[A-Z_]+$/.test(name)) await writeFile(join(place.gitDir, name), text)
   for (const file of source.largeFiles) {
-    if (!file.path || changed.has(file.path)) continue
-    assertSafePath(file.path)
-    await removePath(folder, file.path)
-    await mkdir(dirname(inFolder(folder, file.path)), { recursive: true })
-    await pipeline(reader.stream(file.entry), createWriteStream(inFolder(folder, file.path)))
-    await noteFetchedLargeFile(folder, file.path)
+    for (const path of [file.path, ...file.copies ?? []]) {
+      if (!path || changed.has(path)) continue
+      assertSafePath(path)
+      await removePath(folder, path)
+      await mkdir(dirname(inFolder(folder, path)), { recursive: true })
+      await pipeline(reader.stream(file.entry), createWriteStream(inFolder(folder, path)))
+      await noteFetchedLargeFile(folder, path)
+    }
   }
   await rememberUpstream(folder, source, branch)
   await gitSays(folder, ['update-index', '-q', '--refresh'])

@@ -11,12 +11,14 @@ import { fromWords, type HistoryEvent, keepWords, whoWords } from '../words.ts'
 
 const LINES = 6
 
-function whatWords(t: Texts['t'], { what, from, keepHours, works, refused, days }: HistoryEvent): string {
+function whatWords(t: Texts['t'], { what, from, keepHours, works, refused, days, key }: HistoryEvent): string {
   switch (what) {
     case 'moved': return from === null ? t('secrets.did.made') : t('secrets.did.moved', { from: fromWords(t, from) })
     case 'new_put': return keepHours === null || keepHours === 0 ? t('secrets.did.newPut') : t('secrets.did.newPut.keep', { time: keepWords(t, keepHours) })
     case 'new_tested': return refused ? t('secrets.did.tested.not', { count: refused }) : t('secrets.did.tested', { count: works ?? 0 })
     case 'renew_soon': return days === null || days <= 0 ? t('secrets.did.dayOver') : t('secrets.did.renewSoon', { count: days })
+    case 'old_key_given':
+    case 'old_key_deleted': return t(`secrets.did.${what}`, { number: key ?? '' })
     default: return t(`secrets.did.${what}`)
   }
 }

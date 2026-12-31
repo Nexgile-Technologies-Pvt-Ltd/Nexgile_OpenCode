@@ -131,6 +131,7 @@ message StartRequest {
   // Your own name for this piece of work, such as "letter-104". When the answer got lost, send the same again with the
   // same key: it is done once.
   optional string key = 10;
+  map<string, string> connections = 11;
 
   message Webhook {
     string address = 1;
@@ -238,6 +239,14 @@ message Run {
   RunFacts facts = 34;
   LimitWait budget = 35;
   ThroughKey through_key = 36;
+  repeated Connection connections = 37;
+
+  message Connection {
+    string name = 1;
+    optional string name_title = 2;
+    string key = 3;
+    optional string title = 4;
+  }
 
   message Release {
     string version = 1;
@@ -340,7 +349,7 @@ message Starter {
 }
 
 message Waiting {
-  // One of: approval, question, event, time, worker, agent, connection.
+  // One of: approval, question, event, time, worker, agent, connection, file.
   string about = 1;
   string id = 2;
   optional string role = 3;
@@ -349,6 +358,12 @@ message Waiting {
   optional string key = 6;
   string since = 7;
   optional string until = 8;
+  Pages pages = 9;
+
+  message Pages {
+    int64 read = 1;
+    int64 of = 2;
+  }
 }
 
 message Door {
@@ -488,6 +503,7 @@ message ListRunsRequest {
   optional string with = 38;
   optional string severity = 39;
   optional string rule = 40;
+  optional string choice = 41;
 }
 
 message RunPage {
@@ -513,6 +529,7 @@ message RunPage {
     Door door = 14;
     optional string workflow_title = 15;
     RunFacts facts = 16;
+    repeated .nexgile.runtime.v1.Run.Connection connections = 17;
   }
 }
 
@@ -655,6 +672,7 @@ message File {
   Recognised recognised = 19;
   bool has_pictures = 20;
   Base base = 21;
+  bool is_shut = 22;
 
   message Problem {
     string code = 1;
@@ -809,9 +827,9 @@ message Question {
   string state = 2;
   // One of: shown, not_yet, no_right, deleted, other_person, conversation.
   string values = 3;
-  // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
-  // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number.
+  // One of: card, iban, us_ssn, email, phone, name, address, birth_date, user_name, tax_id, national_id, health_id,
+  // passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time, age,
+  // device_number, town, country, region, organisation, job, opened.
   repeated string true_values = 4;
   string title = 5;
   string text = 6;
@@ -1075,9 +1093,9 @@ message Approval {
   string state = 2;
   // One of: shown, not_yet, no_right, deleted.
   string values = 3;
-  // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
-  // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number.
+  // One of: card, iban, us_ssn, email, phone, name, address, birth_date, user_name, tax_id, national_id, health_id,
+  // passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time, age,
+  // device_number, town, country, region, organisation, job, opened.
   repeated string true_values = 4;
   string title = 5;
   string action = 6;
@@ -1097,7 +1115,7 @@ message Approval {
   string asked_by = 19;
   optional string agent = 20;
   repeated Check checks = 21;
-  // One of: public, many, deletes, rights, costs, starts, team.
+  // One of: public, many, deletes, rights, costs, starts, team, for_good.
   repeated string asks_first = 22;
   bool has_open_documents = 23;
   bool is_marked = 24;
@@ -1133,6 +1151,7 @@ message Approval {
   RunOfCase run = 54;
   You you = 55;
   Names names = 56;
+  Run.Connection account = 57;
 
   message Limit {
     string name = 1;
@@ -1185,13 +1204,14 @@ message Approval {
     message LeftOut {
       string name = 1;
       // One of: wants_none, no_address, bounced, not_there, twice, not_allowed, closed, is_so_already, not_checked,
-      // in_another.
+      // in_another, no_marketing, no_consent.
       string why = 2;
     }
 
     message Fact {
       // One of: belongs_to, written_down_at, from_template, with_files, keeps, takes, makes, goes_to, stands_in,
-      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public.
+      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public, discount, net, tax,
+      // total.
       string kind = 1;
       string value = 2;
     }
@@ -1249,7 +1269,7 @@ message Approval {
     optional string newer = 8;
     HoldsList holds = 9;
     optional string looked_by = 10;
-    // One of: shown, other_person.
+    // One of: shown, other_person, opened.
     string values = 11;
     .nexgile.runtime.v1.File.Read read = 12;
     .nexgile.runtime.v1.File.Recognised recognised = 13;
@@ -1420,6 +1440,7 @@ message TalkRequest {
   // Stops the answer of the agent when you cancel this call or its deadline is over. Without it, the agent goes on, and
   // `Talk` with the same key gives the answer again. A line that breaks stops nothing.
   bool stop_with_call = 9;
+  map<string, string> connections = 10;
 
   message Sheet {
     int64 sheet = 1;
@@ -1531,6 +1552,7 @@ message Conversation {
   // One of: program, person.
   string title_by = 17;
   Outside outside = 18;
+  repeated Run.Connection connections = 19;
 
   message Release {
     string version = 1;

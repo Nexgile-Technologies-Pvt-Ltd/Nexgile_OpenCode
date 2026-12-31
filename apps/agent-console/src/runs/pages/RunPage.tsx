@@ -40,11 +40,12 @@ import { Cost } from './Cost.tsx'
 import type { ComputerViewProps } from './ComputerView.tsx'
 import type { KeptInBasesProps } from './KeptInBases.tsx'
 import type { PlanViewProps } from './PlanView.tsx'
+import { FileIsRead } from './FileIsRead.tsx'
 import { Proof } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
 import { RunTags } from './RunTags.tsx'
 import { StateMark } from './StateMark.tsx'
-import { StoryView } from './StoryView.tsx'
+import { Story } from './Story.tsx'
 import { useRunEvents } from './useRunEvents.ts'
 import { useWords } from './useWords.ts'
 import { useTimes } from './useTimes.ts'
@@ -64,8 +65,8 @@ const PLAN = { path: 'runs/plan', load: async () => (await withLateTexts(import(
 const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts(import('./ComputerView.tsx'), 'computers', 'plans', 'runs.fact', 'runs.problem', 'runs.story')).ComputerView }
 /** Only in a run with an agent that works at a shell. */
 const WORKBENCH = { path: 'runs/workbench', load: async () => (await withLateTexts(import('./WorkbenchView.tsx'), 'plans', 'runs.fact', 'workbenches')).WorkbenchView }
-const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.agents', 'runs.fact', 'runs.problem', 'times')).AgentsView }
-const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.memory', 'runs.problem', 'runs.scored', 'runs.sentences', 'runs.story', 'severity')).EventsView }
+const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.agents', 'runs.fact', 'runs.lists', 'runs.problem', 'runs.values', 'times')).AgentsView }
+const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.value', 'runs.values', 'severity')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only in an area where work is judged. */
@@ -163,7 +164,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
             </section>
           )}
           <Said>{byOthers && <Notice>{t('runs.byOthers')}</Notice>}</Said>
-          <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} isShort={isPicture} />
+          <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} hasLength={mayDraw} isShort={isPicture} />
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
           {!isPrint && !isPicture && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
@@ -185,12 +186,14 @@ function targetsOf(texts: Texts, { id, workflow }: Run, names: ReadonlyMap<strin
 const titleOfStep = ({ names }: Run, key: string): string => names.steps[placeOf(key).id]?.title ?? key
 
 /** What it is, how it stands and whom it waits for. */
-function Head({ area, me, run, schedule, times, isShort }: { area: string; /** Of the person who reads it. */ me: string; run: Run; /** The way to it, for a call that a schedule makes by itself. */ schedule: string | null; times: Times; /** One line: the picture below says the rest. */ isShort: boolean }) {
+function Head({ area, me, run, schedule, times, hasLength, isShort }: { area: string; /** Of the person who reads it. */ me: string; run: Run; /** The way to it, for a call that a schedule makes by itself. */ schedule: string | null; times: Times; /** How long it was there, beside its end: in an area with the numbers of the runs. */ hasLength: boolean; /** One line: the picture below says the rest. */ isShort: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address } = useConsole()
   const now = useNow()
   const { startedBy, release, names } = run
+  /** Which of several connections of the area it works with. */
+  const chosen = run.connections ?? []
   const { parentRunId } = run
   const { uses = [], calledBy = null } = run.others ?? {}
   const titleOf = (name: string): string => visible(nameIn(names.others ?? {}, name)?.title ?? name)
@@ -249,7 +252,7 @@ function Head({ area, me, run, schedule, times, isShort }: { area: string; /** O
           </ul>,
         ],
     [run.state === 'queued' ? 'runs.head.startedAt' : 'runs.head.began', times.moment(run.createdAt)],
-    run.endedAt === null ? (run.deadlineAt === null ? null : ['runs.head.deadline', times.moment(run.deadlineAt)]) : ['runs.head.ended', times.moment(run.endedAt)],
+    run.endedAt === null ? (run.deadlineAt === null ? null : ['runs.head.deadline', times.moment(run.deadlineAt)]) : ['runs.head.ended', hasLength ? t('runs.head.ended.after', { at: times.moment(run.endedAt), time: lengthIn(language, Date.parse(run.endedAt) - Date.parse(run.createdAt)) }) : times.moment(run.endedAt)],
     Number(run.costUsd) === 0 ? null : ['runs.head.cost', <Cost usd={run.costUsd} />],
     !run.hasDecisionRecord
       ? null
@@ -284,7 +287,7 @@ function Head({ area, me, run, schedule, times, isShort }: { area: string; /** O
   return (
     <>
       {isShort ? (
-        <p className="-mt-3 text-label break-words text-secondary sm:-mt-5">{shortly(texts, run)}</p>
+        <p className="-mt-3 text-label break-words text-secondary sm:-mt-5">{[shortly(texts, run), ...chosen.map(({ name, nameTitle, key, title }) => t('runs.head.choice', { name: visible(nameTitle ?? name), choice: visible(title ?? key) }))].join(' · ')}</p>
       ) : (
         <dl className="grid max-w-3xl gap-x-6 gap-y-2 text-label sm:grid-cols-2">
           {facts.map(
@@ -296,10 +299,17 @@ function Head({ area, me, run, schedule, times, isShort }: { area: string; /** O
                 </div>
               ),
           )}
+          {chosen.map(({ name, nameTitle, key, title }) => (
+            <div key={name} data-choice={`${name}:${key}`} className="flex min-w-0 gap-2">
+              <dt className="shrink-0 text-secondary wrap-anywhere">{visible(nameTitle ?? name)}</dt>
+              <dd className="min-w-0 break-words">{visible(title ?? key)}</dd>
+            </div>
+          ))}
         </dl>
       )}
       <div className={`mt-3 max-w-3xl space-y-3 ${isShort ? 'mb-4' : ''}`}>
-        <Waits waitsFor={run.waitsFor} moment={times.moment} />
+        <Waits waitsFor={run.waitsFor.filter(({ about }) => about !== 'file')} moment={times.moment} />
+        {run.waitsFor.map(({ id: file, name, pages }) => pages && <FileIsRead key={file} name={name} pages={pages} then="run" />)}
         {run.budget && <Notice title={t(run.budget.isCall ? 'runs.head.budget.call' : 'runs.head.budget')}>{toldSentence(texts, run.budget, { does: 'waits', isTheirs: run.startedBy.kind === 'person' && run.startedBy.id === me, moment: times.moment })}</Notice>}
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
@@ -395,7 +405,7 @@ function Told({ area, me, run, ask, at, followed, times, depth, rest, starts, ag
     if (depth === 'agents') return <OpenPage page={AGENTS} area={area} run={run} events={events} words={words} />
     if (depth === 'files' && hasFiles(area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
     if (depth === 'events') return <OpenPage page={EVENTS} events={events} index={indexRun(events, words.names)} words={words} wanted={asked} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
-    return <StoryView items={depth === '' ? story : storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(wanted && { wanted })} {...(scores.size > 0 && { scores: { area: area.id, of: scores } })} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
+    return <Story items={depth === '' ? story : storyOf(events, words)} times={times} isWhole={depth === 'print'} {...(wanted && { wanted })} {...(scores.size > 0 && { scores: { area: area.id, of: scores } })} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(hasFiles(area) && { filePath: (file: string) => areaPath(area.id, 'runs', run.id, 'files', file) })} {...(isHere({ feature: 'sealed_box' }, area) && { runsAgain: { area: area.id, run: run.id } })} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
   }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0, asked, wanted, story, scores])
   if (run.recordDeleted) return null

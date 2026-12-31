@@ -1,5 +1,6 @@
 /** The words and small rules of a task's address and of what came in (AUT-1): no React, no window. */
-import type { TaskMessage, TaskMessageState, TaskOverview, TaskWaitReason } from '@nexgile/platform-client'
+import { TASK_TRIGGER_LIMITS, type TaskMessage, type TaskMessageState, type TaskOverview, type TaskWaitReason } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { codeOf, invalidPaths, reasonOf } from '../../shell/errors'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 
@@ -24,6 +25,7 @@ export const stateOf = (message: Pick<TaskMessage, 'state' | 'nothingNew'>): { k
   message.state === 'finished' && message.nothingNew ? { key: 'cloud.taskStarts.state.nothingNew', tone: 'default' } : STATES[message.state]
 
 export const REASONS: Readonly<Record<NonNullable<TaskMessage['reason']>, string>> = {
+  loop_guard: 'cloud.taskStarts.reason.loopGuard',
   signature_missing: 'cloud.taskStarts.reason.signatureMissing',
   signature_wrong: 'cloud.taskStarts.reason.signatureWrong',
   signature_old: 'cloud.taskStarts.reason.signatureOld',
@@ -59,8 +61,10 @@ const PROBLEMS: Readonly<Record<string, string>> = {
   stale: 'cloud.taskStarts.problem.stale',
   not_found: 'cloud.taskStarts.problem.gone',
   task_off: 'cloud.taskStarts.problem.taskOff',
+  feature_disabled: 'cloud.taskStarts.triggers.kindOff',
 }
 const CONFLICTS: Readonly<Record<string, string>> = {
+  same: 'cloud.taskStarts.triggers.same',
   waiting: 'cloud.taskStarts.problem.waits',
   no_content: 'cloud.taskStarts.problem.noContent',
   too_many: 'cloud.taskStarts.problem.tooMany',
@@ -75,6 +79,7 @@ export function taskProblem(error: unknown): AgentsProblem {
   const code = codeOf(error) ?? ''
   const reason = reasonOf(error) ?? ''
   if (code === 'conflict' && CONFLICTS[reason]) return { key: CONFLICTS[reason] }
+  if (code === 'limit_reached') return { key: 'cloud.taskStarts.triggers.full', values: { number: formatNumber(TASK_TRIGGER_LIMITS.perTask) } }
   if (PROBLEMS[code]) return { key: PROBLEMS[code] }
   if (code === 'validation_failed') {
     const path = invalidPaths(error)[0] ?? ''

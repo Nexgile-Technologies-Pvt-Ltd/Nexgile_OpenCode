@@ -202,7 +202,12 @@ Below its title, a result names the spec and the section it is in: most specs ha
 Of two documents of one name each has its short name beside it, "Basket (basket)" and "Basket (basket-2)", and of two things found by
 one name that have no key, such as two test runs, each has the day it was last changed.
 
-The box stands beside a document, where the same keys bring it, and the bar of every other page of
+With `specs.full_depth` the box stands in the header of the window on every page of Specs, called **Search everything**
+(`HeaderSearch.tsx`), and no page has a search of its own beside it. In a window without the room for it, it is a button that
+leads to the page of the search. On a page of a project it looks in this project first; when nothing is there, its last line is
+**Search all projects**.
+
+Without the switch, the box stands beside a document, where the same keys bring it, and the bar of every other page of
 a project has a button in its place. The button and the keys lead to the page of the search with `project:<KEY>` filled in and the cursor
 after it. There the keys mark all that stands in the field.
 

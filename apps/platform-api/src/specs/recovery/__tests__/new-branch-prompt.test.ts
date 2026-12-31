@@ -44,6 +44,9 @@ describe('a branch of a product without code', () => {
     expect(both).toContain('2. Feature exp [later]\n   To write: its page, with its purpose alone\n   What a person')
     expect(both).toContain('gets its purpose and no requirement')
     expect(both).toContain('**A feature marked `idea` is asked for by nobody.**')
+    // what people see first of a page is what it does, not that nobody asked for it
+    expect(both).toContain('begins as on every page, with what people do there')
+    expect(both).toContain('The last sentence of that section says that no document asks for it')
     const none = text(prompt(['app']))
     expect(none).not.toContain('gets its purpose and no requirement')
     expect(none).not.toContain('is asked for by nobody')
@@ -108,6 +111,18 @@ describe('the pages of the product', () => {
       language: 'en',
       ...over,
     }).join('\n')
+
+  test('WLK-1: what a person answered or decided is settled for a branch: a document that says something else is no flag any more', () => {
+    const s = newBranchLines(prompt(['app'])).join('\n')
+    expect(s).toContain('**Nobody is asked twice.**')
+    expect(s).toContain('that is a flag, unless a person settled it.')
+    expect(s.indexOf('**Nobody is asked twice.**')).toBeGreaterThan(s.indexOf('the other side is a flag of the kind contradicts'))
+  })
+
+  test('WLK-1: what people decided under Open points is told to these pages too, before they say the other thing', () => {
+    expect(pages()).not.toContain('## What people decided')
+    expect(pages({ decided: ['Decisions:', '- OP-1: exact or 2 percent?'] })).toContain('## What people decided\n\nDecisions:\n- OP-1: exact or 2 percent?')
+  })
 
   test('each page with its headings, and what somebody wrote on it already', () => {
     const s = pages()

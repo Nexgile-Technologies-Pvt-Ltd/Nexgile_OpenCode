@@ -83,6 +83,7 @@ import {
   isArtifactsNavigation,
   isWorkflowsNavigation,
   isWorkItemsNavigation,
+  isAllWorkNavigation,
   DEFAULT_NAVIGATION_STATE,
 } from '../../shared/types'
 import { addSessionAtom, forceSessionMessagesReloadAtom, sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
@@ -115,7 +116,7 @@ const alwaysActive = () => true
 const noSubscription = () => () => {}
 
 export type { NavigationState, SessionFilter }
-export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isSteeringNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation, isArtifactsNavigation, isWorkflowsNavigation, isWorkItemsNavigation }
+export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isSteeringNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation, isArtifactsNavigation, isWorkflowsNavigation, isWorkItemsNavigation, isAllWorkNavigation }
 
 // =============================================================================
 // Context

@@ -183,7 +183,7 @@ describe('session tool filtering helpers', () => {
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeDatabases: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeIncident: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
       expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
       // The agent that tries out what has no window does not get the screen (MCH-7)
       expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
@@ -205,6 +205,11 @@ describe('session tool filtering helpers', () => {
       expect(names({ includeRunSteps: true })).not.toContain('report_step');
       expect(names({ includeThreadReport: true, includeRunSteps: true, forThread: true })).toContain('report_step');
       expect(SESSION_TOOL_DEFS.find(d => d.name === 'report_step')?.safeMode).toBe('allow');
+      // AUT-6: report_incident only where the thread looks into an alarm, also in the mode that only reads.
+      expect(names({ includeThreadReport: true, includeRunSteps: true })).not.toContain('report_incident');
+      expect(names({ includeIncident: true })).not.toContain('report_incident');
+      expect(names({ includeThreadReport: true, includeIncident: true, forThread: true })).toContain('report_incident');
+      expect(SESSION_TOOL_DEFS.find(d => d.name === 'report_incident')?.safeMode).toBe('allow');
       // CWK-4: try_it_out only where a thread's change can be tried out, and what records it only for the agent that tries.
       expect(names({ includeThreadReport: true, includeRunSteps: true })).not.toContain('try_it_out');
       expect(names({ includeTryItOut: true })).not.toContain('try_it_out');

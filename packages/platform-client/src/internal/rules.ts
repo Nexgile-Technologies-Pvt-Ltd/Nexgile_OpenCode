@@ -8,10 +8,14 @@
  * beside the workspace and still knows, after a restart and while the platform is away, that nobody changed it. `RulesAnswer` is what is in it. The runner
  * joins the sets of each piece of work itself (`joinRules` of `@nexgile/shared/rule-sets`), because who asks for it changes from message to message.
  *
+ * CTL-13 (#2393): the rules for messages (docs/cloud/message-rules.md) come with the same answer, in `messages`, while their own switch is on. The runner says
+ * that it holds them (`held` with `messages`): one that is too old for them does not, and the page names its workspace.
+ *
  * Answers accept extra fields, as every runner answer does; a kind of rule that a runner does not know it cannot hold, and it says so (`unknown`).
  * Browser-safe: zod only, no Node imports.
  */
 import { z } from 'zod'
+import { MESSAGE_RULE_ACTIONS, MESSAGE_RULE_LIMITS, MESSAGE_RULE_KINDS } from '../schemas/message-rules.ts'
 import { RULE_DOORS, RULE_PLACES, RULE_SET_LIMITS, SetRules } from '../schemas/rule-sets.ts'
 
 /** The part of the routes after `/internal/v1/runner/`. */
@@ -35,6 +39,25 @@ export const HeldSetRules = SetRules.omit({ models: true, network: true })
   .extend({ models: z.array(z.string().max(300)).max(1_000).optional(), network: z.array(z.string().max(300)).max(1_000).optional() })
   .loose()
 
+/** What is looked for in a text before a model gets it, as the runner holds it. */
+export const HeldMessageRules = z.object({
+  rules: z.array(z.object({
+    id: Uuid,
+    name: z.string().max(MESSAGE_RULE_LIMITS.name),
+    /** Only for work for which this set holds, by its place in `sets`. Null: for all of it. */
+    set: z.number().int().min(0).nullable(),
+    /** `MessageRuleWhat`, without the address of a service: the platform asks it for the runner. */
+    what: z.object({ kind: z.enum(MESSAGE_RULE_KINDS).or(z.string().max(60)) }).loose(),
+    /** Null: a service decides. */
+    then: z.enum(MESSAGE_RULE_ACTIONS).nullable(),
+  })).max(MESSAGE_RULE_LIMITS.rules),
+  /** What holds for all of them (`MessageRulesForAll`). */
+  contact: z.string().max(MESSAGE_RULE_LIMITS.contact),
+  exceptions: z.array(z.string().max(MESSAGE_RULE_LIMITS.word)).max(MESSAGE_RULE_LIMITS.exceptions),
+  excerpts: z.boolean(),
+})
+export type HeldMessageRules = z.infer<typeof HeldMessageRules>
+
 export const RulesAnswer = z.object({
   org: Uuid,
   ws: Uuid,
@@ -54,6 +77,8 @@ export const RulesAnswer = z.object({
   automations: z.array(z.object({ id: Uuid, sets: Which })),
   /** For what comes in from outside through these doors. */
   doors: z.array(z.object({ id: z.enum(RULE_DOORS).or(z.string().max(40)), sets: Which })),
+  /** Left out: messages are not looked at in this organisation. */
+  messages: HeldMessageRules.optional(),
 })
 export type RulesAnswer = z.infer<typeof RulesAnswer>
 
@@ -67,5 +92,7 @@ export const RunnerRulesHeld = z.strictObject({
   refused: z.enum(RULES_REFUSALS).optional(),
   /** Kinds of rules in it that this runner does not know. */
   unknown: z.array(z.string().max(60)).max(50).optional(),
+  /** It holds the rules for messages too, every one of them. */
+  messages: z.literal(true).optional(),
 })
 export type RunnerRulesHeld = z.infer<typeof RunnerRulesHeld>

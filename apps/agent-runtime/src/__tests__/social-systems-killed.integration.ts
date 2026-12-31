@@ -134,9 +134,11 @@ async function putOff(count: number): Promise<void> {
 
 test('three programs are killed more than 50 times while they work in the four systems: each thing is there once, also what a yes let go out later', async () => {
   let [falls, runs, seconds] = [0, 0, 0]
-  // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look
+  const cut = () => line.cut.before + line.cut.after
+  // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look.
+  // Once more until enough has fallen in the middle of a call, too: how many do is chance
   for (const sign of ['K', 'L', 'M', 'N']) {
-    if (falls > 50) break
+    if (falls > 50 && cut() > 10) break
     const works = worksOf(sign, 9)
     runs += works.all.length
     const began = performance.now()
@@ -149,7 +151,7 @@ test('three programs are killed more than 50 times while they work in the four s
   }
   expect(falls).toBeGreaterThan(50)
   // else nothing was tried
-  expect(line.cut.before + line.cut.after).toBeGreaterThan(10)
+  expect(cut()).toBeGreaterThan(10)
   console.log(`${falls} falls in ${Math.round(seconds)} seconds, ${runs} runs, ${line.cut.before} calls cut on their way, ${line.cut.after} answers cut on their way back`)
   await programs.stopAll()
 })

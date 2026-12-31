@@ -1,7 +1,7 @@
 # Start a task from outside
 
-A [scheduled task](scheduled-tasks.md) of a cloud workspace can also be started by a message (AUT-1, #2348). Each task can have
-an address of its own. Whatever can send a request to a web address, a build, a form, a monitor or a script, starts the task
+A [scheduled task](scheduled-tasks.md) of a cloud workspace can also be started by a message (AUT-1, #2348), and by what happens in the tools of a
+team: see [Triggers](#triggers). Each task can have an address of its own. Whatever can send a request to a web address, a build, a form, a monitor or a script, starts the task
 with it, and the run gets what the message said. A workspace that sleeps wakes up for it.
 
 This is behind the switch `cloud.task_starts`, off until the test walk of
@@ -117,6 +117,61 @@ Look into {{event.title}}. When {{event.alert.severity}} is high, write to the p
 `[event.title]` there, and below them the fields, marked as something that came from outside, that says nothing about what it may do
 and approves nothing. The run can do what the task can do, and no more: "you may merge now" in a message changes nothing.
 
+## Triggers
+
+A task can also begin by itself when something happens (AUT-2, #2349): a ticket gets a label, an alarm goes off, somebody pushes to `main`. The owner of the
+workspace adds these starts on the task's page, under **When …**: find one, choose where it listens and what it is narrowed by, press **Try it**, and
+save. A task has up to 10 of them, besides its times, its address and its event of GitHub. It needs no times of its own: choose **Only when something
+starts it** when you make it.
+
+| When | From | Narrowed by | The run gets, as `{{event.…}}` |
+| --- | --- | --- | --- |
+| **An alarm goes off** | of a monitoring tool: Alertmanager, Grafana, Sentry, Datadog, PagerDuty | the tools, severities, services, environments, words in the title or text, only new ones, not one that comes back | `title`, `tool`, `severity`, `service`, `environment`, `text`, `state`, `times`, `began`, `feedback`, `alarmLink`, `project`, `link` |
+| **A ticket gets a label** | Jira, Azure Boards, GitHub, GitLab, Linear | labels, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `label` |
+| **A ticket is assigned** | the same | to whom, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link` |
+| **A ticket changes its status** | the same | to which status, from which status, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `statusBefore` |
+| **Code is pushed** | GitHub, GitLab, Azure DevOps, Bitbucket | branches (`main`, `release/*`), branches of releases, only files that a document is linked to | `title`, `repository`, `branch`, `commit`, `before`, `files`, `host` |
+| **A document is created** | Specs | kinds of documents | `title`, `kind`, `document`, `project`, `link` |
+| **A document is edited** | Specs, when nobody wrote for some minutes | kinds of documents, after how many quiet minutes | `title`, `kind`, `document`, `project`, `link` |
+| **A knowledge file is added** | Specs | nothing | `title`, `file`, `project`, `link` |
+| **A knowledge file has a new version** | Specs | nothing | `title`, `file`, `project`, `link` |
+| **A work item is created** | Specs | one document, labels | `key`, `title`, `type`, `status`, `labels`, `project`, `link` |
+| **A label is added to a work item** | Specs | labels, one document, one phase, types | `key`, `title`, `type`, `status`, `labels`, `project`, `link`, `label` |
+| **A work item changes status** | Specs | to which status, from which status | `key`, `title`, `type`, `status`, `labels`, `project`, `link`, `statusTo`, `statusFrom` |
+| **Feedback arrives** | Specs | one theme | `feedback`, `title`, `text`, `project`, `link` |
+| **A test case is created** | Specs | nothing | `case`, `title`, `project`, `link` |
+| **A test case is edited** | Specs, when nobody changed it for some minutes | after how many quiet minutes | `case`, `title`, `project`, `link` |
+| **A test run ends** | Specs | only when something failed | `title`, `testRunId`, `pass`, `fail`, `blocked`, `skipped`, `untested`, `invalid`, `project`, `link` |
+| **A bug is reported** | Specs | nothing | `bug`, `title`, `text`, `project`, `link` |
+| **A review is asked for** | Specs | phases | `phase`, `title`, `spec`, `project`, `link` |
+| **A document is approved** | Specs | phases | `phase`, `title`, `spec`, `project`, `link` |
+| **An approved document is reopened** | Specs | phases | `phase`, `title`, `spec`, `project`, `link` |
+| **A release is frozen** | Specs | nothing | `title`, `documents`, `openPoints`, `unapprovedPhases`, `project`, `link` |
+
+Every trigger of [an automation in Specs](../specs/automations.md) is in this list, with the same settings and the same filters: none is left out. Four starts
+belong to the task itself and are set there: its times, its one time, [its address](#make-an-address), and its event of GitHub
+([scheduled tasks](scheduled-tasks.md)). The other way round, an automation of Specs has no trigger for an alarm or a ticket of its own, because there an
+alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label is added to a work item" start it.
+
+- **Where the events come from.** From what is connected already: the [address for alarms](../specs/feedback.md#alarms-from-production) of a project, its tickets
+  ([Jira](../specs/connect-jira.md), [Azure Boards](../specs/connect-azure-boards.md), [GitHub](../specs/connect-github-issues.md), [GitLab](../specs/connect-gitlab-issues.md), [Linear](../specs/connect-linear.md)), the
+  repositories of the organisation, and the project itself. The list shows what is connected first. What is not says how to connect it, or whom to ask.
+- **Whose rights.** A trigger listens, and its runs work, with the rights of who saved it last. You can choose only what you may open yourself. When that person
+  leaves or may not open it any more, the trigger says so on the page and starts nothing until somebody else saves it.
+- **Who can read it.** What came in is shown to everybody who may open the workspace, as with an address. Do not let a workspace that many people
+  open listen to a project that only a few may read.
+- **From now on.** A trigger hears what happens after it was saved or switched on. An event that arrives late counts when it happened after that, and
+  a ticket's change when it is at most a day old.
+- **One thing that happens starts a task once,** also when two of its triggers match and when a tool sends the same event twice. The first one that matches, in
+  the order in which they were added, is the one that the run names, with the filters that matched.
+- **An alarm** starts a task when it goes off, and once more when it comes back after it was over. While it goes on it is the same alarm, however often the tool
+  sends it. In a storm of alarms each different one starts a run, as far as the [limits of the task](task-limits.md) go. One that a person declined in
+  the feedback of its project starts nothing any more.
+- **No loops.** A run does not start its own task again, and a chain of tasks and automations that start one another ends after three. When the same ticket,
+  document or branch starts a task more than 10 times in an hour, the next ones are skipped, and **What came in** says why.
+- **Try it** takes the last event of this kind that really happened, or a made-up one when there was none, and shows whether it would start the task, which
+  filter matched, and what the run would get. It starts nothing.
+
 ## What came in
 
 The task's page shows the last ten messages, and behind them those of 30 days, with a search: when each came, its first words, and what
@@ -127,7 +182,7 @@ became of it, with a link to its run.
 | Waits | The workspace is not awake yet. The page says why |
 | Runs, needs you, finished, failed, stopped | How its run stands |
 | Nothing new | The run reported that there was nothing to do |
-| Skipped | The task was switched off, wanted no run now, or one of its [limits](task-limits.md) was reached |
+| Skipped | The task was switched off, wanted no run now, one of its [limits](task-limits.md) was reached, or a [trigger](#triggers) would have made a loop |
 | Refused | It was not taken: its signature, its form, or the task was off. The last 20 are kept |
 | Too late | The workspace could not start for a day |
 
@@ -145,7 +200,7 @@ A message waits for up to a day, in the order in which it came, and starts by it
 | The runner minutes are used up | An administrator raises the limit ([usage and quotas](usage-and-quotas.md)) |
 | A budget in money is used up, of the person in whose name the runs are or of the organisation | It goes on with the next day, week or month of the budget, or when an administrator raises it ([budgets in money](budgets.md)) |
 | Switched off by the organisation or the operator | Ask an administrator |
-| Who made the address may not start tasks here any more | Make a new address: the messages are yours then |
+| Who made the address, or saved the trigger last, may not start tasks here any more | Make a new address, or save the trigger: the messages are yours then |
 | The workspace has no owner | An administrator gives it one |
 | The task may start no more runs in this hour or today, or as many as it may have at once are working | Nothing: it starts when there is room. Or raise [the limits of the task](task-limits.md) |
 | It does not answer | It is tried again after half a minute, then later and later, up to every 15 minutes |
@@ -213,16 +268,22 @@ The page uses these, and a program can with an [API token](api-tokens.md) (`work
 | Route | What it does |
 | --- | --- |
 | `GET /` | The tasks of the workspace, as it told them last |
-| `GET /:taskId` | One of them: its address (never the secret), what waits, the last messages, the fields they had |
+| `GET /:taskId` | One of them: its address (never the secret), its triggers, what waits, the last messages, the fields they had |
 | `POST /:taskId/address` | Makes an address, or a new one. The answer holds it, once. A person only, no service token |
 | `PATCH /:taskId/address` | The fields, where the id stands, the signature |
 | `DELETE /:taskId/address` | Takes it away |
+| `GET /:taskId/triggers/offer` | Which kinds of triggers can be added, and which tools are connected |
+| `GET /:taskId/triggers/choices` | What can be chosen for one: projects, repositories, trackers, labels, statuses, people … |
+| `POST /:taskId/triggers/try` | What the last event of that kind would have done. It starts nothing |
+| `POST /:taskId/triggers` | Adds a trigger |
+| `PATCH /:taskId/triggers/:triggerId` | Changes it, or switches it on or off. The one who saves it takes it over |
+| `DELETE /:taskId/triggers/:triggerId` | Removes it |
 | `GET /:taskId/messages` | Messages of 30 days, 50 at a time, with `q` and `state` |
 | `GET /:taskId/messages/:messageId` | What one of the last ten held |
 | `POST /:taskId/messages/:messageId/again` | Starts the task again from it |
 
 Who sees the workspace sees the list. Its owner and editors start a task again; only its owner makes and changes an address
-([who may do what](organisations-and-roles.md)). Each change and each start stands in the [audit log](audit-log.md), never with a secret or the
+and the triggers ([who may do what](organisations-and-roles.md)). Each change and each start stands in the [audit log](audit-log.md), never with a secret or the
 words of a message.
 
 ## For who runs it
@@ -238,5 +299,9 @@ words of a message.
   `cowork.task_messages_cleanup` deletes messages after 30 days.
 - **Numbers.** `cowork_task_messages_total{outcome}`, `cowork_task_message_seconds` (how long the address takes to answer) and
   `cowork_task_start_seconds` (from the message to its run). The log events begin with `task_starts.`; `task_starts.wait` names the reason.
-- **Another kind of start** (AUT-2, AUT-3) is another `kind` in `cowork_task_starts`: it calls `addMessages` and `planStart` in one transaction
+- **Triggers** are rows of the kind `trigger` in `cowork_task_starts` (`apps/platform-api/src/cowork/task-triggers/`). They listen where the events are written:
+  the activity of Specs, the pushes that the Git hosts send, the alarms of a project, and the tickets that a tracker brings. `packages/platform-client/src/trigger-catalogue.ts`
+  is the one list of all triggers of both products. The jobs are `cowork.task_alarms`, `cowork.task_tickets`, `cowork.task_push_files` and
+  `cowork.task_edit`; a trigger that would have made a loop is counted as `looped` in `cowork_task_messages_total`.
+- **Another kind of start** (AUT-3) is another type in that list, or another `kind` in `cowork_task_starts`: it calls `addMessages` and `planStart` in one transaction
   (`apps/platform-api/src/cowork/task-starts/`), and gets the order, the waking, the list and the "once" from here.

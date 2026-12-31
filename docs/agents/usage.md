@@ -79,7 +79,7 @@ The page **Cost** of the Console begins with this month by agent, beside the day
 | --- | --- |
 | Time | A time with a name, such as **Last quarter**, one month, or **Two days…**. [Any days](#any-days) says which days that are, and they stand above the table |
 | beside | The time before, the same days a year ago, or nothing. The runs and the cost say by how many per cent they changed. Whoever puts the pointer on it, or hears the page, gets the number of before |
-| by, then | One grouping, and a second one within it. A line opens and shows what is in it; the first one is open. **Person** is there for administrators and auditors |
+| by, then | One grouping, and a second one within it. A line opens and shows what is in it; the first one is open. **Person** is there for administrators and auditors. **Choice of a connection** says what the runs with each of [several accounts](connection-choices.md) cost |
 | Columns | Nine of twenty stand there, until somebody chooses others. The browser remembers them, and they stand in the address |
 
 - People do not add up. When they stand in two lines, **All together** says how many are in both.
@@ -244,7 +244,7 @@ The month that runs is not over: `isOver` in the JSON says so. Fetch a month fro
 ## For whoever runs the Runtime
 
 - **Size.** One row for each day, agent, model, person and release that there was, eight at the most when many run at once. A month with 1.2 million runs is read in under a second.
-- **Reports for any days** with 5 million runs in a year take 6 to 12 seconds on a machine with four processors, and 21 seconds by person and agent. While three of them take longer than eight seconds, a program begins no other one: whoever asks hears that others wait (503, `reports_wait`).
+- **Reports for any days** with a million runs in a year take 1.5 to 3 seconds on a machine with four processors, and with 5 million 6 to 8 seconds, also by person and agent. While three of them take longer than eight seconds, a program begins no other one: whoever asks hears that others wait (503, `reports_wait`).
 - **Time.** Each call that is written down takes about one millisecond more.
 - **Where it is.** [The tables](database.md) `usage_areas`, `usage_lines`, `usage_days`, `usage_runs` and `usage_gone`. They are in each [backup](restore.md).
 - **Switched off again**, the counting goes on so that no month has a hole, and nobody sees it. Months still go when they are too old, and so do the names of people who left.

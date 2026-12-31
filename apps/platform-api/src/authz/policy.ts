@@ -107,6 +107,9 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'security.read': ALL,
   'security.write': WRITERS,
   'security.manage': ADMINS,
+  'incidents.read': ALL,
+  'incidents.write': WRITERS,
+  'incidents.manage': ADMINS,
   // CTL-3: in a workspace that they were let into (modules/runners/access.ts)
   'cowork.threads.start': WRITERS,
   'cowork.comment': WRITERS,

@@ -175,3 +175,19 @@ test('what a person changed in a workspace is in the audit log, with their name 
     [null, { change: 'packages_removed', packages: ['jq'], count: 1 }],
   ])
 })
+
+test('who turned a database beside a workspace on, changed or emptied it is in the audit log, and nothing that is in it', async () => {
+  const ws = await s.workspace()
+  const tell = (data: object, userId?: string) => s.tellEvent(ws, 'side_service.changed', data as Record<string, unknown>, userId ? { userId } : {})
+  await tell({ service: 'postgres', change: 'on', version: '16' }, s.P.editor.userId)
+  await tell({ service: 'postgres', change: 'emptied', version: '16' }, s.P.outsider.userId)
+  await tell({ service: 'redis', change: 'off', version: '7' })
+  expect((await tell({ service: 'oracle', change: 'on', version: '23' })).body.rejected).toHaveLength(1)
+  expect((await tell({ service: 'mysql', change: 'on', version: '8.4', password: 'x' })).body.rejected).toHaveLength(1)
+  const rows = (await auditRows(s.w.t.admin, s.A, 'workspace.side_service_changed')).filter((r) => r.target_id === ws)
+  expect(rows.map((r) => [r.actor_id, r.details])).toEqual([
+    [s.P.editor.userId, { service: 'postgres', change: 'on', version: '16' }],
+    [null, { service: 'postgres', change: 'emptied', version: '16' }],
+    [null, { service: 'redis', change: 'off', version: '7' }],
+  ])
+})

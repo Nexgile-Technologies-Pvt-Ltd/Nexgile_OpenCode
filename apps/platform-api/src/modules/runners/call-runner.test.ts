@@ -587,6 +587,31 @@ describe('subscribeRunner', () => {
     expect(await pending).toEqual({ value: undefined, done: true })
   })
 
+  it('a connection that is lost while the reader is busy with the push before it ends no process: they hear it at their next look (#2287)', async () => {
+    const other = await startTestRunner()
+    const h = harness({ running: () => ({ endpoint: other.endpoint(), runnerInstanceId: RID, readyAt: null }) })
+    const unheard: unknown[] = []
+    const hears = (reason: unknown) => void unheard.push(reason)
+    process.on('unhandledRejection', hears)
+    try {
+      const it = h.calls.subscribeRunner(target, 'test:tick', asUser)[Symbol.asyncIterator]()
+      const first = it.next()
+      await until(() => other.connected() === 1)
+      other.push('test:tick', 'a')
+      expect(await first).toEqual({ value: 'a', done: false })
+      // as an agent's answer does it: the next push is asked for, then this one is written down
+      const next = it.next()
+      other.close()
+      await until(() => h.calls.openConnections() === 0)
+      await Bun.sleep(20)
+      expect(unheard).toEqual([])
+      expect((await failure(next)).reason).toBe('disconnected')
+      expect((await failure(it.next())).reason).toBe('disconnected')
+    } finally {
+      process.off('unhandledRejection', hears)
+    }
+  })
+
   it('listens before the call that follows it is sent, also when looking up the runner takes longer for the subscription', async () => {
     let asked = 0
     const h = harness({

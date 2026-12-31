@@ -578,6 +578,40 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     expect(asked).toEqual([]);
   });
 
+  it('DOR-9: a thread whose commits go onto the branch of an open pull request pushes onto that one branch, never by force', async () => {
+    git('checkout', '-qB', BRANCH);
+    const onto = { own: BRANCH, branch: 'feature/rounding' };
+    const own = { branches: [BRANCH], worktrees: [repo], onto };
+    const check = { ...threadOf([BRANCH]), threadBranches: () => own };
+    for (const command of [
+      `git push origin ${BRANCH}:feature/rounding`, `cd ${repo} && git push origin ${BRANCH}:feature/rounding 2>&1 | tail -5`, 'git push origin HEAD:feature/rounding',
+      `git -C ${repo} push origin refs/heads/${BRANCH}:refs/heads/feature/rounding`, `git push origin ${BRANCH}`,
+    ]) expect([command, isOwnBranchPush(command, own, repo)]).toEqual([command, true]);
+    for (const command of [
+      `git push origin +${BRANCH}:feature/rounding`, `git push --force origin ${BRANCH}:feature/rounding`, `git push --force-with-lease origin ${BRANCH}:feature/rounding`, `git push origin ${BRANCH}:main`,
+      'git push origin HEAD:main', 'git push origin :feature/rounding', 'git push origin main:feature/rounding', `git push upstream ${BRANCH}:feature/rounding`, `git push origin ${BRANCH}:feature/rounding main`,
+      `git push origin ${BRANCH}:feature/rounding:x`, `git push origin ${BRANCH}:refs/tags/feature/rounding`, `git push origin ${BRANCH}:feature/rounding && git push origin main`,
+    ]) {
+      expect([command, isOwnBranchPush(command, own, repo)]).toEqual([command, false]);
+      expect((await applyGuardedModeCheck(allow, bash(command), check)).type).not.toBe('allow');
+    }
+    // the reviewer decides it, as the push of its own branch
+    asked.length = 0;
+    expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}:feature/rounding`), check)).toBe(allow);
+    expect(asked).toHaveLength(1);
+    // one that names no branch, or only that one, is told how; nobody is asked
+    for (const command of ['git push', 'git push -u origin HEAD', 'git push origin feature/rounding', 'npm test && git push origin feature/rounding']) {
+      const result = await applyGuardedModeCheck(allow, bash(command), check);
+      expect([command, result]).toMatchObject([command, { type: 'block' }]);
+      expect(result.type === 'block' && result.reason).toEndWith(`only when it names both branches and is a command of its own: git push origin ${BRANCH}:feature/rounding`);
+    }
+    expect(asked).toHaveLength(1);
+    // a thread that was not started for it asks a person, as ever
+    expect(await applyGuardedModeCheck(allow, bash(`git push origin ${BRANCH}:feature/rounding`), threadOf([BRANCH]))).toMatchObject({ type: 'prompt', autoModeRisk: 'irreversible' });
+    git('config', 'remote.origin.push', `refs/heads/${BRANCH}:refs/heads/main`);
+    expect(isOwnBranchPush(`git push origin ${BRANCH}:feature/rounding`, own, repo)).toBe(false);
+  });
+
   it('isOwnBranchPush: exactly the landing push, in a repository whose origin maps no push elsewhere', () => {
     const own = { branches: [BRANCH], worktrees: [repo] };
     expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, repo)).toBe(true);

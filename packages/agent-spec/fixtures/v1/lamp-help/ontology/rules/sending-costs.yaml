@@ -1,0 +1,22 @@
+id: sending-costs
+title: What sending costs
+input:
+  type: object
+  properties:
+    country: { type: string, enum: [DE, AT, other] }
+  required: [country]
+output:
+  type: object
+  properties:
+    costs: { type: string, format: decimal, currency: EUR }
+  required: [costs]
+table:
+  fits: first
+  rows:
+    - { id: at-home, when: { country: DE }, then: { costs: "4.90" } }
+    - { id: austria, when: { country: AT }, then: { costs: "9.90" } }
+  otherwise: { costs: "19.90" }
+state: approved
+source: { kind: document, ref: help.md }
+owner: role:service-head
+valid: { from: 2026-01-01, until: null }

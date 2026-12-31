@@ -6,13 +6,13 @@
 import { randomUUID } from 'node:crypto'
 import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { type JsonObject, NotNow } from '../contracts/index.ts'
-import { marksWithWords } from '../quality/words.ts'
+import { marksWithWords, whyNotGood } from '../quality/words.ts'
 import { readCaseKey } from '../record/index.ts'
 import { getRelease, getRun, isAway, isCaseHeld, isRunDeleted, type MadeCaseSet, type MadeRunOfSet, type ReplacedInSet, type SetRunSays } from '../store/index.ts'
 import { type Body, closeBody } from './body.ts'
 import { buildCase, canBeTest } from './build.ts'
 import { canCover, touchedBy } from './cover.ts'
-import { type CaseTestDeskOptions, peopleOf } from './desk.ts'
+import { aboutCase, type CaseTestDeskOptions } from './desk.ts'
 import { doublesIn, formOf } from './doubles.ts'
 import { type Finder, strictFinder } from './finder.ts'
 import { leftIn, lookedAtByRules, titleOfCase } from './given-out.ts'
@@ -175,12 +175,14 @@ async function readCase(options: SetMakerOptions, packages: PackagesOfSet, areaI
   if (!its) return { state: 'cannot', reason: 'no_workflow' }
   const seen = await seeCase({ store, record, files, content }, { areaId, runId }, signal)
   if (!seen) return deleted
-  const { people, rolesOfStarter } = await store.inArea(areaId, (tx) => peopleOf(tx, seen), 'case_sets.people')
+  const { people, ...about } = await store.inArea(areaId, (tx) => aboutCase(tx, seen), 'case_sets.people')
   const marks = await marksWithWords({ store, keys }, areaId, [{ runId, caseId: run.caseId }], () => true)
+  const notGood = await whyNotGood({ store, keys }, areaId, { runId, caseId: run.caseId, agent: null })
   try {
-    const built = buildCase(its.pkg, seen, { rolesOfStarter })
+    const built = buildCase(its.pkg, seen, about)
     if ('problem' in built) return { state: 'cannot', reason: built.problem }
-    const said = marks.flatMap(({ why }) => (why ? [why] : []))
+    // whoever says whether the end of the run was right has to know what was wrong with it
+    const said = [...marks.flatMap(({ why }) => (why ? [why] : [])), ...notGood.map(({ title, reason }) => `The judge ‘${title}’ did not find it good: ${reason}`)]
     if (said.length > 0) built.data.said = said
     const bytes = Buffer.byteLength(JSON.stringify(built.data))
     // the file has more around it, never less

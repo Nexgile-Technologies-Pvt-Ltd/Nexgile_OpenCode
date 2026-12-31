@@ -1,0 +1,28 @@
+/**
+ * What the machine of a cloud workspace has beside its commands, for the agent's instructions (`prompts/environment-section.ts`): Docker and system
+ * packages (MCH-5), and databases (MCH-6). The cloud runner says it (`setWorkspaceMachine`); nobody does so on the desktop. Read each time instructions
+ * are written, because a person may turn each of them on and off while chats are open.
+ */
+export interface WorkspaceDatabase {
+  /** "PostgreSQL 16" */
+  name: string
+  kind: 'postgres' | 'mysql' | 'redis'
+  port: number
+  /** The variables in which every command finds it. */
+  variables: readonly string[]
+}
+
+export interface WorkspaceMachineFacts {
+  docker: boolean
+  packages: boolean
+  /** Those that are on; null: this workspace cannot have any. */
+  databases: readonly WorkspaceDatabase[] | null
+}
+
+let read: (() => WorkspaceMachineFacts) | null = null
+
+export function setWorkspaceMachine(next: (() => WorkspaceMachineFacts) | null): void {
+  read = next
+}
+
+export const workspaceMachine = (): WorkspaceMachineFacts | undefined => read?.()

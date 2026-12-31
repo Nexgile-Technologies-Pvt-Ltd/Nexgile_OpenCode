@@ -28,6 +28,8 @@ export const nameOf = (release: Release): string => `${release.package}@${releas
 export const listed = (names: readonly string[], word: string): string => `the ${word}${names.length === 1 ? '' : 's'} ${names.join(', ')}`
 /** Roles of models that only stand in for others, and that nobody has set up. */
 export const reserveNote = (roles: readonly string[], area: string): string[] => (roles.length === 0 ? [] : [`The settings of the Runtime name no model for ${listed(roles, 'role')} in ${area}. It only stands in when another model is away, so everything works without it.`])
+/** Keys of the area with which its steps encrypt or sign (docs/agents/protect.md). A Runtime of an older version does not say it. */
+export const keyNote = (keys: readonly string[] = [], area: string): string[] => (keys.length === 0 ? [] : [`${area} does not have ${listed(keys, 'key')}, so the steps that encrypt or sign with ${keys.length === 1 ? 'it' : 'them'} fail. An administrator makes ${keys.length === 1 ? 'it' : 'them'} in the Console, on the page "Secrets".`])
 /** Agents and workflows of a release that may not use a system yet, as the Runtime names them. */
 export interface MissingAccess { kind: 'agent' | 'workflow'; id: string; title: string; connections: string[] }
 /** A Runtime of an older version does not say it. */

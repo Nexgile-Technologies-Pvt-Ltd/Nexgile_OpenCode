@@ -165,6 +165,11 @@ describe('two levels of it', () => {
     const [much, little] = [judgedRulesOf({ own: [OWN], away: 'go_on', most: { usd: '0.01', seconds: 20 } }), judgedRulesOf({ own: [{ ...OWN, name: 'Other', rule: 'Nobody says another thing.' }], away: 'go_on', most: { usd: '0.000001', seconds: 1 } })]
     for (const both of [joinJudged(much, little)!, joinJudged(little, much)!]) expect([both.away, both.most]).toEqual(['go_on', { usd: '0.01', seconds: 20 }])
   })
+  test('one sentence with two severities is one rule with the severer one, whichever level says it', () => {
+    const [high, low] = (['high', 'low'] as const).map((severity) => judgedRulesOf({ own: [{ ...OWN, severity }] })) as [ReturnType<typeof judgedRulesOf>, ReturnType<typeof judgedRulesOf>]
+    for (const both of [joinJudged(high, low)!, joinJudged(low, high)!]) expect(both.own.map(({ name, severity }) => [name, severity])).toEqual([[OWN.name, 'high']])
+    expect([looserJudged(high, low).map(({ path }) => path), looserJudged(low, high)]).toEqual([[['own', OWN.name]], []])
+  })
   test('two sentences with one name are two rules', () => {
     const both = joinJudged(judgedRulesOf({ own: [OWN] }), judgedRulesOf({ own: [{ ...OWN, rule: 'No discount above 20 percent is promised.' }] }))!
     expect(both.own.map(({ name }) => name)).toEqual([OWN.name, `${OWN.name} (2)`])

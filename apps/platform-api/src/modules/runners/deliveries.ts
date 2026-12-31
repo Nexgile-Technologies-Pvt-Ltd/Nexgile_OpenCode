@@ -40,6 +40,7 @@ import { relayedServerUrl } from '../../relay/workspace-git.ts'
 import { IMPORT_TOKEN_USER, importsBaseUrl, signImportToken } from '../../specs/code-imports/token.ts'
 import { inWorkspace } from '../../specs/code-imports/workspaces.ts'
 import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
+import { secretsOf } from '../rule-sets/hold.ts'
 import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
 import type { WorkspaceRow } from './store.ts'
@@ -298,7 +299,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
           select id from workspaces where org_id = ${tx.orgId} and id = ${p.homeWorkspaceId} and state <> 'deleted'`
         if (ws.length === 0) throw new ApiError('not_found')
-        const { env, platformEnv, version } = await o.keys.secrets.resolveWithVersion(tx, p.homeWorkspaceId)
+        const { env, platformEnv, version } = await o.keys.secrets.resolveWithVersion(tx, p.homeWorkspaceId, await secretsOf(tx, p.homeWorkspaceId))
         const first = await tx.named('runners.delivery_record')<{ version: string }>`
           insert into runner_deliveries (org_id, runner_instance_id, kind, version, delivered_at)
           values (${tx.orgId}, ${p.runnerInstanceId}, 'secrets', ${version}, ${at})

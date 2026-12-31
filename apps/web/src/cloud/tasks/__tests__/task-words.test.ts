@@ -24,6 +24,10 @@ describe('the words', () => {
     expect(say(409, 'stale')).toBe(texts['cloud.taskStarts.problem.stale']!)
     expect(say(404, 'not_found')).toBe(texts['cloud.taskStarts.problem.gone']!)
     expect(say(409, 'conflict', { reason: 'waiting' })).toBe(texts['cloud.taskStarts.problem.waits']!)
+    // AUT-2: a trigger that is there already, one too many, and a kind that is switched off
+    expect(say(409, 'conflict', { reason: 'same' })).toBe(texts['cloud.taskStarts.triggers.same']!)
+    expect(taskProblem(Object.assign(new Error('x'), { status: 422, code: 'limit_reached' }))).toEqual({ key: 'cloud.taskStarts.triggers.full', values: { number: '10' } })
+    expect(say(403, 'feature_disabled')).toBe(texts['cloud.taskStarts.triggers.kindOff']!)
     expect(say(500, 'internal')).toBeTruthy()
   })
 })

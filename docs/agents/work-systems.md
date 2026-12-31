@@ -826,6 +826,28 @@ A personal access token of one person works as `key` too. It may do what the per
 - **Starts** ask every five minutes: a new row, a changed row, a new comment on a page. `field` and `value` hold a start to the rows with a state, such as `Status` and `Done`. Changes within one minute are told once, when the minute is over. Comments on single words of a text are not told.
 - **Limits.** Notion takes 180 calls a minute of one connection, and three questions a second to one database. The connection waits by itself.
 
+### Databases, their columns, and single blocks
+
+A project or an agent can also make a database, change its columns, copy a page or a template, and work with one block of a text. These actions stand beside those for pages and rows, each with a switch of its own on the page of the connection.
+
+- **A new database** gets its columns at once, each with a kind: `text`, `number`, `choice`, `choices`, `status`, `checkbox`, `day`, `people`, `relation`, `link`, `mail`, `phone`, `files`, `place`, `formula`, `sum`, and those that Notion fills, such as `made_at`. The column of the titles is there in any case, and `titleField` names it. A relation says with `to` to which database it goes, and a sum goes `through` a relation to a `field` over there.
+- **A column that becomes another kind** keeps what the new kind can hold. The Runtime reads every value first and writes back those that Notion itself would lose. When some row has something that the new kind cannot hold, nothing is changed, and the step says in how many rows and in which one. `mayLose: true` allows it, and the result counts them (`lost`). This works for up to 1,000 rows with a value.
+- **What Notion does not allow**, the step says before it asks: the title stays the title and cannot be deleted, a place never becomes something else, and a column over which others calculate goes only after them.
+- **A choice that rows still have** is taken away only with `mayLose`.
+- **A copy of a page** is made by Notion, with everything on it. `make-row-from-template` fills a new row from a template of its database. Notion needs a moment for both, and the step waits until the text is there.
+- **Blocks** are the paragraphs, headings and lines of a page, each with a number. `read-blocks` gives them with the kind and the text, down to four levels. `add-blocks` puts new ones behind another one (`after`), at the start or at the end. A block changes its words and whether it is done, and never its kind. A deleted one lies in the trash, and `restore-block` takes it out.
+- **An answer to a comment** stands in the same thread. Notion shows a connection no comment that is settled.
+
+These limits are checked before the call, so that nothing is done by halves ([the document of Notion](https://developers.notion.com/reference/request-limits)):
+
+| | Limit |
+| --- | --- |
+| A piece of text | 2,000 characters. A longer one is sent in pieces that stand together |
+| Blocks in one call | 100, in at most two levels below each other. `change-text` with `addText` takes more |
+| Choices of a column | 1,000, each with 1 to 100 characters and without a comma |
+| Rows whose values are looked at before a column changes | 1,000 |
+| A file | 20 MB |
+
 ### When something is refused
 
 | What the step says | What it means | What to do |

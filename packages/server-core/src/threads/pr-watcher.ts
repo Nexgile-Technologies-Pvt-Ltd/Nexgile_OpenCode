@@ -63,14 +63,19 @@ import {
 } from '@nexgile/shared/threads/pr-watch'
 import { prBaseBranch, requestHostOf, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@nexgile/shared/threads/types'
+import type { CodeCheck } from '@nexgile/shared/threads/code-check'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
 import { failedLogs } from './failed-checks'
 import type { ThreadGitHub } from './github'
+import { mayNotMergeItself, threadFrom } from './rules'
 
 export const PR_WATCH_FILE = 'pr-watch.json'
 export const PR_WATCH_VERSION = 1
 /** PRQ-11: how often a description is held against the team's template when that fails. */
 const TEMPLATE_TRIES = 3
+/** SCN-7: why Merge when ready waits. */
+const CODE_LIKE_PUBLIC = 'some of its new lines are like public code, and your organisation wants them written anew'
+const CODE_NOT_COMPARED = 'its new lines were not compared with public code yet, and your organisation wants that first'
 /** Keys kept per PR. */
 const SEEN_MAX = 1_000
 const DAY_MS = 24 * 60 * 60_000
@@ -100,6 +105,10 @@ export interface PrWatcherHost {
   resolveThread(workspaceId: string, projectId: string, threadId: string): Promise<unknown>
   /** PRQ-11: puts the description of a PR that the thread opened under the team's template; `base`: the branch it goes into. */
   followTemplate?(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget, base: string | undefined): Promise<void>
+  /** SCN-7: compares the new lines of a PR with public code, and keeps what was found in its text; undefined where nobody looks. */
+  followCode?(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget, at: { base?: string; head: string }): Promise<CodeCheck | undefined>
+  /** As `notifyThread`, in the app's own name. */
+  notifyFromApp?(workspaceId: string, projectId: string, threadId: string, text: string): boolean
   /** Looks for the PR of a thread whose lookup after its report did not come to its end. */
   lookUpPr?(workspaceId: string, projectId: string, threadId: string): Promise<void>
   /** The thread's PR was merged or closed: a Merge it grant for it ends. */
@@ -185,7 +194,9 @@ export class ThreadPrWatcher {
    * forgets the merges `gh` refused, so the next read tries again, and reads the PR now.
    */
   async setMergeWhenReady(workspaceId: string, projectIdOrSlug: string, threadId: string, on: boolean, personId?: string): Promise<ThreadRecord> {
-    const saved = await this.setSwitch(workspaceId, projectIdOrSlug, threadId, (pr) => {
+    const saved = await this.setSwitch(workspaceId, projectIdOrSlug, threadId, (pr, thread) => {
+      const refused = on && mayNotMergeItself([...threadFrom(thread), ...(personId ? [`person:${personId}`] : [])])
+      if (refused) throw new Error(refused)
       const { mergeWhenReady: _was, mergeWhenReadyBy: _by, ...rest } = pr
       const next: ThreadPr = on ? { ...rest, mergeWhenReady: true, ...(personId ? { mergeWhenReadyBy: personId } : {}) } : rest
       return next
@@ -200,7 +211,7 @@ export class ThreadPrWatcher {
     workspaceId: string,
     projectIdOrSlug: string,
     threadId: string,
-    change: (pr: ThreadPr) => ThreadPr,
+    change: (pr: ThreadPr, thread: ThreadRecord) => ThreadPr,
     entryChange?: (entry: PrWatchEntry) => void,
   ): Promise<ThreadRecord> {
     let saved: ThreadRecord | undefined
@@ -211,7 +222,7 @@ export class ThreadPrWatcher {
         const th = threads.find(t => t.id === threadId)
         if (!th) throw new Error(`Thread not found: ${threadId}`)
         if (!th.pr) throw new Error('This thread has no pull request.')
-        th.pr = change(th.pr)
+        th.pr = change(th.pr, th)
         saved = th
       })
       if (entryChange) {
@@ -352,6 +363,26 @@ export class ThreadPrWatcher {
       }
       const saved = this.save(workspaceId, project, thread.id, target, summary) ?? thread
 
+      // SCN-7: at each new commit; one that is held is looked at again, because the organisation may allow it meanwhile
+      const head = view.headRefOid
+      if (head && (entry.codeSeen !== head || entry.codeHeld)) {
+        try {
+          const checked = await this.host.followCode?.(workspaceId, projectId, thread.id, target, { ...(view.baseRefName ? { base: view.baseRefName } : {}), head })
+          if (checked && !checked.isOpen) entry.codeSeen = head
+          delete entry.codeHeld
+          if (checked?.refusal) {
+            entry.codeHeld = checked.isOpen ? CODE_NOT_COMPARED : CODE_LIKE_PUBLIC
+            if (!checked.isOpen && !seen.has(`code:${head}`)) {
+              this.tell(workspaceId, projectId, thread.id, pr.watch !== false, seen, [{ key: `code:${head}` }], () => where(checked.refusal!), 'app')
+              await this.host.turnStarted?.(thread.id)
+              keep({ ...entry, seen: [...seen].slice(-SEEN_MAX) })
+            }
+          }
+        } catch (error) {
+          this.host.log?.warn(`[threads] ${project.config.slug}: the new lines of #${pr.number} were not compared with public code: ${errorText(error)}`)
+        }
+      }
+
       // Failing checks and review comments, each told once; with watching off, marked as told.
       const watching = pr.watch !== false
       const freshChecks = failedChecks(view).filter(check => !seen.has(check.key))
@@ -393,7 +424,13 @@ export class ThreadPrWatcher {
         })
       }
 
-      if (mergeWhenReadyOn && await this.mergeWhenReady(saved, target, cwd, view, summary, entry, seen, say, project)) {
+      if (entry.codeHeld) {
+        // SCN-7: it is not ready: Merge when ready waits, and a person who turned it on reads why once for each commit
+        if (mergeWhenReadyOn && readyToMerge(view, summary) && !seen.has(`code-wait:${head}`)) {
+          say('merge_failed', { detail: entry.codeHeld })
+          seen.add(`code-wait:${head}`)
+        }
+      } else if (mergeWhenReadyOn && await this.mergeWhenReady(saved, target, cwd, view, summary, entry, seen, say, project)) {
         // Read again at the next tick: the merge resolves the thread.
         delete entry.polledAt
       } else {
@@ -462,6 +499,9 @@ export class ThreadPrWatcher {
     let method: ThreadMergeMethod
     try {
       if (may === 'no') throw new Error('Whoever turned on Merge when ready does not have the right to merge here.')
+      // CTL-6: a set of rules that came after somebody turned it on
+      const refused = mayNotMergeItself([...threadFrom(thread), ...(thread.pr?.mergeWhenReadyBy ? [`person:${thread.pr.mergeWhenReadyBy}`] : [])])
+      if (refused) throw new Error(refused)
       method = await this.github.mergeMethod(cwd, target.pr)
       await this.github.prMerge(cwd, target.pr, { method, head })
     } catch (error) {
@@ -515,9 +555,11 @@ export class ThreadPrWatcher {
     seen: Set<string>,
     fresh: T[],
     message: (fresh: T[]) => string,
+    from: 'host' | 'app' = 'host',
   ): void {
     if (fresh.length === 0) return
-    if (watching && !this.host.notifyThread(workspaceId, projectId, threadId, message(fresh))) return
+    const notify = (from === 'app' && this.host.notifyFromApp) || this.host.notifyThread
+    if (watching && !notify.call(this.host, workspaceId, projectId, threadId, message(fresh))) return
     for (const item of fresh) seen.add(item.key)
   }
 

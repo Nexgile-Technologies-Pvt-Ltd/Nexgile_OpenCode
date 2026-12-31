@@ -9,6 +9,7 @@ import { threadAppOwner } from '@nexgile/shared/threads/apps'
 import { standingAcross, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { SessionTimes } from '../identity/session-expiry.ts'
+import { rulesFor, within } from '../rule-sets/hold.ts'
 
 /** Rows of ended previews are kept this long; their names stay taken until then. */
 export const PREVIEW_KEPT_MS = 30 * 86_400_000
@@ -160,11 +161,19 @@ export async function capExpiry(tx: OrgTx, until: Date): Promise<number> {
 }
 
 /** Every open address with the place in its workspace of who made it. */
-export async function openWithMaker(tx: OrgTx): Promise<Array<{ id: string; audience: PreviewAudience; place: PersonPlace | null }>> {
-  const rows = await tx.named('previews.open_makers')<{ id: string; audience: PreviewAudience; role: WorkspaceRole | null; who: Standing | null }>`
-    select p.id, p.audience, a.role, ${standingAcross(tx)} as who from previews p left join workspace_access a on a.workspace_id = p.workspace_id and a.user_id = p.created_by left join memberships m on m.org_id = p.org_id and m.user_id = p.created_by
+export async function openWithMaker(tx: OrgTx): Promise<Array<{ id: string; workspaceId: string; createdBy: string | null; audience: PreviewAudience; place: PersonPlace | null }>> {
+  const rows = await tx.named('previews.open_makers')<{ id: string; workspaceId: string; createdBy: string | null; audience: PreviewAudience; role: WorkspaceRole | null; who: Standing | null }>`
+    select p.id, p.workspace_id as "workspaceId", p.created_by as "createdBy", p.audience, a.role, ${standingAcross(tx)} as who from previews p left join workspace_access a on a.workspace_id = p.workspace_id and a.user_id = p.created_by left join memberships m on m.org_id = p.org_id and m.user_id = p.created_by
     where p.org_id = ${tx.orgId} and p.kind = 'app' and p.ended_at is null`
-  return rows.map(({ id, audience, role, who }) => ({ id, audience, place: placeIn(role, who) }))
+  return rows.map(({ role, who, ...row }) => ({ ...row, place: placeIn(role, who) }))
+}
+
+/** The organisations that share something, and have a set of rules that says how far (CTL-6). */
+export async function orgsWithSharingRules(tx: Tx): Promise<string[]> {
+  const rows = await tx.named('previews.sharing_rules')<{ orgId: string }>`
+    select distinct s.org_id as "orgId" from org_rule_sets s where s.rules ? 'sharing' and exists (select 1 from org_rule_set_places g where g.org_id = s.org_id and g.set_id = s.id)
+      and exists (select 1 from previews p where p.org_id = s.org_id and p.kind = 'app' and p.ended_at is null)`
+  return rows.map((row) => row.orgId)
 }
 
 // ── for administrators ───────────────────────────────────────────────────────
@@ -310,7 +319,7 @@ export async function readVisit(tx: OrgTx, id: string, visitor: { userId: string
   const isDeleted = workspaceKind !== 'interactive' || state === 'deleted' || state === 'deleting' || desiredState === 'deleted'
   const rules = { ...PREVIEW_RULES, ...(owners && editors && { owners, editors }) }
   const gone = preview.endReason ?? (preview.expiresAt <= at ? 'expired' : isDeleted ? 'workspace_deleted' : makerBarredAt !== null || !(preview.kind === 'web_editor' ? mayUseEditor(maker) : mayThere(maker, 'cowork.browser.use')) ? 'creator_left'
-    : preview.kind === 'app' && !audiencesWithin(reachOf(rules, maker)).includes(preview.audience) ? 'rules' : null)
+    : preview.kind === 'app' && !audiencesWithin(within(reachOf(rules, maker), await rulesFor(tx, { workspaceId: preview.workspaceId, people: [preview.createdBy] }))).includes(preview.audience) ? 'rules' : null)
   const { audience } = preview
   // An editor is its person's alone, whatever others may do in the workspace
   const isShared = preview.kind === 'web_editor' ? userId !== null && preview.createdBy === userId : visitor === null ? audience === 'public' : place !== null || audience === 'org' || audience === 'public' || (audience === 'people' && isNamed)

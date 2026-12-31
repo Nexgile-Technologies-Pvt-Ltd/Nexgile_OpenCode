@@ -33,7 +33,7 @@ export function groupWords(t: TFunction, { cases, cause }: { cases: number; caus
 }
 
 export const CAME: Readonly<Record<Came, string>> = {
-  working: 'studio.improve.came.working', proposed: 'studio.improve.came.proposed', worse: 'studio.improve.came.worse', missing: 'studio.improve.came.missing', nothing: 'studio.improve.came.nothing', unfinished: 'studio.improve.came.unfinished', taken: 'studio.improve.came.taken', refused: 'studio.improve.came.refused',
+  working: 'studio.improve.came.working', proposed: 'studio.improve.came.proposed', same: 'studio.improve.came.same', worse: 'studio.improve.came.worse', missing: 'studio.improve.came.missing', nothing: 'studio.improve.came.nothing', unfinished: 'studio.improve.came.unfinished', taken: 'studio.improve.came.taken', refused: 'studio.improve.came.refused',
 }
 
 /** How the look ended, when it is not complete. */

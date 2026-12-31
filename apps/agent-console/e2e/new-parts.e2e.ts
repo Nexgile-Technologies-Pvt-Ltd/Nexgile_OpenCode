@@ -1,5 +1,6 @@
 /** The page "New parts" (RDY-1, #2127): an administrator turns a part of the area on and off, and everybody has it at once, or it is gone at once, and nothing is lost. */
 import type { BrowserContext, Page, Route } from '@playwright/test'
+import { AREA_PART_NAMES, PART_FROM_START } from '@nexgile/agent-spec/parts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -9,6 +10,9 @@ import { walkTo } from './support/walk.ts'
 
 const ADMIN = ['administrator']
 const WHY = 'Why? It goes into the record.'
+/** Counted, not written down: a part is added by whoever builds it, and this page needs nothing new for it. */
+const ALL = AREA_PART_NAMES.length
+const FROM_START = AREA_PART_NAMES.filter((name) => PART_FROM_START[name] === 1).length
 
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -47,7 +51,7 @@ test('an administrator turns the chat on, an employee has an answer ten seconds 
   await expect(pages.getByRole('link', { name: 'Page for employees' })).toHaveCount(0)
   await pages.getByRole('link', { name: 'New parts' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'New parts' })).toBeFocused()
-  await expect(main(page)).toContainText('0 of 32 on')
+  await expect(main(page)).toContainText(`0 of ${ALL} on`)
   await expect(history(page)).toContainText('Nobody has turned anything yet.')
   await expectAccessible(page)
 
@@ -77,7 +81,7 @@ test('an administrator turns the chat on, an employee has an answer ten seconds 
   await expect(switchOf(page, 'Chat')).toBeChecked()
   // the row stays, and so does the keyboard
   await expect(row(page, 'Chat').getByRole('link', { name: 'Chat' })).toBeFocused()
-  await expect(main(page)).toContainText('1 of 32 on')
+  await expect(main(page)).toContainText(`1 of ${ALL} on`)
   await expect(pages.getByRole('link', { name: 'Page for employees' })).toBeVisible()
   await expect(history(page).getByRole('listitem').first()).toContainText(/Chat: on.*Adam Admin, .*Reason: The help desk <b>tries<\/b> it 🗓️/s)
 
@@ -168,7 +172,7 @@ test('a part goes on with the parts under it, says what is missing, and what the
 test('the list is searched and filtered, the address remembers it, and it is made for the keyboard', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'siding')
   const rows = main(page).getByRole('row')
-  await expect(rows).toHaveCount(33)
+  await expect(rows).toHaveCount(ALL + 1)
   const search = main(page).getByRole('searchbox', { name: 'Find a part' })
   await search.fill('TEAMS slack')
   await expect(rows).toHaveCount(2)
@@ -189,7 +193,7 @@ test('the list is searched and filtered, the address remembers it, and it is mad
   await expect(main(page).getByRole('radio', { name: /^Something is missing/ })).toBeChecked()
   await expect(row(page, 'Questions about runs').getByRole('link', { name: 'Questions about runs' })).toBeFocused()
   await main(page).getByRole('radio', { name: /^All/ }).check({ force: true })
-  await expect(rows).toHaveCount(33)
+  await expect(rows).toHaveCount(ALL + 1)
   await search.focus()
   await walkTo(page, row(page, 'Limits').getByRole('button'))
   await page.keyboard.press('Enter')
@@ -373,12 +377,12 @@ test('on a telephone, in German, in the dark and with a thousand changes everyth
 
 test('an area that began with parts says so, and an administrator turns one of them off like any other', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'seedling')
-  await expect(main(page)).toContainText('6 of 32 on')
+  await expect(main(page)).toContainText(`${FROM_START} of ${ALL} on`)
   await expect(main(page)).toContainText('This area began with some of the parts.')
   const card = main(page).getByRole('region', { name: 'On from the start in a new area' })
-  await expect(card).toContainText('6 parts need nothing and send nothing away: “Changing settings”, “Finding runs”, “Limits”, “Reports of the use of agents”, “Schedules on a page”, and “Short tours”.')
-  await expect(card).toContainText('This area began with 6 parts.')
-  await expect(card).toContainText('6 of 32 · Prepared. A new area does not begin with them yet.')
+  await expect(card).toContainText(`${FROM_START} parts need nothing and send nothing away: “Changing settings”, “Finding runs”, “Limits”, “Overview of the changes”, “Reports of the use of agents”, “Schedules on a page”, and “Short tours”.`)
+  await expect(card).toContainText(`This area began with ${FROM_START} parts.`)
+  await expect(card).toContainText(`${FROM_START} of ${ALL} · Prepared. A new area does not begin with them yet.`)
   await expect(row(page, 'Short tours')).toContainText('On from the start')
   await expectAccessible(page)
 
@@ -398,11 +402,11 @@ test('an area that began with parts says so, and an administrator turns one of t
   await page.unroute(isStops)
   await hears(page, '“Short tours” is off.')
   await expect(row(page, 'Short tours')).toContainText('Off since')
-  await expect(main(page)).toContainText('5 of 32 on')
+  await expect(main(page)).toContainText(`${FROM_START - 1} of ${ALL} on`)
   await page.reload()
   await expect(row(page, 'Short tours').getByRole('button', { name: 'Turn on … Short tours' })).toBeVisible()
   // what it began with stays what it began with
-  await expect(card).toContainText('This area began with 6 parts.')
+  await expect(card).toContainText(`This area began with ${FROM_START} parts.`)
 })
 
 test('in an area for tests somebody turns on every part that can go on, with one press and one reason', async ({ context, browser, bench }) => {
@@ -425,7 +429,7 @@ test('in an area for tests somebody turns on every part that can go on, with one
   await now.dblclick()
   await hears(page, `${count} parts are on.`)
   await expect(dialog(page)).toHaveCount(0)
-  await expect(main(page)).toContainText(`${count + 1} of 32 on`)
+  await expect(main(page)).toContainText(`${count + 1} of ${ALL} on`)
   // nothing is left that it could turn on, so the button is gone, and the keyboard is at the heading
   await expect(all).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'New parts' })).toBeFocused()
@@ -433,12 +437,12 @@ test('in an area for tests somebody turns on every part that can go on, with one
   // whoever may not turn a part does not see the button, and an area for real work has none for anybody
   const other = await browser.newContext()
   const { page: auditors } = await open(bench, other, area, { name: 'Aida', roles: ['auditor'] })
-  await expect(main(auditors)).toContainText('of 32 on')
+  await expect(main(auditors)).toContainText(`of ${ALL} on`)
   await expect(main(auditors).getByRole('button', { name: /^All on/ })).toHaveCount(0)
   await other.close()
   const real = await browser.newContext()
   const { page: work } = await open(bench, real, 'junction', { name: 'Adam Admin' })
-  await expect(main(work)).toContainText('of 32 on')
+  await expect(main(work)).toContainText(`of ${ALL} on`)
   await expect(main(work).getByRole('button', { name: /^All on/ })).toHaveCount(0)
   await real.close()
 })

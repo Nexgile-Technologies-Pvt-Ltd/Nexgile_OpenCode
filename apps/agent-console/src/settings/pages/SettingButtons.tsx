@@ -33,8 +33,13 @@ const numberOf = ({ change }: Setting): number | null => change?.number ?? null
 const isNumeric = ({ value, file }: Setting): boolean => typeof (value ?? file) === 'number'
 const draftOf = ({ value, file }: Setting): string => (value === null && file === null ? '' : writtenValue(value ?? file))
 
-/** What both ways share: the change that the person has before them, what came of it, and what to do when somebody else was faster. */
-export function useSending({ me, setting, proposals }: SettingButtonProps) {
+/**
+ * What both ways share: the change that the person has before them, what came of it, and what to do when somebody else was faster.
+ *
+ * `isUntouched`: for a dialog that changes one part of a value and sends the rest as the page knows it now. True: that part is in the newer setting as it was, so
+ * nothing gets lost, and nobody has to be told. So somebody who adds one entry after the other is not told that they were faster than themselves.
+ */
+export function useSending({ me, setting, proposals }: SettingButtonProps, isUntouched?: (before: Setting, now: Setting) => boolean) {
   const { t } = useTexts()
   /** From when the dialog opened: a newer change does not take its place while somebody writes. */
   const [seen, setSeen] = useState(setting)
@@ -58,7 +63,7 @@ export function useSending({ me, setting, proposals }: SettingButtonProps) {
     },
     /** `send` is given the number of the change that this one replaces: the one that the dialog shows now. */
     async send(send: (replaces: number | null) => Promise<Done>): Promise<void> {
-      before.current = numberOf(isBehind ? setting : seen)
+      before.current = numberOf(isBehind || isUntouched?.(seen, setting) ? setting : seen)
       done.current = null
       try {
         done.current = await send(before.current)
@@ -121,8 +126,9 @@ export function ChangeSetting(props: SettingButtonProps) {
   const sending = useSending(props)
   const [text, setText] = useState(() => draftOf(setting))
   const [problem, setProblem] = useState<string | null>(null)
-  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(null)
   const isNumber = isNumeric(setting)
+  const { areas } = setting
   const isReady = (): boolean => {
     const read = readValue(texts, text, isNumber)
     setProblem(read.ok ? null : read.problem)
@@ -160,9 +166,16 @@ export function ChangeSetting(props: SettingButtonProps) {
       onDone={refresh}
     >
       <Rules setting={setting} />
-      <Field field="value" label={t('changes.value.new')} hint={isNumber ? undefined : t('changes.value.hint')} error={problem}>
+      <Field field="value" label={t('changes.value.new')} hint={areas ? t(areas.length === 0 ? 'changes.value.areas.none' : 'changes.value.areas') : isNumber ? undefined : t('changes.value.hint')} error={problem}>
         {(given) =>
-          isNumber ? (
+          areas ? (
+            <select {...given} {...shared} onChange={(event) => setText(event.target.value)}>
+              <option value="false">{t('changes.value.areas.off')}</option>
+              {areas.map(({ id, name }) => <option key={id} value={writtenValue(id)}>{t('changes.value.areas.one', { name: visible(name), id: visible(id) })}</option>)}
+              {/* what holds now, although nobody could choose it any more */}
+              {text !== 'false' && !areas.some(({ id }) => writtenValue(id) === text) && <option value={text}>{visible(text)}</option>}
+            </select>
+          ) : isNumber ? (
             <input {...given} {...shared} inputMode="numeric" maxLength={9} onChange={(event) => setText(event.target.value)} />
           ) : (
             <textarea {...given} {...shared} rows={Math.min(14, Math.max(4, text.split('\n').length))} dir="ltr" className={`${given.className} font-mono text-mono-ui`} onChange={(event) => setText(event.target.value)} />

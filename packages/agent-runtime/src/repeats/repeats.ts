@@ -285,7 +285,7 @@ export class Repeats {
       waits = isInLine
       await addRun(tx, {
         id: runId, caseId: outer.caseId, releaseId: release.id, package: outer.package, workflow: outer.workflow, state: 'queued', startedBy, isTest: outer.isTest, input: kept, whole: input, forPerson: start.forPerson,
-        ...(outer.passOn && { passOn: outer.passOn }), at, deadlineAt, repeats,
+        ...(outer.passOn && { passOn: outer.passOn }), connections: outer.connections, at, deadlineAt, repeats,
       })
       await addStart(tx, {
         runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey, content: (saysSomething(note) ? note : null) as unknown as Json, at: beginner.askedAt ?? at, begunAt: at, waits: isInLine || (budgets?.stops(areaId) ?? false),
@@ -325,7 +325,7 @@ export class Repeats {
     else {
       this.options.onReady(runStart({
         areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at,
-        passOn: outer.passOn, repeats,
+        passOn: outer.passOn, connections: outer.connections, repeats,
       }))
     }
     return result

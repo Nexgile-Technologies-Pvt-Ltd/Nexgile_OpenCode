@@ -335,6 +335,11 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       const next = h.git.write(name, { 'spec.md': 'another spec\n' })!
       expect(await h.host.readPullRequest!(h.ref, opened.number)).toMatchObject({ headSha: next })
       expect(await h.host.readPullRequest!(h.ref, 99_999)).toBeNull()
+      // BLD-9: closed without a merge, and the branch is still there
+      expect(await h.host.closePullRequest(h.ref, opened.number)).toBeUndefined()
+      expect(await h.host.readPullRequest!(h.ref, opened.number)).toEqual({ state: 'closed', branch: name, headSha: next, mergeCommitSha: null, body: 'Second' })
+      expect(await h.host.findOpenPullRequest(h.ref, name, 'main')).toBeNull()
+      expect(await h.host.getBranchHead(h.ref, name)).toMatchObject({ commitSha: next })
     })
 
     test('STU-11: the repository itself can be read', async () => {

@@ -1,0 +1,7 @@
+# An agent that reads long lists. They stand in what its model reads with the names of their fields once: docs/agents/short-lists.md.
+format: nexgile.agents/v1
+name: open-invoices
+version: "1.0.0"
+title: Decide which invoices are paid today
+description: An agent looks at all open invoices, and says which of them are paid today, and why.
+owner: role:finance-head

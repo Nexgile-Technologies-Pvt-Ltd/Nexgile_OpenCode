@@ -52,7 +52,7 @@ export function QuietCard({ settings, onSave, mine = browserTimeZone() }: { sett
     >
       {settings.quiet && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3 text-label-sm" data-push-quiet-hours="">
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {field('from')}
             <span aria-hidden="true">{t('web.notifications.push.quiet.to')}</span>
             {field('to')}

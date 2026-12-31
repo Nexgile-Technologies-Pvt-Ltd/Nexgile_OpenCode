@@ -88,6 +88,38 @@ export function betaSignupGate(flags: Pick<FlagService, 'isEnabled'>): SignupGat
   }
 }
 
+/** Whether a verified email has an open invitation into some organisation (in the caller's transaction). */
+export async function hasOpenInvitation(tx: Tx, email: string, now: Date): Promise<boolean> {
+  const address = email.trim().toLowerCase()
+  const rows = await tx.named('single_org.open_invitation')<{ invited: boolean }>`
+    select exists (
+      select 1 from invitations i
+      join organizations o on o.id = i.org_id and o.deleted_at is null
+      where i.email = ${address} and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${now}
+    ) as invited`
+  return rows[0]?.invited === true
+}
+
+/**
+ * CTL-10: single-organisation mode. The one organisation is set up when the installation is built, so a first sign-in
+ * makes an account only for someone the organisation has invited (members join it by invitation); everyone else is
+ * `signup_closed`. The flags `cloud.signup` and `cloud.beta_allowlist` do not loosen this. An address the provider did
+ * not verify proves nothing, so it is refused.
+ */
+export function singleOrgSignupGate(): SignupGate {
+  return {
+    async decide(tx, input, now) {
+      if (!input.email || !input.emailVerified) return 'signup_closed'
+      return (await hasOpenInvitation(tx, input.email, now)) ? 'allow' : 'signup_closed'
+    },
+  }
+}
+
+/** The gate for the deployment: single-organisation mode (CTL-10) or the hosted beta gate (OPS-16). */
+export function signupGateFor(flags: Pick<FlagService, 'isEnabled'>, singleOrg: boolean): SignupGate {
+  return singleOrg ? singleOrgSignupGate() : betaSignupGate(flags)
+}
+
 export interface WaitlistEntryInput {
   email: string
   name?: string | undefined

@@ -158,7 +158,7 @@ export function createHackerNews({ now, limits, at }: Around): AppService {
     return {
       status: 200,
       body: {
-        hits: hits.map((item) => ({ _highlightResult: {}, _tags: tagsOf(item), author: item.by, children: item.kids, created_at: new Date(item.time * 1_000).toISOString().replace('.000Z', 'Z'), created_at_i: item.time, num_comments: below(item), objectID: String(item.id), points: item.score ?? null, story_id: item.id, ...(item.text !== undefined && { story_text: item.text }), title: item.title, updated_at: now().toISOString(), ...(item.url !== undefined && { url: item.url }) })),
+        hits: hits.map((item) => ({ _highlightResult: {}, _tags: tagsOf(item), author: item.by, ...(item.kids.length > 0 && { children: item.kids }), created_at: new Date(item.time * 1_000).toISOString().replace('.000Z', 'Z'), created_at_i: item.time, num_comments: below(item), objectID: String(item.id), points: item.score ?? null, story_id: item.id, ...(item.text !== undefined && { story_text: item.text }), title: item.title, updated_at: now().toISOString(), ...(item.url !== undefined && { url: item.url }) })),
         hitsPerPage: most, nbHits: found.length, nbPages: Math.ceil(Math.min(1_000, found.length) / Math.max(1, most)), page, params: call.search, query: query.get('query') ?? '', processingTimeMS: 3,
       },
     }

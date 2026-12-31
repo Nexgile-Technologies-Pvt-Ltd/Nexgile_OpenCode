@@ -76,6 +76,14 @@ describe('by how many days they move', () => {
     const offset = (at: number) => new Intl.DateTimeFormat('en', { timeZone: 'Europe/Berlin', timeZoneName: 'longOffset' }).formatToParts(at).at(-1)!.value
     for (const shift of every([])) for (const at of moments) expect(offset(at.getTime() + shift! * 86_400_000)).toBe(offset(at.getTime()))
   })
+  test('and on every day that the case names, before and after the night in which they change, with more than one way still', () => {
+    const offset = (at: number) => new Intl.DateTimeFormat('en', { timeZone: 'Europe/Berlin', timeZoneName: 'longOffset' }).formatToParts(at).at(-1)!.value
+    // the clocks change on 28 March 2032
+    const days = ['2032-03-15', '2032-03-26', '2032-04-06', '2032-04-13']
+    const all = every([], days)
+    for (const shift of all) for (const text of days) expect([shift, text, offset(Date.parse(`${text}T12:00:00Z`) + shift! * 86_400_000)]).toEqual([shift, text, offset(Date.parse(`${text}T12:00:00Z`))])
+    expect(new Set(all).size).toBeGreaterThanOrEqual(4)
+  })
   test('no date comes to the other side of one that the package names', () => {
     const fixed = ['2026-01-01', '2026-12-31', '2027-07-01'].map(day)
     const side = (at: number) => fixed.filter((bound) => bound <= at).length

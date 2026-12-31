@@ -6,7 +6,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { systemClock } from '../../../clock/index.ts'
 import { verifyArea } from '../../../record/index.ts'
-import { listAreaEvents, pageMoneyOf } from '../../../store/index.ts'
+import { listAreaEvents, pageMoneyOf, putReadingTest } from '../../../store/index.ts'
 import { createTestStore, type TestStore } from '../../../store/testing/index.ts'
 import { newOwner, pageOf } from '../../__tests__/support.ts'
 import { type PageReader, ReadingTests, type ReadingTestsParts } from '../../index.ts'
@@ -41,7 +41,7 @@ function reader(answer?: (page: number, signal: AbortSignal) => Promise<PiecesAn
   return {
     pages,
     async read({ bytes }, signal) {
-      const page = bytes[0]!
+      const page = (bytes as Uint8Array)[0]!
       pages.push(page)
       return answer ? answer(page, signal!) : answered([hand(3, `Note ${page}`)], costUsd)
     },
@@ -118,7 +118,7 @@ test('on an empty page nothing is asked, and what a reader makes up on a dirty o
   const here = reader(() => answered([hand(3, 'two words')]))
   const tests = testsWith({
     planOf: async () => plan({ reader: here, name: 'here', model: null, atOnce: 1 }), draw: async (number) => pages[Number(number)] ?? drawn(Number(number)),
-    words: { read: async (bytes) => ({ ok: true, read: { ...pageOf('Delivery note'), isBlank: bytes[0] === 1 } }) },
+    words: { read: async (bytes) => ({ ok: true, read: { ...pageOf('Delivery note'), isBlank: (bytes as Uint8Array)[0] === 1 } }) },
   })
   await begin(tests, 10)
   await tests.goOn('finance', never)
@@ -158,6 +158,15 @@ test('of two programs one is at a test, and when it says nothing any more the ot
   expect(await second.goOn('finance', never)).toBe(true)
   expect(other.pages.toSorted((a, b) => a - b)).toEqual(Array.from({ length: 6 }, (_, i) => pageOfTest(i + 6)).toSorted((a, b) => a - b))
   expect(await newest(first)).toMatchObject({ state: 'done', done: 12, score: { right: { handwriting: 24 }, all: { handwriting: 24 } } })
+})
+
+test('a program that comes back too late, and has read the same pages as another one, counts nothing twice', async () => {
+  const tests = testsWith({ planOf: async () => plan({ reader: reader() }) })
+  await begin(tests, 12)
+  const { id } = await newest(tests)
+  const put = (from: number, done: number) => t.store.inArea('finance', (tx) => putReadingTest(tx, { id, from }, { done, score: {}, ms: 5, costUsd: '0.01' }), 'test')
+  expect([await put(0, 4), await put(0, 4), await put(4, 8), await put(0, 4)]).toEqual([true, false, true, false])
+  expect(await newest(tests)).toMatchObject({ done: 8, ms: 10, costUsd: '0.02' })
 })
 
 test('a person ends it in the middle: no page is asked for any more, what is measured stays, and it can begin again at once', async () => {

@@ -319,6 +319,21 @@ describe('from the proposal to the page', () => {
     expect(Object.fromEntries(at)).toEqual({ 'How long may a customer cancel?': '1 minute', 'Who gets the email?': 'REQ-ORD-002: An email is sent.', 'When does it end?': null })
   })
 
+  test('the same question about one line stands there once, whatever words of the line each names; another one with other numbers stands beside it (WLK-2)', async () => {
+    const { projectId, fileId } = await shop()
+    s.w.clock.now += 3_601_000
+    const turn = await s.turn(projectId)
+    const flags = [
+      flagOf(fileId, { quote: undefined, question: 'How long may a customer cancel a paid order: 1 minute or 15 minutes?', answers: [keep, { ...take, quote: '1 minute' }] }),
+      flagOf(fileId, { question: 'May a customer cancel a paid order for 1 minute (code) or for 15 minutes (page 11)?' }),
+      flagOf(fileId, { question: 'How long may a customer cancel a paid order: 1 minute or 2 days?' }),
+    ]
+    expect(code(await s.propose(turn, 'Cancel an order', pageOf(cancelRule), flags))).toBeNull()
+    const { documentId, applied } = await s.create(turn)
+    expect(applied.flags).toEqual({ made: 2, known: 1, waiting: 0 })
+    expect(flagged(await s.threads(documentId)).map((t) => t.comments[0]!.body).toSorted()).toEqual([flags[2]!.question, flags[0]!.question].toSorted())
+  })
+
   test('a flag that somebody closed does not come back for the same words and the same source; other words do', async () => {
     const { projectId, fileId } = await shop()
     const first = await s.page(projectId, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [flagOf(fileId), { at: 'REQ-ORD-002', kind: 'missing', says: 'Nobody says to whom.', question: 'Who gets the email?' }])

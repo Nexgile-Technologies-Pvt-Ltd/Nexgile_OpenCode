@@ -62,19 +62,22 @@ async function meant(tx: OrgTx, kind: string, programId: string | undefined): Pr
 
 export async function prepareProgram(tx: OrgTx, env: ChatEnv, body: PrepareChatProgramBody): Promise<PreparedChatProgram> {
   const { way } = wayOf(env, body)
-  const { id } = await meant(tx, body.kind, body.programId)
+  const { id, there } = await meant(tx, body.kind, body.programId)
   const address = addressOfProgram(env, id)
   const { at } = env.kindDeps
-  return { programId: id, address, ...(way.prepares?.({ programId: id, address, redirect: redirectOf(env), ...(at === undefined ? {} : { at }) }) ?? { file: null, link: null }) }
+  return { programId: id, address, ...(way.prepares?.({ programId: id, address, redirect: redirectOf(env), settings: there?.settings ?? null, now: new Date(env.now()), ...(at === undefined ? {} : { at }) }) ?? { file: null, link: null }) }
 }
 
 /** What the form says, with what a program that is there has already. */
-function fieldsOf(way: ChatWay, given: Record<string, string>, kept: Record<string, string> | null): Record<string, string> {
+function fieldsOf(way: ChatWay, given: Record<string, string>, kept: Record<string, string> | null, now: Date): Record<string, string> {
   const fields: Record<string, string> = {}
   for (const name of Object.keys(given)) if (!way.fields.some((one) => one.name === name)) throw invalid(`body.fields.${name}`, 'is no field of this form')
   for (const { name, label } of way.fields) {
     const value = given[name]?.trim() || kept?.[name]
     if (!value) throw invalid(`body.fields.${name}`, `is missing: ${label}`)
+    // what is there already was looked at when it was given
+    const problem = given[name]?.trim() ? (way.problem?.(name, value, now) ?? null) : null
+    if (problem !== null) throw invalid(`body.fields.${name}`, problem)
     fields[name] = value
   }
   return fields
@@ -109,7 +112,7 @@ export async function connectProgram(env: ChatEnv, caller: ConnectionCaller, bod
     const { id, there, all } = await meant(tx, body.kind, body.programId)
     if (!there && all.length >= L.programs) throw tooMany()
     const kept = there && there.settings.way === way.way ? await credentialOf(tx, env.decryptForOrg, id) : null
-    return { id, fields: fieldsOf(way, body.fields, kept?.credential ?? null) }
+    return { id, fields: fieldsOf(way, body.fields, kept?.credential ?? null, new Date(env.now())) }
   })
   if (way.install) return { item: null, open: await beginInstall(env, caller, { kind: body.kind, way, id, fields }, run) }
   let found: NewProgram

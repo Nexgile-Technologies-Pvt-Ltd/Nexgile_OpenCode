@@ -16,6 +16,7 @@ import { ContextUsageChip } from '@/components/app-shell/input/ContextUsageChip'
 import { useModelPickerState } from '@/components/app-shell/input/useModelPickerState'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { projectChatPickerRequestAtom } from '@/atoms/project-page'
 import { resolveEffectiveConnectionSlug } from '@config/llm-connections'
 import { recommendedThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -69,10 +70,11 @@ function ProjectModelMenu({ choice, inheritedConnection, onSave, contextDisplay,
   // A regular chat's last pick must never become a project's live selection.
   const currentConnection = choice.connection ?? inheritedConnection
   const connectionUnavailable = !!currentConnection && !llmConnections.some(c => c.slug === currentConnection)
+  const allowedModels = useAllowedModels()
   // Its own model, else the one its connection runs by default.
   const effectiveSlug = resolveEffectiveConnectionSlug(currentConnection, workspaceDefaultLlmConnection, llmConnections)
   const currentModel = (choice.connection ? choice.model : undefined)
-    ?? llmConnections.find(c => c.slug === effectiveSlug)?.defaultModel ?? ''
+    ?? allowedModels.unchosen(llmConnections.find(c => c.slug === effectiveSlug))
   const thinkingLevel = choice.effort ?? recommendedThinkingLevel(currentModel)
   // Nothing sent on it yet (it starts its chat with these): the picker may change the connection
   const state = useModelPickerState({ currentModel, currentConnection, connectionUnavailable, isEmptySession: true })

@@ -1,11 +1,12 @@
 /** What stands around an issue in Jira: links, pages, hours, whoever watches, and a notice (ACT-4, #2138). */
 import { describe, expect, test } from 'bun:test'
 import { JIRAS, jiraWorld } from './jira-world.ts'
+import { MINUTE } from './world.ts'
 
 describe.each(JIRAS)('$app', (kind) => {
   const { isCloud } = kind
   const world = jiraWorld(kind)
-  const { read, done, notDone, does, who, issue, state, shown, write } = world
+  const { read, done, notDone, does, who, issue, state, shown, write, call, fault, untilDone, later } = world
 
   describe('links', () => {
     test('two issues are linked in the words that people read, from both sides, and never twice in the same way', async () => {
@@ -57,8 +58,16 @@ describe.each(JIRAS)('$app', (kind) => {
       for (const time of ['', '2', '2 hours of work', '-1h', '0m', '1h 1h', '2:30']) await notDone('write-work-log', { ...at, time }, /"time" has to be|least/)
       // a day has no hour: it begins there where the person of the account lives
       const { startedAt } = await done('write-work-log', { issue: 'PAY-2', time: '1h', day: '2027-03-30' })
-      expect(startedAt).toMatch(/^2027-03-(29|30)T/)
-      expect(new Date(startedAt).getTime()).not.toBeNaN()
+      // nine in the morning in Berlin, two days after its clocks were changed
+      expect(startedAt).toBe('2027-03-30T07:00:00.000Z')
+    })
+    test('without a time they end now, and that is the moment of the first call also when it has to go again', async () => {
+      const began = new Date(world.time.getTime() - 60 * MINUTE).toISOString()
+      const wants = call('write-work-log', { issue: 'PAY-2', time: '1h' })
+      fault({ fault: 'error_500', method: 'POST', path: '/worklog', times: 1 })
+      expect((await world.connector.write(wants)).kind).toBe('not_known')
+      later(5 * MINUTE)
+      expect((await untilDone(wants)).outcome.output.startedAt).toBe(began)
     })
     test('of one day are found, and only the own ones change and go', async () => {
       const mine = await done('write-work-log', { issue: 'PAY-2', time: '1h', startedAt: '2027-03-29T08:00:00Z', text: 'Mine **alone**' })

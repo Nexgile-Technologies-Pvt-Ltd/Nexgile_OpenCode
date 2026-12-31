@@ -20,6 +20,8 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { manyFeatures, putFeatures, SHOP } from './support/feature-rows.ts'
 import { openStill, overflow, pressesToEach, rowsShown } from './support/measure.ts'
+import { savedText, savedWord } from './support/document-files.ts'
+import { hasTool, pressTool } from './support/own-bar.ts'
 import { showTab } from './support/side-panel.ts'
 import { p95 } from './support/spec-editor.ts'
 import { closeGuests, letIn } from './support/specs-guests.ts'
@@ -280,6 +282,28 @@ test('a Viewer reads all of it and changes nothing; another organisation is told
   // what was open stays open
   await expect(details(victor.page)).toHaveAttribute('data-feature-about', 'basket')
   await expect(part(victor.page, 'all')).toHaveText('27 features')
+})
+
+test('WLK-1: a new product has no change yet, and its whole specification comes as a Word file or as one file, for a Viewer too', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  await turn(team, true)
+  const project = await createProject(team, { name: 'Alpine Outfitters shop', key: 'SHOP' })
+  const { page } = team.people[VIEWER]!
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  // nothing to take along yet
+  await openShown(page, team, featuresOf(team, 'SHOP'), page.locator('[data-features-empty]'))
+  expect(await hasTool(page, '[data-document-file-button]')).toBe(false)
+
+  await putFeatures(team, project, SHOP.slice(0, 5))
+  await open(page, team, 'SHOP')
+  await pressTool(page, '[data-document-file-button="page"]')
+  await expect(page.locator('[data-settings-dialog="document-file"]')).toBeVisible()
+  const { text } = await savedWord(page, () => page.locator('[data-document-file-start]').click())
+  for (const feature of SHOP.slice(0, 5)) expect(text).toContain(feature.title)
+  expect(text).toContain('REQ-BRO-001')
+  await page.locator('[data-document-file-close]').click()
+  const one = await savedText(page, () => pressTool(page, '[data-combined-download="complete"]'))
+  expect(new TextDecoder().decode(one.bytes)).toContain('REQ-BRO-001')
 })
 
 test('somebody with one part of the project counts and finds that part alone; its ways lead nowhere that is closed to them', async ({ browser, specsTeam }) => {

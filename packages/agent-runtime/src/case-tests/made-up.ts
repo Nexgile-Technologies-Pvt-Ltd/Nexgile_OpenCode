@@ -187,5 +187,13 @@ export const madeStreet = (word: string, n: number): string => {
   return end && end.index > 0 ? `${made.replace(' ', '')}${word[end.index - 1] === '-' ? '-' : ''}${end[0]}` : made
 }
 export const madeTown = (word: string, n: number): string => casedAs(word, nth(TOWNS, n))
+const NAMED: Readonly<Record<'country' | 'region' | 'organisation' | 'job', readonly string[]>> = {
+  country: ['Musterland', 'Beispielland', 'Sampleland', 'Exampleland', 'Probeland'],
+  region: ['Mustergau', 'Beispielgau', 'Sampleshire', 'Exampleshire', 'Probegau'],
+  organisation: ['Muster GmbH', 'Beispiel AG', 'Sample Ltd', 'Example Inc', 'Probe KG'],
+  job: ['Musterberuf', 'Beispielberuf', 'sample worker', 'example worker', 'Probeberuf'],
+}
+/** Of a kind that has no form: a word that says itself that it is made up. */
+export const madeWord = (kind: keyof typeof NAMED, n: number): string => nth(NAMED[kind], n - 1)
 /** `112b` → `3b`. */
 export const madeHouse = (real: string, n: number): string => real.replace(/\d+/, (digits) => String(digits === String(n) ? n + 500 : n)).replace(/(?<=\d\D+)\d+/g, '1')

@@ -184,6 +184,17 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
         gitlab().addToken(value, token)
       },
     },
+    member: {
+      takes: '{ project, username, role: "reporter" | "developer" | "maintainer" | null }: what a person may do in a project; null: they are no member any more',
+      run(i) {
+        const p = projectOf(i.project)
+        const login = need(i.username, 'username') as string
+        const { people } = gitlab()
+        const person = people.all.get(login) ?? people.add({ id: gitlab().idOf(login), login, name: login, email: `${login}@people.test` })
+        if (i.role === null) person.roles.delete(p.id)
+        else person.roles.set(p.id, need((['reporter', 'developer', 'maintainer'] as const).find(one => one === i.role), 'role'))
+      },
+    },
     webhook: {
       takes: '{ of: <path of a project or group>, url: <on this machine>, secret? | signingToken?, remove? }: what changes there is sent to the address',
       run(i) {

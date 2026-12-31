@@ -68,6 +68,8 @@ import {
 } from './new-workspace'
 import { markAnswered } from './timezone-notice'
 import { sizeOptions } from './workspace-settings'
+import { ChosenEnvironment } from './WorkspaceEnvironment'
+import { useEnvironmentChoice } from './workspace-environment'
 import { askedPlace, cardsAt, isChoice, placeName, placeOf, placeSays, placeValue, useWorkspacePlaces } from './workspace-places'
 import { Choice } from './WorkspaceSettingsDialog'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
@@ -284,6 +286,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const place = isChoice(places) ? placeOf(places.items, pickedPlace) : null
   const placeSaid = place && placeSays(place, places.rule)
   const cards = cardsAt(places, place)
+  const environment = useEnvironmentChoice(client, org.orgId, useMemo(() => selection.items.map(r => r.id), [selection]), mayCreate)
   // the last card went while the form was open: what was chosen stays in the list, and the page says that it cannot be had
   const isCardGone = size === 'gpu' && cards.length === 0 && !placeSaid?.error && !places.conflict
   const [form] = useState(() => new NewWorkspaceForm({ client, orgId: org.orgId, newKey: createIdempotencyKey, clock: { preset, onChosen: workspaceId => markAnswered(browserPage(), workspaceId) } }))
@@ -595,6 +598,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     />
                   )}
                 </div>
+                {environment && <ChosenEnvironment choice={environment} orgSlug={org.slug} repositories={selection.items} isElsewhere={place !== null && place.kind !== 'cloud'} />}
                 {places.conflict && <div data-place-conflict=""><Notice>{t('cloud.workspace.rule.conflict', { pools: formatList(places.conflict.map(apart)) })}</Notice></div>}
                 {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={org.slug} />}
               </section>

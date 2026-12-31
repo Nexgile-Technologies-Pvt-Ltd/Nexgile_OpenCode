@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/slash-command-menu'
 import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { useCustomModes } from '@/hooks/useCustomModes'
+import { useListedModes } from '@/hooks/useListedModes'
 import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
 import { useSessionProjectTools } from '@/hooks/useSessionProjectTools'
@@ -117,7 +118,7 @@ import { useModelPickerState } from './useModelPickerState'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { useModeShortcuts } from './mode-shortcuts'
 import { useModeText } from './mode-text'
-import { getAllModes, listedModes, normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { CraftyComposerChip } from '@/components/crafty/CraftyComposerChip'
@@ -960,13 +961,13 @@ export function FreeFormInput({
   // Custom modes and changed built-in texts (MSH-05): Global and this folder's .nexgilemodes
   const { customModes } = useCustomModes(onModeChange ? workspaceId : null, workingDirectory)
   // Next Mode / Previous Mode act on the focused composer (the mode button they belonged to is gone)
-  const listedSessionModes = React.useMemo(() => listedModes(getAllModes(customModes)), [customModes])
+  const listedSessionModes = useListedModes(customModes)
   useModeShortcuts(listedSessionModes, sessionModeSlug, onModeChange, isFocusedPanel && !disabled)
   const slashSessionModes = React.useMemo<SlashModeItem[]>(
-    () => (onModeChange ? listedModes(getAllModes(customModes)).map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
+    () => (onModeChange ? listedSessionModes.map(mode => ({ slug: mode.slug, name: modeText.name(mode), description: modeText.description(mode) })) : []),
     // modeText is rebuilt each render; its output only changes with the language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [onModeChange, customModes, t],
+    [onModeChange, listedSessionModes, t],
   )
   const inlineSlash = useInlineSlashCommand({
     inputRef: richInputRef,

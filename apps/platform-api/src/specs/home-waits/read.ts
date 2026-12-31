@@ -36,6 +36,8 @@ import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
 import { waitingSystems } from '../old-system/waiting.ts'
 import { fullDepthOn } from '../full-depth.ts'
 import { waitingSends } from '../page-sends/store.ts'
+import { countLines, hasReport, reportLines } from '../recovery/report.ts'
+import { readRun } from '../recovery/store.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
 import { ruleSamplesOn } from '../rule-samples/routes.ts'
@@ -182,6 +184,15 @@ async function begunByOthers(tx: OrgTx, alerts: readonly FoundAlert[], reader: W
 interface Counted {
   total: number
 }
+
+/** What the report of a run asks this person to decide: no line that somebody else was asked about. */
+async function openInReport(tx: OrgTx, projectId: string, runId: string, userId: string): Promise<number> {
+  const run = await readRun(tx, runId, { projectId })
+  if (!run || !hasReport(run)) return 0
+  const { differs, nobody } = countLines((await reportLines(tx, run, userId)).lines)
+  return differs.open + nobody.open
+}
+
 const found = <T extends Counted>(rows: readonly T[], entry: (row: T) => ProjectWait): Found => ({ count: rows[0]?.total ?? 0, items: rows.map(entry) })
 /** A kind that is worked out in the program and not in a query: all of it is there. */
 const foundAll = (q: Question, all: ProjectWait[]): Found => ({ count: all.length, items: inOrder(all).slice(0, q.limit) })
@@ -871,30 +882,48 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
 
   /**
    * WLK-1: a long run that writes the product, for the person whose run it is: its tree waits for their yes, it is paused until somebody lets it go on, or it
-   * is over and nobody took its pages over. Pages that are with somebody else are theirs (`sent_page`). The run of an old system has the line of that system.
+   * is over and nobody took its pages over. Once all of them are in the project, what stands open in them is the next thing to do: an open comment that says what is
+   * wrong, and an open point of the project that a page rests on. The report of the run has them in the order of what they cost, with what only the run knows (what
+   * the documents contradict each other about in a feature): the report of the last run is read for that when no flag is open. Pages that are with somebody else are theirs (`sent_page`). The run of an old
+   * system has the line of that system.
    */
   async long_run(q) {
     const { tx, project, reader } = q
     const from = new Date(reader.now.getTime() - PROJECT_HOME_LIMITS.writtenPageDays * DAY_MS)
-    const rows = await tx.named('specs.home.waits.long_runs')<Counted & { id: string; needs: LongRunNeed; waiting: number; since: Date }>`
+    const rows = await tx.named('specs.home.waits.long_runs')<Counted & { id: string; needs: LongRunNeed; waiting: number; inReport: boolean; since: Date }>`
       with r as (
-        select r.id, r.org_id, case when r.state = 'planned' then 'tree' when r.state = 'paused' then 'go_on' else 'pages' end as needs,
-          case when r.state = 'planned' then coalesce(r.planned_at, r.created_at) when r.state = 'paused' then r.updated_at else r.ended_at end as since
+        select r.id, r.org_id, r.project_id, row_number() over (order by r.created_at desc, r.id desc) = 1 as is_last, case when r.state = 'planned' then 'tree' when r.state = 'paused' then 'go_on' else 'pages' end as needs,
+          case when r.state = 'planned' then coalesce(r.read_at, r.planned_at, r.created_at) when r.state = 'paused' then r.updated_at else r.ended_at end as since
         from recovery_runs r
         where r.org_id = ${tx.orgId} and r.project_id = ${project.id} and r.kind = 'write' and coalesce(r.started_by, r.created_by) = ${reader.userId}::uuid
           and ((r.state = 'planned' and r.way = 'tree') or (r.state = 'paused' and r.pause <> 'daily_limit') or r.ended_at >= ${from})
           and not exists (select 1 from old_system_repositories o where o.org_id = r.org_id and o.project_id = r.project_id and o.repository_id = any(r.repository_ids))
           and ${asked(q, tx.fragment`r.id`)})
-      select r.id, r.needs, r.since, w.waiting, count(*) over ()::int as total
+      select r.id, case when r.needs = 'pages' and w.waiting = 0 then 'decisions' else r.needs end as needs, r.since, case when w.waiting = 0 then f.open else w.waiting end as waiting, r.needs = 'pages' and w.waiting = 0 and f.open = 0 as "inReport", count(*) over ()::int as total
       from r cross join lateral (
         select count(*)::int as waiting from recovery_documents d join spec_agent_chat_messages m on m.org_id = d.org_id and m.id = d.message_id
           cross join lateral jsonb_array_elements(m.proposals) p(card)
         where r.needs = 'pages' and d.org_id = r.org_id and d.run_id = r.id and p.card ->> 'id' = d.proposal_id and coalesce(p.card -> 'applied', 'null') = 'null'
           and not exists (select 1 from page_sends s where s.org_id = m.org_id and s.message_id = m.id and s.proposal_id = d.proposal_id and s.sent_to <> ${reader.userId}::uuid)) w
-      where r.needs <> 'pages' or w.waiting > 0
+      cross join lateral (
+        select count(distinct o.id)::int as open, count(distinct d.document_id)::int as pages from recovery_documents d join spec_documents x on x.org_id = d.org_id and x.id = d.document_id and x.deleted_at is null
+          left join lateral (
+            select t.id from spec_comment_threads t where t.org_id = d.org_id and t.document_id = d.document_id and t.status = 'open' and t.kind is not null and not t.members_only
+            union all
+            select o.id from requirement_sources s join open_points o on o.org_id = s.org_id and o.id = s.ref_id
+            where s.org_id = d.org_id and s.document_id = d.document_id and s.kind in ('open_point', 'statement') and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+              and o.project_id = r.project_id and o.kind in ('contradiction', 'assumption') and o.decided_at is null) o on true
+        where r.needs = 'pages' and w.waiting = 0 and d.org_id = r.org_id and d.run_id = r.id) f
+      where r.needs <> 'pages' or w.waiting > 0 or f.open > 0 or (r.is_last and f.pages between 1 and ${PROJECT_HOME_LIMITS.reportPages})
       order by r.since, r.id
       limit ${q.limit}`
-    return found(rows, (r) => ({
+    const open: typeof rows = []
+    for (const r of rows) {
+      const waiting = r.inReport ? await openInReport(tx, project.id, r.id, reader.userId) : r.waiting
+      if (!r.inReport || waiting > 0) open.push({ ...r, waiting })
+    }
+    const count = (rows[0]?.total ?? 0) - (rows.length - open.length)
+    return found(open.map((r) => ({ ...r, total: count })), (r) => ({
       id: `long_run:${r.id}`,
       kind: 'long_run',
       ...weighedRun(r.needs),

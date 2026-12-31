@@ -22,3 +22,6 @@ export function notAFeature(name: string): string {
 
 /** Whether an area has a part. An area that the settings do not name has none. */
 export const hasFeature = ({ areas }: { areas: ReadonlyArray<{ id: string; features: readonly AreaFeature[] }> }, area: string, feature: AreaFeature): boolean => areas.find(({ id }) => id === area)?.features.includes(feature) ?? false
+
+/** Any of these parts lets an area put several connections under one name of a package (docs/agents/connection-choices.md). */
+export const WITH_CHOICES: readonly AreaFeature[] = ['connections', 'mcp']

@@ -37,7 +37,7 @@ import { assertionHolds, type AppCertificate } from './certificate.ts'
 import { createFakeAzureBuilds } from './fake-azure-builds.ts'
 import { createFakeAzureBoards, type AzureMessage, type FakeAzureBoards } from './fake-azure-boards.ts'
 import { gitHttpBackend, isPushRequest } from '../../../../infra/dev/fake-github/git-http.ts'
-import { answerGit, completePullRequest, makePullRequest, policyConfigurations, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
+import { answerGit, completePullRequest, look, makePullRequest, policyConfigurations, policyEvaluations, type AzurePullRequestSeed, type FakePolicy, type FakePullRequest, type GitCaller, type GitContext, type GitPermission } from './fake-azure-git.ts'
 import { basicOf } from './fake-git-http.ts'
 import { createFakePeopleOAuth, type FakePeopleOAuth } from './fake-people-oauth.ts'
 import { FakeGitRepository, type FileContent } from './git-repository.ts'
@@ -567,12 +567,14 @@ export function createFakeAzureDevOps(options: { now?: () => number; tenantName?
             const from = context.git.head(branch) ?? context.git.head(w.from ?? repo.defaultBranch ?? 'main')
             const sha = context.git.write(branch, files, { message: w.message, at: w.at ?? new Date(now()), parent: from })
             if (!sha) throw new Error(`fake Azure DevOps: ${branch} moved`)
+            for (const pr of context.pulls) look(context, pr)
             return sha
           },
           pullRequests: context.pulls,
           pullRequest: (seed) => makePullRequest(context, seed),
           build(branch, jobs, b = {}) {
-            const id = org.builds.run({ projectId: project.id, repositoryId: repo.id, branch, commit: context.git.head(branch) ?? repo.branches[branch] ?? '', jobs, pipeline: b.pipeline })
+            for (const pr of context.pulls) look(context, pr)
+            const id = org.builds.run({ at: now(), projectId: project.id, repositoryId: repo.id, branch, commit: context.git.head(branch) ?? repo.branches[branch] ?? '', jobs, pipeline: b.pipeline })
             if (b.policy !== undefined) {
               const name = b.pipeline ?? 'checks'
               const status = BUILD_POLICY_STATUS[org.builds.stateOf(id)]

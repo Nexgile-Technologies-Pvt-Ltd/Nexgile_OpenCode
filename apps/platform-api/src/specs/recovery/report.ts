@@ -14,6 +14,7 @@ import {
   type RecoveryReportRefusal,
   type RecoveryReportSide,
 } from '@nexgile/platform-client'
+import { isWrittenAlready } from '@nexgile/spec-model/product-tree'
 import { guessedWeight, type LineToWeigh, type LineWeight } from '@nexgile/spec-model/run-report-order'
 import { isOnlyPlaces } from '@nexgile/spec-model/run-report-words'
 import { codeOwnerKey } from '@nexgile/shared/codebase-index/code-owners'
@@ -260,6 +261,9 @@ async function missingOf(tx: OrgTx, run: RunRow, userId: string, { areas, pages 
   return out
 }
 
+/** The folders that say something: files at the top of a repository stand in "/", which is no name (WLK-2). */
+export const foldersToName = (folders: readonly string[]): string[] => folders.filter((folder) => folder !== '/')
+
 async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<RecoveryReportLeftOut[]> {
   const out: RecoveryReportLeftOut[] = []
   // the same reason is said once
@@ -269,10 +273,10 @@ async function leftOutOf(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Pro
     if (there) Object.assign(there, { files: there.files + files, names: names([...there.names, ...paths]) })
     else out.push({ why, text, files, names: names(paths) })
   }
-  for (const r of await readRepositories(tx, run.id)) for (const l of r.leftOut) add(l.reason, null, l.files, l.folders)
+  for (const r of await readRepositories(tx, run.id)) for (const l of r.leftOut) add(l.reason, null, l.files, foldersToName(l.folders))
   if (run.treeVersion > 0) {
     for (const l of (await readBeside(tx, run.id)).leftOut) add(l.why, l.text, l.files, l.places.map((p) => p.path))
-    for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: 'person', text: f.reason, files: f.files, names: [f.name] })
+    for (const f of await readFeatures(tx, run.id)) if (f.state === 'left_out' && f.leftWith === null) out.push({ why: !isWrittenAlready(f) ? 'person' : f.reason === null ? 'known' : 'covered', text: f.reason, files: f.files, names: [f.name] })
   }
   // the areas of a run with a tree are cut from its features; a page of the design is in no tree
   for (const a of areas) if (a.state === 'left_out' && (run.treeVersion === 0 || a.page)) out.push({ why: 'person', text: a.reason, files: a.files, names: [a.name] })

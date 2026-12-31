@@ -54,6 +54,8 @@ export interface OpenThreadPane {
   threadId: string
   /** Opened from What went wrong? in the chat: it runs as the pane opens. */
   runInsights?: boolean
+  /** Its changes are shown first, as an address with `&show=changes` asks. */
+  changes?: boolean
 }
 
 /** THR-07: the thread pane open on each project's Chat tab, by project slug. */

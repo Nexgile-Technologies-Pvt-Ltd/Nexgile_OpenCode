@@ -119,7 +119,7 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const web = agent ? webToolsOf(files, partOfPath(file)!.id!) : null
   const git = agent ? gitToolsOf(files, partOfPath(file)!.id!) : null
   /** Places in the list of the tools for which a switch stands. */
-  const switched = new Set([...(web ? [...web.search.has, ...web.browse.has] : []), ...(git?.has ?? [])].map(({ index }) => index))
+  const switched = new Set([...(web ? Object.values(web).flatMap(({ has }) => has) : []), ...(git?.has ?? [])].map(({ index }) => index))
   const hasOwnRow = (at: StepPath) => (part === 'agents' && ((at.length === 1 && (at[0] === 'calculate' || at[0] === 'workbench' || at[0] === 'write_files' || at[0] === 'sources' || (texts !== null && (at[0] === 'skills' || at[0] === 'always_read')))) || (at.length === 2 && at[0] === 'tools' && switched.has(Number(at[1]))))) || (part === 'tests' && at.join('.') === 'expect.alike') || (starts !== undefined && at.length === path.length + 1 && at.at(-1) === 'sources')
   /** Among the tools of an agent, where nobody has to look for it. */
   const calculateRow = () => (

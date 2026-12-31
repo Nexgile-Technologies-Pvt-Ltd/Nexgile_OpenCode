@@ -12,7 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
-import { RecoveryRun, RecoverySources, RecoveryStartAnswer, RecoveryTree } from '@nexgile/platform-client'
+import { RecoveryReport, RecoveryRun, RecoverySources, RecoveryStartAnswer, RecoveryTree } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { builtOf, treeCount } from '@nexgile/spec-model/product-tree'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
@@ -839,6 +839,162 @@ describe('the code comes after the pages (WHL-7)', () => {
     script = seesThePages
     await readAll(s)
     expect(requests.some((r) => r.prompt.includes('P2R1'))).toBe(false)
+  })
+})
+
+describe('a second run says only what is new (WLK-3)', () => {
+  /** A page that a run wrote, and how often it names the lines of a file. */
+  async function pageOf(s: Scene, title: string, files: Record<string, number>): Promise<string> {
+    const by = { userId: P.owner.userId, source: 'person' as const }
+    const id = await inOrg(async (tx) => (await createProjectDoc(tx, sctx, by, s.projectId, { kind: 'feature', name: title.toLowerCase(), title } as never)).id)
+    for (const [path, times] of Object.entries(files))
+      for (let i = 0; i < times; i++) {
+        const source = Bun.randomUUIDv7()
+        await w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at) values (${source}, ${A}, ${s.projectId}, ${id}, ${`AC-X-001.${i + 1}`}, ${path}, 'code', ${wordingKey(path)}, 'agent', now(), now())`
+        await w.t.admin`insert into requirement_source_code (source_id, org_id, project_id, repository_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at) values (${source}, ${A}, ${s.projectId}, ${s.repositories[OWN]!}, ${OWN}, ${path}, 1, 2, ${'a'.repeat(40)}, 'x', 'checked', now())`
+      }
+    return id
+  }
+  /** A first run that wrote two pages of its five features, and did not get to the payments. */
+  async function wroteOnce(before?: (s: Scene) => Promise<unknown>) {
+    await fill(OWN, SHOP[SERVICE])
+    const s = await scene(OWN)
+    await before?.(s)
+    const first = await readAll(s)
+    const pages = { CAT: await pageOf(s, 'Catalogue', { 'src/catalogue/search.ts': 3, 'src/catalogue/reviews.ts': 2 }), ORD: await pageOf(s, 'Orders', { 'src/orders/place.ts': 4, 'src/orders/returns.ts': 1, 'src/orders/returns-label.ts': 1, 'src/payments/charge.ts': 1, 'src/catalogue/reviews.ts': 1 }) }
+    await w.t.admin`update recovery_features set page_name = lower(code), document_id = case code when 'ORD-PAY' then null else (${pages}::jsonb ->> left(code, 3))::uuid end where run_id = ${first}`
+    await w.t.admin`update recovery_runs set state = 'done', ended_at = ${new Date(w.clock.now)}, started_at = ${new Date(w.clock.now)} where id = ${first}`
+    return { s, first, pages }
+  }
+  /** What of the code is there; the pages of the first run stand beside it as they are. */
+  const seen = (t: Tree) => Object.fromEntries(t.features.filter((f) => !f.code.startsWith('PAG')).map((f) => [f.code, f.state === 'in' ? 'in' : f.reason]))
+
+  test('what the pages tell and nobody changed is left out with the pages; what changed, and what the first run did not get to, is there; a person takes one back', async () => {
+    const { s } = await wroteOnce()
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    const id = await readAll(s)
+    const t = await treeOf(id)
+    expect(seen(t)).toEqual({ CAT: 'Catalogue', 'CAT-REV': 'Catalogue, Orders', ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'in' })
+    expect(t.count.leftOut).toBeGreaterThanOrEqual(2)
+    expect(failed).toEqual([])
+    const tree = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/tree`), RecoveryTree)
+    const reviews = tree.features.find((f) => f.code === 'CAT-REV')!
+    expect(reviews).toMatchObject({ state: 'left_out', changed: [], changedBy: null, leftWith: null, documentId: null })
+    await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+    const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/report`), RecoveryReport)
+    expect(report.leftOut.filter((l) => l.why === 'covered' || l.why === 'person').map((l) => [l.why, l.text, l.names])).toEqual([['covered', 'Catalogue', ['Finding a product']], ['covered', 'Catalogue, Orders', ['Reviews of a product']]])
+    await w.t.admin`update recovery_runs set state = 'planned', ended_at = null, started_at = null where id = ${id}`
+    const back = ok(await app.call(P.editor, 'POST', `${s.runs}/${id}/tree/changes`, { changes: [{ do: 'take_back', id: reviews.id, version: reviews.version }] }), RecoveryTree)
+    // a part comes back with the one above it
+    expect(back.features.filter((f) => f.state === 'left_out')).toEqual([])
+  })
+
+  test('a run that somebody stopped before it wrote a page does not count, also when its tree was approved, and nothing is new when nothing changed', async () => {
+    const { s, first } = await wroteOnce()
+    await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id = ${first} and code = 'ORD-PAY'`
+    const stopped = await readAll(s)
+    ok(await act(s, stopped, 'stop'), RecoveryRun)
+    const all = { CAT: 'Catalogue', 'CAT-REV': 'Catalogue, Orders', ORD: 'Orders', 'ORD-RET': 'Orders', 'ORD-PAY': 'Orders' }
+    expect(seen(await treeOf(stopped))).toEqual(all)
+    // its tree was approved, so its features have their names; it read the push as well, and no page tells of that
+    await push(OWN, { 'src/orders/returns.ts': 'export const RETURN_DAYS = 14\n' })
+    const approved = await readAll(s)
+    await w.t.admin`update recovery_features set page_name = lower(code) where run_id = ${approved}`
+    ok(await act(s, approved, 'stop'), RecoveryRun)
+    const changed = { ...all, ORD: 'in', 'ORD-RET': 'in' }
+    expect(seen(await treeOf(approved))).toEqual(changed)
+    expect(seen(await treeOf(await readAll(s)))).toEqual(changed)
+  })
+
+  test('a comment, an import or a line that is broken elsewhere is no change; the agent is told what the pages know of each finding', async () => {
+    const { s, first, pages } = await wroteOnce()
+    await push(OWN, { 'src/orders/returns.ts': "import { days } from './days'\n\n/** Sent back within the days below. */\nexport const RETURN_DAYS =\n  30\n", 'src/orders/place.ts': 'export function placeOrder() { return 1 }\n', 'src/orders/gift.ts': 'export const gift = 1\n' })
+    requests.length = 0
+    const id = await readAll(s)
+    const [{ changed }] = (await w.t.admin`select part -> 'changed' as changed from recovery_readings where run_id = ${id} and kind = 'code'`) as [{ changed: string[] }]
+    expect(changed.toSorted()).toEqual(['src/orders/gift.ts', 'src/orders/place.ts'])
+    expect(seen(await treeOf(id))).toMatchObject({ CAT: 'Catalogue', 'ORD-RET': 'Orders', ORD: 'in', 'ORD-PAY': 'in' })
+    const asked = requests.map((r) => JSON.stringify(r)).find((r) => r.includes('<untrusted_findings>'))!
+    const [{ key }] = (await w.t.admin`select p ->> 'key' as key from recovery_readings r, jsonb_array_elements(r.part -> 'pages') p where r.run_id = ${id} and r.kind = 'tree' and p ->> 'id' = ${pages.CAT}`) as [{ key: string }]
+    expect(asked).toContain(`src/catalogue/search.ts; told on ${key}`)
+    expect(asked).toContain('changed since: src/orders/')
+    // the payments: the last run was to write them, and did not
+    expect(asked).toMatch(/1 file: src\/payments\/\\+n/)
+    // what a first run is asked has none of it
+    ok(await act(s, id, 'stop'), RecoveryRun)
+    await w.t.admin`update recovery_runs set state = 'stopped' where id = ${first}`
+    await w.t.admin`update recovery_features set document_id = null where run_id = ${first}`
+    requests.length = 0
+    await readAll(s)
+    expect(requests.map((r) => JSON.stringify(r)).join('\n')).not.toMatch(/What the pages know already|told on P/)
+  })
+
+  test('nothing is left out of a first run, of one that takes everything again, when the page is gone, and when nobody can say what changed', async () => {
+    const { s, first, pages } = await wroteOnce()
+    expect(Object.values(seen(await treeOf(first)))).toEqual(['in', 'in', 'in', 'in', 'in'])
+    const inAll = async (body: object = {}) => {
+      const id = await readAll(s, body)
+      const t = seen(await treeOf(id))
+      ok(await act(s, id, 'stop'), RecoveryRun)
+      return Object.keys(t).filter((code) => t[code] === 'in')
+    }
+    expect(await inAll({ withCovered: true })).toHaveLength(5)
+    // its host does not know the commit of the last run any more: the run goes on without
+    const [{ repositories }] = (await w.t.admin`select repositories from recovery_runs where id = ${first}`) as [{ repositories: Array<{ commitSha: string }> }]
+    await w.t.admin`update recovery_runs set repositories = ${[{ ...repositories[0]!, commitSha: 'b'.repeat(40) }]}::jsonb where id = ${first}`
+    expect(await inAll()).toHaveLength(5)
+    expect(log.lines.join('\n')).toContain('specs.recovery.compare_code_failed')
+    await w.t.admin`update recovery_runs set repositories = ${repositories}::jsonb where id = ${first}`
+    expect(await inAll()).toEqual(['ORD', 'ORD-PAY'])
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${pages.CAT}`
+    expect(await inAll()).toEqual(['CAT', 'CAT-REV', 'ORD', 'ORD-PAY'])
+    // a page that somebody deleted is named nowhere
+    await w.t.admin`update spec_documents set deleted_at = case id when ${pages.ORD} then now() end where id in (${pages.CAT}, ${pages.ORD})`
+    expect(seen(await treeOf(await readAll(s)))).toEqual({ CAT: 'Catalogue', 'CAT-REV': 'Catalogue', ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'in' })
+  })
+
+  test('a chapter of a document that the last run read, and made no page of, is known: left out without a page to name, until the document changes', async () => {
+    const text = (hours: string) => [{ path: [], text: `When is the shop open? ${hours}` }]
+    let questions = ''
+    const reads = (features: object[], leftOut: object[] = []) => `\`\`\`product-part\n${JSON.stringify({ features, shared: [], leftOut })}\n\`\`\``
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      return asked.step === 'documents' ? reads([], [{ why: 'no_code', text: 'Questions of customers', from: asked.items.map((i) => i.key) }]) : undefined
+    }
+    const { s, first } = await wroteOnce(async (s) => (questions = await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Questions.md', createdBy: P.owner.userId, chunks: text('Always.') })))
+    // the next reader calls it a feature, and so does the agent of the tree
+    script = (r) => {
+      const asked = askedOf(r.prompt)
+      if (asked.step === 'documents') return reads(asked.items.map((i) => ({ name: 'Opening hours', does: 'Customers see when the shop is open.', under: null, from: [i.key], says: ['The shop is always open.'] })))
+      if (asked.step !== 'tree') return undefined
+      const hours = { code: 'HRS', name: 'Opening hours', does: 'Customers see when the shop is open.', under: null, from: asked.findings.filter((f) => f.name === 'Opening hours').map((f) => f.id) }
+      return makesTree(asked).replace(/"features":\[/, `"features":[${JSON.stringify(hours)},`)
+    }
+    // the last run did not get to the payments, so it did not get to everything that it found
+    const stays = await readAll(s)
+    expect(byCode(await treeOf(stays)).get('HRS')).toMatchObject({ state: 'in', sources: [{ title: 'Questions.md' }, { title: 'README.md' }] })
+    ok(await act(s, stays, 'stop'), RecoveryRun)
+    await w.t.admin`update recovery_features set document_id = (select document_id from recovery_features where run_id = ${first} and code = 'ORD') where run_id = ${first} and code = 'ORD-PAY'`
+    const id = await readAll(s)
+    expect(byCode(await treeOf(id)).get('HRS')).toMatchObject({ state: 'left_out', reason: null, changed: [], changedBy: null })
+    await w.t.admin`update recovery_runs set state = 'done', ended_at = now(), started_at = now() where id = ${id}`
+    const report = ok(await app.call(P.viewer, 'GET', `${s.runs}/${id}/report`), RecoveryReport)
+    expect(report.leftOut.filter((l) => l.why === 'known')).toMatchObject([{ text: null, files: 0 }])
+    await w.t.admin`update recovery_runs set state = 'stopped' where id = ${id}`
+    // a new version of it
+    const object = Bun.randomUUIDv7()
+    await w.t.admin`insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, ready_at) values (${object}, ${A}, 'knowledge', 'objects', ${`${A}/${object}`}, ${`knowledge_file:${questions}`}, 'Questions.md', 'text/markdown', 9, 'ready', now())`
+    await w.t.admin`insert into knowledge_versions (org_id, file_id, version, object_id, sha256, size_bytes, content_type, uploaded_at) values (${A}, ${questions}, 2, ${object}, ${'0'.repeat(64)}, 9, 'text/markdown', (select max(created_at) + interval '1 hour' from recovery_runs where org_id = ${A}))`
+    expect(byCode(await treeOf(await readAll(s))).get('HRS')).toMatchObject({ state: 'in' })
+  })
+
+  test('a document that came after the last run keeps the feature that it speaks of', async () => {
+    await fill(OWN, SHOP[SERVICE])
+    const { s } = await wroteOnce()
+    await addKnowledgeFile(w.t.admin, { orgId: A, projectId: s.projectId, name: 'Minutes.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'Back within 14 days.' }] })
+    const t = await treeOf(await readAll(s))
+    expect(seen(t)).toEqual({ CAT: 'Catalogue', 'CAT-REV': 'Catalogue, Orders', ORD: 'in', 'ORD-RET': 'in', 'ORD-PAY': 'in' })
+    expect(byCode(t).get('ORD-RET')!.sources.map((x) => x.title)).toContain('Minutes.md')
   })
 })
 

@@ -42,6 +42,12 @@ const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'outsider',
 const shop = { id: '', key: 'SHOP' }
 const till = { id: '', key: 'TILL' }
 const flagRows = staticFlagSource()
+/** Specs in full depth, or as before; `null` for what it is by default. */
+const setDepth = async (isOn: boolean | null) => {
+  if (isOn === null) flagRows.rows.delete('specs.full_depth')
+  else flagRows.rows.set('specs.full_depth', isOn ? { enabled: true, percent: 100 } : { enabled: false })
+  await flags.refresh()
+}
 const setFlag = async (key: string, isOn: boolean) => {
   if (isOn) flagRows.rows.delete(key)
   else flagRows.rows.set(key, { enabled: false })
@@ -156,6 +162,8 @@ describe("the agent's choice as a card", () => {
     await w.t.admin`update specs set deleted_at = now() where id = ${gone.id}`
     const before = await everything()
     const turn = await turnOf(P.editor)
+    // in full depth a feature is one too
+    await setDepth(false)
     for (const [args, code, says] of [
       [change('Basket', { type: 'feature' }), 'invalid_input', 'a new change is a spec'],
       [change('Basket', { type: 'note' }), 'invalid_input', 'a new change is a spec'],
@@ -173,6 +181,9 @@ describe("the agent's choice as a card", () => {
       expect([args, got]).toEqual([args, code])
       expect(message).toContain(says)
     }
+    await setDepth(true)
+    expect(refusal(await proposed(turn, change('Basket', { type: 'note' })))).toEqual(['invalid_input', expect.stringContaining('a new change is a spec, or a feature.')])
+    await setDepth(null)
     expect(await cardsOf(turn)).toEqual([])
     expect(await everything()).toEqual(before)
   })

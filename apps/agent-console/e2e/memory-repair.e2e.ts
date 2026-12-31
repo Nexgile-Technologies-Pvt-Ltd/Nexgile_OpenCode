@@ -109,7 +109,7 @@ test('an operator goes from the card to each list, and joins, chooses, deletes a
 
   await what(page, 'Person has left').click()
   await expect(line(page, 'Works from home on Fridays.')).toBeVisible()
-  await expect(main(page)).toContainText('These entries are about people who have left and cannot sign in here any more.')
+  await expect(main(page)).toContainText('These entries are about people who have left: their account is closed, or an administrator has said so under “People and keys”.')
   await expectAccessible(page)
   // the way back is the way there
   await page.goBack()

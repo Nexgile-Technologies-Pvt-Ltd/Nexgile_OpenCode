@@ -14,7 +14,7 @@ export type MachineSize = NonNullable<SetRules['size']>
 
 /** The orders, from strict to loose. */
 export const SHARING_ORDER: readonly SharingReach[] = ['nobody', 'workspace', 'people', 'org', 'public']
-export const SIZE_ORDER: readonly MachineSize[] = ['small', 'medium', 'large']
+export const SIZE_ORDER: readonly MachineSize[] = ['small', 'medium', 'large', 'gpu']
 export const APPROVAL_ORDER: readonly RuleApproval[] = ['commands', 'push', 'pull_request', 'sources', 'web']
 
 /** Rules as they are held: words for models have become names, and packages have become hosts. */
@@ -41,12 +41,17 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 /** What a pattern begins and ends with before its first and after its last sign for "anything". */
 const ends = (pattern: string) => ({ start: pattern.slice(0, pattern.search(/[*?]/)).toLowerCase(), end: pattern.slice(Math.max(pattern.lastIndexOf('*'), pattern.lastIndexOf('?')) + 1).toLowerCase() })
 
+/** `claude-*` beside `claude-small-*`: the second says it all. Only for one star at the end, where that is plain to see. */
+const covers = (wide: string, narrow: string): boolean => /^[^*?\n]*\*$/.test(wide) && ![wide, narrow].some((one) => one.includes(BOTH) || FIELD.test(one)) && ends(narrow).start.startsWith(wide.slice(0, -1).toLowerCase())
+
 /** What both patterns match, as one entry, or null when nothing can be. */
 function both(a: string, b: string): string | null {
   if (same(a, b) || b === '*') return a
   if (a === '*') return b
   if (isLiteral(a)) return isLiteral(b) ? null : matchesOrMay(b, a)
   if (isLiteral(b)) return matchesOrMay(a, b)
+  if (covers(a, b)) return b
+  if (covers(b, a)) return a
   const parts = [...a.split(BOTH), ...b.split(BOTH)]
   const plain = parts.filter((part) => !FIELD.test(part)).map(ends)
   for (const x of plain) for (const y of plain) if (!(x.start.startsWith(y.start) || y.start.startsWith(x.start)) || !(x.end.endsWith(y.end) || y.end.endsWith(x.end))) return null

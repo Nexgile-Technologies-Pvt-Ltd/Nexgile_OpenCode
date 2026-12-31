@@ -1,4 +1,5 @@
 /** A file that the Runtime has written (FIL-4), for whoever may open it (`given-file.ts`): its versions, its lines, what is different between two of them, and who still has to say yes to it. */
+import { allOf } from '@nexgile/agent-runtime/own-process'
 import { readerTypeOf, WHY_UNREADABLE } from '@nexgile/agent-runtime/documents'
 import { type FileRow, listAsksForFiles, listPrintsOf, listWritten } from '@nexgile/agent-runtime/store'
 import { compareLines } from '@nexgile/agent-runtime/written-files'
@@ -8,7 +9,7 @@ import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
-import { bytesOf, fileLost } from './file-pages.ts'
+import { bytesOf, fileLost, openedOf } from './file-pages.ts'
 import { kindOfText } from './file-text.ts'
 import { type Found, givenFile } from './given-file.ts'
 
@@ -57,10 +58,11 @@ export async function linesOf(runtime: Runtime, area: string, found: Found, most
   const { file } = found
   const type = found.kind === 'start' && found.file.told !== null ? 'text/plain' : readerTypeOf(file)
   if (type === null) throw new HttpError('not_found', 'This file has no text that somebody could read here.', { reason: 'not_readable' })
-  const bytes = await bytesOf(runtime, area, found)
+  const isJson = type === 'text/plain' && kindOfText(file) === 'json'
+  const bytes = await (isJson ? bytesOf : openedOf)(runtime, area, found)
   if (bytes === null) throw fileLost()
-  if (type === 'text/plain' && kindOfText(file) === 'json') {
-    const inOneLine = oneLine(bytes, most.letters)
+  if (isJson) {
+    const inOneLine = oneLine(await allOf(bytes), most.letters)
     if (inOneLine !== null) return inOneLine
   }
   const read = await runtime.files.documents.lines(type, bytes, most, signal)

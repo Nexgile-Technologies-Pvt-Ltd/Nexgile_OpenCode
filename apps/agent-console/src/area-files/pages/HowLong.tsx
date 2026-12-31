@@ -43,7 +43,7 @@ export function HowLong({ area, me, known, refresh }: HowLongProps) {
   const mayChange = area.roles.includes('administrator') && (area.features?.includes('settings') ?? false)
   const time = known.data?.time
   return (
-    <section aria-labelledby={id} className="h-full rounded-lg border bg-paper px-4 py-4" data-tour-at="kept">
+    <section aria-labelledby={id} className="flex-1 rounded-lg border bg-paper px-4 py-4" data-tour-at="kept">
       <h2 id={id} className="mb-2 text-label-lg font-semibold">
         {t('areaFiles.days.title')}
       </h2>

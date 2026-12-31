@@ -2,9 +2,10 @@
  * Finds out where the answers of the tools have the entries (REM-2): nobody has to read the JSON of a server to join it. Two made-up entries are written
  * and looked for in what the tools answer. Whatever an administrator has said by themselves stays as it is, and none of the two entries is left behind.
  */
+import { untilTidy } from '@nexgile/agent-spec/memory-service'
 import { pause } from '../../../clock/index.ts'
 import type { Clock } from '../../../contracts/index.ts'
-import { asksById, elementsIn, inTrial, isWhole, lineOf, nameOf, saidIn, valuesOf, type WholeJoin, withWords } from './door.ts'
+import { asksById, elementsIn, inTrial, isWhole, leaves, lineOf, nameOf, nextPlaceIn, saidIn, valuesOf, type WholeJoin, withWords } from './door.ts'
 import { at, type Join, type JoinValues, opened, uses } from './join.ts'
 import { type McpMemoryServer, ToolError } from './server.ts'
 
@@ -13,7 +14,6 @@ const SHOWS_WITHIN_MS = 15_000
 const GONE_WITHIN_MS = 5_000
 const LOOK_EVERY_MS = 500
 const MOST_CANDIDATES = 6
-const MOST_LEVELS = 8
 const TEXTS = ['A made-up customer wants letters in German.', 'A made-up customer wants letters about their garden once a month.']
 const QUESTION = 'Which letters does the customer want?'
 
@@ -25,13 +25,6 @@ class Unclear extends Error {
   }
 }
 
-type Leaf = { path: string[]; value: string | number }
-/** Every text and number of an answer, also of JSON that stands in a text of it. */
-function* leaves(value: unknown, path: string[] = []): Generator<Leaf> {
-  const read = opened(value)
-  if (typeof read === 'string' || typeof read === 'number') yield { path, value: read }
-  else if (typeof read === 'object' && read !== null && path.length < MOST_LEVELS) for (const [name, one] of Object.entries(read)) if (!/[.{}]/.test(name)) yield* leaves(one, [...path, name])
-}
 const isPlace = (name: string): boolean => /^\d+$/.test(name)
 const common = (one: string[], other: string[]): number => one.findIndex((name, index) => name !== other[index])
 
@@ -39,7 +32,6 @@ const common = (one: string[], other: string[]): number => one.findIndex((name, 
 const ID_NAMES = [/(^|\.)_?(id|uuid)$/i, /(^|\.)(memory|entry|record|item|node|document|doc|note|fact)_?-?(id|uuid)$/i, /(id|uuid)$/i, /(^|\.)(key|name|slug|ref|uri)$/i]
 const rankOf = (path: string): number => ID_NAMES.findIndex((form) => form.test(path))
 const LIKENESS = /(^|\.)(score|similarity|relevance|likeness|relevance_score|similarity_score)$/i
-const NEXT = /(^|\.)(next|next_?-?(cursor|page|page_?token|token|key|offset)|cursor|continuation(_?token)?)$/i
 
 export async function learn(server: McpMemoryServer, join: Join, { clock, signal }: { clock: Clock; signal: AbortSignal }): Promise<Learned> {
   const area = `nexgile-check-${random(24)}`
@@ -64,7 +56,8 @@ export async function learn(server: McpMemoryServer, join: Join, { clock, signal
       if (clock.now().getTime() >= until) return false
     }
   }
-  const listed = (most = 100, page = list.from ?? 1): Promise<unknown> => server.call(list, { ...valuesOf(area, owner), most, page, offset: 0 }, signal)
+  const ending = untilTidy(signal)
+  const listed = (most = 100, page = list.from ?? 1): Promise<unknown> => server.call(list, { ...valuesOf(area, owner), most, page, offset: 0 }, ending())
   /** Where the text of each of the two stands. */
   const placesIn = (got: unknown): Array<string[] | null> => {
     const all = [...leaves(got)]
@@ -94,13 +87,8 @@ export async function learn(server: McpMemoryServer, join: Join, { clock, signal
     if (elementOf(got, list.entries, first.line, list.text) === undefined) throw new Unclear('list', `${list.tool}: the text of an entry does not stand at "${[list.entries, '0', list.text].filter((part) => part !== '').join('.')}"`, 'text')
     // a tool with nothing to show often says so in words, and not with an empty list
     if (list.none === undefined && !Array.isArray(opened(at(before, list.entries)))) list.none = withWords(saidIn(before), valuesOf(area, owner)).slice(0, 300) || undefined
-    if (uses(list, 'next') && list.next === undefined) list.next = await nextIn(got)
-  }
-  /** With one entry on a page, the answer has what leads to the next one. */
-  async function nextIn(whole: unknown): Promise<string | undefined> {
-    const short = uses(list, 'most') ? await listed(1) : whole
-    const inEntries = list.entries === '' ? null : `${list.entries}.`
-    return [...leaves(short)].map(({ path, value }) => ({ path: path.join('.'), value })).find(({ path, value }) => NEXT.test(path) && value !== '' && inEntries !== null && !path.startsWith(inEntries))?.path
+    // with one entry on a page, the answer has what leads to the next one. A tool that cannot be told how many gets it from the door, once there are more
+    if (uses(list, 'next') && uses(list, 'most')) list.next ??= nextPlaceIn(await listed(1), list.entries) ?? undefined
   }
   const elements = async (): Promise<[unknown, unknown]> => {
     const got = await listed()
@@ -203,14 +191,14 @@ export async function learn(server: McpMemoryServer, join: Join, { clock, signal
   /** Takes the two away with what it knows by now, and says what may have stayed: without its id, or with another text, nobody can delete an entry there. */
   async function tidy(): Promise<string> {
     if (taken === 0) return ''
-    if (known.forget && (await server.call(known.forget, valuesOf(area, owner), signal).then(() => true, () => false))) return ''
+    if (known.forget && (await server.call(known.forget, valuesOf(area, owner), ending()).then(() => true, () => false))) return ''
     const got = await listed().catch(() => null)
     let left = taken - gone
     for (const { line, values } of entries) {
       const element = list.entries === undefined || list.text === undefined || got === null ? undefined : elementOf(got, list.entries, line, list.text)
       if (element === undefined) continue
       const id = list.id === undefined ? undefined : (at(element, list.id) as string | number | undefined)
-      if (await server.call(known.delete, { ...values, ...(id !== undefined && { id }) }, signal).then(() => true, () => false)) left--
+      if (await server.call(known.delete, { ...values, ...(id !== undefined && { id }) }, ending()).then(() => true, () => false)) left--
     }
     return left <= 0 ? '' : `. ${left === 1 ? 'One made-up entry of this trial' : 'Two made-up entries of this trial'} may still stand there: delete what belongs to "${area}"`
   }

@@ -331,6 +331,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4173 | made-up memory services of the agent stack, behind a proxy (only `bun run agents:dev --features=memory`) | `NEXGILE_DEV_MEMORIES_PORT` |
 | 4174 | made-up Git server of the agent stack (only `bun run agents:dev --boxes` with `--features=web,workbench,connections`) | `NEXGILE_DEV_GIT_HOST_PORT` |
 | 4175 | made-up makers of models of the agent stack, behind a proxy (only `bun run agents:dev --features=models`) | `NEXGILE_DEV_MODEL_MAKERS_PORT` |
+| 4176 | made-up services that read pages of the agent stack, behind a proxy (only `bun run agents:dev --features=files`) | `NEXGILE_DEV_PAGE_READERS_PORT` |
 | 4180 | made-up indexes of the agent stack, with the five ports after it (only `bun run agents:dev --features=knowledge` with `outside_index` or `knowledge_facts`: the made-up Neo4j also has the machines and halls of a plant, for the facts of a knowledge base) | `NEXGILE_DEV_INDEXES_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
@@ -981,6 +982,26 @@ gitlab findings -d '{"project":"acme/platform/api","entries":[{"title":"SQL inje
 ```
 
 `http://127.0.0.1:4140/_dev` lists what else each command takes.
+
+## Made-up incidents
+
+[The agent for alerts and incidents](alerts-and-incidents.md) (AUT-6) can be tried without anything that really broke. `infra/dev/fake-incidents` holds eight stories of a shop
+(`infra/dev/fixtures/incidents-shop`), each with an alarm, the pull requests before it, its logs, its numbers and one true cause: `code`, `setting`, `outside`, `false-alarm`, `memory`, `packages`, and two
+whose cause nobody can find with what there is, `slow` and `sign-in`. `fake-oauth-mcp` gives each run a Grafana with the tools, the limits and the refusals of the real one, and it remembers who called a
+tool that writes.
+
+```sh
+# first make a repository at http://localhost:4110/new, connect it, and make a project in Specs for it with an address for its alarms
+# the shop with its pull requests, the logs and numbers of the run "night-1", and the alarm to the address of the project
+bun infra/dev/fake-incidents.ts night-1 code acme/shop http://localhost:5180/api/v1/feedback/alarms/<token>
+curl -d '{"run":"night-1","status":"resolved","address":"<address>"}' http://127.0.0.1:4130/incidents/_dev/alarm    # it is over; without "status" the alarm comes once more
+curl -d '{"run":"night-1","address":"<address>","count":60}' http://127.0.0.1:4130/incidents/_dev/storm             # 60 different alarms at once
+curl -d '{"run":"night-1","logs":"away"}' http://127.0.0.1:4130/incidents/_dev/away                                 # also "refused", "slow", null, and "numbers"
+curl 'http://127.0.0.1:4130/incidents/_dev/record?run=night-1'                                                       # what was asked, and how many of the calls would write
+```
+
+The source of the workspace is `http://host.docker.internal:4130/incidents/night-1/mcp` with the token `made-up-grafana-token` (a workspace in a container; `127.0.0.1` for the host runner). The fake AI
+model plays the agent (`infra/dev/made-up-investigator.ts`): it asks the sources and gives the report that a careful person would write.
 
 ## A made-up shop to ask
 

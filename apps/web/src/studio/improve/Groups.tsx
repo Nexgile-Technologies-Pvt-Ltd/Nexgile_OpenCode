@@ -83,7 +83,8 @@ export function Groups({ value, now, before, open, mayEdit, busy, orgSlug, headi
       {!look && !isLooking && <Before value={value} canLook={canLook} mayEdit={mayEdit} busy={busy} orgSlug={orgSlug} onLook={onLook} />}
       {report && report.end !== 'all' && <NotAll name="look-end">{lookEnd(t, look!, dollars)}</NotAll>}
       {now.length > 0 && <ul role="list" className="-mx-1 flex min-w-0 flex-col gap-1 px-1">{now.map(line)}</ul>}
-      {report && now.length === 0 && from && <p data-no-groups="">{t('studio.improve.look.noGroups')}</p>}
+      {/* of cases at which nobody has looked, nobody knows it */}
+      {report?.end === 'all' && now.length === 0 && from && <p data-no-groups="">{t('studio.improve.look.noGroups')}</p>}
       {rest.length > 0 && <p className="text-label-sm text-secondary" data-rest="">{rest.join(' ')}</p>}
       {before.length > 0 && (
         <details className="min-w-0" open={before.some(({ id }) => id === open) || undefined}>

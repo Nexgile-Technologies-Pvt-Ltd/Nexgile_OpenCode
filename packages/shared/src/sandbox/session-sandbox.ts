@@ -15,14 +15,16 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
-import { hostAllowedByRules } from '../rule-sets/in-force.ts';
+import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
+import type { HeldRules } from '../rule-sets/join.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, DOCKER_PORTS_FOLDER, DOCKER_SOCKET_NAME, dockerCommandEnv, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, SANDBOX_DOCKER_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SERVICES_ENV, screenCommandEnv, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './graphics.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
+import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
 import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
 
@@ -92,8 +94,8 @@ export function inboundFolderName(id: string): string {
 
 export interface SessionSandboxOptions {
   sessionId: string;
-  /** CTL-6: the chat whose rules say which hosts are reached; null: those of the workspace alone; false: none, for the runner's own Git. Default: `sessionId`. */
-  rulesOf?: string | null | false;
+  /** CTL-6: the rules that say which hosts are reached, asked at each connection; false: none, for the runner's own Git. Default: those of the chat `sessionId`. */
+  rulesOf?: (() => HeldRules) | false;
   /** The session's folder (writable inside the sandbox). */
   sessionPath?: string;
   /** The workspace folder (readable inside the sandbox even though the config folder is hidden). Leave it out for a session that is kept from the workspace's others. */
@@ -139,6 +141,11 @@ export interface SessionSandboxOptions {
    * have any folder of the workspace.
    */
   docker?: () => string | null;
+  /**
+   * The folder of the databases beside the workspace (MCH-6), or null for commands that get none. As with the screen: read on every
+   * command, default `NEXGILE_SANDBOX_SERVICES`, and none for a session without `workspaceRootPath`.
+   */
+  services?: () => string | null;
   /**
    * The folder of the workspace's own system folders (MCH-5, `system-tree.ts`), or null for commands that get the image's. As
    * with the screen: read on every command, default `NEXGILE_SANDBOX_SYSTEM`, and none for a session without
@@ -429,6 +436,12 @@ export class SessionSandbox {
     return dir && existsSync(dir) ? resolve(dir) : null;
   }
 
+  /** The folder of the databases. What is in it comes and goes with them, and a command that runs sees it come. */
+  private servicesFolder(): string | null {
+    const dir = this.options.services ? this.options.services() : this.options.workspaceRootPath ? process.env[SANDBOX_SERVICES_ENV] : null;
+    return dir && existsSync(dir) ? resolve(dir) : null;
+  }
+
   /** The workspace's own system folders, once the runner has them ready. */
   private systemTree(): SystemTree | null {
     return systemTree(this.options.system ? this.options.system() : this.options.workspaceRootPath ? process.env[SANDBOX_SYSTEM_ENV] : null);
@@ -484,7 +497,7 @@ export class SessionSandbox {
   private egressAllowed(host: string, port: number): boolean {
     const settings = this.settings();
     // CTL-6: the rules of the chat narrow whatever the settings say
-    if (this.options.rulesOf !== false && !hostAllowedByRules(this.options.rulesOf === undefined ? this.options.sessionId : this.options.rulesOf, host, port)) return false;
+    if (this.options.rulesOf !== false && !hostAllowedByRules(this.options.rulesOf ? this.options.rulesOf() : rulesOfSession(this.options.sessionId), host, port)) return false;
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;
     return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
@@ -553,6 +566,8 @@ export class SessionSandbox {
     if (screen) readable.push(screen);
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const services = this.servicesFolder();
+    if (services) readable.push(services);
     const system = backend.kind === 'bwrap' ? this.systemTree() : null;
     const card = backend.kind === 'bwrap' ? this.card() : [];
     if (card.length > 0 && existsSync(CARD_FOLDER)) readable.push(CARD_FOLDER);
@@ -608,6 +623,7 @@ export class SessionSandbox {
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
       ...(systems ? { systems } : {}),
       ...(docker ? { dockerPorts: join(docker, DOCKER_PORTS_FOLDER) } : {}),
+      ...(services ? { services: { folder: services, database: databaseOf(workingDir, this.options.configDir ?? CONFIG_DIR) } } : {}),
       ...(system ? { system } : {}),
       ...(card.length > 0 ? { devices: card } : {}),
       ...(extra.mounts?.length ? { mounts: extra.mounts } : {}),
@@ -663,6 +679,8 @@ export class SessionSandbox {
     }
     const docker = this.dockerFolder();
     if (docker) readable.push(docker);
+    const services = this.servicesFolder();
+    if (services) readable.push(services);
     const git = this.cloudGitPaths(resolve(cwd));
     writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(resolve(cwd)));

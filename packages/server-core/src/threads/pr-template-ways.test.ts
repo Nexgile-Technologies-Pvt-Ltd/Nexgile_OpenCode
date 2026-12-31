@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { forgetThreadSessions, getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
-import { appendProjectChatEntry, getProjectThreadsPath, newThreadsId, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { appendProjectChatEntry, getProjectThreadsPath, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import type { TemplateHost } from '@nexgile/shared/threads/pr-template'
 import { FILL_THE_TEMPLATE, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
@@ -43,6 +43,11 @@ const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, 
 class FakeHost implements ThreadGitHost {
   readonly prs: Array<{ number: number; head: string; title: string; body: string }> = []
   edits = 0
+  /** The newest commit of its pull requests, when that matters. */
+  head?: string
+  /** SCN-7: what a look at the new lines says; absent: nobody looks. */
+  codeCheck?: ThreadGitHost['codeCheck']
+  readonly merges: number[] = []
   /** Fails the next calls of these names. */
   readonly failing = new Set<string>()
   private readonly git = new ThreadGitHub()
@@ -70,12 +75,15 @@ class FakeHost implements ThreadGitHost {
   async prEditBody(_cwd: string, pr: { number: number }, body: string) { this.may('prEditBody'); this.edits++; this.prs[pr.number - 1]!.body = body }
   async prView(_cwd: string, pr: { number: number }) {
     this.may('prView')
-    return { number: pr.number, state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', reviewDecision: '', statusCheckRollup: [], comments: [], reviews: [], headRefOid: 'a'.repeat(40), baseRefName: 'main', url: HOSTS[this.kind].pr(pr.number) } as never
+    return { number: pr.number, state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [], comments: [], reviews: [], headRefOid: this.head ?? 'a'.repeat(40), baseRefName: 'main', url: HOSTS[this.kind].pr(pr.number) } as never
   }
   async prInlineComments() { return [] }
   async viewerLogin() { return 'me' }
   async mergeMethod() { return 'merge' as const }
-  async prMerge() { throw new Error('nobody asked for a merge') }
+  async prMerge(_cwd: string, pr: { number: number }) {
+    if (!this.codeCheck) throw new Error('nobody asked for a merge')
+    this.merges.push(pr.number)
+  }
 }
 
 let dir: string
@@ -138,7 +146,7 @@ function open(): void {
   watcher = new ThreadPrWatcher({
     projects: () => [{ workspaceId: 'ws', projectId }], resolve, pollMinutes: () => 2, place: (project, thread) => runner.prPlaceOf(project, thread),
     notifyThread: () => true, resolveThread: async () => {}, changed: () => {}, log: logs,
-    followTemplate: (...args) => runner.followTemplate(...args),
+    followTemplate: (...args) => runner.followTemplate(...args), followCode: (...args) => runner.followCode(...args), notifyFromApp: (...args) => runner.tellFromApp(...args),
   }, host, { setInterval: () => 1, clearInterval: () => {} })
 }
 
@@ -243,11 +251,16 @@ describe('every way follows the template of the team', () => {
       const path = join(folder, name)
       return statSync(path).isDirectory() ? (/^(?:__tests__|__fixtures__|node_modules)$/.test(name) ? [] : files(path)) : /\.ts$/.test(name) && !/\.test\.ts$/.test(name) ? [path] : []
     })
-    const uses = files(join(import.meta.dir, '..')).flatMap(path => (readFileSync(path, 'utf8').match(/^.*\bprCreate\((?!cwd: |cwd, o)[\s\S]{0,400}/gm) ?? []).map(use => ({ path, use })))
-    const own = uses.filter(({ path }) => path.endsWith('runner.ts'))
+    const all = files(join(import.meta.dir, '..')).map(path => ({ path, text: readFileSync(path, 'utf8') }))
+    const own = all.find(({ path }) => path.endsWith('threads/runner.ts'))!.text.match(/^.*\bthis\.openRequest\([\s\S]{0,400}/gm) ?? []
     expect(own).toHaveLength(3)
-    for (const { use } of own) expect(use).toContain('body: await this.prDescription(')
-    expect(uses.filter(({ path }) => !/runner\.ts$|git-host\.ts$|github\.ts$/.test(path))).toEqual([])
+    for (const use of own) expect(use).toContain('body: await this.prDescription(')
+    // SCN-7: and all three go through the one place that has the new lines looked at first
+    const calls = all.flatMap(({ path, text }) => (text.match(/^.*\.prCreate\(.*$/gm) ?? []).map(line => [path.slice(path.lastIndexOf('/') + 1), line.trim()]))
+    expect(calls.filter(([file]) => file !== 'git-host.ts')).toEqual([
+      ['runner.ts', 'if (!checked) return this.github.prCreate(cwd, options)'],
+      ['runner.ts', 'return this.github.prCreate(cwd, { ...options, body: withCodeCheck(options.body, checked.section, DESCRIPTION_ROOM[host]) })'],
+    ])
   })
 })
 
@@ -362,5 +375,172 @@ describe('a template that cannot be used', () => {
     const [body] = await WAYS['Create PR']!('github')
     expect(headings(body!)).toEqual(HEADINGS)
     expect(body).toContain(`Template: \`${folder}/bug_fix.md\``)
+  })
+})
+
+describe('new lines are held against public code before the app opens a pull request, and at each new commit of one (SCN-7)', () => {
+  const NOTE = '### New lines that are like public code\n\n- `app.ts`, lines 1 to 9'
+  const REFUSED = 'The pull request was not opened: some of its new lines are like public code.'
+  const looked = (say: (change: { branch: string; base?: string; head?: string; pr?: { number: number } }) => Awaited<ReturnType<NonNullable<ThreadGitHost['codeCheck']>>>) => {
+    const asked: Array<{ cwd: string; branch: string; base?: string; head?: string; pr?: { number: number } }> = []
+    host.codeCheck = async (cwd, change) => { asked.push({ cwd, ...change }); return say(change) }
+    return asked
+  }
+
+  for (const kind of KINDS) for (const [way, go] of Object.entries(WAYS)) it(`${kind}: ${way}: what was found stands in the text`, async () => {
+    start(kind)
+    const asked = looked(() => ({ section: NOTE }))
+    for (const body of await go(kind)) {
+      expect(headings(body)).toEqual(HEADINGS)
+      expect(body).toContain(`\n\n<!-- nexgile-public-code -->\n${NOTE}\n<!-- /nexgile-public-code -->`)
+      expect(body.match(/nexgile-public-code -->/g)).toHaveLength(2)
+    }
+    // the commit that was pushed, against the branch that it goes into
+    expect(asked.length).toBeGreaterThan(0)
+    for (const { base, head } of asked) expect([base, head]).toEqual(['main', expect.stringMatching(/^[0-9a-f]{40}$/)])
+  })
+
+  it('what has to be written anew is not opened: who presses reads why, and the thread is told once for each commit, also over a restart', async () => {
+    start('gitlab')
+    landing('push_branch')
+    let free = false
+    looked(() => (free ? { section: '' } : { section: NOTE, refusal: REFUSED }))
+    const th = await begin()
+    change(th.worktree!, th.branch!)
+    await report()
+    const told = () => sent.filter(text => text.includes(REFUSED)).length
+    const press = () => runner.prAction('ws', projectId, th.id, 'create_pr')
+    await expect(press()).rejects.toThrow(REFUSED)
+    // it works on it now, and the button is not on its card meanwhile
+    await expect(press()).rejects.toThrow('no longer on the thread')
+    await report()
+    await expect(press()).rejects.toThrow(REFUSED)
+    open()
+    await expect(press()).rejects.toThrow(REFUSED)
+    await runner.settled()
+    expect([host.prs.length, told()]).toEqual([0, 1])
+    writeFileSync(join(th.worktree!, 'app.ts'), 'export const a = 3\n')
+    sh(th.worktree!, 'commit', '-qam', 'Anew')
+    sh(th.worktree!, 'push', '-q')
+    await expect(press()).rejects.toThrow(REFUSED)
+    await runner.settled()
+    expect(told()).toBe(2)
+    free = true
+    await report()
+    await press()
+    expect(host.prs).toHaveLength(1)
+    expect(host.prs[0]!.body).not.toContain('public')
+  })
+
+  it('a host whose requests the app opens after a report: refused, told, and opened once the lines are written anew', async () => {
+    start('azure_devops')
+    landing('pr')
+    let isCopied = true
+    looked(() => (isCopied ? { section: NOTE, refusal: REFUSED } : { section: '' }))
+    const th = await begin()
+    change(th.worktree!, th.branch!)
+    await report()
+    expect(host.prs).toEqual([])
+    expect(sent.filter(text => text.includes(REFUSED))).toHaveLength(1)
+    // it is told while it runs, and nobody looks for a pull request of the old report as if it had come
+    expect(get(th.id).pr).toBeUndefined()
+    isCopied = false
+    writeFileSync(join(th.worktree!, 'app.ts'), 'export const a = 4\n')
+    sh(th.worktree!, 'commit', '-qam', 'Anew')
+    sh(th.worktree!, 'push', '-q')
+    await report()
+    expect(host.prs).toHaveLength(1)
+    expect(get(th.id).pr).toMatchObject({ number: 1, state: 'open' })
+  })
+
+  it('nobody can compare just now: it is asked again, the thread is not bothered, and the pull request comes by itself', async () => {
+    start('bitbucket')
+    landing('pr')
+    let isAway = true
+    looked(() => (isAway ? { section: '**Not compared**', refusal: 'nobody could compare', isOpen: true } : { section: '' }))
+    const th = await begin()
+    change(th.worktree!, th.branch!)
+    await report()
+    expect(host.prs).toEqual([])
+    expect(sent.filter(text => text.includes('nobody could compare'))).toEqual([])
+    expect(get(th.id).prLookup).toBe(1)
+    isAway = false
+    await runner.lookUpMissedPr('ws', projectId, th.id)
+    expect(host.prs).toHaveLength(1)
+    expect(get(th.id).prLookup).toBeUndefined()
+  })
+
+  /** A thread that opened its own pull request, in a way that nobody saw. */
+  async function own(kind: TemplateHost = 'github', over: Partial<ThreadPr> = {}): Promise<ThreadRecord> {
+    const th = await begin()
+    change(th.worktree!, th.branch!)
+    host.open(th.branch!, 'Fix the price', `The price is right.\n\n${THREAD_PR_SIGNATURE}`)
+    host.head = sh(th.worktree!, 'rev-parse', 'HEAD')
+    await report()
+    updateThreads(root, slug, threads => { Object.assign(threads.find(t => t.id === th.id)!.pr!, over) })
+    return get(th.id)
+  }
+
+  it('one that is there is looked at once for each commit; the thread is told, and Merge when ready waits until the lines are gone', async () => {
+    start('github', {})
+    let isCopied = true
+    const asked = looked(() => (isCopied ? { section: NOTE, refusal: 'The pull request holds new lines that are like public code' } : { section: '' }))
+    const th = await own('github', { mergeWhenReady: true })
+    const poll = () => watcher.poll('ws', projectId, th.id)
+    await poll()
+    await poll()
+    await runner.settled()
+    const told = () => sent.filter(text => text.includes('holds new lines that are like public code')).length
+    expect([told(), host.merges.length]).toEqual([1, 0])
+    expect(host.prs[0]!.body).toContain(NOTE)
+    expect(asked.at(-1)).toMatchObject({ head: host.head, base: 'main', pr: { number: 1 } })
+    const news = () => readProjectChat(root, slug).flatMap(e => (e.kind === 'event' && e.event === 'pr_watch' ? [`${e.news} ${e.detail ?? ''}`] : []))
+    expect(news().filter(text => text.includes('public code'))).toEqual(['merge_failed some of its new lines are like public code, and your organisation wants them written anew'])
+    expect(news().filter(text => text.startsWith('ready'))).toEqual([])
+    // the organisation allows the project: the next look lets it go on, without a new commit
+    isCopied = false
+    await poll()
+    expect(host.merges).toEqual([1])
+    expect(host.prs[0]!.body).not.toContain('public code')
+  })
+
+  it('one that is free is not looked at again before its next commit; one that nobody could compare is', async () => {
+    start('github', {})
+    let say: Awaited<ReturnType<NonNullable<ThreadGitHost['codeCheck']>>> = { section: '**Not compared**', isOpen: true }
+    const asked = looked(() => say)
+    const th = await own()
+    const poll = () => watcher.poll('ws', projectId, th.id)
+    await poll()
+    expect(host.prs[0]!.body).toContain('**Not compared**')
+    say = { section: '' }
+    await poll()
+    expect(host.prs[0]!.body).not.toContain('**Not compared**')
+    const before = asked.length
+    await poll()
+    expect(asked.length).toBe(before)
+    host.head = 'b'.repeat(40)
+    await poll()
+    expect(asked.length).toBe(before + 1)
+  })
+
+  it('a look that breaks stops nothing else of the watcher, and is done again', async () => {
+    start('github', {})
+    let breaks = true
+    const asked = looked(() => { if (breaks) throw new Error('git is away'); return { section: NOTE } })
+    const th = await own()
+    await watcher.poll('ws', projectId, th.id)
+    expect(log.some(line => line.includes('were not compared with public code: git is away'))).toBe(true)
+    expect(asked).toHaveLength(1)
+    breaks = false
+    await watcher.poll('ws', projectId, th.id)
+    expect(host.prs[0]!.body).toContain(NOTE)
+  })
+
+  it('without the check nothing of a pull request is read or written for it', async () => {
+    start('github', {})
+    const th = await own()
+    await watcher.poll('ws', projectId, th.id)
+    expect([host.edits, host.prs[0]!.body]).toEqual([0, `The price is right.\n\n${THREAD_PR_SIGNATURE}`])
+    expect(Object.keys(JSON.parse(readFileSync(join(getProjectThreadsPath(root, slug), PR_WATCH_FILE), 'utf8')).entries?.[th.id] ?? {})).not.toContain('codeSeen')
   })
 })

@@ -36,7 +36,7 @@ approvals of the gateway hold also when nothing is found here.
 | `secret` | keys and tokens of known shapes, private keys, the password in an address | hidden |
 | `email` | every address, also `ada%40acme.test` in a link, `ada (at) acme.test`, `ada at acme dot test` and `ada @ acme.test` | goes through |
 | `phone` | with its country or in the American form; else only where something says it: a word such as "Tel." or "my number is", the head of the column, the name of the field (`workPhone`), or what stands beside the value (`{ "label": "Telefon", "value": … }`) | goes through |
-| names, postal addresses, user names, dates of birth, the numbers for the tax, the health insurance and the identity of a person, passports, driving licences, plates, bank codes and account numbers, addresses of computers, places on the map | [personal-data.md](personal-data.md) lists them, with the small model that finds names | goes through |
+| names, postal addresses, user names, dates of birth, the numbers for the tax, the health insurance and the identity of a person, passports, driving licences, plates, bank codes and account numbers, addresses of computers, places on the map, and one by one links, days, times, ages, numbers of devices, towns, countries, regions, organisations and jobs | [personal-data.md](personal-data.md) lists them, with the small models that find names, towns and organisations | goes through |
 
 What comes in is looked at **before the first row is written**: the input of a run by whoever starts it (`triggers/starts.ts`), the
 answer of a person by the inbox (`people/questions.ts`), and an event for a step that waits by the way in for events
@@ -296,6 +296,8 @@ The Console shows an area these limits on its first page, beside what is looked 
   names in a hundred are still missed. Only the words for a [picture](pictures.md#nobody-real) are looked through for names in every area.
 - Hate, threats, sexual content and self-harm, until the area [asks for it](harmful-content.md#switch-it-on). Then a few sentences in a hundred are
   still missed, and all in another language than English and German.
+- What is encrypted. A step that [decrypts](protect.md) opens it, and what comes out is looked at like the value of a system. It stays hidden from
+  models until the package names it.
 - A password without a known shape.
 - A number that is spread over several fields of a system, or written in words.
 - A file at the moment in which somebody hands it in, with a start or with an answer, and its name. Its text and its name are looked at when an agent, a program or a step reads it.

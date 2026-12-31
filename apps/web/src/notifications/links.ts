@@ -101,7 +101,12 @@ registerNotificationLink('workspace.asked_for', (_item, org) => orgPath(org, '/a
 registerNotificationLink('api_token.expiring', (item, org) => (item.payload.directory === true ? orgPath(org, '/settings/sso') : payloadString(item, 'kind') === 'service' ? orgPath(org, '/settings/api-tokens') : '/account/api-tokens'))
 registerNotificationLink('quota.warning', (_item, org) => orgPath(org, '/settings/usage'))
 registerNotificationLink('budget.organization', (_item, org) => orgPath(org, '/settings/usage'))
-registerNotificationLink('budget.person', () => '/account/usage')
+const ownUsage: NotificationLink = (_item, org) => `/account/usage?space=${enc(org.slug)}`
+registerNotificationLink('budget.person', ownUsage)
+// CTL-2: whoever looks after a group's budget may not see the use of the organisation: they read and answer on their own page
+registerNotificationLink('budget.group', (item, org) => (item.payload.isOwn === true ? ownUsage(item, org) : orgPath(org, '/settings/usage')))
+registerNotificationLink('budget.request', ownUsage)
+registerNotificationLink('budget.request_answered', ownUsage)
 registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('setup.handover_finished', (_item, org) => orgPath(org, '/settings/setup'))
 registerNotificationLink('setup.handover_ending', (_item, org) => orgPath(org, '/settings/setup'))
@@ -123,6 +128,11 @@ registerNotificationLink('security.', (item, org) => {
 })
 registerNotificationLink('knowledge.connection_ending', (_item, org) => orgPath(org, '/settings/connections'))
 registerNotificationLink('knowledge.relay_away', (_item, org) => orgPath(org, '/settings/connections'))
+// WIS-5: the page of a kept answer
+registerNotificationLink('data.', (item, org) => {
+  const id = payloadString(item, 'pageId')
+  return id ? orgPath(org, `/agents/data/${enc(id)}`) : orgPath(org, '/agents/data')
+})
 registerNotificationLink('machine.', (_item, org) => orgPath(org, '/settings/machines'))
 // MCH-4: the build that failed, with why
 registerNotificationLink('environment.', (item, org) => {

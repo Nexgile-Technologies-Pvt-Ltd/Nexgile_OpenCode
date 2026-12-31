@@ -159,6 +159,7 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | | Python | TypeScript | Java | C# |
 | --- | --- | --- | --- | --- |
 | Start | `area.start(…)` | `area.start(…)` | `area.start(…)` | `area.StartAsync(…)` |
+| Start with [one of several accounts](connection-choices.md) | `area.start(…, connections={"supplier": "south"})` | `area.start(…, { connections: { supplier: 'south' } })` | `area.start(…, new Area.Start(…, Map.of("supplier", "south")))` | `area.StartAsync(…, connections: new() { ["supplier"] = "south" })` |
 | Wait | `run.result()` | `run.result()` | `run.result()` | `run.ResultAsync()` |
 | Its events | `run.events()` | `run.events()` | `run.events()` | `run.EventsAsync()` |
 | How it stands | `run.info()` | `run.info()` | `run.info()` | `run.InfoAsync()` |
@@ -167,7 +168,7 @@ A run that is over with a result such as "refused by the rule" has not failed. T
 | Look for runs | `area.runs(state="failed")` | `area.runs({ state: 'failed' })` | `area.runs(Map.of("state", "failed"))` | `area.RunsAsync(…)` |
 | What can be started | `area.starts()` | `area.starts()` | `area.starts()` | `area.StartsAsync()` |
 | Tell a run what it waits for | `area.tell(event, key, value)` | `area.tell(event, key, value)` | `area.tell(event, key, value)` | `area.TellAsync(event, key, value)` |
-| Hand in a file | `area.send_file(path)` | `area.sendFile(blob, name)` | `area.sendFile(path)` | `area.SendFileAsync(path)` |
+| [Hand in a file](#files) | `area.send_file(path)` | `area.sendFile(blob, name)` | `area.sendFile(path)` | `area.SendFileAsync(path)` |
 | Fetch one | `area.fetch_file(file)` | `area.fetchFile(file)` | `area.fetchFile(id)` | `area.FetchFileAsync(id)` |
 | Ask an agent | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.agent(name).send(…)` | `area.Agent(name).SendAsync(…)` |
 | Talk with one | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.agent(name).talk()` | `area.Agent(name).Talk()` |
@@ -192,6 +193,25 @@ The last line takes each route that an access key may call, by the name that it 
 ### Files
 
 A file is handed in first and stands in the input like any other value: `area.start("claim", {"photo": photo})`. The library sends it in pieces, goes on after a break and waits until the [look into it](files.md) is over. A file that comes back is compared with its checksum. The area needs the part `files`.
+
+A piece has 1 MB, which every proxy lets through that nobody has set tighter ([proxies](runtime.md)). A file has 50 MB at most, or [as much as the area takes](files.md#how-large-files-can-be), up to 100 MB. For a large one the library says after each piece how far it is, and a program that has ended in the middle goes on with the same file when it runs again:
+
+| | Python | TypeScript | Java | C# |
+| --- | --- | --- | --- | --- |
+| Hears how far it is | `on_piece=lambda far: print(far.sent, far.size)` | `{ onPiece: (far) => bar(far.sent / far.size) }` | `new Sending().onPiece(far -> …)` | `new SendingFile { Progress = bar }` |
+| Goes on with one | `goes_on_with=far.file` | `{ goesOnWith: far.file }` | `new Sending().goesOnWith(far.file())` | `new SendingFile { GoesOnWith = far.File }` |
+
+```python
+import json
+from pathlib import Path
+
+note = Path("on-its-way.json")
+earlier = json.loads(note.read_text())["file"] if note.exists() else None
+plans = finance.send_file("plans.pdf", on_piece=lambda far: note.write_text(json.dumps({"file": far.file})), goes_on_with=earlier)
+note.unlink(missing_ok=True)
+```
+
+What is there is not sent again: at most one piece goes twice. Only the access key that began a file goes on with it, another file is refused, and one that nobody finishes is deleted after a day.
 
 ### What agents remember
 

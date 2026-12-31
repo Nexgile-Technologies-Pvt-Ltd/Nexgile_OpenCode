@@ -2,7 +2,7 @@
 "lines": {
   "GET /query": {"200":{"entry?":{"|":"","[]":[{"author":[{"name":"text"}],"category":[{"_scheme":"text","_term":"text"}],"comment":"text","id":"text","link":[{"_href":"text","_rel":"text","_title?":"text","_type":"text"}],"primary_category":{"_term":"text"},"published":"text","summary":"text","title":"text","updated":"text"}],"{}":{"author":[{"name":"text"}],"category":[{"_scheme":"text","_term":"text"}],"comment":"text","id":"text","link":[{"_href":"text","_rel":"text","_title?":"text","_type":"text"}],"primary_category":{"_term":"text"},"published":"text","summary":"text","title":"text","updated":"text"}},"id":"text","itemsPerPage":"text","startIndex":"text","title":"text","totalResults":"text","updated":"text"}},
   "GET @papers /pdf/{number}": {"200":null},
-  "GET @subjects /": {"200":{"ListSets":{"set":[{"setName":"text","setSpec":"text"}]},"request":{"_text":"text","_verb":"text"},"responseDate":"text"}}
+  "GET @subjects /oai": {"200":{"ListSets":{"set":[{"setName":"text","setSpec":"text"}]},"request":{"_text":"text","_verb":"text"},"responseDate":"text"}}
 },
 "ends": {
   "find-papers": ["done"],

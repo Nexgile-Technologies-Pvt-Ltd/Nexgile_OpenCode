@@ -6,7 +6,7 @@ import { type ConnectionTest, notTested, type OldOne, type Said, saidNo, saidYes
 import type { Fetch } from '../http/index.ts'
 import type { OldSecret } from '../secrets/index.ts'
 import { CallFailure, networkFailure, NO_PERSON_ACCESS, notLetOut, proxyRefused, SIGN_IN_NEEDED } from './failure.ts'
-import { trustFailure, trusting } from './http/sign-ins/certificate.ts'
+import { type Trust, trustFailure, trusting } from './http/sign-ins/certificate.ts'
 
 /** For one of the two looks. Somebody waits in front of the page. */
 export const TEST_MS = 15_000
@@ -35,6 +35,8 @@ export interface OverHttp {
   address: string
   fetch: Fetch
   ca?: string
+  /** The hosts that `ca` can speak for, where that is not simply the one of the address. None: this connection takes no `ca`. */
+  trusted_at?: readonly string[]
   /** The Runtime shows a certificate on the line. */
   shows?: boolean
   /** Each person signs in with an account of their own, and nobody has said for whom the test is. */
@@ -49,11 +51,11 @@ const NO_TO_THE_SIGN_IN = new Set([SIGN_IN_NEEDED, 'no_login', 'no_secret', 'bad
 /** These say how the way there is. */
 const NO_WAY_THERE = new Set(['not_reachable', 'proxy_refused', SYSTEM_AWAY, 'timeout'])
 
-export async function testOverHttp({ system, address, fetch, ca, shows = false, lacksPerson = false, look, old }: OverHttp, signal?: AbortSignal): Promise<ConnectionTest> {
+export async function testOverHttp({ system, address, fetch, ca, trusted_at, shows = false, lacksPerson = false, look, old }: OverHttp, signal?: AbortSignal): Promise<ConnectionTest> {
   const sheet = new TestSheet()
   sheet.set('no_write', notTested('What an agent may change is said by its release: the actions it has, their limits, and who agrees. A test changes nothing.'))
   const begin = performance.now()
-  const knocked = await knock(address, { fetch: trusting(fetch, { url: address, ca }), system, ca, signal })
+  const knocked = await knock(address, { fetch: trusting(fetch, { url: address, ca, trusted_at }), system, trust: { ca, trusted_at }, signal })
   const ms = Math.max(1, Math.round(performance.now() - begin))
   const answers = saidYes(`The server answers in ${ms} ms.`, { ms })
   if (knocked instanceof CallFailure && knocked.code === 'not_trusted') {
@@ -83,7 +85,7 @@ export async function testOverHttp({ system, address, fetch, ca, shows = false, 
 }
 
 /** The status of the answer, whatever it is: everything that answers is there. */
-async function knock(address: string, { fetch, system, ca, signal }: { fetch: Fetch; system: string; ca: string | undefined; signal: AbortSignal | undefined }): Promise<number | CallFailure> {
+async function knock(address: string, { fetch, system, trust, signal }: { fetch: Fetch; system: string; trust: Omit<Trust, 'url'>; signal: AbortSignal | undefined }): Promise<number | CallFailure> {
   const time = AbortSignal.timeout(KNOCK_MS)
   try {
     const response = await fetch(address, { method: 'GET', redirect: 'manual', keepalive: false, headers: { accept: '*/*', 'user-agent': 'Nexgile-Agents' }, signal: signal ? AbortSignal.any([signal, time]) : time })
@@ -92,7 +94,7 @@ async function knock(address: string, { fetch, system, ca, signal }: { fetch: Fe
   } catch (error) {
     signal?.throwIfAborted()
     if (time.aborted) return new CallFailure('not_known', 'timeout', `${system} did not answer within ${KNOCK_MS / 1000} seconds.`, true)
-    return trustFailure(networkFailure(error, system), ca)
+    return trustFailure(networkFailure(error, system), trust)
   }
 }
 

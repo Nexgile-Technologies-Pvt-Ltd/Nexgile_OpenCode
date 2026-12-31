@@ -840,6 +840,25 @@ describe('one page with the seven steps', () => {
     expect(later.withCode).toBeGreaterThan(0)
   })
 
+  test('the page reads the rules with their code, and how far they were compared, once, whatever its steps and their prices ask of them', async () => {
+    const s = await scene('alpha')
+    await sorted(s, 'alpha', { 'a.cbl': { 'A-1': 'business', 'A-2': null } })
+    await feature(s, 'one', [rule('ONE', 1), rule('ONE', 2)], 'alpha')
+    const system = await create(s)
+    await change(s, system.id, { handbookId: await handbook(s) })
+    const names: string[] = []
+    const viewer = { userId: P.owner.userId, mayEdit: true, mayManage: true }
+    const view = await inOrg((tx) => {
+      const counting = new Proxy(tx, { get: (of, key) => (key === 'named' ? (name: string) => (names.push(name), tx.named(name)) : Reflect.get(of, key)) })
+      return viewOf(oldSystemEnv(deps, { orgId: A, userId: P.owner.userId }), counting, s.projectId, viewer)
+    })
+    expect(view.system).toEqual((await get(s)).system)
+    // the check, the comparison, and what all that is left will cost
+    expect(nextOf(view.system!)).toBe('sort start')
+    expect(numbers(view.system!, 'compare').rules).not.toBeNull()
+    for (const read of ['specs.rule_verdicts.rules', 'specs.old_specs.rules']) expect(names.filter((n) => n === read), read).toHaveLength(1)
+  })
+
   test('a switch that is off: its step says so, and the system can be made all the same', async () => {
     for (const key of ['specs.code_sorts', 'specs.recovery_runs', 'specs.second_look', 'specs.old_specs', 'specs.rule_checks', 'specs.old_system_files']) on[key] = false
     const s = await scene('alpha')

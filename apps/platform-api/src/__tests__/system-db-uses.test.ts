@@ -50,6 +50,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'flags',
       'git.installation.attach',
       'git.person_accounts',
+      'git.signing',
       'git.sync',
       'guests.expire',
       'guests.lookup',

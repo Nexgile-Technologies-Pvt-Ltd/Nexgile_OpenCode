@@ -3,7 +3,7 @@
  * and the logs keep, and how fast it is with 1,000 entries. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ChatPeopleList, ChatProgramList, ChatRoomDetails, ChatRoomList } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, ChatPeopleList, ChatProgramList, ChatRoomDetails, ChatRoomList } from '@nexgile/platform-client'
 import { chatWorld, madeUpChat, type ChatWorld } from '../../../../test/helpers/chat-world.ts'
 
 setDefaultTimeout(60_000)
@@ -26,7 +26,7 @@ describe('a program', () => {
     expect(admin).toMatchObject({ mayChange: true, items: [{ id: W.programId, title: 'Made-up chat', name: 'acme-dev', botName: 'Finance agents', state: 'works', word: null, rooms: 0, linked: 0, version: 1 }], mine: [] })
     expect(admin.items[0]!.address).toEndWith(`/api/v1/webhooks/chat/${W.programId}`)
     expect(admin.kinds.find(({ kind }) => kind === 'made_up')).toEqual({
-      kind: 'made_up', title: 'Made-up chat', guide: 'chat-programs.md', ways: [{ way: 'token', fields: [{ name: 'token', label: "The bot's token", hint: null, isSecret: true }], rights: [], hasFile: false, asksThere: false }],
+      kind: 'made_up', title: 'Made-up chat', guide: 'chat-programs.md', ways: [{ way: 'token', fields: [{ name: 'token', label: "The bot's token", hint: null, isSecret: true }], rights: [], hasFile: false, fileAfter: false, asksThere: false }],
     })
     expect(admin.items[0]).toMatchObject({ way: 'token', missing: [], appPage: null })
     const viewer = await list(W.T.P.viewer)
@@ -73,6 +73,15 @@ describe('a program', () => {
       for (const who of [P.viewer, P.dana]) expect([path, ...wrong(await W.api(who, method, path, body))]).toEqual([path, 403, 'forbidden'])
       expect([path, (await W.api(P.outsider, method, path, body)).status]).toEqual([path, 404])
       expect([path, (await W.api(null, method, path, body)).status]).toEqual([path, 401])
+    }
+    // a token of a person or of a service opens none of it, whatever it may do elsewhere
+    const scopes = API_TOKEN_SCOPES.filter(({ scope, minRole }) => minRole !== 'owner' && scope !== 'directory:sync').map(({ scope }) => scope)
+    const own = await W.api(P.admin, 'POST', '/me/api-tokens', { name: 'everything', scopes })
+    const service = await W.api(P.admin, 'POST', '/api-tokens', { name: 'service', role: 'admin', scopes: ['org:read', 'workspaces:write'] })
+    for (const { body } of [own, service]) {
+      const bearer = { authorization: `Bearer ${body.token}` }
+      expect((await W.T.w.call(null, 'GET', `/api/v1/orgs/${W.T.A}`, undefined, bearer)).status).toBe(200)
+      for (const [method, path, sent] of calls) expect([path, (await W.T.w.call(null, method, `/api/v1/orgs/${W.T.A}${path}`, sent, bearer)).status]).toEqual([path, 401])
     }
     // the owner of another organisation, in theirs
     const B = `/api/v1/orgs/${W.T.c.orgB.id}`

@@ -19,7 +19,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
@@ -41,12 +41,15 @@ import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
+import { throughPullRequestGate } from '../core/pull-request-gate.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
 import { getRtkPath } from '../core/rtk-detector.ts'
 import { getPromptSuggestionsEnabled, getRtkEnabled, getRtkExcludeCommands, getSubagentModel, getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { chooseSubagentModel } from '../core/subagent-model.ts'
 import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts'
 import { isModelAllowed } from '../../managed-settings/match.ts'
+import { forChat } from '../../rule-sets/in-force.ts'
+import { getSecretCommandEnv } from '../extra-env.ts'
 import { commandTimeoutContext } from '../core/command-timeout.ts'
 import type { RtkContext } from '../core/rtk-rewrite.ts'
 import type { ChatOptions } from '../backend/types.ts'
@@ -220,6 +223,8 @@ export async function* chatTurn(
         includeThreadReport: isThreadSession(sessionId),
         // CWK-2: its cloud run has steps
         includeRunSteps: threadHasRunSteps(sessionId),
+        // AUT-6: it looks into an alarm
+        includeIncident: threadLooksIntoAlarm(sessionId),
         // CWK-4: its change can be tried out here; or this is the agent that tries one
         includeTryItOut: threadTriesOut(sessionId),
         includeTryOut: sessionTriesOut(sessionId),
@@ -402,8 +407,9 @@ export async function* chatTurn(
         } as Awaited<ReturnType<SdkAutomationCallback>>;
       };
 
+    this.secretsGiven = forChat(sessionId, () => Object.keys(getSecretCommandEnv()))
     const options: Options = {
-      ...getDefaultOptions(cliEnvOverrides(sessionId, this.config.envOverrides), this.connectionEnv ?? undefined),
+      ...forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined)),
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.
@@ -657,6 +663,7 @@ export async function* chatTurn(
               shellProfile: this.shellProfile ? { profile: this.shellProfile, wrapBash: true } : undefined,
               // Variables hooks keep for the agent's commands (CLAUDE_ENV_FILE)
               hookEnvDir: this.hooksJson.envFileDir(),
+              variablesTakenAway: this.secretsTakenAway(),
               fileToolsWriteUtf8: true,
               // Plan asks only where someone can answer (automations and task runs refuse instead)
               canAsk: () => isAttended(this.guardedModeCheck),
@@ -675,6 +682,9 @@ export async function* chatTurn(
                 signal: signals.length > 1 ? AbortSignal.any(signals) : signals[0],
               });
             }
+            // SCN-7: the new lines of a pull request are looked at before it is opened; any other call waits for nothing
+            const gated = throughPullRequestGate(checkResult, { toolName: input.tool_name, input: toolInput, sessionId, workingDirectory: this.config.session?.workingDirectory, signal: hookOptions?.signal });
+            if (gated !== checkResult) checkResult = await gated;
 
             // Agent calls that name no model get the decision model's pick or the Settings default,
             // when cheaper than the session's model (first-party Claude only: aliases may not resolve elsewhere).

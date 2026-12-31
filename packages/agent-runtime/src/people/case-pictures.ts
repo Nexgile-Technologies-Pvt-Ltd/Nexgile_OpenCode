@@ -4,14 +4,15 @@
  * too, because nobody can say whether it belongs to a number that is to be hidden. So the picture never tells more words than the text.
  */
 import type { CasePictures, ShownFile } from '../agent-step/index.ts'
-import type { Clock, ContentAbout, ContentAllowed, ContentChecks, ContentOf, ModelPicture, RunScope } from '../contracts/index.ts'
+import { type Clock, type ContentAbout, type ContentAllowed, type ContentChecks, type ContentOf, isHiddenFromAgents, type ModelPicture, type RunScope } from '../contracts/index.ts'
 import { FileParts } from '../files/index.ts'
+import type { GivenBytes } from '../own-process/index.ts'
 import { paperOf } from '../documents/index.ts'
 import { isUnclear, type KeptPage, linesOf, type PageOfFile, type PageShower, type PapersOfFiles, type ReadPages } from '../recognition/index.ts'
 import { coversOf, MOST_SIDE, takenOut } from '../recognition/for-models.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import type { Store } from '../store/index.ts'
-import { bytesOf, fileOfCase, type FileFound, type ShownToModels } from './case-files.ts'
+import { fileOfCase, type FileFound, openedOf, type ShownToModels, unlessLost } from './case-files.ts'
 
 /** An agent asks its model many times, each time with all pictures. So many characters of them are kept, for so long. */
 const MOST_KEPT = 64 * 1024 * 1024
@@ -54,7 +55,7 @@ export class StoredCasePictures implements CasePictures {
     if (hidden === null) return { pictures: [], shown: [] }
     const pictures = await Promise.all(ready.map(async ({ picture, found, page, isUnread }, index) => {
       const covers = page.content ? coversOf(page.content, hidden[index]!, { unsure: !may.unread }) : []
-      const jpeg = await this.drawn(areaId, { picture, found, page, isUnread, covers }, signal)
+      const jpeg = await unlessLost(this.drawn(areaId, { picture, found, page, isUnread, covers }, signal), null)
       return jpeg === null ? null : { picture: { ...picture, jpeg }, covered: covers.length, isUnread }
     }))
     const given = pictures.filter((one) => one !== null)
@@ -73,7 +74,7 @@ export class StoredCasePictures implements CasePictures {
     const files = new Map(await Promise.all(ids.map(async (id) => {
       const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'pictures.file')
       const owner = (found?.ofRun ?? found?.ofAnswer)?.caseId ?? null
-      return [id, found && owner !== null ? { found, read: await pages.kept({ areaId, caseId: owner }, id) } : null] as const
+      return [id, found && owner !== null && !(found.ofRun && isHiddenFromAgents(found.ofRun)) ? { found, read: await pages.kept({ areaId, caseId: owner }, id) } : null] as const
     })))
     return named.flatMap((picture) => {
       const file = files.get(picture.file)
@@ -98,8 +99,8 @@ export class StoredCasePictures implements CasePictures {
     const known = this.made.get(key)
     if (known && known.until > now) return known.jpeg
     const row = (found.ofRun ?? found.ofAnswer)!
-    let bytes: Uint8Array | null = null
-    const load = async (): Promise<Uint8Array | null> => (bytes ??= await bytesOf(this.parts, store, areaId, found))
+    let bytes: GivenBytes | null = null
+    const load = async (): Promise<GivenBytes | null> => (bytes ??= await openedOf(this.parts, store, areaId, found))
     const at = paperOf(await papers.of(areaId, row, load, signal), number)
     if (!at || (await load()) === null) return null
     const shown = await shower.show(bytes!, {

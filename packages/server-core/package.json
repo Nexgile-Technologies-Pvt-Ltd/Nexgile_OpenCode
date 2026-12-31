@@ -42,6 +42,7 @@
     "./terminal": "./src/terminal/index.ts",
     "./terminal/*": "./src/terminal/*.ts",
     "./dev-servers/*": "./src/dev-servers/*.ts",
+    "./all-work/*": "./src/all-work/*.ts",
     "./chat-moves/*": "./src/chat-moves/*.ts",
     "./lsp": "./src/lsp/index.ts",
     "./lsp/*": "./src/lsp/*.ts",

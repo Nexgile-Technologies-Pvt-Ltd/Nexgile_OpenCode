@@ -27,7 +27,7 @@ let waiting: Set<string>
 let whileWaiting: () => void
 
 const open = () => new SpendGate({
-  book: new SpendBook(file), ask: platform.ask, whoOf: (agent) => ({ ...(whose.get(agent) ?? { payer: 'mia', work: 'chat' as const }), sessionId: agent }),
+  book: new SpendBook(file), ask: (request) => platform.ask(request), whoOf: (agent) => ({ ...(whose.get(agent) ?? { payer: 'mia', work: 'chat' as const }), sessionId: agent }),
   isWorking: (id) => working.has(id), isWaiting: (purse) => waiting.has(purse), report: (left) => reports.push(left), now: () => now,
   sleep: async (ms) => { now += ms; whileWaiting(); await Bun.sleep(0) },
 })
@@ -198,6 +198,60 @@ describe('the end of a budget', () => {
     platform.version = 2
     gate.setState({ budgets: true, version: 2 })
     expect((await gate.enter(call('a'))).state).toBe('ended')
+  })
+})
+
+describe('an end that was heard a moment ago', () => {
+  const atTheEnd = async () => {
+    platform.amount = 0
+    const gate = start()
+    expect(await gate.before('a', PRICE)).toEqual(END)
+    return gate
+  }
+
+  it('holds for three seconds: whoever starts meanwhile asks nobody', async () => {
+    const gate = await atTheEnd()
+    platform.amount = 25 * USD
+    expect(await gate.before('a', PRICE)).toEqual(END)
+    expect((await gate.enter(call('a'))).state).toBe('ended')
+    expect(platform.asked).toHaveLength(1)
+    now += 3_000
+    expect(await gate.before('a', PRICE)).toBeNull()
+  })
+
+  it('holds no longer once a budget was changed: the word about it comes once, and what waits must not miss it', async () => {
+    const gate = await atTheEnd()
+    platform.amount = 25 * USD
+    gate.setState({ budgets: true, version: platform.version })
+    expect(await gate.before('a', PRICE)).toEqual(END) // the same as before: nothing changed
+    platform.version += 1
+    gate.setState({ budgets: true, version: platform.version })
+    expect(await gate.before('a', PRICE)).toBeNull()
+  })
+
+  it('does not stand in the way of a person who says that there is more now', async () => {
+    const gate = await atTheEnd()
+    expect(await gate.before('a', PRICE, undefined, true)).toEqual(END) // there is not: asked, and still the end
+    expect(platform.asked).toHaveLength(2)
+    platform.amount = 25 * USD
+    expect(await gate.before('a', PRICE, undefined, true)).toBeNull()
+  })
+
+  it('an answer that is older than the last change is asked once more', async () => {
+    const gate = await atTheEnd()
+    now += 3_000
+    const ask = platform.ask
+    // the change comes while the answer from before it is on its way
+    platform.ask = async (request) => {
+      const old = await ask(request)
+      platform.ask = ask
+      platform.amount = 25 * USD
+      platform.version += 1
+      gate.setState({ budgets: true, version: platform.version })
+      return old
+    }
+    expect((await gate.enter(call('a'))).state).toBe('go')
+    expect(platform.asked).toHaveLength(3)
   })
 })
 

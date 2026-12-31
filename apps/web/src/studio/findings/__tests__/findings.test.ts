@@ -1,11 +1,11 @@
 /** The words and the address of findings (EVA-7): a sentence for each state, reason, line and problem, the choices of a look, and what the address may say. */
 import { describe, expect, test } from 'bun:test'
-import { STUDIO_FINDING_KINDS, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAgentFinding, type StudioFindingEvent, type StudioWatch } from '@nexgile/platform-client'
+import { STUDIO_FINDING_KINDS, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAgentFinding, type StudioFindingEvent, type StudioWatch, type StudioWatchProblem } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { matchStudioRoute, studioAllFindingsPath, studioFindingPath, studioFindingsPath } from '../../paths'
 import { askedOf, askedPath, isAsked, queryOf } from '../address'
 import { daysBetween } from '../Where'
-import { agentName, amounts, becauseWords, dayWords, eventWords, factWords, isSoon, KINDS, MISSES, PROPOSE_FROM, rhythmKey, rhythms, rhythmWords, shareWords, SIGNS, STATES, WATCH_PROBLEMS } from '../words'
+import { agentName, amounts, becauseWords, dayWords, eventWords, factWords, isSoon, KINDS, MISSES, nextLookWords, PROPOSE_FROM, rhythmKey, rhythms, rhythmWords, shareWords, SIGNS, STATES, WATCH_PROBLEMS, watchProblemInShort } from '../words'
 
 const t = i18n.t.bind(i18n)
 setupI18n()
@@ -115,6 +115,19 @@ describe('the look at an agent', () => {
     expect(watch({ nextAt: null })).toBe(false)
     expect(watch({ isOn: false })).toBe(false)
     expect(watch({ isOn: false, isLooking: true })).toBe(true)
+  })
+  test('the next look has a time as long as that is to come, then begins now, and says nothing when something keeps it from it', () => {
+    const next = (over: Partial<StudioWatch>) => nextLookWords(t, { isOn: true, isLooking: false, nextAt: '2027-01-12T11:59:00.000Z', problem: null, timeZone: 'Europe/Berlin', ...over }, NOW)
+    expect(next({ nextAt: '2027-01-13T05:00:00.000Z' })).toMatch(/^Next look: Jan 13.*Its days begin by the clock of /)
+    expect(next({ nextAt: '2027-01-13T05:00:00.000Z', problem: 'failed' })).toMatch(/^Next look: Jan 13/)
+    expect(next({})).toBe('The next look begins within a minute.')
+    for (const over of [{ problem: 'silent' as const }, { isLooking: true }, { isOn: false }, { nextAt: null }]) expect(next(over)).toBeNull()
+  })
+  test('in the table a look that came to nothing is one thing, and none that begins another', () => {
+    const short = (...problems: StudioWatchProblem[]) => [...new Set(problems.map((problem) => t(watchProblemInShort(problem))))]
+    expect(short('failed', 'no_model', 'not_taken')).toEqual(['the last look failed'])
+    expect(short('money')).toEqual(['the money of the month is used up'])
+    expect(short('silent', 'not_connected', 'not_allowed', 'no_package', 'too_old', 'too_many')).toEqual(['no look at the moment'])
   })
 })
 

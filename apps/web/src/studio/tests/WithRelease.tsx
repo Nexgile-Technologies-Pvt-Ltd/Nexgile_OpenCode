@@ -6,7 +6,7 @@ import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK, Problem } from '../changes/parts'
+import { LINK, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
 import { studioProblem } from '../studio-errors'
@@ -48,7 +48,7 @@ export function WithRelease({ client, params, set, hrefOf, onMove, mayDecide, ha
   const opener = useRef<HTMLButtonElement>(null)
   return (
     <Section title={t('studio.tests.release.title')} name="release">
-      {!value && error === null && <p role="status" className="text-secondary">{t('studio.tests.reading')}</p>}
+      <SaidHere>{!value && error === null && <p className="text-secondary">{t('studio.tests.reading')}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} />}
       {value && (
         <>

@@ -7,7 +7,7 @@
 
 import { unregisterSessionScopedToolCallbacks, AbortReason } from '@nexgile/shared/agent'
 import { resolveSessionConnection, resolveBackendContext, cleanupSourceRuntimeArtifacts } from '@nexgile/shared/agent/backend'
-import { getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
+import { getAllowedConnectionModel, getLlmConnection, assertAllowedInEdition, canSwitchClaudeAccount } from '@nexgile/shared/config'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import {
@@ -22,6 +22,7 @@ import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { invalidateContextFileCache } from '@nexgile/shared/prompts/system'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { clearActiveCheckpointTurn } from '@nexgile/shared/checkpoints'
+import { areDatabasesOffered } from '@nexgile/shared/databases/offered'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug, isBuiltInExploreHelper, exploreHelperSwitchRefusal } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
@@ -561,7 +562,9 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       const wsConfig = loadWorkspaceConfig(managed.workspace.rootPath)
       const sessionConn = resolveSessionConnection(managed.llmConnection, wsConfig?.defaults?.defaultLlmConnection)
       // "Auto" sets the agent's model per turn (startAutoModelRoute); until then the default stands in.
-      const effectiveModel = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model) ?? sessionConn?.defaultModel!
+      const chosen = withoutAutoModel(model ?? undefined) ?? withoutAutoModel(wsConfig?.defaults?.model)
+      // Where nobody chose one, the default one or one that the rules allow (CTL-6)
+      const effectiveModel = chosen ?? (sessionConn && getAllowedConnectionModel(sessionConn, sessionId)) ?? sessionConn?.defaultModel!
       sessionLog.info(`[updateSessionModel] Calling agent.setModel(${effectiveModel}) [agent exists=${!!managed.agent}, connectionLocked=${managed.connectionLocked}]`)
       managed.agent.setModel(effectiveModel)
     } else {
@@ -920,7 +923,8 @@ export function switchSessionModeFromAgent(
   if (!managed) return { ok: false, error: 'Session not found.' }
   if (managed.modeLocked) return { ok: false, error: MODE_LOCKED_AGENT_REFUSAL(managed.modeSlug) }
   const customModes = loadSessionModesFor({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })
-  const listed = listedModes(getAllModes(customModes)).map(mode => mode.slug).join(', ')
+  const hasDatabases = areDatabasesOffered()
+  const listed = listedModes(getAllModes(customModes), { databases: hasDatabases }).map(mode => mode.slug).join(', ')
   const mode = getModeBySlug(normalizeSessionModeSlug(modeSlug), customModes)
   if (!mode) return { ok: false, error: `Unknown mode "${modeSlug}". Modes you can switch to: ${listed}.` }
   // The Explore helper is delegated to with new_task, never switched to (MSH-07)
@@ -929,6 +933,7 @@ export function switchSessionModeFromAgent(
     return { ok: false, error: `The ${mode.name} mode ("${mode.slug}") is hidden and cannot be switched to. Modes you can switch to: ${listed}.` }
   }
   if (managed.modeSlug === mode.slug) return { ok: true, slug: mode.slug, name: mode.name, unchanged: true }
+  if (mode.onlyWith === 'databases' && !hasDatabases) return { ok: false, error: `The ${mode.name} mode needs a database that this person may ask, and there is none. Modes you can switch to: ${listed}.` }
   void setSessionMode.call(this, sessionId, mode.slug)
   if (managed.isProcessing) managed.pendingModeContinuation = { slug: mode.slug, name: mode.name }
   return { ok: true, slug: mode.slug, name: mode.name }

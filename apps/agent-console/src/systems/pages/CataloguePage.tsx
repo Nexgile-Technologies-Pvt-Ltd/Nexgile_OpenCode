@@ -3,7 +3,7 @@ import { type AppSummary, loadSummaries, type SystemSummary } from '@nexgile/age
 import { type Group, GROUPS } from '@nexgile/agent-connectors/schema'
 import { Fragment, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { addPath, connectionsPath, onePath } from '../../connections/address.ts'
-import { kindName } from '../../connections/kinds.ts'
+import { kindName } from '../../connections/kind-names.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'

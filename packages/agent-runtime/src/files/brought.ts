@@ -10,8 +10,8 @@ import { z } from 'zod'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import type { FileGiver } from '../store/index.ts'
 import type { FileRefused, Files } from './files.ts'
-import { FILE_ID, type FileFieldCode, type FileFieldProblem, type FilePlace, mostOf } from './in-input.ts'
-import { MOST_OF_A_FILE } from './rules.ts'
+import { FILE_ID, type FileFieldCode, type FileFieldProblem, type FilePlace, mostOf, tooLargeTogether } from './in-input.ts'
+import { mostFor } from './rules.ts'
 
 /** Of one file in the body of an event. */
 export const MOST_AS_BASE64 = 5 * 1024 * 1024
@@ -47,9 +47,11 @@ export type BroughtInput =
 export class BroughtFiles {
   /** By what stood in their places. */
   private readonly ids = new Map<Json, string>()
+  /** Bytes of all that came. */
+  private bytes = 0
 
   constructor(
-    private readonly files: Pick<Files, 'begin' | 'receive' | 'drop'>,
+    private readonly files: Pick<Files, 'begin' | 'receive' | 'drop' | 'sizesOf'>,
     private readonly fetch: FetchFile,
     private readonly areaId: string,
     private readonly by: FileGiver,
@@ -70,8 +72,13 @@ export class BroughtFiles {
         // from the time before the start began anew
         if (this.ids.has(place.id)) continue
         const result = await this.bring(place)
-        if ('id' in result) this.ids.set(place.id, result.id)
-        else {
+        if ('id' in result) {
+          this.ids.set(place.id, result.id)
+          this.bytes += result.size
+          // nobody fetches the other ones, only to say no to all of them
+          const tooMuch = problems.length > 0 ? null : tooLargeTogether([{ path: place.path, id: 'all' }], () => this.bytes, this.files.sizesOf(this.areaId))
+          if (tooMuch) problems.push(tooMuch)
+        } else {
           problems.push(problemAt(place, result.code, result.message))
           isAway = result.mayPass === true
         }
@@ -89,11 +96,11 @@ export class BroughtFiles {
     for (const id of this.ids.values()) await this.files.drop(this.areaId, id, this.by).catch(() => {})
   }
 
-  private async bring({ id: given, maxBytes }: FilePlace): Promise<{ id: string } | { code: FileFieldCode; message: string; mayPass?: true }> {
+  private async bring({ id: given, maxBytes }: FilePlace): Promise<{ id: string; size: number } | { code: FileFieldCode; message: string; mayPass?: true }> {
     const { success, data } = Brought.safeParse(given)
     if (!success) return { code: 'file_wrong', message: WRONG }
     const file: Brought = data
-    const most = Math.min(maxBytes, MOST_OF_A_FILE)
+    const most = mostFor(maxBytes, this.files.sizesOf(this.areaId).file)
     if ('base64' in file) {
       const bytes = bytesOf(file.base64)
       if (bytes === null) return { code: 'file_wrong', message: 'What stands in "base64" is no base64.' }
@@ -127,7 +134,7 @@ export class BroughtFiles {
     return taken!
   }
 
-  private async take({ name, digest }: Brought, coming: ComingFile, most: number): Promise<{ id: string } | { code: FileFieldCode; message: string }> {
+  private async take({ name, digest }: Brought, coming: ComingFile, most: number): Promise<{ id: string; size: number } | { code: FileFieldCode; message: string }> {
     if (coming.size !== null && coming.size > most) return tooLarge(most)
     const { files, areaId, by } = this
     const begun = await files.begin({ areaId, by, name: name ?? coming.name ?? 'file', type: coming.type ?? undefined, size: coming.size ?? most, digest })
@@ -135,7 +142,7 @@ export class BroughtFiles {
     const { id } = begun.file
     try {
       const received = await files.receive({ areaId, by, id, from: 0, bytes: coming.bytes, isEnd: true })
-      if (received.kind === 'received') return { id }
+      if (received.kind === 'received') return { id, size: received.file.size }
       await files.drop(areaId, id, by)
       return asProblem(received, most)
     } catch (error) {

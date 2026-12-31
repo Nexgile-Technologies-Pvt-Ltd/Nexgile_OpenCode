@@ -18,6 +18,7 @@ import { noCardInCloud, tokenCreatorLeftConflict } from './errors.ts'
 import { plainRequest } from './line/line.ts'
 import { OWN_MACHINES_PROVIDER } from './providers/own-machines.ts'
 import { getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, orgSuspended, PERSONAL_CREATED, personalWorkspaceId, repositoriesOf, type WorkspaceRow } from './store.ts'
+import { mayHaveSize } from '../rule-sets/hold.ts'
 
 /**
  * Workspaces one organisation may create in an hour (OPS-13's bound: 20 an hour or stricter), counted after
@@ -49,6 +50,8 @@ export interface NewWorkspace {
   /** MCH-9, MCH-10. Without either the rules of the organisation's pools say where, else our cloud, or its machines where the installation has no cloud. */
   runsOn?: 'cloud' | 'own_machines' | undefined
   poolId?: string | undefined
+  /** MCH-4, "Start fresh": the workspace of whose settings it is made, for the audit log. */
+  freshFrom?: string
 }
 
 const auditOf = (asker: WorkspaceAsker, orgId: string, workspaceId: string) => ({
@@ -91,6 +94,7 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   if (input.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
   const removed = input.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
   if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
+  await mayHaveSize(tx, input.resourceClass, { repositoryIds: input.repositoryIds, people: [asker.userId] })
   await lockOrgLimits(tx)
   const { placement } = deps.ownMachines
   // MCH-10: where it goes, by what was chosen and by the rules of the pools. A personal one is made without a machine, and its first start asks the rules.
@@ -147,7 +151,7 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   })
   await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', reason, { type: 'user', id: asker.userId }, at)
   await deps.auditSink.record(
-    { ...auditOf(asker, tx.orgId, id), action: 'workspace.created', details: { kind: 'interactive', resource_class: input.resourceClass, repositories: input.repositoryIds.length, idle_stop_minutes: input.idleStopMinutes, ...(machine ? { machine_id: machine.id } : {}), ...(pool ? { pool_id: pool.id } : {}) } },
+    { ...auditOf(asker, tx.orgId, id), action: 'workspace.created', details: { kind: 'interactive', resource_class: input.resourceClass, repositories: input.repositoryIds.length, idle_stop_minutes: input.idleStopMinutes, ...(machine ? { machine_id: machine.id } : {}), ...(pool ? { pool_id: pool.id } : {}), ...(input.freshFrom ? { fresh_from: input.freshFrom } : {}) } },
     tx,
   )
   if (!personal && (line.isOn(tx.orgId) || waitsForMachine)) await askInLine(deps, tx, asker, (await getWorkspace(tx, id))!)

@@ -18,6 +18,7 @@ import type { ObjectStore } from '@nexgile/agent-runtime/store'
 import { SQL } from 'bun'
 import { z } from 'zod'
 import { HelpDoors, ToldDoors } from '../help-doors.ts'
+import { MOST_OF_ANY_BODY } from '../http/body.ts'
 import { askThisMachineDirectly } from '../inside.ts'
 import { errorWords, type Log } from '../log.ts'
 import { objectsForCommand } from '../objects-part.ts'
@@ -476,7 +477,7 @@ export async function startMachine(of: MachineOf, log: Log | HostedLog): Promise
   }
 
   const gate = Bun.serve({
-    hostname: listen.host, port: listen.port, idleTimeout: 0, ...(listen.tls && { tls: listen.tls }),
+    hostname: listen.host, port: listen.port, idleTimeout: 0, maxRequestBodySize: MOST_OF_ANY_BODY, ...(listen.tls && { tls: listen.tls }),
     fetch: createGate({ doorKey: of.door, state, tell, makeExport, makeCopy: (id) => keeper?.at.makeBase(id) ?? false, writeDone, isLook: () => now?.spec.use === 'look', readExport: (id) => fileOf(exportsFolder, id), check: () => (now?.program ? check.ask(now.program) : null), hearHelp, help: helpLooks({ doors, log: 'read' in log ? log : null, state, program: () => now?.program ?? null }), runtime, onProblem: (err) => log.error('hosted_not_answered', errorWords(err)) }),
   })
   const health = healthPort === null ? null : Bun.serve({ hostname: listen.host, port: healthPort, fetch: ({ url }) => (new URL(url).pathname === '/health' ? new Response('ok') : new Response(null, { status: 404 })) })

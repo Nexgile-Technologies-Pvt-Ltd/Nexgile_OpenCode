@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_SHAPES } from '@nexgile/agent-runtime/contracts'
 import type { PageToRead, PiecesAnswer } from '@nexgile/agent-runtime/recognition'
+import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { USUAL_PAGE_READING, type PageReading } from '@nexgile/agent-runtime/recognition'
 import { addPerson, type TestCaller } from './callers.ts'
@@ -161,6 +162,47 @@ test('the model is away: the run goes on without, and the page is read once the 
   await shop.t.owner`update page_pieces set due_at = now() where file_id = ${file}`
   await until('the page is read', async () => ((await shop.t.owner`select state from page_pieces where file_id = ${file}`) as [{ state: string }])[0].state === 'read', 30_000)
   expect((await eventsOf(run, 'file.page_read')).at(-1)).toMatchObject({ file, page: 1, pieces: 1, why: null })
+})
+
+test('while somebody has stopped the area no page is sent, also not one that a person asks for, and it is read once the area goes on', async () => {
+  await set({ by: 'main', sends: 'all' })
+  isAway = true
+  const { file, look } = await scribbled()
+  await over(look)
+  const why = { reason: 'For a test' }
+  const { status, body: { stop } } = await shop.ask('POST', '/stops', { covers: 'area', id: null, form: 'pause', ...why })
+  expect(status).toBe(201)
+  isAway = false
+  shop.model.requests = []
+  await shop.t.owner`update page_pieces set due_at = now() where file_id = ${file}`
+  expect((await shop.ask('POST', `/files/${file}/pages/1/read`, {})).body).toEqual({ pages: 1 })
+  await Bun.sleep(400)
+  expect(askedForPages()).toEqual([])
+  const onPage = async () => (await shop.ask('GET', `/files/${file}/pages/1`)).body.everything
+  expect(await onPage()).toMatchObject({ state: 'open', why: 'stopped' })
+  expect((await shop.ask('DELETE', `/stops/${stop.stopId}`, why)).status).toBe(204)
+  await until('the page is read', async () => (await onPage()).state === 'read', 30_000)
+  expect([askedForPages().length, (await onPage()).why]).toEqual([1, null])
+})
+
+test('somebody stops the area while a letter of three pages is read: the page in work is finished, no other one is begun, and they come once it goes on', async () => {
+  await set({ by: 'here', level: 'everything' })
+  const why = { reason: 'For a test' }
+  let stop = ''
+  hereSays = async () => {
+    if (stop === '') stop = (await shop.ask('POST', '/stops', { covers: 'area', id: null, form: 'pause', ...why })).body.stop.stopId
+    return { kind: 'read', costUsd: null, found: { width: 1000, height: 1400, angle: 0, pieces: [] } }
+  }
+  const photo = await new Bun.Image(await madeUpPicture('scribbles.webp').bytes()).jpeg({ quality: 80 }).bytes()
+  const page = { photo: { jpeg: photo, ...(await new Bun.Image(photo).metadata()) } }
+  const { file } = await shop.withLetter('returns', `S-${++orders}`, 'note.pdf', pdfFile([page, page, page]))
+  const states = async () => ((await shop.ask('GET', `/files/${file}/pages`)).body.pages ?? []).map(({ found }: { found: { state: string } | null }) => found?.state)
+  await until('all pages have their words', async () => (await states()).length === 3 && (await states()).includes('read'), 60_000)
+  await Bun.sleep(400)
+  expect([here.length, await states()]).toEqual([1, ['read', 'open', 'open']])
+  expect((await shop.ask('DELETE', `/stops/${stop}`, why)).status).toBe(204)
+  await until('the others are read', async () => (await states()).every((state: string) => state === 'read'), 60_000)
+  expect(here).toHaveLength(3)
 })
 
 describe('the setting', () => {

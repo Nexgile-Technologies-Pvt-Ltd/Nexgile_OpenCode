@@ -7,6 +7,7 @@
  * - The run has a case of its own. Two tries never count as the same piece of work, and what a person typed goes with the case after 30 days.
  * - Approvals and questions go to made-up people (`people/testers.ts`), and the person who tries it answers for them.
  */
+import { type ConnectionChoices, usualFor } from '../connection-choices/index.ts'
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
@@ -71,6 +72,8 @@ export interface TriesOptions extends StepsOptions {
   areas: ReadonlyArray<{ id: string; forTests: boolean; models: readonly string[]; chat?: boolean }>
   /** The budgets of the areas (ORG-2): a try costs what a run costs. Left out: no area has one. */
   budgets?: BudgetDesk
+  /** `StartsOptions.choices`: a try works with the usual ones. */
+  choices?(areaId: string): ConnectionChoices
   cancel(request: CancelRequest): Promise<boolean>
 }
 
@@ -361,11 +364,12 @@ export class Tries {
     const deadlineAt = new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs)
     const name = pkg.manifest.name
     const other = await budgets?.othersOf(areaId, pkg, workflow)
+    const connections = usualFor(this.options.choices?.(areaId), pkg, { part: 'workflows', id: workflow })
     await writeWithDraft(this.options, { areaId, runId, draft, people: person ? [person] : [], at }, async (tx, releaseId) => {
       // two programs that got the same order: the run is there already, and it is the same
       if (!(await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase }))) return
       if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
-      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy, isTest: true, input, at, deadlineAt })
+      await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy, isTest: true, input, connections, at, deadlineAt })
       await giveFilesToRun(tx, files, { runId, caseId })
       // the person who tries it sits there: it does not wait in a line
       const may = await budgets?.enter(tx, { runId, pkg, other, workflow, personId: null, accessKey: null, at, until: deadlineAt }, { mayWait: false })

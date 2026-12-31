@@ -63,6 +63,15 @@ export function filterAllowedModels<T extends string | { id: string }>(settings:
   return models.filter(model => isModelAllowed(settings, typeof model === 'string' ? model : model.id));
 }
 
+/**
+ * The model of a connection for a chat where nobody chose one: its default model when that one is allowed, else its first allowed one.
+ * Undefined when it lists none (or there is no allow-list and no default).
+ */
+export function allowedModelOf(settings: Pick<ManagedSettings, 'allowedModels'>, connection: { defaultModel?: string; models?: ReadonlyArray<string | { id: string }> }): string | undefined {
+  if (connection.defaultModel && isModelAllowed(settings, connection.defaultModel)) return connection.defaultModel;
+  return (connection.models ?? []).map(model => typeof model === 'string' ? model : model.id).find(id => isModelAllowed(settings, id));
+}
+
 /** What an MCP server allow-list entry is matched against. */
 export interface McpServerIdentity {
   /** Source slug (folder name). */
@@ -117,7 +126,7 @@ export function isMcpServerAllowed(settings: Pick<ManagedSettings, 'allowedMcpSe
 export function modelNotAllowedReason(settings: Pick<ManagedSettings, 'allowedModels'>, modelId: string | null | undefined): string | null {
   if (isModelAllowed(settings, modelId)) return null;
   const allowed = settings.allowedModels ?? [];
-  const list = allowed.length > 0 ? `Allowed models: ${allowed.join(', ')}.` : 'It does not allow any model.';
+  const list = allowed.length > 0 ? `Allowed models: ${allowed.map(shownEntry).join(', ')}.` : 'It does not allow any model.';
   const name = modelId?.trim().replace(/^pi\//i, '') || '(none)';
   return `Your organisation does not allow the model "${name}" (managed settings). ${list}`;
 }

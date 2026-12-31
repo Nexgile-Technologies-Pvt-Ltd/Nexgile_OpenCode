@@ -3076,6 +3076,95 @@
       },
       "private": null,
       "digest": "f191e8dd9963e9b3b14eebc382f72c6f23bc2efaea4e0c9353e0b56f1aaf1330"
+    },
+    {
+      "number": 116,
+      "key": "example-116",
+      "at": "2026-12-04T10:01:56.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "lists.sent",
+      "v": 1,
+      "previousDigest": "f191e8dd9963e9b3b14eebc382f72c6f23bc2efaea4e0c9353e0b56f1aaf1330",
+      "details": {
+        "type": "lists.sent",
+        "v": 1,
+        "step": "check-order",
+        "lists": [
+          {
+            "place": "tools",
+            "source": "read list-invoices",
+            "setting": "itself",
+            "rows": 214,
+            "form": "table",
+            "tokens": 6410,
+            "asJson": 14980
+          }
+        ],
+        "of": 2,
+        "tokens": 6502,
+        "asJson": 15072,
+        "savedUsd": "0.021"
+      },
+      "private": "AAGrPPMM7npdQfPKwkrdONWvJAwvGi00F9NjkOdq9KG4ex/5Z2anSUScuM6hLCAtyjBamCVFF758VMB8j0w8EJ2zF6YU",
+      "digest": "1973fd6cb8d573dce22ac7abfacd4105bfcf8562269040971b1ca965c413751c"
+    },
+    {
+      "number": 117,
+      "key": "example-117",
+      "at": "2026-12-04T10:01:57.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "lists.read",
+      "v": 1,
+      "previousDigest": "1973fd6cb8d573dce22ac7abfacd4105bfcf8562269040971b1ca965c413751c",
+      "details": {
+        "type": "lists.read",
+        "v": 1,
+        "step": "check-order",
+        "setting": "table",
+        "lists": [
+          {
+            "field": "decisions",
+            "rows": 12
+          }
+        ],
+        "isRead": true
+      },
+      "private": null,
+      "digest": "70335d3e816b3b8a23689305f8e4a1281db0ca4c0d98d7456c9f0e407c6a1dab"
+    },
+    {
+      "number": 118,
+      "key": "example-118",
+      "at": "2026-12-04T10:01:58.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "protect.used",
+      "v": 1,
+      "previousDigest": "70335d3e816b3b8a23689305f8e4a1281db0ca4c0d98d7456c9f0e407c6a1dab",
+      "details": {
+        "type": "protect.used",
+        "v": 1,
+        "step": "open",
+        "does": "check",
+        "way": "openpgp",
+        "keys": [
+          "north-pgp.5f0c93ab12de7781"
+        ],
+        "count": null,
+        "file": "file-1",
+        "valid": false,
+        "why": "changed"
+      },
+      "private": null,
+      "digest": "96a8e9b07375700bd0c2408126abec8f6482441db30bf294cccd55e043c6c394"
     }
   ]
 }

@@ -18,7 +18,7 @@ import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { AreaAccess, ConnectionRepairs, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
-import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks, ModelClient, ServiceState } from '@nexgile/agent-runtime/contracts'
 import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
@@ -63,6 +63,7 @@ import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import type { DocumentSystemsOfAreas } from './document-systems.ts'
 import type { PartsInProgram } from './area-settings-part.ts'
+import type { VisitorPages } from './console.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
@@ -89,7 +90,10 @@ import type { Part } from './parts.ts'
 import type { ModelsBefore } from './models-before.ts'
 import type { PriceDates } from './price-dates.ts'
 import type { Programs } from './programs-part.ts'
+import type { PublicAgents } from './public-agents-part.ts'
 import type { MemoryServicePages, MemoryServicesInProgram } from './memory-services.ts'
+import type { OrganizationAbove } from './area-settings/memory-services.ts'
+import type { OutsidePlaces } from '@nexgile/agent-runtime/outside-places'
 import type { SearchInProgram } from './search-part.ts'
 import type { ReplayClock } from './recording/clock.ts'
 import type { Tape } from './recording/tape.ts'
@@ -152,6 +156,12 @@ export interface Runtime {
   readonly memory: MemoryDesk
   /** Where it is kept: in this database, or in a service of another company (MEM-3). */
   readonly memoryServices: MemoryServicesInProgram
+  /** The own service that makes sealed boxes, computers and workbenches. Null: the settings name none. */
+  readonly boxes: { state(): Promise<ServiceState | null> } | null
+  /** Where code and browsers of the areas run outside of this network (APP-4). */
+  readonly outsidePlaces: OutsidePlaces
+  /** What the rules of the organisation say of such a place. */
+  readonly outsideAbove: OrganizationAbove
   readonly memoryServicePages: MemoryServicePages
   /** What the nightly look has found in it, and what people do about that (REM-3). */
   readonly memoryRepairs: MemoryRepairs
@@ -303,6 +313,10 @@ export interface Runtime {
   readonly asked: Asked
   /** For other programs: what happens in the runs, and the addresses that are called for it. */
   readonly programs: Programs
+  /** Agents that people talk with without an account. */
+  readonly publicAgents: PublicAgents
+  /** What they open. Null: nobody has built the Console. */
+  readonly visitorPages: VisitorPages | null
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** Where an administrator sets them up. */

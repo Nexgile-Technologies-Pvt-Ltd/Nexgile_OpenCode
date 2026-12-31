@@ -16,7 +16,7 @@ import type { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { parseStableCriterionId } from '@nexgile/spec-model/requirement-ids'
 import { writtenAnchorId } from '@nexgile/spec-model/source-anchors'
-import { editMapping } from '../editor/edit-mapping'
+import { editMapping, passable } from '../editor/edit-mapping'
 import { beforeOf, topBlocks } from '../editor/top-blocks'
 import type { PlacedAnchor } from '../sources/source-marks'
 import { placeKey } from './connections-model'
@@ -90,7 +90,7 @@ export function numberElement(place: Pick<PlaceNumber, 'anchor' | 'number' | 'is
     only.contentEditable = 'false'
     only.className = 'spec-place-number'
     only.setAttribute('data-number', place.number)
-    return only
+    return passable(only, doc)
   }
   const button = doc.createElement('button')
   button.type = 'button'
@@ -117,7 +117,7 @@ export function numberElement(place: Pick<PlaceNumber, 'anchor' | 'number' | 'is
     event.stopPropagation()
     open(place.anchor)
   })
-  return button
+  return passable(button, doc)
 }
 
 /** A place has its number once, also where the text names it twice: at the first of them that is a line. */

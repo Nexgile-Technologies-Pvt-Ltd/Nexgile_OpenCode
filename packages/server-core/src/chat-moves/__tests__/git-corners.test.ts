@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PackedFolder } from '@nexgile/shared/chat-moves/types'
-import { closeFolders, FolderChangedError, lookAtFolder, openFolder, openFolders, packFolder } from '../folders'
+import { closeFolders, commitsToAskFor, FolderChangedError, lookAtFolder, openFolder, openFolders, packFolder } from '../folders'
 import { assertSafePath, choosePlace, makeFolder, removePlace, validBranch } from '../git-apply'
 import { isFolderAddress, withoutCredentials } from '../git-look'
 import { PackReader, PackWriter, TooLargeError } from '../pack-file'
@@ -55,6 +55,36 @@ describe.concurrent('branches of the cloud', () => {
     const moved = await move(w)
     expect(git(moved.folder, 'branch', '--show-current').trim()).toBe('main-2')
     expect(git(w.cloud, 'status', '--porcelain')).toBe('')
+  })
+
+  it('is named as it is, also with a tag of the same name, and when it has the name that Git shows for no branch', async () => {
+    const w = world()
+    git(w.computer, 'tag', 'voucher')
+    put(w.computer, 'mine.ts', 'mine\n')
+    commit(w.computer, 'Rabatt für „Ä“ 🎟️ <b>x</b>')
+    expect((await look(w.computer))[0]!.look).toMatchObject({ branch: 'voucher', commits: 1, commitTitles: ['Rabatt für „Ä“ 🎟️ <b>x</b>'], fileCount: 0 })
+    git(w.computer, 'switch', '-qc', '(detached)')
+    expect((await look(w.computer))[0]!.look.branch).toBe('(detached)')
+    git(w.computer, 'switch', '-q', '--detach')
+    expect((await look(w.computer))[0]!.look.branch).toBeNull()
+  })
+
+  it('who is not asked about keys hears the same of the folder, and what it asks for begins where the own commits do', async () => {
+    const w = world()
+    const begin = git(w.computer, 'rev-parse', 'HEAD').trim()
+    for (const name of ['one', 'two']) {
+      put(w.computer, `${name}.ts`, `const key = '${STRIPE}'\n`)
+      commit(w.computer, name)
+    }
+    git(w.computer, 'rm', '-q', 'one.ts')
+    const opened = await openFolder(w.computer)
+    const [asked, unasked] = [await lookAtFolder(opened, 0), await lookAtFolder(opened, 0, { keys: false })]
+    expect(asked.keys.map(key => key.path)).toEqual(['one.ts', 'two.ts'])
+    expect(unasked.keys).toEqual([])
+    expect(unasked.look.bytes).toBeGreaterThan(0)
+    expect({ ...unasked.look, bytes: 0 }).toEqual({ ...asked.look, bytes: 0 })
+    expect(asked.look).toMatchObject({ commits: 2, commitTitles: ['two', 'one'], files: [{ path: 'one.ts', what: 'deleted' }] })
+    expect((await commitsToAskFor(opened.state))[0]).toBe(begin)
   })
 
   it('a name that is in the way of a folder of names gets a number', async () => {
@@ -248,11 +278,11 @@ describe.concurrent('what Windows and programs of this computer do to files', ()
     const oid = createHash('sha256').update(content).digest('hex')
     // What `git lfs` does when a file is added: the pointer into Git, the content beside it
     put(w.computer, '.gitattributes', '*.psd filter=lfs diff=lfs merge=lfs -text\n')
-    put(w.computer, 'big.psd', `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${content.length}\n`)
+    for (const name of ['big.psd', 'big copy.psd']) put(w.computer, name, `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize ${content.length}\n`)
     commit(w.computer, 'big')
     put(w.computer, `.git/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}`, content)
     const moved = await move(w)
-    expect(readFileSync(join(moved.folder, 'big.psd'), 'utf8')).toBe(content)
+    for (const name of ['big.psd', 'big copy.psd']) expect(readFileSync(join(moved.folder, name), 'utf8')).toBe(content)
     expect(git(moved.folder, 'status', '--porcelain')).toBe('')
     expect(existsSync(join(w.cloud, `.git/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}`))).toBe(true)
   })
@@ -304,6 +334,22 @@ describe.concurrent('what stays', () => {
     expect(readFileSync(moved.reader.path).includes(STRIPE)).toBe(false)
     const sent = await move(w, { answers: { '0:bad.ts': 'send' } })
     expect(git(sent.folder, 'log', '--format=%s', '-1').trim()).toBe('later')
+  })
+
+  it('a key in two files of the same content is found in both, and left out it is in none', async () => {
+    const w = world()
+    put(w.computer, 'zebra.ts', `const key = '${STRIPE}'\n`)
+    commit(w.computer, 'the first one')
+    put(w.computer, 'ant.ts', `const key = '${STRIPE}'\n`)
+    commit(w.computer, 'its copy')
+    for (const name of ['staged.ts', 'staged-too.ts']) put(w.computer, name, `// staged\nconst key = '${STRIPE}'\n`)
+    git(w.computer, 'add', '-A')
+    rmSync(join(w.computer, 'staged.ts'))
+    rmSync(join(w.computer, 'staged-too.ts'))
+    expect((await look(w.computer))[0]!.keys.map(({ path, place }) => [path, place])).toEqual([['ant.ts', 'commit'], ['staged-too.ts', 'file'], ['staged.ts', 'file'], ['zebra.ts', 'commit']])
+    const moved = await move(w)
+    expect(git(moved.folder, 'log', '--format=%s', '-1').trim()).toBe('second')
+    expect(git(moved.folder, 'cat-file', '--batch', '--batch-all-objects')).not.toContain(STRIPE)
   })
 
   it('a key that an older commit held and a later one took out is found', async () => {

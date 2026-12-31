@@ -8,6 +8,7 @@
  *   for the caller (`AttachmentRules`); one that cannot is named in the note `attachments_left_out`. Pictures that stand
  *   in the text (a signature's logo) are no attachments.
  */
+import { type FileBytes } from './bytes.ts'
 import { personOf, withoutAddresses } from './email-addresses.ts'
 import type { MessageContentType } from './file-types.ts'
 import { convertHtml } from './html.ts'
@@ -21,7 +22,7 @@ const words = (text: string): number => text.match(/[\p{L}\p{N}]/gu)?.length ?? 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** The message as Markdown. */
-export async function convertMessage(bytes: Uint8Array, contentType: MessageContentType, rules: AttachmentRules): Promise<Required<Omit<Converted, 'pictures'>>> {
+export async function convertMessage(bytes: FileBytes, contentType: MessageContentType, rules: AttachmentRules): Promise<Required<Omit<Converted, 'pictures'>>> {
   const message = await readMessage(bytes, contentType)
   const page = message.html ? convertHtml(message.html, { mail: true }) : null
   const plain = message.text?.replace(/\r\n?/g, '\n').trim() ?? ''

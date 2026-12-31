@@ -9,6 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { casedRequirementsOf, hasCases } from '@nexgile/spec-model/cased-requirements'
 import { openingSentence, type PageCounts } from '@nexgile/spec-model/page-depth'
+import { parseStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { countsOf, keyOf, saysNow, type CountedRow } from '../requirement-cases/states.ts'
 
@@ -21,8 +22,13 @@ export interface DepthFacts extends PageCounts {
 type CaseRow = CountedRow & { documentId: string; anchor: string; caseId: string }
 
 const LETTERS = /(?<![\w-])REQ-([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*)-\d{1,6}(?![\w-])/
-/** The letters of the first number on a feature's page (`REQ-BAS-001`). */
+const HEADING = /^#{1,6}[ \t]+REQ-([A-Z][A-Z0-9]*(?:-[A-Z][A-Z0-9]*)*)-\d{1,6}(?![\w-])/m
+/** The letters of the first number on a feature's page (`REQ-BAS-001`), as a page has it that nobody wrote on yet. */
 export const lettersOf = (markdown: string): string | undefined => LETTERS.exec(markdown)?.[1]
+
+/** The letters of the page's own numbers. Its first sentences may name a requirement of another page, whose letters are not its own. */
+const ownLetters = (markdown: string, requirements: ReadonlyArray<{ anchor: string }>): string | null =>
+  (requirements.map((r) => parseStableRequirementId(r.anchor)?.prefix).find((letters) => letters !== undefined) ?? HEADING.exec(markdown)?.[1] ?? null)?.slice(0, 64) ?? null
 
 /** What was said about the cases of these pages, the newest first. */
 export async function caseRowsOf(tx: OrgTx, pages: ReadonlyArray<{ id: string; kind: string }>): Promise<Map<string, CaseRow[]>> {
@@ -51,7 +57,7 @@ export function depthFactsOf(page: { kind: string; markdown: string }, rows: rea
     requirements: requirements.length,
     criteria: requirements.reduce((n, r) => n + r.criteria.length, 0),
     cases,
-    letters: page.kind === 'feature' ? (lettersOf(page.markdown)?.slice(0, 64) ?? null) : null,
+    letters: page.kind === 'feature' ? ownLetters(page.markdown, requirements) : null,
     sentence: openingSentence(page.markdown, requirements[0]?.line),
   }
 }

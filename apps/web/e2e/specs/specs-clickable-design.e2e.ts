@@ -318,8 +318,10 @@ async function harmful(team: SpecsTeam) {
 test('KNW-5, the attack list: a page that goes away is closed, and no other site is asked', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(240_000)
   // Chromium puts an empty page in the place of one that the policy stops on its way: our script sees it go. The other two stop it before it
-  // goes, so the drawing stays. One that throws our script away with everything else is closed because nothing answers.
-  const outcomeOf = (title: string) => (title === 'Writes itself anew' ? 'stuck' : browserName === 'chromium' ? 'left' : 'stays')
+  // goes, so the drawing stays. One that throws our script away with everything else is closed because nothing answers. A form to our own
+  // address is stopped by the drawing's policy alone (our page may show frames of its own address), which leaves the drawing in every browser.
+  const outcomeOf = (title: string) =>
+    title === 'Writes itself anew' ? 'stuck' : browserName === 'chromium' && title !== 'Sends a form to our app' ? 'left' : 'stays'
   const { eddie, page, openIts, isAlive } = await harmful(await specsTeam(browser, [TEAM[0]]))
   // the drawing's own form fails with an error without words there
   if (browserName === 'firefox') eddie.consoleGuard.allow(/^$/)

@@ -42,6 +42,7 @@ import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { drawnAt, giveBack, GUIDE_REFUSAL, inPage, liveView, newChat, openPanel, openWithAddressBar, pagePointOf, screenPointOf, serveInRunner, sessionBrowserId, takeOver, type Target, terminalLines, terminalToggle, togglePanel, toolResults } from './support/live-view.ts'
 import { rescueCutLoads } from './support/load.ts'
 import { routeRunnerSockets } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -55,8 +56,6 @@ const WIDE = { width: 1280, height: 900 }
 const NARROW = { width: 390, height: 844 }
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
-
-type Target = { orgId: string; workspaceId: string }
 
 /** What the page and the runner said to each other about the live view, as the routed socket saw it. */
 interface LiveLog {
@@ -93,45 +92,6 @@ async function recordLiveView(page: Page, prefixes: readonly string[] = ['browse
 }
 
 const calls = (log: LiveLog, channel: string) => log.requests.filter(r => r.channel === channel)
-
-/** A new chat of the project; resolves with its session id. */
-async function newChat(page: Page): Promise<string> {
-  await page.getByTestId('project-threads-button').click()
-  await page.getByTestId('threads-panel-new-chat').click()
-  await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
-  let sessionId = ''
-  await expect.poll(() => (sessionId = /session\/([\w.-]+)/.exec(decodeURIComponent(page.url()))?.[1] ?? ''), { message: 'the chat\'s address names its session' }).not.toBe('')
-  return sessionId
-}
-
-const liveView = (page: Page) => page.locator('[data-browser-live-view]')
-const togglePanel = (page: Page) => page.getByRole('button', { name: en('browser.togglePane'), exact: true })
-
-/** Opens the Browser panel and waits for its first picture; resolves with how long that took (ms). */
-async function openPanel(page: Page): Promise<number> {
-  const started = Date.now()
-  await togglePanel(page).click()
-  await expect(liveView(page)).toHaveAttribute('data-live-state', 'live', { timeout: 60_000 })
-  return Date.now() - started
-}
-
-/** The id of the panel's browser: the chat's session browser, from the runner's list. */
-async function sessionBrowserId(page: Page, target: Target, sessionId: string): Promise<string> {
-  let id = ''
-  await expect.poll(async () => {
-    const listed = await runnerCall(page, target, 'browser-pane:list')
-    const infos = listed.kind === 'result' ? listed.result as Array<{ id: string; boundSessionId: string | null }> : []
-    return (id = infos.find(info => info.boundSessionId === sessionId)?.id ?? '')
-  }, { message: 'the chat\'s browser is listed' }).not.toBe('')
-  return id
-}
-
-/** Runs a script in the runner's browser page (the panel's own channel, as the holder); its result. */
-async function inPage<T>(page: Page, target: Target, id: string, script: string): Promise<T> {
-  const answer = await runnerCall(page, target, 'browser-pane:evaluate', [id, script])
-  if (answer.kind !== 'result') throw new Error(`browser-pane:evaluate: ${JSON.stringify(answer)}`)
-  return answer.result as T
-}
 
 /** The test page, written into the runner's `about:blank`. */
 const TEST_PAGE = `(() => {
@@ -184,67 +144,6 @@ const SHOP_PROJECT_FILE = JSON.stringify({ environments: { staging: { kind: 'sta
 /** Serves `html` inside the runner on port 3000 (see `serveInRunner`). Resolves with the page's address. */
 const servePage = (page: Page, html: string) => serveInRunner(page, `Bun.serve({ port: 3000, fetch() { return new Response(${JSON.stringify(html)}, { headers: { 'content-type': 'text/html' } }) } }); console.log('Serving the test page')`)
 
-/**
- * Runs `script` (a Bun server on port 3000 that prints "Serving the test page" once it listens) inside the runner,
- * from the chat's terminal as a member starts a server: the shell's sandbox has an inbound socket of its own (RUN-22),
- * so the runner's browser reaches its port through RUN-17's router. The script goes base64-encoded, so the shell sees
- * no quote or `$` of it, and the command goes as one paste. The terminal is hidden again; the server keeps running in
- * its shell. Resolves with the server's address.
- */
-async function serveInRunner(page: Page, script: string): Promise<string> {
-  const command = `bun -e "eval(atob('${Buffer.from(script).toString('base64')}'))"`
-  await terminalToggle(page).click()
-  await expect(page.locator('[data-terminal]').first()).toHaveAttribute('data-terminal-state', 'running', { timeout: 60_000 })
-  await expect.poll(() => terminalLines(page), { timeout: 30_000, message: 'the shell\'s prompt' }).toContainEqual(expect.stringMatching(/\$$/))
-  await page.locator('[data-terminal-view]').first().click()
-  await page.keyboard.insertText(command)
-  await page.keyboard.press('Enter')
-  await expect.poll(() => terminalLines(page), { timeout: 30_000, message: 'the server in the terminal is listening' }).toContain('Serving the test page')
-  await terminalToggle(page).click()
-  await expect(page.locator('[data-terminal]')).toHaveCount(0)
-  return 'http://localhost:3000/'
-}
-
-/**
- * Where an element of the runner's page is drawn in the web page: the frame is the page's viewport, fitted into the
- * live view with its shape kept and centred.
- */
-async function screenPointOf(page: Page, target: Target, id: string, selector: string): Promise<{ x: number; y: number }> {
-  return drawnAt(page, await pagePointOf(page, target, id, selector))
-}
-
-/** An element's middle in the runner's page, in the page's own pixels, with the page's size (read as the holder). */
-interface PagePoint { x: number; y: number; w: number; h: number }
-async function pagePointOf(page: Page, target: Target, id: string, selector: string): Promise<PagePoint> {
-  return JSON.parse(await inPage<string>(page, target, id, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: innerWidth, h: innerHeight }) })()`)) as PagePoint
-}
-
-/** Where a point of the runner's page is drawn in the live view as it is laid out now. */
-async function drawnAt(page: Page, at: PagePoint): Promise<{ x: number; y: number }> {
-  const box = (await liveView(page).boundingBox())!
-  const scale = Math.min(box.width / at.w, box.height / at.h)
-  return { x: box.x + (box.width - at.w * scale) / 2 + at.x * scale, y: box.y + (box.height - at.h * scale) / 2 + at.y * scale }
-}
-
-/** Types `url` into the panel's address bar and presses Enter; the runner's browser then shows the page titled `title`. */
-async function openWithAddressBar(page: Page, target: Target, id: string, url: string, title: string): Promise<void> {
-  const address = page.getByRole('textbox', { name: en('browser.urlPlaceholder'), exact: true })
-  await address.fill(url)
-  await address.press('Enter')
-  await expect.poll(() => inPage<string>(page, target, id, 'location.href + " " + document.title'), { timeout: 30_000, message: `the runner's browser shows ${url}` })
-    .toBe(`${url} ${title}`)
-  await expect(address).toHaveValue(new RegExp(new URL(url).host.replace(/[.]/g, '\\.')))
-}
-
-/** Takes the session's browser over with the session bar's button, and waits for the page to be laid out for the panel. */
-async function takeOver(page: Page, target: Target, id: string): Promise<void> {
-  await page.locator('[data-browser-session-actions]').getByRole('button', { name: en('browser.sessions.takeOver') }).click()
-  await expect(liveView(page)).toHaveAttribute('data-interactive', '', { timeout: 15_000 })
-  const box = (await liveView(page).boundingBox())!
-  await expect.poll(async () => inPage<string>(page, target, id, 'innerWidth + "x" + innerHeight'), { timeout: 15_000, message: 'the page is laid out for the panel (set-view-size)' })
-    .toBe(`${Math.round(box.width)}x${Math.round(box.height)}`)
-}
-
 /** Sets what `document.visibilityState` says, as switching to another tab and back does. */
 async function setVisible(page: Page, visible: boolean): Promise<void> {
   await page.evaluate((shown) => {
@@ -284,25 +183,12 @@ function chatRoute(page: Page): string {
 
 const workspaceAddress = (org: TestOrg, workspaceId: string, route: string) => `/o/${org.slug}/agents/w/${workspaceId}?route=${encodeURIComponent(route)}`
 
-/** Gives the session's browser back with the session bar's button. */
-async function giveBack(page: Page): Promise<void> {
-  await page.locator('[data-browser-session-actions]').getByRole('button', { name: en('browser.sessions.giveBack') }).click()
-  await expect(liveView(page)).not.toHaveAttribute('data-interactive', '')
-}
-
 /** Who has the browser, as the runner says. */
 async function holderOf(page: Page, target: Target, id: string): Promise<{ sub: string; name: string } | null> {
   const listed = await runnerCall(page, target, 'browser-pane:list')
   if (listed.kind !== 'result') return null
   const info = (listed.result as Array<{ id: string; takeover?: { holder?: { sub: string; name: string } } | null }>).find(i => i.id === id)
   return info?.takeover?.holder ?? null
-}
-
-const terminalToggle = (page: Page) => page.getByRole('button', { name: en('terminal.togglePane'), exact: true })
-
-/** The terminal's screen, one string per row, trailing spaces taken off. */
-async function terminalLines(page: Page): Promise<string[]> {
-  return page.locator('[data-terminal-view] .xterm-rows > div').evaluateAll(rows => rows.map(row => (row.textContent ?? '').replace(/\u00a0/g, ' ').trimEnd()))
 }
 
 /** Another person of the organisation in a browser of their own: given `role` on the workspace, signed in at the chat. */
@@ -575,16 +461,6 @@ const AGENT_PAGE = `(() => {
   document.body.innerHTML = '<style>body{margin:0;font:16px sans-serif;background:#fff}#f{position:absolute;left:24px;top:96px;width:260px;height:32px;font-size:18px}</style><h1 id="h">Driven by the agent</h1><input id="f" autocomplete="off">'
   return 'step 1 done'
 })()`
-
-const GUIDE_REFUSAL = 'You must read the browser tools guide before using browser automation.'
-
-/** The text of each tool result in a chat request whose call named one of `tools`, in order. */
-function toolResults(body: { messages?: Array<{ role?: string; tool_call_id?: string; tool_calls?: Array<{ id: string; function?: { name?: string } }> }> }, tools: string[]): string[] {
-  const messages = body.messages ?? []
-  const names = new Map<string, string>()
-  for (const message of messages) for (const call of message.tool_calls ?? []) names.set(call.id, call.function?.name ?? '')
-  return messages.filter(m => m.role === 'tool' && tools.includes(names.get(m.tool_call_id ?? '') ?? '')).map(m => messageText(m))
-}
 
 test.describe('who may do what in the Browser panel and the terminal (WEB-08)', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)

@@ -318,8 +318,29 @@ function handleText(
 // Factory
 // ============================================================
 
+/** How many times a page may lead on to another address, as for a browser. */
+const MAX_REDIRECTS = 20;
+
+/** Follows a page from address to address and looks at each one before it is asked, so that no page leads to one that the rules of the chat do not allow. */
+async function fetchStepByStep(url: string, init: RequestInit, refused: (url: URL) => string | undefined): Promise<Response> {
+  let at = url;
+  for (let steps = 0; steps <= MAX_REDIRECTS; steps++) {
+    const response = await fetch(at, { ...init, redirect: 'manual' });
+    const to = [301, 302, 303, 307, 308].includes(response.status) ? response.headers.get('location') : null;
+    if (to === null) return response;
+    await response.body?.cancel();
+    at = new URL(to, at).href;
+    await validateUrl(at);
+    const why = refused(new URL(at));
+    if (why) throw new Error(why);
+  }
+  throw new Error('it leads from address to address without an end');
+}
+
+/** `refusedAddress` (CTL-6): why a set of rules lets no page lead to an address; null while no set says anything of addresses. */
 export function createWebFetchTool(
   getSessionPath: () => string | null,
+  refusedAddress: () => ((url: URL) => string | undefined) | null = () => null,
 ): ToolDefinition<typeof schema> {
   async function saveBinary(buffer: Buffer, url: string, ext: string): Promise<string> {
     const sessionPath = getSessionPath();
@@ -359,15 +380,16 @@ export function createWebFetchTool(
 
       let response: Response;
       try {
-        response = await fetch(url, {
+        const init: RequestInit = {
           headers: {
             'User-Agent': 'Mozilla/5.0 (compatible; CraftAgent/1.0)',
             Accept:
               'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           },
-          redirect: 'follow',
           signal: AbortSignal.timeout(30_000),
-        });
+        };
+        const refused = refusedAddress();
+        response = refused ? await fetchStepByStep(url, init, refused) : await fetch(url, { ...init, redirect: 'follow' });
       } catch (err) {
         return result(
           `Failed to fetch ${url}: ${err instanceof Error ? err.message : String(err)}`,

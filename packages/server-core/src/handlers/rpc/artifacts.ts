@@ -11,7 +11,9 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pageConfigRelativePath } from '@nexgile/shared/pages'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { Principal } from '../../transport/types'
-import { authorOf } from '../message-author'
+import { authorOf, personBehind } from '../message-author'
+import { fromPerson } from '../../sessions/session-manager/turn-persons'
+import { sharingRefusal } from '@nexgile/shared/rule-sets/in-force'
 import type {
   ArtifactConfig,
   ArtifactCreateRequest,
@@ -711,8 +713,11 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   )
 
   // ART-41: Send a copy (a .nexgile-artifact file the renderer saves where the person picks)
-  server.handle(RPC_CHANNELS.artifacts.SHARE, async (_ctx, workspaceId: string, request: ArtifactShareRequest): Promise<ArtifactShareResult> => {
+  server.handle(RPC_CHANNELS.artifacts.SHARE, async (ctx, workspaceId: string, request: ArtifactShareRequest): Promise<ArtifactShareResult> => {
     if (!request || typeof request.id !== 'string' || !isArtifactId(request.id)) throw new Error('Name the creation to send.')
+    // CTL-6: the file goes to whomever the person gives it
+    const refused = sharingRefusal(fromPerson(personBehind(ctx.principal)), 'people')
+    if (refused) throw new Error(refused)
     const { loadPreferences } = await import('@nexgile/shared/config/preferences')
     return shareArtifact(
       {
@@ -791,12 +796,14 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   )
 
   // ART-41: Publish to Claude for every type that draws as a page
-  server.handle(RPC_CHANNELS.artifacts.PUBLISH_CLAUDE, async (_ctx, workspaceId: string, id: string, n?: number): Promise<ArtifactConfig> => {
+  server.handle(RPC_CHANNELS.artifacts.PUBLISH_CLAUDE, async (ctx, workspaceId: string, id: string, n?: number): Promise<ArtifactConfig> => {
     const workspace = workspaceOf(workspaceId)
     const { ClaudeArtifactError, CLAUDE_ARTIFACT_AUTH_REQUIRED_MESSAGE, publishHtmlAsClaudeArtifact } = await import('@nexgile/shared/pages/claude-artifact')
     const policy = getArtifactsPolicyState()
     if (!policy.enabled) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', 'Artifacts are turned off, so nothing can be published to claude.ai.')
     if (!policy.publishToClaude) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', 'Your organisation does not allow publishing to claude.ai.')
+    const refused = sharingRefusal(fromPerson(personBehind(ctx.principal)), 'public')
+    if (refused) throw new ClaudeArtifactError('ARTIFACT_UNAVAILABLE', refused)
     const read = await service.getVersion(workspace, id, typeof n === 'number' ? n : undefined)
     if ('error' in read) throw new Error(`Version ${read.version} of "${read.config.name}" cannot be read.`)
     const { config, content } = read

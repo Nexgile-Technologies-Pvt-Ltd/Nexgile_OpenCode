@@ -7,16 +7,18 @@
  * without the switch see, the refusals, "Also for builds" at a secret, and axe at 1280 and 390 px.
  */
 import type { Page, Route } from '@playwright/test'
-import type { EnvironmentBuildDetails, EnvironmentBuildView, EnvironmentComparison, EnvironmentReading, EnvironmentView } from '@nexgile/platform-client'
+import type { EnvironmentBuildDetails, EnvironmentBuildView, EnvironmentComparison, EnvironmentReading, EnvironmentView, EnvironmentWorkspaces } from '@nexgile/platform-client'
 import { A, B, build, details, environment, step } from '../src/settings/__tests__/environments-fixtures'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { signedInRequestContext } from './support/people.ts'
+import { loadUntilShown } from './support/load.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
-import { asOwner, deleteWorkspaces } from './support/workspace.ts'
+import { openTerminal } from './support/terminal.ts'
+import { asOwner, deleteWorkspaces, trustRepositories } from './support/workspace.ts'
 
 const FLAG = 'cloud.environments'
 const environmentsPage = (org: TestOrg, query = '') => `/o/${org.slug}/settings/environments${query}`
@@ -89,6 +91,69 @@ test.describe('with runner containers', () => {
       await setFlag(FLAG, '--remove-allow-org', org.slug)
     }
   })
+
+  test('a real build is watched, stopped and started again; two versions are compared; back to the first, and a workspace opens with it', async ({ page, org, fakeGithub, consoleGuard }) => {
+    test.setTimeout(600_000)
+    const { repositories } = await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
+    const repository = repositories[0]!
+    const says = (word: string, slow = '') => `steps:\n  - mkdir -p node_modules/ready && echo "${word}" > node_modules/ready/index.txt\n${slow}check: test -f node_modules/ready/index.txt\n`
+    const push = (text: string, message: string) => fakeGithub.pushCommit(repository.fullName, { '.gitignore': GITIGNORE, '.nexgile/environment.yaml': text }, message)
+    await push(says('the first', '  - for i in $(seq 1 600); do echo "line $i"; sleep 0.2; done\n'), 'A step that takes two minutes')
+    await setFlag(FLAG, '--allow-org', org.slug)
+    try {
+      await page.goto(environmentsPage(org))
+      await page.getByRole('button', { name: e('add') }).click()
+      const dialog = page.locator('dialog[data-settings-dialog="add-environment"]')
+      await dialog.locator(`[data-repository="${repository.fullName}"]`).click()
+      await dialog.getByRole('button', { name: e('addAndBuild') }).click()
+
+      // watched: the lines arrive while the step runs, without a reload
+      const building = page.locator('[data-build="1"]')
+      await expect(building.locator('[data-row-state="running"]')).toBeVisible({ timeout: 180_000 })
+      if (!(await building.getByRole('log').count())) await building.getByRole('button', { name: e('logShow') }).click()
+      await expect(building.getByRole('log')).toContainText('line 5', { timeout: 30_000 })
+      const before = (await building.getByRole('log').innerText()).split('\n').length
+      await expect.poll(async () => (await building.getByRole('log').innerText()).split('\n').length, { timeout: 15_000 }).toBeGreaterThan(before)
+
+      // stopped, with what it printed until then
+      await page.getByRole('button', { name: e('stop'), exact: true }).click()
+      await expect(version(page, 1, 'stopped')).toBeVisible({ timeout: 60_000 })
+      await expect(row(page, 'shop-demo')).toContainText(e('state.stopped', { number: 1 }))
+      await expect(page.getByRole('button', { name: e('buildNow') })).toBeEnabled()
+
+      // started again, from what the repository says now
+      await push(says('the first'), 'Without the slow step')
+      await page.getByRole('button', { name: e('buildNow') }).click()
+      await expect(version(page, 2, 'good')).toBeVisible({ timeout: 240_000 })
+      await push(says('the second'), 'Another word')
+      await page.getByRole('button', { name: e('buildNow') }).click()
+      await expect(version(page, 3, 'good')).toBeVisible({ timeout: 240_000 })
+
+      // what differs
+      const line = page.locator('[data-environment-compared="2:3"]')
+      await expect(line).toContainText(e('compare.descriptionChanged'))
+      await line.getByRole('button', { name: e('compare.open') }).click()
+      const compared = page.locator('dialog[data-settings-dialog="compare-versions"]')
+      await expect(compared.locator('[data-line="removed"]')).toContainText('the first')
+      await expect(compared.locator('[data-line="added"]')).toContainText('the second')
+      await compared.getByRole('button', { name: en('common.close') }).last().click()
+
+      // back to the first, and a workspace has what that one installed
+      await page.locator('[data-version-use="2"]').click()
+      await expect(page.locator('[data-environment-pin="2"]')).toBeVisible()
+      await expectNoSeriousViolations(page)
+      const workspaceId = await asOwner(org, async (client) => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name: 'From the first', repositoryIds: [repository.id] } })).workspace.id)
+      await page.goto(`/o/${org.slug}/agents/w/${workspaceId}`)
+      await loadUntilShown(page, async () => {}, page.getByRole('button', { name: en('cloud.ai.skipForNow') }), { guard: consoleGuard, timeout: 240_000 })
+      await page.getByRole('button', { name: en('cloud.ai.skipForNow') }).click()
+      await trustRepositories(page)
+      const terminal = await openTerminal(page)
+      await terminal.run('echo "it holds: $(cat node_modules/ready/index.txt)"', /^it holds: the first$/m)
+    } finally {
+      await deleteWorkspaces(org)
+      await setFlag(FLAG, '--remove-allow-org', org.slug)
+    }
+  })
 })
 
 const C = '0198a000-0000-7000-8000-00000000000c'
@@ -111,6 +176,7 @@ interface Answers {
   /** The lines of the first step, when they are not the two that a good build has. */
   log?: readonly string[]
   compare?(from: number, to: number): EnvironmentComparison
+  workspaces?: EnvironmentWorkspaces
 }
 
 /**
@@ -143,6 +209,7 @@ async function answerWith(page: Page, org: TestOrg, answers: Answers, change: (r
       return route.fulfill({ json: answers.compare?.(from, to) ?? { from: version(from), to: version(to), files: [], packages: null, commits: [] } })
     }
     if (!kind) return route.fulfill({ json: { environment: one, mayManage: true } })
+    if (kind === 'workspaces') return route.fulfill({ json: answers.workspaces ?? { items: [], nextCursor: null, others: one.workspaces } })
     if (!number) {
       const all = answers.versions ?? [one.latest, one.used].filter((b, index, list): b is EnvironmentBuildView => b !== null && list.findIndex(other => other?.number === b.number) === index)
       const [from, limit] = [Number(searchParams.get('cursor') ?? 0), Number(searchParams.get('limit') ?? 50)]
@@ -153,7 +220,7 @@ async function answerWith(page: Page, org: TestOrg, answers: Answers, change: (r
   return asked
 }
 
-const refuse = (route: Route, status: number, code: string, details: unknown) => route.fulfill({ status, json: { error: { code, message: 'refused', requestId: 'r', details } } })
+const refuse = (route: Route, status: number, code: string, details?: unknown) => route.fulfill({ status, json: { error: { code, message: 'refused', requestId: 'r', details } } })
 
 test.describe('with the answers put in', () => {
   test.beforeEach(async ({ org }) => setFlag(FLAG, '--allow-org', org.slug))
@@ -243,6 +310,26 @@ test.describe('with the answers put in', () => {
     await expect(page.locator('[data-environment-pin]')).toHaveCount(0)
     await expect(page.locator('[data-environment-keep="8"]')).toBeFocused()
     expect(asked).toEqual([`PUT /${B}/pin {"number":7}`, `PUT /${B}/pin {"number":7}`, `DELETE /${B}/pin`])
+  })
+
+  test('a log that cannot be read: the state, the time and the step stay, and Try again reads on', async ({ page, org, consoleGuard }) => {
+    consoleGuard.allow(/status of 500/)
+    const broken = details({ reading, failedStep: 0, message: 'npm ci ended with exit code 1.', steps: [step({ state: 'failed', exitCode: 1 })] })
+    await answerWith(page, org, { items: [payments], versions: [payments.latest!], build: () => broken, log: ['npm error code ERESOLVE'] })
+    let away = true
+    await page.route(url => url.pathname.endsWith('/log'), route => (away ? refuse(route, 500, 'internal') : route.fallback()))
+    await page.goto(environmentsPage(org))
+    await expect(page.locator('[data-build-failure="step_failed"]')).toBeVisible()
+    await expect(page.locator('[data-build-message]')).toContainText('npm ci ended with exit code 1.')
+    await expect(row(page, 'payment-service')).toContainText(e('state.failedStays', { number: 9, used: 8 }))
+    await expect(page.locator('[data-build="9"] [data-row-state="failed"]')).toBeVisible()
+    const again = page.locator('[data-build-log]').getByRole('button', { name: en('cloud.common.retry') })
+    await expect(again).toBeVisible()
+    await expectNoSeriousViolations(page)
+    away = false
+    await again.click()
+    await expect(page.getByRole('log')).toContainText('npm error code ERESOLVE')
+    await expect(again).toHaveCount(0)
   })
 
   test('two versions against each other: the line below the versions, and every package, line and commit in the window', async ({ page, org }) => {

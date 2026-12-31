@@ -72,6 +72,7 @@ one person, or end all. They see that an address is there, and not what it shows
 The same page says how far people may share: nobody, the people of the workspace, named people, the organisation, or everybody with the password; one choice for the owners of a
 workspace and one for its editors, and the longest time in days. Without a choice owners and editors share with the organisation for seven days. A stricter rule counts at once:
 what it does not allow ends, and what lasts longer is shortened.
+[Sets of rules](rule-sets.md) (CTL-6) can say less for some repositories, workspaces and people. The refusal names the set.
 
 ### What works as on your own machine
 
@@ -199,7 +200,7 @@ one answers that nothing listens on the port.
 uses them in the web app. Without the switch these routes answer 403 `feature_disabled`, `open` answers 404 and `unlock` 403 like for a wrong password.
 
 `409 conflict` when an address is made: `details.reason` is `workspace_not_running`, `workspace_outdated`, `nothing_listens` or `already_shared`; when it is changed,
-`changed_meanwhile` or `preview_ended`. `422 limit_reached`: `previews_per_workspace`. `403` with `preview_rules`: the organisation does not allow it.
+`changed_meanwhile` or `preview_ended`. `422 limit_reached`: `previews_per_workspace`. `403` with `preview_rules`: the organisation, or a set of rules, does not allow it.
 
 ## Look after it
 

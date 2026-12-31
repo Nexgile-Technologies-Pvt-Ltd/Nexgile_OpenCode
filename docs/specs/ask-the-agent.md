@@ -189,8 +189,13 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that
   waits opens. The way there: **Read the page** on the card of a proposal, **Read all … pages** at the end of an answer, **Read the pages and take them
   over** on a long run.
+- **Pages that were there before a run.** A long run does not write the overview of the system or a page of the product again when the project has it: it
+  suggests on it what is new. These pages stand under **Changes on 1 page that was there before**, with how many changes wait and a link to them, until
+  somebody decided them (`there` of `GET …/recovery-runs/:runId/pages`).
 - **Nothing is forgotten.** A chat with pages that you did not take over yet is a line under [Waits for you](getting-started.md#waits-for-you) on the project's home, with
   the number of its pages; **Read** opens the list. So is a run that wrote the whole product, for the person who started it.
+- **How it goes on.** Once all of them are in the project the list says so and has the next step in the place of its buttons: **Go on with the plan** for the pages of
+  [a plan](getting-started.md#start-with-the-agent) that is under way, **Open the report** for those of a long run that is over.
 - **All without a flag at once** (BIG-3). **Accept all without a flag, 11 pages** takes over every page of the list that has no flag, without a dialog. "Without a
   flag" means: nothing contradicts the page, no question about it is open, nothing is missing in it, its sources can be opened, and no agent still looks at
   it. The words stand beside the button. Pages go in with parents before what is under them, and you can go on working meanwhile: a bar says how many are
@@ -1003,7 +1008,8 @@ or the link of a [frame in Figma](figma-frames.md), and ask: "Write the requirem
 
 1. **What I took from the picture, 10.** A list for each picture, page and file: one line for each field, button, column, state, message and number
    in a picture, one for each thing that notes say. It opens with the counts ("4 fields, 3 buttons, 2 messages"). A number or a colour that nothing
-   explains stands out and is asked below, and so is a line where the picture and the notes say different things: both are named.
+   explains stands out with "the agent asks", and so does a line where the picture and the notes say different things: both are named. In full
+   depth its questions come one after the other, so the second one follows your first answer.
 2. **Look and correct.** **Show the picture** opens it with every part marked; the button at the end of a line opens it with that part. **Leave out** takes a
    line away, **Add a line** puts one in. A line that you left out does not come back in this chat, also not when the same picture is attached
    again. A line that a page has as its source already says where, and is not written twice.

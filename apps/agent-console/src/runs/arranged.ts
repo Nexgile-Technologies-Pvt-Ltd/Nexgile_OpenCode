@@ -97,7 +97,7 @@ export function moved<T>(all: readonly T[], from: number, to: number): T[] {
 const WIDTHS: Readonly<Record<ColumnId, readonly [usual: number, least: number]>> = {
   name: [230, 168], state: [150, 136], begun: [150, 104], last: [150, 104], ended: [150, 104], runs: [84, 72], errors: [96, 84], agent: [180, 120], package: [130, 100], version: [92, 72], agents: [160, 110], models: [160, 110], tools: [180, 120],
   tool_calls: [108, 98], worked: [104, 80], waited: [120, 98], first_word: [108, 98], cost: [104, 84], saved: [112, 92], tokens: [108, 98], tokens_in: [108, 98], tokens_cached: [112, 98], tokens_out: [108, 98], tokens_thinking: [120, 100],
-  score: [96, 80], severity: [130, 96], mark: [120, 92], error: [170, 120], started_by: [150, 110], person: [150, 110], tags: [140, 100], cost_centre: [130, 100], channel: [120, 92], language: [110, 92], files: [72, 64], case: [150, 110], conversation: [180, 120],
+  score: [96, 80], severity: [130, 96], mark: [120, 92], error: [170, 120], started_by: [150, 110], person: [150, 110], tags: [140, 100], cost_centre: [130, 100], choices: [150, 110], channel: [120, 92], language: [110, 92], files: [72, 64], case: [150, 110], conversation: [180, 120],
 }
 
 /**
@@ -118,6 +118,8 @@ export function widthsFor(columns: readonly Column[], room: number): number[] {
 }
 
 export const columnName = ({ t }: Pick<Texts, 't'>, id: ColumnId): string => t(`runs.column.${id}` as TextKey)
+/** The same in a table of such rows, and wherever its columns are chosen: the newest run of a conversation is its last message. */
+export const nameOfColumn = (texts: Pick<Texts, 't'>, id: ColumnId, by: RowsBy): string => (id === 'last' && by === 'conversation' ? texts.t('runs.column.last.conversation') : columnName(texts, id))
 
 /**
  * Where a page of rows begins, as the route takes it. An address from before the table has the place of a list in it, `<time>~<id>`: it goes on behind the same

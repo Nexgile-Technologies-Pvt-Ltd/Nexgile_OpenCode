@@ -209,6 +209,13 @@
   }
 }
 
+/* A phone with letters twice as large: both answers for all changes stand in one line, so that the text above keeps some of its own */
+@container review-dock (max-width: 14rem) {
+  .review-dock { padding: .25rem .375rem; }
+  .review-dock-row, .review-dock-all { gap: .25rem; }
+  .review-dock-button { padding-inline: .375rem; }
+}
+
 /* A low window, such as one of a laptop at 200 %: one line, so that the change and its card fit above it. The button that leads to the
    next document stands for the place among them. */
 @media (max-height: 30rem) {
@@ -290,7 +297,9 @@
 
 .change-card-acts {
   display: flex;
-  flex: none;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: .5rem;
   margin-inline-start: auto;
 }

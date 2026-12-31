@@ -4,7 +4,8 @@
  * say different things.
  *
  * - **At most `BOXES_MAX` boxes on a level.** Of more, those with the fewest arrows are joined, each kind into one box with a number
- *   ("9 more services"); a press shows them all. The same inside an open part.
+ *   ("9 more services"); a press shows them all. The same inside an open part. What several parts share goes first: what runs is seen
+ *   without a press as long as there is room for it.
  * - **An open part** has its pieces inside it, and its arrows start at the piece they belong to.
  * - **Features** (DGN-4) stand on the box that they live on: on a closed part also those of its pieces, on what is joined those of all of it. While the
  *   person looks at one feature, none of its parts is joined with others.
@@ -108,8 +109,8 @@ function joined(boxes: readonly DesignMapBox[], arrows: readonly DesignMapArrow[
   for (const list of open.values()) list.sort((a, b) => weightOf(b, count, isMarked(b.id)) - weightOf(a, count, isMarked(a.id)))
   const rank = (key: GroupKey) => (key === INSIDE ? 0 : FOLDED_FIRST.indexOf(key))
   while (alone.size + groups.size > BOXES_MAX) {
-    // one alone would only get another name
-    const [key, list] = [...open].filter(([key, list]) => list.length >= (groups.has(key) ? 1 : 2)).sort((a, b) => b[1].length - a[1].length || rank(a[0]) - rank(b[0]))[0] ?? []
+    // one alone would only get another name; of the others the kind with the most boxes gives some away
+    const [key, list] = [...open].filter(([key, list]) => list.length >= (groups.has(key) ? 1 : 2)).sort((a, b) => Number(b[0] === 'piece') - Number(a[0] === 'piece') || b[1].length - a[1].length || rank(a[0]) - rank(b[0]))[0] ?? []
     if (key === undefined || !list) break
     const group = groups.get(key) ?? []
     for (const box of groups.has(key) ? [list.pop()!] : [list.pop()!, list.pop()!]) {

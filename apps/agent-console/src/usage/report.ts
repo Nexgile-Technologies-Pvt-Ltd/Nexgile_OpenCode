@@ -104,6 +104,11 @@ export function nameOf({ t, language }: Pick<Texts, 't' | 'language'>, about: Ke
     }
     // finance knows a cost centre by its number
     case 'cost_centre': return about.costCentre === '' ? plain('', t('usage.noCentre')) : plain(about.costCentre, visible([about.costCentre, about.title].filter(Boolean).join(' ')))
+    case 'choice': {
+      const { choices } = about
+      const words = (part: (one: (typeof choices)[number]) => string): string => choices.map((one) => visible(part(one))).join(' · ')
+      return choices.length === 0 ? plain('', t('usage.noChoice')) : plain(`${about.package}/${choices.map(({ name, key }) => `${name}:${key}`).join(' ')}`, words(({ title, key }) => title ?? key), words(({ nameTitle, name }) => nameTitle ?? name))
+    }
     case 'day': return plain(about.at, dayWithName(language, about.at))
     case 'week': return plain(about.at, t('usage.week', { number: weekOf(about.at) }), t('usage.week.from', { day: dayIn(language, about.at) }))
     case 'month': return plain(about.at, monthIn(language, about.at))

@@ -21,7 +21,7 @@ export async function seedSpend(org: { id: string }, uses: readonly MadeUpUse[])
   await platformScript(['scripts/seed-spend.ts', '--org', org.id, '--uses', JSON.stringify(uses)])
 }
 
-/** Made-up members of the organisation (platform-api's script `seed-people.ts`), each with a budget of their own of `dayBudget` US dollars and more. */
-export async function seedPeople(org: { id: string }, people: number, dayBudget?: number, role: 'viewer' | 'editor' = 'viewer'): Promise<void> {
-  await platformScript(['scripts/seed-people.ts', '--org', org.id, '--people', String(people), '--role', role, ...(dayBudget === undefined ? [] : ['--day-budget', String(dayBudget)])])
+/** Made-up members of the organisation (platform-api's script `seed-people.ts`), each with a budget of their own of `dayBudget` US dollars and more. `groupBudget`: each has a group with such a budget and asks for more of it (CTL-2). */
+export async function seedPeople(org: { id: string }, people: number, dayBudget?: number, role: 'viewer' | 'editor' = 'viewer', groupBudget?: number): Promise<void> {
+  await platformScript(['scripts/seed-people.ts', '--org', org.id, '--people', String(people), '--role', role, ...(dayBudget === undefined ? [] : ['--day-budget', String(dayBudget)]), ...(groupBudget === undefined ? [] : ['--group-budget', String(groupBudget)])])
 }

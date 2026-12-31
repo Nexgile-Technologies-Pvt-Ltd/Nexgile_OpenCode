@@ -106,6 +106,16 @@ export const isBeforePlan = (run: Pick<RecoveryRun, 'state' | 'reading'>): boole
 /** The run the page opens with, of the newest first: the one that goes on, if one does; a discarded plan hides no run that did something. */
 export const openedRun = (runs: ReadonlyArray<Pick<RecoveryRun, 'id' | 'state' | 'startedAt'>>): string | null => (runs.find((r) => !wasDiscarded(r)) ?? runs[0])?.id ?? null
 
+type Money = Pick<RecoveryRun, 'state' | 'pause' | 'budgetUsd' | 'leastBudgetUsd'>
+/** WLK-2: it paused because its budget was used up. `lacks`: what is left is too little for its next part, so to go on would only pause it again; `raised`: somebody allowed more since. Null: neither. */
+export function moneyOfPause({ state, pause, budgetUsd, leastBudgetUsd }: Money): 'lacks' | 'raised' | null {
+  if (state !== 'paused' || pause !== 'budget' || budgetUsd === null || leastBudgetUsd === undefined) return null
+  return budgetUsd < leastBudgetUsd ? 'lacks' : 'raised'
+}
+
+/** What a run that lacks money is offered: what the whole of it is expected to cost at most, in whole dollars. */
+export const raiseOffered = (run: Pick<RecoveryRun, 'leastBudgetUsd' | 'estimate'>): number => Math.min(RECOVERY_LIMITS.budgetMaxUsd, Math.ceil(Math.max(run.leastBudgetUsd ?? 0, run.estimate?.highUsd ?? 0)))
+
 export const PAUSE_KEYS = {
   person: 'specs.recovery.pause.person',
   budget: 'specs.recovery.pause.budget',

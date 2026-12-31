@@ -64,6 +64,8 @@ const Missing = {
   missingTools: z.array(z.object({ role: z.string(), agent: z.string(), connection: z.string(), model: z.string() })).optional(),
   /** Roles that stand in for a model. It works without them, until that model is away. */
   missingReserves: z.array(z.string()),
+  /** Keys of the area that its steps encrypt or sign with and that are not there, or not for this. Those steps fail until an administrator makes them. Not there when it lacks none. */
+  missingKeys: z.array(z.string()).optional(),
   /** Its agents and workflows that call a system and may not. Each of these calls is refused until an administrator gives the access. Empty in an area for tests. */
   missingAccess: z.array(z.object({ kind: z.enum(['agent', 'workflow']), package: z.string(), id: z.string(), title: z.string(), connections: z.array(z.string()) })),
   /** Parts of the Runtime that it uses and that are switched off in the area (`areas.<id>.features`). Until they are on, it cannot be activated. Not there when it lacks none. */
@@ -104,7 +106,7 @@ const Missing = {
   missingPackages: z.array(z.object({ package: z.string(), range: z.string(), called: z.object({ kind: z.enum(['workflow', 'agent']), id: z.string() }).optional(), why: z.enum(WHY_NOT), message: z.string() })).optional(),
 }
 /** What of `Missing` is not there when nothing is missing. */
-const lacking = ({ labels, tools, features, accounts, bases, others }: ReleaseMissing) => ({ ...(labels.length > 0 && { missingLabels: labels }), ...(tools.length > 0 && { missingTools: tools }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }), ...(others.length > 0 && { missingPackages: others }) })
+const lacking = ({ labels, tools, features, accounts, bases, others, keys }: ReleaseMissing) => ({ ...(keys.length > 0 && { missingKeys: keys }), ...(labels.length > 0 && { missingLabels: labels }), ...(tools.length > 0 && { missingTools: tools }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }), ...(others.length > 0 && { missingPackages: others }) })
 
 /** Why the tests of a release are no proof in this area: `failed`, `too_old`, `another_model`, `no_report`. `docs/agents/test-report.md` has all of them. */
 const TestsReason = z.object({ code: z.string(), message: z.string() })
@@ -324,7 +326,7 @@ export const releaseRoutes = [
     path: '/api/v1/areas/:area/releases/:release/activate',
     summary: 'New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. One that uses packages without an active release is refused with `packages_later`, until `isConfirmed` says that they come later. So is one whose agent has tools and gets a model that calls none, as its maker says, with `missing_tools`. One that does not give other active packages what they expect is refused with `breaks_others`.',
     body: z.strictObject({ reason: Why, instead: Id.nullable().optional(), isConfirmed: IsConfirmed }),
-    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, missingAccess: Missing.missingAccess, missingAsks: Missing.missingAsks, missingAccounts: Missing.missingAccounts, missingBases: Missing.missingBases, missingPackages: Missing.missingPackages, /** Packages that use this one and stay with an older release of it, because they do not take the new one. */ stay: z.array(z.object({ package: z.string(), range: z.string(), version: z.string() })), /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
+    answer: z.object({ release: Release, /** The one that was active before. */ before: Release.nullable(), missingReserves: Missing.missingReserves, missingAccess: Missing.missingAccess, missingAsks: Missing.missingAsks, missingAccounts: Missing.missingAccounts, missingKeys: Missing.missingKeys, missingBases: Missing.missingBases, missingPackages: Missing.missingPackages, /** Packages that use this one and stay with an older release of it, because they do not take the new one. */ stay: z.array(z.object({ package: z.string(), range: z.string(), version: z.string() })), /** When you step back to a release whose tests have become too old, or whose exception has ended: it works all the same. */ warnings: z.array(TestsReason) }),
     handle: async ({ runtime, area, caller, params, body }) => {
       const result = await runtime.releases.activate({ areaId: area, releaseId: params.release, actor: actorOf(caller), ...body })
       if (result.kind === 'refused') throw refused(result)

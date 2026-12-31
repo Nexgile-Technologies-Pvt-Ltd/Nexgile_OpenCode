@@ -10,14 +10,13 @@ import type { OrgTx } from '@nexgile/db'
 import { type Channel, type ChannelProblem, GIVE_UP_MS, type Message, NEVER, problemOf, sendOnce, waitAfter, wordOf } from '@nexgile/agent-runtime/chat'
 import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
 import { COWORK_THREAD_LIMITS } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
 import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
 import { actingFor, COWORK_DOORS_SERVICE } from '../threads/service.ts'
 import { readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { channelOf, type ChatEnv } from './env.ts'
 import { enqueueSend, type PlaceOf } from './queue.ts'
 import {
-  type AccountRow, endMessage, keepContent, type MessageRow, noteAppSeen, notePart, noteProblem, noteRights, type ProgramRow, putOffMessage, readAccount, readConversation, readProgram, readRoom, saveAccount, seeRoom, takeMessage,
+  type AccountRow, endMessage, keepContent, memberNow, type MessageRow, noteAppSeen, notePart, noteProblem, noteRights, type ProgramRow, putOffMessage, readAccount, readConversation, readProgram, readRoom, saveAccount, sayAfterwards, seeRoom, takeMessage,
   waitBeforeSending, wantMessage,
 } from './store.ts'
 import { type AnyContent, type Contents, digestOf, messageOf, type Shows, SHOWS_ALL, showsOf, WORDS } from './words.ts'
@@ -64,7 +63,7 @@ async function readingIn(tx: OrgTx, message: MessageRow): Promise<Pick<ToSend, '
   }
   // a chat with one person shows a thread as long as this person is somebody of the organisation
   const reader = conversation.accountId === null ? null : await readAccount(tx, { id: conversation.accountId })
-  const isMember = reader !== null && reader.userId !== null && (await standingIn(tx, reader.userId)) !== null
+  const isMember = reader !== null && reader.userId !== null && (await memberNow(tx, reader.userId)) !== null
   return { shows: SHOWS_ALL, account, thread: of, isOver: isMember ? null : 'no_reader' }
 }
 
@@ -113,31 +112,34 @@ const PAGE = 50
 const PAGES = 10
 /**
  * Words that somebody wrote to the thread in the app belong into the conversation too: whoever reads there would wonder at the next answer. They are looked for
- * when the message of the thread is brought up to date, so that nothing more is asked of a workspace than before.
+ * when the message of the thread is brought up to date, and before its end is said, which may be the answer to them. True: there were some.
  */
-async function lookIntoApp(env: ChatEnv, orgId: string, { message: m, thread }: ToSend): Promise<void> {
-  if (m.kind !== 'state' || !thread || m.conversationId === null) return
-  const { link, state } = (m.content as unknown as Contents['state']).thread
-  if (state === 'queued' || state === 'starting') return
+async function lookIntoApp(env: ChatEnv, orgId: string, { message: m, thread }: ToSend): Promise<boolean> {
+  if ((m.kind !== 'state' && m.kind !== 'end') || !thread || m.conversationId === null) return false
+  const { link, state } = (m.content as unknown as Contents['state' | 'end']).thread
+  if (state === 'queued' || state === 'starting') return false
   const c = await inOrg(env, orgId, 'app_seen', (tx) => readConversation(tx, { id: m.conversationId! }))
-  if (c?.threadId !== thread.id) return
+  if (c?.threadId !== thread.id) return false
   let seen = c.appSeen
+  let any = false
   for (let page = 0; page < PAGES; page++) {
     const said = await askWorkspace(env, orgId, thread, 'messages', { limit: PAGE, ...(seen === null ? {} : { after: seen }) })
     const last = said?.what === 'messages' ? said.messages.at(-1) : undefined
-    if (said?.what !== 'messages' || !last) return
+    if (said?.what !== 'messages' || !last) return any
     seen = last.id
     await inOrg(env, orgId, 'app_words', async (tx) => {
       const at = new Date(env.now())
       // the words of the task itself came from the chat, and what came through a door has its name
       for (const { id, name, text } of said.messages.filter(({ from, door, id }) => from === 'person' && door === undefined && id !== 'task')) {
         const content: Contents['app'] = { by: name ?? null, text, link }
-        await wantMessage(tx, { programId: m.programId, place: m.place, conversationId: c.id, slot: `app:${digestOf({ text: `${thread.id} ${id}` })}`, kind: 'app', content: { ...content } }, at)
+        any = (await wantMessage(tx, { programId: m.programId, place: m.place, conversationId: c.id, slot: `app:${digestOf({ text: `${thread.id} ${id}` })}`, kind: 'app', content: { ...content } }, at)) !== null || any
       }
       await noteAppSeen(tx, c.id, thread.id, seen!)
+      if (any) await sayAfterwards(tx, { programId: m.programId, place: m.place, slot: `end:${c.round}` }, at)
     })
-    if (!said.more) return
+    if (!said.more) return any
   }
+  return any
 }
 
 const inOrg = <T>(env: ChatEnv, orgId: string, name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => env.db.withOrg(orgId, work, { name: `cowork_chat.${name}` })
@@ -206,6 +208,9 @@ async function failed(env: ChatEnv, orgId: string, s: ToSend, problem: ChannelPr
   })
 }
 
+/** Whether the bot hears only what names it there. Nobody waits for a message because this is not known. */
+export const onlyNamedIn = (channel: Channel, place: string): Promise<boolean> => (channel.limits?.(place) ?? Promise.resolve(null)).then((found) => found === 'named', () => false)
+
 async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean> {
   const { message: m, program } = s
   const done = async (o: { again: Date | null; forget: boolean; problem?: string }) =>
@@ -219,6 +224,8 @@ async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean>
     return true
   }
   try {
+    // then it waits for them, and comes after them
+    if (m.kind === 'end' && m.sent.length === 0 && !m.mayBeSent && (await lookIntoApp(env, orgId, s))) return true
     const more = await filled(env, orgId, s)
     if (more) {
       m.content = more as unknown as MessageRow['content']
@@ -231,8 +238,9 @@ async function sendOne(env: ChatEnv, orgId: string, s: ToSend): Promise<boolean>
       if (privatePlace === null) await inOrg(env, orgId, 'private_place', (tx) => saveAccount(tx, id, { privatePlace: place }, new Date(env.now())))
     }
     const any = { kind: m.kind, content: m.content } as unknown as AnyContent
-    await sendParts(env, orgId, { ...s, channel: s.channel }, place, messageOf(any, { id: m.id, shows: s.shows, now: new Date(env.now()) }))
-    await lookIntoApp(env, orgId, s)
+    const onlyNamed = m.kind === 'state' && (await onlyNamedIn(s.channel, place))
+    await sendParts(env, orgId, { ...s, channel: s.channel }, place, messageOf(any, { id: m.id, shows: s.shows, now: new Date(env.now()), onlyNamed }))
+    if (m.kind === 'state') await lookIntoApp(env, orgId, s)
     const works = any.kind === 'state' && !any.content.isOver && ['queued', 'starting', 'working'].includes(any.content.thread.state)
     env.said.inc({ kind: program.kind, result: 'sent' })
     await done({ again: works ? new Date(env.now() + REFRESH_MS) : null, forget: any.kind === 'say' || any.kind === 'app' })

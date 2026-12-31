@@ -21,13 +21,14 @@
  * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list. RPO-10: the
  * code of releases of either (`releases`, releases.ts) is made from their clones.
  */
-import { accessSync, constants, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { accessSync, constants, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnCodeIndexGit } from '@nexgile/server-core/services/code-index'
 import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import { largeFileHost, setLargeFileHost } from '@nexgile/shared/large-files'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { BITBUCKET_CLOUD_HOST } from '@nexgile/shared/threads/bitbucket'
+import type { ThreadPr } from '@nexgile/shared/threads/types'
 import type { RunnerConfig } from '../config.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from '../disabled-features.ts'
 import { registerReadinessCheck } from '../health.ts'
@@ -57,6 +58,7 @@ import { BitbucketPullRequests } from '../bitbucket/pull-requests.ts'
 import { BitbucketServerClient, serverPerson } from '../bitbucket/server-client.ts'
 import { ThreadPullRequests } from '../host-pull-requests.ts'
 import { BITBUCKET_SSH_PORT } from '../person-git/addresses.ts'
+import { ownGitSocketOf } from '../sandbox-launcher.ts'
 
 export const DEFAULT_SOCKET_PATH = '/run/nexgile/git-credentials.sock'
 /** Variables that would hand a GitHub token to every command; the token comes from the socket instead. */
@@ -100,11 +102,17 @@ export interface GitHubAccessHandle {
   socket: CredentialSocket
   /**
    * PRQ-6: a new socket at the same address. Commands that run already keep the old one, which answers no more: from now on each
-   * session has its own.
+   * session has its own. The runner's own Git keeps its socket (`ownGitSocketOf`).
    */
   renewSocket(): Promise<void>
   /** PRQ-6: what opens a pull request in the name of who asked for it. */
   setOpenAsPerson(open: RunnerThreadGitHostOptions['openAsPerson']): void
+  /** SCN-7: what compares the new lines of a change with public code. */
+  setCodeCheck(check: RunnerThreadGitHostOptions['codeCheck']): void
+  /** SCN-7: the pull request of a branch at its Git server; undefined for none, and before the engine is loaded. */
+  pullRequestOf(cwd: string, branch: string): Promise<ThreadPr | undefined>
+  /** SCN-7: writes what was found into the text of a pull request. */
+  keepCodeCheck(cwd: string, pr: Pick<ThreadPr, 'number' | 'url' | 'repo'>, section: string): Promise<void>
   /** PRQ-6: GitHub tokens for less than the runner may do. */
   smallerBrokers: Record<'read' | 'talk', GitHubTokenBroker>
   /** RUN-05: repository trust, set once the engine is loaded. */
@@ -168,6 +176,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
 
   let hooks: GitHubHostHooks | null = null
   let openAsPerson: RunnerThreadGitHostOptions['openAsPerson']
+  let codeCheck: RunnerThreadGitHostOptions['codeCheck']
+  let requests: RunnerThreadGitHost | null = null
   let trust: TrustHooks | null = null
   const decorated = (status: CloudWorkspaceStatus) => (trust ? trust.decorate(status) : status)
   let identity: GitHubAccess['commitIdentity'] | null = null
@@ -247,9 +257,11 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   })
 
   let socket: CredentialSocket
-  const openSocket = (path: string) => startCredentialSocket({ path, broker, host: cfg.github, allowHttp, hostTokens })
+  let ownSocket: CredentialSocket
+  const openSocket = (path = socketPath) => startCredentialSocket({ path, broker, host: cfg.github, allowHttp, hostTokens })
   try {
-    socket = await openSocket(socketPath)
+    socket = await openSocket()
+    ownSocket = await openSocket(ownGitSocketOf(socketPath))
   } catch (error) {
     throw new Error(`NEXGILE_GIT_CREDENTIAL_SOCKET: cannot listen on the credential socket (${error instanceof Error ? error.message : String(error)})`)
   }
@@ -381,12 +393,19 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     get socket() { return socket },
     async renewSocket() {
       const old = socket
-      socket = await openSocket(`${socketPath}.next`)
+      // It takes the address over at once: outside a sandbox the runner's own Git asks here too, and may be asking right now
+      socket = await openSocket()
       await old.close()
-      renameSync(socket.path, socketPath)
     },
     setOpenAsPerson(open) {
       openAsPerson = open
+    },
+    setCodeCheck(check) {
+      codeCheck = check
+    },
+    pullRequestOf: async (cwd, branch) => requests?.prForBranch(cwd, branch),
+    async keepCodeCheck(cwd, pr, section) {
+      if (requests && hooks) await hooks.keepCodeCheck(requests, cwd, pr, section)
     },
     smallerBrokers,
     setTrust(next) {
@@ -429,7 +448,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       const gitlab = new ThreadGitLab({ ...git, client: gitLab, projectOf: url => gitLabProjectOf(url, hostTokens.current()) })
       const azurePulls = new AzurePullRequests(azureDevOps)
       const bitbucketPulls = new BitbucketPullRequests({ cloud: new BitbucketCloudClient(bitbucket), data_center: new BitbucketServerClient(bitbucket) })
-      next.setThreadGitHost(new RunnerThreadGitHost({
+      requests = new RunnerThreadGitHost({
         github,
         gitlab,
         azure_devops: new ThreadPullRequests({ ...git, host: azurePulls, repositoryOf: url => azureRepositoryOf(url, hostTokens.current()) }),
@@ -438,8 +457,10 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         entries: () => hostTokens.current(),
         run: next.runCommand,
         openAsPerson: async (by, cloneUrl, pull) => (openAsPerson ? openAsPerson(by, cloneUrl, pull) : null),
+        codeCheck: async (cwd, change) => codeCheck?.(cwd, change),
         copies: () => checkouts.connected().flatMap(r => (r.readOnlyCopy ? [r.cloneUrl] : [])),
-      }))
+      })
+      next.setThreadGitHost(requests)
       // RUN-19 step 5: the chat chip watches a branch's merge request on GitLab (3 calls a read) or its pull request on
       // Azure DevOps (4 calls a read, 2 more every 10 minutes) or Bitbucket (4 calls a read, 2 more now and then)
       remoteHosts(next)
@@ -486,7 +507,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       setCloudWorkspaceService(null)
       stopListening()
       if (largeFileHost() === largeFiles) setLargeFileHost(null)
-      await socket.close()
+      await Promise.all([socket.close(), ownSocket.close()])
       rmSync(socketPath, { force: true })
     },
   }

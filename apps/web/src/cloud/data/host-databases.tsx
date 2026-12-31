@@ -1,6 +1,6 @@
 /**
- * What the web host adds to a workspace for the databases that its chats ask (WIS-4, docs/cloud/data-connections.md): the view **Data** beside a chat, behind
- * `cloud.data_agent`. The code of the panel loads when it is opened.
+ * What the web host adds to a workspace for the databases that its chats ask, behind `cloud.data_agent`: the view **Data** beside a chat (WIS-4,
+ * docs/cloud/data-connections.md), the buttons of an answer, and the pages that people kept (WIS-5, docs/cloud/data-questions.md). Their code loads when it is needed.
  */
 import { lazy, Suspense, useEffect, useSyncExternalStore, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +12,13 @@ import type { DataPlace } from './DataPanel'
 import { createDatabaseStore } from './data-store'
 
 const DataPanel = lazy(withCoworkStrings(i18n, () => import('./DataPanel')))
+const AnswerActions = lazy(withCoworkStrings(i18n, () => import('./AnswerActions')))
+const KeptPage = lazy(withCoworkStrings(i18n, () => import('./KeptPage')))
+
+function Loading() {
+  const { t } = useTranslation()
+  return <p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>
+}
 
 export function hostDatabases({ mayAsk, ...place }: DataPlace & { /** Whether this person's role lets them ask at all. */ mayAsk: boolean }): HostDatabases {
   const store = createDatabaseStore(place)
@@ -25,8 +32,14 @@ export function hostDatabases({ mayAsk, ...place }: DataPlace & { /** Whether th
       return isOn && known !== null && known.length > 0
     },
     Panel: function Databases(props: ComponentProps<HostDatabases['Panel']>) {
-      const { t } = useTranslation()
-      return <Suspense fallback={<p role="status" className="text-label-sm text-secondary">{t('web.shell.loading')}</p>}><DataPanel key={props.sessionId} place={place} store={store} {...props} /></Suspense>
+      return <Suspense fallback={<Loading />}><DataPanel key={props.sessionId} place={place} store={store} {...props} /></Suspense>
+    },
+    // the card shows its file and its statement meanwhile, so nothing is said about the wait
+    AnswerActions: function OfAnAnswer(props: ComponentProps<HostDatabases['AnswerActions']>) {
+      return <Suspense fallback={null}><AnswerActions place={place} {...props} /></Suspense>
+    },
+    KeptPage: function Kept(props: ComponentProps<HostDatabases['KeptPage']>) {
+      return <Suspense fallback={<Loading />}><KeptPage key={props.pageId} place={place} {...props} /></Suspense>
     },
   }
 }

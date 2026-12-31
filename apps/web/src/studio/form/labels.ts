@@ -40,8 +40,9 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
-  access: 'access', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', image: 'image', from_person: 'ofPerson', history_older: 'older', is: 'is',
+  access: 'access', answer: 'answer', asks_back: 'asksBack', call_by: 'searchBy', call_finds: 'finds', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', image: 'image', from_person: 'ofPerson', history_older: 'older', is: 'is',
   git: 'git', approvals: 'wishApprovals', browser_sign_in: 'signIn', many: 'many', mode: 'mode', safe_again: 'safeAgain', person: 'person', proof: 'proof', reading: 'reading', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', but_state: 'end', when_none: 'whenNone', then: 'failure', as: 'written', when_missed: 'missed', call_as: 'sentFile',
+  lists_as: 'lists', lists_input: 'lists', lists_tools: 'lists', lists_knowledge: 'lists', lists_answer: 'lists',
   data_then: 'textRule', own_then: 'textRule', topics_then: 'textRule', harm_then: 'textRule',
   amounts: 'amounts', layout: 'layout',
   hidden_as_date: 'hiddenDate', hidden_as_link: 'hiddenLink', only_topics_sure: 'sureness', only_topics_several: 'severalTopics', only_topics_then: 'fitThen', only_topics_away: 'fitAway', sense_then: 'fitThen',

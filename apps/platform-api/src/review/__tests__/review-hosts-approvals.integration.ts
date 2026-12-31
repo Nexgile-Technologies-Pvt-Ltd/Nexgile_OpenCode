@@ -3,7 +3,7 @@
  * host is a made-up one that refuses what the real one refuses (`host-review-world.ts`). The rules themselves are in review-approvals.
  * Run by `bun run test:platform review-hosts-approvals`.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test, onTestFinished } from 'bun:test'
 import { approvalSweep } from '../approvals/job.ts'
 import { APPROVAL_MARK } from '../host.ts'
 import { wordsOfHost, type HostWords } from '../hosts/words.ts'
@@ -36,10 +36,13 @@ describe.each(REVIEWED_HOSTS)('%s', (name, connect) => {
   const mayBeAPerson = name === 'Azure DevOps'
   const kept = (n: number) => says(n, h.fullName)
   const given = (n: number) => h.approved(n)
-  /** A look at everything that waits, as one comes by itself every few minutes. */
-  const later = async (ms = 10 * 60_000) => {
+  const passes = (ms: number) => {
     world.skew += ms
     world.w.clock.now = Math.max(world.w.clock.now, world.now())
+  }
+  /** A look at everything that waits, as one comes by itself: every few minutes, at GitHub every half an hour. */
+  const later = async (ms = (isGitHub ? 31 : 10) * 60_000) => {
+    passes(ms)
     await approvalSweep(world.env)
     return world.looked()
   }
@@ -89,6 +92,23 @@ describe.each(REVIEWED_HOSTS)('%s', (name, connect) => {
     expect(await kept(n)).toEqual([['approved', null, 'agreed']])
   })
 
+  test('a look comes with every round of the first hour, however short ago the last one was; GitHub tells by itself', async () => {
+    await approving({}, h.fullName)
+    const n = await world.pr(h, doc())
+    await h.ci(n, 'running')
+    await later()
+    expect((await records(n, h.fullName))[0]!.state).toBe('waits')
+    passes(20_000)
+    expect(await approvalSweep(world.env)).toBe(isGitHub ? 0 : 1)
+    await world.looked()
+    // in the second hour the looks become rarer: ten minutes apart after two hours
+    passes(2 * 3_600_000)
+    expect(await approvalSweep(world.env)).toBe(1)
+    await world.looked()
+    passes(9 * 60_000)
+    expect(await approvalSweep(world.env)).toBe(0)
+  })
+
   test('a new commit takes the approval away, and is looked at anew', async () => {
     await approving({}, h.fullName)
     const n = await small()
@@ -126,6 +146,52 @@ describe.each(REVIEWED_HOSTS)('%s', (name, connect) => {
     await later()
     await later()
     expect([await kept(n), given(n)]).toEqual([[['withdrawn', 'check_failed', null]], []])
+  })
+
+  test('what a policy or a status said before the last push says nothing about it', async () => {
+    const { loose } = h
+    if (!loose) return
+    await approving({}, h.fullName)
+    const n = await world.pr(h, doc())
+    loose.build(n, 'passed')
+    onTestFinished(() => loose.noPolicy())
+    await later()
+    expect([await kept(n), given(n).length]).toEqual([[['approved', null, null]], 1])
+    // the policy goes on showing the build of the commit before
+    await world.commit(h, n, doc())
+    await later()
+    await later()
+    expect([(await kept(n)).at(-1), given(n)]).toEqual([['waits', 'check_waits', null], []])
+    loose.build(n, 'passed')
+    await later()
+    expect([(await kept(n)).at(-1), given(n).length]).toEqual([['approved', null, null], 1])
+
+    const other = await world.pr(h, doc())
+    loose.build(other, 'passed')
+    loose.showBuilds(false)
+    try {
+      await later()
+      expect([await kept(other), given(other)]).toEqual([[['no', 'checks_unknown', null]], []])
+    } finally {
+      loose.showBuilds(true)
+    }
+  })
+
+  test('a status without its push counts when it came after the last one', async () => {
+    const { loose } = h
+    if (!loose) return
+    await approving({ checks: ['tests'] }, h.fullName)
+    const n = await world.pr(h, doc())
+    loose.status(n, 'tests')
+    await later()
+    expect([await kept(n), given(n).length]).toEqual([[['approved', null, null]], 1])
+    await world.commit(h, n, doc())
+    await later()
+    await later()
+    expect([(await kept(n)).at(-1), given(n)]).toEqual([['waits', 'check_missing', null], []])
+    loose.status(n, 'tests')
+    await later()
+    expect(given(n)).toHaveLength(1)
   })
 
   test('approves nothing of a draft, of a fork, outside its files, or with a finding of the review', async () => {

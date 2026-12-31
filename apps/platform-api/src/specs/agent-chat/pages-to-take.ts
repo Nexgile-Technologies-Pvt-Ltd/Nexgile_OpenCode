@@ -21,6 +21,7 @@ import {
   type PageFlag,
   type PageToTake,
   type PagesToTake,
+  type PageWithChanges,
   type PageToTakeState,
   type PageToTakeText,
   type PageToTakeSource,
@@ -32,7 +33,7 @@ import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople } from '../authz.ts'
 import { isChange, lookAtChanges, peopleNamed, type ProposedChange } from './changes-to-take.ts'
-import { leftByChecks, leftKey, type LeftOfPage } from '../depth/check-left.ts'
+import { leftByChecks, leftKey, type LeftFlag, type LeftOfPage } from '../depth/check-left.ts'
 import { fitText } from '../fit-text.ts'
 import { flagsOfProposal } from '../flags/stored.ts'
 import { parentsFirst } from '../recovery/service.ts'
@@ -109,18 +110,25 @@ const keyOf = (messageId: string, proposalId: string) => `${messageId}:${proposa
 const lostName = (s: ProposalSource, files: Known['files']): string =>
   'fileId' in s ? (files.get(s.fileId) ?? s.section ?? '') : 'ticket' in s ? s.ticket : 'point' in s ? s.point : 'code' in s ? s.code.path : 'cell' in s ? s.cell.table : ''
 
+/** The words of a question alone, to see whether two are one. */
+const plain = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
 /** Why somebody should look at a page before it is taken over, the most important first. */
 function flagsOf(page: Proposed, rests: { sources: readonly SourceOfText[]; lost: readonly ProposalSource[] }, known: Known): PageFlag[] {
   const of = known.runs.get(keyOf(page.messageId, page.proposal.id))
+  const said = flagsOfProposal(page.proposal as AgentChatProposal)
+  // WLK-1: a question that the page asks itself is one, also when the second agent found the case that it leaves open
+  const asks = said.map((f) => plain(f.question)).filter((q) => q !== '')
+  const isAsked = (f: LeftFlag): boolean => f.reason === 'asked' && asks.some((q) => q === plain(f.text) || (plain(f.text).split(' ').length >= 3 && ` ${q} `.includes(` ${plain(f.text)} `)))
   const flags: PageFlag[] = [
     // SOU-2: its question alone, for the words of the other place are not everybody's to read
-    ...flagsOfProposal(page.proposal as AgentChatProposal).map((f): PageFlag => ({ kind: f.kind, reason: 'said', anchor: f.anchor, text: cut(f.question) })),
+    ...said.map((f): PageFlag => ({ kind: f.kind, reason: 'said', anchor: f.anchor, text: cut(f.question) })),
     ...rests.sources.flatMap(({ anchor, checked }): PageFlag[] => {
       const point = checked.kind === 'open_point' && checked.refId ? known.points.get(checked.refId) : undefined
       return point ? [{ kind: point.kind === 'contradiction' ? 'contradicts' : 'unclear', reason: 'point', anchor: anchor.id, text: cut(point.title) }] : []
     }),
     ...(of?.rules ?? []).map((r): PageFlag => ({ kind: r.isWrong ? 'differs' : 'unclear', reason: 'rule', anchor: r.anchor, text: cut(r.text) })),
-    ...(known.checks.get(leftKey(page.messageId, page.proposal.id))?.flags ?? []).map((f): PageFlag => ({ ...f, text: cut(f.text) })),
+    ...(known.checks.get(leftKey(page.messageId, page.proposal.id))?.flags ?? []).filter((f) => !isAsked(f)).map((f): PageFlag => ({ ...f, text: cut(f.text) })),
     ...unwrittenSections(page.proposal.markdown).map((heading): PageFlag => ({ kind: 'missing', reason: 'sections', anchor: null, text: cut(heading) })),
     ...rests.lost.map((s): PageFlag => ({ kind: 'missing', reason: 'sources', anchor: s.anchor, text: cut(lostName(s, known.files)) })),
     ...(of?.sameAs ? [{ kind: 'twice', reason: 'twice', anchor: null, text: cut(of.sameAs) } satisfies PageFlag] : []),
@@ -357,13 +365,31 @@ export async function openAnswers(tx: OrgTx, userId: string, run: RunRef, rows: 
   return new Set(rows.filter((r) => r.userId === userId || !kept.has(r.chatId)).map((r) => r.messageId))
 }
 
+/**
+ * WLK-2: the pages that were there before the run, on which something that it suggested waits: the overview of the system that it made with the map, a
+ * page of the product. They are no cards, so whoever took over every page of the run would not hear of them. What waits on a page that was made from a
+ * card of the same answer is the text of that card (`text_waits`).
+ */
+async function changedByRun(tx: OrgTx, run: RunRef): Promise<PageWithChanges[]> {
+  return tx.named('specs.pages_to_take.changed_by_run')<PageWithChanges>`
+    select d.id as "documentId", d.kind as "documentType", d.name, d.title, count(*)::int as waiting, (array_agg(s.id order by s.created_at, s.id))[1] as "suggestionId"
+    from (select distinct chat_id, message_id from recovery_jobs where org_id = ${tx.orgId} and run_id = ${run.id} and chat_id is not null) j
+      join spec_suggestions s on s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = j.chat_id::text and s.source_ref->>'agentChatMessageId' = j.message_id::text and s.status = 'pending'
+      join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
+    where d.project_id = ${run.projectId} and d.deleted_at is null and d.name is not null and d.kind in ('product', 'steering', 'system_design', 'feature')
+      and not exists (select 1 from recovery_documents r where r.org_id = ${tx.orgId} and r.run_id = ${run.id} and r.document_id = d.id and r.message_id = j.message_id)
+    group by d.id order by min(s.created_at), d.id limit ${L.there}`
+}
+
 /** The pages that the areas of a long run wrote. */
 export async function pagesOfRun(env: PagesEnv, tx: OrgTx, userId: string, run: RunRef): Promise<PagesToTake> {
   const rows = await tx.named('specs.pages_to_take.of_run')<AnswerRow & { proposalId: string }>`
     select d.proposal_id as "proposalId", a.* from recovery_documents d
       join lateral (select ${ANSWERS(tx)} where m.org_id = d.org_id and m.id = d.message_id) a on true
     where d.org_id = ${tx.orgId} and d.run_id = ${run.id} order by d.created_at, d.id`
-  return listed(env, tx, userId, run.projectId, { runId: run.id }, null, rows.flatMap(({ proposalId, ...row }) => pagesIn(env, tx, userId, row).filter((p) => p.proposal.id === proposalId)), [], await openAnswers(tx, userId, run, rows))
+  const pages = await listed(env, tx, userId, run.projectId, { runId: run.id }, null, rows.flatMap(({ proposalId, ...row }) => pagesIn(env, tx, userId, row).filter((p) => p.proposal.id === proposalId)), [], await openAnswers(tx, userId, run, rows))
+  const there = await changedByRun(tx, run)
+  return there.length > 0 ? { ...pages, there } : pages
 }
 
 /** The pages of the project that are with this person, the last sent first. */

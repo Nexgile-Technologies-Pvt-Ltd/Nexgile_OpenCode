@@ -59,6 +59,9 @@ describe('a preview, from an address that the organisation did not list', () => 
     expect((await go('/', OFFICE)).status).toBe(200)
     // the phone goes from the office's network to its own, and back
     expect([(await go('/', HOME)).status, (await go('/', OFFICE)).status]).toEqual([303, 200])
+    // both at the same moment, when nothing is known of the pass any more: the refusal at home is not the answer for the office
+    all.w.clock.now += 60_000
+    expect((await Promise.all([go('/', HOME), go('/', OFFICE)])).map(({ status }) => status)).toEqual([303, 200])
 
     const visit = (ip: string) => all.app.call(people().viewer, 'POST', '/api/v1/me/previews/open', { name: shared.name, seen: true }, from(ip))
     const away = await visit(HOME)

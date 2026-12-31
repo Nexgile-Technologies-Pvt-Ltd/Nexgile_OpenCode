@@ -6,11 +6,10 @@ import type { OrgTx } from '@nexgile/db'
 import type { Button, HomePage } from '@nexgile/agent-runtime/chat'
 import { HOME_CHOICES } from '@nexgile/agent-runtime/chat/slack'
 import type { CoworkThreadState } from '@nexgile/platform-client'
-import { standingIn } from '../../authz/own-roles.ts'
 import { listThreadRows, type ThreadRow } from '../threads/store.ts'
 import { nameOfOrg } from './accounts.ts'
 import { type Desk, endIn, inOrg, nowOf, STATE } from './desk.ts'
-import { readAccount } from './store.ts'
+import { memberNow, readAccount } from './store.ts'
 import { threadLink } from './threads.ts'
 import { plainLine, SHOWS_ALL, shownOf, WORDS } from './words.ts'
 
@@ -37,7 +36,7 @@ function entryOf(row: ThreadRow, d: Desk): NonNullable<HomePage['lists']>[number
 async function pageFor(tx: OrgTx, d: Desk, userId: string | null): Promise<HomePage> {
   const page = { language: 'en' as const, agents: [], waiting: null }
   const again: Button = { label: 'Refresh', choice: HOME_CHOICES.again }
-  if (userId === null || !(await standingIn(tx, userId))) {
+  if (userId === null || !(await memberNow(tx, userId))) {
     return { ...page, text: userId === null ? WORDS.home_who : WORDS.no_member, buttons: userId === null ? [{ label: WORDS.connect_label, choice: HOME_CHOICES.connect, isMain: true }, again] : [again] }
   }
   const now = nowOf(d)

@@ -7,6 +7,7 @@ import {
   DISCORD_CHANNELS, docusignToken, docusignUser, dropboxToken, type Apps, githubToken, googleMapsKey, instagramToken, instantlyKey, jiraToken, linearKey, linkedInPage, linkedInToken, notionToken, PEOPLE, shopifyToken, stripeKey, telegramUser, trelloToken, xToken,
 } from '../fake-apps.ts'
 import { idOf } from '../fake-apps/core.ts'
+import { algoliaKey, DEV_ALGOLIA } from '../fake-apps/algolia.ts'
 import { contentfulToken, DEV_CONTENTFUL } from '../fake-apps/contentful.ts'
 import { DEV_N8N, n8nKey, n8nPassphrase } from '../fake-apps/n8n.ts'
 import { DEV_SAP } from '../fake-apps/sap.ts'
@@ -158,6 +159,7 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   // the made-up arXiv counts in real time, and a check of a copy in one of its own
   arxiv: { secret: '', sign_in: 'none', before: async (apps) => apps.limits(false) },
   'hacker-news': { service: 'hacker_news', secret: '', sign_in: 'none' },
+  algolia: { secret: algoliaKey(), fields: { app: DEV_ALGOLIA.fabrikam, region: 'us' }, given: { index: 'products' } },
   contentful: { secret: contentfulToken(), fields: { host: 'contentful.com', space: DEV_CONTENTFUL.fabrikam, environments: 'master, staging' }, given: { kind: 'Author' } },
   n8n: { secret: JSON.stringify({ key: n8nKey(), signing_key: n8nPassphrase() }), fields: { host: DEV_N8N.host }, given: { workflow: 'Check an order' } },
   'google-maps': { service: 'google_maps', secret: googleMapsKey(), fields: { project: DEV_GOOGLE_MAPS.project }, given: { start: 'Hafenstraße 4, Köln', end: 'Industriestraße 12, Siegburg' } },

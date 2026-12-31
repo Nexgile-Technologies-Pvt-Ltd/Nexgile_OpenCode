@@ -393,6 +393,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         cron: input.cron,
         timezone: input.timezone,
         ...(input.runAt ? { runAt: input.runAt } : {}),
+        ...(input.noTimes ? { noTimes: true } : {}),
         ...(project ? { projectId: project.config.id } : {}),
         // THR-20: how each run goes and a GitHub event trigger belong to a project's task.
         ...(project && input.runMode ? { runMode: input.runMode } : {}),
@@ -440,6 +441,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         cron: input.cron,
         timezone: input.timezone,
         ...(input.runAt ? { runAt: input.runAt } : {}),
+        ...(input.noTimes ? { noTimes: true } : {}),
         ...(projectId && input.runMode ? { runMode: input.runMode } : {}),
         ...(projectId && input.githubTrigger !== undefined ? { githubTrigger: input.githubTrigger } : {}),
       }, Date.now())

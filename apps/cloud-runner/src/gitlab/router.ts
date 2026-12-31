@@ -15,7 +15,7 @@
  * `git@host:group/project.git` or `ssh://git@host/…`) or a merge request's address (`…/project/-/merge_requests/12`);
  * `azureRepositoryOf` and `bitbucketRepositoryOf` a repository of those hosts from its clone URL or a pull request's address.
  */
-import type { CommandRunner, PrAddress, PrToCreate, PullRequestBy, TemplateFor, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
+import type { CodeToCheck, CommandRunner, PrAddress, PrToCreate, PullRequestBy, TemplateFor, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
@@ -167,6 +167,8 @@ export interface RunnerThreadGitHostOptions {
   run: CommandRunner
   /** PRQ-6: opens a pull request in the name of who asked, at the repository of a clone address; null: as without this. */
   openAsPerson?: (by: PullRequestBy, cloneUrl: string, pull: { title: string; body: string; head: string; base: string; draft: boolean }) => Promise<{ number: number; url: string } | null>
+  /** SCN-7: compares the new lines of a change with public code. */
+  codeCheck?: ThreadGitHost['codeCheck']
 }
 
 type Kind = 'github' | 'gitlab' | 'azure_devops' | 'bitbucket' | 'copy' | 'other'
@@ -221,6 +223,9 @@ export class RunnerThreadGitHost implements ThreadGitHost {
     const opened = await this.o.openAsPerson(by, await git('remote', 'get-url', 'origin'), { title, body, head, base, draft: false })
     if (!opened) return host.prCreate(cwd, options)
     return (await host.prForBranch(cwd, head)) ?? { number: opened.number, url: opened.url, repo: '', title, state: 'open', checks: 'none', review: 'none', at: new Date().toISOString() }
+  }
+  async codeCheck(cwd: string, change: CodeToCheck) {
+    return this.o.codeCheck?.(cwd, change)
   }
   async branchOnRemote(cwd: string, branch: string) {
     const kind = await this.kindAt(cwd)

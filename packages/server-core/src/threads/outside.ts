@@ -17,6 +17,7 @@ import { collectShellCommands } from '@nexgile/shared/agent/core/shell-commands'
 import { readThreadsIndex } from '@nexgile/shared/threads'
 import { threadCommandNeverCovered } from '@nexgile/shared/threads/approvals'
 import {
+  landsOnBase,
   outsideThreadChange,
   outsideThreadTask,
   outsideThreadTitle,
@@ -67,8 +68,7 @@ export interface OutsideThreadsDeps {
   switchedOff(): boolean
   /** The workstream of the checkout, made when there is none. */
   projectOfCheckout(workspaceId: string, root: string, folder: string, repository: string): LoadedProject | StartRefusal
-  startRefusal(workspaceId: string, project: LoadedProject): Promise<StartRefusal | null>
-  dailyCapRefusal(): string | null
+  startRefusal(workspaceId: string, project: LoadedProject, from: readonly string[]): Promise<StartRefusal | null>
   coordinator(): Pick<ProjectCoordinator, 'startOutsideThread'>
   runner(): Pick<ThreadRunner, 'schedule' | 'sendFromPerson' | 'answerAsk'> & { review: Pick<ThreadReviewGit, 'changedSinceBase'> }
   /** The messages of a thread's chat. */
@@ -205,7 +205,7 @@ export class OutsideThreads {
     const same = this.find(root, request.id)
     if (same) {
       this.deps.log?.info(`[threads] ${same.project.config.slug}: ${request.id} from outside already has thread ${same.thread.id}`)
-      return { ok: true, now: this.now(same) }
+      return { ok: true, now: this.now(same), keepsLimits: true }
     }
     if (this.deps.switchedOff()) return this.refuse('feature_disabled', 'Work from outside the app is switched off.')
     if (!this.deps.threadsOn()) return this.refuse('threads_off', 'Threads is off in this workspace\'s settings.')
@@ -213,7 +213,7 @@ export class OutsideThreads {
     if (budgetUsd === undefined) return this.refuse('budget_invalid', `A budget is an amount in USD of at least $0.0001 and at most ${MAX_BUDGET_USD}.`)
     const project = this.deps.projectOfCheckout(workspaceId, root, request.folder, request.repository)
     if ('code' in project) return this.refuse(project.code, project.message)
-    const refusal = await this.deps.startRefusal(workspaceId, project)
+    const refusal = await this.deps.startRefusal(workspaceId, project, [`door:${request.door}`, `person:${request.person.id}`])
     if (refusal) return this.refuse(refusal.code, refusal.message)
 
     const readOnly = request.permissionMode === 'safe'
@@ -233,22 +233,27 @@ export class OutsideThreads {
           text: cut(request.task.trim(), OUTSIDE_SHOWN_MAX),
           ...(request.permissionMode ? { permissionMode: request.permissionMode } : {}),
           ...(request.tellPlan ? { tellsPlan: true } : {}),
+          ...(request.tellIncident ? { tellsIncident: true } : {}),
+          ...(request.secrets ? { secrets: [...new Set(request.secrets)] } : {}),
+          ...(readOnly && request.readCommands?.length ? { readCommands: [...request.readCommands] } : {}),
         },
         budgetUsd,
-        ...(readOnly ? { mode: 'chat' as const } : {}),
+        // One that looks into an alarm needs the commands that read, and the newest code: a checkout of its own, in the mode `safe`
+        ...(readOnly && !request.tellIncident ? { mode: 'chat' as const } : {}),
         ...(request.baseBranch ? { baseBranch: request.baseBranch } : {}),
+        ...(landsOnBase(request) ? { landsOn: { branch: request.baseBranch!.replace(/^origin\//, '') } } : {}),
         ...(readOnly || request.openPullRequest === false ? { noPullRequest: true } : request.openPullRequest ? { opensPullRequest: true } : {}),
         ...(request.sources ? { sources: [...new Set(request.sources)] } : {}),
       }).threadId
     } catch (error) {
       // The daily cap was reached meanwhile, or the volume is full
-      if (error instanceof ThreadStartRefusal) return this.refuse(this.deps.dailyCapRefusal() ? 'daily_cap' : 'disk_full', error.message)
+      if (error instanceof ThreadStartRefusal) return this.refuse(error.code, error.message)
       throw error
     }
     this.deps.log?.info(`[threads] ${config.slug}: ${request.id} from outside (${request.door}) started thread ${threadId}`)
     // Its worktree takes a moment: who asked hears of the branch with the thread's first change
     void this.deps.runner().schedule(workspaceId, config.id)
-    return { ok: true, now: this.now(this.find(root, request.id)!) }
+    return { ok: true, now: this.now(this.find(root, request.id)!), keepsLimits: true }
   }
 
   private find(root: string, outsideId: string): Found | undefined {

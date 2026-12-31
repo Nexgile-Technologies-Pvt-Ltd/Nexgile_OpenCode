@@ -9,6 +9,8 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['agents', /^(?:memory\.propose\.|sources\.)?model$/, ['models']],
   ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
   ['agents', /^chat\.history\.model$/, ['models']],
+  ['agents', /^chat\.public\.tools\.\*\.use$/, ['reads', 'rules']],
+  ['agents', /^chat\.public\.hand_over\.workflow$/, ['workflows']],
   ['agents', /^knows\.\*$/, ['objects', 'rules']],
   ['agents', /^(?:skills|always_read)\.\*$/, ['skills']],
   ['agents', /^prompts\.\*\.read$/, ['reads']],
@@ -76,5 +78,5 @@ const patternOf = (part: PartName, path: StepPath) => path.map((name, index) => 
 export function namedAt(part: PartName, path: StepPath): { part: PartName; before: string }[] {
   const where = patternOf(part, path)
   const found = NAMES.find(([of, pattern]) => of === part && pattern.test(where))
-  return (found?.[2] ?? []).map((named) => ({ part: named, before: ((part === 'agents' || part === 'workflows') && /(?:tools|knows)\.\*$/.test(where)) || where === 'talk.*.answer.sources.*' ? `${WITH_KIND[named]}:` : '' }))
+  return (found?.[2] ?? []).map((named) => ({ part: named, before: ((part === 'agents' || part === 'workflows') && /(?:tools|knows)\.\*(?:\.use)?$/.test(where)) || where === 'talk.*.answer.sources.*' ? `${WITH_KIND[named]}:` : '' }))
 }

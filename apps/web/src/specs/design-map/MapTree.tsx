@@ -1,7 +1,8 @@
 /**
  * What there is of a system's design, beside its map (MAP-2): the whole system, the parts that run, the pieces that several share, the designs of the
  * features, the decisions, and what must not be touched. A part leads to its place on the map, a document to its page.
- * DGN-5: with `byFeature`, every feature stands there as in the tree of the features, one that nobody designed yet with the place for it.
+ * DGN-5: with `byFeature`, every feature stands there as in the tree of the features, one that nobody designed yet with the place for it; and below the
+ * whole system stand the pages about all of it, such as the overview.
  *
  * Long lists are folded behind "Show all", so the last group stays near.
  */
@@ -24,6 +25,8 @@ export const documentHref = (at: { orgSlug: string; projectKey: string }, doc: D
   doc.name !== null ? designDocPath(at.orgSlug, at.projectKey, doc.name) : doc.spec !== null ? specPath(at.orgSlug, at.projectKey, doc.spec, 'design') : null
 
 export const partsThatRun = (system: DesignMap): DesignMapBox[] => system.boxes.filter((b) => b.parent === null && b.level === 'part' && RUNS.has(b.kind))
+/** A store or a system of others that has a page of its own, such as the page that a run writes about a system that the code calls. */
+export const othersWithPage = (system: DesignMap): DesignMapBox[] => system.boxes.filter((b) => b.parent === null && b.level === 'part' && !RUNS.has(b.kind) && b.documents.some((d) => d.scope === 'service'))
 /** Pieces of no single part, and those that boxes elsewhere use too. */
 export function sharedPieces(system: DesignMap): DesignMapBox[] {
   const byId = new Map(system.boxes.map((b) => [b.id, b]))
@@ -53,9 +56,9 @@ export function MapTree({ at, system, current, isWhole, hrefOf, onBox }: MapTree
         {...(state ? { count: Math.max(1, box.differences), says: state.words } : {})} />
     )
   }
-  const documentRow = (doc: DesignMapDocument, icon: LucideIcon) => {
+  const documentRow = (doc: DesignMapDocument, icon: LucideIcon, level = 1) => {
     const href = documentHref(at, doc)
-    return href && <Leaf key={doc.id} icon={icon} words={doc.title} href={href} isCurrent={false} data={{ 'data-map-tree-document': doc.id }} />
+    return href && <Leaf key={doc.id} icon={icon} words={doc.title} href={href} isCurrent={false} level={level} data={{ 'data-map-tree-document': doc.id }} />
   }
   const featureRow = ({ featureId, title, name, level, isPlace }: FeatureOfDesigns) => (
     <Leaf key={featureId} icon={isPlace ? SquareDashed : name === null ? Folder : FileText} words={title} href={name === null ? null : designDocPath(at.orgSlug, at.projectKey, name)} isCurrent={false} level={level}
@@ -65,11 +68,14 @@ export function MapTree({ at, system, current, isWhole, hrefOf, onBox }: MapTree
   const features = system.byFeature ? [...system.byFeature.map(featureRow), ...system.features.filter((f) => f.document.spec !== null).map((f) => documentRow({ ...f.document, title: f.feature }, FileText))] : system.features.map((f) => documentRow({ ...f.document, title: f.feature }, FileText))
   return (
     <div className="map-tree" data-map-tree="">
-      <ul><Leaf icon={MapIcon} words={t('specs.designMap.whole')} href={hrefOf(null)} isCurrent={isWhole} onGo={() => onBox(null)} data={{ 'data-map-tree-whole': '' }} /></ul>
+      <ul>
+        <Leaf icon={MapIcon} words={t('specs.designMap.whole')} href={hrefOf(null)} isCurrent={isWhole} onGo={() => onBox(null)} data={{ 'data-map-tree-whole': '' }} />
+        {system.byFeature && system.documents.map((doc) => documentRow(doc, FileText, 2))}
+      </ul>
       <Group title={t('specs.designMap.tree.runs')} rows={partsThatRun(system).map(boxRow)} id="runs" />
       <Group title={t('specs.designMap.tree.shared')} rows={sharedPieces(system).map(boxRow)} id="shared" />
       <Group title={t('specs.designMap.tree.features')} rows={features} id="features" />
-      <Group title={t('specs.designMap.tree.others')} rows={system.others.map((doc) => documentRow(doc, FileText))} id="others" />
+      <Group title={t('specs.designMap.tree.others')} rows={[...othersWithPage(system).map(boxRow), ...system.others.map((doc) => documentRow(doc, FileText))]} id="others" />
       <Group title={t('specs.designMap.tree.decisions')} rows={system.decisions.map((d) => documentRow(d.document, Scale))} id="decisions" last={system.marks.length > 0 && (
         <Leaf icon={CircleAlert} words={t('specs.designMap.tree.marks')} href={odditiesPath(at.orgSlug, at.projectKey)} isCurrent={false} count={system.marks.length} says={t('specs.designMap.tree.marksCount', { count: system.marks.length })} data={{ 'data-map-tree-marks': system.marks.length }} />
       )} />

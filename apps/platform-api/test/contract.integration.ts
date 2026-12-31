@@ -96,6 +96,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'git.callback': 'redirect route: test/github-install.integration.ts',
   'git.peopleCallback': 'redirect route: test/person-git-servers.integration.ts',
   'git.signIns.save': 'asks the Git server, which needs a fake one: test/person-git-servers.integration.ts (every answer checked against its schema)',
+  'git.signing.check': 'pushes to the Git server, which needs a fake one: test/commit-signing.integration.ts (every answer checked against its schema)',
   // PLT-06: they call the Git host, which this process would reach through its own resolver and TLS
   'git.connections.create': 'the fake GitLab and Git servers: test/git-tokens.integration.ts (every answer checked against its schema)',
   'git.connections.rotate': 'the fake GitLab and Git servers: test/git-tokens.integration.ts',
@@ -232,6 +233,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.map.checks': 'src/studio/ontology/__tests__/studio-map-checks.integration.ts',
   'studio.packages.list': 'src/studio/packages/__tests__/studio-packages.integration.ts',
   'studio.packages.get': 'src/studio/packages/__tests__/studio-packages.integration.ts',
+  'studio.protect.try': 'src/studio/protect/__tests__/protect-try.integration.ts',
   'studio.systems.places': 'src/studio/systems/__tests__/studio-systems.integration.ts',
   'studio.systems.ask': 'src/studio/systems/__tests__/studio-systems.integration.ts',
   'studio.systems.work': 'src/studio/systems/__tests__/studio-systems.integration.ts',
