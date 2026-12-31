@@ -9320,6 +9320,7 @@
   "settings.bringSetup.notes.sourceUnknown": "We cannot read what it starts or where it leads.",
   "settings.bringSetup.notes.targetBroken": "Our own file {{path}} has a mistake in it. Repair it first, then look again.",
   "settings.bringSetup.notes.tooBig": "It is too big: {{size}}, and at most {{limit}} are read.",
+  "settings.bringSetup.notes.tooManyCommands": "A folder has at most {{limit}} commands here.",
   "settings.bringSetup.notes.tooManyHooks": "A file has at most {{limit}} hooks here.",
   "settings.bringSetup.notes.tooMany_one": "{{count}} file is too many: at most {{limit}}.",
   "settings.bringSetup.notes.tooMany_other": "{{count}} files are too many: at most {{limit}}.",

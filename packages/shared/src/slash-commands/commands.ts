@@ -118,10 +118,11 @@ export function commandFolders(projectRoot: string | null | undefined, globalDir
 }
 
 const MAX_DEPTH = 5;
-const MAX_FILES_PER_FOLDER = 500;
+/** Of a folder with its sub-folders; the others are not listed */
+export const MAX_FILES_PER_FOLDER = 500;
 /** A command file larger than this is listed as not used and never read (MSH-10-17) */
 export const MAX_COMMAND_FILE_BYTES = 256 * 1024;
-const NAME_PATTERN = /^[a-z0-9][\w.-]*$/i;
+export const COMMAND_NAME_PATTERN = /^[a-z0-9][\w.-]*$/i;
 
 /** Built-in names a command file never replaces */
 const NEVER_REPLACED = new Set<string>([...EDITOR_COMMAND_IDS, ...BUILTIN_SLASH_COMMAND_NAMES]);
@@ -227,7 +228,7 @@ function loadFolder(root: string, folder: CommandFolder, scope: CommandFileScope
   for (const path of listCommandPaths(dir, folder.ext)) {
     const name = commandName(path, folder.ext);
     // Listed (MSH-11) so Settings can say why it is not used, but `/name` never reaches it
-    const badName = !NAME_PATTERN.test(name);
+    const badName = !COMMAND_NAME_PATTERN.test(name);
     const base = { name, scope, origin: folder.origin, path, displayPath: display(path), disableModelInvocation: false, body: '' };
     // Too large to send, or not text: listed with the reason (Settings and the / menu), never read into a message
     const size = statOrNull(path)?.size ?? 0;
@@ -265,6 +266,11 @@ function loadFolder(root: string, folder: CommandFolder, scope: CommandFileScope
     });
   }
   return files;
+}
+
+/** How many command files a folder of commands has, up to {@link MAX_FILES_PER_FOLDER} */
+export function countCommandFiles(folder: string): number {
+  return listCommandPaths(folder, '.md').length;
 }
 
 /**

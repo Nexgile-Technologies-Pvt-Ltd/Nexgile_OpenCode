@@ -6,7 +6,7 @@
  * plans that this look makes.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { PermissionRule } from '../agent/mode-types.ts';
 import { samePermissionRule } from '../agent/core/permission-rules.ts';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../config/paths.ts';
@@ -17,6 +17,8 @@ import { parseMcpConfig } from '../mcp-config/parse.ts';
 import { NEXGILE_GLOBAL_IGNORE_FILE_NAME, NEXGILE_IGNORE_FILE_NAME } from '../nexgile-project/paths.ts';
 import { isReservedAgentId } from '../custom-agents/builtin.ts';
 import { isWindowsDeviceName, reservedCommandName } from '../slash-commands/command-names.ts';
+import { COMMAND_NAME_PATTERN, countCommandFiles, MAX_COMMAND_FILE_BYTES, MAX_FILES_PER_FOLDER } from '../slash-commands/commands.ts';
+import { checkSkillFileContent } from '../skills/problems.ts';
 import { IMPORT_TOOLS } from '../slash-commands/editor-commands.ts';
 import { ruleToSteering } from '../slash-commands/import-plan.ts';
 import { agentText, CannotConvert, convertAgent, convertCommand, convertSkill, readToml, serversOfAgent, type Converted } from './convert-files.ts';
@@ -114,6 +116,8 @@ class Look {
   /** Places that an item of this look has already */
   private readonly names = new Map<string, Set<string>>();
   private readonly claimed = new Map<string, { wanted: string; from: string }>();
+  /** Folder → its commands, with the new ones of this look */
+  private readonly commandsIn = new Map<string, number>();
   private readonly texts = new Map<string, { raw: Record<string, unknown>; isBroken: boolean }>();
   private readonly ids = new Map<string, number>();
 
@@ -157,6 +161,18 @@ class Look {
   /** Named only: read where it is, or not taken over */
   name(scope: SetupScope, found: Found, state: 'here' | 'cannot' | 'same', from: string): void {
     this.push(scope, found, from, { state, isTicked: false, wanted: '', target: '', notes: found.notes ?? [] });
+  }
+
+  /** What this app reads where it is has its name already: the same thing of another tool says so, and another thing of that name gets another name */
+  claim(plan: Plan, from: string): void {
+    if (!this.claimed.has(this.placeOf(plan))) this.claimed.set(this.placeOf(plan), { wanted: this.wanted(plan), from });
+  }
+
+  /** Whether one more command would not be listed by this app */
+  private isFull(plan: Plan): boolean {
+    const folder = dirname(this.placeOf(plan));
+    if (!this.commandsIn.has(folder)) this.commandsIn.set(folder, countCommandFiles(folder));
+    return this.commandsIn.get(folder)! >= MAX_FILES_PER_FOLDER;
   }
 
   /** Something with a plan: where it goes, and whether it is there already */
@@ -210,6 +226,11 @@ class Look {
         plan = this.beside(make, wish, found.tool, wanted, probe);
         if (this.current(plan) === wanted) state = 'same';
       }
+    }
+    if (found.kind === 'command' && state === 'new') {
+      if (this.isFull(plan)) return this.push(scope, found, from, { id, state: 'cannot', isTicked: false, wanted, target: '', notes: [{ key: 'tooManyCommands', params: { limit: String(MAX_FILES_PER_FOLDER) } }] });
+      const folder = dirname(this.placeOf(plan));
+      this.commandsIn.set(folder, this.commandsIn.get(folder)! + 1);
     }
     if (!this.claimed.has(this.placeOf(plan))) this.claimed.set(this.placeOf(plan), { wanted, from });
     if (found.kind === 'command' || found.kind === 'agent') this.namesIn(FOLDERS[found.kind]).add(this.nameIn(this.placeOf(plan)));
@@ -288,7 +309,7 @@ class Look {
   /** The print of what we would write */
   wanted(plan: Plan): string {
     switch (plan.kind) {
-      case 'file': return fingerprint(plan.text);
+      case 'file': return fingerprint(plan.text.trim());
       case 'skill': return fingerprint('SKILL.md', plan.text, ...plan.files.flatMap(file => [file.path, bytesOf(file.from)]));
       case 'source': return entryPrint(plan.entry);
       case 'hook': return entryPrint(plan.entry);
@@ -301,7 +322,7 @@ class Look {
   /** The print of what is at its place now; `null` when nothing is */
   current(plan: Plan): string | null {
     switch (plan.kind) {
-      case 'file': { const text = textOf(plan.path); return text === null ? null : fingerprint(text); }
+      case 'file': { const text = textOf(plan.path); return text === null ? null : fingerprint(text.trim()); }
       case 'skill': return folderPrint(plan.path);
       case 'source': { const servers = this.json(plan.path).raw.mcpServers; const entry = isRecord(servers) ? servers[plan.name] : undefined; return isRecord(entry) ? entryPrint(entry) : entry === undefined ? null : 'other'; }
       case 'hook': { const entry = this.hooks(plan.path).find(hook => hook.id === plan.id); return entry ? entryPrint(entry) : null; }
@@ -408,6 +429,7 @@ class Place {
   read(): void {
     if (this.isHome && this.look.isHomeSent) this.ours();
     const table: SourceTable = this.isHome ? USER_SOURCES : PROJECT_SOURCES;
+    this.claimInPlace();
     for (const path of this.isHome ? [] : READ_IN_PLACE.rules) this.single('codex', path, () => this.look.name(this.scope, { tool: 'codex', kind: 'instructions', name: path, path, notes: [{ key: 'worksHere' }] }, 'here', this.shown(path)));
     for (const tool of IMPORT_TOOLS) {
       this.rules(tool, table);
@@ -549,9 +571,12 @@ class Place {
       this.each(tool, 'command', source.path, source.recursive === true, [source.suffix ?? '.md'], (path, file) => {
         const name = file.split('/').join('.');
         const found: Found = { tool, kind: 'command', name, path, notes: source.isOld ? [{ key: 'oldFormat' }] : [] };
-        if (source.isHere) return this.look.name(this.scope, { ...found, notes: [{ key: 'worksHere' }] }, 'here', this.shown(path));
+        // One that this app does not use as it is (its name cannot be typed after `/`, or another command has it) is taken over under a name that works
+        if (this.commandsHere.has(path)) return this.look.name(this.scope, { ...found, notes: [{ key: 'worksHere' }] }, 'here', this.shown(path));
         const text = this.text(found);
-        if (text !== null) this.file(found, targetName(name), () => convertCommand(tool, text));
+        if (text === null) return;
+        if (Buffer.byteLength(text) > MAX_COMMAND_FILE_BYTES) return this.cannot(found, { key: 'tooBig', params: { size: `${Math.ceil(Buffer.byteLength(text) / 1024)} KB`, limit: `${MAX_COMMAND_FILE_BYTES / 1024} KB` } });
+        this.file(found, targetName(name), () => convertCommand(tool, text));
       });
     }
   }
@@ -594,7 +619,7 @@ class Place {
 
   private skill(tool: SetupTool, name: string, path: string, isHere: boolean): void {
     const found: Found = { tool, kind: 'skill', name, path, notes: [] };
-    if (isHere) return this.look.name(this.scope, { ...found, notes: [{ key: 'worksHere' }] }, 'here', this.shown(path));
+    if (isHere && this.doesLoad(path)) return this.look.name(this.scope, { ...found, notes: [{ key: 'worksHere' }] }, 'here', this.shown(path));
     const { files, out } = this.files.walk(path);
     if (files.length > SKILL_FILES) return this.cannot(found, { key: 'tooMany', params: { count: String(files.length), limit: String(SKILL_FILES) } });
     const size = files.reduce((sum, file) => sum + this.files.size(`${path}/${file}`), 0);
@@ -604,14 +629,56 @@ class Place {
     let converted: Converted;
     try { converted = convertSkill(read.text, name); } catch (error) { return this.cannot(found, error instanceof CannotConvert ? error.note : { key: 'broken', params: { reason: (error as Error).message.slice(0, 200) } }); }
     out.push(...files.filter(file => this.files.isLeft(`${path}/${file}`)));
-    const others = files.filter(file => file !== 'SKILL.md' && !out.includes(file)).sort().map(file => ({ path: file, from: this.files.at(`${path}/${file}`) }));
-    const folder = join(this.look.folder(this.scope), FOLDERS.skill);
+    const others = files.filter(file => !out.includes(file));
     this.look.plan(this.scope, {
       ...found,
       notes: [...converted.notes, ...out.map((file): SetupNote => ({ key: 'linkLeft', params: { file } }))],
       ...(converted.rights ? { rights: converted.rights } : {}),
       ...(converted.runs.length ? { isOff: true, text: converted.runs.join('\n') } : {}),
-    }, this.shown(path), target => ({ kind: 'skill', path: join(folder, target), text: converted.text, files: others }), targetName(name));
+    }, this.shown(path), target => this.skillPlan(path, target, converted.text, others), targetName(name));
+  }
+
+  private skillPlan(path: string, target: string, text: string, files: readonly string[]): Plan {
+    const others = files.filter(file => file !== 'SKILL.md').sort().map(file => ({ path: file, from: this.files.at(`${path}/${file}`) }));
+    return { kind: 'skill', path: join(this.look.folder(this.scope), FOLDERS.skill, target), text, files: others };
+  }
+
+  /** A skill without a name or a description works in other tools; here both are needed */
+  private doesLoad(path: string): boolean {
+    const read = this.files.text(`${path}/SKILL.md`);
+    return 'text' in read && checkSkillFileContent(read.text) === null;
+  }
+
+  /** The other tools' commands of this repository that this app lists as they are (`slash-commands/commands.ts` says which: a name that can be typed, and the first one of that name) */
+  private readonly commandsHere = new Set<string>();
+
+  /** Names of commands and skills that work here as they are, before anything of another tool asks for one */
+  private claimInPlace(): void {
+    const names = new Set(this.isHome ? [] : this.files.walk('.nexgile/commands').files.filter(file => file.endsWith('.md')).map(file => basename(file, '.md').toLowerCase()));
+    for (const source of this.isHome ? [] : PROJECT_SOURCES.commands.filter(row => row.isHere)) {
+      const suffix = source.suffix!;
+      const deep = (file: string): number => file.split('/').length;
+      const files = this.files.kind(source.path) === 'folder' ? this.files.walk(source.path, source.recursive === true).files.filter(file => file.endsWith(suffix)) : [];
+      for (const file of files.sort((one, two) => deep(one) - deep(two) || one.localeCompare(two)).slice(0, MAX_FILES_PER_FOLDER)) {
+        const path = `${source.path}/${file}`, name = basename(file, suffix);
+        if (names.has(name.toLowerCase()) || !COMMAND_NAME_PATTERN.test(name) || reservedCommandName(name, 'project') || this.files.size(path) > MAX_COMMAND_FILE_BYTES) continue;
+        const read = this.files.text(path);
+        if (!('text' in read)) continue;
+        names.add(name.toLowerCase());
+        this.commandsHere.add(path);
+        try { this.look.claim({ kind: 'file', path: join(this.look.folder(this.scope), FOLDERS.command, `${name}.md`), text: convertCommand(source.tool, read.text).text }, this.shown(path)); } catch { /* an empty one */ }
+      }
+    }
+    for (const folder of this.isUsedHere ? READ_IN_PLACE_AT_HOME.skills : []) {
+      if (this.files.kind(folder) !== 'folder') continue;
+      for (const name of this.files.names(folder)) {
+        const path = `${folder}/${name}`;
+        if (this.files.kind(path) !== 'folder' || !this.doesLoad(path)) continue;
+        const { files, out } = this.files.walk(path);
+        const read = this.files.text(`${path}/SKILL.md`);
+        if ('text' in read && files.length <= SKILL_FILES) try { this.look.claim(this.skillPlan(path, name, convertSkill(read.text, name).text, files.filter(file => !out.includes(file))), this.shown(path)); } catch { /* an empty one */ }
+      }
+    }
   }
 
   // -- Sources ------------------------------------------------------------------

@@ -29,6 +29,7 @@ Press **Take over what is ticked**. It is written into our own files: for you, o
 - **Your old files stay as they are.** The other tool goes on working.
 - **Doing it again makes no doubles.** If a file changes there later, only that one is offered again. If you changed our copy, it stays yours.
 - **What exists here is kept.** A command with the same name is not ticked. A tick puts the other one beside yours.
+- **What works here keeps its name.** A command that this app reads where it is, such as one in `.claude/commands`, stays as it is. Another tool's command of the same name gets the tool behind its name: `/bake-gemini`. So does a command that has the name of one of our own, such as `/review`.
 - What belongs to the repository is in its folder `.nexgile`. Commit it, and everybody who has the repository has it.
 
 ## What you have to look at
@@ -88,6 +89,8 @@ was wrong.
 |---|---|
 | **The file has a mistake in it and cannot be read** | Repair it in the other tool, then press **Look again** |
 | **It has changed since you looked** | Somebody changed the file in between. Look at it again and tick it once more |
+| **The folder … cannot be written** | The folder belongs to somebody else or is read-only. Change that, then take the entry over again |
+| **The disk is full** | Make room, then take the entry over again. What was taken over before stays |
 | **It is too big** | One file may have 1 MB |
 | **It is a link that leads out of the folder** | What lies outside is not read. Put the file itself there |
 | **This workspace runs an older version** | Stop the workspace and start it again |

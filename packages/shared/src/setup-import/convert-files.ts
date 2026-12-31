@@ -88,7 +88,7 @@ function geminiCommand(text: string, notes: SetupNote[]): Converted {
   const description = textField(data, 'description');
   // Without a place for them, the arguments follow the text there. Here they do so too.
   const ours = writeFrontMatter({ ...(description ? { description } : {}) }, files.replace(/\{\{\s*args\s*\}\}/g, '$ARGUMENTS'));
-  return { ...withoutRunning(description ? ours : ours.replace(/^---\n(?:\{\}\n)?---\n+/, ''), notes), notes };
+  return { ...withoutRunning(description ? ours : ours.replace(/^---\n(?:\{\}\n)?---\n+/, '').trimStart(), notes), notes };
 }
 
 /** Replaces `!{…}` with its inner text; braces inside it are counted, as the tool does */

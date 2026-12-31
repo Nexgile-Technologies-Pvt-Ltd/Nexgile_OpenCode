@@ -33,7 +33,7 @@ export const SETUP_NOTES = [
   // About the content
   'perMode', 'modelLeft', 'fieldsLeft', 'toolsLeft', 'allTools', 'askInstead', 'planInstead', 'commandsOff', 'namedPlaces', 'keyInside',
   // Hooks
-  'hookOff', 'otherInput', 'eventUnknown', 'hookUnknown', 'matcherLeft', 'tooManyHooks',
+  'hookOff', 'otherInput', 'eventUnknown', 'hookUnknown', 'matcherLeft', 'tooManyHooks', 'tooManyCommands',
   // Sources
   'sourceOff', 'keysToEnter', 'cwdLeft', 'sourceUnknown', 'targetBroken',
   // Permissions

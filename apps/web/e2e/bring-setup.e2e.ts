@@ -282,9 +282,11 @@ test('on a phone, in both themes, with the keyboard alone, and with names of eve
 test('@speed 1,000 entries are there in under a second, and can be searched', async ({ page, org, fakeGithub, fakeModel }) => {
   test.setTimeout(240_000)
   const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
-  inside(workspace, `mkdir -p .gemini/commands && i=0 && while [ $i -lt 1000 ]; do printf 'prompt = "Do %s"' $i > .gemini/commands/many-$i.toml; i=$((i+1)); done`)
+  // A folder has room for 500 commands: the other half are rules for permission
+  inside(workspace, `mkdir -p .gemini/commands .claude && i=0 && while [ $i -lt 500 ]; do printf 'prompt = "Do %s"' $i > .gemini/commands/many-$i.toml; printf '%s"Bash(tool-%s:*)"' "$([ $i -gt 0 ] && echo ,)" $i >> rules.txt; i=$((i+1)); done && printf '{"permissions":{"ask":[%s]}}' "$(cat rules.txt)" > .claude/settings.json && rm rules.txt`)
   await openPage(page, org, workspace)
-  await expect(group(page, 'command-repository')).toContainText('1,000 commands')
+  await expect(group(page, 'command-repository')).toContainText('500 commands')
+  await expect(group(page, 'permission-repository')).toContainText('500 ')
   const { value: samples } = await alone(async () => {
     const took: number[] = []
     for (let i = 0; i < 10; i++) {

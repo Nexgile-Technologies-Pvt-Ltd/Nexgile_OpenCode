@@ -11,6 +11,8 @@ import { loadKeybindingsState } from '../../keybindings/storage.ts';
 import { parseMcpConfig } from '../../mcp-config/parse.ts';
 import { withMarketplaceSecrets, type McpSecretStore } from '../../mcp-config/marketplace.ts';
 import { collectHome, lookAtSetup, setSourceKeys, takeSetup, unpackHome, waitingSources, letCommandsRun, type SetupContext, type SetupItem, type SetupKeys, type SetupLook } from '../index.ts';
+import { checkSkillFileContent } from '../../skills/problems.ts';
+import { discoverCommandFiles } from '../../slash-commands/commands.ts';
 import { OUR_FOLDER } from '../sources.ts';
 import { whyNotWritten } from '../take.ts';
 import { SETUPS, writeFiles, type MadeUpSetup } from './homes.ts';
@@ -317,6 +319,64 @@ describe('corner cases', () => {
     const { context, config } = computer({ home: { '.claude/commands/fix.md': 'Fix', '.cursor/commands/fix.md': 'Fix', '.claude/commands/go.md': 'Go', '.cursor/commands/go.md': 'Go there' } });
     await taking(context);
     expect(tree(join(config, 'commands'))).toEqual({ 'fix.md': 'Fix', 'go-cursor.md': 'Go there', 'go.md': 'Go' });
+    expect(ticked(look(context).items)).toEqual([]);
+  });
+
+  test('a command that works here as it is keeps its name: the same one of another tool says so, and another one gets its own name', async () => {
+    const { context, shop } = computer({ repository: {
+      '.claude/commands/bake.md': 'Bake $ARGUMENTS', '.claude/commands/team/wash.md': 'Wash\n', '.gemini/commands/bake.toml': 'prompt = "Bake {{args}}, another way"', '.gemini/commands/wash.toml': 'prompt = "Wash"', '.gemini/commands/new.toml': 'prompt = "New"',
+      // Not used by the app as they are: the second one of a name, a name that cannot be typed, a name of the app
+      '.cursor/commands/bake.md': 'Bake at night', '.cursor/commands/wash.md': 'Wash\n', '.cursor/commands/so nicht.md': 'With a space', '.cursor/commands/import.md': 'Import',
+    } });
+    const lines = (): string[] => look(context).items.map(item => `${item.from}: ${item.state}${item.becomes ? ` ${item.becomes}` : ''}${item.notes.map(note => ` ${note.key}`).join('')}`).sort();
+    const { items } = look(context);
+    expect(lines()).toEqual([
+      '.claude/commands/bake.md: here worksHere',
+      '.claude/commands/team/wash.md: here worksHere',
+      '.cursor/commands/bake.md: new .nexgile/commands/bake-cursor.md',
+      '.cursor/commands/import.md: new .nexgile/commands/import-cursor.md nameTaken',
+      '.cursor/commands/so nicht.md: new .nexgile/commands/so-nicht.md',
+      '.cursor/commands/wash.md: same .nexgile/commands/wash.md sameAs',
+      '.gemini/commands/bake.toml: new .nexgile/commands/bake-gemini.md',
+      '.gemini/commands/new.toml: new .nexgile/commands/new.md',
+      '.gemini/commands/wash.toml: same .nexgile/commands/wash.md sameAs',
+    ]);
+    await taking(context, items);
+    // The app says so too: every command has a name, and what was here answers as before
+    const used = discoverCommandFiles({ projectRoot: shop, projectTrusted: true, globalDir: join(shop, 'none') }).filter(file => !file.unused);
+    expect(used.map(file => `${file.name} ${file.displayPath}`).sort()).toEqual([
+      'bake .claude/commands/bake.md', 'bake-cursor .nexgile/commands/bake-cursor.md', 'bake-gemini .nexgile/commands/bake-gemini.md', 'import-cursor .nexgile/commands/import-cursor.md',
+      'new .nexgile/commands/new.md', 'so-nicht .nexgile/commands/so-nicht.md', 'wash .claude/commands/team/wash.md',
+    ]);
+    expect(ticked(look(context).items)).toEqual([]);
+  });
+
+  test('a command that this app would not list is not said to work here: too big, or one too many', async () => {
+    const { context, shop } = computer({ repository: { '.cursor/commands/huge.md': 'x'.repeat(300 * 1024), '.gemini/commands/huge.toml': `prompt = "${'x'.repeat(300 * 1024)}"`, ...Object.fromEntries(Array.from({ length: 502 }, (_, i) => [`.gemini/commands/many-${i}.toml`, `prompt = "Do ${i}"`])) } });
+    const { items } = look(context);
+    const keys = (state: string): string[] => items.filter(item => item.state === state).flatMap(item => item.notes.map(note => note.key));
+    expect(keys('cannot')).toEqual(['tooBig', 'tooBig', 'tooManyCommands', 'tooManyCommands']);
+    await taking(context);
+    expect(discoverCommandFiles({ projectRoot: shop, projectTrusted: true, globalDir: join(shop, 'none') }).filter(file => !file.unused)).toHaveLength(500);
+    expect(ticked(look(context).items)).toEqual([]);
+  });
+
+  test('a skill that works here as it is keeps its name, and one that lacks what we need is taken over with it', async () => {
+    const skill = (name: string, text: string): string => `---\nname: ${name}\ndescription: d\n---\n\n${text}\n`;
+    const { context, shop } = computer({ repository: {
+      '.agents/skills/bake/SKILL.md': skill('bake', 'Bake'), '.agents/skills/wash/SKILL.md': skill('wash', 'Wash'), '.agents/skills/bare/SKILL.md': '# Without a name\n\nDo it.\n',
+      '.claude/skills/bake/SKILL.md': skill('bake', 'Bake at night'), '.claude/skills/wash/SKILL.md': skill('wash', 'Wash'),
+    } });
+    const { items } = look(context);
+    expect(items.map(item => `${item.from}: ${item.state}${item.becomes ? ` ${item.becomes}` : ''}${item.notes.map(note => ` ${note.key}`).join('')}`).sort()).toEqual([
+      '.agents/skills/bake: here worksHere',
+      '.agents/skills/bare: new .nexgile/skills/bare',
+      '.agents/skills/wash: here worksHere',
+      '.claude/skills/bake: new .nexgile/skills/bake-claude',
+      '.claude/skills/wash: same .nexgile/skills/wash sameAs',
+    ]);
+    await taking(context, items);
+    for (const name of readdirSync(join(shop, '.nexgile', 'skills'))) expect(checkSkillFileContent(readFileSync(join(shop, '.nexgile', 'skills', name, 'SKILL.md'), 'utf-8'))).toBeNull();
     expect(ticked(look(context).items)).toEqual([]);
   });
 

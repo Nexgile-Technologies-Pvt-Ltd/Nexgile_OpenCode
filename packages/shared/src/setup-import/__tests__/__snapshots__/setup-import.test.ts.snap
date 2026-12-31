@@ -89,7 +89,7 @@ exports[`the files of cursor are taken over as the table of the guide says 1`] =
 "[x] instructions always: new .nexgile/steering/cursor-always.md
 [x] instructions style: new .nexgile/steering/cursor-style.md
 [x] instructions cursorrules: new .nexgile/steering/cursorrules.md {oldFormat}
-[ ] command review: here {worksHere}
+[x] command review: new .nexgile/commands/review-cursor.md {nameTaken}
 [x] command explain: new ~/.nexgile-opencode/commands/explain.md
 [x] agent checker: new ~/.nexgile-opencode/agents/checker.md {fieldsLeft}
 [x] skill charts: new ~/.nexgile-opencode/skills/charts
