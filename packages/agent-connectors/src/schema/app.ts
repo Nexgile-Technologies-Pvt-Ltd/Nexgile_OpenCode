@@ -249,7 +249,8 @@ const CodesSchema = z.record(FieldNameSchema, z.record(line(200), z.union([line(
 const BoundSchema = z.strictObject({
   of: z.enum(['values', 'mail_domains', 'paths']).describe('"values": only the listed ones. "mail_domains": only addresses of the listed domains. "paths": only the listed files and folders, and everything in those folders.'),
   needed: z.literal(true).describe('Without a list in the settings of the area, nothing goes.').optional(),
-})
+  within: IdSchema.describe('For one with "values": the function of the system that says in what a value lies, such as a thread in its channel and a channel in its category. When one of those is on the list, the value may go too.').optional(),
+}).refine(({ of, within }) => within === undefined || of === 'values', { path: ['within'], error: 'Only values of a list can lie in one another. Folders and files do so by themselves.' })
 
 /** Fields that a company has added over there. No description can name them, so the package does. */
 const OwnFieldsSchema = z

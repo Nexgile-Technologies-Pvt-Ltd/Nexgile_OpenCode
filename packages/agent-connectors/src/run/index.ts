@@ -56,6 +56,7 @@ export { signsOf } from './x.ts'
 export * from './fields.ts'
 
 export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
+export { isNotThere } from './common.ts'
 export { inParts, wholeOf } from './files.ts'
 export { type AppShows, MOST_SHOWN, type Show, type ShownBefore, type ShownPart, type ShowParts } from './shown.ts'
 
@@ -222,6 +223,12 @@ export interface Choice {
 /** Says what there is to choose from. `within`: which one of another choice they are of, as `within` of the description says. An empty list: there is nothing. */
 export type ChoiceReader = (parts: Pick<PrepareParts, 'ask' | 'settings'> & { within: Readonly<Record<string, string>> }) => Promise<Choice[]>
 
+/**
+ * Says in what a value lies, from the nearest to the farthest: a thread in its channel, and that one in its category. Whoever allows one of these
+ * allows what lies in it, also what is made there later. An empty list: in nothing.
+ */
+export type PlaceReader = (value: string, parts: Pick<PrepareParts, 'ask' | 'settings'>) => Promise<string[]>
+
 /** By the id of the system and the name in `code`. */
 export type AppFunctions = Readonly<Record<string, Readonly<Record<string, AppFunction>>>>
 /** By the id of the system and the name in `prepare`. */
@@ -237,4 +244,7 @@ export const SHOWS: AppShows = { apollo: apollo.SHOW, asana: asana.SHOW, conflue
 export type ChoiceReaders = Readonly<Record<string, Readonly<Record<string, ChoiceReader>>>>
 
 export const CHOICE_READERS: ChoiceReaders = { apollo: apollo.CHOICES, arxiv: arxiv.CHOICES, asana: asana.CHOICES, clickup: clickup.CHOICES, confluence: confluence.CHOICES, 'confluence-data-center': confluence.OWN_CHOICES, contentful: contentful.CHOICES, docusign: docusign.CHOICES, github: github.CHOICES, instantly: instantly.CHOICES, jira: jira.CHOICES, 'jira-data-center': jira.OWN_CHOICES, linear: linear.CHOICES, n8n: n8n.CHOICES, notion: notion.CHOICES, shopify: shopify.CHOICES, successfactors: successfactors.CHOICES, trello: trello.CHOICES, workday: workday.CHOICES }
+/** By the id of the system and the name in `within` of a bound. */
+export type PlaceReaders = Readonly<Record<string, Readonly<Record<string, PlaceReader>>>>
+export const PLACE_READERS: PlaceReaders = { discord: discord.PLACES }
 export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, 'microsoft-365': microsoft.FIELDS, notion: notion.FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, workday: workday.FIELDS, zendesk: zendesk.FIELDS }

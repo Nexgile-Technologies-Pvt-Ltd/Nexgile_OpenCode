@@ -101,7 +101,7 @@ actions:
         at: { type: string, format: date-time, title: Sent at }
         messages: { type: array, title: "Numbers of all messages, when the text needed several", items: { type: string } }
       required: [message, channel, at]
-    bounds: &in_channel { channel: { of: values, needed: true } }
+    bounds: &in_channel { channel: { of: values, needed: true, within: above } }
     code: send
     look: { code: sent, answer: { list: found } }
 
@@ -409,7 +409,7 @@ actions:
         topic: { type: string, title: Topic, nullable: true }
         isClosed: { type: boolean, title: Not everybody in the server sees it }
       required: [channel, name, kind, isClosed]
-    bounds: &in_server { server: { of: values, needed: true } }
+    bounds: { server: { of: values, needed: true }, under: { of: values } }
     code: make-channel
     look: { code: channel-made, answer: { list: found } }
 

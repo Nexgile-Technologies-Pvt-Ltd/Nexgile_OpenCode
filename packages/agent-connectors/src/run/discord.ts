@@ -8,7 +8,7 @@ import { BadInput, KeptClosed, NotAllowed } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { numberIn } from '../messages/index.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText, squeezed } from './common.ts'
-import type { AppFunction, AppFunctions, AppPrepares, FunctionParts, PrepareParts } from './index.ts'
+import type { AppFunction, AppFunctions, AppPrepares, FunctionParts, PlaceReader, PrepareParts } from './index.ts'
 import type { Show } from './shown.ts'
 import { piecesOf } from './texts/cut.ts'
 
@@ -321,20 +321,25 @@ const memberAs = (one: Member, roles: readonly Role[], server: string): JsonObje
   person: one.user.id, name: nameOf(one), userName: one.user.username, isBot: one.user.bot === true, joinedAt: one.joined_at,
   roles: inOrder(roles, server).filter(({ id }) => one.roles.includes(id)).map(({ id, name }) => ({ role: id, name })),
 })
-const MEMBERS = 1_000
+const [MEMBERS, MEMBER_PAGES] = [1_000, 20]
 const listMembers: AppFunction = async ({ input, limit, ask }) => {
-  const server = serverIn(input)
+  const [server, role] = [serverIn(input), isText(input.role) ? roleIn(input.role) : null]
   const all: Member[] = []
-  if (isText(input.beginsWith)) all.push(...as<Member[]>((await ask({ method: 'GET', path: '/guilds/{server}/members/search', query: { query: '${input.words}', limit: String(Math.min(MEMBERS, limit + 1)) } }, { server, words: input.beginsWith })).value))
-  else for (let page = MEMBERS; page === MEMBERS && all.length <= limit; ) {
-    const size = Math.min(MEMBERS, limit + 1 - all.length)
-    const there = as<Member[]>((await ask({ method: 'GET', path: '/guilds/{server}/members', query: { limit: String(size), after: '${input.after}' } }, { server, ...(all.length > 0 && { after: all.at(-1)!.user.id }) })).value)
-    all.push(...there)
-    page = there.length === size ? MEMBERS : 0
+  const add = (there: readonly Member[]): number => all.push(...there.filter((one) => role === null || one.roles.includes(role)))
+  if (isText(input.beginsWith)) add(as<Member[]>((await ask({ method: 'GET', path: '/guilds/{server}/members/search', query: { query: '${input.words}', limit: String(role === null ? Math.min(MEMBERS, limit + 1) : MEMBERS) } }, { server, words: input.beginsWith })).value))
+  else {
+    let after: string | undefined
+    for (let page = 1; all.length <= limit; page++) {
+      if (page > MEMBER_PAGES) throw new BadInput(`Among the first ${MEMBERS * MEMBER_PAGES} members there are fewer than ${limit} with this role. Ask with "beginsWith".`)
+      const size = role === null ? Math.min(MEMBERS, limit + 1 - all.length) : MEMBERS
+      const there = as<Member[]>((await ask({ method: 'GET', path: '/guilds/{server}/members', query: { limit: String(size), after: '${input.after}' } }, { server, ...(after !== undefined && { after }) })).value)
+      add(there)
+      if (there.length < size) break
+      after = there.at(-1)!.user.id
+    }
   }
   const roles = await rolesOf(ask, server)
-  const role = isText(input.role) ? roleIn(input.role) : null
-  return all.filter((one) => role === null || one.roles.includes(role)).map((one) => memberAs(one, roles, server))
+  return all.slice(0, limit + 1).map((one) => memberAs(one, roles, server))
 }
 const MEMBER = '/guilds/{server}/members/{person}'
 const memberIn = async (ask: Ask, server: string, person: string): Promise<Member> => as((await ask({ method: 'GET', path: MEMBER }, { server, person })).value)
@@ -365,6 +370,18 @@ const changesRole = (method: 'PUT' | 'DELETE'): AppFunction => async ({ input, k
 const showsRole = (gives: boolean): Show => async ({ input, ask }) => {
   const { role, member, had } = await roleChange({ input, ask })
   return { parts: [], rights: [{ who: nameOf(member), about: `@${member.user.username}`, before: had ? role.name : null, after: gives ? role.name : null }], facts: [] }
+}
+
+/** A thread lies in a channel, and a channel may lie in a category. */
+export const PLACES: Readonly<Record<string, PlaceReader>> = {
+  above: async (value, { ask }) => {
+    const above: string[] = []
+    for (let id: string | null | undefined = value; id && ID.test(id) && above.length < 2; ) {
+      id = as<Channel>((await ask({ method: 'GET', path: '/channels/{channel}' }, { channel: id })).value).parent_id
+      if (id) above.push(id)
+    }
+    return above
+  },
 }
 
 export const PREPARE: AppPrepares[string] = { message: oneMessage }

@@ -24,6 +24,268 @@ actions:
             answer:
               - { id: "1620387150000000009", type: 0, channel_id: "1100000000000000001", content: Thanks, author: { id: "1100000000000000801", username: mia, discriminator: "0", global_name: Mia, avatar: null }, timestamp: "2027-03-30T10:00:20.000000+00:00", edited_timestamp: null, tts: false, mention_everyone: false, mentions: [], mention_roles: [], attachments: [], embeds: [], pinned: false }
               - { id: "1620387150000000007", type: 19, channel_id: "1100000000000000001", content: "@everyone Gate 4 is open 🚚\nSee [our plan]\\(https://acme.test/plan).", nonce: "03i1ys5moax8f4jyl42wo0e81", author: *me, timestamp: "2027-03-30T10:00:01.234000+00:00", edited_timestamp: null, tts: false, mention_everyone: false, mentions: [], mention_roles: [], attachments: [], embeds: [], pinned: false, flags: 4 }
+    - title: as an answer
+      input: { channel: "1100000000000000001", text: "**Gate 4** is free again.", answerTo: "1620402245730304000" }
+      request:
+        method: POST
+        path: /channels/1100000000000000001/messages
+        body:
+          content: "**Gate 4** is free again."
+          nonce: 03i1ys5moax8f4jyl42wo0e81
+          enforce_nonce: true
+          allowed_mentions: { parse: [] }
+          flags: 4
+          message_reference: { message_id: "1620402245730304000" }
+      answer:
+        id: "1620402245730304001"
+        type: 19
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: "**Gate 4** is free again."
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: null
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+        message_reference: { type: 0, message_id: "1620402245730304000", channel_id: "1100000000000000001", guild_id: "1100000000000000000" }
+      output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+      look:
+        request: { method: GET, path: /users/@me }
+        answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        then:
+          - request: { method: GET, path: /channels/1100000000000000001/messages, query: { after: "1620386890899259392", limit: "100" } }
+            answer:
+              - id: "1620402245730304001"
+                type: 19
+                channel_id: "1100000000000000001"
+                author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+                content: "**Gate 4** is free again."
+                attachments: []
+                embeds: []
+                mentions: []
+                mention_roles: []
+                mention_everyone: false
+                timestamp: 2027-03-30T11:00:01.000000+00:00
+                edited_timestamp: null
+                tts: false
+                pinned: false
+                flags: 4
+                components: []
+                nonce: 03i1ys5moax8f4jyl42wo0e81
+                message_reference: { type: 0, message_id: "1620402245730304000", channel_id: "1100000000000000001", guild_id: "1100000000000000000" }
+              - id: "1620402245730304000"
+                type: 0
+                channel_id: "1100000000000000001"
+                author: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+                content: Which gate is open?
+                attachments: []
+                embeds: []
+                mentions: []
+                mention_roles: []
+                mention_everyone: false
+                timestamp: 2027-03-30T11:00:01.000000+00:00
+                edited_timestamp: null
+                tts: false
+                pinned: false
+                flags: 0
+                components: []
+        output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+    - title: a text that needs two messages
+      input:
+        channel: "1100000000000000001"
+        text: |-
+          The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+
+          Call the office when you are late.
+      request:
+        method: POST
+        path: /channels/1100000000000000001/messages
+        body:
+          content: The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+          nonce: 03i1ys5moax8f4jyl42wo0e81
+          enforce_nonce: true
+          allowed_mentions: { parse: [] }
+          flags: 4
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: null
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+      then:
+        - request:
+            method: POST
+            path: /channels/1100000000000000001/messages
+            body:
+              content: |-
+                The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+
+                Call the office when you are late.
+              nonce: 03i1ys5moax8f4jyl42wo0e82
+              enforce_nonce: true
+              allowed_mentions: { parse: [] }
+              flags: 4
+          answer:
+            id: "1620402245730304001"
+            type: 0
+            channel_id: "1100000000000000001"
+            author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+            content: |-
+              The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+
+              Call the office when you are late.
+            attachments: []
+            embeds: []
+            mentions: []
+            mention_roles: []
+            mention_everyone: false
+            timestamp: 2027-03-30T11:00:01.000000+00:00
+            edited_timestamp: null
+            tts: false
+            pinned: false
+            flags: 4
+            components: []
+            nonce: 03i1ys5moax8f4jyl42wo0e82
+      written: { sent: 1 }
+      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00, messages: [ "1620402245730304000", "1620402245730304001" ] }
+      look:
+        request: { method: GET, path: /users/@me }
+        answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        then:
+          - request: { method: GET, path: /channels/1100000000000000001/messages, query: { after: "1620386890899259392", limit: "100" } }
+            answer:
+              - id: "1620402245730304001"
+                type: 0
+                channel_id: "1100000000000000001"
+                author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+                content: |-
+                  The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+
+                  Call the office when you are late.
+                attachments: []
+                embeds: []
+                mentions: []
+                mention_roles: []
+                mention_everyone: false
+                timestamp: 2027-03-30T11:00:01.000000+00:00
+                edited_timestamp: null
+                tts: false
+                pinned: false
+                flags: 4
+                components: []
+                nonce: 03i1ys5moax8f4jyl42wo0e82
+              - id: "1620402245730304000"
+                type: 0
+                channel_id: "1100000000000000001"
+                author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+                content: The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+                attachments: []
+                embeds: []
+                mentions: []
+                mention_roles: []
+                mention_everyone: false
+                timestamp: 2027-03-30T11:00:01.000000+00:00
+                edited_timestamp: null
+                tts: false
+                pinned: false
+                flags: 4
+                components: []
+                nonce: 03i1ys5moax8f4jyl42wo0e81
+        known: { sent: 1 }
+        output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00, messages: [ "1620402245730304000", "1620402245730304001" ] }
+    - title: the second try, after the first one did nothing
+      input:
+        channel: "1100000000000000001"
+        text: |-
+          The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+
+          Call the office when you are late.
+      request: { method: GET, path: /users/@me }
+      answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+      then:
+        - { request: { method: GET, path: /channels/1100000000000000001/messages, query: { after: "1620386890899259392", limit: "100" } }, answer: [] }
+        - request:
+            method: POST
+            path: /channels/1100000000000000001/messages
+            body:
+              content: The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+              nonce: 03i1ys5moax8f4jyl42wo0e81
+              enforce_nonce: true
+              allowed_mentions: { parse: [] }
+              flags: 4
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            channel_id: "1100000000000000001"
+            author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+            content: The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+            attachments: []
+            embeds: []
+            mentions: []
+            mention_roles: []
+            mention_everyone: false
+            timestamp: 2027-03-30T11:00:01.000000+00:00
+            edited_timestamp: null
+            tts: false
+            pinned: false
+            flags: 4
+            components: []
+            nonce: 03i1ys5moax8f4jyl42wo0e81
+        - request:
+            method: POST
+            path: /channels/1100000000000000001/messages
+            body:
+              content: |-
+                The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+
+                Call the office when you are late.
+              nonce: 03i1ys5moax8f4jyl42wo0e82
+              enforce_nonce: true
+              allowed_mentions: { parse: [] }
+              flags: 4
+          answer:
+            id: "1620402245730304001"
+            type: 0
+            channel_id: "1100000000000000001"
+            author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+            content: |-
+              The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+
+              Call the office when you are late.
+            attachments: []
+            embeds: []
+            mentions: []
+            mention_roles: []
+            mention_everyone: false
+            timestamp: 2027-03-30T11:00:01.000000+00:00
+            edited_timestamp: null
+            tts: false
+            pinned: false
+            flags: 4
+            components: []
+            nonce: 03i1ys5moax8f4jyl42wo0e82
+      known: { sent: 1 }
+      written: { sent: 1 }
+      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00, messages: [ "1620402245730304000", "1620402245730304001" ] }
   read-messages:
     - input: { channel: "1100000000000000001" }
       limit: 2
@@ -39,6 +301,1132 @@ actions:
       request: { method: GET, path: /channels/1100000000000000002/messages, query: { limit: "100" }, headers: *h }
       answer: []
       output: []
+  answer-message:
+    - input: { channel: "1100000000000000001", message: "1620402245730304000", text: "Gate 4, until noon.", callsAuthor: true }
+      request:
+        method: POST
+        path: /channels/1100000000000000001/messages
+        body:
+          content: Gate 4, until noon.
+          nonce: 03i1ys5moax8f4jyl42wo0e81
+          enforce_nonce: true
+          allowed_mentions: { parse: [], replied_user: true }
+          flags: 4
+          message_reference: { message_id: "1620402245730304000" }
+      answer:
+        id: "1620402245730304001"
+        type: 19
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: Gate 4, until noon.
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: null
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+        message_reference: { type: 0, message_id: "1620402245730304000", channel_id: "1100000000000000001", guild_id: "1100000000000000000" }
+      output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+      look:
+        request: { method: GET, path: /users/@me }
+        answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        then:
+          - request: { method: GET, path: /channels/1100000000000000001/messages, query: { after: "1620386890899259392", limit: "100" } }
+            answer:
+              - id: "1620402245730304001"
+                type: 19
+                channel_id: "1100000000000000001"
+                author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+                content: Gate 4, until noon.
+                attachments: []
+                embeds: []
+                mentions: []
+                mention_roles: []
+                mention_everyone: false
+                timestamp: 2027-03-30T11:00:01.000000+00:00
+                edited_timestamp: null
+                tts: false
+                pinned: false
+                flags: 4
+                components: []
+                nonce: 03i1ys5moax8f4jyl42wo0e81
+                message_reference: { type: 0, message_id: "1620402245730304000", channel_id: "1100000000000000001", guild_id: "1100000000000000000" }
+              - id: "1620402245730304000"
+                type: 0
+                channel_id: "1100000000000000001"
+                author: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+                content: Which gate is open?
+                attachments: []
+                embeds: []
+                mentions: []
+                mention_roles: []
+                mention_everyone: false
+                timestamp: 2027-03-30T11:00:01.000000+00:00
+                edited_timestamp: null
+                tts: false
+                pinned: false
+                flags: 0
+                components: []
+        output: { message: "1620402245730304001", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+  send-file:
+    - input: { channel: "1100000000000000001", file: tour.txt, text: The tour of today }
+      files: { tour.txt: { type: text/plain, text: "1. Berlin\n2. Hamburg\n" } }
+      request:
+        method: POST
+        path: /channels/1100000000000000001/messages
+        body:
+          payload_json: '{"content":"The tour of today","nonce":"03i1ys5moax8f4jyl42wo0e81","enforce_nonce":true,"allowed_mentions":{"parse":[]},"flags":4}'
+          files[0]: { name: tour.txt, type: text/plain, text: "1. Berlin\n2. Hamburg\n" }
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: The tour of today
+        attachments: [ { id: "16204022457303040000", filename: tour.txt, content_type: text/plain;charset=utf-8, size: 21 } ]
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: null
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+      output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+      look:
+        request: { method: GET, path: /users/@me }
+        answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        then:
+          - request: { method: GET, path: /channels/1100000000000000001/messages, query: { after: "1620386890899259392", limit: "100" } }
+            answer:
+              - id: "1620402245730304000"
+                type: 0
+                channel_id: "1100000000000000001"
+                author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+                content: The tour of today
+                attachments: [ { id: "16204022457303040000", filename: tour.txt, content_type: text/plain;charset=utf-8, size: 21 } ]
+                embeds: []
+                mentions: []
+                mention_roles: []
+                mention_everyone: false
+                timestamp: 2027-03-30T11:00:01.000000+00:00
+                edited_timestamp: null
+                tts: false
+                pinned: false
+                flags: 4
+                components: []
+                nonce: 03i1ys5moax8f4jyl42wo0e81
+        output: { message: "1620402245730304000", channel: "1100000000000000001", at: 2027-03-30T11:00:01.000000+00:00 }
+  change-message:
+    - input: { channel: "1100000000000000001", message: "1620402245730304000", text: Gate 4 is open again. }
+      request: { method: GET, path: /channels/1100000000000000001/messages/1620402245730304000 }
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: Gate 4 is closed until noon.
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: null
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+      then:
+        - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        - request: { method: PATCH, path: /channels/1100000000000000001/messages/1620402245730304000, body: { content: Gate 4 is open again., allowed_mentions: { parse: [] } } }
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            channel_id: "1100000000000000001"
+            author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+            content: Gate 4 is open again.
+            attachments: []
+            embeds: []
+            mentions: []
+            mention_roles: []
+            mention_everyone: false
+            timestamp: 2027-03-30T11:00:01.000000+00:00
+            edited_timestamp: 2027-03-30T11:00:01.000000+00:00
+            tts: false
+            pinned: false
+            flags: 4
+            components: []
+            nonce: 03i1ys5moax8f4jyl42wo0e81
+          repeats: true
+      written: { before: Gate 4 is closed until noon. }
+      output: { message: "1620402245730304000", channel: "1100000000000000001", before: Gate 4 is closed until noon. }
+    - title: the second try, after the first one did nothing
+      input: { channel: "1100000000000000001", message: "1620402245730304000", text: Gate 4 is open again. }
+      request: { method: GET, path: /channels/1100000000000000001/messages/1620402245730304000 }
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: Gate 4 is closed until noon.
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: null
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+      then:
+        - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        - request: { method: PATCH, path: /channels/1100000000000000001/messages/1620402245730304000, body: { content: Gate 4 is open again., allowed_mentions: { parse: [] } } }
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            channel_id: "1100000000000000001"
+            author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+            content: Gate 4 is open again.
+            attachments: []
+            embeds: []
+            mentions: []
+            mention_roles: []
+            mention_everyone: false
+            timestamp: 2027-03-30T11:00:01.000000+00:00
+            edited_timestamp: 2027-03-30T11:00:01.000000+00:00
+            tts: false
+            pinned: false
+            flags: 4
+            components: []
+            nonce: 03i1ys5moax8f4jyl42wo0e81
+          repeats: true
+      known: { before: Gate 4 is closed until noon. }
+      output: { message: "1620402245730304000", channel: "1100000000000000001", before: Gate 4 is closed until noon. }
+  put-text-back:
+    - input: { channel: "1100000000000000001", message: "1620402245730304000", before: Gate 4 is closed until noon. }
+      request: { method: GET, path: /channels/1100000000000000001/messages/1620402245730304000 }
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: Gate 4 is open again.
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: 2027-03-30T11:00:01.000000+00:00
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+      then:
+        - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        - request: { method: PATCH, path: /channels/1100000000000000001/messages/1620402245730304000, body: { content: Gate 4 is closed until noon., allowed_mentions: { parse: [] } } }
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            channel_id: "1100000000000000001"
+            author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+            content: Gate 4 is closed until noon.
+            attachments: []
+            embeds: []
+            mentions: []
+            mention_roles: []
+            mention_everyone: false
+            timestamp: 2027-03-30T11:00:01.000000+00:00
+            edited_timestamp: 2027-03-30T11:00:01.000000+00:00
+            tts: false
+            pinned: false
+            flags: 4
+            components: []
+            nonce: 03i1ys5moax8f4jyl42wo0e81
+          repeats: true
+      written: { before: Gate 4 is open again. }
+      output: { message: "1620402245730304000", channel: "1100000000000000001" }
+    - title: the second try, after the first one did nothing
+      input: { channel: "1100000000000000001", message: "1620402245730304000", before: Gate 4 is closed until noon. }
+      request: { method: GET, path: /channels/1100000000000000001/messages/1620402245730304000 }
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: Gate 4 is open again.
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: 2027-03-30T11:00:01.000000+00:00
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+      then:
+        - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        - request: { method: PATCH, path: /channels/1100000000000000001/messages/1620402245730304000, body: { content: Gate 4 is closed until noon., allowed_mentions: { parse: [] } } }
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            channel_id: "1100000000000000001"
+            author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+            content: Gate 4 is closed until noon.
+            attachments: []
+            embeds: []
+            mentions: []
+            mention_roles: []
+            mention_everyone: false
+            timestamp: 2027-03-30T11:00:01.000000+00:00
+            edited_timestamp: 2027-03-30T11:00:01.000000+00:00
+            tts: false
+            pinned: false
+            flags: 4
+            components: []
+            nonce: 03i1ys5moax8f4jyl42wo0e81
+          repeats: true
+      known: { before: Gate 4 is open again. }
+      output: { message: "1620402245730304000", channel: "1100000000000000001" }
+  delete-message:
+    - input: { channel: "1100000000000000001", message: "1620402245730304000" }
+      request: { method: GET, path: /channels/1100000000000000001/messages/1620402245730304000 }
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: Gate 4 is closed until noon.
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: null
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+      then:
+        - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        - { request: { method: DELETE, path: /channels/1100000000000000001/messages/1620402245730304000 }, status: 204 }
+      written: { begun: true }
+      output: {}
+    - title: the second try, after the first one did nothing
+      input: { channel: "1100000000000000001", message: "1620402245730304000" }
+      request: { method: GET, path: /channels/1100000000000000001/messages/1620402245730304000 }
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        channel_id: "1100000000000000001"
+        author: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+        content: Gate 4 is closed until noon.
+        attachments: []
+        embeds: []
+        mentions: []
+        mention_roles: []
+        mention_everyone: false
+        timestamp: 2027-03-30T11:00:01.000000+00:00
+        edited_timestamp: null
+        tts: false
+        pinned: false
+        flags: 4
+        components: []
+        nonce: 03i1ys5moax8f4jyl42wo0e81
+      then:
+        - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        - { request: { method: DELETE, path: /channels/1100000000000000001/messages/1620402245730304000 }, status: 204 }
+      known: { begun: true }
+      output: {}
+  react:
+    - input: { channel: "1100000000000000001", message: "1620402245730304000", emoji: 👍 }
+      request: { method: PUT, path: /channels/1100000000000000001/messages/1620402245730304000/reactions/%F0%9F%91%8D/@me }
+      status: 204
+      repeats: true
+      output: { message: "1620402245730304000", channel: "1100000000000000001" }
+  take-reaction-back:
+    - input: { channel: "1100000000000000001", message: "1620402245730304000", emoji: 👍 }
+      request: { method: DELETE, path: /channels/1100000000000000001/messages/1620402245730304000/reactions/%F0%9F%91%8D/@me }
+      status: 204
+      repeats: true
+      output: { message: "1620402245730304000", channel: "1100000000000000001" }
+  read-server:
+    - input: { server: "1100000000000000000" }
+      request: { method: GET, path: /guilds/1100000000000000000, query: { with_counts: "true" } }
+      answer:
+        id: "1100000000000000000"
+        name: Acme Community
+        icon: null
+        description: Everybody who builds with us
+        owner_id: "1100000074373755500"
+        roles:
+          - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+          - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+          - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+          - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+          - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+          - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+          - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+          - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+        emojis: []
+        features: [ COMMUNITY ]
+        premium_tier: 0
+        premium_subscription_count: 0
+        preferred_locale: en-US
+        nsfw_level: 0
+        approximate_member_count: 11
+        approximate_presence_count: 3
+      output:
+        server: "1100000000000000000"
+        name: Acme Community
+        about: Everybody who builds with us
+        members: 11
+        language: en-US
+        mostOfAFile: 20971520
+        roles:
+          - { role: "1100000000000000104", name: Admin, isAdministrator: true, isOfProgram: false }
+          - { role: "1100000000000000106", name: Board, isAdministrator: false, isOfProgram: false }
+          - { role: "1100000000000000105", name: nexgile-agents, isAdministrator: true, isOfProgram: true }
+          - { role: "1100000000000000107", name: Keeper, isAdministrator: true, isOfProgram: false }
+          - { role: "1100000000000000103", name: Moderator, isAdministrator: true, isOfProgram: false }
+          - { role: "1100000000000000101", name: Tester, isAdministrator: false, isOfProgram: false }
+          - { role: "1100000000000000102", name: Guest, isAdministrator: false, isOfProgram: false }
+  list-channels:
+    - input: { server: "1100000000000000000" }
+      request: { method: GET, path: /guilds/1100000000000000000/channels }
+      answer:
+        - id: "1100000000000000001"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: general
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: null
+          position: 0
+          permission_overwrites: []
+          nsfw: false
+          rate_limit_per_user: 0
+        - id: "1100000000000000002"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: gates
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: Which gate is open
+          position: 1
+          permission_overwrites: []
+          nsfw: false
+          rate_limit_per_user: 0
+        - id: "1100000000000000003"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: rules
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: null
+          position: 2
+          permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
+          nsfw: false
+          rate_limit_per_user: 0
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/threads/active }
+          answer:
+            threads:
+              - id: "1620402245730304000"
+                type: 11
+                guild_id: "1100000000000000000"
+                name: Gate 4 in the morning
+                parent_id: "1100000000000000001"
+                flags: 0
+                last_message_id: null
+                owner_id: "1100000000000000900"
+                message_count: 0
+                member_count: 1
+                thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+            members: []
+      output:
+        - { channel: "1100000000000000001", name: general, kind: text, under: null, topic: null, isClosed: false }
+        - { channel: "1620402245730304000", name: Gate 4 in the morning, kind: thread, under: "1100000000000000001", topic: null, isClosed: false }
+        - { channel: "1100000000000000002", name: gates, kind: text, under: null, topic: Which gate is open, isClosed: false }
+        - { channel: "1100000000000000003", name: rules, kind: text, under: null, topic: null, isClosed: false }
+  make-channel:
+    - input: { server: "1100000000000000000", name: Case 4711, topic: The parcel for Kim Example, onlyForRoles: [ "1100000000000000101" ], onlyForPeople: [ "1100000016608714100" ] }
+      request: { method: GET, path: /users/@me }
+      answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+      then:
+        - request:
+            method: POST
+            path: /guilds/1100000000000000000/channels
+            body:
+              name: Case 4711
+              type: 0
+              topic: The parcel for Kim Example
+              permission_overwrites:
+                - { id: "1100000000000000000", type: 0, deny: "1024" }
+                - { id: "1100000000000000900", type: 1, allow: "3072" }
+                - { id: "1100000000000000101", type: 0, allow: "1024" }
+                - { id: "1100000016608714100", type: 1, allow: "1024" }
+          status: 201
+          answer:
+            id: "1620402245730304000"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: case-4711
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: The parcel for Kim Example
+            position: 10
+            permission_overwrites:
+              - { allow: "0", deny: "1024", id: "1100000000000000000", type: 0 }
+              - { allow: "3072", deny: "0", id: "1100000000000000900", type: 1 }
+              - { allow: "1024", deny: "0", id: "1100000000000000101", type: 0 }
+              - { allow: "1024", deny: "0", id: "1100000016608714100", type: 1 }
+            nsfw: false
+            rate_limit_per_user: 0
+      output: { channel: "1620402245730304000", name: case-4711, kind: text, under: null, topic: The parcel for Kim Example, isClosed: true }
+      look:
+        request: { method: GET, path: /guilds/1100000000000000000/channels }
+        answer:
+          - id: "1100000000000000001"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: general
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 0
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+          - id: "1100000000000000002"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: gates
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: Which gate is open
+            position: 1
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+          - id: "1100000000000000003"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: rules
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 2
+            permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
+            nsfw: false
+            rate_limit_per_user: 0
+          - id: "1620402245730304000"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: case-4711
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: The parcel for Kim Example
+            position: 10
+            permission_overwrites:
+              - { allow: "0", deny: "1024", id: "1100000000000000000", type: 0 }
+              - { allow: "3072", deny: "0", id: "1100000000000000900", type: 1 }
+              - { allow: "1024", deny: "0", id: "1100000000000000101", type: 0 }
+              - { allow: "1024", deny: "0", id: "1100000016608714100", type: 1 }
+            nsfw: false
+            rate_limit_per_user: 0
+        output: { channel: "1620402245730304000", name: case-4711, kind: text, under: null, topic: The parcel for Kim Example, isClosed: true }
+    - title: one that everybody sees
+      input: { server: "1100000000000000000", name: summer-fair }
+      request: { method: POST, path: /guilds/1100000000000000000/channels, body: { name: summer-fair, type: 0 } }
+      status: 201
+      answer:
+        id: "1620402245730304000"
+        type: 0
+        guild_id: "1100000000000000000"
+        name: summer-fair
+        parent_id: null
+        flags: 0
+        last_message_id: null
+        topic: null
+        position: 10
+        permission_overwrites: []
+        nsfw: false
+        rate_limit_per_user: 0
+      output: { channel: "1620402245730304000", name: summer-fair, kind: text, under: null, topic: null, isClosed: false }
+      look:
+        request: { method: GET, path: /guilds/1100000000000000000/channels }
+        answer:
+          - id: "1100000000000000001"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: general
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 0
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+          - id: "1100000000000000002"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: gates
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: Which gate is open
+            position: 1
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+          - id: "1100000000000000003"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: rules
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 2
+            permission_overwrites: [ { id: "1100000000000000000", type: 0, allow: "0", deny: "2048" } ]
+            nsfw: false
+            rate_limit_per_user: 0
+          - id: "1620402245730304000"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: summer-fair
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 10
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+        output: { channel: "1620402245730304000", name: summer-fair, kind: text, under: null, topic: null, isClosed: false }
+  make-thread:
+    - input: { channel: "1100000000000000001", message: "1620402245730304000", name: Which gate is open, quietFor: day }
+      request: { method: POST, path: /channels/1100000000000000001/messages/1620402245730304000/threads, body: { name: Which gate is open, auto_archive_duration: 1440 } }
+      status: 201
+      answer:
+        id: "1620402245730304000"
+        type: 11
+        guild_id: "1100000000000000000"
+        name: Which gate is open
+        parent_id: "1100000000000000001"
+        flags: 0
+        last_message_id: null
+        owner_id: "1100000000000000900"
+        message_count: 0
+        member_count: 1
+        thread_metadata: { archived: false, auto_archive_duration: 1440, locked: false }
+      output: { thread: "1620402245730304000", name: Which gate is open, channel: "1100000000000000001" }
+      look:
+        request: { method: GET, path: /channels/1620402245730304000 }
+        answer:
+          id: "1620402245730304000"
+          type: 11
+          guild_id: "1100000000000000000"
+          name: Which gate is open
+          parent_id: "1100000000000000001"
+          flags: 0
+          last_message_id: null
+          owner_id: "1100000000000000900"
+          message_count: 0
+          member_count: 1
+          thread_metadata: { archived: false, auto_archive_duration: 1440, locked: false }
+        output: { thread: "1620402245730304000", name: Which gate is open, channel: "1100000000000000001" }
+    - title: a closed one, without a message
+      input: { channel: "1100000000000000001", name: Keys of gate 4, isClosed: true }
+      request: { method: POST, path: /channels/1100000000000000001/threads, body: { name: Keys of gate 4, auto_archive_duration: 4320, type: 12 } }
+      status: 201
+      answer:
+        id: "1620402245730304000"
+        type: 12
+        guild_id: "1100000000000000000"
+        name: Keys of gate 4
+        parent_id: "1100000000000000001"
+        flags: 0
+        last_message_id: null
+        owner_id: "1100000000000000900"
+        message_count: 0
+        member_count: 1
+        thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+      output: { thread: "1620402245730304000", name: Keys of gate 4, channel: "1100000000000000001" }
+      look:
+        request: { method: GET, path: /channels/1100000000000000001 }
+        answer:
+          id: "1100000000000000001"
+          type: 0
+          guild_id: "1100000000000000000"
+          name: general
+          parent_id: null
+          flags: 0
+          last_message_id: null
+          topic: null
+          position: 0
+          permission_overwrites: []
+          nsfw: false
+          rate_limit_per_user: 0
+        then:
+          - request: { method: GET, path: /guilds/1100000000000000000/threads/active }
+            answer:
+              threads:
+                - id: "1620402245730304000"
+                  type: 12
+                  guild_id: "1100000000000000000"
+                  name: Keys of gate 4
+                  parent_id: "1100000000000000001"
+                  flags: 0
+                  last_message_id: null
+                  owner_id: "1100000000000000900"
+                  message_count: 0
+                  member_count: 1
+                  thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+              members: []
+          - { request: { method: GET, path: /users/@me }, answer: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true } }
+        output: { thread: "1620402245730304000", name: Keys of gate 4, channel: "1100000000000000001" }
+  delete-channel:
+    - input: { channel: "1620402245730304000" }
+      before:
+        - request: { method: GET, path: /channels/1620402245730304000 }
+          answer:
+            id: "1620402245730304000"
+            type: 11
+            guild_id: "1100000000000000000"
+            name: Gate 4 in the morning
+            parent_id: "1100000000000000001"
+            flags: 0
+            last_message_id: null
+            owner_id: "1100000000000000900"
+            message_count: 0
+            member_count: 1
+            thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+        - request: { method: GET, path: /channels/1100000000000000001 }
+          answer:
+            id: "1100000000000000001"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: general
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 0
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+      request: { method: DELETE, path: /channels/1620402245730304000 }
+      answer:
+        id: "1620402245730304000"
+        type: 11
+        guild_id: "1100000000000000000"
+        name: Gate 4 in the morning
+        parent_id: "1100000000000000001"
+        flags: 0
+        last_message_id: null
+        owner_id: "1100000000000000900"
+        message_count: 0
+        member_count: 1
+        thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+      written: { begun: true }
+      output: {}
+    - title: the second try, after the first one did nothing
+      input: { channel: "1620402245730304000" }
+      before:
+        - request: { method: GET, path: /channels/1620402245730304000 }
+          answer:
+            id: "1620402245730304000"
+            type: 11
+            guild_id: "1100000000000000000"
+            name: Gate 4 in the morning
+            parent_id: "1100000000000000001"
+            flags: 0
+            last_message_id: null
+            owner_id: "1100000000000000900"
+            message_count: 0
+            member_count: 1
+            thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+        - request: { method: GET, path: /channels/1100000000000000001 }
+          answer:
+            id: "1100000000000000001"
+            type: 0
+            guild_id: "1100000000000000000"
+            name: general
+            parent_id: null
+            flags: 0
+            last_message_id: null
+            topic: null
+            position: 0
+            permission_overwrites: []
+            nsfw: false
+            rate_limit_per_user: 0
+      request: { method: DELETE, path: /channels/1620402245730304000 }
+      answer:
+        id: "1620402245730304000"
+        type: 11
+        guild_id: "1100000000000000000"
+        name: Gate 4 in the morning
+        parent_id: "1100000000000000001"
+        flags: 0
+        last_message_id: null
+        owner_id: "1100000000000000900"
+        message_count: 0
+        member_count: 1
+        thread_metadata: { archived: false, auto_archive_duration: 4320, locked: false }
+      takes: [ 404 ]
+      known: { begun: true }
+      output: {}
+  list-members:
+    - input: { server: "1100000000000000000", beginsWith: mia }
+      request: { method: GET, path: /guilds/1100000000000000000/members/search, query: { query: mia, limit: "1000" } }
+      answer:
+        - user: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/roles }
+          answer:
+            - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+            - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+            - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+            - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+            - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+            - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+            - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+            - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+      output: [ { person: "1100000016608714100", name: Mia Member, userName: mia, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] } ]
+    - title: everybody
+      input: { server: "1100000000000000000" }
+      request: { method: GET, path: /guilds/1100000000000000000/members, query: { limit: "1000" } }
+      answer:
+        - user: { id: "1100000000000000900", username: nexgile-agents, discriminator: "0000", global_name: null, avatar: null, bot: true }
+          nick: null
+          avatar: null
+          roles: [ "1100000000000000105" ]
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000010737598300", username: otto, discriminator: "0", global_name: Otto Outside, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000026538033300", username: victor, discriminator: "0", global_name: Victor Viewer, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000027472014600", username: gina, discriminator: "0", global_name: Gina Globex Viewer, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000041115276100", username: adam, discriminator: "0", global_name: Adam Admin, avatar: null }
+          nick: null
+          avatar: null
+          roles: [ "1100000000000000103" ]
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000047916093600", username: gus, discriminator: "0", global_name: Gus Globex Member, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000050135554700", username: nora, discriminator: "0", global_name: Nora Nobody, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000050514739700", username: grace, discriminator: "0", global_name: Grace Globex Owner, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000074373755500", username: olivia, discriminator: "0", global_name: Olivia Owner, avatar: null }
+          nick: null
+          avatar: null
+          roles: [ "1100000000000000104" ]
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+        - user: { id: "1100000082356660300", username: eddie, discriminator: "0", global_name: Eddie Editor, avatar: null }
+          nick: null
+          avatar: null
+          roles: []
+          joined_at: 2026-04-01T08:00:00.000000+00:00
+          premium_since: null
+          deaf: false
+          mute: false
+          flags: 0
+          pending: false
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/roles }
+          answer:
+            - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+            - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+            - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+            - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+            - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+            - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+            - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+            - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+      output:
+        - person: "1100000000000000900"
+          name: nexgile-agents
+          userName: nexgile-agents
+          isBot: true
+          joinedAt: 2026-04-01T08:00:00.000000+00:00
+          roles: [ { role: "1100000000000000105", name: nexgile-agents } ]
+        - { person: "1100000010737598300", name: Otto Outside, userName: otto, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+        - { person: "1100000016608714100", name: Mia Member, userName: mia, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+        - { person: "1100000026538033300", name: Victor Viewer, userName: victor, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+        - { person: "1100000027472014600", name: Gina Globex Viewer, userName: gina, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+        - person: "1100000041115276100"
+          name: Adam Admin
+          userName: adam
+          isBot: false
+          joinedAt: 2026-04-01T08:00:00.000000+00:00
+          roles: [ { role: "1100000000000000103", name: Moderator } ]
+        - { person: "1100000047916093600", name: Gus Globex Member, userName: gus, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+        - { person: "1100000050135554700", name: Nora Nobody, userName: nora, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+        - { person: "1100000050514739700", name: Grace Globex Owner, userName: grace, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+        - person: "1100000074373755500"
+          name: Olivia Owner
+          userName: olivia
+          isBot: false
+          joinedAt: 2026-04-01T08:00:00.000000+00:00
+          roles: [ { role: "1100000000000000104", name: Admin } ]
+        - { person: "1100000082356660300", name: Eddie Editor, userName: eddie, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [] }
+  read-member:
+    - input: { server: "1100000000000000000", person: "1100000016608714100" }
+      request: { method: GET, path: /guilds/1100000000000000000/members/1100000016608714100 }
+      answer:
+        user: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+        nick: null
+        avatar: null
+        roles: [ "1100000000000000101" ]
+        joined_at: 2026-04-01T08:00:00.000000+00:00
+        premium_since: null
+        deaf: false
+        mute: false
+        flags: 0
+        pending: false
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/roles }
+          answer:
+            - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+            - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+            - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+            - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+            - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+            - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+            - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+            - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+      output: { person: "1100000016608714100", name: Mia Member, userName: mia, isBot: false, joinedAt: 2026-04-01T08:00:00.000000+00:00, roles: [ { role: "1100000000000000101", name: Tester } ] }
+  give-role:
+    - input: { server: "1100000000000000000", person: "1100000016608714100", role: "1100000000000000101" }
+      agreed: { parts: [], rights: [ { who: Mia Member, about: "@mia", before: null, after: Tester } ], facts: [] }
+      request: { method: GET, path: /guilds/1100000000000000000/roles }
+      answer:
+        - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+        - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+        - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+        - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+        - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+        - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+        - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+        - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/members/1100000016608714100 }
+          answer:
+            user: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+            nick: null
+            avatar: null
+            roles: []
+            joined_at: 2026-04-01T08:00:00.000000+00:00
+            premium_since: null
+            deaf: false
+            mute: false
+            flags: 0
+            pending: false
+        - { request: { method: PUT, path: /guilds/1100000000000000000/members/1100000016608714100/roles/1100000000000000101 }, status: 204, repeats: true }
+      written: { had: false }
+      output: { person: "1100000016608714100", name: Mia Member, role: "1100000000000000101", roleName: Tester, changed: true }
+    - title: the second try, after the first one did nothing
+      input: { server: "1100000000000000000", person: "1100000016608714100", role: "1100000000000000101" }
+      agreed: { parts: [], rights: [ { who: Mia Member, about: "@mia", before: null, after: Tester } ], facts: [] }
+      request: { method: GET, path: /guilds/1100000000000000000/roles }
+      answer:
+        - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+        - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+        - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+        - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+        - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+        - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+        - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+        - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/members/1100000016608714100 }
+          answer:
+            user: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+            nick: null
+            avatar: null
+            roles: []
+            joined_at: 2026-04-01T08:00:00.000000+00:00
+            premium_since: null
+            deaf: false
+            mute: false
+            flags: 0
+            pending: false
+        - { request: { method: PUT, path: /guilds/1100000000000000000/members/1100000016608714100/roles/1100000000000000101 }, status: 204, repeats: true }
+      known: { had: false }
+      output: { person: "1100000016608714100", name: Mia Member, role: "1100000000000000101", roleName: Tester, changed: true }
+  take-role:
+    - input: { server: "1100000000000000000", person: "1100000016608714100", role: "1100000000000000101" }
+      agreed: { parts: [], rights: [ { who: Mia Member, about: "@mia", before: Tester, after: null } ], facts: [] }
+      request: { method: GET, path: /guilds/1100000000000000000/roles }
+      answer:
+        - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+        - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+        - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+        - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+        - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+        - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+        - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+        - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/members/1100000016608714100 }
+          answer:
+            user: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+            nick: null
+            avatar: null
+            roles: [ "1100000000000000101" ]
+            joined_at: 2026-04-01T08:00:00.000000+00:00
+            premium_since: null
+            deaf: false
+            mute: false
+            flags: 0
+            pending: false
+        - { request: { method: DELETE, path: /guilds/1100000000000000000/members/1100000016608714100/roles/1100000000000000101 }, status: 204, repeats: true }
+      written: { had: true }
+      output: { person: "1100000016608714100", name: Mia Member, role: "1100000000000000101", roleName: Tester, changed: true }
+    - title: the second try, after the first one did nothing
+      input: { server: "1100000000000000000", person: "1100000016608714100", role: "1100000000000000101" }
+      agreed: { parts: [], rights: [ { who: Mia Member, about: "@mia", before: Tester, after: null } ], facts: [] }
+      request: { method: GET, path: /guilds/1100000000000000000/roles }
+      answer:
+        - { id: "1100000000000000000", name: "@everyone", permissions: "68608", managed: false, position: 0 }
+        - { id: "1100000000000000102", name: Guest, permissions: "0", managed: false, position: 1 }
+        - { id: "1100000000000000101", name: Tester, permissions: "32768", managed: false, position: 2 }
+        - { id: "1100000000000000103", name: Moderator, permissions: "268443650", managed: false, position: 3 }
+        - { id: "1100000000000000107", name: Keeper, permissions: "32", managed: false, position: 4 }
+        - { id: "1100000000000000105", name: nexgile-agents, permissions: "17448304656", managed: true, position: 5 }
+        - { id: "1100000000000000106", name: Board, permissions: "0", managed: false, position: 6 }
+        - { id: "1100000000000000104", name: Admin, permissions: "8", managed: false, position: 7 }
+      then:
+        - request: { method: GET, path: /guilds/1100000000000000000/members/1100000016608714100 }
+          answer:
+            user: { id: "1100000016608714100", username: mia, discriminator: "0", global_name: Mia Member, avatar: null }
+            nick: null
+            avatar: null
+            roles: [ "1100000000000000101" ]
+            joined_at: 2026-04-01T08:00:00.000000+00:00
+            premium_since: null
+            deaf: false
+            mute: false
+            flags: 0
+            pending: false
+        - { request: { method: DELETE, path: /guilds/1100000000000000000/members/1100000016608714100/roles/1100000000000000101 }, status: 204, repeats: true }
+      known: { had: true }
+      output: { person: "1100000016608714100", name: Mia Member, role: "1100000000000000101", roleName: Tester, changed: true }
 
 tasks:
   - { language: en, text: post in the Discord channel that the gate is open, finds: send-message }
@@ -49,3 +1437,35 @@ tasks:
   - { language: en, text: what was written in the channel, finds: read-messages }
   - { language: en, text: read the latest posts of the channel, finds: read-messages }
   - { language: de, text: Was wurde zuletzt im Kanal geschrieben?, finds: read-messages }
+  - { language: en, text: answer the question that somebody asked in the channel, finds: answer-message }
+  - { language: de, text: Auf die Nachricht im Kanal antworten, finds: answer-message }
+  - { language: en, text: upload the log file to the channel, finds: send-file }
+  - { language: de, text: Die Datei im Kanal teilen, finds: send-file }
+  - { language: en, text: correct the message that the bot wrote, finds: change-message }
+  - { language: de, text: Die Nachricht des Bots korrigieren, finds: change-message }
+  - { language: en, text: the old words of the message again, finds: put-text-back }
+  - { language: de, text: Die Änderung der Nachricht zurücknehmen, finds: put-text-back }
+  - { language: en, text: remove the message of the bot again, finds: delete-message }
+  - { language: de, text: Eine Nachricht des Bots entfernen, finds: delete-message }
+  - { language: en, text: give the message a thumbs up, finds: react }
+  - { language: de, text: Einen Haken als Emoji an die Nachricht setzen, finds: react }
+  - { language: en, text: take the thumbs up away again, finds: take-reaction-back }
+  - { language: de, text: Das Emoji wieder entfernen, finds: take-reaction-back }
+  - { language: en, text: which roles does the server have, finds: read-server }
+  - { language: de, text: Wie viele Mitglieder hat der Server?, finds: read-server }
+  - { language: en, text: find the number of a channel by its name, finds: list-channels }
+  - { language: de, text: Welche Kanäle gibt es auf dem Server?, finds: list-channels }
+  - { language: en, text: open a closed channel for this case, finds: make-channel }
+  - { language: de, text: Einen neuen Kanal für die Störung anlegen, finds: make-channel }
+  - { language: en, text: start a thread below this message, finds: make-thread }
+  - { language: de, text: Einen Thread zu der Nachricht beginnen, finds: make-thread }
+  - { language: en, text: remove the channel of a case that is over, finds: delete-channel }
+  - { language: de, text: Den Kanal des Falls löschen, finds: delete-channel }
+  - { language: en, text: who is in the server, finds: list-members }
+  - { language: de, text: Ein Mitglied mit seinem Namen finden, finds: list-members }
+  - { language: en, text: which roles does this member have, finds: read-member }
+  - { language: de, text: Seit wann ist diese Person auf dem Server?, finds: read-member }
+  - { language: en, text: make this member a tester, finds: give-role }
+  - { language: de, text: Dem Mitglied eine Rolle geben, finds: give-role }
+  - { language: en, text: this member is no longer a tester, finds: take-role }
+  - { language: de, text: Dem Mitglied die Rolle wieder wegnehmen, finds: take-role }
