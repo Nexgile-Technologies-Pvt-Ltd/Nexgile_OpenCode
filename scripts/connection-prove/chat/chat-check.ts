@@ -109,7 +109,8 @@ export class ChatCheck implements Hears {
 
   /** Of `Channel.listen`: keeps what has happened, and says what the chat program wants to hear at once. */
   readonly take = async (read: Read): Promise<AtOnce | null> => {
-    if (read.kind === 'nothing') return null
+    // only a bot that works on tasks in channels is told that it was taken out
+    if (read.kind === 'nothing' || read.kind === 'ended') return null
     if (read.kind === 'answer') return read
     if (read.kind === 'signs_in') return this.signedIn(read)
     this.inbox.push(read.event)
