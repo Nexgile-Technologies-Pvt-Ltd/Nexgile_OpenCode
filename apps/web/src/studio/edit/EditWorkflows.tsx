@@ -11,7 +11,7 @@ import { clipOf, readClip, tryMoves, type Command, type EditProblem } from '@nex
 import { lookAt } from '@nexgile/agent-spec/files'
 import { groupsOfStep, isOn } from '@nexgile/agent-spec/new-parts'
 import { filePath, STEP_KINDS, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
-import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
+import { STUDIO_MAP_FILE_KINDS } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { written } from '@nexgile/agent-spec/signs'
 import { nameOfStep, pictureOf, type PictureStep } from '@nexgile/agent-picture'
@@ -418,7 +418,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
     onGone: (title) => pulled.current.onGone(title),
   }), [isLocked, picture, context, files, workflow])
   const mapHrefOf = ({ part, id }: Thing) => {
-    const kind = STUDIO_MAP_KINDS.find((one) => `${one}s` === part)
+    const kind = STUDIO_MAP_FILE_KINDS.find((one) => `${one}s` === part)
     return kind ? studioProjectPath(org.slug, project.id, 'map', { entry: `${kind}/${id}` }) : null
   }
   const onNew: OnNew = (part, use, forWhat) => setMaking({ part, use, forWhat, problem: null })

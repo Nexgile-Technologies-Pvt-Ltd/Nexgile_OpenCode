@@ -26,12 +26,15 @@ const textOf = (lines: ReturnType<typeof changeLines>) => lines.map((line) => (l
 describe('what an entry says', () => {
   test('every field of every example has its label and its words', () => {
     expect(EXAMPLES.length).toBeGreaterThan(28)
-    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(7)
+    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(8)
     const wrong: string[] = []
     for (const { from, kind, content } of EXAMPLES) {
       const rows = rowsOf(t, kind, content)
       // nothing of the entry is left out: its name and title stand above the fields
-      expect(rows.map(({ field }) => field).sort(), from).toEqual(Object.keys(content).filter((name) => name !== 'id' && name !== 'title').sort())
+      const fields = Object.keys(content).filter((name) => name !== 'id' && name !== 'title')
+      // what is different in a variant is one field of its page, and a table with variants has one more
+      const names = kind === 'variant' ? ['own', 'values', 'owner'] : kind === 'rule' && (content.table as { variants?: unknown } | undefined)?.variants ? [...fields, 'variants'] : fields
+      expect(rows.map(({ field }) => field).sort(), from).toEqual(names.sort())
       for (const { field, label, lines, technical } of rows) {
         const text = lines.join('\n')
         if (label === field || RAW.test(label) || RAW.test(text) || text.trim() === '') wrong.push(`${from} ${field}: ${label}: ${text}`)
@@ -65,7 +68,8 @@ describe('what an entry says', () => {
     for (const kind of STUDIO_MAP_KINDS) {
       for (const value of odd) {
         const rows = rowsOf(t, kind, { id: 'a', title: 'A', ...Object.fromEntries(fields.map((field) => [field, value])) })
-        expect(rows.length).toBe(fields.length)
+        // the page of a variant has its own few fields (variants.test.tsx), and this only has to say something
+        if (kind !== 'variant') expect(rows.length).toBe(fields.length)
         for (const { field, lines } of rows) {
           expect(lines.length, `${kind} ${field} ${JSON.stringify(value)}`).toBeGreaterThan(0)
           if (value !== '{{t}}') expect(lines.join(' '), `${kind} ${field} ${JSON.stringify(value)}`).not.toMatch(/undefined|\[object|studio\./)
@@ -126,12 +130,12 @@ describe('what changed', () => {
   test('every single value of every example that is changed is said, with no gap', () => {
     const wrong: string[] = []
     let count = 0
-    for (const { from, kind, content } of EXAMPLES) {
+    for (const { from, kind, content, rule } of EXAMPLES) {
       for (const { path, value } of valueGroups(kind, content).flatMap(({ values }) => values)) {
         if (typeof value !== 'number' && typeof value !== 'boolean') continue
         count++
         const after = withValue(content, path, typeof value === 'number' ? value + 1 : !value) as Record<string, unknown>
-        const lines = textOf(changeLines(t, kind, content, after))
+        const lines = textOf(changeLines(t, kind, content, after, rule))
         if (lines.length === 0 || RAW.test(lines.join())) wrong.push(`${from} ${path.join('.')}: ${lines.join(' / ')}`)
       }
     }

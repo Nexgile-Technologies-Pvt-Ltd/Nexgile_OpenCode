@@ -42,6 +42,7 @@ export interface ChangeFormProps {
 
 /** Also a part of the id of the field, where a space would make two ids of it. */
 const keyOf = (path: ValuePath) => path.map((name) => encodeURIComponent(String(name).toWellFormed())).join('/')
+const withoutRule = ({ rule: _rule, by: _by, owner: _owner, owner_of_rule: _isOfRule, ...said }: Content): Content => said
 const NOTHING: UnsavedChange = { whole: null, values: [], text: null }
 
 export function ChangeForm({ entry, busy, first, about = null, asked, client, params, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
@@ -53,8 +54,11 @@ export function ChangeForm({ entry, busy, first, about = null, asked, client, pa
   const { content, wrong } = useMemo(() => withNewValues(whole ?? entry.content, written), [whole, entry.content, written])
   const [problems, setProblems] = useState<string[]>([])
   const hasForm = asked !== undefined && client !== undefined && params !== undefined
+  const isVariant = entry.kind === 'variant'
+  /** For whom a variant holds, and what it is called, is a decision about the table. */
+  const isAll = entry.decides === 'all'
   const drawn = drawnFields(entry.kind, content, hasForm)
-  const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content]).filter(({ field }) => !drawn.has(field))
+  const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content]).filter(({ field }) => !drawn.has(field) && (isAll || field !== 'values'))
   const file = entry.file
 
   const form = useRef<HTMLFormElement>(null)
@@ -81,7 +85,8 @@ export function ChangeForm({ entry, busy, first, about = null, asked, client, pa
     input?.scrollIntoView({ block: 'center' })
   }, [about])
 
-  const textOf = (one: Content) => new TextDecoder().decode(bytesOfDraft(file, one))
+  /** Of a variant, which rule it belongs to, which field chooses it and who approves it stands in the rule, so that is no text to change here. */
+  const textOf = (one: Content) => new TextDecoder().decode(bytesOfDraft(file, isVariant ? withoutRule(one) : one))
   const write = (next: UnsavedChange) => {
     setWritten(next)
     if (!onWrite) return
@@ -106,7 +111,8 @@ export function ChangeForm({ entry, busy, first, about = null, asked, client, pa
     setProblems(found)
     if (found.length > 0) return null
     const { source: _source, state: _state, approved: _approved, ...fields } = value as Record<string, unknown>
-    return { ...fields, id: entry.id }
+    const { rule, by, owner, owner_of_rule: isOfRule } = entry.content
+    return { ...fields, id: entry.id, ...(isVariant && { rule, by, ...(owner !== undefined && { owner }), ...(isOfRule !== undefined && { owner_of_rule: isOfRule }) }) }
   }
   const asForm = () => {
     const next = read()
@@ -166,12 +172,12 @@ export function ChangeForm({ entry, busy, first, about = null, asked, client, pa
       )}
       {text === null ? (
         <>
-          {input(['title'], typeof content.title === 'string' ? content.title : '', t('studio.map.field.title'))}
-          {input(['description'], typeof content.description === 'string' ? content.description : '', t('studio.map.field.description'), { long: true })}
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          {isAll && input(['title'], typeof content.title === 'string' ? content.title : '', t('studio.map.field.title'))}
+          {!isVariant && input(['description'], typeof content.description === 'string' ? content.description : '', t('studio.map.field.description'), { long: true })}
+          {!isVariant && <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             {input(['valid', 'from'], day(valid?.from), t('studio.map.change.from'), { type: 'date' })}
             {input(['valid', 'until'], day(valid?.until), t('studio.map.change.until'), { type: 'date', hint: t('studio.map.change.untilHint') })}
-          </div>
+          </div>}
           {hasForm && <AskedForm kind={entry.kind} content={content} disabled={busy} asked={asked} client={client} params={params} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={(next) => write({ whole: next, values: written.filter((one) => wrong.some((path) => keyOf(path) === keyOf(one.path))), text: null })} />}
           {groups.map(({ field, values }) => (values.length === 1 && values[0]!.path.length === 1 ? input(values[0]!.path, values[0]!.value, fieldLabel(t, entry.kind, field)) : (
             <details key={field} open={values.length <= SHORT_GROUP || undefined} className="min-w-0 rounded-md border border-border p-3" data-change-group={field}>

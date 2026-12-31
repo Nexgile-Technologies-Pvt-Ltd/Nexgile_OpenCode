@@ -31,10 +31,15 @@ export function canonicalText(value: unknown): string {
 
 /**
  * The content of an entry as text: without `state`, `approved` and `version`, and without the time at which a source was read, because reading the same
- * thing again is not a change.
+ * thing again is not a change. A variant of a table that belongs to whoever its rule belongs to says nothing about it: another owner of the rule is
+ * a change of the rule alone.
  */
 export function contentText(content: EntryContent): string {
   const { source } = content
+  if (content.owner_of_rule === true) {
+    const { owner: _owner, owner_of_rule: _of, ...own } = content
+    return contentText(own)
+  }
   const timeless = (one: unknown) => (typeof one === 'object' && one !== null ? { ...one, read_at: undefined } : one)
   const kept = Object.fromEntries(Object.entries(content).filter(([field]) => !NOT_CONTENT.has(field)))
   return canonicalText({ ...kept, ...(source === undefined ? {} : { source: Array.isArray(source) ? source.map(timeless) : timeless(source) }) })

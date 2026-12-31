@@ -7,7 +7,7 @@ import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { type RuleThatGives, rowOf } from '../schema/fits.ts'
 import type { Cell, Row, Rule, Table } from '../schema/rules.ts'
 import type { Json } from '../schema/values.ts'
-import type { Variant, Variants } from '../schema/variants.ts'
+import { FIELDS_OF_CHOICE, type Variant, type Variants } from '../schema/variants.ts'
 
 export type Side = 'when' | 'then'
 type RuleOfVariants = Pick<Rule, 'input' | 'output'> & { table?: Table }
@@ -29,6 +29,24 @@ export function choiceOf({ input }: Pick<Rule, 'input'>, by: string): DataSchema
 
 /** Whether a variant can be chosen by such a field: a text, a whole number, or yes and no. */
 export const canChoose = (schema: DataSchema): boolean => schema.type === 'boolean' || schema.type === 'integer' || (schema.type === 'string' && schema.format === undefined)
+
+/** A field of the input that can choose the variant. */
+export interface FieldOfChoice {
+  /** `region`, or `customer.plan` for a field inside another one. */
+  by: string
+  /** What people call it, with the fields around it. */
+  titles: string[]
+  schema: DataSchema
+}
+/** Every field of the input that can choose the variant, as deep as a table may look for it. */
+export function fieldsOfChoice(input: ObjectData): FieldOfChoice[] {
+  const inside = ({ properties }: ObjectData, names: string[], titles: string[]): FieldOfChoice[] => Object.entries(properties).flatMap(([name, schema]) => {
+    const [path, called] = [[...names, name], [...titles, schema.title ?? name]]
+    if (schema.type === 'object') return path.length < FIELDS_OF_CHOICE ? inside(schema, path, called) : []
+    return canChoose(schema) ? [{ by: path.join('.'), titles: called, schema }] : []
+  })
+  return inside(input, [], [])
+}
 
 /** Two values are the same for the choice when this is: `at`, `AT` and `AT ` are. A number is never a text. */
 export const sameChoice = (value: string | number | boolean): string => (typeof value === 'string' ? `text ${value.normalize('NFC').trim().toLowerCase()}` : `${typeof value} ${String(value)}`)

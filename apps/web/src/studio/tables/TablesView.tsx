@@ -56,11 +56,12 @@ export default function TablesView({ project, version, files, read, findings, ma
   }
   const goOnWith = (kept: KeptTable, options?: { replace: boolean }) => { if (kept.table?.head) openNew({ file: { rule: kept.table.head, text: '' }, begun: kept }, options) }
   const hrefOf = (rule: string | null) => studioProjectPath(org.slug, project.id, 'tables', { rule })
+  const placeIn = (rule: string) => (variant: string | null, row: string | null = null) => studioProjectPath(org.slug, project.id, 'tables', { rule, variant, row })
   const back = <p><ShellLink href={hrefOf(null)} className={`${LINK} inline-flex items-center gap-1.5 py-1`} data-tables-back=""><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('studio.tables.back')}</ShellLink></p>
   if (shown) {
     return (
       <TableEditor
-        key={shown.rule.id} project={project} version={version} file={shown} files={files} begun={shown === fresh?.file ? fresh.begun : undefined} openRow={query.get('row')} mayEdit={mayEdit} client={client} keeper={keeper} library={library} back={back}
+        key={shown.rule.id} project={project} version={version} file={shown} files={files} begun={shown === fresh?.file ? fresh.begun : undefined} openRow={query.get('row')} openVariant={query.get('variant')} hrefOf={placeIn(shown.rule.id)} rules={rules} mayEdit={mayEdit} client={client} keeper={keeper} library={library} back={back}
         stateOf={stateOf} onReload={onReload} onOtherId={(kept) => goOnWith(kept, { replace: true })}
       />
     )
@@ -103,6 +104,7 @@ export default function TablesView({ project, version, files, read, findings, ma
                 {description && <p dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{description}</p>}
                 <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-secondary">
                   <span>{t('studio.tables.rows', { count: table.rows.length })}</span>
+                  {table.variants && <span data-table-variants={table.variants.of.length}>{t('studio.tables.variants.count', { count: table.variants.of.length })}</span>}
                   {state !== 'asking' && state !== 'unknown' && <span className="rounded-full bg-sunken px-2 py-0.5 font-medium" data-table-state={state}>{t(`studio.map.state.${state}`)}</span>}
                   {wrong > 0 && <span className="inline-flex items-center gap-1 font-medium text-foreground" data-table-findings-count={wrong}><TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-info" />{t('studio.tables.wrong', { count: wrong })}</span>}
                   <CopyBadge of={library?.value?.tables.find(({ name }) => name === id)} />
