@@ -85,9 +85,9 @@ test('WHL-6: every place that speaks of the whole product leads to one page, in 
       await route.continue().catch(() => undefined)
     })
     const steps = page.waitForResponse((r) => /\/workflows\/get_started$/.test(new URL(r.url()).pathname))
-    await page.goto(home)
+    // (loaded again when the network of the machine changed meanwhile: a container of the test beside this one had just started)
+    await openShown(page, team, home, page.locator('main h1').first())
     await steps
-    await expect(page.locator('main h1').first()).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('[data-get-started-block], [data-whole-product-block]')).toHaveCount(0)
     answer()
     await expect(page.locator('[data-whole-product-block]')).toBeVisible({ timeout: 30_000 })
