@@ -122966,7 +122966,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "pattern": "^[1-9]\\d{0,17}$"
+              "maxLength": 1000
             }
           }
         ],
@@ -123156,10 +123156,24 @@
                       "type": "boolean"
                     },
                     "at": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "thing": {
+                            "type": "string",
+                            "pattern": "^[1-9]\\d{0,17}$"
+                          },
+                          "place": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "thing",
+                          "place"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -124374,12 +124388,18 @@
                                   "contradicts"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "document": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                               }
                             },
                             "required": [
                               "thing",
                               "why",
-                              "fact"
+                              "fact",
+                              "document"
                             ],
                             "additionalProperties": false
                           }

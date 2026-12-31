@@ -108,6 +108,13 @@ export async function namesById(tx: AreaTx, base: string, ids: readonly string[]
   return new Map(rows.map((row) => [row.id, row]))
 }
 
+/** Of each fact, the document in which it stands, as the list of what waits names it. */
+export async function documentsOfFacts(tx: AreaTx, base: string, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows = all(await sqlOf(tx)<{ id: string; document: string }>`select f.id::text as id, f.document_id::text as document from knowledge_facts f where f.area_id = ${tx.area} and f.base_id = ${base} and f.id = any(${numbers(tx, ids)})`)
+  return new Map(rows.map(({ id, document }) => [id, document]))
+}
+
 const forLike = (text: string): string => text.replace(/[\\%_]/g, '\\$&')
 /**
  * The numbers of the things of the base in the order of their names, or only of those with these letters in one of their names. It names also what somebody may not read, so

@@ -1334,6 +1334,27 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (isWaiting) await installation.owner`update knowledge_facts set state = 'draft', by_rule = false, decided_by = null, decided_at = null where area_id = ${area} and base_id = ${base}`
     return {}
   },
+  /** Very many facts more in a base that has its kinds and documents already: as many along each of its links, between things that nobody has named. `hub`: so many lead to one thing alone, along the first link. */
+  async manyFacts({ area, base, count, hub = 0 }: { area: string; base: string; count: number; hub?: number }) {
+    await installation.owner.begin(async (sql) => {
+      const [{ links }] = (await sql`select jsonb_array_length(links) as links from knowledge_fact_maps where area_id = ${area} and base_id = ${base}`) as [{ links: number }]
+      const things = Math.max(Math.ceil(count / links / 5), hub, 2)
+      await sql`create temp table many on commit drop as
+        select nextval(pg_get_serial_sequence('knowledge_things', 'id')) as id, k.kind->>'id' as kind, k.kind->>'title' || ' no. ' || n as name, n from knowledge_fact_maps m, jsonb_array_elements(m.kinds) k(kind), generate_series(1, ${things}::int) n where m.area_id = ${area} and m.base_id = ${base}`
+      await sql`insert into knowledge_things (area_id, base_id, id, kind, name, key, loose, root_id, made_at) overriding system value select ${area}, ${base}, id, kind, name, lower(name), replace(lower(name), ' ', ''), id, now() from many`
+      await sql`create index on many (kind, n)`
+      await sql`
+        insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, decided_by, decided_at, made_at)
+        select ${area}, ${base}, d.ids[1 + (g.n + g.at) % cardinality(d.ids)], a.id, g.link, b.id, a.name || ' and ' || b.name || '.', 1, 'Page ' || g.n % 40, 'approved', 'cora', now(), now()
+        from (select l.link->>'id' as link, l.link->>'from' as one, l.link->>'to' as other, l.at, n, 1 + floor(random() * ${things}::int)::int as x, case when l.at = 1 and n <= ${hub}::int then null else 1 + floor(random() * ${things}::int)::int end as y
+          from knowledge_fact_maps m, jsonb_array_elements(m.links) with ordinality l(link, at), generate_series(1, ceil(${count}::numeric / ${links}::int)::int) n where m.area_id = ${area} and m.base_id = ${base}) g
+        join many a on a.kind = g.one and a.n = case when g.y is null then g.n else g.x end join many b on b.kind = g.other and b.n = coalesce(g.y, 1) and b.id <> a.id
+        cross join (select array_agg(d.id) as ids from search_documents d join knowledge_bases k on k.shelf_id = d.shelf_id where k.area_id = ${area} and k.id = ${base}) d
+        on conflict do nothing`
+    })
+    await installation.owner`analyze knowledge_facts, knowledge_things`
+    return {}
+  },
   /** A made-up website with so many guides beside its first page, its lists, its prices, its imprint and its contact. `isOdd`: with everything that goes wrong on real ones. */
   async website({ guides = 2, isOdd = false, isDrawn = false }: { guides?: number; isOdd?: boolean; /** Its pages show their text only after their scripts have run (infra/dev/fake-drawn-site.ts). */ isDrawn?: boolean }) {
     const site = newWebsite(isDrawn ? { pages: drawnSite() } : { pages: helpSite({ guides, isOdd }), robots: isOdd ? ODD_ROBOTS : '' })

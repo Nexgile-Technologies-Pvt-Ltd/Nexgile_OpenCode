@@ -45,7 +45,7 @@ describe('The facts as a graph', () => {
 
   test('without a fact it is empty, and so is every answer about it', async () => {
     const { graph, rankOf } = made([])
-    expect(await pictureOf(graph, { open: ['part'] }, rankOf)).toEqual({ circles: [], lines: [], left: { lines: 0, facts: 0 }, isCrowded: false, at: null })
+    expect(await pictureOf(graph, { open: ['part'] }, rankOf)).toEqual({ circles: [], lines: [], left: { lines: 0, facts: 0 }, isCrowded: false, at: [] })
     expect([contradictionsIn(graph, []), singleKinds(graph), await thingsIn(graph, 'part', rankOf)]).toEqual([[], [], null])
   })
 })
@@ -148,7 +148,7 @@ describe('The picture', () => {
       // between two things of one kind
       { from: 'supplier', to: 'supplier', link: 'belongs_to', facts: 1 },
     ])
-    expect(picture).toMatchObject({ left: { lines: 0, facts: 0 }, isCrowded: false, at: null })
+    expect(picture).toMatchObject({ left: { lines: 0, facts: 0 }, isCrowded: false, at: [] })
   })
 
   test('a kind that is open has its things inside, and the lines go to them', async () => {
@@ -193,9 +193,9 @@ describe('The picture', () => {
     const { graph, rankOf, id, at } = own
     const wanted = own.nameOf(ofKind(graph, 'part').at(-1)!)
     const open = (await pictureOf(graph, { open: graph.kinds }, rankOf)).circles.filter(({ opens }) => opens).map(({ place }) => place)
-    const picture = await pictureOf(graph, { open, thing: at(wanted) }, rankOf)
-    expect(picture.at).toEndWith(`.t${id(wanted)}`)
-    expect(picture.circles.find(({ place }) => place === picture.at)).toMatchObject({ what: 'thing', things: 1, thing: at(wanted) })
+    const picture = await pictureOf(graph, { open, things: [at(wanted)] }, rankOf)
+    expect(picture.at[0]).toEndWith(`.t${id(wanted)}`)
+    expect(picture.circles.find(({ place }) => place === picture.at[0])).toMatchObject({ what: 'thing', things: 1, thing: at(wanted) })
     expect(picture.isCrowded).toBe(true)
   })
 })

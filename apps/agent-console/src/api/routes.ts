@@ -15266,7 +15266,10 @@ export interface ApiRoutes {
       }
       isCrowded: boolean
       isPart: boolean
-      at: string | null
+      at: Array<{
+        thing: string
+        place: string
+      }>
     }
   }
   /** The things of the picture as a list, or those of one place in it, each with how many of these facts name it. */
@@ -15437,6 +15440,7 @@ export interface ApiRoutes {
             }
             contradicts: boolean
           }
+          document: string
         }>
       }
       single: Array<{

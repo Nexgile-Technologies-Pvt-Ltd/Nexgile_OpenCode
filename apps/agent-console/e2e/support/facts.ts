@@ -38,11 +38,13 @@ interface Asked extends GivenBase {
   roles?: string[]
   path?: string
   facts?: typeof PLANT_FACTS
+  /** The kinds of things and links, when they are not those of `KINDS`. */
+  map?: Pick<typeof KINDS, 'kinds'> & { links: object[] }
   isWaiting?: boolean
 }
-export async function factsOf(bench: Bench, context: BrowserContext, page: Page, { roles = ['administrator', 'support'], path = '/facts', facts, isWaiting = false, ...base }: Asked = {}) {
+export async function factsOf(bench: Bench, context: BrowserContext, page: Page, { roles = ['administrator', 'support'], path = '/facts', facts, map = KINDS, isWaiting = false, ...base }: Asked = {}) {
   const id = await madeBase(bench, { area: FACT_AREA, title: 'The plant', changes: [PLANT], ...base })
-  if (facts) await bench.tell('facts', { area: FACT_AREA, base: id, ...KINDS, facts, isWaiting })
+  if (facts) await bench.tell('facts', { area: FACT_AREA, base: id, ...map, facts, isWaiting })
   const me = await bench.signInAs(context, 'Ada Admin', { [FACT_AREA]: roles })
   const api = `${bench.address}/api/v1/areas/${FACT_AREA}/knowledge-bases/${id}/facts`
   const get = async (more = ''): Promise<any> => (await page.request.get(api + more)).json()
