@@ -283,6 +283,18 @@ test('the own conversations: found by what was said in them, with another name, 
   expect((await get('conversations')).conversations).toHaveLength(1)
 })
 
+test('who writes only a sign, such as “?”, finds the conversation in the list by it', async ({ bench, context }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-four', name: 'Quinn' })
+  await say(page, '?')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('?')
+  const talks = page.getByRole('list', { name: 'My conversations' })
+  await expect(talks.getByRole('link')).toHaveText(['?'])
+  await page.getByRole('link', { name: 'New conversation' }).click()
+  await talks.getByRole('link', { name: '?', exact: true }).click()
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+})
+
 test('a conversation in two windows: what one says the other shows, and what is deleted in one leaves the words that wait in the other', async ({ bench, context }) => {
   const { page } = await atWork(bench, context, { area: 'desk-four' })
   await say(page, 'Where does the red parcel stand?')
