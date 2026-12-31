@@ -995,6 +995,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       handbook: { url: mcp.servers.of('handbook').url },
       parts: { url: ledger.url, key: MCP_KEY, digest: (await readTool(ledger.kind.content.tools!.find(({ name }) => name === 'part_stock')!))!.digest! },
       web: { url: `${madeUpWeb.url}${SEARCH_AT.brave}`, key: SEARCH_KEYS.brave },
+      git: repairs?.typed() ?? null,
       // where a client asks for the account of a person
       signIn: { authorize_url: `${business.url}/a`, token_url: `${business.url}/t` },
     }
