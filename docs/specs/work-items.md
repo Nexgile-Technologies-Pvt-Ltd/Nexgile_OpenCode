@@ -344,7 +344,7 @@ then, so that nobody agrees to words that they did not read. It is for people wh
 
 A coding agent, an automation or a script with an API token changes work items without anybody's press. When it changed forty of them and the
 team wants yesterday back, one press does it: on the project's page **What happened**, the newest line of the program's work has **Take back**
-for everybody who may edit work items (**Who did it** narrows the page to a coding agent or a script).
+for everybody who may edit work items (**Who** narrows the page to a coding agent or a script).
 
 - **One piece of work** is what the same program changed for the same person until it paused for more than half an hour, a day before and after
   the line at most. It can be taken back for 30 days, up to 200 work items with each press.
