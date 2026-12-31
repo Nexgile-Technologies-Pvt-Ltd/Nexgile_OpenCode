@@ -16884,6 +16884,7 @@
   "runs.no": "nein",
   "runs.noEvents": "In diesem Lauf ist noch nichts geschehen.",
   "runs.none": "nichts",
+  "runs.numbered": "Fall {{number}}",
   "runs.ofPackage": "{{name}} von {{package}}",
   "runs.one": "Lauf",
   "runs.panel.after": "Der Lauf darunter",

@@ -81,6 +81,13 @@ for (const role of ['administrator', 'operator', 'builder', 'approver', 'auditor
     expect(Math.max(...times)).toBeLessThan(10_000)
   })
 
+/** Links with no other words beside them, and buttons, that are less than 24 pixels high. */
+const tooSmall = (main: Element) => [...main.querySelectorAll('a[href], button')].filter((one) => {
+  const { width, height } = one.getBoundingClientRect()
+  const beside = (one.parentElement?.textContent.trim().length ?? 0) - one.textContent.trim().length
+  return width > 0 && height > 0 && height < 24 && (one.tagName === 'BUTTON' || beside < 4)
+}).map((one) => `${one.textContent.trim().slice(0, 60)}: ${Math.round(one.getBoundingClientRect().height)}`)
+
 test('on a phone 390 pixels wide the menu stands behind one button, and each page has room', async ({ browser, bench }) => {
   test.setTimeout(180_000)
   const context = await browser.newContext(PHONE)
@@ -102,6 +109,7 @@ test('on a phone 390 pixels wide the menu stands behind one button, and each pag
       await expect(menu(page).getByRole('listitem').first(), 'the menu goes away again').toBeHidden()
       await isThere(page)
       await fits(page)
+      expect(await page.locator('main').evaluate(tooSmall), 'a thumb finds each link that stands alone, and each button').toEqual([])
     })
   await context.close()
 })
