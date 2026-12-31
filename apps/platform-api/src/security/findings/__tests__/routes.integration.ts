@@ -394,6 +394,7 @@ describe('what people say', () => {
   test('how bad it is: from then on no source changes it', async () => {
     const { id, version } = await one()
     expect((await ask(P().editor, 'PUT', `/findings/${id}/severity`, { severity: 'low', reason: 'Only admins reach it.', version })).body).toMatchObject({ severity: 'low', version: 2 })
+    expect(await audits(id)).toMatchObject([{ action: 'security.finding_severity_changed', actorId: P().editor.userId, details: { repositoryId: f.repository, from: 'high', to: 'low' } }])
     f.after(DAY)
     await f.take([{ ...SQL, severity: 'critical' }])
     expect(await get(id)).toMatchObject({ severity: 'low', events: [{ what: 'severity', from: 'high', to: 'low', reason: 'Only admins reach it.' }, { what: 'opened' }] })
