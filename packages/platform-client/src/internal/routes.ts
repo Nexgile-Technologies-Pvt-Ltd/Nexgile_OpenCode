@@ -33,6 +33,7 @@
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
  * POST /internal/v1/runner/run-films/:filmId/complete          runner.runFilms.complete  the session token (CWK-5)
+ * POST /internal/v1/runner/previews         runner.previews.create       the session token (SHW-2)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.

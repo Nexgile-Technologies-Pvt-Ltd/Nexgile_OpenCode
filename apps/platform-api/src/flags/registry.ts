@@ -407,14 +407,14 @@ export const FLAGS = [
   {
     key: 'cloud.previews',
     description:
-      "Preview addresses (SHW-1): an app that runs in a workspace gets an address of its own, which people of the organisation open after they signed in. Off by default until the preview domain and its certificate are there (PLATFORM_PREVIEWS_ADDRESS); it is turned on for one organisation at a time. While it is off nobody makes an address, those that were made lead nobody to an app (within seconds, also for who has one open), and the runners refuse what still comes; when it is on again they work as before.",
+      "Preview addresses (SHW-1): an app that runs in a workspace gets an address of its own, which people of the organisation open after they signed in. They share it with a click, comment on it, and find it in the pull request (SHW-2). Off by default until the preview domain and its certificate are there (PLATFORM_PREVIEWS_ADDRESS); it is turned on for one organisation at a time. While it is off nobody makes an address, those that were made lead nobody to an app (within seconds, also for who has one open), and the runners refuse what still comes; when it is on again they work as before.",
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-20',
-    gates: { routes: ['previews.create', 'previews.list', 'previews.end'] },
-    enforcedIn: 'modules/previews/door.ts and handlers.ts (previews.open), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
+    gates: { routes: ['previews.create', 'previews.list', 'previews.apps', 'previews.update', 'previews.end', 'previews.listAll', 'previews.endMany', 'previews.rules', 'previews.saveRules'] },
+    enforcedIn: 'modules/previews/door.ts, handlers.ts (previews.open and previews.unlock) and making.ts (runner.previews.create), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
   },
   {
     key: 'cloud.push',

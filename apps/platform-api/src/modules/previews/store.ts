@@ -1,5 +1,5 @@
 /**
- * The rows of the preview addresses (SHW-1 and SHW-2, migrations 0622 and 0648): every query of the module, in the caller's transaction. Each runs under
+ * The rows of the preview addresses (SHW-1 and SHW-2, migrations 0622 and 0649): every query of the module, in the caller's transaction. Each runs under
  * the organisation's row-level security (`Db.withOrg`), except those that a visitor causes before the organisation is known (`previews.door`) and the
  * sweep's (`previews.sweep`; both in SYSTEM_DB_USES.md).
  */

@@ -252,6 +252,7 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
     return { app, servers, door, metrics, log }
   }
   const { app, servers, door, metrics, log } = serve()
+  await door.listen()
 
   const flags = async (...args: string[]): Promise<void> => {
     const err: string[] = []
@@ -325,6 +326,7 @@ export async function previewsWorld(options: { config?: Partial<PlatformConfig>;
       return (route, more) => call(route, body.sessionToken as string, more)
     },
     async close() {
+      await door.close()
       for (const one of served) one.servers.forceClose()
       runner.close()
       void site.stop(true)

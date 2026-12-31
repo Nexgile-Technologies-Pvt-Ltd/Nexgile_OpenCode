@@ -8,8 +8,7 @@ import { PREVIEW_RULES, type OrgPreview, type Preview, type PreviewRules } from 
 import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { tellDueLinks } from '../src/modules/previews/links.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
-import { addMember } from './helpers/two-orgs.ts'
-import type { Person } from './helpers/world.ts'
+import { addMember, type Person } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(30_000)
 
@@ -114,7 +113,10 @@ describe('with whom an app is shared', () => {
     expect([await status(owner), await status(editor), await status(viewer), await status(null)]).toEqual([200, 200, 403, 401])
     expect(await status(admin)).toBeGreaterThanOrEqual(403)
     expect(await status(all.ctx.members.B.owner)).toBe(404)
-    for (const body of [undefined, null, {}, [], { revision: 1 }, { days: 0 }, { days: 8 }, { days: '3' }, { audience: 'everybody' }, { audience: null }, { people: [editor.userId] }, { password: PASSWORD }, { namesVisitors: 'yes' }, { more: 1 }, { audience: 'public' }, { audience: 'public', password: 'short' }]) expect([body, await status(owner, body)]).toEqual([body, expect.toBeOneOf([400, 403])])
+    expect((await change(owner, one, undefined)).status).toBe(400)
+    for (const body of [null, {}, [], { revision: 1 }, { days: 0 }, { days: 8 }, { days: '3' }, { audience: 'everybody' }, { audience: null }, { people: [editor.userId] }, { password: PASSWORD }, { namesVisitors: 'yes' }, { more: 1 }, { audience: 'public', password: 'short' }]) expect([body, await status(owner, body)]).toEqual([body, 400])
+    // Further than the rules of the organisation
+    for (const body of [{ audience: 'public' }, { audience: 'public', password: PASSWORD }]) expect([body, await status(owner, body)]).toEqual([body, 403])
     expect((await change(owner, { ...one, id: Bun.randomUUIDv7() }, { days: 3 })).status).toBe(404)
     // One workspace says nothing of the addresses of another one
     const other = await all.workspace()
@@ -291,7 +293,7 @@ describe('people without an account', () => {
   })
 
   test('guess a few times from one place, and one address does not take guesses without end', async () => {
-    const from = { 'x-forwarded-for': '203.0.113.77' }
+    const from = { 'x-test-ip': '203.0.113.77' }
     const said: number[] = []
     for (let i = 0; i < 24; i++) said.push((await unlock({ name: 'never-was-13', password: `guess ${i}` }, from)).status)
     expect(said.slice(0, 3)).toEqual([403, 403, 403])
@@ -343,7 +345,7 @@ describe('an app that does not run', () => {
     expect(owner.text).toContain('It was started 4 minutes ago')
     for (const { text } of [owner, viewer]) {
       expect(text).toContain('npm run dev')
-      expect(text).toContain('Listening soon &lt;b&gt;')
+      expect(text).toContain('Listening soon &#60;b&#62;')
     }
     expect(admin.text).toContain('The app starts')
     expect(admin.text).not.toContain('npm run dev')
@@ -354,6 +356,7 @@ describe('an app that does not run', () => {
     expect([data.status, ((await data.json()) as { error: { code: string } }).error.code]).toEqual([502, 'nothing_listens'])
     expect(all.engine.asked).toHaveLength(3)
     // A hundred people who wait ask once
+    later(1_100)
     all.engine.asked.length = 0
     await Promise.all(Array.from({ length: 30 }, () => all.go(one, '/', { cookie: cookies.owner, headers: PAGE })))
     expect(all.engine.asked).toHaveLength(1)
@@ -400,7 +403,7 @@ describe('a comment', () => {
     }
     return { status: 303, send, token }
   }
-  const comment = (more: Record<string, unknown> = {}) => ({ id: crypto.randomUUID(), text: 'The button is too small.', place: { path: '/todos/7', title: 'To do', selector: 'main > button', tag: 'button', text: 'Save', window: { width: 1280, height: 720 } }, picture: null, ...more })
+  const comment = (more: Record<string, unknown> = {}) => ({ id: crypto.randomUUID(), text: 'The button is too small.', place: { path: '/todos/7', title: 'To do', selector: 'main > button', tag: 'button', text: 'Save', rect: { x: 10, y: 20, width: 80, height: 32 }, window: { width: 1280, height: 720 } }, picture: null, ...more })
 
   test('of somebody with no place in the workspace reaches the chat once, in their name, with the place and the picture', async () => {
     const one = await newApp()
@@ -607,6 +610,7 @@ describe('what administrators see', () => {
 
   test('is there in a moment with a thousand open addresses, fifty at a time', async () => {
     const { owner, admin } = people()
+    await all.app.call(admin, 'POST', `${org()}/previews/end`, { all: true })
     const at = new Date(all.w.clock.now)
     const workspaces: string[] = []
     for (let i = 0; i < 2; i++) workspaces.push(await all.workspace())
@@ -637,7 +641,7 @@ test('everything is off with the switch', async () => {
   const { cookie } = await all.enter(one, people().admin)
   await all.flags('--enabled', 'false')
   expect((await all.go(one, '/', { cookie, headers: PAGE })).status).not.toBe(200)
-  expect((await all.app.call(null, 'POST', '/api/v1/previews/unlock', { name: one.name, password: PASSWORD }, { 'x-forwarded-for': '203.0.113.9' })).status).toBe(403)
+  expect((await all.app.call(null, 'POST', '/api/v1/previews/unlock', { name: one.name, password: PASSWORD })).status).toBe(403)
   for (const [method, path, body] of [['GET', '/previews'], ['GET', '/preview-rules'], ['PUT', '/preview-rules', PREVIEW_RULES], ['POST', '/previews/end', { all: true }], ['GET', `/workspaces/${workspaceId}/previews`], ['GET', `/workspaces/${workspaceId}/previews/apps`], ['POST', `/workspaces/${workspaceId}/previews`, { port: PORT }]] as const) {
     const said = await all.app.call(people().owner, method, `${org()}${path}`, body)
     expect([path, said.status, said.body.error?.code]).toEqual([path, 403, 'feature_disabled'])

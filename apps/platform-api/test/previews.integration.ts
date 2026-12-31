@@ -640,13 +640,14 @@ describe('it ends', () => {
     const there = await all.share(other)
     const { cookie } = await all.enter(there, people().admin)
     const ws = all.socket(there, '/', { cookie })
+    const closed = new Promise((resolve) => ws.addEventListener('close', resolve))
     await new Promise((resolve) => ws.addEventListener('open', resolve))
     const path = `/api/v1/orgs/${all.ctx.orgA.id}/workspaces/${other}/previews/${there.id}`
     const over = await all.app.call(people().owner, 'DELETE', path)
     expect(over.body.preview).toMatchObject({ endReason: 'person' })
     expect((await all.app.call(people().owner, 'DELETE', path)).body.preview.endedAt).toBe(over.body.preview.endedAt)
     later()
-    await new Promise((resolve) => ws.addEventListener('close', resolve))
+    await closed
     expect((await all.go(there, '/', { cookie, headers: PAGE })).status).toBe(303)
     expect((await all.app.call(people().owner, 'POST', '/api/v1/me/previews/open', { name: there.name })).status).toBe(404)
     expect((await all.w.t.admin`select count(*)::int as n from preview_passes where preview_id = ${there.id}`)[0]!.n).toBe(0)

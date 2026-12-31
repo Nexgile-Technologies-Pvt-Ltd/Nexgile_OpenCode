@@ -930,10 +930,16 @@ describe('the registry', () => {
       'orgs.push.get',
       'orgs.push.set',
       'orgs.pushMessages.answer',
-      // SHW-1: preview addresses (opening one asks the flag of the organisation that the name leads to)
+      // SHW-1, SHW-2: preview addresses (opening one, also with a password, asks the flag of the organisation that the name leads to)
+      'previews.apps',
       'previews.create',
       'previews.end',
+      'previews.endMany',
       'previews.list',
+      'previews.listAll',
+      'previews.rules',
+      'previews.saveRules',
+      'previews.update',
       // PRQ-1: the automatic review of pull requests
       'reviews.again',
       'reviews.findings.fix',
