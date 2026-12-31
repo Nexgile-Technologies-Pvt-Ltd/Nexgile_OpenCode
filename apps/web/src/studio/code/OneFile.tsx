@@ -1,5 +1,5 @@
 /** One file in a small editor on a page that is about something else, such as the script of a step or the program of a judge: the text, its keys as buttons, and below it what the check says. */
-import { forwardRef, lazy, Suspense, useCallback, useId, useRef, useState } from 'react'
+import { forwardRef, lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { Undecided } from '@nexgile/agent-spec/merge'
@@ -37,6 +37,12 @@ export const OneFile = forwardRef<EditorHandle, OneFileProps>(function OneFile({
     if (typeof editor === 'function') editor(handle)
     else if (editor) editor.current = handle
   }, [editor])
+  // the editor tells what is typed a moment later: whoever reloads or closes the page before that loses no word
+  useEffect(() => {
+    const keep = () => own.current?.flush()
+    for (const end of ['beforeunload', 'pagehide'] as const) window.addEventListener(end, keep)
+    return () => { for (const end of ['beforeunload', 'pagehide'] as const) window.removeEventListener(end, keep) }
+  }, [])
   return (
     <>
       <Suspense fallback={<><Reading text={t('studio.script.loading')} /><pre dir="ltr" className="min-h-0 flex-1 overflow-auto p-2 font-mono text-[0.75rem] leading-5">{text}</pre></>}>
