@@ -48,6 +48,14 @@ describe('what an item was written from', () => {
     const evening = { from: '2023-10-31T20:00:00.000Z', to: '2023-10-31T20:00:00.000Z' }
     expect([monthsOf(evening, 'en', 'Europe/London'), monthsOf(evening, 'en', 'Asia/Tokyo')]).toEqual(['Oct 2023', 'Nov 2023'])
   })
+
+  test('the days on which the clocks change stay in their month', () => {
+    const month = (at: string, timeZone: string) => monthsOf({ from: at, to: at }, 'en', timeZone)
+    // in New York the clocks went back on 1 November 2026: its first hour is four hours behind UTC, its last one five
+    expect(['2026-11-01T03:59:00.000Z', '2026-11-01T04:00:00.000Z', '2026-12-01T04:59:00.000Z', '2026-12-01T05:00:00.000Z'].map((at) => month(at, 'America/New_York'))).toEqual(['Oct 2026', 'Nov 2026', 'Nov 2026', 'Dec 2026'])
+    // in Berlin they went forward on 29 March 2026: the month ends two hours before UTC's and began one before
+    expect(['2026-02-28T22:59:00.000Z', '2026-02-28T23:00:00.000Z', '2026-03-31T21:59:00.000Z', '2026-03-31T22:00:00.000Z'].map((at) => month(at, 'Europe/Berlin'))).toEqual(['Feb 2026', 'Mar 2026', 'Mar 2026', 'Apr 2026'])
+  })
 })
 
 describe('how far the reading is', () => {
