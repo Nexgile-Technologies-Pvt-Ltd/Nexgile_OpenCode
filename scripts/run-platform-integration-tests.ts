@@ -70,11 +70,11 @@ const option = (args: string[], name: string): string | undefined => args.find((
 export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/platform-api/test/tenant-isolation.integration.ts': 1221,
   'apps/platform-api/test/guest-project-routes.integration.ts': 1055,
+  'apps/agent-runtime/src/__tests__/every-route.integration.ts': 979,
   'apps/platform-api/test/area-routes.integration.ts': 769,
   'apps/platform-api/src/specs/__tests__/api.integration.ts': 712,
   'apps/agent-runtime/src/__tests__/microsoft-teams-killed.integration.ts': 724,
   'infra/load/agents/monday.integration.ts': 610,
-  'apps/agent-runtime/src/__tests__/every-route.integration.ts': 560,
   'apps/agent-runtime/src/__tests__/google-killed.integration.ts': 364,
   'apps/platform-api/src/studio/runtimes/__tests__/real-runtime.integration.ts': 362,
   'apps/agent-runtime/src/__tests__/studio-improving-killed.integration.ts': 354,
