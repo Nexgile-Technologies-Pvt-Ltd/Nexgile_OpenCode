@@ -46,6 +46,7 @@ on:
       - "packages/file-readers/**"
       - "packages/pi-agent-server/**"
       - "packages/platform-client/**"
+      - "packages/protect/**"
       - "packages/protocol/**"
       - "packages/redaction/**"
       - "packages/server-core/**"

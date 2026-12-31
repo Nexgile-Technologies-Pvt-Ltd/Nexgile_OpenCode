@@ -41,6 +41,7 @@
     "@nexgile/feedback-button": "workspace:*",
     "@nexgile/file-readers": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
+    "@nexgile/protect": "workspace:*",
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/spec-editor": "workspace:*",
