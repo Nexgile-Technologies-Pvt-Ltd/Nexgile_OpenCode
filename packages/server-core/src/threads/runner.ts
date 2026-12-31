@@ -183,8 +183,9 @@ import { nobodySince, throughService, type SessionWork } from '../sessions/sessi
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import { git, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
-import { cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type OwnRequest } from './failed-checks'
-import { descriptionFor, putUnderTemplate } from './pr-template'
+import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
+import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type CardPr, type OwnRequest } from './failed-checks'
+import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import { ThreadReviewGit } from './review'
 import { ThreadApps } from './apps'
@@ -3092,7 +3093,7 @@ export class ThreadRunner {
     const project = this.resolve(live.workspaceId, live.projectId)
     const thread = this.threadOf(project, live.threadId)
     return threadPrTargets(thread).flatMap((target) => {
-      const cwd = target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
+      const cwd = this.targetPlace(project, thread, target)
       return cwd ? [{ cwd, pr: target.pr }] : []
     }).reverse()
   }
@@ -3103,6 +3104,23 @@ export class ThreadRunner {
     const thread = this.threadOf(project, threadId)
     const pr = asked.folder ? thread.repos?.find(r => r.folder === asked.folder)?.pr : thread.pr
     return cardJobLog(this.github, this.ownRequests({ workspaceId, projectId: project.config.id, threadId }), { ...asked, repo: pr?.number === asked.number ? pr.repo : '' })
+  }
+
+  /** PRQ-11: what the pull request of a card says; `folder`: the card of another repository of the thread. */
+  async prText(workspaceId: string, projectIdOrSlug: string, threadId: string, asked: CardPr): Promise<ShownPrText> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const thread = this.threadOf(project, threadId)
+    const target = threadPrTargets(thread).find(t => t.folder === asked.folder && t.pr.number === asked.number)
+    const cwd = target && this.targetPlace(project, thread, target)
+    if (!cwd) throw new Error(CARD_IS_OLD)
+    return cardPrText(this.github, cwd, target.pr, {
+      titles: [target.pr.title ?? thread.title, thread.title], ...(target.branch ? { head: target.branch } : {}), ...(target.base ? { base: prBaseBranch(target.base) } : {}),
+    }, text => this.host.log?.warn(`[threads] ${project.config.slug}: ${text}`))
+  }
+
+  /** The checkout of one of a thread's pull requests. */
+  private targetPlace(project: LoadedProject, thread: ThreadRecord, target: ThreadPrTarget): string | undefined {
+    return target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
   }
 
   private prPlace(project: LoadedProject, thread: ThreadRecord): string | undefined {
@@ -3280,7 +3298,7 @@ export class ThreadRunner {
     if (requestHostOf(target.pr.url)) return Promise.resolve()
     return this.afterLookups(project, threadId, async () => {
       const thread = this.threadOf(project, threadId)
-      const cwd = target.folder ? (target.worktree && existsSync(target.worktree) ? target.worktree : target.folder) : this.prPlace(project, thread)
+      const cwd = this.targetPlace(project, thread, target)
       const head = target.folder ? thread.repos?.find(r => r.folder === target.folder)?.branch : thread.branch
       if (!cwd || !head) return
       const changed = await putUnderTemplate(this.github, {

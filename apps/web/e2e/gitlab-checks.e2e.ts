@@ -13,9 +13,9 @@
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
-import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB } from './support/gitlab.ts'
+import { pictures } from './support/pictures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -139,10 +139,7 @@ test.describe('why a check failed, on GitLab @gitlab', () => {
       await expect(unit.getByTestId('pr-job-log')).not.toContainText(ESC)
       // open at the failure, not at the tests that went well before it
       await expect(unit.getByTestId('pr-job-log').getByText('× price > takes the voucher off')).toBeInViewport()
-      const shot = testInfo.outputPath('failed-jobs.png')
-      await card.screenshot({ path: shot })
-      await testInfo.attach('failed-jobs', { path: shot, contentType: 'image/png' })
-      await expectNoSeriousViolations(page)
+      await pictures(page, card, testInfo, 'failed-jobs')
 
       // 3. Told by itself, with the reason; more with the tool; repaired without a run of its own
       await expect.poll(() => commands.filter(c => c.startsWith('git push')).length, { timeout: 120_000, message: 'the thread pushed its repair' }).toBe(2)

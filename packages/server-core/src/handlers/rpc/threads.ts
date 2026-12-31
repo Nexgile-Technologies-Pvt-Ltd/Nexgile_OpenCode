@@ -19,7 +19,7 @@ import { isThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { authorOf, personBehind } from '../message-author'
-import { readCardJob } from '../../threads/failed-checks'
+import { readCardJob, readCardPr } from '../../threads/failed-checks'
 import { configureThreadsService, getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { sessionRuntimeHooks, setSessionRuntimeHooks } from '../../sessions/session-manager/runtime'
 import { setThreadSessionTools } from '../../sessions/session-manager/project-tools'
@@ -65,6 +65,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.threads.PR_ACTION,
   RPC_CHANNELS.threads.SET_PR_SWITCH,
   RPC_CHANNELS.threads.GET_PR_JOB_LOG,
+  RPC_CHANNELS.threads.GET_PR_TEXT,
   RPC_CHANNELS.threads.GET_WAKE_LINK,
   RPC_CHANNELS.threads.ANSWER_BUDGET,
   RPC_CHANNELS.threads.ANSWER_ASK,
@@ -578,6 +579,14 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
     return getThreadsService().runner.prJobLog(workspace.id, projectIdOrSlug, threadId, readCardJob(job))
+  })
+
+  // PRQ-11: what the pull request on a card says.
+  server.handle(RPC_CHANNELS.threads.GET_PR_TEXT, async (_ctx, workspaceId: string, projectIdOrSlug: string, threadId: string, pr: unknown) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    if (typeof threadId !== 'string' || !threadId) throw new Error('No thread named')
+    return getThreadsService().runner.prText(workspace.id, projectIdOrSlug, threadId, readCardPr(pr))
   })
 
   // THR-10: only the person's answer moves a budget.

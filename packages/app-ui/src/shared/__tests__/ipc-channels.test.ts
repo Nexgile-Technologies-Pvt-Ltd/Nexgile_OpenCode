@@ -868,6 +868,7 @@ const EXPECTED_CHANNELS: string[] = [
   'threads:getApps',
   'threads:getMoveTargets',
   'threads:getPrJobLog',
+  'threads:getPrText',
   'threads:getProject',
   'threads:getSettings',
   'threads:getSettingsInfo',

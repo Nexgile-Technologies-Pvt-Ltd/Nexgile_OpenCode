@@ -10,7 +10,7 @@
  */
 import {
   DESCRIPTION_ROOM, TEMPLATE_MAX_CHARS, chosenLine, isEmptyTemplate, templateFolders, templatePath, threadPrDescription, threadPrFacts, underTemplate,
-  type AskedTemplate, type GitFacts, type PrFacts, type PrTemplate, type TemplateHost,
+  shownPrText, type AskedTemplate, type GitFacts, type PrFacts, type PrTemplate, type ShownPrText, type TemplateHost,
 } from '@nexgile/shared/threads/pr-template'
 import { prRepoOf, requestHostOf } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -195,4 +195,19 @@ export async function putOpenedUnderTemplate(host: Rewriter, cwd: string, url: s
   const head = (await git(run, cwd, ['branch', '--show-current']))?.toString().trim()
   const title = (await git(run, cwd, ['log', '-1', '--format=%s']))?.toString().trim() ?? ''
   return putUnderTemplate(host, { cwd, pr: { number, url, repo }, change: { title, ...(head ? { head } : {}) }, isOurs: () => true })
+}
+
+/**
+ * What the pull request on a card says now, and whether it follows the team's template. Of several templates one was chosen by the title that the
+ * thread or the pull request had then: `titles` has both.
+ */
+export async function cardPrText(host: Pick<Rewriter, 'prTemplate' | 'prBody'>, cwd: string, pr: PrAddress, change: Omit<TemplateFor, 'title'> & { titles: readonly string[] }, log: Log): Promise<ShownPrText> {
+  const { titles, ...rest } = change
+  const body = await host.prBody(cwd, pr)
+  let shown = shownPrText(body)
+  for (const title of new Set(titles)) {
+    if (!shown.text || shown.template) break
+    shown = shownPrText(body, (await asked(host, cwd, { ...rest, title }, log)).template)
+  }
+  return shown
 }

@@ -629,6 +629,27 @@ describe('RUN-19: a host that opens the merge requests', () => {
     expect(told).toEqual(['finished with !1'])
   })
 
+  it('shows what a request says, with the template it follows, for the requests of the thread alone (PRQ-11)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix login')
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Login works again.', did: '' })
+    sessions.end('s1', 'Login works again.')
+    await hostRunner.settled()
+    const read: string[] = []
+    Object.assign(host, {
+      prBody: async (_cwd: string, pr: { number: number }) => { read.push(`!${pr.number}`); return '## Summary\n\nOff once.' },
+      prTemplate: async (_cwd: string, change: { title: string; head?: string }) => { read.push(`${change.title} of ${change.head}`); return { text: '## Summary\n', from: 'Default.md' } },
+    })
+    expect(await hostRunner.prText('ws', project.id, th.id, { number: 1 })).toEqual({ text: '## Summary\n\nOff once.', template: 'Default.md' })
+    expect(read).toEqual(['!1', `Fix login of ${get(project.slug, th.id).branch}`])
+    expect(hostRunner.prText('ws', project.id, th.id, { number: 2 })).rejects.toThrow('no longer on this card')
+    expect(hostRunner.prText('ws', project.id, th.id, { number: 1, folder: '/elsewhere' })).rejects.toThrow('no longer on this card')
+    expect(hostRunner.prText('ws', project.id, 'th_none', { number: 1 })).rejects.toThrow()
+    expect(read).toHaveLength(2)
+  })
+
   it('Fix CI brings the lines around each failure for that turn, once, and the card and the tool show them (PRQ-8)', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
     const th = add(project.slug, 'Fix login')

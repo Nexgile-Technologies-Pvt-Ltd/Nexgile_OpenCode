@@ -1386,6 +1386,8 @@ export const RPC_CHANNELS = {
     SET_PR_SWITCH: 'threads:setPrSwitch',
     /** PRQ-8: the lines around the failure of a job that a PR card names. */
     GET_PR_JOB_LOG: 'threads:getPrJobLog',
+    /** PRQ-11: what a pull request says, and whether it follows the team's template. */
+    GET_PR_TEXT: 'threads:getPrText',
     /** THR-20: Copy wake link of a project's scheduled task. */
     GET_WAKE_LINK: 'threads:getWakeLink',
     /** THR-10: the person's Approve or Deny for a thread at its budget. */

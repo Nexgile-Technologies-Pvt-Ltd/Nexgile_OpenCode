@@ -41,6 +41,11 @@ A template is a layout, no instruction: an order to the agent that stands in it 
 **What a person wrote stays.** Nexgile brings a description under the template once, right after it opened the pull request. It does not touch the pull
 requests of people, nor a text that a person approved word for word, nor what somebody changes later.
 
+## On the card
+
+**Show text** on the card of a pull request shows what it says at the Git host now. **Your template** stands beside a text that has all headings of the team's
+template, in their order. A picture in the text is a link, so that opening the card loads nothing from other servers.
+
 ## When it cannot be used
 
 The pull request is opened with Nexgile's own text, and its last line says why: the template is too large (more than 100,000 characters), is not text, or could
@@ -51,7 +56,7 @@ not be read. A description that would be longer than the host allows (4,000 char
 | File | What it does |
 | --- | --- |
 | `packages/shared/src/threads/pr-template.ts` | Which file it is, and how it is filled. Pure: `templatePath`, `fillTemplate`, `underTemplate`, `threadPrDescription` |
-| `packages/server-core/src/threads/pr-template.ts` | Reads it with Git from the default branch: `repositoryTemplate`, `descriptionFor` (a text that the app writes), `putUnderTemplate` (one that an agent wrote) |
+| `packages/server-core/src/threads/pr-template.ts` | Reads it with Git from the default branch: `repositoryTemplate`, `descriptionFor` (a text that the app writes), `putUnderTemplate` (one that an agent wrote), `cardPrText` (the text on a card) |
 | `packages/server-core/src/threads/github.ts`, `apps/cloud-runner/src/gitlab/thread-gitlab.ts`, `apps/cloud-runner/src/host-pull-requests.ts` | `prTemplate` of each host |
 | `packages/server-core/src/threads/pr-template-ways.test.ts` | Goes through every way in which a pull request is opened, on each host. A new way belongs into its list |
 

@@ -32,6 +32,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'packages/shared/src/i18n/__tests__', keeps: 'names, key prefixes and the size of the English strings' },
   { path: 'apps/web/src/shell/__tests__/platform-calls.test.ts', keeps: 'the shell calls the API only through the platform client' },
   { path: 'apps/web/src/specs/__tests__/platform-calls.test.ts', keeps: 'Specs calls the API only through the platform client' },
+  { path: 'apps/web/src/host/__tests__/method-coverage.test.ts', keeps: 'every method of the app has its place in the web app, and docs/cloud/features-in-the-browser.md says it (bun run apps/web/scripts/print-dispositions.ts)' },
   { path: 'apps/web/src/studio/__tests__/start.test.ts', keeps: 'the start of the web app names no text of Studio, which its build refuses' },
   { path: 'apps/web/src/studio/runtimes/__tests__/runtimes.test.tsx', keeps: 'what has to be repaired in a Runtime (problems.about.* of its Console) is said in Studio in the same words' },
   { path: 'apps/web/src/specs/agent/__tests__/action-ids.test.ts', keeps: 'the ids of the agent\'s actions' },
