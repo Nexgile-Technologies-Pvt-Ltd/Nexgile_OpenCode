@@ -30,6 +30,7 @@ Everything that the branch has up to its version, and that the other one does no
   changes one of them, it is asked again.
 - **What went over before is known.** Studio knows of each version which branch has it, also by way of a third branch, so nothing comes twice, and a place that somebody decided is not asked again.
 - **The entries of the [business map](business-map.md) keep what people approved.** An entry that comes over as it was approved is approved in the other branch too. One that changes on the way waits for its person again.
+- **[Test sets](test-sets.md) and [marked cases of a step](scores.md#are-the-scores-right) come along**, with their locks and with what people decided about them. Each of them comes once, also by way of a third branch. When people decided about the same case in both branches, the other branch keeps its own word. A set that somebody deleted over there does not come again.
 
 When the other branch has everything already, there is nothing to bring, and the answer says so.
 
@@ -94,9 +95,12 @@ Nobody hears of what they did themselves, or of a project that is shut to them. 
 Each thing that came into a branch can be brought back, by whoever could bring it in. That makes a new version, which says what the branch said before. What others changed since then stays. Where somebody changed the same place later, the
 question is the same as above: whose words stand there now.
 
-What was brought in later and stands on it goes first, and the answer names it. Approvals of the business map that went away with it come back.
+What was brought in later and stands on it goes first, and the answer names it. Approvals of the business map that went away with it come back. Test cases and marked cases that came along stay: they are no part of a version.
 
 The branch that came is not changed by that. When it is brought in again, all of it comes again.
+
+What was brought back stays away, also when a third branch still has it: when that one is brought in, Studio takes out what somebody brought back here. A value from which something was taken out says again what the branch said there last, in the words
+of a change that is still there, and never the words of one that was brought back too. A paragraph has no place of its own, so in the rare case that nobody can tell which one belongs there, a person decides about the text.
 
 ## The history
 
@@ -140,7 +144,11 @@ the numbers of versions and no names or words ([audit log](../cloud/audit-log.md
 ## How it is worked out
 
 `history.ts` is a pure program: it knows branches, versions and what went where, and says which versions two branches have in common, what is new, and what has to be taken out so that one of them can be brought back. `trees.ts` applies that
-to the files, and reads only those that are different.
+to the files, and reads only those that are different. `past.ts` reads what a file said in earlier versions, and only when something was taken out of it. Two tests play thousands of histories by chance, one with numbers alone and one with files, and
+look after each step whether every change is there once and whether the words at a place that everybody writes are still there.
+
+What is in no file goes by itself (`along.ts`). A test case, a marked case, and each decision about one say in which branch they began and when, and `seen.ts` says up to when a branch has seen each other one, directly or by way of a third
+one. So a case that is older than the last time that two branches met still comes when the other one could not know it.
 
 What was brought is in `studio_promotions` ([database](../cloud/database.md)); a row is never deleted while the project is there, because what two branches have in common is worked out from all of them. The job
 `studio.promotions.request` works on one pull request, one job at a time, and keeps each step as soon as the Git server has done it. `studio.promotions.requests` looks every minute for those that nobody told of.
@@ -150,6 +158,7 @@ What was brought is in `studio_promotions` ([database](../cloud/database.md)); a
 `apps/platform-api/src/studio/promotions/__tests__`:
 
 - `history.test.ts` makes up histories with up to six branches and compares each answer with one that a person can check by hand: 60,000 short ones, and 1,500 long ones (`TIMES`, `SEED`).
+- `along.integration.ts` looks after what comes along beside the files: approvals, test sets with their decisions, and marked cases, also by way of a third branch and after one was brought back; `seen.test.ts` is the rule behind it.
 - `by-chance.integration.ts` brings 300 changes between branches by chance, with a database, and looks after each one that no change is lost and none is there twice (`SEED=<number>` for others).
 - `promotions.integration.ts` has the rights, the yes, the decisions, bringing back and the history.
 - `notices.integration.ts` has who is told and who is not.

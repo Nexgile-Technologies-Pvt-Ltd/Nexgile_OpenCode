@@ -55,7 +55,7 @@ export class StoredFacts implements GatewayFacts {
   }
 
   /** `chosen`: the run works with these in place of the ones that the identities name. */
-  async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }, chosen: RunFacts['connections']): Promise<{ own: Accounts; others: Accounts }> {
+  async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }, chosen: RunFacts['connections']): Promise<{ own: Accounts; others: Accounts; isFree: boolean }> {
     const [own, others] = [new Map<string, string>(), new Map<string, string>()]
     const isForTests = this.settings.isForTests(areaId)
     const [accounts, open, isKnown] = await this.store.inArea(areaId, (tx) => Promise.all([
@@ -78,7 +78,7 @@ export class StoredFacts implements GatewayFacts {
       if (!isKnown) own.set(name, connection)
       if (!others.has(name)) others.set(name, connection)
     }
-    return { own: withChosen(own, chosen), others: withChosen(others, chosen) }
+    return { own: withChosen(own, chosen), others: withChosen(others, chosen), isFree: isForTests && !isKnown }
   }
 
   async isForTests(areaId: string, connection: string): Promise<boolean> {

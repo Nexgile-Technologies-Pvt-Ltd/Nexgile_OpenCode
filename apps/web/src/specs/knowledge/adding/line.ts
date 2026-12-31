@@ -34,7 +34,7 @@ import {
 import { activeLanguage } from '../../../format'
 import { FileGone } from '../../../host/files/file-gone'
 import { hashInWorker } from '../../../host/files/hash'
-import { SignedPutError, xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
+import { SignedPutError, xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
 import { codeOf, detailNumber, isHandledBySession, retryAfterOf, statusOf } from '../../../shell/errors'
 import type { SpecsProblem } from '../../specs-errors'
 import { canRetry, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeContentTypeOf, knowledgeProblem, sizeWords, stillWorking } from '../model'

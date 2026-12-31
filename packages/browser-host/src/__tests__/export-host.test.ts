@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import sharp from 'sharp'
 import type { ArtifactType } from '@nexgile/core/types'
 import { buildAppArtifact, setAppBuildKit, stopAppBuildWorker } from '../../../server-core/src/artifacts/app-build'
 import { buildArtifactExportFiles, type ArtifactExportFile } from '../../../server-core/src/artifacts/export'
@@ -162,6 +163,32 @@ describeChromium('drawn exports and prints on sealed pages (RUN-15)', () => {
     const size = /viewBox="[\d.\s-]*?\s([\d.]+)\s+([\d.]+)"/.exec(svg) ?? /width="([\d.]+)"[^>]*height="([\d.]+)"/.exec(svg)
     expect(Buffer.from(png!.bytes).readUInt32BE(16)).toBe(Math.round(Number(size![1]) * 2))
     expect(Buffer.from(png!.bytes).readUInt32BE(20)).toBe(Math.round(Number(size![2]) * 2))
+  }, 60_000)
+
+  test('a deck for one page: WebP pictures that fit together, a slide of text sharp and a slide with a photo smaller, each with its words', async () => {
+    // A photo has fine grain, which a PNG keeps at megabytes a slide
+    const grain = Buffer.from(Uint8Array.from({ length: 640 * 360 * 3 }, (_, i) => 128 + ((i * 7919 + (i >> 5) * 31) % 90) - 45))
+    const photo = `data:image/jpeg;base64,${(await sharp(grain, { raw: { width: 640, height: 360, channels: 3 } }).jpeg({ quality: 60 }).toBuffer()).toString('base64')}`
+    const deck = { theme: 'studio', slides: [{ title: 'Only words here' }, ...Array.from({ length: 5 }, (_, i) => ({ layout: 'image', title: `Cake ${i + 1}`, image: photo, fit: 'cover', caption: 'Baked on Monday' }))] }
+    const pictureBytes = 6 * 150_000
+    const files = await buildArtifactExportFiles({ type: 'slides', name: 'Cakes', content: JSON.stringify(deck) }, 'png', { visual, kit, pictureBytes })
+    expect(files.map(({ mime }) => mime)).toEqual(Array(6).fill('image/webp'))
+    expect(files.reduce((sum, { bytes }) => sum + bytes.length, 0)).toBeLessThanOrEqual(pictureBytes)
+    expect(files.map(({ words }) => words?.split('\n')[0])).toEqual(['Only words here', 'Cake 1', 'Cake 2', 'Cake 3', 'Cake 4', 'Cake 5'])
+    expect(files[1]!.words).toContain('Baked on Monday')
+    const widths = await Promise.all(files.map(async ({ bytes }) => (await sharp(bytes).metadata()).width))
+    expect(widths[0]).toBe(2560)
+    for (const width of widths.slice(1)) expect(width).toBeOneOf([1280, 1024, 768])
+  }, 60_000)
+
+  test('a deck that is too large as pictures: said after the picture that was too much, for the workspace and for a download', async () => {
+    const content = JSON.stringify({ theme: 'studio', slides: Array.from({ length: 6 }, (_, i) => ({ title: `Slide ${i + 1}` })) })
+    const one = (await buildArtifactExportFiles({ type: 'slides', name: 'Big', content }, 'png', { visual, kit }))[0]!.bytes.length
+    const small = createBrowserVisualExporter(pool, { kit, maxBytes: Math.round(one * 2.5) })
+    const totals: number[] = []
+    await expect(buildArtifactExportFiles({ type: 'slides', name: 'Big', content }, 'png', { visual: small, kit, onBytes: (total) => totals.push(total) })).rejects.toThrow('too large together for this workspace')
+    expect(totals).toHaveLength(3)
+    await expect(buildArtifactExportFiles({ type: 'slides', name: 'Big', content }, 'png', { visual, kit, onBytes: () => { throw new Error('more than a download') } })).rejects.toThrow('more than a download')
   }, 60_000)
 
   describe('the print of a person\'s document (export:printHtmlToPdf)', () => {

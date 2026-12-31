@@ -39,6 +39,7 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
   onClose?: () => void
   documentLabel?: 'plan' | 'document'
 }) {
+  const { t } = useTranslation()
   const [feedback, setFeedback] = React.useState(() => {
     try { return localStorage.getItem(storageKey) ?? '' } catch { return '' }
   })
@@ -93,7 +94,7 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
           setErrors(current => ({ ...current, [key]: error instanceof Error ? error.message : String(error) }))
         }
       }
-      setNotice(cancelled.current ? 'Edit cancelled. Unapplied comments are kept.' : failures ? 'Some edits could not be applied. Retry the failed comments below.' : `Changes applied to this ${documentLabel}.`)
+      setNotice(cancelled.current ? t('planReview.editCancelledUnappliedCommentsAreKept') : failures ? t('planReview.someEditsCouldNotBeApplied') : t(documentLabel === 'plan' ? 'planReview.appliedPlan' : 'planReview.appliedDocument'))
     } finally {
       setActive(null)
       try {
@@ -122,28 +123,28 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
           if (running.current) return
           running.current = true
           setBusy(true)
-          try { const result = await onEdit('undo'); setCanUndo(result.canUndo); setNotice('Last preview edit undone.'); setErrors({}) }
+          try { const result = await onEdit('undo'); setCanUndo(result.canUndo); setNotice(t('planReview.lastPreviewEditUndone')); setErrors({}) }
           catch (error) { setNotice(error instanceof Error ? error.message : String(error)) }
           finally { running.current = false; setBusy(false) }
-        }}>Undo edit</button>
+        }}>{t('planReview.undoEdit')}</button>
       </div>
       <div hidden={!open} className="absolute right-2 top-full z-floating-menu w-[360px] max-w-[calc(100%_-_1rem)] rounded-lg border border-subtle bg-background shadow-modal-small" data-plan-review-card>
-      <div className="flex max-h-[min(360px,50vh)] flex-col gap-2 overflow-hidden p-3" data-plan-exit-review aria-label={`Review this ${documentLabel}`} role="group">
+      <div className="flex max-h-[min(360px,50vh)] flex-col gap-2 overflow-hidden p-3" data-plan-exit-review aria-label={t(documentLabel === 'plan' ? 'planReview.reviewPlan' : 'planReview.reviewDocument')} role="group">
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <span className="text-label font-medium">Review this {documentLabel}</span>
-        {onClose && <button type="button" aria-label="Close review" onClick={onClose} className="rounded p-1 text-secondary"><X aria-hidden className="size-3.5" /></button>}
+        <span className="text-label font-medium">{t(documentLabel === 'plan' ? 'planReview.reviewPlan' : 'planReview.reviewDocument')}</span>
+        {onClose && <button type="button" aria-label={t('planReview.closeReview')} onClick={onClose} className="rounded p-1 text-secondary"><X aria-hidden className="size-3.5" /></button>}
       </div>
       <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-      {notice && (notice !== `Changes applied to this ${documentLabel}.` || (!pending.length && !feedback.trim())) && <p role="status" className="m-0 text-label-sm">{notice}</p>}
-      {active && <p role="status" className="m-0 text-label-sm">{active === 'feedback' ? 'Applying overall feedback…' : 'Updating the selected passage…'}</p>}
-      <p className="m-0 text-label-sm text-secondary">Select text in the {documentLabel}, or hover over a paragraph and choose + to comment on it.</p>
+      {notice && (notice !== t(documentLabel === 'plan' ? 'planReview.appliedPlan' : 'planReview.appliedDocument') || (!pending.length && !feedback.trim())) && <p role="status" className="m-0 text-label-sm">{notice}</p>}
+      {active && <p role="status" className="m-0 text-label-sm">{active === 'feedback' ? t('planReview.applyingOverallFeedback') : t('planReview.updatingTheSelectedPassage')}</p>}
+      <p className="m-0 text-label-sm text-secondary">{t(documentLabel === 'plan' ? 'planReview.howPlan' : 'planReview.howDocument')}</p>
       {applied.length > 0 && <details open={historyOpen} onToggle={event => setHistoryOpen(event.currentTarget.open)} className="shrink-0 text-label-sm" data-plan-comment-history>
-        <summary className="cursor-pointer text-secondary">Applied comments ({applied.length})</summary>
+        <summary className="cursor-pointer text-secondary">{t('planReview.appliedComments', { number: applied.length })}</summary>
         <div className="mt-2 max-h-24 space-y-2 overflow-y-auto">
           {applied.map(entry => <div key={entry.id} data-plan-exit-comment={entry.id} className="rounded-md bg-fill-hover p-2.5">
             <blockquote className="m-0 max-h-16 overflow-y-auto whitespace-pre-wrap break-words border-l-2 border-subtle pl-2 text-tertiary">{entry.quote}</blockquote>
             <p className="my-1 whitespace-pre-wrap">{entry.comment}</p>
-            <span data-plan-comment-applied>Applied</span>
+            <span data-plan-comment-applied>{t('planReview.applied')}</span>
           </div>)}
         </div>
       </details>}
@@ -154,27 +155,27 @@ export function PlanDocumentReview({ storageKey, comments, onEdit, onRemoveComme
           <p className="my-1 whitespace-pre-wrap">{entry.comment}</p>
             {errors[entry.id] && <p role="alert" className="my-1 text-destructive">{errors[entry.id]}</p>}
             <div className="flex justify-end gap-2">
-              {errors[entry.id] && <button type="button" disabled={locked} className="rounded border border-subtle px-2 py-1" onClick={() => void apply([{ id: entry.id, quote: entry.quote, instruction: entry.comment }])}>Retry comment</button>}
-              {onRemoveComment && <button type="button" aria-label={`Delete comment ${index + 1}`} disabled={locked} onClick={() => onRemoveComment(entry.id)}>Delete</button>}
+              {errors[entry.id] && <button type="button" disabled={locked} className="rounded border border-subtle px-2 py-1" onClick={() => void apply([{ id: entry.id, quote: entry.quote, instruction: entry.comment }])}>{t('planReview.retryComment')}</button>}
+              {onRemoveComment && <button type="button" aria-label={t('planReview.deleteComment', { index: index + 1 })} disabled={locked} onClick={() => onRemoveComment(entry.id)}>{t('planReview.delete')}</button>}
             </div>
         </div>
       ))}
       </div>
-      <label className="text-label-sm" htmlFor={`${storageKey}-feedback`}>Overall feedback (optional)</label>
-      <textarea id={`${storageKey}-feedback`} data-plan-exit-feedback aria-label="Overall feedback" rows={2} value={feedback} disabled={locked}
-        placeholder={`Anything to change across the whole ${documentLabel}?`}
+      <label className="text-label-sm" htmlFor={`${storageKey}-feedback`}>{t('planReview.overallFeedbackOptional')}</label>
+      <textarea id={`${storageKey}-feedback`} data-plan-exit-feedback aria-label={t('planReview.overallFeedback')} rows={2} value={feedback} disabled={locked}
+        placeholder={t(documentLabel === 'plan' ? 'planReview.wholePlan' : 'planReview.wholeDocument')}
         onChange={event => updateFeedback(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !locked) { event.preventDefault(); submit() } }}
         className="min-h-[56px] max-h-28 w-full shrink-0 resize-y rounded-md border border-subtle bg-background px-2.5 py-2 text-label" />
       {errors.feedback && <p role="alert" className="m-0 text-label-sm text-destructive">{errors.feedback}</p>}
       </div>
       <div className="flex shrink-0 items-center justify-between gap-2">
-        <span className="text-label-sm text-tertiary">{pending.length ? `${pending.length} comment${pending.length === 1 ? '' : 's'} waiting` : 'Select text to add a comment.'}</span>
+        <span className="text-label-sm text-tertiary">{pending.length ? t('planReview.waiting', { count: pending.length }) : t('planReview.selectTextToAddAComment')}</span>
         {locked ? <button type="button" className="rounded border border-subtle px-3 py-1.5 text-label" onClick={() => {
           cancelled.current = true
           void onEdit('cancel').catch(error => setNotice(error instanceof Error ? error.message : String(error)))
-        }}>Cancel edit</button> : <button type="button" data-plan-exit-submit disabled={!pending.length && !feedback.trim()} onClick={submit}
-          className="rounded-md bg-accent-solid px-3 py-1.5 text-label text-on-accent disabled:opacity-60">Submit</button>}
+        }}>{t('planReview.cancelEdit')}</button> : <button type="button" data-plan-exit-submit disabled={!pending.length && !feedback.trim()} onClick={submit}
+          className="rounded-md bg-accent-solid px-3 py-1.5 text-label text-on-accent disabled:opacity-60">{t('planReview.submit')}</button>}
       </div>
       </div>
       </div>

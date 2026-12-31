@@ -110,6 +110,26 @@ describe('make and piece', () => {
     expect([drawn, a!.makeId === b!.makeId]).toEqual([1, true])
   })
 
+  it('a page that takes long is drawn once for each version', async () => {
+    let from: string | null = 'version 3'
+    runner = new RunnerPublications({ configDir: dir, workspace: () => ({ id: 'w', rootPath: dir }), diskFull: () => full, mayLeave: async () => mayLeave, used: () => {}, now: () => now, draw: async () => (drawn++, page()), drawnFrom: async () => from })
+    const first = made(await runner.make({ creationId: 'c1' }))
+    expect(made(await runner.make({ creationId: 'c1' }))).toEqual(first)
+    expect(drawn).toBe(1)
+    // Another creation that is like it, another version, a rule that forbids it now, and one that was forgotten
+    await runner.make({ creationId: 'c2' })
+    expect(drawn).toBe(2)
+    from = 'version 4'
+    expect(made(await runner.make({ creationId: 'c1' })).makeId).not.toBe(first.makeId)
+    expect(drawn).toBe(3)
+    mayLeave = false
+    expect(await runner.make({ creationId: 'c1' })).toEqual({ state: 'none', problem: 'not_allowed' })
+    mayLeave = true
+    now += PUBLICATION_MADE_KEPT_MS + 1
+    await runner.make({ creationId: 'c1' })
+    expect(drawn).toBe(4)
+  })
+
   it('why there is none', async () => {
     const problem = async () => ((await runner.make({ creationId: 'c1' })) as { problem?: string }).problem
     page = () => { throw new ArtifactPageNotBuiltError(1) }

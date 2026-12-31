@@ -153,6 +153,25 @@ describe('that is repaired', () => {
     expect((await w.list()).findings.map((found) => found.id)).toEqual([id])
   })
 
+  test('opens again when the release with the repair is taken back and the older one goes on with it', async () => {
+    const one = w.group(NAME, [2, 3])
+    await w.look([one])
+    const { finding: { id } } = await w.finding(NAME)
+    await w.released('1.0.0', { projectVersion: 1 })
+    const { version } = await takeOver(one.id)
+    await w.released('1.1.0', { projectVersion: version, takenBack: true })
+    const at = w.j.m.w.clock.now
+    const with10 = (last: number) => ({ ...w.group(NAME, [2, 3, 1], {}, { versions: [{ version: '1.0.0', cases: 6, last: new Date(last).toISOString() }] }), id: one.id })
+    await w.after(DAY_MS)
+    // it was done before that release went
+    await w.look([with10(at - 60_000)])
+    expect((await w.get(id)).finding).toMatchObject({ state: 'repaired', repairedIn: version })
+    await w.look([with10(at + 60_000)])
+    const { finding, events } = await w.get(id)
+    expect(finding).toMatchObject({ state: 'back', repairedIn: null })
+    expect(events[0]).toMatchObject({ what: 'back', back: 'taken_back', release: '1.0.0' })
+  })
+
   test('somewhere else, such as in a document, is back with the next case', async () => {
     const one = w.group(NAME, [3])
     await w.look([one])

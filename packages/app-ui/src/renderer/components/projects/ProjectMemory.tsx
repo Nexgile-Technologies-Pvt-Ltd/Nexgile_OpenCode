@@ -13,6 +13,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { Eraser, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -34,7 +35,7 @@ interface ProjectMemorySectionProps {
 function formatDate(ms: number | undefined): string | undefined {
   if (!ms) return undefined
   try {
-    return new Date(ms).toLocaleString()
+    return new Date(ms).toLocaleString(shownLocale())
   } catch {
     return undefined
   }

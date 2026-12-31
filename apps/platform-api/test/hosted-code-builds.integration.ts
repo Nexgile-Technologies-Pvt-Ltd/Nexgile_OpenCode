@@ -3,6 +3,7 @@
  * machine, the storage, a worker or the switch goes away in the middle. The machines hold real files of made-up repositories (helpers/hosted-code-world.ts).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { INDEX_FORMAT_VERSION } from '@nexgile/shared/codebase-index'
 import { PortableIndex } from '@nexgile/shared/codebase-index/portable'
 import { CLAIM_MS, IN_A_MACHINE, SILENT_MS } from '../src/code-index/hosted/build.ts'
 import { openKey } from '../src/code-index/hosted/keys.ts'
@@ -75,7 +76,7 @@ describe('a repository that is connected', () => {
     expect(await h.row(id)).toMatchObject({ state: 'ready', doing: null, step: null, error: null, graph_error: null, ask: null, due_at: null, claim: null, upload_id: null, tries: 0 })
     expect(await h.files(id)).toMatchObject([
       { kind: 'graph', commit_sha: commit, object_state: 'ready', files: 2 },
-      { kind: 'index', commit_sha: commit, object_state: 'ready', files: 2, version: 1 },
+      { kind: 'index', commit_sha: commit, object_state: 'ready', files: 2, version: INDEX_FORMAT_VERSION },
     ])
     const index = await stored(A(), id, 'index')
     // What the storage holds says nothing of the code, and is the file that the machine made once it is opened
@@ -211,13 +212,17 @@ describe('a push', () => {
 })
 
 describe('when something fails', () => {
-  test('the Git host refuses: told as it is, not asked again and again, and a push begins at once', async () => {
+  test('the Git host refuses: told as it is, tried once more after two minutes and not again and again, and a push begins at once', async () => {
     const { id, commit } = await indexed()
     h.w.clock.now += BETWEEN_BUILDS_MS
     h.code.says = (a) => (a.kind === 'pack' ? { state: 'failed', code: 'auth_failed' } : null)
     await push(id, FILES)
     await h.settle({ ms: 10_000 })
     expect(await h.row(id)).toMatchObject({ state: 'failed', error: 'auth_failed', tries: 1 })
+    expect((await h.row(id))!.due_at.getTime() - h.w.clock.now).toBeLessThanOrEqual(2 * 60_000)
+    h.w.clock.now += 2 * 60_000
+    await h.settle({ ms: 10_000 })
+    expect(await h.row(id)).toMatchObject({ state: 'failed', error: 'auth_failed', tries: 2 })
     // The index of before is still there, with its commit
     expect(await commits(id)).toEqual({ index: commit, graph: commit })
     const asked = h.code.of('pack').length
@@ -520,5 +525,21 @@ describe('what goes', () => {
     expect(((await h.w.t.admin`select state from objects where id = any(${`{${objects.join(',')}}`}::uuid[])`) as Array<{ state: string }>).map((o) => o.state)).toEqual(['deleting', 'deleting'])
     await h.settle({ max: 120 })
     expect(await commits(id)).toEqual({ index: commit, graph: commit })
+  })
+
+  test('a release that reads code in another way makes each index again, once a day at most while its machine is still of the release before', async () => {
+    const { id, commit } = await indexed()
+    const old = () => h.w.t.admin`update hosted_code_files set version = ${INDEX_FORMAT_VERSION - 1} where repository_id = ${id} and kind = 'index'`
+    await old()
+    expect((await h.sweep(true)).older).toBe(0)
+    h.w.clock.now += 25 * 3_600_000
+    expect((await h.sweep()).older).toBe(0)
+    expect((await h.sweep(true)).older).toBe(1)
+    // The one of before answers until then
+    expect((await h.files(id)).map((f) => f.object_state)).toEqual(['ready', 'ready'])
+    await h.settle({ max: 120 })
+    expect((await h.files(id)).find((f) => f.kind === 'index')).toMatchObject({ version: INDEX_FORMAT_VERSION, commit_sha: commit })
+    await old()
+    expect((await h.sweep(true)).older).toBe(0)
   })
 })

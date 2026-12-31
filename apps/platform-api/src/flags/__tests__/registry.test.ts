@@ -42,6 +42,8 @@ describe('the registry', () => {
       ['cloud.start_outside', false, '2027-06-28'],
       // DOR-9: commands in the comments of pull requests, off until the owner turns it on
       ['cloud.comment_commands', false, '2027-06-28'],
+      // CLI-1: the terminal program, off until the owner turns it on
+      ['cloud.terminal_program', false, '2027-06-28'],
       // AUT-1: off until the test walk of #2299
       ['cloud.task_starts', false, '2027-06-20'],
       // DOR-7: off until its steps on #2294 are done
@@ -74,14 +76,19 @@ describe('the registry', () => {
       ['cloud.person_budgets', false, '2027-06-27'],
       // CTL-3: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.own_roles', false, '2027-06-28'],
+      // AUT-7: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.workstream_goal', false, '2027-06-28'],
       // CTL-6: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.rule_sets', false, '2027-06-28'],
       // CTL-13: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.message_rules', false, '2027-06-28'],
       // CLI-10: off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.settings_api', false, '2027-06-28'],
+      // EVR-5: off until the plan "Cowork without gaps" (#2293) is done
+      ['cloud.languages', false, '2027-06-28'],
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
+      ['cloud.shared_chats', false, '2027-06-28'],
       ['cloud.web_editor', false, '2027-06-28'],
       // SHW-5: a page changed by hand, off until the owner turns it on
       ['cloud.page_edits', false, '2027-06-28'],
@@ -1053,6 +1060,7 @@ describe('the registry', () => {
       'codeIndex.get',
       'codeIndex.list',
       'codeIndex.remove',
+      'codeIndex.search',
       'codeIndex.update',
       'codeSearches.continue',
       'codeSearches.estimate',
@@ -1180,6 +1188,9 @@ describe('the registry', () => {
       'network.systems.uses',
       'orgs.containers.get',
       'orgs.containers.set',
+      // EVR-5: the language of the app for an organisation
+      'orgs.language.get',
+      'orgs.language.set',
       'orgs.members.rights',
       // EVR-1: messages on phones (what a person calls about their own devices asks the flag itself)
       'orgs.people.change', 'orgs.people.file', 'orgs.people.get', 'orgs.people.list', 'orgs.people.setShown', 'orgs.push.get',
@@ -1282,6 +1293,8 @@ describe('the registry', () => {
       'security.settings.set',
       'security.sources.add', 'security.sources.change', 'security.sources.list', 'security.sources.project', 'security.sources.projects', 'security.sources.read', 'security.sources.remove',
       'settingsApi.change', 'settingsApi.check', 'settingsApi.create', 'settingsApi.delete', 'settingsApi.get', 'settingsApi.kinds', 'settingsApi.list', 'settingsApi.managed', 'settingsApi.unmark',
+      // SHW-4: one chat, shared; the list, ending it and the rules are not gated
+      'sharedChats.answer', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.look', 'sharedChats.ofChat', 'sharedChats.open', 'sharedChats.say',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',
@@ -1335,7 +1348,11 @@ describe('the registry', () => {
       'side-services:set': 'cloud.side_services',
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',
+      'threads:actOnGoal': 'cloud.workstream_goal',
+      'threads:getGoal': 'cloud.workstream_goal',
       'threads:sendMessage': 'cloud.tasks.start',
+      'threads:setGoal': 'cloud.workstream_goal',
+      'threads:tryGoal': 'cloud.workstream_goal',
       'terminal:open': 'cloud.terminal',
       'terminal:write': 'cloud.terminal',
       'terminal:resize': 'cloud.terminal',

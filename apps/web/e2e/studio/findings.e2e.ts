@@ -221,6 +221,7 @@ test('a look that is turned on begins by itself, and so does the change for what
     await press(page, 'change-first').click()
     await page.getByRole('dialog').getByRole('textbox').first().fill('Be quick.')
     await press(page, 'try-own').click()
+    await expect(press(page, 'working')).toBeVisible()
     const { id } = await runtime.take('improve')
     const { before, ways, ...rest } = repairs()
     await runtime.tried(id, { ...rest, before, ways: [{ ...ways![0]!, runs: before }] })

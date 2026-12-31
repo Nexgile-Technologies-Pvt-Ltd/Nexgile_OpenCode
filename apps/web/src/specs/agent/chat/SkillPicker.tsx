@@ -374,7 +374,7 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
           {...(open && flat.length > 0 ? { 'aria-controls': listId } : {})}
           {...(activeId ? { 'aria-activedescendant': activeId } : {})}
           // a request of several lines, as **Draft with agent** writes one, is seen whole
-          className={`field-sizing-content w-full rounded-md border bg-background px-2 py-1.5 ${isDocked ? 'max-h-40 min-h-16' : 'max-h-[40dvh] min-h-17'} text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
+          className={`chat-question-box field-sizing-content w-full rounded-md border bg-background px-2 py-1.5 ${isDocked ? 'max-h-40 min-h-16' : 'max-h-[40dvh] min-h-17'} text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
           data-chat-question=""
         />
         {open && state && (

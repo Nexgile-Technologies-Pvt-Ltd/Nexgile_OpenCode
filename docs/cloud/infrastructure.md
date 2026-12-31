@@ -3,7 +3,8 @@
 The staging and production environments of Cloud and Specs: what they are made of, how they are built and changed,
 who may do what, how each secret is set and rotated, and the addresses customers allow-list (OPS-02, #416). The code
 is in [`infra/tofu`](../../infra/tofu/README.md); its README has every module's contract and the differences between
-clouds. The desktop app uses none of this.
+clouds. The desktop app uses none of this. The settings of an organisation as files of the same tools are another thing:
+[settings as code](settings-as-code.md).
 
 ## Status
 

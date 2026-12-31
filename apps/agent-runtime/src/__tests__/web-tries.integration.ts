@@ -19,6 +19,9 @@ let t: TestInstallation
 let program: Program
 const who = {} as Record<'ada' | 'otto' | 'bea' | 'audrey' | 'sam', TestCaller>
 
+/** `finance` runs no code of its own: its places for code would stand beside those for browsers. */
+const WITHOUT_CODE = { finance: ['sealed_box'] } as const
+
 beforeAll(async () => {
   web = await startFakeWeb()
   const line = (settings: object, more: object = { test: true }) => JSON.stringify({ kind: 'web', settings: { sites: ['customs.example.test', 'post.example.test'], ...settings }, ...more })
@@ -36,7 +39,7 @@ beforeAll(async () => {
     .replace(/^( {2}sales:\n)/m, `$1    features: [web, sealed_box]\n    connections: { press: ${line(search('brave'), { test: true, ...BRAVE })} }\n`)}network:
   otherProxies: [{ hosts: [.example.test], proxy: "${web.url}" }]
   certificates: [./web.pem]
-`)
+`, undefined, { off: WITHOUT_CODE })
   await writeFile(join(t.folder, 'web.pem'), web.authority.certificate)
   program = await t.start({ fetch: undefined, env: { ...t.env, BRAVE_KEY: KEYS.brave, PERPLEXITY_KEY: KEYS.perplexity } })
   Object.assign(who, {

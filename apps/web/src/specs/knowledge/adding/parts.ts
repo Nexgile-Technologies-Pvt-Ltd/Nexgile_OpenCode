@@ -5,7 +5,7 @@
  */
 import { OBJECT_PART_TYPE, type PlatformClient } from '@nexgile/platform-client'
 import { bytesOf } from '../../../host/files/file-gone'
-import type { UploadFile } from '../../../host/files/large-files'
+import type { UploadFile } from '../../../host/files/signed-request'
 import { codeOf } from '../../../shell/errors'
 
 /** How often a part that arrived damaged, or an upload that the storage forgot, is begun again before the file is given up. */

@@ -207,7 +207,7 @@ export default function ModelPage({ project, version, read, mayEdit, onReload, o
         )}
         {choice && at && (
           <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <Why choice={choice} busy={doing.busy} onAsk={mayEdit && at.isThere && at.takesQuestions ? askModel : null} />
+            <Why choice={choice} testsHref={testsHref} busy={doing.busy} onAsk={mayEdit && at.isThere && at.takesQuestions ? askModel : null} />
             {choice.picked.length > 0 && <IntoDraft choice={choice} take={writes(choice.picked[0]!)} hints={hints} hrefOf={(id) => modelPath(slug, project.id, id, choice.place)} />}
           </div>
         )}

@@ -656,10 +656,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRaisings: { call: (tx, ids) => store.listRaisings(tx, ids.caseId), answer: [] },
   listClassMarks: { call: (tx, ids) => store.listClassMarks(tx, ids.caseId), answer: [] },
   askLowerClass: { call: (tx, ids) => store.askLowerClass(tx, { id: 'change', of: { caseId: ids.caseId }, runId: ids.runId, from: 'protected', to: null, reason: 'x', askedBy: PERSON, at }).then((row) => row?.id), answer: 'change' },
+  forgetClassWords: { call: (tx, ids) => store.forgetClassWords(tx, [ids.runId]), answer: undefined },
+  deleteClassWords: { call: (tx, ids) => store.deleteClassWords(tx, [ids.runId]), answer: undefined },
   getClassChange: { call: (tx) => store.getClassChange(tx, 'change'), answer: null },
   listClassChanges: { call: (tx) => store.listClassChanges(tx, 'open'), answer: [] },
   endClassChange: { call: (tx) => store.endClassChange(tx, 'change', { decision: 'withdrawn', by: PERSON, at }), answer: false },
   lowerClass: { call: (tx, ids) => store.lowerClass(tx, ids.caseId, { to: null, changeId: 'change', at }), answer: null },
+  holdDocumentClass: { call: (tx) => store.holdDocumentClass(tx, HANDBOOK), answer: null },
   setFileClass: { call: (tx) => store.setFileClass(tx, 'file-1', { class: 'protected', rank: 3, from: 'text' }), answer: false },
   classesOfFiles: { call: (tx) => store.classesOfFiles(tx, ['file-1']), answer: [] },
   classesOfShelves: { call: (tx) => store.classesOfShelves(tx, 'base', 'rules'), answer: [] },
@@ -2576,6 +2579,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countInbox: { call: (tx) => store.countInbox(tx, { personId: PERSON, who: ['operator'] }), answer: 0 },
   listApprovalsOfRun: { call: (tx, ids) => store.listApprovalsOfRun(tx, ids.runId), answer: [] },
   listApprovalsOfRequest: { call: (tx, ids) => store.listApprovalsOfRequest(tx, { runId: ids.runId, requestKey: 'refund/1' }), answer: [] },
+  listWantedInstead: { call: (tx, ids) => store.listWantedInstead(tx, ids.runId), answer: [] },
   listApprovalsAlike: { call: (tx) => store.listApprovalsAlike(tx, 'approval'), answer: [] },
   // a notice names no row by a key: the reader of the notice looks for it in the area
   addNotices: { call: (tx) => store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at), answer: undefined },
@@ -3494,7 +3498,7 @@ describe('no function reaches a row of another area', () => {
       const row = { id: OWN_INDEX.id, state: 'ready', name: OWN_INDEX.name, wholeTo: 0 }
       expect([await store.listOwnIndexes(tx, 'rules'), await store.readyOwnIndex(tx, OWN_INDEX), await store.stateOfOwnIndex(tx, OWN_INDEX.id)]).toMatchObject([[row], row, 'ready'])
       expect([await store.takeOwnIndex(tx, OWN_INDEX.id, { holder: 'another', at, until: at }), await store.holdOwnIndex(tx, OWN_INDEX.id, WRITES, new Date('2030-01-01'))]).toEqual([null, true])
-      expect([await store.sizeOfVectors(tx, OWN_INDEX), (await store.oneWritten(tx, OWN_INDEX))?.version, await store.countOwnIndex(tx, OWN_INDEX)]).toMatchObject([384, 1, { documents: 2, parts: 2 }])
+      expect([await store.sizeOfVectors(tx, OWN_INDEX), (await store.oneWritten(tx, OWN_INDEX))?.version, await store.countOwnIndex(tx, OWN_INDEX)]).toMatchObject([384, 1, { documents: 1, parts: 1 }])
       expect([(await store.documentsToWrite(tx, OWN_INDEX, 10)).map(({ document }) => document), await store.documentsToRemove(tx, OWN_INDEX, 10), (await store.documentsNotThere(tx, OWN_INDEX, 1, 10)).map(({ id }) => id)]).toEqual([[HANDBOOK], [{ document: GONE_DOCUMENT, numbers: [1], files: [] }], [HANDBOOK]])
       expect((await store.documentsThatFit(tx, { shelf: SHELF, edition: 1, among: [HANDBOOK] }, 10)).map(({ id }) => id)).toEqual([HANDBOOK])
     })

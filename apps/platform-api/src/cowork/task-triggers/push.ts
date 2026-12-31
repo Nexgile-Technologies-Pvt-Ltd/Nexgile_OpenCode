@@ -9,6 +9,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { TaskTrigger, TaskTriggerOf } from '@nexgile/platform-client'
+import { githubEventMark } from '@nexgile/shared/threads/github-events'
 import { THREAD_BRANCH_PREFIX } from '@nexgile/shared/threads/worktrees'
 import { connectionOf } from '../../automations/triggers/store.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -67,6 +68,7 @@ export function eventOfPush(push: Omit<Pushed, 'files' | 'change'>, repository: 
       title: `${repository.fullName}: push to ${push.branch}`, repository: repository.fullName, branch: push.branch, commit: push.after, before: push.before,
       files: files.slice(0, FILES_SHOWN).join(', '), ...(files.length > FILES_SHOWN ? { moreFiles: files.length - FILES_SHOWN } : {}), host: push.provider, link: page,
     },
+    mark: push.provider === 'github' ? githubEventMark('push', { branch: push.branch, commit: push.after }) : null,
     chainDepth: 0,
     by: null,
   }

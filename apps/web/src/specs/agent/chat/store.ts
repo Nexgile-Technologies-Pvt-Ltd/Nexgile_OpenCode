@@ -73,7 +73,7 @@
 import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatHelperEvent, type AgentChatMemory, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatStep, type AgentChatStepEvent, type AgentChatTask, type AgentChatTodoEvent, type AgentWrittenPage, type ApplyAgentChatProposalBody, type DepthCheck, type KnowledgeReadingNote, type ModelWord, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
-import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
+import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
 import { flagsStore } from '../../../shell/flags'

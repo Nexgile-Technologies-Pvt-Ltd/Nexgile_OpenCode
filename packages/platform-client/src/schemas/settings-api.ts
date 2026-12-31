@@ -20,9 +20,9 @@ export const SETTINGS_PROTECTED_DAYS = 1
  * (`settings-kinds.ts`), which only the server reads: a page asks `settingsApi.kinds`.
  */
 export const SETTINGS_KIND_NAMES = [
-  'organization', 'time-zone', 'messages', 'invitations', 'members', 'groups', 'roles', 'role-holders', 'guests', 'company-domain', 'single-sign-on', 'git',
+  'organization', 'time-zone', 'language', 'messages', 'invitations', 'members', 'groups', 'roles', 'role-holders', 'guests', 'company-domain', 'single-sign-on', 'git',
   'git-connections', 'git-sign-ins', 'repositories', 'signing-keys', 'comment-commands', 'reviews', 'approval-rules', 'wiki', 'repository-wikis',
-  'repository-templates', 'repository-names', 'secrets', 'network', 'network-systems', 'containers', 'previews', 'published-pages', 'addresses', 'ai-connections',
+  'repository-templates', 'repository-names', 'secrets', 'network', 'network-systems', 'containers', 'previews', 'published-pages', 'shared-chats', 'addresses', 'ai-connections',
   'ai-use', 'ai-policy', 'ai-models', 'ai-hosted-model', 'dictation', 'helpers', 'cowork-specs', 'web-search', 'pictures', 'skills-library',
   'knowledge-connections', 'knowledge-sources', 'person-sources', 'outside-actions', 'publish-targets', 'data-connections', 'chat-programs',
   'chat-rooms', 'ticket-answers', 'ticket-starts', 'budgets', 'group-budgets', 'budget-raises', 'group-choices', 'agent-limits', 'rule-sets',

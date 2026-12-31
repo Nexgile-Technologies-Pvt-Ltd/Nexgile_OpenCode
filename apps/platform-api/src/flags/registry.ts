@@ -309,6 +309,18 @@ export const FLAGS = [
     enforcedIn: '`commandsOn` of cowork/commands (webhooks.ts: no comment is taken; job.ts: one that waits does nothing). `cloud.start_outside` stops it too',
   },
   {
+    key: 'cloud.terminal_program',
+    description:
+      'The terminal program (CLI-1), an agent on a person\'s own computer: the page of the account with the download of `nexgile` and how to sign in with it, and its sign-in with a code that somebody types in the browser. Off: no page, the authorization server names no such sign-in and refuses it. The program on a computer works without this, and one that signed in stays signed in.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    enforcedIn: 'modules/oauth/device.ts (whoever has an organisation in which it is on), and the account page of the web app',
+  },
+  {
     key: 'cloud.task_starts',
     description:
       'What starts a scheduled task of a Cowork workspace from outside (#2299): its address, that any tool can send a message to, what came in for it, and starting it again. Off: the page of a task, its schedule and its runs are as before; an address answers 403 and nothing starts; addresses and messages stay.',
@@ -390,7 +402,7 @@ export const FLAGS = [
     created: '2026-12-31',
     expires: '2027-06-28',
     gates: { routes: Object.keys(HOSTED_CODE_ROUTES) },
-    enforcedIn: 'code-index/hosted (build.ts and sweep.ts: what is built; search.ts: what is asked)',
+    enforcedIn: 'code-index/hosted (build.ts and sweep.ts: what is built; search/: what is asked)',
   },
   {
     key: 'cloud.code_graph',
@@ -598,6 +610,19 @@ export const FLAGS = [
     enforcedIn: 'packages/db/src/own-roles.ts (each transaction says it to the database, whose functions own_rights, own_right_held and people_with_own_right answer "none" without it), authz/own-roles.ts and authz/authorize.ts, per organisation; the web app through useFlag',
   },
   {
+    key: 'cloud.workstream_goal',
+    description:
+      'A goal of a workstream that is a number (AUT-7): while on for an organisation, a person says on the page Goal what is measured (a command in the repository, a check of the Git host, a tool of a source), how far it should go, until when, what must not get worse, and what it may cost in a week. Each day or week the workspace measures it, looks what the merged work brought, and the coordinator chooses at most two pieces of work for agents, within the approvals that the workstream has. Off by default, until the release notes say it. Off: 403 FEATURE_DISABLED for its channels, no page, and a running workspace begins no round from its next heartbeat on; goals and their values stay in the workspace.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [RPC_CHANNELS.threads.GET_GOAL, RPC_CHANNELS.threads.SET_GOAL, RPC_CHANNELS.threads.ACT_ON_GOAL, RPC_CHANNELS.threads.TRY_GOAL] },
+    enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/workstream-goals.ts, through `enabledFeatures` of its heartbeat): no round begins, and nothing is started for a goal; the web app through useFlag',
+  },
+  {
     key: 'cloud.rule_sets',
     description:
       'Named sets of rules (CTL-6): while on for an organisation, whoever may manage them says in a set what differs from the organisation (models, permission mode, approvals, network, sources, skills, secrets, threads, merging, sharing, size) and gives it to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside. Where several meet, the strictest counts for each rule. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, no set holds for anybody, and a runner lets go of what it held with its next heartbeat; the sets and where they were given stay stored.',
@@ -635,6 +660,18 @@ export const FLAGS = [
     enforcedIn: 'the routes alone; the switch of what a setting is about holds besides (modules/settings-api/call.ts); the web app through useFlag',
   },
   {
+    key: 'cloud.languages',
+    description:
+      'The app in other languages (EVR-5): while on for an organisation, each of its people chooses the language of the app under Account, an owner or admin the one it starts with, and pages, dates, numbers and emails follow. The languages are translated by a machine and checked by a program; the page of the languages says who has read them. Specs and Studio stay in English. Off: everything is in English for everybody, and what was chosen stays stored.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['orgs.language.get', 'orgs.language.set'] },
+    enforcedIn: 'languages/index.ts (myLanguages: what me.get says, and that nobody chooses one; the language of an email); the web app shows English while me.get names no languages',
+  },
+  {
     key: 'cloud.previews',
     description:
       "Preview addresses (SHW-1): an app that runs in a workspace gets an address of its own, which people of the organisation open after they signed in. They share it with a click, comment on it, and find it in the pull request (SHW-2). Off by default until the preview domain and its certificate are there (PLATFORM_PREVIEWS_ADDRESS); it is turned on for one organisation at a time. While it is off nobody makes an address, those that were made lead nobody to an app (within seconds, also for who has one open), and the runners refuse what still comes; when it is on again they work as before.",
@@ -645,6 +682,19 @@ export const FLAGS = [
     expires: '2027-06-20',
     gates: { routes: ['previews.create', 'previews.list', 'previews.apps', 'previews.update', 'previews.end', 'previews.listAll', 'previews.endMany', 'previews.rules', 'previews.saveRules'] },
     enforcedIn: 'modules/previews/door.ts, handlers.ts (previews.open and previews.unlock) and making.ts (runner.previews.create), and the runner, through the heartbeat (apps/cloud-runner/src/previews.ts)',
+  },
+  {
+    key: 'cloud.shared_chats',
+    description:
+      'One chat of a workspace, shared with people or groups of the organisation (SHW-4): they read along on a page of its own, or write in it, without a place in the workspace and without seeing anything else of it; their page is a copy that the workspace sends, without secrets and without what was left out. Off by default, until the release notes say it. Off: nobody shares, reads or writes that way (403 feature_disabled) and the workspaces send nothing; what is shared stays as it is, and whoever shares it can still end it.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['sharedChats.ofChat', 'sharedChats.look', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.open', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.say', 'sharedChats.answer'] },
+    enforcedIn: 'cowork/shares/runner.ts, for what the runners send and get (runner.sharedChats.*); sharedChats.list, take, end and the rules work whatever this says; the web app through useFlag',
   },
   {
     key: 'cloud.web_editor',

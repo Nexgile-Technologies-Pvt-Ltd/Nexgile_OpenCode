@@ -90,6 +90,8 @@ export function openHere({ folder, env, start }: HereOptions): Here {
   mkdirSync(configDir, { recursive: true, mode: 0o700 })
   // The parts that are shared with the app ask the environment
   process.env.NEXGILE_CONFIG_DIR = configDir
+  // What goes away with this run leaves nothing in the key store of the system
+  if (place.isTemporary) process.env.NEXGILE_CREDENTIAL_STORE = 'file'
   giveTemporaryFolder(configDir)
   const where = folderOf(folder)
   const engine = new EngineConnection({ ...start, configDir, openPage })

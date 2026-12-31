@@ -20,6 +20,7 @@
  * browser storage, `console` or a crash report (`reportSettingsProblem` reports codes only).
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from './components/SettingsLoading'
 import type { AiConnection, AiKeyCheck, AiProviderType, Workspace } from '@nexgile/platform-client'
@@ -591,7 +592,7 @@ function WorkspaceScope({ id, form, busy, error, onChange }: {
       }
       return found
     })().then(
-      (found) => { if (current) setWorkspaces(found.sort((a, b) => a.name.localeCompare(b.name))) },
+      (found) => { if (current) setWorkspaces(found.sort((a, b) => a.name.localeCompare(b.name, shownLocale()))) },
       () => { if (current) setFailed(true) },
     )
     return () => { current = false }

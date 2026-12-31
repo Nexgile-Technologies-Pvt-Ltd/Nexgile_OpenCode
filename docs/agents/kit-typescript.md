@@ -417,7 +417,7 @@ The kit has six small packages of others beside it, so its file alone is not eno
 npm install ./nexgile-adk-1.8.0.tgz --cache ./npm-cache
 ```
 
-Carry the project over without its `node_modules`: the `package.json`, the `package-lock.json`, the file of the kit and the folder `npm-cache`, about 12 MB. There:
+Carry the project over without its `node_modules`: the `package.json`, the `package-lock.json`, the file of the kit and the folder `npm-cache`, about 14 MB. There:
 
 ```sh
 npm ci --offline --cache ./npm-cache

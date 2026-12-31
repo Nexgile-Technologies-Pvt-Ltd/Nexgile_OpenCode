@@ -28,6 +28,7 @@ import { idOf } from '../../apps/platform-api/test/fakes/fake-azure-git.ts'
 import { createFakeAzureDevOps, type AccessLevel, type FakeAzureDevOps, type ProjectRole } from '../../apps/platform-api/test/fakes/fake-azure-devops.ts'
 import { madeUpJobs } from '../../apps/platform-api/test/fakes/pipelines.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
+import { makeNews, NEWS_TAKES } from './made-up-news.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
 import { deliverHere } from './webhooks.ts'
 
@@ -214,15 +215,20 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
       },
     },
     comment: {
-      takes: '{ organisation, project, name, pullRequest: <number>, thread: <id>, body?, person?: <e-mail address>, status?: "active" | "fixed" | "wontFix" | "closed" | "byDesign" | "pending" }: an answer in a thread of a pull request, or another state of it',
+      takes: '{ organisation, project, name, pullRequest: <number>, body, person?: <e-mail address> }: a comment on a pull request; { …, thread: <id>, body?, person?, status?: "active" | "fixed" | "wontFix" | "closed" | "byDesign" | "pending" }: an answer in a thread of it, or another state of it',
       run(i) {
         const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
         const pr = need(repo.pullRequests.find(p => p.id === i.pullRequest), `the pull request ${i.pullRequest}`)
+        const email = String(i.person ?? 'person@example.test')
+        const said = () => ({ author: idOf(email), content: need(i.body, 'body') as string, type: 'text' as const, at: new Date().toISOString(), by: { displayName: email.split('@')[0]!, uniqueName: email } })
+        if (i.thread === undefined) {
+          const thread = { id: Math.max(0, ...repo.pullRequests.flatMap(p => p.threads.map(t => t.id))) + 1, status: 'active', deleted: false, comments: [{ id: 1, ...said() }] }
+          pr.threads.push(thread)
+          return { thread }
+        }
         const thread = need(pr.threads.find(t => t.id === i.thread), `the thread ${i.thread}`)
         if (i.status) thread.status = i.status
-        if (!i.body) return { thread }
-        const email = String(i.person ?? 'person@example.test')
-        thread.comments.push({ id: Math.max(...thread.comments.map(c => c.id)) + 1, author: idOf(email), content: i.body, type: 'text', parent: thread.comments[0]!.id, by: { displayName: email.split('@')[0]!, uniqueName: email } })
+        if (i.body) thread.comments.push({ id: Math.max(...thread.comments.map(c => c.id)) + 1, parent: thread.comments[0]!.id, ...said() })
         return { thread }
       },
     },
@@ -231,6 +237,14 @@ function commandsOf(azure: FakeAzureDevOps, server: () => SourceServer): Command
       run(i) {
         const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
         return { build: repo.build(need(i.branch, 'branch'), madeUpJobs(i.jobs), { policy: i.policy, pipeline: i.pipeline }) }
+      },
+    },
+    news: {
+      takes: `{ organisation, project, name, ${NEWS_TAKES}; its issues are the work items of \`work_item\``,
+      run(i) {
+        const repo = orgOf(i).repository(need(i.project, 'project'), need(i.name, 'name'))
+        if (!['run', 'deployment'].includes(i.what)) throw new BadCommand('Azure DevOps has runs and deployments; its issues are work items')
+        return makeNews({ news: repo.news, branch: repo.defaultBranch ?? 'main', shaOf: (branch) => repo.git.head(branch), person: (email) => ({ id: idOf(email), login: email, name: email.split('@')[0]! }) }, i)
       },
     },
     builds: {

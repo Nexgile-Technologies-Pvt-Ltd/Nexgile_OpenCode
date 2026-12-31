@@ -20,6 +20,7 @@ import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
+import { useTaken } from '../shell/use-taken'
 import { loadSignInMethods } from './email-sign-in'
 import { invitationSignInPath, otherAccountUrl } from './invitation-link'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
@@ -41,7 +42,7 @@ const takeToken = () => readInvitationToken(window, undefined, undefined, PENDIN
 export default function WayBackPage() {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
-  const [token, setToken] = useState(takeToken)
+  const [token, setToken] = useState(useTaken('wayBack', takeToken))
   const { state, session, error, refresh } = useSession()
   const [refused, setRefused] = useState<Refused | null>(null)
   const [isBusy, setBusy] = useState(false)

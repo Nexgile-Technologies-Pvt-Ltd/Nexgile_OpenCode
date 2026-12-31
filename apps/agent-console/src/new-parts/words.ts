@@ -42,8 +42,14 @@ export const lackingOf = (part: PartNow, all: ReadonlyMap<string, PartNow>): Lac
 /** Parts under it that no page can turn on: then this one cannot go on here either. */
 export const lockedUnder = (part: PartNow, all: ReadonlyMap<string, PartNow>): PartNow[] => part.lacks.flatMap((name) => all.get(name) ?? []).filter(({ fixed }) => fixed !== null)
 
-/** `for the code`: why the part needs it, from the list of the parts. */
-const whyOf = (name: string, need: Need): PartWords | null => partOf(name)?.needs?.find((one) => one.kind === need.kind && one.must === need.must)?.why ?? null
+/**
+ * `for the code`: why the part needs it, from the list of the parts. The Runtime says of a box that the part can do without it as soon as an account at another
+ * company can do its work, and the reason stays the same.
+ */
+function whyOf(name: string, need: Need): PartWords | null {
+  const all = partOf(name)?.needs?.filter(({ kind }) => kind === need.kind) ?? []
+  return (all.find(({ must }) => must === need.must) ?? all[0])?.why ?? null
+}
 
 /** `Needs a model for main, to understand a question.` */
 export function needWords(texts: Texts, name: string, need: Need): string {

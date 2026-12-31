@@ -18,7 +18,7 @@ import { logEvent } from './log.ts'
 /** Four beats: a platform that is away for a minute stops nobody. */
 export const STALE_MS = 120_000
 
-const RIGHT: Readonly<Record<PersonAct, CloudRight>> = { merge: 'cowork.merge', sources: 'cowork.sources.use', sign_ins: 'cowork.browser.sign_ins' }
+const RIGHT: Readonly<Record<PersonAct, CloudRight>> = { merge: 'cowork.merge', sources: 'cowork.sources.use', sign_ins: 'cowork.browser.sign_ins', threads: 'cowork.threads.start', commands: 'cowork.terminal' }
 
 const NOT_KNOWN = 'What the person may do here could not be read from the platform, so this was not done. Try again in a minute.'
 const GONE = 'The person who asked for this does not work in this workspace any more, so this was not done for them.'
@@ -26,6 +26,8 @@ const NO_RIGHT: Readonly<Record<PersonAct, string>> = {
   merge: 'The person you work for may not merge here: their roles in the organisation do not have the right "Merge". Nothing was merged. Do not try another way: say that the change is ready, and that somebody with this right merges it.',
   sources: 'The person you work for may not use connected sources here: their roles in the organisation do not have the right "Use sources". Do not try another way: go on without them, or say what is missing.',
   sign_ins: 'The person you work for may not use the browser\'s saved sign-ins and test accounts here: their roles in the organisation do not have the right "Use saved sign-ins of the browser".',
+  threads: 'The person you work for may not start work here: their roles in the organisation do not have the right "Start threads".',
+  commands: 'The person you work for may not run commands here: their roles in the organisation do not have the right "Use the terminal".',
 }
 
 type People = NonNullable<RunnerHeartbeatResponse['people']>

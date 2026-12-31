@@ -42,6 +42,13 @@ test('the menu of an administrator has every page once, in three groups and in o
   // what people ask about their own data is for operators and auditors, and the door for the help of the vendor is there as soon as somebody has set one up
   expect(every.filter((path) => !links.includes(path))).toEqual(['requests', 'help'])
   await expect(menu(page).getByRole('link', { name: 'Page for employees' })).toBeVisible()
+  // what each part does fills three screens, so the first page says how many there are, and shows them to somebody who wants to see them (#2211)
+  const on = main(page).getByRole('region', { name: 'New parts that are switched on here' })
+  await expect(on.getByRole('term').first()).toBeHidden()
+  const all = on.getByText(/^Show all \d+ parts$/)
+  await all.click()
+  await expect(on.getByRole('term')).toHaveCount(Number(/\d+/.exec(await all.innerText())![0]))
+  await expect(on.getByRole('term').last()).toBeVisible()
   await expectAccessible(page)
 
   await page.goto(`${bench.address}/areas/${WITHOUT}/overview`)

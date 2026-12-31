@@ -4,7 +4,8 @@
  *   BUN_CONFIG_MAX_HTTP_REQUESTS=4000 TEST_DATABASE_URL=postgres://… bun run scripts/measure-visitors.ts [talks] [seconds] [arrivals]
  *
  * It starts the program as a process of its own, with a made-up model that writes 50 words in three seconds. `talks` visitors, each from a network
- * of their own, open the page and write one message after the other, as fast as one person may. Each has its line open, as the window does. Then
+ * of their own, open the page and write one message after the other, one every `PACE` seconds: 10.5 without it, which is as fast as one person may.
+ * They do not begin in the same moment. Each has its line open, as the window does. Then
  * `arrivals` new ones come within a minute, a tenth of them from one network, where a riddle is asked. It prints how long the first word and the
  * whole answer took, what a send cost, what was refused and why, and the memory and the processor of the program.
  *
@@ -20,6 +21,8 @@ import { lampFiles, LampWorld, lampsIn, openLamps, Visitor } from '../src/__test
 const [talks = 100, seconds = 60, arrivals = 500] = process.argv.slice(2).map(Number)
 if (Number(process.env.BUN_CONFIG_MAX_HTTP_REQUESTS ?? 256) < (talks + arrivals) * 1.5) throw new Error(`Set BUN_CONFIG_MAX_HTTP_REQUESTS to ${(talks + arrivals) * 2}`)
 const processor = process.env.PROCESSOR
+/** Six messages in a minute are what one visitor may write. */
+const paceMs = Math.max(10.5, Number(process.env.PACE ?? 0)) * 1_000
 const quantile = (times: readonly number[], share: number): number => times.toSorted((a, b) => a - b)[Math.max(0, Math.ceil(times.length * share) - 1)] ?? 0
 const of = (times: readonly number[]) => ({ middle: `${quantile(times, 0.5).toFixed(0)} ms`, '95 of 100': `${quantile(times, 0.95).toFixed(0)} ms`, longest: `${quantile(times, 1).toFixed(0)} ms` })
 const statusOf = (pid: number): string => readFileSync(`/proc/${pid}/status`, 'utf8')
@@ -86,8 +89,10 @@ try {
   /** Says one thing and reads the answer to its end. */
   async function ask(visitor: Visitor, talk: string | null, last: number, into: Measured): Promise<{ talk: string; last: number } | null> {
     const from = performance.now()
-    const answer = await visitor.send('How do I change a bulb?', { talk })
-    if (answer.status !== 200) {
+    let answer = await visitor.send('How do I change a bulb?', { talk })
+    // others of the same network came in the meantime, so a harder riddle is asked
+    for (let more = 0; more < 5 && answer.body?.kind === 'riddle'; more++) answer = await visitor.send('How do I change a bulb?', { talk })
+    if (answer.status !== 200 || answer.body.talk === undefined) {
       const why = `${answer.status} ${answer.body?.error?.reason ?? answer.body?.error?.code ?? answer.body?.kind}`
       into.refused[why] = (into.refused[why] ?? 0) + 1
       return null
@@ -132,15 +137,14 @@ try {
   const steady = nothing()
   let busy = usedBy(pid)
   await Promise.all(Array.from({ length: talks }, async (_, n) => {
-    await Bun.sleep((n / talks) * 10_000)
+    await Bun.sleep((n / talks) * paceMs)
     const visitor = new Visitor(at, { network: `10.1.${n >> 8}.${n & 255}` })
     await open(visitor, steady)
     let now = null as { talk: string; last: number } | null
     for (const end = began + seconds * 1_000; performance.now() < end; ) {
       const from = performance.now()
       now = (await ask(visitor, now?.talk ?? null, now?.last ?? 0, steady)) ?? now
-      // six messages in a minute are what one visitor may write
-      await Bun.sleep(Math.max(0, 10_500 - (performance.now() - from)))
+      await Bun.sleep(Math.max(0, paceMs - (performance.now() - from)))
     }
   }))
   show('talks at the same time', steady, (performance.now() - began) / 1_000, usedBy(pid) - busy, { talks })

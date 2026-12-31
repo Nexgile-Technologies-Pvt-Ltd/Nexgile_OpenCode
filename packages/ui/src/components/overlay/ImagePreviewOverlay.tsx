@@ -183,7 +183,7 @@ export function ImagePreviewOverlay({
           }
           img.onerror = () => {
             if (cancelled) return
-            setError('Could not display this image.')
+            setError(t('preview.image.couldNotDisplayThisImage'))
             setIsLoading(false)
           }
           img.src = url
@@ -191,7 +191,7 @@ export function ImagePreviewOverlay({
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load image')
+          setError(err instanceof Error ? err.message : t('preview.image.failedToLoadImage'))
           setTooLarge(fileTooLargeOf(err))
           setIsLoading(false)
         }
@@ -200,14 +200,14 @@ export function ImagePreviewOverlay({
     return () => { cancelled = true }
   }, [isOpen, activeItem?.src, loadDataUrl, contentCache])
 
-  const errorBanner = useLoadErrorBanner({ label: 'Load Failed', message: error, tooLarge, filePath: activePath })
+  const errorBanner = useLoadErrorBanner({ label: t('preview.image.loadFailed'), message: error, tooLarge, filePath: activePath })
   const buttonClass = 'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-foreground/5 px-3 @max-[520px]/image-preview:px-2 text-label-sm font-medium hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40'
   const menuStyle = { zIndex: 'var(--z-floating-menu, 400)' }
   const header = (
     <div className="@container/image-preview shrink-0">
     <div data-testid="image-preview-toolbar" className="flex min-h-12 min-w-0 items-center gap-2 py-1 border-b border-foreground/5 bg-background px-3">
       <div className="flex min-w-0 flex-1 items-center gap-2 @max-[520px]/image-preview:hidden" title={displayName}>
-        <span className={`${buttonClass} pointer-events-none`}><Image className="size-4" /><span className="@max-[520px]/image-preview:sr-only">Image</span></span>
+        <span className={`${buttonClass} pointer-events-none`}><Image className="size-4" /><span className="@max-[520px]/image-preview:sr-only">{t('preview.image.image')}</span></span>
         <span className={`min-w-0 truncate text-label-sm text-secondary ${inPanel ? 'hidden' : '@max-[700px]/image-preview:hidden'}`}>{displayName}</span>
       </div>
       <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 @max-[520px]/image-preview:gap-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
@@ -232,7 +232,7 @@ export function ImagePreviewOverlay({
         </DropdownMenu>
         <button type="button" className={cn(buttonClass, 'w-6 rounded-l-none bg-transparent px-0 @max-[520px]/image-preview:px-0')} aria-label={t('overlay.zoomIn', { shortcut: modShortcut('+') })} title={t('overlay.zoomIn', { shortcut: modShortcut('+') })} disabled={!activeDataUrl || scale >= RICH_BLOCK_DEFAULTS.maxScale} onClick={() => zoomByStep('in')}><Plus className="size-4" /></button>
         </div>
-        <button type="button" className={cn(buttonClass, 'w-8 px-0 @max-[520px]/image-preview:px-0')} aria-label="Reset to 100%" title="Reset to 100%" disabled={!activeDataUrl || (scale === 1 && translate.x === 0 && translate.y === 0)} onClick={reset}><RotateCcw className="size-4" /></button>
+        <button type="button" className={cn(buttonClass, 'w-8 px-0 @max-[520px]/image-preview:px-0')} aria-label={t('preview.image.resetTo100')} title={t('preview.image.resetTo100')} disabled={!activeDataUrl || (scale === 1 && translate.x === 0 && translate.y === 0)} onClick={reset}><RotateCcw className="size-4" /></button>
         <div className="flex shrink-0 items-center rounded-full bg-foreground/5">
           {localFile && onOpenFileExternal && (
             <button type="button" className={cn(buttonClass, 'rounded-r-none bg-transparent')} onClick={() => onOpenFileExternal(activePath)}>
@@ -241,15 +241,15 @@ export function ImagePreviewOverlay({
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className={cn(buttonClass, 'px-2 bg-transparent')} aria-label="Open options" title="Open options"><ChevronDown className="size-4" /></button>
+              <button type="button" className={cn(buttonClass, 'px-2 bg-transparent')} aria-label={t('preview.image.openOptions')} title={t('preview.image.openOptions')}><ChevronDown className="size-4" /></button>
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end" style={menuStyle}>
-              {localFile && onRevealInFinder && <StyledDropdownMenuItem onSelect={() => onRevealInFinder(activePath)}><FolderOpen />{revealLabel ?? `Reveal in ${fileManagerName || 'file manager'}`}</StyledDropdownMenuItem>}
-              <StyledDropdownMenuItem onSelect={() => { void navigator.clipboard.writeText(activePath).catch(() => setError('Could not copy the image path.')) }}><Copy />{t('common.copyPath')}</StyledDropdownMenuItem>
+              {localFile && onRevealInFinder && <StyledDropdownMenuItem onSelect={() => onRevealInFinder(activePath)}><FolderOpen />{revealLabel ?? t('preview.image.revealIn', { manager: fileManagerName || 'file manager' })}</StyledDropdownMenuItem>}
+              <StyledDropdownMenuItem onSelect={() => { void navigator.clipboard.writeText(activePath).catch(() => setError(t('preview.image.couldNotCopyTheImagePath'))) }}><Copy />{t('common.copyPath')}</StyledDropdownMenuItem>
             </StyledDropdownMenuContent>
           </DropdownMenu>
         </div>
-        {!openDownloads && <button type="button" className={cn(buttonClass, 'w-8 px-0 @max-[520px]/image-preview:px-0')} aria-label="Download image" title="Download image" disabled={!activeDataUrl} onClick={() => {
+        {!openDownloads && <button type="button" className={cn(buttonClass, 'w-8 px-0 @max-[520px]/image-preview:px-0')} aria-label={t('preview.image.downloadImage')} title={t('preview.image.downloadImage')} disabled={!activeDataUrl} onClick={() => {
           if (!activeDataUrl) return
           const link = document.createElement('a')
           link.href = activeDataUrl
@@ -258,12 +258,12 @@ export function ImagePreviewOverlay({
         }}><Download className="size-4" /></button>}
         {(embedded || onOpenImageInSidePanel) && (
           <button type="button" className={cn(buttonClass, inPanel && 'w-8 px-0 @max-[520px]/image-preview:px-0')} disabled={!activeDataUrl}
-            aria-label={inPanel ? 'Expand image' : 'Open in side panel'} title={inPanel ? 'Expand image' : 'Open in side panel'}
+            aria-label={inPanel ? t('preview.image.expandImage') : t('preview.image.openInSidePanel')} title={inPanel ? t('preview.image.expandImage') : t('preview.image.openInSidePanel')}
             onClick={() => {
               if (embedded) { setExpanded(!expanded); return }
               if (activeDataUrl && onOpenImageInSidePanel?.({ filePath: activePath, dataUrl: activeDataUrl, title: displayName })) onClose()
             }}>
-            {inPanel ? <Expand className="size-4" /> : <><PanelRight className="size-4" /><span className="@max-[700px]/image-preview:hidden">Open in side panel</span></>}
+            {inPanel ? <Expand className="size-4" /> : <><PanelRight className="size-4" /><span className="@max-[700px]/image-preview:hidden">{t('preview.image.openInSidePanel')}</span></>}
           </button>
         )}
         <button type="button" className={cn(buttonClass, 'w-8 px-0 @max-[520px]/image-preview:px-0')} onClick={onClose} aria-label={t('common.closeEsc')} title={t('common.closeEsc')}><X className="size-4" /></button>
@@ -317,11 +317,11 @@ export function ImagePreviewOverlay({
       </div>
       {resolvedItems.length > 1 && (
         <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-1">
-          <span role="status" aria-label="Image position" className="text-label-sm tabular-nums text-muted-foreground">{activeIdx + 1}/{resolvedItems.length}</span>
-          <div role="group" aria-label="Image thumbnails" className="flex max-w-full gap-2 overflow-x-auto p-1">
+          <span role="status" aria-label={t('preview.image.imagePosition')} className="text-label-sm tabular-nums text-muted-foreground">{activeIdx + 1}/{resolvedItems.length}</span>
+          <div role="group" aria-label={t('preview.image.imageThumbnails')} className="flex max-w-full gap-2 overflow-x-auto p-1">
             {resolvedItems.map((item, index) => (
-              <button key={`${item.src}-${index}`} type="button" aria-label={`Show image ${index + 1}`} aria-current={index === activeIdx ? 'true' : undefined}
-                title={item.label || `Image ${index + 1}`}
+              <button key={`${item.src}-${index}`} type="button" aria-label={t('preview.image.showImage', { index: index + 1 })} aria-current={index === activeIdx ? 'true' : undefined}
+                title={item.label || t('preview.image.image2', { index: index + 1 })}
                 className={cn('flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', index === activeIdx ? 'border-accent ring-2 ring-accent' : 'border-foreground/15 opacity-60 hover:opacity-100')}
                 onClick={() => setActiveIdx(index)}>
                 {thumbnails[item.src] ? <img src={thumbnails[item.src]} alt="" className="size-full object-contain" draggable={false} /> : <Image className="size-5 text-muted-foreground" />}
@@ -349,7 +349,7 @@ export function ImagePreviewOverlay({
       onClose={onClose}
       align="center"
       className={`bg-background ${theme === 'dark' ? 'dark' : ''}`}
-      accessibleTitle="Image preview"
+      accessibleTitle={t('preview.image.imagePreview')}
       error={errorBanner}
       header={header}
     >

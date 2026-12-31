@@ -16,6 +16,7 @@ import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { isCaseHeld } from './area-files.ts'
 import { deleteSetRuns, forgetSetRuns } from './case-sets.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
+import { deleteClassWords, forgetClassWords } from './classes.ts'
 import { keepsAllAfterRestore } from './recovery.ts'
 import { eraseDocumentsOfCase } from './knowledge-bases.ts'
 import { forgetStepsInBases } from './knowledge-from-runs.ts'
@@ -87,6 +88,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetScores(tx, runIds)
   await deleteCaseTests(tx, runIds)
   await deleteSetRuns(tx, runIds)
+  await deleteClassWords(tx, runIds)
   await deleteWrongCases(tx, runIds)
   await forgetKeptChanges(tx, runIds)
   await forgetStepsInBases(tx, runIds)
@@ -148,6 +150,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at 
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
   await forgetSetRuns(tx, runs)
+  await forgetClassWords(tx, runs)
   await forgetMemoryOf(tx, caseId, runs, { caseKey: before.key, at })
   await forgetKeptChanges(tx, runs)
   await forgetKeptOfTry(tx, caseId)
@@ -188,6 +191,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
   await forgetSetRuns(tx, runs)
+  await forgetClassWords(tx, runs)
   await forgetMemoryOf(tx, caseId, runs, { at })
   await forgetStepsInBases(tx, runs)
   return runs

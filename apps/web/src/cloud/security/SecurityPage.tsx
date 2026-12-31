@@ -1,13 +1,15 @@
 /**
  * The page Security of Cowork, `/o/:orgSlug/agents/security` and `/o/:orgSlug/agents/security/:findingId` (SCN-1, docs/cloud/security-findings.md):
  * what is weak in the code of an organisation, from every source, once. On a wide screen the finding stands beside the list, else in its place.
- * What is searched and which finding is open stand in the address.
+ * What is searched and which finding is open stand in the address. What the searches for speed, unused code, tests and barriers found (SCN-5) is no weakness: it
+ * stands in views of its own, `?area=…`, each with its own numbers.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download, FileUp, Radar, ScanSearch, Search, Settings } from 'lucide-react'
-import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, isEndedCoworkThread, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingState } from '@nexgile/platform-client'
+import { CODE_FINDING_LIMITS as L, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, CODE_SEARCH_AREAS, CODE_SEARCHES, isEndedCoworkThread, type CodeFindingGroup, type CodeFindingNumbers, type CodeFindingRow, type CodeFindingState, type CodeQualityArea } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
+import { hintRoom } from '../../languages/hint-room'
 import { formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -25,7 +27,8 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { useMedia } from '../../specs/hooks/use-media'
 import { searchesPath } from '../searches/address'
-import { askedOf, isFiltered, isId, SCANNERS, scannersPath, securityPath, type Asked, type GroupsBy } from './asked'
+import { KIND_KEYS } from '../searches/words'
+import { askedOf, isFiltered, isId, otherView, SCANNERS, scannersPath, securityPath, viewOf, type Asked, type GroupsBy } from './asked'
 import { TakeFile, WriteFile } from './FileDialogs'
 import { FindingDetail, type DetailStep } from './FindingDetail'
 import { COLUMNS, FindingList } from './FindingList'
@@ -47,6 +50,10 @@ const REFRESH_MS = 60_000
 const REFRESH_WORKS_MS = 8_000
 const WIDE = '(min-width: 72rem)'
 const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans wrap-break-word text-foreground sm:px-8 sm:pt-6'
+
+const INTRO: Readonly<Record<CodeQualityArea, string>> = { speed: 'web.security.view.speed', unused: 'web.security.view.unused', tests: 'web.security.view.tests', accessibility: 'web.security.view.accessibility' }
+/** The search that fills a view. */
+const searchOf = (view: CodeQualityArea | null) => CODE_SEARCHES.find((one) => CODE_SEARCH_AREAS[one] === (view ?? 'security')) ?? 'weaknesses'
 
 function Numbers({ numbers, hrefOf }: { numbers: CodeFindingNumbers; hrefOf(asked: Partial<Asked>): string }) {
   const { t } = useTranslation()
@@ -77,6 +84,22 @@ function Chip({ isOn, onPress, children, name }: { isOn: boolean; onPress(): voi
   return <button type="button" aria-pressed={isOn} onClick={onPress} className={`${CHIP} ${isOn ? 'border-accent bg-accent-tint text-accent' : 'border-border bg-background hover:bg-fill-hover'}`} data-chip={name}>{children}</button>
 }
 
+/** Security, and beside it what the other searches found, once there is something. */
+function Views({ asked, numbers, onAsked }: { asked: Asked; numbers: CodeFindingNumbers | null; onAsked(next: Asked): void }) {
+  const { t } = useTranslation()
+  const view = viewOf(asked)
+  const others = (numbers?.areas ?? []).flatMap(({ area, open }) => { const one = viewOf({ area }); return one ? [{ area: one, open }] : [] })
+  const shown = view && !others.some(({ area }) => area === view) ? [...others, { area: view, open: 0 }] : others
+  if (shown.length === 0) return null
+  const ofSecurity = (numbers?.areas ?? []).reduce((sum, { area, open }) => sum + (viewOf({ area }) ? 0 : open), 0)
+  const all: ReadonlyArray<{ area: CodeQualityArea | null; name: string; open: number }> = [{ area: null, name: t('web.security.area.security'), open: ofSecurity }, ...shown.map((one) => ({ ...one, name: areaWord(t, one.area) }))]
+  return (
+    <div role="group" aria-label={t('web.security.view.label')} className="flex min-w-0 flex-wrap items-center gap-2" data-views={view ?? 'security'}>
+      {all.map(({ area, name, open }) => <Chip key={area ?? 'security'} name={`view-${area ?? 'security'}`} isOn={view === area} onPress={() => { if (view !== area) onAsked(otherView(asked, area)) }}>{name} <span className="tabular-nums">{formatNumber(open)}</span></Chip>)}
+    </div>
+  )
+}
+
 function Filters({ asked, numbers, onAsked }: { asked: Asked; numbers: CodeFindingNumbers | null; onAsked(next: Asked): void }) {
   const { t } = useTranslation()
   const id = useId()
@@ -84,7 +107,10 @@ function Filters({ asked, numbers, onAsked }: { asked: Asked; numbers: CodeFindi
   // the numbers are of all open ones: beside another filter they would be wrong
   const isPlain = !isFiltered({ ...asked, severity: null, area: null }) && asked.query === ''
   const count = (number: number) => isPlain && <span className="tabular-nums">{formatNumber(number)}</span>
-  const areas = (numbers?.areas ?? []).filter(({ area, open }) => open > 0 || area === asked.area)
+  const view = viewOf(asked)
+  const isView = (area: string) => viewOf({ area }) !== null
+  // a filter of the security view, for areas that a scanner brought
+  const areas = view ? [] : (numbers?.areas ?? []).filter(({ area, open }) => !isView(area) && (open > 0 || area === asked.area))
   const showsAreas = areas.length > 1 || areas.some(({ area }) => area !== 'security')
   const choice = (name: string, label: string, value: string | null, options: ReadonlyArray<readonly [string, string]>, onChange: (value: string | null) => void) => (
     <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1">
@@ -97,8 +123,9 @@ function Filters({ asked, numbers, onAsked }: { asked: Asked; numbers: CodeFindi
   const any = ['', t('web.security.filter.any')] as const
   return (
     <search className="flex min-w-0 flex-col gap-3" data-finding-filters="">
+      <Views asked={asked} numbers={numbers} onAsked={onAsked} />
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="relative flex w-full min-w-0 sm:w-72">
+        <span className="relative flex w-full min-w-0 sm:w-72" style={hintRoom(t('web.security.filter.find'))}>
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
           <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.security.filter.find')} placeholder={t('web.security.filter.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-find="" />
         </span>
@@ -134,10 +161,11 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const isWide = useMedia(WIDE)
   const isAlone = openId !== null && !isWide
   const hasSearches = useFlagOffByDefault('cloud.weakness_search', orgId) === 'on'
-  const numbers = useNumbers(client, orgId)
+  const view = viewOf(asked)
+  const numbers = useNumbers(client, orgId, asked)
   const read = useFindingList(client, orgId, asked.by || isAlone ? null : asked)
   const groups = useGroups(client, orgId, isAlone ? { ...asked, by: null } : asked)
-  const repairs = useRepairGroups(client, orgId, !isAlone)
+  const repairs = useRepairGroups(client, orgId, view, !isAlone)
   const { list } = read
   const rows = asked.by ? undefined : list?.items
   const shownId = openId ?? (isWide ? rows?.[0]?.id ?? null : null)
@@ -162,6 +190,12 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
     }
   }, [openId, isThere, isWide])
 
+  // a link that names only the finding shows it beside those that are found with it
+  const viewOfOpen = isThere && openId !== null && search === '' ? viewOf(detail.value!) : null
+  useEffect(() => {
+    if (viewOfOpen && openId !== null) navigateShell(securityPath(slug, { area: viewOfOpen }, openId), { replace: true })
+  }, [viewOfOpen, openId, slug])
+
   const { put, again: listAgain } = read
   const [numbersAgain, detailAgain, groupsAgain] = [numbers.again, detail.again, groups.again]
   const [offerAgain, batchesAgain] = [repairs.offer.again, repairs.batches.again]
@@ -180,7 +214,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   if (anyError) return <FeatureDisabledPage flag="cloud.findings" />
 
   const [mayWrite, mayRepair] = [numbers.value?.mayWrite ?? false, numbers.value?.mayRepair ?? false]
-  const scan = mayWrite && hasSearches && searchesPath(slug, { repositoryId: asked.repository, isStarting: true })
+  const scan = mayWrite && hasSearches && searchesPath(slug, { repositoryId: asked.repository, starting: searchOf(view) })
   const onAsked = (next: Asked) => navigateShell(securityPath(slug, next), { replace: true })
   const hrefOf = (id: string) => securityPath(slug, asked, id)
   const after = (answer: readonly CodeFindingRow[], words: string) => {
@@ -251,7 +285,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
       {finding && (
         <FindingDetail
           key={finding.id} finding={finding} isOther={detail.isOther} mayWrite={mayWrite && !detail.isOther} mayRepair={mayRepair} isPersonal={personal} myId={myId} busy={step.busy} heading={detailHeading} onStep={onStep}
-          hrefOf={hrefOf} likeHref={securityPath(slug, { group: finding.groupKey, state: 'all' })} onTake={() => { stay(); step.run(() => assign(myId)) }}
+          hrefOf={hrefOf} likeHref={securityPath(slug, { area: viewOf(finding), group: finding.groupKey, state: 'all' })} onTake={() => { stay(); step.run(() => assign(myId)) }}
         />
       )}
       {dialog === null && <Refused error={step.error} />}
@@ -262,14 +296,14 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
       {isAlone ? <ShellLink href={securityPath(slug, asked)} className={PROJECT_BACK} data-back-to-list=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('web.security.back')}</ShellLink> : (
         <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-8 gap-y-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('web.security.title')}</h1>
-            <p className={PAGE_DESCRIPTION}>{t('web.security.intro')}</p>
+            <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t(view ? KIND_KEYS[searchOf(view)].name : 'web.security.title')}</h1>
+            <p className={PAGE_DESCRIPTION}>{t(view ? INTRO[view] : 'web.security.intro')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {scan && <ShellLink href={scan} className={`${PRIMARY_BUTTON_CLASS} min-h-10 gap-2`} data-scan-now=""><ScanSearch aria-hidden="true" className="size-4" />{t('web.security.scan')}</ShellLink>}
             {mayWrite && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10 gap-2" data-take-in=""><FileUp aria-hidden="true" className="size-4" />{t('web.security.take.button')}</SecondaryButton>}
             {list !== null && list.total > 0 && !asked.by && <SecondaryButton onClick={() => setDialog({ kind: 'write' })} className="min-h-10 gap-2" data-write-out=""><Download aria-hidden="true" className="size-4" />{t('web.security.write.button')}</SecondaryButton>}
-            <ShellLink href={scannersPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10 gap-2`} data-open-scanners=""><Radar aria-hidden="true" className="size-4" />{t('web.security.scanners.title')}</ShellLink>
+            {!view && <ShellLink href={scannersPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10 gap-2`} data-open-scanners=""><Radar aria-hidden="true" className="size-4" />{t('web.security.scanners.title')}</ShellLink>}
             {numbers.value?.mayManage && <SecondaryButton onClick={() => setDialog({ kind: 'settings' })} className="min-h-10 gap-2" data-finding-settings=""><Settings aria-hidden="true" className="size-4" />{t('web.security.settings.button')}</SecondaryButton>}
           </div>
         </header>
@@ -285,15 +319,16 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
       {isAlone ? side : (
         <>
           {numbers.error !== null && <NotRead error={numbers.error} reading={numbers.reading} onRetry={numbers.again} />}
-          {numbers.value && !isNever && <Numbers numbers={numbers.value} hrefOf={(next) => securityPath(slug, next)} />}
+          {numbers.value && !isNever && <Numbers numbers={numbers.value} hrefOf={(next) => securityPath(slug, { ...next, area: view })} />}
           {isNever ? (
-            <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-8`} data-findings-never="">
+            <div className={`${CARD} flex flex-col items-start gap-3 px-5 py-8`} data-findings-never={view ?? 'security'}>
+              <Views asked={asked} numbers={numbers.value} onAsked={onAsked} />
               <h2 className="text-label-lg font-semibold">{t('web.security.never.title')}</h2>
-              <p className="max-w-3xl text-label text-secondary">{t(scan ? 'web.security.never.aboutScan' : mayWrite ? 'web.security.never.about' : 'web.security.never.aboutViewer')}</p>
+              <p className="max-w-3xl text-label text-secondary">{t(view ? (scan ? 'web.security.never.ofView' : 'web.security.never.ofViewOthers') : scan ? 'web.security.never.aboutScan' : mayWrite ? 'web.security.never.about' : 'web.security.never.aboutViewer')}</p>
               <div className="flex flex-wrap gap-2 empty:hidden">
                 {scan && <ShellLink href={scan} className={`${PRIMARY_BUTTON_CLASS} min-h-10`} data-scan-first="">{t('web.security.never.scan')}</ShellLink>}
-                {mayWrite && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10">{t('web.security.take.button')}</SecondaryButton>}
-                {numbers.value?.mayManage && <ShellLink href={scannersPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10`} data-first-scanner="">{t('web.security.scanners.add.button')}</ShellLink>}
+                {mayWrite && !view && <SecondaryButton onClick={() => setDialog({ kind: 'take' })} className="min-h-10">{t('web.security.take.button')}</SecondaryButton>}
+                {numbers.value?.mayManage && !view && <ShellLink href={scannersPath(slug)} className={`${SECONDARY_BUTTON_CLASS} min-h-10`} data-first-scanner="">{t('web.security.scanners.add.button')}</ShellLink>}
               </div>
             </div>
           ) : (
@@ -325,14 +360,14 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
                   <>
                     {groups.error !== null && <div className="px-3 pb-3 sm:px-4"><NotRead error={groups.error} reading={groups.reading} onRetry={groups.again} /></div>}
                     {!groups.value && groups.error === null && <div className="px-4 pb-4"><LoadingRows label={t('web.security.list.reading')} /></div>}
-                    {groups.value?.items.length === 0 && <Nothing isFiltered={isFiltered(asked)} orgSlug={slug} />}
+                    {groups.value?.items.length === 0 && <Nothing isFiltered={isFiltered(asked)} orgSlug={slug} view={view} />}
                     {groups.value && groups.value.items.length > 0 && <div className="border-t border-border"><Groups groups={groups.value.items} isOther={groups.isOther} hrefOf={(group) => securityPath(slug, { ...asked, by: null, ...asGroup(group) })} /></div>}
                   </>
                 ) : (
                   <>
                     {read.error !== null && <div className="px-3 pb-3 sm:px-4"><NotRead error={read.error} reading={read.reading} onRetry={() => read.again(true)} /></div>}
                     {!list && read.error === null && <div className="px-4 pb-4"><LoadingRows label={t('web.security.list.reading')} /></div>}
-                    {isEmpty && <Nothing isFiltered={isFiltered(asked)} orgSlug={slug} />}
+                    {isEmpty && <Nothing isFiltered={isFiltered(asked)} orgSlug={slug} view={view} />}
                     {list && list.items.length > 0 && (
                       <div aria-busy={read.isOther || undefined} className={read.isOther ? 'opacity-60' : ''}>
                         <div aria-hidden="true" className={`hidden border-y border-border bg-sunken px-4 py-1.5 text-label-sm font-medium text-secondary ${COLUMNS} ${mayWrite ? 'ps-12' : ''}`}><span>{t('web.security.list.finding')}</span><span>{t('web.security.list.foundBy')}</span><span>{t('web.security.list.state')}</span></div>
@@ -374,16 +409,16 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
 }
 
 /** The part of a finding that the list shows. */
-const rowOf = ({ id, repository, area, kind, cwe, severity, confidence, title, path, startLine, dependency, state, acceptedUntil, pullRequest, assignee, foundBy, openedAt, lastSeenAt, version }: CodeFindingRow): CodeFindingRow =>
-  ({ id, repository, area, kind, cwe, severity, confidence, title, path, startLine, dependency, state, acceptedUntil, pullRequest, assignee, foundBy, openedAt, lastSeenAt, version })
+const rowOf = ({ id, repository, area, kind, cwe, severity, confidence, title, path, startLine, dependency, amount, state, acceptedUntil, pullRequest, assignee, foundBy, openedAt, lastSeenAt, version }: CodeFindingRow): CodeFindingRow =>
+  ({ id, repository, area, kind, cwe, severity, confidence, title, path, startLine, dependency, amount, state, acceptedUntil, pullRequest, assignee, foundBy, openedAt, lastSeenAt, version })
 
 const asGroup = (group: CodeFindingGroup): Partial<Asked> => (group.repository ? { repository: group.repository.id } : { group: group.key })
-function Nothing({ isFiltered: isSome, orgSlug }: { isFiltered: boolean; orgSlug: string }) {
+function Nothing({ isFiltered: isSome, orgSlug, view }: { isFiltered: boolean; orgSlug: string; view: CodeQualityArea | null }) {
   const { t } = useTranslation()
   return (
     <p className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-6 text-label text-secondary" data-nothing-found="">
       {t(isSome ? 'web.security.list.nothing' : 'web.security.list.noneOpen')}
-      <ShellLink href={securityPath(orgSlug, isSome ? {} : { state: 'all' })} className={LINK}>{t(isSome ? 'web.security.filter.clear' : 'web.security.list.showAll')}</ShellLink>
+      <ShellLink href={securityPath(orgSlug, { area: view, ...(!isSome && { state: 'all' }) })} className={LINK}>{t(isSome ? 'web.security.filter.clear' : 'web.security.list.showAll')}</ShellLink>
     </p>
   )
 }

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { FirstStepsView, type FirstStepsViewProps } from '../FirstStepsDrawer'
-import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, firstStepTitle, hasFirstSteps, isAllDone, newlyDone, nextOf, stepPlace, waysOn } from '../first-steps'
+import { doneOf, FIRST_STEP_GROUPS, FIRST_STEP_WORDS, firstStepTitle, hasFirstSteps, isAllDone, isNewProduct, newlyDone, nextOf, stepPlace, waysOn } from '../first-steps'
 import type { FirstSteps } from '../use-first-steps'
 
 const with_ = (...done: ProjectFirstStep[]): ProjectFirstSteps['steps'] => PROJECT_FIRST_STEPS.map((step) => ({ step, done: done.includes(step) }))
@@ -45,6 +45,20 @@ describe('the steps', () => {
     expect(nextOf(with_('documents', 'requirement', 'design', 'work_items'), true)).toBe('code')
     expect(nextOf(with_('documents', 'code', 'requirement', 'design', 'work_items'), true)).toBe('build')
     expect(nextOf(with_(...PROJECT_FIRST_STEPS), true)).toBeNull()
+  })
+
+  test('WLK-1: a product is new while the agent offers to plan it or has begun; whoever writes the first page alone ends the offer at once', () => {
+    const [offered, begun, over] = [{ offer: true, run: null }, { offer: false, run: { step: 'features' } }, { offer: false, run: null }]
+    const isNew = (done: ProjectFirstStep[], plan: Parameters<typeof isNewProduct>[1], next: Partial<ProjectFirstSteps['next']> = {}) => isNewProduct(answer(done, { next: { ...NOTHING, ...next } }), plan)
+    expect(isNew([], offered)).toBe(true)
+    expect(isNew(['documents'], offered)).toBe(true)
+    // read before somebody began a page: the offer still stands in this window, and the steps know better
+    expect(isNew(['documents'], offered, { requirement: { slug: 'basket', title: 'Basket', begins: 'requirements' } })).toBe(false)
+    expect(isNew(['documents', 'requirement'], offered)).toBe(false)
+    // a run that is under way writes the pages itself
+    expect(isNew(['documents', 'requirement', 'design'], begun)).toBe(true)
+    expect(isNew(['documents', 'code'], begun)).toBe(false)
+    expect([isNew([], over), isNew([], null), isNewProduct(answer([], { steps: [] }), offered)]).toEqual([false, false, false])
   })
 
   test('all six are done, not five and not an empty list', () => {
@@ -171,6 +185,14 @@ describe('the drawer', () => {
       expect(html).not.toContain(': Connect your code"')
       expect(html).toContain('aria-label="Open: Write a requirement"')
     }
+  })
+
+  test('WLK-1: until it is known whether the product is new it waits: no step is called the next one and then loses it', () => {
+    const early = view({ now: answer(['documents']), isNew: null })
+    expect(early).toContain('data-first-steps-waiting')
+    expect(early).not.toContain('aria-current="step"')
+    expect(view({ now: answer(['documents']), isNew: true })).toMatch(/aria-current="step"[^>]*data-first-step="requirement"|data-first-step="requirement"[^>]*aria-current="step"/)
+    expect(view({ now: answer(['documents']), isNew: false })).toMatch(/aria-current="step"[^>]*data-first-step="code"|data-first-step="code"[^>]*aria-current="step"/)
   })
 
   test('before the first answer it waits; when that fails it says so in one line; when a later one fails the steps stay', () => {

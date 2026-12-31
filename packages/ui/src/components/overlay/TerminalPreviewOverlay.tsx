@@ -75,7 +75,7 @@ export function TerminalPreviewOverlay({
         variant: config.variant,
       }}
       title={description || ''}
-      error={error ? { label: 'Command Failed', message: error } : undefined}
+      error={error ? { label: t('preview.terminal.commandFailed'), message: error } : undefined}
       embedded={embedded}
       className="bg-foreground-3"
     >

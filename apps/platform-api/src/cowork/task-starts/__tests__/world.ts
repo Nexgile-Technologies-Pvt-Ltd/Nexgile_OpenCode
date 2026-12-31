@@ -12,6 +12,7 @@ import { dbAuthorizer, ResourceGrantRegistry } from '../../../authz/authorize.ts
 import type { FlagKey } from '@nexgile/platform-client'
 import { changeFlag } from '../../../flags/store.ts'
 import type { RunnerPrincipal } from '../../../http/context.ts'
+import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { JobRegistry, RetryJobAt } from '../../../jobs/registry.ts'
 import { workspaceGrantResolver } from '../../../modules/runners/access.ts'
@@ -111,9 +112,10 @@ export interface StartsWorld {
   close(): Promise<void>
 }
 
-export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line'] } = {}): Promise<StartsWorld> {
-  const w = await orgsWorld()
-  const c = await twoOrgs(w, tag)
+/** `on`: a world that a test has already, with what its app has besides; it stays when this one closes. */
+export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']; on?: { w: OrgsWorld; c: TwoOrgContext; deps: Partial<AppDeps> } } = {}): Promise<StartsWorld> {
+  const w = o.on?.w ?? (await orgsWorld())
+  const c = o.on?.c ?? (await twoOrgs(w, tag))
   const A = c.orgA.id
   const B = c.orgB.id
   const none = await w.signIn(uniqueEmail(`${tag}-none`, 'a.test'))
@@ -136,7 +138,7 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
       }
     },
   }) as RunnerControl
-  const app = w.app({ deps: { runnerControl, runnerCalls: { ...w.deps.runnerCalls, ...spaces.runner.deps }, authorizer: dbAuthorizer(w.t.db, { grants }) } })
+  const app = w.app({ deps: { ...o.on?.deps, runnerControl, runnerCalls: { ...w.deps.runnerCalls, ...spaces.runner.deps }, authorizer: dbAuthorizer(w.t.db, { grants }) } })
   const env: TaskStartsEnv = { ...taskStartsEnvOf(app.deps), line: o.line, runnerCalls: spaces.runner.deps }
   const registry = new JobRegistry()
   registerTaskStartJobs(registry, () => env)
@@ -216,7 +218,7 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
     async close() {
       removeSink()
       removeLimitSinks()
-      await w.close()
+      if (!o.on) await w.close()
     },
   }
   await world.flag(true)

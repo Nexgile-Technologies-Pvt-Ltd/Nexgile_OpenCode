@@ -1027,8 +1027,8 @@ actions:
       en: "As Markdown. Each block has a mark, such as [b14-k3x9q7m2a], that names it in a change. With tabs, tables, footnotes, pictures, open comments and proposals."
       de: "Als Markdown. Jeder Block hat eine Marke, etwa [b14-k3x9q7m2a], die ihn bei einer Änderung nennt. Mit Tabs, Tabellen, Fußnoten, Bildern, offenen Kommentaren und Vorschlägen."
     words:
-      en: [read a google doc, text of a document, what does the contract say, open the minutes, read a report, comments in a document, content of a google document]
-      de: [Google-Dokument lesen, Text eines Dokuments, was steht im Vertrag, Protokoll öffnen, Bericht lesen, Kommentare in einem Dokument, Inhalt eines Google-Dokuments]
+      en: [read a google doc, text of a document, what does the contract say, open the minutes, read a report, comments in a document, content of a google document, what does the Google document say]
+      de: [Google-Dokument lesen, Text eines Dokuments, was steht im Vertrag, Protokoll öffnen, Bericht lesen, Kommentare in einem Dokument, Inhalt eines Google-Dokuments, was steht im Google-Dokument]
     docs: https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/get
     changes: false
     right: &docs_read https://www.googleapis.com/auth/documents.readonly
@@ -1138,8 +1138,8 @@ actions:
       en: "From Markdown: headings, lists with boxes to tick, tables, links, bold, italic, code. [[page break]] begins a new page."
       de: "Aus Markdown: Überschriften, Listen mit Kästchen, Tabellen, Links, fett, kursiv, Code. [[page break]] beginnt eine neue Seite."
     words:
-      en: [new google doc, write a report, write minutes, create a document from text, document about a case, draft a contract]
-      de: [neues Google-Dokument, Bericht schreiben, Protokoll schreiben, Dokument aus Text erstellen, Dokument über einen Fall, Vertrag entwerfen]
+      en: [new google doc, write a report, write minutes, create a document from text, document about a case, draft a contract, start an empty Google document, write a letter in Google Docs]
+      de: [neues Google-Dokument, Bericht schreiben, Protokoll schreiben, Dokument aus Text erstellen, Dokument über einen Fall, Vertrag entwerfen, ein leeres Google-Dokument anlegen, einen Brief in Google Docs schreiben]
     docs: https://developers.google.com/workspace/docs/api/how-tos/overview
     changes: true
     undo: trash-made-document
@@ -1184,8 +1184,8 @@ actions:
       en: "Everywhere where the words stand, or at one block. The new words look like the old ones, and nothing else changes. Without words, the whole text of the block is another one."
       de: "Überall, wo die Wörter stehen, oder an einem Block. Die neuen Wörter sehen aus wie die alten, und sonst ändert sich nichts. Ohne Wörter wird der ganze Text des Blocks ein anderer."
     words:
-      en: [change the price in a contract, correct a typo in a document, edit a google doc, reword a paragraph, update a date in a document, rewrite a sentence]
-      de: [Preis im Vertrag ändern, Tippfehler im Dokument korrigieren, Google-Dokument bearbeiten, Absatz umformulieren, Datum im Dokument ändern, Satz umschreiben]
+      en: [change the price in a contract, correct a typo in a document, edit a google doc, reword a paragraph, update a date in a document, rewrite a sentence, replace a word everywhere in the document, other name in the whole document, swap a name for another one]
+      de: [Preis im Vertrag ändern, Tippfehler im Dokument korrigieren, Google-Dokument bearbeiten, Absatz umformulieren, Datum im Dokument ändern, Satz umschreiben, ein Wort überall im Dokument ersetzen, anderer Name im ganzen Dokument, einen Namen gegen einen anderen tauschen]
     docs: &docs_change https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/batchUpdate
     changes: true
     undo: put-text-back
@@ -1239,8 +1239,8 @@ actions:
       en: "New blocks from Markdown, also lists and tables: below a block, above it, or at the beginning or the end of the document."
       de: "Neue Blöcke aus Markdown, auch Listen und Tabellen: unter einem Block, darüber oder am Anfang oder Ende des Dokuments."
     words:
-      en: [add a paragraph to a document, append to the minutes, new section in a report, add a clause, write at the end of a google doc]
-      de: [Absatz ergänzen, an das Protokoll anhängen, neuer Abschnitt im Bericht, Klausel ergänzen, ans Ende eines Google-Dokuments schreiben]
+      en: [add a paragraph to a document, append to the minutes, new section in a report, add a clause, write at the end of a google doc, add a paragraph to the document]
+      de: [Absatz ergänzen, an das Protokoll anhängen, neuer Abschnitt im Bericht, Klausel ergänzen, ans Ende eines Google-Dokuments schreiben, dem Dokument einen Absatz hinzufügen]
     docs: *docs_change
     changes: true
     undo: put-text-back
@@ -1273,8 +1273,8 @@ actions:
       en: "A paragraph, a heading, a point of a list or a whole table. It can be put back, but its comments are gone."
       de: "Einen Absatz, eine Überschrift, einen Listenpunkt oder eine ganze Tabelle. Er kann zurückgeholt werden, aber seine Kommentare sind weg."
     words:
-      en: [remove a paragraph, delete a clause, take a section out of a document, remove a table from a document]
-      de: [Absatz entfernen, Klausel streichen, Abschnitt aus einem Dokument nehmen, Tabelle aus einem Dokument entfernen]
+      en: [remove a paragraph, delete a clause, take a section out of a document, remove a table from a document, take a paragraph out of the document]
+      de: [Absatz entfernen, Klausel streichen, Abschnitt aus einem Dokument nehmen, Tabelle aus einem Dokument entfernen, einen Absatz aus dem Dokument nehmen]
     docs: *docs_change
     changes: true
     undo: put-text-back
@@ -1299,8 +1299,8 @@ actions:
       en: "Of a block or of words in it: a heading, a list, the side, bold, italic, underlined, code or a link. The words stay."
       de: "Von einem Block oder von Wörtern darin: Überschrift, Liste, Ausrichtung, fett, kursiv, unterstrichen, Code oder Link. Die Wörter bleiben."
     words:
-      en: [make it bold, turn into a heading, make a bulleted list, add a link to words, format a google doc, center a title]
-      de: [fett machen, zur Überschrift machen, Aufzählung daraus machen, Wörter verlinken, Google-Dokument formatieren, Titel zentrieren]
+      en: [make it bold, turn into a heading, make a bulleted list, add a link to words, format a google doc, center a title, make the heading bold and bigger]
+      de: [fett machen, zur Überschrift machen, Aufzählung daraus machen, Wörter verlinken, Google-Dokument formatieren, Titel zentrieren, die Überschrift fett und größer machen]
     docs: https://developers.google.com/workspace/docs/api/how-tos/format-text
     changes: true
     undo: put-text-back
@@ -1364,8 +1364,8 @@ actions:
       en: "With its texts. The row of the heads is bold and stands again on each page."
       de: "Mit ihren Texten. Die Zeile der Überschriften ist fett und steht auf jeder Seite wieder."
     words:
-      en: [insert a table into a document, open points as a table, list of prices in a report, table in a google doc]
-      de: [Tabelle in ein Dokument einfügen, offene Punkte als Tabelle, Preisliste im Bericht, Tabelle in einem Google-Dokument]
+      en: [insert a table into a document, open points as a table, list of prices in a report, table in a google doc, put a table into the document, add a table with columns and rows to the document]
+      de: [Tabelle in ein Dokument einfügen, offene Punkte als Tabelle, Preisliste im Bericht, Tabelle in einem Google-Dokument, eine Tabelle in das Dokument einfügen, eine Tabelle mit Spalten und Zeilen einfügen]
     docs: &docs_tables https://developers.google.com/workspace/docs/api/how-tos/tables
     changes: true
     undo: put-text-back
@@ -1540,8 +1540,8 @@ actions:
       en: "A PNG, JPEG or GIF of the case, at most 20 MB and 25 million dots. No address of it is opened to anybody."
       de: "Ein PNG, JPEG oder GIF aus dem Fall, höchstens 20 MB und 25 Millionen Punkte. Es wird dafür nichts freigegeben."
     words:
-      en: [photo into a document, chart in a report, logo in a google doc, put an image into the minutes]
-      de: [Foto in ein Dokument, Diagramm im Bericht, Logo in ein Google-Dokument, Bild ins Protokoll setzen]
+      en: [photo into a document, chart in a report, logo in a google doc, put an image into the minutes, put a picture into the document, add our logo]
+      de: [Foto in ein Dokument, Diagramm im Bericht, Logo in ein Google-Dokument, Bild ins Protokoll setzen, ein Bild in das Dokument einfügen, unser Logo einsetzen]
     docs: https://developers.google.com/workspace/docs/api/how-tos/images
     changes: true
     undo: put-text-back
@@ -1631,7 +1631,7 @@ actions:
     when_named: true
     title: { en: Write the header, de: Die Kopfzeile schreiben }
     about: { en: "What stands at the top of every page, in place of what stood there. An empty text takes the header away.", de: "Was oben auf jeder Seite steht, statt dem, was dort stand. Ein leerer Text entfernt die Kopfzeile." }
-    words: { en: [header of a document, name of the company on every page], de: [Kopfzeile eines Dokuments, Firmenname auf jeder Seite] }
+    words: { en: [header of a document, name of the company on every page, company name at the top of each page], de: [Kopfzeile eines Dokuments, Firmenname auf jeder Seite, Firmenname oben auf jeder Seite] }
     docs: *docs_change
     changes: true
     undo: put-text-back
@@ -1651,7 +1651,7 @@ actions:
     when_named: true
     title: { en: Write the footer, de: Die Fußzeile schreiben }
     about: { en: "What stands at the foot of every page, in place of what stood there. An empty text takes the footer away.", de: "Was unten auf jeder Seite steht, statt dem, was dort stand. Ein leerer Text entfernt die Fußzeile." }
-    words: { en: [footer of a document, address at the bottom of every page], de: [Fußzeile eines Dokuments, Adresse unten auf jeder Seite] }
+    words: { en: [footer of a document, address at the bottom of every page, page number at the bottom of each page], de: [Fußzeile eines Dokuments, Adresse unten auf jeder Seite, Seitenzahl unten auf jeder Seite] }
     docs: *docs_change
     changes: true
     undo: put-text-back
@@ -1671,7 +1671,7 @@ actions:
     when_named: true
     title: { en: Add a footnote, de: Eine Fußnote einfügen }
     about: { en: "Behind words of a block, or at its end. Google counts the footnotes itself.", de: "Hinter Wörtern eines Blocks oder an seinem Ende. Google zählt die Fußnoten selbst." }
-    words: { en: [note at the foot of a page, name a source in a report, explain a word in a document], de: [Anmerkung am Fuß einer Seite, Quelle im Bericht nennen, Wort im Dokument erklären] }
+    words: { en: [note at the foot of a page, name a source in a report, explain a word in a document, give a sentence a footnote], de: [Anmerkung am Fuß einer Seite, Quelle im Bericht nennen, Wort im Dokument erklären, einem Satz eine Fußnote geben] }
     docs: https://developers.google.com/workspace/docs/api/how-tos/footnotes
     changes: true
     undo: put-text-back
@@ -1711,7 +1711,7 @@ actions:
     when_named: true
     title: { en: Fill a place with a name, de: Eine benannte Stelle füllen }
     about: { en: "Every place with this name gets the text, and keeps its name for the next time.", de: "Jede Stelle mit diesem Namen bekommt den Text und behält ihren Namen fürs nächste Mal." }
-    words: { en: [update the total in a report, put a value into a named range, fill the field in the document again], de: [Summe im Bericht aktualisieren, Wert in einen benannten Bereich setzen, Feld im Dokument neu füllen] }
+    words: { en: [update the total in a report, put a value into a named range, fill the field in the document again, fill in the contract template], de: [Summe im Bericht aktualisieren, Wert in einen benannten Bereich setzen, Feld im Dokument neu füllen, die Vertragsvorlage ausfüllen] }
     docs: *named
     changes: true
     undo: put-text-back
@@ -1734,8 +1734,8 @@ actions:
     title: { en: Write a comment, de: Einen Kommentar schreiben }
     about: { en: "At a block, or at words in it. The text of the document stays as it is.", de: "An einem Block oder an Wörtern darin. Der Text des Dokuments bleibt, wie er ist." }
     words:
-      en: [comment on a document, ask a question in a google doc, remark at a clause, assign a comment to somebody]
-      de: [Dokument kommentieren, Frage im Google-Dokument stellen, Anmerkung an einer Klausel, Kommentar jemandem zuweisen]
+      en: [comment on a document, ask a question in a google doc, remark at a clause, assign a comment to somebody, leave a remark in the document]
+      de: [Dokument kommentieren, Frage im Google-Dokument stellen, Anmerkung an einer Klausel, Kommentar jemandem zuweisen, eine Anmerkung im Dokument hinterlassen]
     docs: &docs_comments https://developers.google.com/workspace/docs/api/how-tos/comments
     changes: true
     undo: take-comment-back
@@ -1843,8 +1843,8 @@ actions:
     title: { en: Propose a change, de: Eine Änderung vorschlagen }
     about: { en: "Other words, which people see beside the old ones. The document changes only when somebody takes them over.", de: "Andere Wörter, die man neben den alten sieht. Das Dokument ändert sich erst, wenn jemand sie übernimmt." }
     words:
-      en: [suggest an edit in a google doc, suggestion mode, propose another wording, track a change for review]
-      de: [Änderung im Google-Dokument vorschlagen, Vorschlagsmodus, andere Formulierung vorschlagen, Änderung zur Prüfung vormerken]
+      en: [suggest an edit in a google doc, suggestion mode, propose another wording, track a change for review, suggest another wording in the document]
+      de: [Änderung im Google-Dokument vorschlagen, Vorschlagsmodus, andere Formulierung vorschlagen, Änderung zur Prüfung vormerken, eine andere Formulierung im Dokument vorschlagen]
     docs: https://developers.google.com/workspace/docs/api/how-tos/suggestions
     changes: true
     undo: take-proposal-back
@@ -1880,7 +1880,7 @@ actions:
     when_named: true
     title: { en: Copy a document, de: Ein Dokument kopieren }
     about: { en: "With everything in it but its comments and proposals.", de: "Mit allem darin, aber ohne Kommentare und Vorschläge." }
-    words: { en: [duplicate a google doc, last contract as a start for a new one], de: [Google-Dokument duplizieren, letzten Vertrag als Anfang für einen neuen] }
+    words: { en: [duplicate a google doc, last contract as a start for a new one, new document from a template], de: [Google-Dokument duplizieren, letzten Vertrag als Anfang für einen neuen, neues Dokument aus einer Vorlage] }
     docs: https://developers.google.com/workspace/drive/api/reference/rest/v3/files/copy
     changes: true
     undo: trash-file
@@ -1899,8 +1899,8 @@ actions:
     title: { en: Save as PDF or Word, de: Als PDF oder Word speichern }
     about: { en: "It becomes a file of the case. The document stays as it is. At most 10 MB.", de: "Es wird eine Datei des Falls. Das Dokument bleibt, wie es ist. Höchstens 10 MB." }
     words:
-      en: [export a google doc, contract as pdf, word file of a document, download a document as pdf]
-      de: [Google-Dokument exportieren, Vertrag als PDF, Dokument als Word-Datei, Dokument als PDF herunterladen]
+      en: [export a google doc, contract as pdf, word file of a document, download a document as pdf, export the document as a PDF, get the document as a Word file]
+      de: [Google-Dokument exportieren, Vertrag als PDF, Dokument als Word-Datei, Dokument als PDF herunterladen, das Dokument als PDF speichern, das Dokument als Word-Datei holen]
     docs: https://developers.google.com/workspace/drive/api/guides/ref-export-formats
     changes: false
     right: *drive_read
@@ -1934,8 +1934,8 @@ actions:
     title: { en: Find tasks, de: Aufgaben finden }
     about: { en: "In one list or in all of them, by words, by day, and open or done ones.", de: "In einer Liste oder in allen, nach Wörtern, nach Tag und nach offen oder erledigt." }
     words:
-      en: [my tasks, open to-dos, what is due this week, overdue tasks, google tasks, what is still to do]
-      de: [meine Aufgaben, offene To-dos, was ist diese Woche fällig, überfällige Aufgaben, Google Tasks, was ist noch zu tun]
+      en: [my tasks, open to-dos, what is due this week, overdue tasks, google tasks, what is still to do, what is left on my Google task list]
+      de: [meine Aufgaben, offene To-dos, was ist diese Woche fällig, überfällige Aufgaben, Google Tasks, was ist noch zu tun, was steht noch auf meiner Google-Aufgabenliste]
     docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/list
     changes: false
     right: *tasks_read
@@ -1976,8 +1976,8 @@ actions:
     title: { en: Make a task, de: Eine Aufgabe anlegen }
     about: { en: "In the list of the account itself. Google Tasks keeps a day and no time, and gives a task to nobody else.", de: "In einer Liste des Kontos selbst. Google Tasks merkt sich einen Tag, keine Uhrzeit, und gibt niemand anderem eine Aufgabe." }
     words:
-      en: [new to-do, remind me to, put it on the list, add an open point to google tasks, task with a due day]
-      de: [neues To-do, erinnere mich an, auf die Liste setzen, offenen Punkt in Google Tasks eintragen, Aufgabe mit Fälligkeit]
+      en: [new to-do, remind me to, put it on the list, add an open point to google tasks, task with a due day, remind me with a Google task]
+      de: [neues To-do, erinnere mich an, auf die Liste setzen, offenen Punkt in Google Tasks eintragen, Aufgabe mit Fälligkeit, mich mit einer Google-Aufgabe erinnern]
     docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/insert
     changes: true
     undo: delete-task
@@ -2041,7 +2041,7 @@ actions:
     added: 2026-12-31
     when_named: true
     title: { en: Finish a task, de: Eine Aufgabe erledigen }
-    words: { en: [tick off a to-do, mark a google task as done, complete a task], de: [To-do abhaken, Google-Aufgabe als erledigt markieren, Aufgabe abschließen] }
+    words: { en: [tick off a to-do, mark a google task as done, complete a task, tick off a task on my list, the Google task is done], de: [To-do abhaken, Google-Aufgabe als erledigt markieren, Aufgabe abschließen, eine Aufgabe auf meiner Liste abhaken, die Google-Aufgabe ist erledigt] }
     docs: &task_patch https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/patch
     changes: true
     undo: open-task-again
@@ -2112,7 +2112,7 @@ actions:
     when_named: true
     title: { en: Delete a task, de: Eine Aufgabe löschen }
     about: { en: "With everything below it. One that comes from a document or a chat goes there too, and for good.", de: "Mit allem, was unter ihr steht. Eine aus einem Dokument oder Chat verschwindet auch dort, und zwar endgültig." }
-    words: { en: [remove a to-do, delete a google task], de: [To-do entfernen, Google-Aufgabe löschen] }
+    words: { en: [remove a to-do, delete a google task, delete the task from its list], de: [To-do entfernen, Google-Aufgabe löschen, die Aufgabe von der Liste löschen] }
     docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/delete
     changes: true
     undo: bring-task-back
@@ -2146,7 +2146,7 @@ actions:
     added: 2026-12-31
     when_named: true
     title: { en: Make a list of tasks, de: Eine Aufgabenliste anlegen }
-    words: { en: [new to-do list, list for a project in google tasks], de: [neue To-do-Liste, Liste für ein Projekt in Google Tasks] }
+    words: { en: [new to-do list, list for a project in google tasks, make a second list for private tasks], de: [neue To-do-Liste, Liste für ein Projekt in Google Tasks, eine zweite Aufgabenliste anlegen] }
     docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists/insert
     changes: true
     undo: delete-task-list

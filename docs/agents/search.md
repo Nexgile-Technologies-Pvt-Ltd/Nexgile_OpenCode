@@ -168,6 +168,8 @@ On a machine in the cloud with four virtual processors (Intel Xeon, 2.1 GHz), 16
 
 No question was worse off with `both` than with words. Of 20 questions that the documents do not answer, 15 found nothing by meaning.
 
+**And in another store?** The same 60 questions, with the vectors in each [vector store of your company](knowledge-bases.md): 58 in every one in which the Runtime keeps the index. In an index that a company fills itself, where the store looks for the words in its own way, 55 or 56. Vertex AI RAG Engine and Neptune Database compare no vectors of ours in an index that a company fills. What these two find by themselves is not measured, because the made-up services know only words. All stores but the databases in PostgreSQL were made-up services here (`own-index-everywhere.integration.ts`). In 10,292 tries, nobody found a part that was not for them.
+
 **What do the settings of a knowledge base change?** The same 60 questions, and 20 that no document answers:
 
 | Settings | Right part among the first five | Right part first | Nothing found for the 20 |

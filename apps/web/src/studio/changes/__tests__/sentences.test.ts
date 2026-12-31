@@ -85,7 +85,7 @@ describe('a sign that nobody sees (#1625)', () => {
 describe('a sentence for each kind of change', () => {
   test('every pair of key and kind has one in every language, and there is none too many', () => {
     const sentences = Object.keys(en).filter((key) => key.startsWith('studio.changes.say.')).map((key) => key.slice('studio.changes.say.'.length))
-    const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'agent.team.helpers.changed.other_package', 'approval.own.added.alone', 'approval.own.changed.alone', 'approval.own.changed.together', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part',
+    const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'agent.added.public', 'agent.team.helpers.changed.other_package', 'approval.own.added.alone', 'approval.own.changed.alone', 'approval.own.changed.together', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part',
       'skill_file.added.program', 'skill_file.added.size', 'skill_file.changed.program', 'skill_file.changed.same_size', 'skill_file.changed.size', 'skill_file.removed.program', 'skill_file.removed.size', 'table_file.changed.same_size', 'template.changed.same_size']
     expect(PAIRS.length).toBeGreaterThan(450)
     expect(sentences.sort()).toEqual([...PAIRS, ...others].sort())
@@ -221,6 +221,9 @@ describe('what a person has to see first', () => {
       'This agent is new. The agent may also use the actions in its list, which can change something. What it may use: the read get-invoice and the action book-refund, which can change something. The most that one step may cost: EUR\u00a00.20.',
     )
     expect(said(change('agent.tools', 'added', { after: 'action:book-refund' }))).toBe('The agent may now use the action book-refund, which can change something.')
+    expect(said(change('agent', 'added', { after: { ...agent, mode: 'read', tools: ['read:get-invoice'], chat: { public: { tools: [] } } } }))).toStartWith(
+      'This agent is new, and people without an account can talk with it, once an administrator of the area opens it. The agent can only look things up.',
+    )
   })
 })
 

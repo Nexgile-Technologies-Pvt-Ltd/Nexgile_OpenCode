@@ -104,14 +104,15 @@ const Columns = ({ children, side }: { children: ReactNode; side: ReactNode }) =
   </div>
 )
 
-/** Why nothing can be changed, or where a change goes. */
-function Note({ page, slug }: { page: StudioContentRulesPage; slug: string }) {
+/** Why nothing can be changed, or where a change goes. `isApart`: a page of its own, where nothing else says that there is a draft. */
+function Note({ page, slug, isApart = false }: { page: StudioContentRulesPage; slug: string; isApart?: boolean }) {
   const { t } = useTranslation()
   if (page.isPersonal) return <Notice tone="info"><span data-rules-note="personal">{t('studio.contentRules.lacks.personal')} <ShellLink href={studioPath(slug)} className={LINK}>{t('studio.project.back')}</ShellLink></span></Notice>
   const { draft, newest, mayWrite } = page
   if (!mayWrite) return newest || draft ? null : <Notice tone="info"><span data-rules-note="nothing">{t('studio.contentRules.note.nothing')}</span></Notice>
   if (draft && draft.version.state !== 'draft') return <Notice tone="info"><span data-rules-note="waits">{t('studio.contentRules.note.waits', { number: draft.version.number })}</span></Notice>
   if (!draft) return <Notice tone="info"><span data-rules-note="new">{t(newest ? 'studio.contentRules.note.next' : 'studio.contentRules.note.first', { number: (newest?.version.number ?? 0) + 1 })}</span></Notice>
+  if (isApart) return <Notice tone="info"><span data-rules-note="draft">{t('studio.contentRules.note.draft', { number: draft.version.number })} <ShellLink href={studioContentRulesPath(slug)} className={LINK}>{t('studio.contentRules.note.toAsk')}</ShellLink></span></Notice>
   return null
 }
 
@@ -200,21 +201,21 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
       {page && !isSide && view === 'report' && <TimeReportPage client={client} orgId={orgId} slug={slug} page={page} asked={asked} mayReport={mayReport} />}
       {page && !isSide && view === 'personal' && (
         <>
-          <Note page={page} slug={slug} />
+          <Note page={page} slug={slug} isApart />
           <Refused error={notSaved} />
           <PersonalPage rules={rules} edit={editing} client={client} orgId={orgId} slug={slug} page={page} isSaving={isSaving} />
         </>
       )}
       {page && !isSide && view === 'models' && (
         <>
-          <Note page={page} slug={slug} />
+          <Note page={page} slug={slug} isApart />
           <Refused error={notSaved} />
           <JudgedPage rules={rules} edit={editing} client={client} orgId={orgId} slug={slug} page={page} isSaving={isSaving} />
         </>
       )}
       {page && !isSide && (view === 'sets' || (view === null && set !== null)) && (
         <>
-          <Note page={page} slug={slug} />
+          <Note page={page} slug={slug} isApart />
           <Refused error={notSaved} />
           {view === 'sets' ? <LawsPage rules={rules} edit={editing} page={page} slug={slug} sets={sets} set={set} />
             : <SetPage key={set} id={set!} rules={rules} edit={editing} client={client} orgId={orgId} slug={slug} page={page} sets={sets} />}

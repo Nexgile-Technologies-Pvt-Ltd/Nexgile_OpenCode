@@ -3,9 +3,11 @@
  * how long they stay, and the holds that keep a case for a legal case. docs/agents/files.md#all-files-of-an-area is the page.
  */
 import { type Deletion, FILE_COLUMNS, type FileLine, filesCsv, type ListedFile, MOST_FILES_DELETED, TIGHT } from '@nexgile/agent-runtime/area-files'
+import { LARGE_KINDS, MEMORY_OF_READING } from '@nexgile/agent-runtime/documents'
 import { type AreaFilesFilter, getRecordTime, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { KIND_WORDS } from '@nexgile/agent-spec/file-kinds'
+import { ARCHIVE_LIMITS } from '@nexgile/file-readers/archive'
 import { z } from 'zod'
 import { givesParts } from '../area-settings/link-places.ts'
 import { HttpError } from '../http/errors.ts'
@@ -230,7 +232,7 @@ export const areaFileRoutes = [
     path: '/api/v1/areas/:area/files-space',
     who: SEES_TIME,
     ...FEATURE,
-    summary: 'How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.',
+    summary: 'How many files the area has, how much room they take and may take, how large one may be and what it takes to read one, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.',
     query: Filter,
     answer: z.object({
       files: z.number(),
@@ -244,6 +246,11 @@ export const areaFileRoutes = [
       time: TimeOfFiles,
       /** So many bytes one file may have that a person, a program or an event brings, and all files of one start together. `start` null: nobody counts them. */
       sizes: z.object({ file: z.int(), start: z.int().nullable() }),
+      /**
+       * What it takes to read a large one, by its kind. `memory`: so many bytes the process has at most that reads one of 100 MB. `pages`: so many pages that are pictures are read of one file.
+       * `inside`: so many bytes more than the archive itself all files in it may have together.
+       */
+      reading: z.array(z.object({ kind: z.enum(LARGE_KINDS), memory: z.int(), pages: z.int().nullable(), inside: z.int().nullable() })),
       /** From where the area takes links to files that stay in their system (`linkPlaces`, `files.link`). */
       links: z.object({
         places: z.array(z.object({ /** Its name, for programs. */ place: z.string(), title: z.string(), connection: z.string(), /** The folder. Null: all of what the connection leads to. */ below: z.string().nullable(), looksItself: z.boolean() })),
@@ -265,7 +272,9 @@ export const areaFileRoutes = [
       ])
       return {
         files, bytes, most, state: most === null || bytes < most * TIGHT ? 'free' as const : bytes < most ? 'tight' as const : 'full' as const, found: found && { files: found.files, bytes: found.bytes },
-        time: { ...time, recordDays: record?.days ?? null }, sizes: runtime.files.sizesOf(area), links: linksIn(runtime, area), timeZone: zoneOf(runtime, area),
+        time: { ...time, recordDays: record?.days ?? null }, sizes: runtime.files.sizesOf(area),
+        reading: LARGE_KINDS.map((kind) => ({ kind, memory: MEMORY_OF_READING[kind], pages: kind === 'scan' ? runtime.files.mostPages(area) : null, inside: kind === 'zip' ? ARCHIVE_LIMITS.allBytes : null })),
+        links: linksIn(runtime, area), timeZone: zoneOf(runtime, area),
       }
     },
   }),

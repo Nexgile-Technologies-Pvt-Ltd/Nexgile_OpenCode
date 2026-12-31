@@ -33,6 +33,7 @@ import { handleCodeHistory } from './handlers/code-history.ts';
 import { handleRepositoryWiki } from './handlers/repository-wiki.ts';
 import { handleDatabases } from './handlers/databases.ts';
 import { handleFetchLargeFile } from './handlers/large-files.ts';
+import { handleLookAt3dModel } from './handlers/look-at-3d-model.ts';
 import { handleAskHelpers } from './handlers/helpers.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleBatchStartWorkers } from './handlers/batch-start-workers.ts';
@@ -64,9 +65,10 @@ import { handleCreateTask } from './handlers/create-task.ts';
 import { handleProjectMemoryAppend, handleMemoryRead } from './handlers/project-memory.ts';
 import { handleProjectLibrarySave } from './handlers/project-library.ts';
 import { ReportIncidentSchema } from './incident-report.ts';
+import { MeasureSchema } from './measure.ts';
 import { memoryPolicyAllowsTool, PROJECT_MEMORY_TYPES, type SessionMemoryPolicy } from './memory.ts';
 import { handleUpdateFolderInstructions } from './handlers/folder-instructions.ts';
-import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleReportIncident, handleReportStep, handleTryCommand, handleTryItOut, handleTryResult, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
+import { handleAddFolder, handleAskPerson, handleRecommendSetup, handleChangeInstructions, handleDoneWhenProgress, handleMeasure, handleReportIncident, handleReportStep, handleTryCommand, handleTryItOut, handleTryResult, handleListThreads, handleMessageProject, handleMessageThread, handlePlanThreads, handleProposeThreads, handleRemoveFolder, handleReportToProject, handleRequestFolder, handleResolveThread, handleRunApp, handleScheduleTask, handleStartAttempts, handleStartThread, handleStopThread } from './handlers/threads.ts';
 import {
   handleListPages,
   handleGetPage,
@@ -355,6 +357,12 @@ export const DatabaseAnswerSchema = z.object({
 
 export const FetchLargeFileSchema = z.object({
   path: z.string().describe('The file whose content you need: its absolute path, or its path from the working folder.'),
+});
+
+export const LookAt3dModelSchema = z.object({
+  path: z.string().describe('The .gltf, .glb, .stl or .obj file: its absolute path, or its path from the working folder.'),
+  sides: z.array(z.enum(['corner', 'front', 'back', 'left', 'right', 'above', 'below'])).max(7).optional()
+    .describe('From where to look. Leave it out for a corner, the front, above and the right.'),
 });
 
 /** LIV-3: offered to the Specs agent while its answer may have helpers. */
@@ -1318,6 +1326,8 @@ In your answer to the person, say the number, how it was counted, and when the d
 
   fetch_large_file: `Fetch the content of a file kept in Git LFS. In the checkout such a file is only a pointer: a few lines that begin with "version https://git-lfs.github.com/spec/v1". A pointer says nothing about the file, so call this when you need what is in it, then read the file at the same path. It works for source and documents up to 50 MB.`,
 
+  look_at_3d_model: `See a 3D model (glTF, GLB, STL or OBJ) from the sides you choose, with its size and its number of triangles. Use it to check a model that you made or changed, and before you say how one looks: its file does not show you that. To show a model to the person, link its file.`,
+
   ask_helpers: `Ask helpers to look into parts of your work at the same time. Give 1 to 4 tasks; each goes to a helper with a fresh memory that can only read: the project's documents, items, tests and knowledge files, and the code. The call ends when all of them have ended, and gives you what each one found, at most 2,000 words each.
 
 Use it when you have 6 or more documents to look through, or two or more questions that have nothing to do with each other: it is faster, and your own memory stays free. For less, read yourself. Split the work so that each part can be answered alone, and write into each task all that the helper has to know: the ids of the documents, what to look for, and what to tell you. When documents have to be compared with each other, give every pair to one helper, or have each helper tell you the statements to compare and compare them yourself.
@@ -1722,6 +1732,7 @@ Lead with the result. Keep each field short and concrete; state only what you ch
   done_when_progress: `Show the person where you are in your "Done when" lines: the one you work on now (working_on, its number, 1 for the first) and those you have met so far (met). Your thread's checklist shows it as you go: a check for each met line, a ring on the one you are on, the others still open. Call it when you start on a line and when you meet one; it does not end your turn, and your report still says, for each line, whether it is met and how you checked. When the person asks for more or changes what they asked for, pass lines: your whole list as it now stands, so the checklist shows the work as it is.`,
   report_step: `Say that a step of this run is over: "plan", "build" or "tests". People follow the run by its steps, and your summary is what they read. The app looks itself whether the step is done (two sub-tasks read and answered, files changed, the last run of the tests passed and nothing changed after it) and answers what is missing when it is not. Report a step again when its result changed, such as the tests after another change. It does not end your turn. The pull request is found by the app: there is nothing to report for it.`,
   report_incident: `Say what you found out about the alarm that this thread looks into: what is broken since when, at most three possible causes with what speaks for and against each, what a person should do now, and what you could not look at. People read it on their phone at night, in the channel of the incident and on its page, and the app draws the time line from it. Give each fact its source: where you saw it, and its address when the source gave you one. When the facts do not show the cause, set cause_found to false and say so. Call it again when you know more, or when a later message says that the alarm changed: the last one counts. It does not end your turn: call report_to_project after it.`,
+  measure: `Have a number of your repair kept, before it and after it, so that people see what it changed: questions to the database, coverage, barriers on a page, or whether the tests are green. You do not give the number. The app reads it from what a program said in this chat: a line \`MEASURED <number> <unit>\` that a test or a script printed (units: questions, requests, rounds, rows, kilobytes, milliseconds, lines), a coverage file, your last check-accessibility with browser_tool, or your last run of the tests. Measure on the code as you found it first (moment "before"), then repair, then in the same way again ("after"). When it cannot be measured, say with \`missing\` what was missing, and go on.`,
   try_it_out: `Have your change tried out in the running application, once its tests pass. The app starts the application from your checkout, and another agent, which does not know what you changed, tries each "Done when" line as a user would. You wait for it (a few minutes). The answer says which lines do not hold: find the cause, repair it, run the tests again, and call this again. When the answer says that all is well or that it cannot be tried here, go on with the pull request.`,
   try_result: `Record what you found out about one line, or about one thing that a user would do wrong. Do something in the application first: a result without anything done since the last one is refused. Record a line again when you see something else later; the last result counts.`,
   try_command: `Run a command to try out what was built, as somebody who uses it would. It runs in the folder of the code, which cannot be changed, without a network; it is stopped after two minutes. You see the end of what it wrote and how it ended.`,
@@ -1969,6 +1980,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'database_answer', description: TOOL_DESCRIPTIONS.database_answer, inputSchema: DatabaseAnswerSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleDatabases('database_answer') },
   // RPO-11: offered where the host fetches files from Git LFS (includeLargeFiles); it changes nothing but the pointer in the checkout
   { name: 'fetch_large_file', description: TOOL_DESCRIPTIONS.fetch_large_file, inputSchema: FetchLargeFileSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleFetchLargeFile },
+  // SHW-8: it only reads the file
+  { name: 'look_at_3d_model', description: TOOL_DESCRIPTIONS.look_at_3d_model, inputSchema: LookAt3dModelSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleLookAt3dModel },
   // LIV-3: offered to the Specs agent while its answer may have helpers (includeHelpers); they only read
   { name: 'ask_helpers', description: TOOL_DESCRIPTIONS.ask_helpers, inputSchema: AskHelpersSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskHelpers },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
@@ -2029,6 +2042,7 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'message_project', description: TOOL_DESCRIPTIONS.message_project, inputSchema: MessageProjectSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMessageProject },
   { name: 'done_when_progress', description: TOOL_DESCRIPTIONS.done_when_progress, inputSchema: DoneWhenProgressSchema, executionMode: 'registry', safeMode: 'allow', handler: handleDoneWhenProgress },
   { name: 'report_incident', description: TOOL_DESCRIPTIONS.report_incident, inputSchema: ReportIncidentSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportIncident },
+  { name: 'measure', description: TOOL_DESCRIPTIONS.measure, inputSchema: MeasureSchema, executionMode: 'registry', safeMode: 'allow', handler: handleMeasure },
   { name: 'report_step', description: TOOL_DESCRIPTIONS.report_step, inputSchema: ReportStepSchema, executionMode: 'registry', safeMode: 'allow', handler: handleReportStep },
   { name: 'try_it_out', description: TOOL_DESCRIPTIONS.try_it_out, inputSchema: TryItOutSchema, executionMode: 'registry', safeMode: 'block', handler: handleTryItOut },
   { name: 'try_result', description: TOOL_DESCRIPTIONS.try_result, inputSchema: TryResultSchema, executionMode: 'registry', safeMode: 'allow', handler: handleTryResult },
@@ -2132,6 +2146,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   database_propose_note: 'always',
   database_answer: 'always',
   fetch_large_file: 'always',
+  look_at_3d_model: 'always',
   // /batch's workers (MSH-09, as Claude Code's /batch)
   batch_start_workers: 'always',
   // Rerun the journeys a web app's checks are saved as (BRW-09)
@@ -2197,6 +2212,7 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   done_when_progress: 'project',
   report_step: 'project',
   report_incident: 'project',
+  measure: 'project',
   try_it_out: 'project',
   try_result: 'always',
   try_command: 'always',
@@ -2230,7 +2246,7 @@ export const CODING_ONLY_TOOLS: ReadonlySet<string> = new Set(['pr_status', 'pr_
 export const OFFICE_TOOLS: ReadonlySet<string> = new Set(['office_list_documents', 'office_get_context', 'office_excel', 'office_powerpoint']);
 
 /** THR-04 / THR-10 / THR-13 / THR-14: tools offered only to a session that runs a project's thread (`includeThreadReport`). */
-export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'report_step', 'report_incident', 'try_it_out', 'request_folder', 'run_app']);
+export const THREAD_ONLY_TOOLS: ReadonlySet<string> = new Set(['report_to_project', 'message_project', 'done_when_progress', 'report_step', 'report_incident', 'measure', 'try_it_out', 'request_folder', 'run_app']);
 
 /** CWK-4: tools offered only to the agent that tries a thread's change out (`includeTryOut`). */
 export const TRY_OUT_ONLY_TOOLS: ReadonlySet<string> = new Set(['try_result', 'try_command']);
@@ -2296,6 +2312,8 @@ export interface SessionToolFilterOptions {
   includeRunSteps?: boolean;
   /** Include `report_incident` (AUT-6), with `includeThreadReport`. Defaults to FALSE: offered only to a thread that looks into an alarm. */
   includeIncident?: boolean;
+  /** Include `measure` (SCN-5), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose repair is proved by a number. */
+  includeMeasure?: boolean;
   /** Include `try_it_out` (CWK-4), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose change can be tried out here. */
   includeTryItOut?: boolean;
   /** Include `try_result` (CWK-4), with `commands` `try_command`, and with `windows` `computer_use` in place of the browser. Absent: the session does not try a change out. */
@@ -2468,6 +2486,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeIncident && def.name === 'report_incident') {
+      return false;
+    }
+    if (!options?.includeMeasure && def.name === 'measure') {
       return false;
     }
     if (!options?.includeTryItOut && def.name === 'try_it_out') {

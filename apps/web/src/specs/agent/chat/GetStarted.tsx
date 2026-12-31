@@ -24,6 +24,8 @@ export type WorkflowClient = Pick<PlatformClient, 'call'>
 /** One project's Get started view, shared by the home's block and the drawer's strip: a read by either shows in both. */
 export interface WorkflowViewStore {
   snapshot(): SpecWorkflowView | null
+  /** It was asked for once, whatever came: a null is an answer from then on. */
+  isRead(): boolean
   subscribe(listener: () => void): () => void
   /** Reads it again; the last read wins. A 404 or 403 (switched off, or the project is gone) clears it; another failure keeps it. */
   refresh(): Promise<void>
@@ -31,14 +33,17 @@ export interface WorkflowViewStore {
 
 export function createWorkflowViewStore(client: WorkflowClient, orgId: string, projectId: string): WorkflowViewStore {
   let view: SpecWorkflowView | null = null
+  let isRead = false
   let generation = 0
   const listeners = new Set<() => void>()
   const set = (next: SpecWorkflowView | null) => {
     view = next
+    isRead = true
     for (const l of [...listeners]) l()
   }
   return {
     snapshot: () => view,
+    isRead: () => isRead,
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -51,7 +56,7 @@ export function createWorkflowViewStore(client: WorkflowClient, orgId: string, p
       } catch (error) {
         if (gen !== generation) return
         const status = statusOf(error)
-        if (status === 404 || status === 403) set(null)
+        set(status === 404 || status === 403 ? null : view)
       }
     },
   }
@@ -76,17 +81,18 @@ export function resetWorkflowViews(): void {
 }
 
 /** The project's Get started view (null until read, or when it cannot be), read when the view mounts; `refresh` reads it again. */
-export function useWorkflowView(client: WorkflowClient, orgId: string, projectId: string, isWanted = true): { view: SpecWorkflowView | null; refresh(): Promise<void> } {
+export function useWorkflowView(client: WorkflowClient, orgId: string, projectId: string, isWanted = true): { view: SpecWorkflowView | null; isRead: boolean; refresh(): Promise<void> } {
   const on = useFlag('specs.agent_workflows', orgId) && isWanted
   const store = useMemo(() => workflowViewStoreFor(client, orgId, projectId), [client, orgId, projectId])
   const view = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  const isRead = useSyncExternalStore(store.subscribe, store.isRead, store.isRead)
   const refresh = useCallback(async () => {
     if (on) await store.refresh()
   }, [store, on])
   useEffect(() => {
     void refresh()
   }, [refresh])
-  return { view: on ? view : null, refresh }
+  return { view: on ? view : null, isRead: !on || isRead, refresh }
 }
 
 export interface GetStartedBlockProps {

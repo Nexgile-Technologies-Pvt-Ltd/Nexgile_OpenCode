@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1059 channels.
+1069 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 828 | 0 |
+| Served by runner | 836 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 166 | |
+| Not offered | 168 | |
 
 ### Planned, by issue
 
@@ -1884,7 +1884,7 @@ Works in the cloud:
 
 ### threads
 
-75 channels: 73 work, 2 not offered.
+79 channels: 77 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1927,6 +1927,10 @@ Works in the cloud:
 | `threads:setThreadProfile` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:setThreadMachine` | Served by runner | editor and up, with `cowork.threads.start` | Only here: the desktop app has no machines for threads. |
 | `threads:answerMemoryNote` | Served by runner | editor and up, with `cowork.settings` | Only here: the desktop app has no machines for threads. |
+| `threads:getGoal` | Served by runner | viewer and up | Only here: the desktop app has no goals that are a number (`cloud.workstream_goal`). |
+| `threads:setGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above. A command that measures also needs the terminal right, a source the right to use sources. |
+| `threads:actOnGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: Pause, Resume, End, Measure now and Count from now. |
+| `threads:tryGoal` | Served by runner | editor and up, with `cowork.threads.start` | Only here, as above: measures once and keeps nothing. Needs what setting it needs. |
 | `threads:runInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:useInsightsChange` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
 | `threads:rememberInsights` | Served by runner | editor and up, with `cowork.threads.start` | As on the desktop. |
@@ -2172,7 +2176,7 @@ Works in the cloud:
 
 ### cloudAccount
 
-4 channels: 0 work, 4 not offered.
+6 channels: 0 work, 6 not offered.
 
 Not offered:
 
@@ -2180,6 +2184,8 @@ Not offered:
 | --- | --- |
 | `cloudAccount:listWorkspaces` | The desktop app's list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself. |
 | `cloudAccount:signIn` | The desktop app's own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in. |
+| `cloudAccount:signInWithCode` | The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in. |
+| `cloudAccount:waitForCode` | How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in. |
 | `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
 | `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
 
@@ -2218,6 +2224,19 @@ Not offered:
 | `allWork:reply` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
 | `allWork:again` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
 | `allWork:changed` | The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`). |
+
+### sharedChats
+
+4 channels: 4 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `sharedChats:follow` | Served by runner | platform services only | SHW-4: what is shared of this workspace has changed, from platform-api's shared-chats service; the runner asks for the list then. |
+| `sharedChats:look` | Served by runner | platform services only | SHW-4: what would leave the workspace if a chat were shared, for the person who is about to share it, from platform-api's shared-chats service, which checked their rights. |
+| `sharedChats:say` | Served by runner | platform services only | SHW-4: a message of somebody with whom one chat was shared for writing, in their name, from platform-api's shared-chats service. The agent then works with the rights of that person for this one chat. |
+| `sharedChats:answer` | Served by runner | platform services only | SHW-4: the answer of such a person to a question of the agent, from platform-api's shared-chats service. Commands, plans and everything else that asks for an approval are decided in the workspace only. |
 
 ### terminalProgram
 

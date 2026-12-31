@@ -7,6 +7,7 @@
  * - https://developers.hubspot.com/docs/api-reference/latest/crm/lists/guide
  * - https://developers.hubspot.com/docs/api-reference/latest/communication-preferences/guide
  * - https://developers.hubspot.com/docs/api-reference/legacy/marketing/forms/guide
+ * - https://knowledge.hubspot.com/forms/how-can-i-allow-form-submissions-without-email-addresses-to-create-contacts-in-hubspot
  */
 import { BadCommand, isRecord, onlyFields, partsOf, textIn, type Answer, type AppCall, type Command, type Input } from '../core.ts'
 import { invalid, No, type Item, type Kind } from './tables.ts'
@@ -19,6 +20,7 @@ export interface Around {
   asks(call: AppCall, scope: string): unknown
   body(call: AppCall): Input
   write(item: Item, values: Readonly<Record<string, string | null>>): void
+  begin(kind: string, values: Record<string, string>): unknown
 }
 interface Campaign { id: string; properties: Record<string, string>; createdAt: string; updatedAt: string }
 interface Email { id: string; at: Input; state: string; createdAt: string; updatedAt: string; publishedAt?: string; other?: string; isVariation?: true; clonedFrom?: string; counters: Record<string, number> }
@@ -438,6 +440,9 @@ export class Marketing {
         const at = this.here.now().getTime()
         const id = this.uuid()
         this.submissions.push({ form: FORM.id, at, id, page: String(input.page ?? 'https://www.acme.test/kontakt'), values: Object.entries(input.values).map(([name, value]) => ({ name, value: String(value) })) })
+        // "form submissions require a populated email address field to create contacts"
+        const { email, firstname } = input.values as Record<string, string | undefined>
+        if (email && !this.contacts().some(({ values }) => values.get('email')?.toLowerCase() === email.toLowerCase())) this.here.begin('contacts', { email, ...(firstname && { firstname }) })
         return { submission: id }
       },
     },

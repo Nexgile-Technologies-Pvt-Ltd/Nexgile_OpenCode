@@ -11,6 +11,9 @@
  *   this sign-in's `state` (constant time) and the discovered issuer as `iss` (RFC 9207); anything else ends the
  *   sign-in `cancelled` with "The sign-in answer did not match. Try again." and exchanges no code. The callback server
  *   closes after one answer or the 5-minute timeout.
+ * - **Sign in with a code** (CLI-1, RFC 8628): for a computer without a browser. The person types a code at `<address>/oauth/device` on any
+ *   computer; until they answer, this one asks every few seconds. It ends in the same account as the sign-in in the browser. A sign-in to another
+ *   address ends only once the new one is there.
  * - **Tokens**: one refresh token (its own family) and the `/api` access token in the encrypted credential store
  *   (type `nexgile_cloud`); the `/mcp` access token only in memory. Refreshes run one at a time (the refresh token
  *   rotates). `getApiToken(address)` gives a token for `@nexgile/platform-client` calls (SAG-03);
@@ -33,16 +36,19 @@ import { dirname, join } from 'node:path'
 import type { StoredCredential } from '@nexgile/shared/credentials'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { cloudApiResource, cloudGatewayResource, cloudMcpResource, NEXGILE_DESKTOP_CLOUD_CLIENT_ID } from '@nexgile/shared/cloud/config'
-import type { CloudProfile, CloudWorkspaceList, CloudWorkspaceOrganisation } from '@nexgile/shared/cloud/types'
+import type { CloudCodeSignIn, CloudProfile, CloudWorkspaceList, CloudWorkspaceOrganisation } from '@nexgile/shared/cloud/types'
 import {
+  askForCloudDeviceTokens,
   buildCloudAuthorizationUrl,
   checkCloudCallback,
   CloudOAuthError,
   discoverCloud,
   exchangeCloudCode,
   refreshCloudToken,
+  requestCloudDeviceCode,
   revokeCloudToken,
   type CloudAuthorizationServer,
+  type CloudDeviceCode,
   type CloudTokenResponse,
 } from './cloud-oauth'
 
@@ -110,6 +116,10 @@ export interface CloudAccountOptions {
   onChanged?: () => void
   now?: () => number
   signInTimeoutMs?: number
+  /** Tests: how long a second of the server's interval is */
+  codeSecondMs?: number
+  /** How this program names itself where a person allows it (default: its own name and version) */
+  userAgent?: string
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -212,6 +222,8 @@ export class NexgileCloudAccount {
   private refreshChain: Promise<unknown> = Promise.resolve()
   private pending: { cancel: () => void } | null = null
   private _credentials: CloudCredentialStore | undefined
+  /** The sign-in with a code that is on its way, or how the last one ended */
+  private code: { now: CloudCodeSignIn; done: Promise<void> } | null = null
 
   constructor(options: CloudAccountOptions = {}) {
     this.opts = options
@@ -221,9 +233,12 @@ export class NexgileCloudAccount {
     return this.opts.credentials ?? (this._credentials ??= defaultCredentialStore())
   }
 
-  private get fetchFn(): typeof fetch {
-    return this.opts.fetch ?? fetch
-  }
+  /** Every request says which program asks: the person reads it where they allow it, and later under Connected apps. */
+  private readonly fetchFn = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const headers = new Headers(init?.headers)
+    if (!headers.has('user-agent')) headers.set('user-agent', this.opts.userAgent ?? `nexgile (${process.platform})`)
+    return (this.opts.fetch ?? fetch)(input, { ...init, headers })
+  }) as typeof fetch
 
   private now(): number {
     return this.opts.now?.() ?? Date.now()
@@ -349,6 +364,112 @@ export class NexgileCloudAccount {
       if (timer) clearTimeout(timer)
       await callback?.close()
     }
+  }
+
+  /**
+   * Begins a sign-in with a code and answers at once with what the person has to type; `codeSignIn` says how it goes on. Signed in there already:
+   * nothing to do.
+   */
+  async signInWithCode(address: string): Promise<CloudCodeSignIn> {
+    if (this.isSignedInTo(address)) {
+      // It may have been signed out under Connected apps meanwhile, which only the next request tells
+      await this.getProfile(address, { fresh: true }).catch(() => null)
+      if (this.isSignedInTo(address)) return { state: 'signed_in', address }
+    }
+    this.cancelSignIn()
+    let codes: CloudDeviceCode
+    let metadata: CloudAuthorizationServer
+    try {
+      // What was read before may be older than the switch of the address
+      this.metadata = null
+      metadata = await this.discovery(address)
+      if (!metadata.device_authorization_endpoint) return { state: 'not_offered', address }
+      codes = await requestCloudDeviceCode({ metadata, address }, this.fetchFn)
+    } catch (error) {
+      return this.codeProblem(address, error)
+    }
+    this.log('info', `sign-in to ${address} with a code begun`)
+    const stop = new AbortController()
+    const mine = { cancel: () => stop.abort() }
+    this.pending = mine
+    const expiresAt = this.now() + codes.expiresInSeconds * 1000
+    const code: NonNullable<typeof this.code> = {
+      now: { state: 'waiting', address, userCode: codes.userCode, page: codes.page, pageWithCode: codes.pageWithCode, expiresAt },
+      done: Promise.resolve(),
+    }
+    this.code = code
+    code.done = this.untilAnswered({ metadata, address, codes, expiresAt, signal: stop.signal })
+      .catch(error => this.codeProblem(address, error))
+      .then(result => {
+        code.now = result
+        if (this.pending === mine) this.pending = null
+        this.log('info', `sign-in to ${address} with a code ended ${result.state}`)
+      })
+    return code.now
+  }
+
+  /** How the sign-in with a code stands: at once when it has ended, else after `waitMs` or when it ends. */
+  async codeSignIn(waitMs = 0): Promise<CloudCodeSignIn> {
+    const { code } = this
+    if (!code) return { state: 'cancelled', address: null }
+    if (code.now.state === 'waiting' && waitMs > 0) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([code.done, new Promise<void>(resolve => { timer = setTimeout(resolve, waitMs) })])
+      clearTimeout(timer)
+    }
+    return code.now
+  }
+
+  private async untilAnswered(x: { metadata: CloudAuthorizationServer; address: string; codes: CloudDeviceCode; expiresAt: number; signal: AbortSignal }): Promise<CloudCodeSignIn> {
+    const { address, metadata, codes, signal } = x
+    let interval = codes.intervalSeconds
+    for (;;) {
+      await new Promise<void>(resolve => {
+        const end = () => { clearTimeout(timer); signal.removeEventListener('abort', end); resolve() }
+        const timer = setTimeout(end, interval * (this.opts.codeSecondMs ?? 1000))
+        signal.addEventListener('abort', end)
+        if (signal.aborted) end()
+      })
+      if (signal.aborted) return { state: 'cancelled', address }
+      let answer: Awaited<ReturnType<typeof askForCloudDeviceTokens>>
+      try {
+        answer = await askForCloudDeviceTokens({ metadata, address, deviceCode: codes.deviceCode }, this.fetchFn)
+      } catch (error) {
+        if (error instanceof CloudOAuthError) throw error
+        // The network is away for a moment: the code still counts
+        answer = { wait: 'longer' }
+      }
+      if ('tokens' in answer) {
+        if (signal.aborted) {
+          await this.forget(metadata, answer.tokens)
+          return { state: 'cancelled', address }
+        }
+        if (!answer.tokens.refresh_token) throw new CloudOAuthError('Nexgile Cloud sent no refresh token.')
+        const before = this.readSaved()
+        if (before && before.address !== address) {
+          this.pending = null
+          await this.signOut()
+        }
+        await this.store(address, answer.tokens, cloudApiResource(address))
+        this.writeSaved({ version: 1, address, issuer: metadata.issuer, signedInAt: new Date(this.now()).toISOString(), gateway: true, skills: true })
+        this.changed()
+        return { state: 'signed_in', address }
+      }
+      if (this.now() >= x.expiresAt) return { state: 'expired', address }
+      if (answer.wait === 'longer') interval = Math.min(interval + 5, 30)
+    }
+  }
+
+  /** Tokens that nobody waits for any more are given back. */
+  private async forget(metadata: CloudAuthorizationServer, tokens: CloudTokenResponse): Promise<void> {
+    if (tokens.refresh_token) await revokeCloudToken({ metadata, token: tokens.refresh_token, tokenTypeHint: 'refresh_token' }, this.fetchFn).catch(() => false)
+  }
+
+  private codeProblem(address: string, error: unknown): CloudCodeSignIn {
+    const message = error instanceof Error ? error.message : String(error)
+    if (!(error instanceof CloudOAuthError)) return { state: 'unreachable', address, message: `Could not reach Nexgile Cloud at ${address}: ${message}` }
+    const state = error.code === 'access_denied' ? 'refused' : error.code === 'expired_token' ? 'expired' : error.code === 'unauthorized_client' ? 'not_offered' : 'failed'
+    return { state, address, message }
   }
 
   cancelSignIn(): void {

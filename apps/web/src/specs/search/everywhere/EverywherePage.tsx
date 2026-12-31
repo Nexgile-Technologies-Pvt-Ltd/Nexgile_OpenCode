@@ -12,6 +12,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as Reac
 import { useTranslation } from 'react-i18next'
 import { parseSpecsSearchQuery, type SearchEverywhereItem, type SearchTab, type SpecProjectListItem } from '@nexgile/platform-client'
 import { ChevronDown, CircleHelp, Search, SearchX } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatList, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { useFlag } from '../../../shell/flags'
@@ -93,7 +94,7 @@ export function EverywhereView(props: EverywhereViewProps) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'ArrowDown' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
       const at = document.activeElement
-      if ((at === document.body || at?.tagName === 'H1') && intoList()) event.preventDefault()
+      if ((isFocusLost() || at?.tagName === 'H1') && intoList()) event.preventDefault()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)

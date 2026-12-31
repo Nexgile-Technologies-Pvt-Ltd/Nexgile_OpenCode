@@ -227,6 +227,8 @@ async function skipWaiting(tx: OrgTx, env: TaskStartsEnv, key: { workspaceId: st
 function startOf(m: WaitingRow): TaskStart {
   const content = m.content === null ? ({ kind: 'empty', value: null } as const) : (JSON.parse(m.content) as Content)
   const { fields, missing, left } = runFields(content, m.uses, m.event === null ? settingsOf(m.settings).fields : null)
+  // whoever starts the task again from an event wants another run
+  const mark = 'mark' in content && m.againOf === null ? content.mark : undefined
   return {
     id: m.id,
     taskId: m.taskId,
@@ -237,7 +239,7 @@ function startOf(m: WaitingRow): TaskStart {
     fields,
     ...(missing.length > 0 ? { missing } : {}),
     ...(left > 0 ? { left } : {}),
-    ...(m.event === null ? {} : { trigger: { type: m.event, words: isTriggerType(m.event) ? TRIGGER_CATALOGUE[m.event].words : m.event } }),
+    ...(m.event === null ? {} : { trigger: { type: m.event, words: isTriggerType(m.event) ? TRIGGER_CATALOGUE[m.event].words : m.event, ...(mark ? { mark } : {}) } }),
     ...(m.againOf !== null ? { againBy: m.againBy ?? '' } : {}),
     ...(m.limitSkipped > 0 ? { skippedBefore: { total: m.limitSkipped, ...(m.limitBy ? { by: m.limitBy } : {}) } } : {}),
   }

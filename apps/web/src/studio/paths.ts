@@ -37,7 +37,7 @@
  *   skills/:textId                 one of them, in its newest version or in `?version=`, with the file `?file=`
  *   skills/:textId/change          the form for its next version
  *   skills/:textId/compare         what is different between its versions `?from=` and `?to=`
- *   skills/ready[/:readyId]        the ready skills that come with Studio (BLD-6), with one of them open; `?search=` and `?area=` find some, `?language=` says in which language
+ *   skills/ready[/:readyId]        the ready skills that come with Studio (BLD-6), with one of them open; `?search=` and `?area=` find some, `?language=` says in which language, `?project=` out of which project somebody came
  *   skills/ready/:readyId/in/:projectId/:name   what would be different in the newer version of a copy that a project has, with the file `?file=`
  *   skills/:textId/ready           the same for a copy in the library
  *   skills/address                 skills from a Git address (BLD-7), with the link `?address=` in its field

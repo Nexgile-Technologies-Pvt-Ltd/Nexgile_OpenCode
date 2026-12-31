@@ -148,7 +148,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   }
   const second = new SecondReader({ clock, models, forVendor, onNotSorted: (area, why, details) => log.info('search_not_sorted', { area, why, details }) })
   const search = new DocumentSearch({ store, clock, models, forVendor, neverPgvector, questions, second, onWithout, ...(ownIndexes && { ownIndexes }) })
-  const isStopped = async (areaId: string): Promise<boolean> => !areas().includes(areaId) || (await stops.covering({ areaId })) !== null
+  const isStopped = async (areaId: string): Promise<boolean> => !(isOn(areaId) || remembers(areaId)) || (await stops.covering({ areaId })) !== null
   const counted = settings.telemetry.openTelemetry?.metrics && {
     onTokens: (areaId: string, model: string, tokens: number) =>
       void store

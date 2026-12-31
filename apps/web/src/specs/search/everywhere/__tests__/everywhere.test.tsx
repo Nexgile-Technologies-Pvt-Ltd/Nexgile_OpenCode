@@ -133,6 +133,18 @@ describe('the code of a project', () => {
     expect(textOf(code({ page: found({ state: 'asleep' }), waking: true }))).toContain(en('specs.search.code.waking', { project: 'Nexus' }))
   })
 
+  test('some are only in the machine: they are named under what was found, with the way to start it', () => {
+    const items = [{ repository: 'acme/app', path: 'src/lock.ts', startLine: 1, endLine: 2, line: 1, symbols: [], text: 'lockout', marks: [], commit: 'abc', url: null }] as SearchCodePage['items']
+    const page = (state: 'asleep' | 'no_answer', repositories = ['acme/old'], count = 1) => ({ page: found({ items, machine: { state, repositories, count } }) })
+    const asleep = code(page('asleep'))
+    expect([asleep.includes('data-search-code-hit'), asleep.includes('data-search-code-wake'), textOf(asleep).includes(en('specs.search.code.machineAsleep', { count: 1, repositories: 'acme/old' }))]).toEqual([true, true, true])
+    expect(code(page('asleep'), { mayWake: false })).not.toContain('data-search-code-wake')
+    expect(textOf(code(page('asleep', ['acme/a', 'acme/b'], 9)))).toContain('acme/a and acme/b and 7 more were not searched')
+    expect(code(page('no_answer'))).toContain('data-search-code-retry')
+    const waking = code({ ...page('asleep'), waking: true })
+    expect([waking.includes('data-search-code-hit'), waking.includes('data-search-code-wake'), textOf(waking).includes(en('specs.search.code.waking', { project: 'Nexus' }))]).toEqual([true, false, true])
+  })
+
   test('the lines as they are written, where they are, and the repositories that were left out', () => {
     const html = code({ page: found({
       items: [{ repository: 'acme/app', path: 'src/lock.ts', startLine: 10, endLine: 14, line: 12, symbols: ['lock'], text: 'const lockout = `${a ** b}`', marks: [[6, 13]], commit: 'abc', url: 'https://git.example/acme/app/blob/abc/src/lock.ts#L12' }],

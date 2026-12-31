@@ -5171,6 +5171,7 @@
                             "enum": [
                               "pictures",
                               "names",
+                              "places",
                               "passwords",
                               "spread",
                               "other_orders",
@@ -16785,7 +16786,7 @@
     "/api/v1/areas/{area}/connections/{connection}/tries/{try}/answer": {
       "post": {
         "operationId": "connections.tries.answer",
-        "summary": "Says yes or no to what a try asks before it goes to the system. In real work a person whom the package names is asked.",
+        "summary": "Says yes or no to what a try asks before it goes to the system. Only whoever began the try can say it. In real work a person whom the package names is asked.",
         "description": "Needs the role builder or operator or administrator in the area. Not with an access key. Only where the area has the part \"connections\" or \"web\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -85422,6 +85423,7 @@
                               "answers",
                               "decisions",
                               "stops",
+                              "classes",
                               "texts",
                               "faults",
                               "releases",
@@ -113445,7 +113447,8 @@
                                 "begins",
                                 "fills",
                                 "settles",
-                                "ready"
+                                "ready",
+                                "classed"
                               ]
                             },
                             "name": {
@@ -116272,7 +116275,8 @@
                                 "begins",
                                 "fills",
                                 "ready",
-                                "goes"
+                                "goes",
+                                "classed"
                               ]
                             },
                             "since": {
@@ -131501,7 +131505,8 @@
                                 "begins",
                                 "fills",
                                 "ready",
-                                "goes"
+                                "goes",
+                                "classed"
                               ]
                             },
                             "differences": {
@@ -132476,7 +132481,8 @@
                                 "begins",
                                 "fills",
                                 "ready",
-                                "goes"
+                                "goes",
+                                "classed"
                               ]
                             },
                             "differences": {
@@ -195538,7 +195544,7 @@
     "/api/v1/areas/{area}/files-space": {
       "get": {
         "operationId": "files.space",
-        "summary": "How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.",
+        "summary": "How many files the area has, how much room they take and may take, how large one may be and what it takes to read one, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.",
         "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -195771,6 +195777,63 @@
                       ],
                       "additionalProperties": false
                     },
+                    "reading": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "pdf",
+                              "scan",
+                              "word",
+                              "excel",
+                              "csv",
+                              "powerpoint",
+                              "zip",
+                              "email"
+                            ]
+                          },
+                          "memory": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "pages": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "inside": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "memory",
+                          "pages",
+                          "inside"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "links": {
                       "type": "object",
                       "properties": {
@@ -195846,6 +195909,7 @@
                     "found",
                     "time",
                     "sizes",
+                    "reading",
                     "links",
                     "timeZone"
                   ],
@@ -246672,6 +246736,9 @@
                     "role": {
                       "type": "string"
                     },
+                    "isTheirsAlone": {
+                      "type": "boolean"
+                    },
                     "standIn": {
                       "type": [
                         "string",
@@ -248039,6 +248106,7 @@
                     "together",
                     "peopleNeeded",
                     "role",
+                    "isTheirsAlone",
                     "standIn",
                     "standInAskedAt",
                     "handedOverBy",
@@ -250739,6 +250807,9 @@
                         "role": {
                           "type": "string"
                         },
+                        "isTheirsAlone": {
+                          "type": "boolean"
+                        },
                         "standIn": {
                           "type": [
                             "string",
@@ -252106,6 +252177,7 @@
                         "together",
                         "peopleNeeded",
                         "role",
+                        "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",
@@ -254112,6 +254184,9 @@
                         "role": {
                           "type": "string"
                         },
+                        "isTheirsAlone": {
+                          "type": "boolean"
+                        },
                         "standIn": {
                           "type": [
                             "string",
@@ -255479,6 +255554,7 @@
                         "together",
                         "peopleNeeded",
                         "role",
+                        "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",
@@ -257466,6 +257542,9 @@
                         "role": {
                           "type": "string"
                         },
+                        "isTheirsAlone": {
+                          "type": "boolean"
+                        },
                         "standIn": {
                           "type": [
                             "string",
@@ -258833,6 +258912,7 @@
                         "together",
                         "peopleNeeded",
                         "role",
+                        "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
                         "handedOverBy",

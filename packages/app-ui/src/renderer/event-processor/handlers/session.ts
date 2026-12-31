@@ -58,6 +58,7 @@ import type {
 } from '../types'
 import type { Message } from '../../../shared/types'
 import { generateMessageId, appendMessage, clearRetryStatus, timestampAtEnd } from '../helpers'
+import i18n from 'i18next'
 
 /**
  * Handle complete - agent loop finished
@@ -151,7 +152,7 @@ export function handleError(
   // Fail-safe: Mark any running tools as failed
   const messagesWithFailedTools = session.messages.map(m =>
     m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
-      ? { ...m, toolStatus: 'error' as const, toolResult: 'Error occurred', isError: true }
+      ? { ...m, toolStatus: 'error' as const, toolResult: i18n.t('chatView.errorOccurred'), isError: true }
       : m
   )
 
@@ -188,7 +189,7 @@ export function handleTypedError(
   // Fail-safe: Mark any running tools as failed
   const messagesWithFailedTools = session.messages.map(m =>
     m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error'
-      ? { ...m, toolStatus: 'error' as const, toolResult: 'Error occurred', isError: true }
+      ? { ...m, toolStatus: 'error' as const, toolResult: i18n.t('chatView.errorOccurred'), isError: true }
       : m
   )
 

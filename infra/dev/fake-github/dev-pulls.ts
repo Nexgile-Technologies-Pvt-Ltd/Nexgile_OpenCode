@@ -55,7 +55,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 /** The check run these routes set on a PR's head. */
 export const DEV_CHECK_NAME = 'ci'
 
-function installationOf(s: FakeState, fullName: string): { id: number; node_id: string } | undefined {
+export function installationOf(s: FakeState, fullName: string): { id: number; node_id: string } | undefined {
   const inst = s.fixtures.installations.find((i) => s.installationRepos(i).some((r) => r.fullName.toLowerCase() === fullName.toLowerCase()))
   return inst ? { id: inst.id, node_id: `MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9u${inst.id}` } : undefined
 }

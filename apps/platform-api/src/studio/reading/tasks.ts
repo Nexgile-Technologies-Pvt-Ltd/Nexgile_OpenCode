@@ -1,6 +1,6 @@
 /** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread (`worker.ts`), in a process (`child.ts`), or at once for a small text (`index.ts`). */
 import { bytesOfWords, type FileProblem, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import { joinPackages, type Decision, type JoinedPackage, type Words } from '@nexgile/agent-spec/merge'
+import { joinPackages, type Decision, type JoinedPackage, type Single, type Words } from '@nexgile/agent-spec/merge'
 import { newlyNamed, type NewlyNamed } from '@nexgile/agent-spec/notes'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { saveAsFile, type SavedAsFile, type SaveAsFileTask } from '../projects/as-file.ts'
@@ -13,6 +13,7 @@ import { templateWords } from '../assistant/template-words.ts'
 import { lookBeforeGiving, type LookedForOthers, type LookForOthersTask } from '../given/check.ts'
 import { readValuesTable, type ReadValuesTable } from '../registry/values-table.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
+import { differencesOf, saidIn, type Differences, type DifferencesTask, type SaidTask } from '../promotions/said.ts'
 import { keepSingles, putSingle, readSingles, settingsOf, type FoundSettings, type KeepSinglesTask, type KeptSingles, type PutSingleTask, type SettingsTask, type SingleSaid, type SinglesTask } from '../ways/reading.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { shelveTable, tableEffect, takeTable, type FoundEffect, type ShelvedTable, type ShelveTableTask, type TableEffectTask, type TakenTable, type TakeTableTask } from '../decision-tables/reading.ts'
@@ -65,6 +66,9 @@ export type ReadingTask =
   | ({ task: 'settings' } & SettingsTask)
   | ({ task: 'putSingle' } & PutSingleTask)
   | ({ task: 'keepSingles' } & KeepSinglesTask)
+  /** What two contents of a file say differently, and what others say there (BLD-9). */
+  | ({ task: 'differences' } & DifferencesTask)
+  | ({ task: 'said' } & SaidTask)
 
 export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' }
   ? FileProblem[]
@@ -112,10 +116,14 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                               ? string | null
                               : T extends { task: 'keepSingles' }
                                 ? KeptSingles[]
-                                : Compared
+                                : T extends { task: 'differences' }
+                                  ? Differences
+                                  : T extends { task: 'said' }
+                                    ? Array<Array<Single | undefined>>
+                                    : Compared
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LookedForOthers | NewlyNamed[] | LetRead | ShelvedTable | TakenTable | FoundEffect | ReadValuesTable | Texts | null | SingleSaid[][] | FoundSettings | string | null | KeptSingles[] | Differences | Array<Array<Single | undefined>> {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
@@ -169,5 +177,9 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return putSingle(task)
     case 'keepSingles':
       return keepSingles(task)
+    case 'differences':
+      return differencesOf(task)
+    case 'said':
+      return saidIn(task)
   }
 }

@@ -7,7 +7,8 @@
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
- * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; MCH-5
+ * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`;
+ * AUT-7 `workstream_goal.changed`; MCH-5
  * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6).
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
@@ -23,6 +24,7 @@ import { MESSAGE_FOUND_KINDS, MESSAGE_OUTCOMES, MESSAGE_PLACES, MESSAGE_RULE_LIM
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
+import { CodeMeasurement } from '../schemas/code-findings.ts'
 import { UsageSpendFields } from './spend.ts'
 import { TASK_LIMITED_BY, TASK_RUN_STATES } from '../schemas/task-starts.ts'
 
@@ -251,6 +253,24 @@ export const OutsideThreadChangedData = z.strictObject({
   plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
   /** AUT-6: what it found out about an alarm, only of a thread that was started with `tellIncident`. */
   incident: IncidentReport.optional(),
+  /** SCN-5: the numbers of its repair, before it and after it, only of a thread that was started with `tellMeasured`. */
+  measured: z
+    .array(
+      z.strictObject({
+        finding: z.int().min(1).max(20),
+        moment: CodeMeasurement.shape.moment,
+        way: CodeMeasurement.shape.way,
+        value: CodeMeasurement.shape.value,
+        unit: CodeMeasurement.shape.unit,
+        of: CodeMeasurement.shape.of,
+        by: CodeMeasurement.shape.by,
+        passed: CodeMeasurement.shape.passed,
+        missing: CodeMeasurement.shape.missing,
+        at: iso,
+      }),
+    )
+    .max(40)
+    .optional(),
   spentUsd: z.number().min(0).finite(),
   /** DOR-3: its model has no price, so what it cost is not known, and its budget does not stop it. */
   withoutPrice: z.literal(true).optional(),
@@ -389,6 +409,20 @@ export const TaskLimitsChangedData = z.strictObject({
 })
 
 /**
+ * AUT-7: a person set the goal of a workstream, changed it, or paused, resumed or ended it; `counted`: the values count from now on although what
+ * measures them was changed; `round`: measured at once. The event's `userId` is the person. No words of the goal. Audit row
+ * `workspace.workstream_goal_changed`.
+ */
+export const WorkstreamGoalChangedData = z.strictObject({
+  projectId: z.string().min(1).max(100),
+  goalId: z.string().min(1).max(100),
+  change: z.enum(['set', 'changed', 'paused', 'resumed', 'ended', 'counted', 'round']),
+  measure: z.enum(['command', 'check', 'source']),
+  target: z.number().finite(),
+  weeklyUsd: z.number().min(0).finite(),
+})
+
+/**
  * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
  * minutes while Docker runs, and when it ends. `can`: whether this machine can have Docker, and `reason` why not.
  */
@@ -474,6 +508,7 @@ export const RUNNER_EVENT_TYPES = {
   'task_start.changed': TaskStartChangedData,
   'task_limits.reached': TaskLimitsReachedData,
   'task_limits.changed': TaskLimitsChangedData,
+  'workstream_goal.changed': WorkstreamGoalChangedData,
   'containers.used': ContainersUsedData,
   'containers.changed': ContainersChangedData,
   'side_service.changed': SideServiceChangedData,

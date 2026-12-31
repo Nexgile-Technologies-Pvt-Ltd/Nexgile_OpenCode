@@ -1,9 +1,9 @@
 /** AUT-2: the form of each trigger against the catalogue and the schema: what it asks for, what it makes, and what it says when something is missing. */
 import { describe, expect, test } from 'bun:test'
-import { filtersOf, PlatformApiError, TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TaskTrigger, TRIGGER_CATALOGUE, type TaskTriggerType } from '@nexgile/platform-client'
+import { FIELDS_OF_EVENT, filtersOf, isRepositoryEventType, PlatformApiError, REPOSITORY_EVENT_TYPES, REPOSITORY_FILTERS_MAX, TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TaskTrigger, TRIGGER_CATALOGUE, type TaskTriggerType } from '@nexgile/platform-client'
 import texts from '../../../../../../../packages/shared/src/i18n/locales/en.json'
 import { SOURCE } from '../../__tests__/fixtures'
-import { draftOf, fieldsOf, FORMS, newDraft, refusedFields, settled, triggerOf, withTyped, withValue, withWords, type Draft } from '../trigger-form'
+import { changedRule, draftOf, fieldsOf, FORMS, newDraft, refusedFields, ruleName, rulesOf, settled, triggerOf, withOne, withRule, withSystem, withTyped, withValue, withWords, type Draft } from '../trigger-form'
 import { FULL, REPOSITORY, SPEC, THEME } from './examples'
 
 const filled = (type: TaskTriggerType, values: Record<string, unknown>): Draft => Object.entries(values).reduce((draft, [name, value]) => withValue(draft, name, value), newDraft(type))
@@ -38,11 +38,12 @@ describe('what it makes', () => {
       code_push: { repositoryId: REPOSITORY }, work_item_labeled: { projectId: SOURCE, labels: ['error'] }, work_item_status: { projectId: SOURCE, to: ['ready'] },
     }
     for (const type of TASK_TRIGGER_TYPES) {
-      const values = needed[type] ?? { projectId: SOURCE }
+      const ofRepository = isRepositoryEventType(type)
+      const values = needed[type] ?? (ofRepository ? { repositoryId: REPOSITORY } : { projectId: SOURCE })
       const { trigger, problems } = triggerOf(filled(type, { words: [], onlyNew: undefined, ...values }))
       expect([type, problems]).toEqual([type, null])
       expect(TaskTrigger.parse(trigger)).toEqual(trigger!)
-      const standard = type === 'document_edited' || type === 'test_case_edited' ? { quietMinutes: 10 } : type === 'code_push' ? { branches: [] } : {}
+      const standard = type === 'document_edited' || type === 'test_case_edited' ? { quietMinutes: 10 } : type === 'code_push' ? { branches: [] } : ofRepository ? { filters: type === 'ci_finished' ? [{ field: 'result', op: 'one_of', value: 'failed' }] : [], requireWriteAccess: true } : {}
       expect([type, trigger as unknown]).toEqual([type, { type, ...values, ...standard }])
     }
   })
@@ -137,5 +138,58 @@ describe('words', () => {
     const many = Array.from({ length: TASK_TRIGGER_LIMITS.values + 5 }, (_, i) => `w${i}`)
     expect(withWords([], many)).toEqual(many.slice(0, TASK_TRIGGER_LIMITS.values))
     expect(withWords(many.slice(0, 3), ['W1', ' new   one '])).toEqual(['w0', 'w1', 'w2', 'new one'])
+  })
+})
+
+describe('an event of a repository (AUT-3)', () => {
+  const start = (type: TaskTriggerType) => withValue(newDraft(type), 'repositoryId', REPOSITORY)
+  test('begins with the rows that are asked for most, and a row without a value narrows nothing', () => {
+    for (const type of REPOSITORY_EVENT_TYPES) {
+      const rules = rulesOf(newDraft(type))
+      expect(rules.length).toBeGreaterThan(0)
+      for (const rule of rules) expect(FIELDS_OF_EVENT[type]).toContain(rule.field)
+      expect(triggerOf(start(type)).problems).toBeNull()
+    }
+    expect(triggerOf(withValue(start('comment_written'), 'filters', [{ field: 'text', op: 'contains', value: ' agent ' }, { field: 'author', op: 'equals', value: '  ' }])).trigger).toMatchObject({ filters: [{ field: 'text', op: 'contains', value: 'agent' }] })
+  })
+  test('only people who may write, until somebody says otherwise', () => {
+    expect(triggerOf(start('pr_opened')).trigger).toMatchObject({ requireWriteAccess: true })
+    expect(triggerOf(withValue(start('pr_opened'), 'requireWriteAccess', false)).trigger).toMatchObject({ requireWriteAccess: false })
+  })
+  test('another host takes the repository with it, the same one nothing; the host is no part of the trigger', () => {
+    const chosen = withValue(withSystem(newDraft('ci_finished'), 'gitlab'), 'repositoryId', REPOSITORY)
+    expect(withSystem(chosen, 'gitlab')).toBe(chosen)
+    expect(triggerOf(withSystem(chosen, 'github')).problems).toEqual({ repositoryId: 'cloud.taskStarts.triggers.fieldProblem.repository' })
+    expect(rulesOf(withSystem(chosen, 'github'))).toEqual(rulesOf(chosen))
+    expect(Object.keys(triggerOf(chosen).trigger!).sort()).toEqual(['filters', 'repositoryId', 'requireWriteAccess', 'type'])
+  })
+  test('one more row asks for something else, and there are ten at most', () => {
+    let draft = start('ci_finished')
+    draft = withRule(draft)
+    expect(rulesOf(draft).at(-1)).toEqual({ field: 'name', op: 'equals', value: '' })
+    for (let i = 0; i < 20; i++) draft = withRule(draft)
+    expect(rulesOf(draft)).toHaveLength(REPOSITORY_FILTERS_MAX)
+    expect(withRule(newDraft('alarm'))).toEqual(newDraft('alarm'))
+  })
+  test('another field keeps what still fits: a comparison and a text, but none of the few values', () => {
+    const rule = { field: 'base', op: 'starts_with', value: 'release/' } as const
+    expect(changedRule('pr_opened', rule, { field: 'head' })).toEqual({ field: 'head', op: 'starts_with', value: 'release/' })
+    expect(changedRule('pr_opened', rule, { field: 'draft' })).toEqual({ field: 'draft', op: 'one_of', value: '' })
+    expect(changedRule('pr_opened', { field: 'draft', op: 'not_one_of', value: 'yes' }, { field: 'title' })).toEqual({ field: 'title', op: 'contains', value: '' })
+    expect(changedRule('pr_opened', rule, { value: 'x' })).toEqual({ ...rule, value: 'x' })
+  })
+  test('the few values are ticked in the order of the page', () => {
+    const all = ['passed', 'failed', 'stopped']
+    const rule = { field: 'result', op: 'one_of', value: '' } as const
+    expect(withOne(withOne(rule, all, 'stopped', true), all, 'passed', true).value).toBe('passed,stopped')
+    expect(withOne({ ...rule, value: 'Failed, stopped' }, all, 'stopped', false).value).toBe('failed')
+    expect(withOne({ ...rule, value: 'failed' }, all, 'failed', false).value).toBe('')
+  })
+  test('what is wrong stands at its row, also when rows without a value stand before it', () => {
+    const rows = [{ field: 'author', op: 'equals', value: '' }, { field: 'title', op: 'contains', value: 'a\u202eb' }, { field: 'head', op: 'pattern', value: '(' }]
+    const draft = withValue(start('pr_opened'), 'filters', rows)
+    expect(triggerOf(draft).problems).toEqual({ [ruleName(1)]: 'cloud.taskStarts.triggers.fieldProblem.rule' })
+    const refused = new PlatformApiError({ status: 400, code: 'validation_failed', message: 'no', requestId: 'req_1', details: [{ path: 'body.trigger.filters.1.value', message: 'x' }] })
+    expect(refusedFields(refused, draft)).toEqual({ [ruleName(2)]: 'cloud.taskStarts.triggers.fieldProblem.pattern' })
   })
 })

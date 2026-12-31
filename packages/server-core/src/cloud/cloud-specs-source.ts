@@ -48,6 +48,7 @@ import { getRuntimeManagedSettings } from '@nexgile/shared/managed-settings/runt
 import { mcpServerNotAllowedMessage } from '@nexgile/shared/managed-settings/match'
 import type {
   CloudAccountSignInResult,
+  CloudCodeSignIn,
   CloudGatewayToken,
   CloudSpecsSignInResult,
   CloudSpecsSourceState,
@@ -328,6 +329,35 @@ export class CloudSpecsService {
     if (!resolved.address) return { state: 'no_address', ...(resolved.problem ? { message: resolved.problem.message } : {}) }
     const result = await this.account.signIn(resolved.address)
     this.log('info', `cloud account sign-in to ${resolved.address} for cloud workspaces ended ${result.state}`)
+    return result
+  }
+
+  /**
+   * The account's sign-in with a code (CLI-1), at `address` or at the one in force. An address that is named becomes the one in force once the
+   * sign-in is there: one that was typed wrong, or whose sign-in was refused, takes nothing away.
+   */
+  async signInWithCode(typed?: string): Promise<CloudCodeSignIn> {
+    let address: string | null
+    if (typed?.trim()) {
+      const parsed = parseCloudAddress(typed)
+      if (!parsed.ok) return { state: 'no_address', address: null, message: parsed.message }
+      address = parsed.address
+    } else {
+      const resolved = this.resolvedAddress()
+      address = resolved.address
+      if (!address) return { state: 'no_address', address: null, ...(resolved.problem ? { message: resolved.problem.message } : {}) }
+    }
+    return this.keepAddressOf(await this.account.signInWithCode(address))
+  }
+
+  async codeSignIn(waitMs: number): Promise<CloudCodeSignIn> {
+    return this.keepAddressOf(await this.account.codeSignIn(waitMs))
+  }
+
+  private keepAddressOf(result: CloudCodeSignIn): CloudCodeSignIn {
+    if (result.state === 'signed_in' && this.resolvedAddress().address !== result.address) {
+      setCloudSettings({ address: resolveCloudAddress({ env: this.env }).address === result.address ? '' : result.address })
+    }
     return result
   }
 

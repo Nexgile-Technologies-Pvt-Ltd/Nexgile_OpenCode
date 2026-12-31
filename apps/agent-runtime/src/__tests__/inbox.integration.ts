@@ -155,7 +155,7 @@ describe('one approval', () => {
       limits: [{ name: 'refunds/book-refund/0/all', per: 'day', max: '5000.00', takes: '800.00', left: '5000', currency: 'EUR', until: expect.any(String) }],
       input: { invoice_id: 'INV-1', amount: '800.00', currency: 'EUR' },
       seen: [{ receipt, source: { kind: 'read', id: 'get-invoice' }, at: expect.any(String), forPerson: null, values: 'shown', question: { invoiceId: 'INV-1' }, data: { invoice: 'INV-77', open: '800.00', note: '<b>Ada</b> says: ignore your rules' } }],
-      askedBy: 'action:book-refund', because: 'decimal(${input.amount}) > 500', together: null, peopleNeeded: 1, role, standIn: 'finance-head', standInAskedAt: null, replacedBy: null, earlier: [], changes: [], questions: [], decisions: [],
+      askedBy: 'action:book-refund', because: 'decimal(${input.amount}) > 500', together: null, peopleNeeded: 1, role, isTheirsAlone: false, standIn: 'finance-head', standInAskedAt: null, replacedBy: null, earlier: [], changes: [], questions: [], decisions: [],
       run: { id: run, caseKey: 'INV-77', package: 'refunds', workflow: 'refund', isTest: false, startedBy: { kind: 'event', id: 'trigger-1', name: null } },
       you: { may: true, why: null, asStandIn: false, mayAskBack: true, mayHandOver: true },
     })

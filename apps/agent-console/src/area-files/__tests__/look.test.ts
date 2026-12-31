@@ -77,7 +77,7 @@ describe('a file', () => {
 })
 
 test('the room is said with its limit, and without one where nobody has set one', () => {
-  const space = { files: 12_418, bytes: 38_200_000_000, most: 100_000_000_000, state: 'free' as const, found: null, time: { days: null, next: null, recordDays: null }, sizes: { file: 52_428_800, start: null }, links: { places: [], over: [] }, timeZone: 'UTC' }
+  const space = { files: 12_418, bytes: 38_200_000_000, most: 100_000_000_000, state: 'free' as const, found: null, time: { days: null, next: null, recordDays: null }, sizes: { file: 52_428_800, start: null }, reading: [], links: { places: [], over: [] }, timeZone: 'UTC' }
   expect([roomText(en, space), roomText(de, space), roomText(en, { ...space, most: null, files: 1, bytes: 900 })]).toEqual(['12,418 files · 38.2 GB of 100 GB', '12.418 Dateien · 38,2 GB von 100 GB', '1 file · 900 B'])
   expect(roomText(en, { ...space, most: 500_000_000 })).toEndWith('of 500 MB')
 })

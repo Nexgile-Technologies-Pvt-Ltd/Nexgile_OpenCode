@@ -19,6 +19,7 @@ describe('ACCOUNT_TABS', () => {
       ['deputies', 'web.account.tabs.deputies'],
       ['api-tokens', 'web.account.tabs.apiTokens'],
       ['connected-apps', 'web.account.tabs.connectedApps'],
+      ['terminal', 'web.account.tabs.terminal'],
       ['git-accounts', 'web.account.tabs.gitAccounts'],
       ['privacy', 'web.account.tabs.privacy'],
     ])
@@ -62,6 +63,13 @@ describe('ACCOUNT_TABS', () => {
     expect(accountTabOf('usage', ACCOUNT_TABS, isOn)?.id).toBe('usage')
     expect(visibleAccountTabs(ACCOUNT_TABS, isOn).map(tab => tab.id).slice(0, 3)).toEqual(['profile', 'notifications', 'usage'])
     expect(accountTabPath('usage')).toBe('/account/usage')
+  })
+
+  test('the Terminal tab shows only while the terminal program is on in one of the spaces, and the budgets show nothing of it', () => {
+    expect(accountTabOf('terminal')).toBeNull()
+    const ids = (flag: string) => visibleAccountTabs(ACCOUNT_TABS, one => one === flag).map(tab => tab.id)
+    expect(ids('cloud.terminal_program')).toEqual(['profile', 'notifications', 'deputies', 'api-tokens', 'connected-apps', 'terminal', 'git-accounts', 'privacy'])
+    expect(ids('cloud.person_budgets')).not.toContain('terminal')
   })
 
   test("the Deputies tab follows SGN-8's route ids (/account/deputies)", () => {

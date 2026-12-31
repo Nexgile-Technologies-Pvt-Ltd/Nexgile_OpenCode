@@ -48,6 +48,8 @@ function usualEnv(home: string): Record<string, string> {
     HOME: home, USERPROFILE: home, SHELL: '/bin/bash',
     // The engine goes soon after its last window, so that a test leaves nothing behind
     NEXGILE_ENGINE_IDLE_MS: '1500',
+    // The keyring of whoever runs the tests stays as it is (`keys.e2e.ts` brings one of its own)
+    NEXGILE_CREDENTIAL_STORE: 'file',
   }
 }
 

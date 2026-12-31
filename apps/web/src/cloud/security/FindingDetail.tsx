@@ -4,13 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { isEndedCoworkThread, type CodeFinding, type CodeFindingSaidState } from '@nexgile/platform-client'
+import { isBetter, pairOf } from '@nexgile/shared/security-scan/measure'
 import { formatDateTime, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK, SeverityMark, StateMark } from './parts'
+import { viewOf } from './asked'
 import { canRepair } from './RepairDialog'
 import { entryWords } from './scanner-words'
-import { cweWords, eventWords, foundByWord, foundByWords, kindWord, placeWords, repairWords } from './words'
+import { COUNTED_BY, countedWords, cweWords, eventWords, foundByWord, foundByWords, kindWord, measuredWords, pairWords, placeWords, repairWords, WAY_TITLES } from './words'
 
 /** What a press on one of the buttons asks for. */
 export type DetailStep = CodeFindingSaidState | 'assignee' | 'severity' | 'repair'
@@ -69,6 +71,30 @@ function RepairStands({ repair }: { repair: NonNullable<CodeFinding['repair']> }
         {t('web.security.repair.asked', { name: by, time: formatDateTime(askedAt) })}{findings > 1 && ` ${t('web.security.repair.together', { count: findings - 1, number: formatNumber(findings - 1) })}`}
       </p>
     </div>
+  )
+}
+
+type Measured = NonNullable<CodeFinding['repair']>['measured']
+/** What proves the repair: a number that a program counted before it and after it, with what counted it. Or why there is none. */
+function Proof({ measured }: { measured: Measured }) {
+  const { t } = useTranslation()
+  if (measured.length === 0) return null
+  const pair = pairOf(measured)
+  const rest = measured.filter((one) => one !== pair?.before && one !== pair?.after)
+  const by = pair && (pair.after.by ?? pair.before.by)
+  const line = (one: Measured[number], n: number) => (
+    <li key={n} dir="auto" className="min-w-0 wrap-anywhere" data-measured={one.moment} data-way={one.way}>{measuredWords(t, one)}{one.missing === null && one.by && <> <code className="font-mono">{written(one.by)}</code></>}</li>
+  )
+  return (
+    <Section title={t('web.security.proof.title')} name="proof">
+      {pair && (
+        <div className="flex min-w-0 flex-col gap-0.5" data-proof={isBetter(pair) ? 'better' : 'not_better'}>
+          <p dir="auto" className="text-label font-medium wrap-anywhere tabular-nums">{pairWords(t, pair)}{!isBetter(pair) && <span className="font-normal"> {t('web.security.proof.notBetter')}</span>}</p>
+          {by && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t(COUNTED_BY[pair.after.way])} <code className="font-mono" dir="ltr">{written(by)}</code></p>}
+        </div>
+      )}
+      {rest.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-0.5 text-label-sm text-secondary">{rest.map(line)}</ul>}
+    </Section>
   )
 }
 
@@ -139,6 +165,8 @@ export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersona
   const place = placeWords(finding)
   const isLeft = state === 'not_a_problem' || state === 'accepted'
   const isOpen = canRepair(finding)
+  const view = viewOf(finding)
+  const measured = repair?.measured.filter((one) => one.findingId === finding.id) ?? []
   const step = (name: DetailStep, words: string, isMain = false) => {
     const Button = isMain ? PrimaryButton : SecondaryButton
     return <Button onClick={() => onStep(name)} disabled={busy} className="min-h-9" data-step={name}>{words}</Button>
@@ -166,11 +194,12 @@ export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersona
             {finding.stateBy ? t('web.security.detail.said', { name: finding.stateBy.displayName ? written(finding.stateBy.displayName) : t('web.security.somebody') }) : t('web.security.detail.reason')} {written(finding.stateReason)}
           </p>
         )}
+        {finding.amount && <p dir="auto" className="text-label font-medium wrap-anywhere" data-amount={finding.amount.value}>{t(finding.amount.unit === 'percent' ? 'web.security.detail.covered' : finding.amount.unit === 'lines' ? 'web.security.detail.size' : 'web.security.detail.counted', { amount: countedWords(t, finding.amount) })}</p>}
         {finding.description && <p dir="auto" className="text-label wrap-anywhere whitespace-pre-wrap" data-finding-why="">{written(finding.description)}</p>}
         {dependency && <p dir="auto" className="text-label wrap-anywhere" data-dependency="">{dependency.fixedIn ? t('web.security.detail.fixedIn', { name: written(dependency.name), version: written(dependency.fixedIn) }) : t('web.security.detail.notFixed', { name: written(dependency.name) })}</p>}
         {finding.code && <CodeLines code={finding.code} startLine={finding.startLine} endLine={finding.endLine} />}
         {finding.steps.length > 0 && (
-          <Section title={t('web.security.detail.howIn')} name="steps">
+          <Section title={t(view ? WAY_TITLES[view] : 'web.security.detail.howIn')} name="steps">
             <ol className="flex min-w-0 flex-col gap-1.5">
               {finding.steps.map((one, n) => (
                 <li key={n} className="flex min-w-0 items-start gap-2 text-label"><span aria-hidden="true" className="mt-px inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-sunken text-label-sm">{formatNumber(n + 1)}</span><span dir="auto" className="min-w-0 wrap-anywhere">{written(one)}</span></li>
@@ -181,6 +210,7 @@ export function FindingDetail({ finding, isOther, mayWrite, mayRepair, isPersona
         {finding.reach && <Reach reach={finding.reach} />}
         {finding.proposal && <Section title={t('web.security.detail.proposal')} name="proposal"><p dir="auto" className="text-label wrap-anywhere whitespace-pre-wrap">{written(finding.proposal)}</p></Section>}
         {repair && <RepairStands repair={repair} />}
+        <Proof measured={measured} />
         {mayWrite && (
           <div className="flex flex-wrap gap-2 empty:hidden" data-finding-steps="">
             {isOpen && mayRepair && step('repair', t('web.security.repair.button'), true)}

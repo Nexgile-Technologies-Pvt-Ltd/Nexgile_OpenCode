@@ -29,7 +29,8 @@
   background: color-mix(in srgb, var(--foreground) 2%, transparent);
 }
 
-.spec-editor .spec-editor-content h1 { font-size: 1.5rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+/* `plaintext`: the name of a page that is written from right to left stands so, as everywhere else */
+.spec-editor .spec-editor-content h1 { font-size: 1.5rem; font-weight: 600; margin: 1rem 0 0.5rem; unicode-bidi: plaintext; }
 .spec-editor .spec-editor-content h2 { font-size: 1.25rem; font-weight: 600; margin: 1rem 0 0.5rem; }
 .spec-editor .spec-editor-content h3 { font-size: 1.1rem; font-weight: 600; margin: 0.75rem 0 0.25rem; }
 .spec-editor .spec-editor-content h4,

@@ -17,8 +17,11 @@ import { setImageProcessor, setSearchPlatform } from '@nexgile/server-core/servi
 import { startLocalCodeGraphs } from '@nexgile/server-core/services/code-graph'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
 import { setSchedulerPaused } from '@nexgile/shared/automations'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { EXIT_ALREADY_RUNS } from './exit'
+import { useKeyStore } from './key-store'
 import { ensureWorkspace } from './workspace'
 import { VERSION } from '../version'
 
@@ -89,10 +92,14 @@ async function main(): Promise<void> {
     registerAllRpcHandlers: (server, deps, context) => {
       registerCoreRpcHandlers(server, deps, context)
       registerSandboxSettingsHandlers(server)
+      server.handle(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE, () => getCredentialManager().getProtectionStatus())
     },
     setSessionEventSink: (sm, sink) => sm.setEventSink(sink),
     initializeSessionManager: async (sm) => {
       codeGraphs = startLocalCodeGraphs({ log: (message, fields, level) => console[level](`[code-graph] ${message}`, fields) })
+      // Before the first saved key is read, and only by the one engine that runs
+      const store = await useKeyStore({ configDir: CONFIG_DIR, say: (message) => platform.logger.warn(`[keys] ${message}`) })
+      platform.logger.info(`[keys] ${store ? `Protected by the key store of the system: ${store}` : 'In a file that only this person can read'}`)
       ensureWorkspace()
       await sm.initialize()
     },

@@ -1,5 +1,5 @@
 /**
- * Files of 100 MB are read with the memory of small ones (STP-7): the process asks for the places that it needs, and has less than 400 MB. Each file has the same text as one that lies in the
+ * Files of 100 MB are read with the memory of small ones (STP-7): the process asks for the places that it needs, and has no more memory than `MEMORY_OF_READING` says. Each file has the same text as one that lies in the
  * memory as a whole.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -10,6 +10,7 @@ import { type Readable, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { largeArchive, largeCsv, largeDocument, largeEmail, largePdf, largeSlides, largeWorkbook, MB, writeLarge } from '../../files/testing/large-files.ts'
 import { createPageReader, createPageShower } from '../../recognition/index.ts'
 import { createDocumentReader } from '../reader.ts'
+import { type LargeKind, MEMORY_OF_READING } from '../memory.ts'
 import type { WholeType } from '../whole/kinds.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'large-files-'))
@@ -22,9 +23,9 @@ function placesOf(path: string, asked: number[] = []): Readable {
 }
 /** What this program has more meanwhile: beside other tests that swings by some 10 MB, and a file that it kept would be 100. */
 const NEXT_TO_NOTHING = 60 * MB
-const MOST = 400 * MB
 
 interface Kind {
+  kind: LargeKind
   type: WholeType
   /** The one of 100 MB, and a small one of the same kind. */
   large: () => Iterable<Uint8Array>
@@ -34,19 +35,18 @@ interface Kind {
   parts: number
 }
 const KINDS: Readonly<Record<string, Kind>> = {
-  'a PDF with 2,000 pages': { type: TYPES.pdf, large: () => largePdf({ pages: 2_000, bytes: 99 * MB }), small: () => largePdf({ pages: 30, bytes: 3 * MB }), last: 'Page 2000', parts: 2_000 },
-  'a workbook with a million rows': { type: TYPES.xlsx, large: () => largeWorkbook({ rows: 1_000_000 }), small: () => largeWorkbook({ rows: 2_000 }), last: 'Bookings', parts: 800 },
-  'a table as text': { type: TYPES.csv, large: () => largeCsv({ rows: 1_300_000 }), small: () => largeCsv({ rows: 2_000 }), last: '', parts: 1_000 },
-  'a Word file': { type: TYPES.docx, large: () => largeDocument({ pages: 400, bytes: 99 * MB }), small: () => largeDocument({ pages: 9, bytes: 2 * MB }), last: 'Part 400', parts: 400 },
-  'a slide deck': { type: TYPES.pptx, large: () => largeSlides({ slides: 300, bytes: 98 * MB }), small: () => largeSlides({ slides: 7, bytes: 2 * MB }), last: 'Slide 300', parts: 300 },
-  'an archive with 40 PDFs': { type: TYPES.zip, large: () => largeArchive({ files: 40, bytes: 99 * MB }), small: () => largeArchive({ files: 3, bytes: 3 * MB, pages: 4 }), last: 'binder 4/paper 40.pdf, Page 20', parts: 800 },
-  'an email with a PDF': { type: 'message/rfc822', large: () => largeEmail({ bytes: 98 * MB }), small: () => largeEmail({ bytes: 3 * MB, pages: 5 }), last: 'plans.pdf, Page 200', parts: 200 },
+  'a PDF with 2,000 pages': { kind: 'pdf', type: TYPES.pdf, large: () => largePdf({ pages: 2_000, bytes: 99 * MB }), small: () => largePdf({ pages: 30, bytes: 3 * MB }), last: 'Page 2000', parts: 2_000 },
+  'a workbook with a million rows': { kind: 'excel', type: TYPES.xlsx, large: () => largeWorkbook({ rows: 1_000_000 }), small: () => largeWorkbook({ rows: 2_000 }), last: 'Bookings', parts: 800 },
+  'a table as text': { kind: 'csv', type: TYPES.csv, large: () => largeCsv({ rows: 1_300_000 }), small: () => largeCsv({ rows: 2_000 }), last: '', parts: 1_000 },
+  'a Word file': { kind: 'word', type: TYPES.docx, large: () => largeDocument({ pages: 400, bytes: 99 * MB }), small: () => largeDocument({ pages: 9, bytes: 2 * MB }), last: 'Part 400', parts: 400 },
+  'a slide deck': { kind: 'powerpoint', type: TYPES.pptx, large: () => largeSlides({ slides: 300, bytes: 98 * MB }), small: () => largeSlides({ slides: 7, bytes: 2 * MB }), last: 'Slide 300', parts: 300 },
+  'an archive with 40 PDFs': { kind: 'zip', type: TYPES.zip, large: () => largeArchive({ files: 40, bytes: 99 * MB }), small: () => largeArchive({ files: 3, bytes: 3 * MB, pages: 4 }), last: 'binder 4/paper 40.pdf, Page 20', parts: 800 },
+  'an email with a PDF': { kind: 'email', type: 'message/rfc822', large: () => largeEmail({ bytes: 98 * MB }), small: () => largeEmail({ bytes: 3 * MB, pages: 5 }), last: 'plans.pdf, Page 200', parts: 200 },
 }
 
 describe('a file of each kind', () => {
-  const reader = createDocumentReader({ mostMemory: MOST })
-
-  for (const [name, { type, large, small, last, parts }] of Object.entries(KINDS)) {
+  for (const [name, { kind, type, large, small, last, parts }] of Object.entries(KINDS)) {
+    const reader = createDocumentReader({ mostMemory: MEMORY_OF_READING[kind] })
     test(`${name}: with 100 MB it is read with little memory, and this program keeps none of it`, async () => {
       const path = join(folder, 'large')
       const size = await writeLarge(path, large())
@@ -83,10 +83,10 @@ describe('a scan with 500 pages and 100 MB', () => {
     const asked: number[] = []
     const scan = placesOf(path, asked)
     const fetched = (): number => asked.splice(0).reduce((sum, size) => sum + size, 0)
-    const found = await createDocumentReader({ mostMemory: MOST }).readWhole(TYPES.pdf, scan)
+    const found = await createDocumentReader({ mostMemory: MEMORY_OF_READING.scan }).readWhole(TYPES.pdf, scan)
     expect([found.kind, found.scans?.of, found.scans?.pages.length]).toEqual(['unreadable', 500, 500])
     fetched()
-    const shower = createPageShower({ mostMemory: MOST })
+    const shower = createPageShower({ mostMemory: MEMORY_OF_READING.scan })
     expect(await shower.count(scan, 'pdf')).toBe(500)
     expect(fetched()).toBeLessThan(3 * MB)
     expect((await shower.show(scan, { form: 'pdf', page: 5, mostSide: 600, as: 'webp' })).ok).toBe(true)

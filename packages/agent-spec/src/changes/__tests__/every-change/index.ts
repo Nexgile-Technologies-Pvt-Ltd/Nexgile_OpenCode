@@ -1,4 +1,5 @@
 /** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
+import { INFORMATION_CLASSES } from '../../../classes/schemes.ts'
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
 import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type ProtectInTest, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
@@ -47,7 +48,7 @@ const LIKE: [RegExp, string[]][] = [
   [/\$\{(?!person\.).*[<>=]|[<>=].*\$\{(?!person\.)|^\$\{/, ['decimal(${input.amount}) > 1', 'true', '${input.other}', 'always']],
 ]
 /** Words of which one can stand where another one does. */
-const GROUPS = [
+const GROUPS: readonly (readonly string[])[] = [
   ['json', 'table', 'itself'],
   ['low', 'medium', 'high', 'critical'], ['note', 'warn', 'ask', 'refuse'],
   ['email', 'name', 'id'],
@@ -55,7 +56,7 @@ const GROUPS = [
   ['person', 'itself'], ['everything', 'itself'], ['person', 'vault'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['from_start', 'from_failed_step'], ['system_away', 'time_up', 'any'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'], ['none', 'connection'],
-  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['general', 'python', 'node', 'java'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['1.1', '1.2'], ['python', 'javascript'], ['general', 'python', 'node', 'java'], ['follows-instructions', 'complete'], ['docx', 'pdf'], ['md', 'txt'], ['xlsx', 'csv'], INFORMATION_CLASSES,
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
@@ -84,7 +85,7 @@ const MORE: Record<string, unknown[]> = {
   public: [{ tools: [], texts: { en: { name: 'Help', greeting: 'Hello.', data: 'We keep it.' } } }], hand_over: [{ workflow: 'x', contact: 'c', message: 'm' }], look: [{ color: '#000000' }, { sign: 'A' }], color: ['#ffffff'], privacy: ['https://shop.example/data'], questions: [['How are you?']], closed: ['Come back tomorrow.'], other_way: ['Write to us.'],
   by: ['role:z'], sheets: [['chart'], ['chart', 'page']], late: ['1h'], with: [{ id: 'x' }], depends_on: [['status']], note: ['A note.'], fits: ['first'], tokens: [5], max_tool_calls: [3], knows: [['object:x', 'rule:y']], skills: [['s']], proof: ['access_key'], open_to: [['role:employee']], case_key: ['${input.other}'], time_zone: ['UTC'], when_missed: ['never'], input: [{ id: 'x' }, { type: 'object', properties: { extra: { type: 'array', items: { type: 'string' } } } }],
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
-  not_after: ['04:00'], pause: ['5m'], safe_again: ['from_start'], try_again: [{ times: 4 }],
+  class: ['protected'], not_after: ['04:00'], pause: ['5m'], safe_again: ['from_start'], try_again: [{ times: 4 }],
   help: ['Help.'], required: [true, ['id']], min: ['1', '2027-01-01'], max: ['2', '2028-01-01'], max_length: [7], max_bytes: [7], types: [['text/plain']], at_once: [3], key: ['${input.k}'], deadline: ['3h'], state: ['failed'], message: ['Done.'], must: [false], at: ['2027-01-01T10:00:00Z'], start: [{ shop: {} }], answers: [[{ step: 'ask', answer: 'yes' }]],
   faults: [[{ connection: 'shop', fault: 'late' }]], recorded: [[{ read: 'r', gave: { a: 1 } }]], result: ['other'], systems: [[{ read: 'r', expect: 'true' }]], actions: [[{ action: 'a', times: 1 }]], judge: [['Is it polite?']], other_changes: [[{ connection: 'shop', place: 'x', reason: 'Because.' }]], tested_with: ['model-1'], reserve: ['main'], table: ['shop.x', { rows: [{ id: 'r', when: {}, then: {} }] }], decided_by: ['role:z'], expressions: [{}],
   approved: [{ by: 'person:mia@acme.test', at: '2027-01-01T10:00:00Z', digest: `sha256:${'1'.repeat(64)}`, tested: true }], object: ['another-one'], errors: ['any_error'], share: [5], own: [{ reason: 'Few.' }],
@@ -256,6 +257,8 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('every document is searched', searched({ limit: 5, where: [{ field: 'country', is: 'equals', case: 'country' }] }), searched({ limit: 5 }))
   yield pair('the settings of the knowledge base say how many', searched({ limit: 5 }), searched({}))
   const connection = (one: object) => versionOf({ connections: { connections: { shop: { access: 'itself', ...one } } } as unknown as AgentPackage['connections'] })
+  const paper = (one: object) => versionOf({ documents: { rules: { id: 'rules', title: 'Rules', body: 'Read this.', ...one } } as unknown as AgentPackage['documents'] })
+  yield pair('a document gets a higher class', paper({ class: 'official' }), paper({ class: 'protected' }))
   yield pair('a ready connection leads there', connection({ kind: 'http' }), connection({ kind: 'app', app: 'todoist' }))
   yield pair('a knowledge base of the area is there', connection({ kind: 'documents' }), connection({ kind: 'knowledge', base: 'refund-rules', test_documents: ['refund-rules'] }))
   yield pair('several knowledge bases are searched as one', connection({ kind: 'knowledge', base: 'refund-rules' }), connection({ kind: 'knowledge', bases: ['refund-rules', 'shops'] }))

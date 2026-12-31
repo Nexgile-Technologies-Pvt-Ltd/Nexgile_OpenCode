@@ -7,7 +7,7 @@
  * the steps for that are in #2294.
  */
 import { createHash } from 'node:crypto'
-import { logBytes, stateOfRun, type MadeUpJob, type MadeUpJobState } from './pipelines.ts'
+import { logBytes, stateOfRun, timesOf, type MadeUpJob, type MadeUpJobState } from './pipelines.ts'
 import { countOf, type SourceAnswer, type SourceRequest } from './source-server.ts'
 
 interface Kept {
@@ -42,6 +42,12 @@ const numberOf = (text: string) => Number.parseInt(createHash('sha256').update(t
 const RECORD: Readonly<Record<MadeUpJobState, { state: string; result: string | null }>> = {
   failed: { state: 'completed', result: 'failed' }, passed: { state: 'completed', result: 'succeeded' }, cancelled: { state: 'completed', result: 'canceled' },
   skipped: { state: 'completed', result: 'skipped' }, running: { state: 'inProgress', result: null }, waiting: { state: 'pending', result: null }, manual: { state: 'pending', result: null },
+}
+/** A build's own fields: `status` and `result`, and when its jobs, one after another, began and ended. */
+const ENDED_AS = (jobs: readonly MadeUpJob[]) => {
+  const { state, result } = RECORD[stateOfRun(jobs)]
+  const { from, to } = timesOf(jobs.some((j) => j.minutes !== undefined) ? jobs.reduce((all, j) => all + (j.minutes ?? 0), 0) : undefined)
+  return { status: state === 'pending' ? 'notStarted' : state, ...(result ? { result, ...(to ? { finishTime: to } : {}) } : {}), ...(from ? { startTime: from } : {}) }
 }
 const ran = (job: MadeUpJob) => ['failed', 'passed', 'running', 'cancelled'].includes(job.state ?? 'passed')
 
@@ -92,12 +98,12 @@ export function createFakeAzureBuilds(refused: (status: number, message: string,
       if (area === 'build' && resource === 'builds' && !id) {
         const branch = query.get('branchName')
         const found = mine.filter((b) => (!query.get('repositoryId') || b.repositoryId === query.get('repositoryId')) && (branch === null || branch === `refs/heads/${b.branch}`)).reverse()
-        return listOf(found.slice(0, countOf(query.get('$top'), 1000, 5000)).map((b) => ({ id: b.id, buildNumber: `20261231.${b.id}`, sourceBranch: `refs/heads/${b.branch}`, sourceVersion: b.commit, definition: { id: numberOf(b.pipeline), name: b.pipeline }, ...RECORD[stateOfRun(b.jobs)] })))
+        return listOf(found.slice(0, countOf(query.get('$top'), 1000, 5000)).map((b) => ({ id: b.id, buildNumber: `20261231.${b.id}`, sourceBranch: `refs/heads/${b.branch}`, sourceVersion: b.commit, definition: { id: numberOf(b.pipeline), name: b.pipeline }, ...ENDED_AS(b.jobs) })))
       }
       if (area === 'build' && resource === 'builds') {
         const build = mine.find((b) => String(b.id) === id)
         if (!build) return noBuild(id!)
-        if (!what) return { status: 200, body: { id: build.id, buildNumber: `20261231.${build.id}`, sourceBranch: `refs/heads/${build.branch}`, sourceVersion: build.commit, queueTime: new Date(build.at ?? 0).toISOString(), definition: { id: numberOf(build.pipeline), name: build.pipeline }, ...RECORD[stateOfRun(build.jobs)] } }
+        if (!what) return { status: 200, body: { id: build.id, buildNumber: `20261231.${build.id}`, sourceBranch: `refs/heads/${build.branch}`, sourceVersion: build.commit, queueTime: new Date(build.at ?? 0).toISOString(), definition: { id: numberOf(build.pipeline), name: build.pipeline }, ...ENDED_AS(build.jobs) } }
         if (what === 'timeline') return { status: 200, body: { id: guidOf(`timeline:${build.id}`), changeId: 40, records: timeline(build) } }
         const job = what === 'logs' ? logOf(build, Number(third)) : undefined
         if (!job || job.log === null) return refused(404, `The log ${third} of the build ${id} could not be found.`, 'BuildLogNotFoundException')

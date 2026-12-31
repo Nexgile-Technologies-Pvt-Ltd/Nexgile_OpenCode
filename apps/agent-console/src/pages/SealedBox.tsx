@@ -31,7 +31,7 @@ export function SealedBox({ area, me }: ConsolePageProps) {
         <div className="space-y-6">
           <WhereItRuns key={area.id} area={area} me={me} known={known} now={now} way={box.data?.state?.way ?? null} />
           {now.searches !== null && <SearchCard key={`${area.id} search`} area={area} known={known} searches={now.searches} isForTests={now.isForTests} timeZone={now.timeZone} />}
-          {box.data && <OwnBox area={area} box={box.data} known={box} isAlone={inUse(now.places.filter(({ runs }) => runs === 'code')) === null} />}
+          {box.data && <OwnBox area={area} box={box.data} known={box} timeZone={now.timeZone} isAlone={inUse(now.places.filter(({ runs }) => runs === 'code')) === null} />}
         </div>
       )}
     </Page>
@@ -39,7 +39,7 @@ export function SealedBox({ area, me }: ConsolePageProps) {
 }
 
 /** `isAlone`: nothing else takes the code of the area, so it stands still when the own box does. */
-function OwnBox({ area, box, known, isAlone }: { area: AreaOfMe; box: Box; known: Shown<Box>; isAlone: boolean }) {
+function OwnBox({ area, box, known, timeZone, isAlone }: { area: AreaOfMe; box: Box; known: Shown<Box>; timeZone: string; isAlone: boolean }) {
   const { t } = useTexts()
   const standing = standingOf(box)
   return (
@@ -61,12 +61,12 @@ function OwnBox({ area, box, known, isAlone }: { area: AreaOfMe; box: Box; known
       </Said>
       <div className="grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_23rem]">
         <div className="grid min-w-0 gap-6">
-          {box.state && <Trials state={box.state} />}
+          {box.state && <Trials state={box.state} timeZone={timeZone} />}
           <Walls way={box.state?.way ?? null} />
         </div>
         <div className="grid min-w-0 gap-6">
           {box.state && <Now state={box.state} brokenOff={box.brokenOff} />}
-          <Permission key={area.id} area={area} box={box} known={known} />
+          <Permission key={area.id} area={area} box={box} known={known} timeZone={timeZone} />
         </div>
       </div>
     </section>

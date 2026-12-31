@@ -493,6 +493,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // cloudAccount — the cloud workspaces this computer's Nexgile Cloud account may open, read with its `/api` token (HND-05)
   RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
   RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
+  RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
@@ -1070,6 +1072,10 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.SET_THREAD_PROFILE,
   RPC_CHANNELS.threads.SET_THREAD_MACHINE,
   RPC_CHANNELS.threads.ANSWER_MEMORY_NOTE,
+  RPC_CHANNELS.threads.GET_GOAL,
+  RPC_CHANNELS.threads.SET_GOAL,
+  RPC_CHANNELS.threads.ACT_ON_GOAL,
+  RPC_CHANNELS.threads.TRY_GOAL,
   RPC_CHANNELS.threads.RUN_INSIGHTS,
   RPC_CHANNELS.threads.USE_INSIGHTS_CHANGE,
   RPC_CHANNELS.threads.REMEMBER_INSIGHTS,
@@ -1265,6 +1271,12 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
 
   // allWork — CLI-8: a person's answer from the list of all work, on the cloud runner, for platform-api's all-work service
   RPC_CHANNELS.allWork.ANSWER,
+
+  // sharedChats — SHW-4: a chat that is shared alone, on the cloud runner, for platform-api's shared-chats service
+  RPC_CHANNELS.sharedChats.FOLLOW,
+  RPC_CHANNELS.sharedChats.LOOK,
+  RPC_CHANNELS.sharedChats.SAY,
+  RPC_CHANNELS.sharedChats.ANSWER,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

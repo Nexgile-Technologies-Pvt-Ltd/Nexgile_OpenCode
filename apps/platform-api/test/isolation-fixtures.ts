@@ -16,7 +16,7 @@
 import { fingerprintOf, makeSshKey } from '@nexgile/shared/git/ssh-signature'
 import type { OrgTx } from '@nexgile/db'
 import { createHash, randomBytes } from 'node:crypto'
-import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
+import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, DEVICE_USER_CODE_SIGNS, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { treeOfDraft } from '@nexgile/spec-model/product-tree'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ensureOrgKnowledgeProject } from '../src/specs/org-knowledge-project.ts'
@@ -198,6 +198,17 @@ async function aOAuthRequest(ctx: TwoOrgContext, body: unknown): Promise<Fixture
     values (${id}, 'nexgile-desktop-cloud', ${ctx.members.A.owner.userId}, 'http://localhost:6477/callback', '{specs:read}', '{/mcp}',
       ${'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'}, ${at}, ${new Date(at.getTime() + 600_000)})`
   return { input: { params: { requestId: id }, ...(body === undefined ? {} : { body }) }, ids: [id] }
+}
+
+/** The code of a program that waits for a sign-in, opened by A's owner (CLI-1). */
+async function aDeviceCode(ctx: TwoOrgContext): Promise<FixtureSetup> {
+  const { ids } = await aOAuthRequest(ctx, undefined)
+  const at = new Date(ctx.world.clock.now)
+  const userCode = Array.from({ length: 8 }, () => DEVICE_USER_CODE_SIGNS[Math.floor(Math.random() * DEVICE_USER_CODE_SIGNS.length)]!).join('')
+  await ctx.world.t.admin`
+    insert into oauth_device_codes (device_hash, request_id, user_code, created_at, expires_at, interval_seconds)
+    values (${createHash('sha256').update(userCode).digest()}, ${ids[0]!}, ${userCode}, ${at}, ${new Date(at.getTime() + 600_000)}, 5)`
+  return { input: { body: { userCode } }, ids }
 }
 
 /** A live OAuth grant of A's owner to the first-party client (HND-06): the same grant each time, extended. */
@@ -744,6 +755,29 @@ const ofVisitor = (body: Record<string, unknown> = {}) => ({
   },
 })
 const WITH_THE_LINK = { exempt: 'public: a page that is for everybody with the link opens for whoever has it; every other name gets one answer (publications.integration.ts)' }
+/** SHW-4: a chat of a workspace of A that A's owner shared with A's editor, for writing. */
+async function aSharedChat(ctx: TwoOrgContext) {
+  const ws = await aWorkspace(ctx)
+  const [sharedChatId, personId, chatId, title] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `261231-secret-otter-${++n}`, `A secret chat ${n}`]
+  const now = new Date(ctx.world.clock.now)
+  const [{ admin }, { owner, editor }] = [ctx.world.t, ctx.members.A]
+  await admin`
+    insert into shared_chats (id, org_id, workspace_id, chat_id, title, hides, created_by, created_at, changed_at)
+    values (${sharedChatId}, ${A(ctx)}, ${ws.id}, ${chatId}, ${title}, ${'{"files":false,"until":null,"steps":[],"shown":[]}'}::text::jsonb, ${owner.userId}, ${now}, ${now})`
+  await admin`
+    insert into shared_chat_people (id, org_id, shared_chat_id, user_id, can, given_by, given_at) values (${personId}, ${A(ctx)}, ${sharedChatId}, ${editor.userId}, 'write', ${owner.userId}, ${now})`
+  return { workspaceId: ws.id, sharedChatId, personId, chatId, ids: [ws.id, ws.name, sharedChatId, personId, chatId, title] }
+}
+type SharedChatRowOfA = Awaited<ReturnType<typeof aSharedChat>>
+/** A route of a shared chat, by the chat in its workspace or by the number of what is shared. */
+const sharedChat = (more: (c: SharedChatRowOfA) => { params: Record<string, string>; query?: Record<string, string>; body?: object }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const c = await aSharedChat(ctx)
+    const { params, ...rest } = more(c)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: c.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+  },
+})
+const NOTHING_LEFT_OUT = { files: false, until: null, steps: [], shown: [] }
 
 /** A chat that A's owner is sending into a workspace of A. */
 async function aChatMove(ctx: TwoOrgContext): Promise<{ workspaceId: string; moveId: string; ids: string[] }> {
@@ -6568,6 +6602,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // TRC-4: A's time zone
   'orgs.timeZone.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.timeZone.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { timeZone: 'Asia/Tokyo' } }, ids: [] }) },
+  'orgs.language.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.language.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { language: 'de' } }, ids: [] }) },
   'orgs.describePictures.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.describePictures.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.refuseSecretFiles.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
@@ -6805,6 +6841,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.chatMoves.part': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
   'runner.chatMoves.finish': { exempt: "a runner's session token names its workspace and organisation; a move out of another workspace or organisation is 404 (chat-moves-out.integration.ts)" },
   'runner.webEditor.settings': { exempt: "a runner's session token names its workspace and organisation; only what somebody has there who has an editor in it is changed (web-editor.integration.ts)" },
+  'runner.sharedChats.list': { exempt: "a runner's session token names its workspace and organisation, and only what is shared of that one is in the answer (shared-chats.integration.ts)" },
+  'runner.sharedChats.copy': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is 404 (shared-chats.integration.ts)" },
+  'runner.sharedChats.tell': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is 404 (shared-chats.integration.ts)" },
+  'runner.sharedChats.file': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is 404 (shared-chats.integration.ts)" },
+  'runner.sharedChats.gone': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is not touched (shared-chats.integration.ts)" },
+  'runner.sharedChats.taken': { exempt: "a runner's session token names its workspace and organisation; a message for another one is not touched (shared-chats.integration.ts)" },
   'runner.previews.create': { exempt: "a runner's session token names its workspace and organisation; an address is only ever made in that one (previews-sharing.integration.ts)" },
   'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
@@ -7452,6 +7494,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'codeIndex.get': hostedIndexFixture(),
   'codeIndex.build': hostedIndexFixture(),
   'codeIndex.remove': hostedIndexFixture(),
+  'codeIndex.search': { setup: async (ctx) => { const { repositoryId, ids } = await aHostedIndex(ctx); const body = { of: 'words', query: 'mail', repositoryIds: [repositoryId] }; return { input: { params: { orgId: A(ctx) }, body }, ids, mixed: { params: { orgId: B(ctx) }, body } } } },
 
   'secrets.workspace.delete': {
     setup: async (ctx) => {
@@ -7812,6 +7855,33 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'publications.linkPage': WITH_THE_LINK,
   'publications.linkRows': WITH_THE_LINK,
   'publications.linkWrite': WITH_THE_LINK,
+  // SHW-4: a chat that A's owner shared with A's editor
+  'sharedChats.ofChat': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId } })),
+  'sharedChats.look': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId }, body: { hides: NOTHING_LEFT_OUT } })),
+  'sharedChats.give': {
+    setup: async (ctx) => {
+      const c = await aSharedChat(ctx)
+      const params = { workspaceId: c.workspaceId, chatId: c.chatId }
+      const body = { to: { userId: ctx.members.A.editor.userId }, can: 'read', until: null, was: { can: 'write', until: null } }
+      return { input: { params: { orgId: A(ctx), ...params }, body }, ids: c.ids, mixed: { params: { orgId: B(ctx), ...params }, body } }
+    },
+  },
+  'sharedChats.hide': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId }, body: { hides: { ...NOTHING_LEFT_OUT, files: true }, revision: 1 } })),
+  'sharedChats.list': {
+    setup: async (ctx) => {
+      const { ids } = await aSharedChat(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { which: 'by_me' } }, ids }
+    },
+  },
+  'sharedChats.open': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId } })),
+  'sharedChats.entries': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId } })),
+  'sharedChats.file': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId, key: 'a'.repeat(64) } })),
+  'sharedChats.say': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId }, body: { id: Bun.randomUUIDv7(), text: 'Hello from somebody else' } })),
+  'sharedChats.answer': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId }, body: { askId: 'q1', answer: { text: 'Yes' } } })),
+  'sharedChats.take': sharedChat(({ sharedChatId, personId }) => ({ params: { sharedChatId, personId } })),
+  'sharedChats.end': sharedChat(({ sharedChatId }) => ({ params: { sharedChatId } })),
+  'sharedChats.rules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'sharedChats.saveRules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { most: 'nobody', revision: 0 } }, ids: [] }) },
   // SHW-6: the editor of a person of A in a workspace of A
   'webEditor.state': {
     setup: async (ctx) => {
@@ -10216,6 +10286,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'oauth.authorize': { exempt: 'public OAuth authorization request (RFC 6749 §4.1.1); it stores a request that belongs to no one yet' },
   'oauth.token': { exempt: 'public OAuth token endpoint: the code or refresh token is the credential, and tokens carry no organisation access' },
   'oauth.revoke': { exempt: 'public OAuth token revocation (RFC 7009): whoever holds a token may end it; no organisation data' },
+  'oauth.deviceAuthorization': { exempt: 'public first step of signing in with a code (RFC 8628); it stores a request that belongs to no one yet' },
+  // CLI-1: the code of a program that a member of A opened already: nobody else can open it
+  'oauth.device.open': { setup: async (ctx) => aDeviceCode(ctx) },
   // HND-06: an authorization request a member of A opened is theirs; a member of B neither sees nor decides it.
   'oauth.requests.get': { setup: async (ctx) => aOAuthRequest(ctx, undefined) },
   'oauth.requests.decide': { setup: async (ctx) => aOAuthRequest(ctx, { allow: true }) },

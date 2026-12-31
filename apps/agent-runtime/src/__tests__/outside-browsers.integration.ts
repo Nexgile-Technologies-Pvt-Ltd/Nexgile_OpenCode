@@ -31,12 +31,14 @@ const areas = (text: string): string =>
   text
     .replace(/^( {2}finance:\n)/m, `$1    ${PARTS}\n    connections: { customs: ${sites('customs.example.test', 'post.example.test')}, both: ${sites('post.example.test', '*.portal.example.test')} }\n`)
     .replace(/^( {2}sales:\n)/m, `$1    ${PARTS}\n`)
-const start = (change = (text: string) => text): Promise<Program> => t.start({}, t.settings(change))
+/** The area runs no code of its own: E2B, the place for that, has a file of its own (outside-places.integration.ts). */
+const WITHOUT_CODE = ['sealed_box'] as const
+const start = (change = (text: string) => text): Promise<Program> => t.start({}, t.settings(change, WITHOUT_CODE))
 
 beforeAll(async () => {
   web = await startFakeWeb()
   places = startFakePlaces(program_ === null ? {} : { web: { program: program_, proxy: web.url, authority: web.authority.certificate } })
-  t = await createInstallation(areas)
+  t = await createInstallation(areas, undefined, { off: WITHOUT_CODE })
   program = await start()
   Object.assign(who, {
     adam: await addPerson(program, 'Adam', { finance: ['administrator'] }), otto: await addPerson(program, 'Otto', { finance: ['operator'] }),

@@ -8,11 +8,13 @@
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
-import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
+import { asReadBy, readerLocale } from './reader.ts'
 
 const P = 'web.notifications.email'
+/** `12 March 2027`, for a date without a time. */
+const plainDate = (date: string): string => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${date.slice(0, 10)}T00:00:00Z`))
 /** The digest lists this many items, then "and N more". */
 export const DIGEST_MAX_ITEMS = 20
 
@@ -111,7 +113,7 @@ const thread =
   }
 
 function longDate(iso: string): string {
-  return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
+  return `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
 
 /** WIS-5: the page of a kept answer. */
@@ -122,9 +124,9 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
   const { title, unit, value } = data
   if (ctx.detail === 'minimal') return { subject: { key: `${base}.minimal.subject` }, heading: { key: `${base}.minimal.subject` }, paragraphs: [{ key: `${base}.minimal.body` }], action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) }, reason: reason(ctx) }
   const say = (key: string, values: Record<string, unknown>) => String(ctx.t(key, values))
-  const amount = (number: string) => [numberInWords(number, unit, 'en'), unitBeside(unit)].filter(Boolean).join(' ')
-  const change = changeOf(data, 'en')
-  const time = `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
+  const amount = (number: string) => [numberInWords(number, unit, readerLocale()), unitBeside(unit)].filter(Boolean).join(' ')
+  const change = changeOf(data, readerLocale())
+  const time = `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
   const line = (text: string): Msg => ({ key: `${base}.line`, params: { text } })
   return {
     subject: value === null ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
@@ -156,9 +158,9 @@ function aboutMachines(ctx: RenderContext, type: 'machine.away' | 'machine.disk_
 
 /** The person's own page about what they used, in this organisation; whoever looks after a group's budget answers there too. */
 const ownUsagePath = (ctx: RenderContext): string => `/account/usage?${new URLSearchParams({ space: ctx.orgSlug })}`
-const inDollars = (amount: number): string => new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(amount)
+const inDollars = (amount: number): string => new Intl.NumberFormat(readerLocale(), { maximumFractionDigits: 2 }).format(amount)
 /** A moment as the clock of the organisation shows it. */
-const clockDate = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
+const clockDate = (iso: string, timeZone: string): string => `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone }).format(new Date(iso))} (${timeZone})`
 
 /** CTL-2: which budget somebody asks about: "for today", of one kind of work, of a group or of the organisation. The name of a group only where an email may name things. */
 function askedParams(data: NotificationPayload<'budget.request' | 'budget.request_answered'>, ctx: RenderContext): Record<string, string> {
@@ -195,13 +197,13 @@ const budget =
     }
   }
 
-const usd = (amount: number) => new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(amount)
+const usd = (amount: number) => new Intl.NumberFormat(readerLocale(), { style: 'currency', currency: 'USD' }).format(amount)
 
 /** A reason of PLT-07's `WORKSPACE_FAILURE_REASONS`, or `other` for a code added since. */
 const failureReason = (code: string): string => ((WORKSPACE_FAILURE_REASONS as readonly string[]).includes(code) ? code : 'other')
 
 function longTime(iso: string): string {
-  return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
+  return `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
 }
 
 /** The settings page of each step of the setup that can be handed over (apps/web/src/setup-step/steps.ts). */
@@ -812,6 +814,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       heading: who,
       paragraphs: [where, { key: `${P}.workspace.asked_for.stop` }],
       action: { label: { key: `${P}.workspace.asked_for.action` }, href: `${orgPath(ctx)}/agents?busy` },
+      reason: reason(ctx),
+    }
+  },
+  'chat.shared': (data, ctx) => {
+    const key = `${P}.chat.shared`
+    const who = data.actorName ? '' : 'NoName'
+    const params = { name: data.actorName ?? '', title: data.title }
+    const subject: Msg = ctx.detail === 'full' && data.title ? { key: `${key}.subject${who}`, params } : { key: `${key}.minimal${who}`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${key}.${data.can}` }, { key: `${key}.nothingElse` }],
+      action: { label: { key: `${key}.action` }, href: `${orgPath(ctx)}/agents/shared/${enc(data.sharedChatId)}` },
       reason: reason(ctx),
     }
   },
@@ -2257,7 +2272,7 @@ function givenWaitsEmail(data: NotificationPayload<'studio.given.waits'>): Email
 function allRuntimesEmail(data: NotificationPayload<'studio.all_runtimes.weekly'>, ctx: RenderContext): EmailBody {
   const key = (name: string) => `${P}.studio.all_runtimes.weekly.${name}`
   const params = { from: plainDate(data.from), to: plainDate(data.to) }
-  const number = (n: number) => new Intl.NumberFormat('en').format(n)
+  const number = (n: number) => new Intl.NumberFormat(readerLocale()).format(n)
   const subject: Msg = { key: key('subject'), params }
   const items: Msg[] = [
     ...(data.runs === null ? [] : [{ key: key(data.runsBefore === null ? 'runs' : 'runsBefore'), params: { runs: number(data.runs), ...(data.runsBefore !== null && { before: number(data.runsBefore) }) } }]),
@@ -2286,7 +2301,7 @@ function studioFindingEmail(what: 'critical' | 'back', data: NotificationPayload
   const key = (name: string) => `${P}.studio.finding.${name}`
   const params = findingWords(data, ctx)
   const subject: Msg = ctx.detail === 'full' ? { key: key(`${what}.subject`), params } : { key: key(`${what}.subjectMinimal`) }
-  const number = (n: number) => new Intl.NumberFormat('en').format(n)
+  const number = (n: number) => new Intl.NumberFormat(readerLocale()).format(n)
   return {
     subject, heading: subject, paragraphs: [{ key: key(what === 'critical' && data.isBack ? 'critical.bodyBack' : `${what}.body`), params }],
     items: [
@@ -2483,13 +2498,13 @@ export function templateFor<T extends NotificationType>(type: T): EmailTemplate<
 export function renderEmail<T extends NotificationType>(type: T, data: unknown, given: RenderContext): RenderedEmail {
   const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
   const ctx = { ...inSpaceWording(given), mandatory: notificationTypeSpec(type).mandatory === true }
-  return renderBody(templateFor(type)(payload, ctx), ctx)
+  return asReadBy(ctx, () => renderBody(templateFor(type)(payload, ctx), ctx))
 }
 
 /** The same in a line, for a message on a phone (EVR-1): the subject, what it is about where the subject does not say it, and the page. */
 export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
   const ctx = inSpaceWording(given)
-  const { subject, about, action } = templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx)
+  const { subject, about, action } = asReadBy(ctx, () => templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx))
   const say = (m: Msg) => String(ctx.t(m.key, m.params ?? {}))
   return { subject: say(subject), about: about ? say(about) : null, path: action?.href ?? null }
 }
@@ -2505,7 +2520,7 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
   const ctx = inSpaceWording(given)
   const lines = items.slice(0, DIGEST_MAX_ITEMS).map((i) => {
     const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
-    const { subject, about, action } = (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx)
+    const { subject, about, action } = asReadBy(ctx, () => (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx))
     // five times "Dana accepted your suggestion" says nothing without where
     const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: String(ctx.t(subject.key, subject.params ?? {})), about: String(ctx.t(about.key, about.params ?? {})) } } : subject
     return { ...line, href: action?.href ?? null }

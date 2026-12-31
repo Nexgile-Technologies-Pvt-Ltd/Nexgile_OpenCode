@@ -122,7 +122,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
     const choice = specCheckpointChoiceOf(suggestion.answer)
     return choice && choice !== 'keepRefining' ? [choice] : []
   }) ?? []
-  const closedProceed = /(?:requirements|bugfix)\.md$/i.test(filePath) ? 'Proceed to design' : /design\.md$/i.test(filePath) ? 'Proceed to tasks' : 'Done, run later'
+  const closedProceed = /(?:requirements|bugfix)\.md$/i.test(filePath) ? t('specPreview.proceedToDesign') : /design\.md$/i.test(filePath) ? t('specPreview.proceedToTasks') : t('specPreview.doneRunLater')
 
   const submit = async (choice: SpecCheckpointChoice) => {
     if (!available || sending.current) return
@@ -130,7 +130,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
     // Recheck the exact request: an older preview must not answer the next phase's question.
     const live = store.get(pendingUserQuestionsAtom)[sessionId]?.find(item => item.requestId === checkpoint?.requestId)
     if (live?.kind !== 'followup' || !live.spec || !sameSpecPreviewPath(live.spec.absolutePath, filePath)) {
-      setError('This document is no longer waiting for review. Your comments have been kept.')
+      setError(t('specPreview.thisDocumentIsNoLongerWaiting'))
       return
     }
     sending.current = true
@@ -144,7 +144,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
           quote: extractAnnotationSelectedText(annotation, content ?? ''), comment: getAnnotationNoteText(annotation),
         })) }),
       })
-      if (!accepted) throw new Error('This review has already closed. Your comments have been kept; wait for this document’s next checkpoint.')
+      if (!accepted) throw new Error(t('specPreview.thisReviewHasAlreadyClosedYour'))
       setSentRequest(live.requestId)
       removeQuestion({ sessionId, requestId: live.requestId })
       setSentChoice(choice)
@@ -161,7 +161,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
   }
 
   return (
-    <section aria-label="Spec preview" data-spec-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+    <section aria-label={t('specPreview.specPreview')} data-spec-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-subtle px-3">
         <span className="truncate text-label font-medium" title={filePath}>{title} · {t('overlay.preview')}</span>
         <button type="button" aria-label={t('common.close')} onClick={onClose} className="rounded p-1.5 text-secondary hover:bg-fill-hover"><X aria-hidden className="size-4" /></button>
@@ -169,23 +169,23 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
       <div ref={reviewRoot} className="relative z-floating-menu shrink-0 border-b border-subtle bg-background">
         <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2" data-spec-preview-toolbar>
           <MarkdownPreviewFileActions filePath={filePath} content={content} onError={setError} />
-          <button type="button" disabled={!available} title={!available ? 'This document is not currently waiting for review.' : undefined} aria-expanded={reviewOpen} onClick={() => setReviewOpen(value => !value)} className="flex items-center gap-1 rounded-md bg-accent-solid px-3 py-1.5 text-label font-semibold text-on-accent disabled:opacity-50" data-spec-preview-review>
+          <button type="button" disabled={!available} title={!available ? t('specPreview.thisDocumentIsNotCurrentlyWaiting') : undefined} aria-expanded={reviewOpen} onClick={() => setReviewOpen(value => !value)} className="flex items-center gap-1 rounded-md bg-accent-solid px-3 py-1.5 text-label font-semibold text-on-accent disabled:opacity-50" data-spec-preview-review>
             {t('plan.exit.review')}{comments.length ? ` (${comments.length})` : ''}<ChevronDown aria-hidden className="size-3.5" />
           </button>
           {choices.length > 0 && <button type="button" disabled={!available} title={comments.length ? `${comments.length} comment${comments.length === 1 ? '' : 's'} will be sent with this choice` : undefined} onClick={() => void submit(choices[0]!)} data-spec-preview-proceed className="rounded-md bg-accent-solid px-3 py-1.5 text-label text-on-accent disabled:opacity-50">{t(`chat.specCheckpoint.choices.${choices[0]}`)}{comments.length ? ` (${comments.length})` : ''}</button>}
-          {!choices.length && <button type="button" disabled title="This document is not currently waiting for review." data-spec-preview-proceed className="rounded-md bg-accent-solid px-3 py-1.5 text-label text-on-accent opacity-50">{closedProceed}</button>}
-          {choices.length > 1 && <select aria-label="Other review actions" value="" disabled={!available} className="max-w-36 rounded border border-subtle bg-background p-1 text-label" onChange={event => { if (event.target.value) void submit(event.target.value as SpecCheckpointChoice) }}>
-            <option value="">Other actions</option>
+          {!choices.length && <button type="button" disabled title={t('specPreview.thisDocumentIsNotCurrentlyWaiting')} data-spec-preview-proceed className="rounded-md bg-accent-solid px-3 py-1.5 text-label text-on-accent opacity-50">{closedProceed}</button>}
+          {choices.length > 1 && <select aria-label={t('specPreview.otherReviewActions')} value="" disabled={!available} className="max-w-36 rounded border border-subtle bg-background p-1 text-label" onChange={event => { if (event.target.value) void submit(event.target.value as SpecCheckpointChoice) }}>
+            <option value="">{t('specPreview.otherActions')}</option>
             {choices.slice(1).map(choice => <option key={choice} value={choice}>{t(`chat.specCheckpoint.choices.${choice}`)}</option>)}
           </select>}
         </div>
-        {reviewOpen && <div role="group" aria-label="Review this specification" data-spec-preview-review-card className="absolute right-2 top-full z-floating-menu flex max-h-[min(360px,50vh)] w-[360px] max-w-[calc(100%_-_1rem)] flex-col gap-2 overflow-hidden rounded-lg border border-subtle bg-background p-3 shadow-modal-small">
-          <div className="flex shrink-0 items-center justify-between text-label font-medium">Review this specification<button type="button" aria-label="Close review" onClick={() => setReviewOpen(false)}><X aria-hidden className="size-4" /></button></div>
+        {reviewOpen && <div role="group" aria-label={t('specPreview.reviewThisSpecification')} data-spec-preview-review-card className="absolute right-2 top-full z-floating-menu flex max-h-[min(360px,50vh)] w-[360px] max-w-[calc(100%_-_1rem)] flex-col gap-2 overflow-hidden rounded-lg border border-subtle bg-background p-3 shadow-modal-small">
+          <div className="flex shrink-0 items-center justify-between text-label font-medium">{t('specPreview.reviewThisSpecification')}<button type="button" aria-label={t('specPreview.closeReview')} onClick={() => setReviewOpen(false)}><X aria-hidden className="size-4" /></button></div>
           <div className="flex min-h-0 flex-col gap-2 overflow-y-auto text-label-sm">
-            <p>Select text, or hover over a paragraph and choose + to comment. Comments are sent together when you submit.</p>
-            {sent.length > 0 && <details data-spec-preview-history><summary className="cursor-pointer">Sent comments ({sent.length})</summary><div className="max-h-24 space-y-2 overflow-y-auto">{sent.map(annotation => <div key={annotation.id} className="rounded bg-fill-hover p-2"><blockquote className="max-h-16 overflow-y-auto border-l pl-2">{extractAnnotationSelectedText(annotation, content ?? '')}</blockquote>{getAnnotationNoteText(annotation)}</div>)}</div><button type="button" disabled={busy} onClick={() => setAnnotations(current => current.filter(annotation => !isAnnotationFollowUpSent(annotation)))}>Clear sent comments</button></details>}
-            {comments.length > 0 && <div className="max-h-28 shrink-0 space-y-2 overflow-y-auto">{comments.map(annotation => <div key={annotation.id} className="rounded bg-fill-hover p-2" data-spec-preview-comment><blockquote className="max-h-16 overflow-y-auto border-l pl-2">{extractAnnotationSelectedText(annotation, content ?? '')}</blockquote><p className="whitespace-pre-wrap">{getAnnotationNoteText(annotation)}</p><button type="button" disabled={busy} onClick={() => setAnnotations(current => current.filter(item => item.id !== annotation.id))}>Delete</button></div>)}</div>}
-            <textarea aria-label="Overall feedback" placeholder="Anything to change overall? (optional)" rows={2} value={feedback} disabled={!available} onChange={event => setFeedback(event.target.value)} onKeyDown={event => {
+            <p>{t('specPreview.selectTextOrHoverOverA')}</p>
+            {sent.length > 0 && <details data-spec-preview-history><summary className="cursor-pointer">{t('specPreview.sentComments', { number: sent.length })}</summary><div className="max-h-24 space-y-2 overflow-y-auto">{sent.map(annotation => <div key={annotation.id} className="rounded bg-fill-hover p-2"><blockquote className="max-h-16 overflow-y-auto border-l pl-2">{extractAnnotationSelectedText(annotation, content ?? '')}</blockquote>{getAnnotationNoteText(annotation)}</div>)}</div><button type="button" disabled={busy} onClick={() => setAnnotations(current => current.filter(annotation => !isAnnotationFollowUpSent(annotation)))}>{t('specPreview.clearSentComments')}</button></details>}
+            {comments.length > 0 && <div className="max-h-28 shrink-0 space-y-2 overflow-y-auto">{comments.map(annotation => <div key={annotation.id} className="rounded bg-fill-hover p-2" data-spec-preview-comment><blockquote className="max-h-16 overflow-y-auto border-l pl-2">{extractAnnotationSelectedText(annotation, content ?? '')}</blockquote><p className="whitespace-pre-wrap">{getAnnotationNoteText(annotation)}</p><button type="button" disabled={busy} onClick={() => setAnnotations(current => current.filter(item => item.id !== annotation.id))}>{t('common.delete')}</button></div>)}</div>}
+            <textarea aria-label={t('specPreview.overallFeedback')} placeholder={t('specPreview.anythingToChangeOverallOptional')} rows={2} value={feedback} disabled={!available} onChange={event => setFeedback(event.target.value)} onKeyDown={event => {
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
                 event.preventDefault()
                 void submit('keepRefining')
@@ -193,14 +193,14 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
             }} className="min-h-16 max-h-24 w-full shrink-0 resize-y rounded border border-subtle bg-background p-2" />
             {error && <p role="alert" className="text-destructive">{error}</p>}
           </div>
-          <div className="flex shrink-0 items-center justify-between gap-2 text-label-sm"><span>{comments.length} comment{comments.length === 1 ? '' : 's'} waiting</span><button type="button" disabled={!available || (!comments.length && !feedback.trim())} onClick={() => void submit('keepRefining')} data-spec-preview-submit className="rounded-md bg-accent-solid px-3 py-1.5 text-on-accent disabled:opacity-50">Submit</button></div>
+          <div className="flex shrink-0 items-center justify-between gap-2 text-label-sm"><span>{t('planReview.waiting', { count: comments.length })}</span><button type="button" disabled={!available || (!comments.length && !feedback.trim())} onClick={() => void submit('keepRefining')} data-spec-preview-submit className="rounded-md bg-accent-solid px-3 py-1.5 text-on-accent disabled:opacity-50">{t('specPreview.submit')}</button></div>
         </div>}
       </div>
-      {!checkpoint && <p role="status" className="shrink-0 px-4 py-2 text-label-sm text-secondary">{sentChoice === 'keepRefining' ? 'Review sent. Waiting for the agent to present the updated document.' : sentChoice ? `Sent: ${t(`chat.specCheckpoint.choices.${sentChoice}`)}.` : 'This document is not currently waiting for review.'}</p>}
+      {!checkpoint && <p role="status" className="shrink-0 px-4 py-2 text-label-sm text-secondary">{sentChoice === 'keepRefining' ? t('specPreview.reviewSentWaitingForTheAgent') : sentChoice ? t('specPreview.sent', { sentChoice: t(`chat.specCheckpoint.choices.${sentChoice}`) }) : t('specPreview.thisDocumentIsNotCurrentlyWaiting')}</p>}
       {readError && <p role="alert" className="px-4 py-2 text-label-sm text-destructive">{readError}</p>}
       {error && !reviewOpen && <p role="alert" className="px-4 py-2 text-label-sm text-destructive">{error}</p>}
       <div className="min-h-0 flex-1 overflow-auto p-6" data-spec-preview-document>
-        {content === null ? <p>Loading document…</p> : <MarkdownFileScope filePath={filePath} onFileClick={onOpenFile}><AnnotatableMarkdownDocument
+        {content === null ? <p>{t('specPreview.loadingDocument')}</p> : <MarkdownFileScope filePath={filePath} onFileClick={onOpenFile}><AnnotatableMarkdownDocument
           content={content} messageId={filePath} sessionId={sessionId} annotations={previewAnnotations}
           commentMode annotationPortal onOpenUrl={onOpenUrl}
           onAddAnnotation={!available ? undefined : (_id, annotation) => { setAnnotations(current => [...current, annotation]); setReviewOpen(true) }}

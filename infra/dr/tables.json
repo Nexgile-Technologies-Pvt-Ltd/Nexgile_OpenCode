@@ -671,6 +671,10 @@
     "optional": true,
     "counts": false
   },
+  "oauth_device_codes": {
+    "optional": true,
+    "counts": false
+  },
   "oauth_grants": {
     "optional": true
   },
@@ -1030,6 +1034,27 @@
     "optional": true
   },
   "publications": {
+    "optional": true
+  },
+  "shared_chat_entries": {
+    "optional": true
+  },
+  "shared_chat_files": {
+    "optional": true
+  },
+  "shared_chat_people": {
+    "optional": true
+  },
+  "shared_chat_reads": {
+    "optional": true
+  },
+  "shared_chat_rules": {
+    "optional": true
+  },
+  "shared_chat_words": {
+    "optional": true
+  },
+  "shared_chats": {
     "optional": true
   },
   "product_merge_features": {
@@ -2579,6 +2604,9 @@
     "optional": true
   },
   "cowork_chat_rooms": {
+    "optional": true
+  },
+  "cowork_repository_looks": {
     "optional": true
   },
   "cowork_task_messages": {

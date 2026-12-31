@@ -15,6 +15,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { HandedOrg } from '../../../shell/OrgRoute'
 import { factsInWords, kindAbout, kindWord, mostOfPlan, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
 import { Findings } from '../Findings'
+import { InCode } from '../in-code'
 import { ListView } from '../ListView'
 import { PictureView } from '../PictureView'
 import { StepDetails } from '../StepDetails'
@@ -196,6 +197,27 @@ describe('the picture and the list', () => {
   test('text from a file is text, whatever it holds', () => {
     const nasty = look(file('w', { id: 'w', title: '<img src=x>', steps: [{ id: 'a', title: '<script>alert(1)</script>', kind: '<b>', when: '"<i>" == \'x\'' }] }), 'w')
     for (const draw of [drawPicture, drawList]) expect(draw(nasty)).not.toMatch(/<(img|script|b|i)\b[^>]*(src|>alert)/)
+  })
+})
+
+describe('what the check found', () => {
+  const found = (code: string, message: string, severity: 'error' | 'warning' = 'error'): Finding => ({ code, severity, message, fix: 'Never write "state: approved" by hand.', file: 'ontology/reads/get-order.yaml', path: [], line: 19 }) as unknown as Finding
+  const waits = found('READ_NOT_APPROVED', 'The read "get-order" is a draft that nobody has approved.')
+  const shown = (findings: Finding[]) => plain(html(<InCode hrefOf={(file) => `/code/${file}`} rules="/rules"><Findings findings={findings} /></InCode>))
+  test('what waits for the approval of its owner is no mistake, and leads to the step Rules (#2211)', () => {
+    const text = shown([waits])
+    expect(text).toContain('data-package-waiting="1"')
+    expect(text).toContain('One entry waits for the approval of its owner. Until then there is no release.')
+    expect(text).toContain('href="/rules"')
+    expect(text).toContain('The read &quot;get-order&quot; is a draft that nobody has approved.')
+    expect(text).not.toContain('by hand')
+    expect(text).not.toContain('data-package-findings')
+  })
+  test('beside a mistake and a warning each has its own number', () => {
+    const text = shown([waits, found('WRITE_NOT_APPROVED', 'The action "refund" is a draft that nobody has approved.'), found('FIELD_MISSING', 'The field "check" is missing.'), found('ODD', 'Look at it.', 'warning')])
+    expect(all(text, /data-package-(\w+)="\d+"/g)).toEqual(['findings', 'waiting', 'warnings'])
+    expect(all(text, /data-package-\w+="(\d+)"/g)).toEqual(['1', '2', '1'])
+    expect(text).toContain('2 entries wait for the approval of their owners.')
   })
 })
 

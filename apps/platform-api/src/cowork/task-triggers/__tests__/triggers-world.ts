@@ -13,6 +13,8 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } fro
 import type { ReadTicket } from '../../../trackers/client.ts'
 import { rowOf, storeTickets } from '../../../trackers/items.ts'
 import { startsWorld, task, type StartsWorld } from '../../task-starts/__tests__/world.ts'
+import type { newsEnvOf } from '../../repository-news/env.ts'
+import { LOOK_JOB } from '../../repository-news/look.ts'
 import { ALARMS_JOB } from '../alarms-queue.ts'
 import { CHATS_JOB } from '../chats-queue.ts'
 import { registerTaskTriggerJobs, startTaskTriggers } from '../index.ts'
@@ -21,7 +23,7 @@ import { EDIT_JOB, SPECS_SUBSCRIBER } from '../specs.ts'
 import { TICKETS_JOB } from '../tickets-queue.ts'
 
 export const ACTIVITY_JOB = specsActivityJobKind(SPECS_SUBSCRIBER)
-const KINDS = [ACTIVITY_JOB, EDIT_JOB, PUSH_FILES_JOB, ALARMS_JOB, CHATS_JOB, TICKETS_JOB]
+const KINDS = [ACTIVITY_JOB, EDIT_JOB, PUSH_FILES_JOB, ALARMS_JOB, CHATS_JOB, TICKETS_JOB, LOOK_JOB]
 type Who = 'owner' | 'admin' | 'editor' | 'viewer' | 'none'
 
 export interface Project {
@@ -29,13 +31,14 @@ export interface Project {
   key: string
 }
 
-export async function triggersWorld(tag: string) {
-  const s = await startsWorld(tag)
+/** `on`: as in `startsWorld`; `newsEnv`: what the looks at repositories work with. */
+export async function triggersWorld(tag: string, { newsEnv, ...o }: NonNullable<Parameters<typeof startsWorld>[1]> & { newsEnv?: typeof newsEnvOf } = {}) {
+  const s = await startsWorld(tag, o)
   const { w, A, P, app } = s
   const sctx: SpecsContext = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => w.clock.now }
   const stops = [startApprovals(approvalsEnv(app.deps)), startTaskTriggers(app.deps, app.deps.git.bus)]
   registerSpecsActivityJobs(s.registry)
-  registerTaskTriggerJobs(s.registry, () => app.deps)
+  registerTaskTriggerJobs(s.registry, () => app.deps, newsEnv)
   let made = 0
   const org = `/api/v1/orgs/${A}`
 
@@ -122,8 +125,8 @@ export async function triggersWorld(tag: string) {
     },
     /** What was done last with this happened now, by the world's clock. */
     justNow: async (objectId: string): Promise<void> => void (await w.t.admin`update spec_activity set at = ${new Date(w.clock.now)} where id = (select max(id) from spec_activity where object_id = ${objectId})`),
-    /** A repository of the organisation at a host, connected to the projects. */
-    async repository(o: { provider?: GitEvent['provider']; projects?: Project[]; defaultBranch?: string } = {}): Promise<{ id: string; fullName: string; provider: GitEvent['provider']; installation: string }> {
+    /** A repository of the organisation at a host, connected to the projects. `server`: a server of the customer's own, connected with a token. */
+    async repository(o: { provider?: GitEvent['provider']; server?: string; projects?: Project[]; defaultBranch?: string } = {}): Promise<{ id: string; fullName: string; provider: GitEvent['provider']; installation: string }> {
       const n = ++made
       const [installation, id, now, provider] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now), o.provider ?? 'github']
       const fullName = `acme-${n}/shop-app`
@@ -131,6 +134,11 @@ export async function triggersWorld(tag: string) {
       await w.t.admin`
         insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
         values (${id}, ${A}, ${installation}, ${provider}, ${`${tag}-${n}`}, ${fullName}, ${o.defaultBranch ?? 'main'}, true, ${`https://git.example/${fullName}`}, ${`https://git.example/${fullName}.git`}, ${now})`
+      if (o.server) {
+        await w.t.admin`
+          insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, state, validated_at)
+          values (${installation}, ${A}, ${`https://${o.server}`}, ${o.server}, 'svc', 'Made up', ${Buffer.from('x')}, 'valid', ${now})`
+      }
       for (const p of o.projects ?? []) await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${id}, ${now})`
       return { id, fullName, provider, installation }
     },

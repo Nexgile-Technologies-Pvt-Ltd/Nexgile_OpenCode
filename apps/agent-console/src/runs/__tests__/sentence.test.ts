@@ -282,7 +282,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
       person, { type: 'case.class_decided', v: 1, change: 'change-1', file, before: 'protected', class: to, decision, askedBy: 'person-1', person: decision === 'outdated' ? null : 'person-2', note: decision === 'rejected' ? 'It is not deleted yet' : null },
     ]),
   ])),
-  ...[true, false].map((mayHaveLeft): [Actor, RunEvent] => [person, { type: 'case.kept_back', v: 1, test: 'test-1', mayHaveLeft }]),
+  ...[person, { kind: 'system' } as const].flatMap((actor) => [true, false].map((mayHaveLeft): [Actor, RunEvent] => [actor, { type: 'case.kept_back', v: 1, test: 'test-1', mayHaveLeft }])),
   program({}), [letterReader, program({ writtenBy: 'agent', files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] })],
   ended('done', { files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }] }), ended('failed', { exit: 1, errors: 'Ada Example is missing' }), ended('lost', { exit: null, output: '' }),
   ...LIMITS.map((limit) => ended('broke_off', { limit, exit: null })),
@@ -621,6 +621,16 @@ test('a table with variants: which one decided, by which value it was chosen, an
   expect(said({}, { values: 'hidden' })).toEqual(['The rule “Which refund needs a person?”, in its variant “Austria”, decided by its row “medium”: Austria asks its own people.', 'About this variant: A small team.'])
   // a variant that the package has no more, and one that is called like a part of the language
   expect(said({ variant: 'constructor' })[0]).toStartWith('The rule “Which refund needs a person?”, in its variant “constructor”, decided')
+})
+
+test('a program that ran in an account outside of the network says where, and one in the own box says nothing of it', () => {
+  const at = (language: 'en' | 'de', result: string, way: string | null): string[] =>
+    sentenceOf(views([ended(result, { way })])[0]!, other, wordsFor(language, events)).facts.filter(({ label }) => label === (language === 'en' ? 'Runs at' : 'Läuft bei')).flatMap(({ values }) => values.map(({ value }) => value))
+  for (const result of ['done', 'failed', 'broke_off', 'lost']) {
+    expect(at('en', result, 'e2b')).toEqual(['E2B, outside of your network'])
+    expect(at('de', result, 'e2b')).toEqual(['E2B, außerhalb Ihres Netzes'])
+    for (const own of ['gvisor', 'container', null]) expect(at('en', result, own)).toEqual([])
+  }
 })
 
 test('what the Runtime itself does on a workbench has somebody who did it, too', () => {

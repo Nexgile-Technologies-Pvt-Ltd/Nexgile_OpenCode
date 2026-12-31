@@ -1,12 +1,13 @@
 /** Which page stands at which address, for whom. */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import type { Answer } from './api/client.ts'
 import { withLateTexts } from './i18n/index.ts'
-import { areaToStartIn, beginsAtWork, hasWork, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
+import { areaToStartIn, beginsAtWork, hasWork, isHere, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
 import { NoSuchPage } from './shell/NoSuchPage.tsx'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
-import { Notices, SignedOutDialog } from './shell/Notices.tsx'
+import { Notices } from './shell/Notices.tsx'
 import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
+import { PART_OFF } from './shell/part-off.ts'
 import { areaPath, pathAtWork, workPath } from './state/address.ts'
 import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './state/console.tsx'
 import { ButtonLink } from './ui/Button.tsx'
@@ -46,6 +47,8 @@ function ForWhomever() {
   const { signedOut } = useConnection()
   const place = usePlace()
   const first = useRef<string>()
+  /** The areas whose pages for employees this window has shown. */
+  const shown = useRef(new Set<string>()).current
   first.current ??= me.data?.id
   // Another person signed in in another tab: nothing that the first one saw or wrote stays in this one
   const isOther = me.data !== undefined && me.data.id !== first.current
@@ -54,10 +57,13 @@ function ForWhomever() {
   }, [isOther])
   if (isOther) return null
   if (me.data) {
+    const at = place.kind === 'work' ? me.data.areas.find(({ id }) => id === place.area) : undefined
+    if (at && hasWork(at)) shown.add(at.id)
+    const isOff = at !== undefined && !hasWork(at) && shown.has(at.id)
     return (
       <>
-        {place.kind === 'work' && me.data.areas.some(hasWork) ? <OpenPage page={WORK} me={me.data} place={place} /> : <ForPerson me={me.data} />}
-        <SignedOutDialog />
+        {place.kind === 'work' && (isOff || me.data.areas.some(hasWork)) ? <OpenPage page={WORK} me={me.data} place={place} isOff={isOff} /> : <ForPerson me={me.data} />}
+        <WhenSignedOut />
       </>
     )
   }
@@ -71,6 +77,16 @@ function ForWhomever() {
       <Starting />
     </Alone>
   )
+}
+
+/** The code of the window that says it comes after the first page, while the session is there. When it did not come then, it is asked for once more. */
+function WhenSignedOut() {
+  const { signedOut } = useConnection()
+  const [Dialog, setDialog] = useState<ComponentType | null>(null)
+  useEffect(() => {
+    if (!Dialog) import('./shell/SignedOutDialog.tsx').then((file) => setDialog(() => file.SignedOutDialog), () => {})
+  }, [signedOut])
+  return Dialog && <Dialog />
 }
 
 /** A page without a frame. */
@@ -133,6 +149,10 @@ function ForPerson({ me }: { me: Me }) {
   const pages = area ? PAGES.filter((page) => mayOpen(page, area)) : []
   const wanted = place.kind === 'area' ? place.page : ''
   const page = pages.find((one) => one.path === wanted)
+  /** The pages that this window has shown. */
+  const shown = useRef(new Set<string>()).current
+  if (area && page) shown.add(`${area.id} ${page.path}`)
+  const isOff = area !== null && !page && shown.has(`${area.id} ${wanted}`) && !isHere(PAGES.find((one) => one.path === wanted)!, area)
 
   // The start goes on to an area: the last one here, or the only one. The address without a page goes to the first page
   const last = memory.get('area')
@@ -157,7 +177,7 @@ function ForPerson({ me }: { me: Me }) {
   else if (area && page && place.kind === 'area') content = <OpenPage key={`${area.id} ${page.path}`} page={page} area={area} me={me} rest={place.rest} />
   else if (place.kind === 'start') content = <Areas title={t('shell.chooseArea')} areas={areas} />
   else if (place.kind === 'area' && area === null) content = <Areas title={t('shell.noSuchArea')} areas={areas} />
-  else content = <NoSuchPage />
+  else content = isOff ? <OpenPage page={PART_OFF} /> : <NoSuchPage />
   return (
     <Frame me={me} area={area} page={page?.path ?? ''}>
       <PageGuard fallback={null}>{content}</PageGuard>

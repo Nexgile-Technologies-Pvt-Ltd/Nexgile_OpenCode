@@ -149,7 +149,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
     left.refresh()
     void refreshGetStarted()
   }
-  useProjectEvents(org.orgId, project.id, refreshAll, undefined, false, isOnlySums)
+  useProjectEvents(org.orgId, project.id, refreshAll, undefined, undefined, isOnlySums)
   usePeriodicRefresh(refreshAll, PROJECT_REFRESH_MS)
 
   const lookup = useMemo<ActivityLookup>(() => {

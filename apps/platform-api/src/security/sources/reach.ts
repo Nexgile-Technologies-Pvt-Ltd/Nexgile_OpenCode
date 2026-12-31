@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CodeReachRequest, CodeReachStart } from '@nexgile/shared/protocol'
 import { type Reach, reachAnswer } from '../../specs/impact/answer.ts'
+import { inArea } from '../findings/rows.ts'
 import { CODE_GRAPH } from '../findings/store.ts'
 import { inParts } from '../findings/take.ts'
 import type { SourcesEnv } from './env.ts'
@@ -98,7 +99,7 @@ export async function lookAtReach(env: SourcesEnv, signal: AbortSignal): Promise
     'security.findings',
     (tx) => tx.named('security.reach_due')<{ orgId: string; repositoryId: string; fullName: string; workspaceId: string }>`
       select * from (select distinct on (f.org_id, f.repository_id) f.org_id as "orgId", f.repository_id as "repositoryId", r.full_name as "fullName", w.id as "workspaceId"
-      from (select org_id, repository_id from security_findings where state in ('new', 'confirmed', 'in_repair') and (reach_by is null or reach_by = ${CODE_GRAPH}) and (reach_at is null or reach_at < ${old}) group by org_id, repository_id) f
+      from (select org_id, repository_id from security_findings where state in ('new', 'confirmed', 'in_repair') and ${inArea(tx, tx.fragment`area`)} and (reach_by is null or reach_by = ${CODE_GRAPH}) and (reach_at is null or reach_at < ${old}) group by org_id, repository_id) f
         join repositories r on r.org_id = f.org_id and r.id = f.repository_id and r.removed_at is null
         join workspace_repositories wr on wr.org_id = f.org_id and wr.repository_id = f.repository_id and wr.index_status ->> 'state' = 'ready' and not wr.reading
         join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id and w.state = 'running' and w.desired_state = 'running' and w.kind not in ('environment_build', 'code_index')
@@ -123,7 +124,7 @@ async function lookIn(env: SourcesEnv, { orgId, repositoryId, fullName, workspac
     orgId,
     (tx) => tx.named('security.reach_of')<ToLook>`
       select id, path, start_line as line, end_line as "endLine", case when dependency is null then null else jsonb_build_object('ecosystem', dependency ->> 'ecosystem', 'name', dependency ->> 'name') end as dependency
-      from security_findings where org_id = ${tx.orgId} and repository_id = ${repositoryId} and state in ('new', 'confirmed', 'in_repair') and (reach_by is null or reach_by = ${CODE_GRAPH}) and (reach_at is null or reach_at < ${old})
+      from security_findings where org_id = ${tx.orgId} and repository_id = ${repositoryId} and state in ('new', 'confirmed', 'in_repair') and ${inArea(tx, tx.fragment`area`)} and (reach_by is null or reach_by = ${CODE_GRAPH}) and (reach_at is null or reach_at < ${old})
       order by severity_rank, opened_at desc, id limit ${REACH_LIMITS.findings}`,
     { name: 'security.reach_of' },
   )

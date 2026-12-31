@@ -31,11 +31,11 @@ export const connectorDoors = ({ connectionOf, fetch = globalThis.fetch, now = (
     apps: { [app.id]: app }, now, hears, ...code,
     connectionOf: async () => {
       const connection = await connectionOf()
-      // the check goes only to what it has made itself, or what somebody has named for it: exactly that is allowed, call by call
+      // the check goes only to what it has made itself, or what somebody has named for it: exactly that is allowed, call by call, where the settings say nothing
       if (!connection) return null
       const { only, ...settings } = connection.settings
       // what the check has made it may take away, also when the settings let nobody delete
-      return { ...connection, settings: { ...alsoNamed(app), ...settings, ...(isTidying && { actions: Object.keys(app.actions) }), only: { ...(only as JsonObject | undefined), ...allowed } } }
+      return { ...connection, settings: { ...alsoNamed(app), ...settings, ...(isTidying && { actions: Object.keys(app.actions) }), only: isTidying ? allowed : { ...allowed, ...(only as JsonObject | undefined) } } }
     },
     fetch: timed(fetch, now, took),
   })

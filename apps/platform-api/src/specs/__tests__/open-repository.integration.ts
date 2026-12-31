@@ -899,6 +899,47 @@ describe('search_code_all', () => {
     expect(answer.codeRead).toEqual({ main: 5, onDemand: 7, opened: [], search: { state: 'done', repositories: 12, searched: 12, reading: 0, failed: 0, failedNames: [] } })
   })
 
+  test('WIS-1: those that the platform has an index of are searched there; the runner is asked for the ones that are open and for the rest', async () => {
+    const [eleven, twelve] = [repos[10]!, repos[11]!]
+    const now = new Date()
+    const before = api.deps.hostedCode
+    const questions: unknown[] = []
+    for (const repo of [repos[0]!, eleven]) {
+      const [object, commit] = [Bun.randomUUIDv7(), COMMIT(99)]
+      await w.t.admin`insert into hosted_code_indexes (org_id, repository_id, state, changed_at) values (${A}, ${repo.id}, 'ready', ${now})`
+      await w.t.admin`insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, state, created_at, ready_at)
+        values (${object}, ${A}, 'code_index', 'objects', ${`org/${A}/code_index/${object}`}, 'code-index', 'application/octet-stream', 100, 'ready', ${now}, ${now})`
+      await w.t.admin`insert into hosted_code_files (org_id, repository_id, kind, object_id, key_encrypted, commit_sha, version, files, files_total, bytes, built_at)
+        values (${A}, ${repo.id}, 'index', ${object}, ${crypto.getRandomValues(new Uint8Array(65))}, ${commit}, 1, 3, 3, 100, ${now})`
+    }
+    Object.assign(api.deps, {
+      hostedCode: {
+        isOn: () => true,
+        words: async (who: unknown, asked: { repositoryIds: string[] }) => {
+          questions.push([who, asked.repositoryIds])
+          const hits = [{ repositoryId: eleven.id, path: 'src/tax.ts', startLine: 1, endLine: 5, line: 3, symbols: ['applyVat'], matched: 2, score: 1, text: 'the reduced vat' }]
+          return { words: 2, hits, searched: new Map([[eleven.id, { commit: COMMIT(99), builtAt: now, isPartly: false }]]), searchedCount: 1, notSearched: [], problem: null }
+        },
+      },
+    })
+    try {
+      let found: ToolResult | null = null
+      const chatId = await newChat(P.editor)
+      script = async ({ tool }) => {
+        found = await tool('search_code_all', { query: 'reduced vat' })
+        return { text: 'Found.' }
+      }
+      await ended(P.editor, chatId, await send(P.editor, chatId, 'Where is the reduced VAT applied?'))
+      expect(questions).toEqual([[{ orgId: A, userId: P.editor.userId }, [eleven.id]]])
+      const asked = (searches().at(-1)!.args[1] as CodeReadingSearchRequest).repositoryIds
+      expect([asked.includes(repos[0]!.id), asked.includes(eleven.id), asked.includes(twelve.id), asked.length]).toEqual([true, false, true, 11])
+      expect(found!.structuredContent).toMatchObject({ repositories: { asked: 12, searched: 12 }, complete: true, hits: [{ repository: eleven.fullName, path: 'src/tax.ts', line: 3, open: false, commit: COMMIT(99), text: 'the reduced vat' }] })
+    } finally {
+      Object.assign(api.deps, { hostedCode: before })
+      await w.t.admin`delete from hosted_code_indexes where org_id = ${A}`
+    }
+  })
+
   test('says which are still being read for the first time, which could not be searched and why, and what is partly indexed; the note keeps the widest search', async () => {
     const t = await heldTurn(P.viewer)
     search = (req) => {

@@ -90,7 +90,10 @@ export const StudioAgentFinding = z.strictObject({
   /** The day by which it should be done. */
   until: Day.nullable(),
   /** The newest change that was tried for it (`studio.improve.get`). */
-  change: z.strictObject({ id: Id, state: z.enum(STUDIO_IMPROVE_STATES), verdict: z.enum(STUDIO_IMPROVE_VERDICTS).nullable(), decision: z.enum(['taken', 'refused']).nullable() }).nullable(),
+  change: z.strictObject({ id: Id, state: z.enum(STUDIO_IMPROVE_STATES), verdict: z.enum(STUDIO_IMPROVE_VERDICTS).nullable(), decision: z.enum(['taken', 'refused']).nullable(),
+    /** The other branch into which it was taken over, while that one is there and was not brought in. */
+    branch: z.strictObject({ id: Id, name: z.string(), version: ProjectVersion }).nullable(),
+  }).nullable(),
   /** Whoever says something about it names the one they saw. */
   version: z.number().int().min(1),
 })
@@ -98,9 +101,10 @@ export type StudioAgentFinding = z.infer<typeof StudioAgentFinding>
 
 /**
  * One line of the history. `opened`, `severity`, `back` and `joined` come from a look; `state` from a person; `proposal`, `nothing_helped` and `needs` from
- * a change that was tried; `taken` and `refused` from the person who decided about it; `given` and `note` from a person (EVA-8).
+ * a change that was tried; `taken` and `refused` from the person who decided about it; `given` and `note` from a person (EVA-8). `arrived`: it was taken over into another branch,
+ * and that one was brought in.
  */
-export const STUDIO_FINDING_EVENTS = ['opened', 'severity', 'back', 'joined', 'state', 'proposal', 'nothing_helped', 'needs', 'taken', 'refused', 'given', 'note'] as const
+export const STUDIO_FINDING_EVENTS = ['opened', 'severity', 'back', 'joined', 'state', 'proposal', 'nothing_helped', 'needs', 'taken', 'refused', 'given', 'note', 'arrived'] as const
 export const StudioFindingEvent = z.strictObject({
   id: Id,
   at: Timestamp,
@@ -109,8 +113,11 @@ export const StudioFindingEvent = z.strictObject({
   cases: Count.optional(),
   severity: StudioSeverity.optional(),
   because: z.array(z.enum(STUDIO_SEVERITY_REASONS)).optional(),
-  /** Why it is back: a release that has the repair does it again, it happened after somebody said it is repaired, or it did not matter and is much more now. */
-  back: z.enum(['release', 'time', 'grew']).optional(),
+  /**
+   * Why it is back: a release that has the repair does it again, it happened after somebody said it is repaired, every release with the repair was taken back and `release` does it still, or it did not
+   * matter and is much more now.
+   */
+  back: z.enum(['release', 'time', 'taken_back', 'grew']).optional(),
   /** The release that did it. */
   release: z.string().optional(),
   /** The name of the finding that turned out to be this one. */
@@ -119,8 +126,10 @@ export const StudioFindingEvent = z.strictObject({
   /** What the person wrote. */
   why: z.string().optional(),
   changeId: Id.optional(),
-  /** Of the project. */
+  /** Of the project, or of the branch. */
   version: ProjectVersion.optional(),
+  /** `taken` and `arrived`: the name of the other branch into which it was taken over. */
+  branch: z.string().optional(),
   /** `given`: to whom, null for nobody any more, and left out when the person is gone. */
   to: StudioPerson.nullable().optional(),
   /** `given`: the day by which it should be done. */

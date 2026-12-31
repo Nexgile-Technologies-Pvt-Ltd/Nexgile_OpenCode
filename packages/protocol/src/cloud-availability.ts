@@ -887,6 +887,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'webEditor:state': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: how the editor of one person is: its start, its memory, its extensions, from platform-api\'s web-editor service (runner token).' },
   'webEditor:close': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-6: ends the editor of one person, from platform-api\'s web-editor service (runner token).' },
 
+  // sharedChats (4): one chat shared alone (SHW-4), for platform-api only. With `say` and `answer` the token names the one chat (one-chat.ts).
+  'sharedChats:follow': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: what is shared of this workspace has changed, from platform-api\'s shared-chats service; the runner asks for the list then.' },
+  'sharedChats:look': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: what would leave the workspace if a chat were shared, for the person who is about to share it, from platform-api\'s shared-chats service, which checked their rights.' },
+  'sharedChats:say': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: a message of somebody with whom one chat was shared for writing, in their name, from platform-api\'s shared-chats service. The agent then works with the rights of that person for this one chat.' },
+  'sharedChats:answer': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-4: the answer of such a person to a question of the agent, from platform-api\'s shared-chats service. Commands, plans and everything else that asks for an approval are decided in the workspace only.' },
+
   // allWork (6): the list of all work (CLI-8). A person's answer reaches the runner for platform-api only; the others are the desktop app's own.
   'allWork:answer': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'CLI-8: a person answers a chat or a thread from the list of all work, in words or whether it may do what it asked; from platform-api\'s all-work service, which checked their rights. What is asked each time is answered in the chat only.' },
   'allWork:list': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app joins the chats of its computer with those of the cloud workspaces (CLI-8), with its own cloud sign-in; the web app reads the same list from platform-api (`allWork.list`).' },
@@ -1215,6 +1221,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:setThreadProfile': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:setThreadMachine': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here: the desktop app has no machines for threads.' },
   'threads:answerMemoryNote': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.settings'], kind: 'invoke', note: 'Only here: the desktop app has no machines for threads.' },
+  'threads:getGoal': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only here: the desktop app has no goals that are a number (`cloud.workstream_goal`).' },
+  'threads:setGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above. A command that measures also needs the terminal right, a source the right to use sources.' },
+  'threads:actOnGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above: Pause, Resume, End, Measure now and Count from now.' },
+  'threads:tryGoal': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'Only here, as above: measures once and keeps nothing. Needs what setting it needs.' },
   'threads:runInsights': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:useInsightsChange': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:rememberInsights': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
@@ -1375,9 +1385,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloudSpecs:setAddress': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
   'cloudSpecs:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s own sign-in to Nexgile Cloud (HND-03): the browser on this computer and its credential store; the web app is already signed in.' },
 
-  // cloudAccount (4): the cloud workspaces the desktop may open (HND-05).
+  // cloudAccount (6): the cloud workspaces the desktop may open (HND-05).
   'cloudAccount:listWorkspaces': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s list of the cloud workspaces it can open (HND-05), read with its own cloud sign-in; the web app lists them itself.' },
   'cloudAccount:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in.' },
+  'cloudAccount:signInWithCode': { host: 'none', status: 'available', kind: 'invoke', note: 'The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in.' },
+  'cloudAccount:waitForCode': { host: 'none', status: 'available', kind: 'invoke', note: 'How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in.' },
   'cloudAccount:addWorkspace': { host: 'none', status: 'available', kind: 'invoke', note: 'Adds a cloud workspace to the desktop app\'s own workspace list (HND-05); the web app lists the organisation\'s workspaces itself.' },
   'cloudAccount:getGatewayToken': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s token for its connection to a cloud workspace (HND-05); the web app connects with its session.' },
 

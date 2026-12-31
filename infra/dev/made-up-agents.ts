@@ -4,10 +4,11 @@
  * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, whoever sorts letters in the package of `nexgile-agents init` and
  * in the first example of each kit (packages/adk/README.md, sdks/python/README.md), and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
  * who asks the agent of a freight company, the reader of bills in packages/agent-spec/fixtures/v1/bills
- * (`made-up-bill-reader.ts`), the buyer on a computer of its own (`made-up-buyer.ts`), the two of the data team who repair a delivery of files on a workbench (`made-up-data-clerk.ts`), whoever repairs the mistake of an issue in a repository (`made-up-repairer.ts`), whoever shows the turnover beside the chat (`made-up-turnover.ts`), and the writer and the bookkeeper of a shop (`made-up-shop.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), its projects "Prepare a visit" and "Answer mentions and comments"
+ * (`made-up-bill-reader.ts`), the buyer on a computer of its own (`made-up-buyer.ts`), the two of the data team who repair a delivery of files on a workbench (`made-up-data-clerk.ts`), whoever repairs the mistake of an issue in a repository (`made-up-repairer.ts`), whoever shows the turnover beside the chat (`made-up-turnover.ts`), and the writer and the bookkeeper of a shop (`made-up-shop.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), the help of a shop for people without an account (`made-up-lamp-help.ts`), the projects "Prepare a visit" and "Answer mentions and comments"
  * (`made-up-sales.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
+import { factsModel } from '../../apps/agent-runtime/src/__tests__/facts-model.ts'
 import { playRunQuestion } from './asked-about-runs.ts'
 import { readBill } from './made-up-bill-reader.ts'
 import { buyer } from './made-up-buyer.ts'
@@ -15,6 +16,7 @@ import { dataTeam } from './made-up-data-clerk.ts'
 import { playHelpDeskOfStore } from './made-up-help-desk.ts'
 import { isRepairer, repairer } from './made-up-repairer.ts'
 import { isJudge, playJudge } from './made-up-judge.ts'
+import { playLampHelp } from './made-up-lamp-help.ts'
 import { type Company, playCommentWriter, playVisitWriter } from './made-up-sales.ts'
 import { playBookkeeper, playShopWriter } from './made-up-shop.ts'
 import { asksForTopics, playMadeUpTopics } from './made-up-topics.ts'
@@ -222,6 +224,10 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   // an agent, or a program that asks for the checks, stays on its topics
   if (messages.some((message) => message.role !== 'user' && asksForTopics(messageText(message)))) return { content: playMadeUpTopics(messageText(messages.findLast(({ role }) => role === 'user') ?? {})) }
 
+  // it reads the facts out of documents, and writes the path of a question to them (docs/agents/knowledge-facts.md)
+  const facts = factsModel(messageText(messages.find(({ role }) => role !== 'user') ?? {}), messageText(messages.findLast(({ role }) => role === 'user') ?? {}))
+  if (facts !== null) return { content: facts }
+
   // the test of a model (docs/agents/models.md, "The test of a model"): it is one that agents can work with
   const [note, word] = [tool('^note$'), /^Call the tool "note" with the word "(\w+)"\.$/.exec(messageText(messages.at(-1) ?? {}).trim())?.[1]]
   if (note && word) return call(note, { word })
@@ -277,6 +283,13 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const said = written.map((text) => text.replace(WHO_AND_WHEN, ''))
     const who = WHO_AND_WHEN.exec(written.at(-1) ?? '')?.[2]
     const turn = playHelpDeskOfStore({ said, name: who && (JSON.parse(who) as { name?: string }).name, before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { guides, ticket, open, order }, (content) => dataIn([{ role: 'tool', content }]))
+    return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
+  }
+  const [help, orderOfShop, parcel, costs] = ['search-help', 'get-order', 'get-parcel', 'sending-costs'].map(tool)
+  if (help && orderOfShop && parcel && costs) {
+    const place = messages.findLastIndex(({ role }) => role === 'user')
+    const written = messages.filter(({ role }) => role === 'user').map((message) => messageText(message).replace(OLDER, '').replace(WHO_AND_WHEN, '').split(/\n+(?=<data-)/)[0]!)
+    const turn = playLampHelp({ written, answers: messages.slice(place).filter(({ role }) => role === 'tool').map(messageText) }, { help, order: orderOfShop, parcel, costs }, (content) => dataIn([{ role: 'tool', content }]))
     return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
   }
   const [listTurnover, showSheet] = [tool('list-turnover'), tool('^show-sheet$')]

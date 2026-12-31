@@ -48,6 +48,7 @@ const CHANGED_BY: Readonly<Partial<Record<DayFact, { how: FactChange; types: rea
   budgets_on: { how: 'file', types: [FILE], settings: ['budgets', 'parts.budgets'] },
   files_unscanned: { how: 'file', types: [FILE], settings: ['parts.files', 'parts.knowledge'] },
   network_limited: { how: 'file', types: [FILE] },
+  class_rules: { how: 'file', types: [FILE, 'organization_rules.taken', 'organization_rules.ended'] },
   requests_late: { how: 'other', types: ['request.received', 'request.longer', 'request.answered'] },
   rules_version: { how: 'other', types: ['organization_rules.taken', 'organization_rules.ended'] },
 }

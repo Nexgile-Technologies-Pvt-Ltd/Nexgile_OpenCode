@@ -19,6 +19,7 @@ import { CoworkFallback } from '../cloud/agents/HomeChatFrame'
 import { DictationFields } from '../dictation/DictationFields'
 import { webCrashReporter } from '../host/shell-host'
 import { crashRouteOf } from '../host/crash'
+import { AppLanguage } from '../languages/AppLanguage'
 import { NotificationsRuntime } from '../notifications/shell-parts'
 import { AddressGate } from './AddressGate'
 import { AskHost, AsksFirst } from './AskHost'
@@ -109,6 +110,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
           {!inWorkspace && renderPage(route)}
         </ShellFrame>
       )}
+      <AppLanguage route={route} area={definition?.area} />
       <ReauthNotice />
       <NewerApp />
       <KeptTyping />

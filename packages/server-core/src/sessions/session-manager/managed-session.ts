@@ -492,6 +492,8 @@ export interface ManagedSession {
   turnReadByApp?: boolean
   /** Who wrote the current request, by user id; null for a message no known person wrote (turn-authors.ts). */
   turnAuthors?: Set<string | null>
+  /** SHW-4: the turn answers somebody with whom this chat is shared alone, and does no more than they may ask for (shared `agent/core/shared-chat-guard.ts`). */
+  turnReader?: { mayChange: boolean }
   /** For whom the agent works now, by user id; null for words that nobody known is behind (turn-persons.ts). */
   turnPersons?: Set<string | null>
   /** What the person of the current turn knows of Specs in a Cowork workspace (cowork-specs.ts). */

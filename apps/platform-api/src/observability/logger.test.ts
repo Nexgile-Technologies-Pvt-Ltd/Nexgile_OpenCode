@@ -82,14 +82,15 @@ describe('logger', () => {
     expect(entry.headers.Authorization).toBe('[REDACTED]')
   })
 
-  test('OAuth access and refresh tokens and authorization codes (HND-06) are redacted in free text, in a redirect URI too', () => {
+  test('OAuth access and refresh tokens and the codes of a sign-in (HND-06, CLI-1) are redacted in free text, in a redirect URI too', () => {
     const { logger, lines } = createCapturingLogger()
     const access = `ngat_${'A1b2'.repeat(10)}xyz`
     const refresh = `ngrt_${'C3d4'.repeat(10)}x-_`
     const code = `ngac_${'E5f6'.repeat(10)}abc`
-    logger.info(`token answer ${access}`, { note: `rotated ${refresh}`, target: `http://localhost:6477/callback?code=${code}&state=s`, err: new Error(`bad ${code}`) })
+    const device = `ngdc_${'G7h8'.repeat(10)}-_x`
+    logger.info(`token answer ${access}`, { note: `rotated ${refresh}`, target: `http://localhost:6477/callback?code=${code}&state=s`, err: new Error(`bad ${code}, ${device}`) })
     const out = lines.join('\n')
-    for (const secret of [access.slice(5), refresh.slice(5), code.slice(5)]) expect([secret, out.includes(secret)]).toEqual([secret, false])
+    for (const secret of [access.slice(5), refresh.slice(5), code.slice(5), device.slice(5)]) expect([secret, out.includes(secret)]).toEqual([secret, false])
     expect(out).toContain('ngat_[REDACTED]')
     expect(out).toContain('state=s')
   })

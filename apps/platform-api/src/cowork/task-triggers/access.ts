@@ -11,11 +11,12 @@
  * the channel's own settings (DOR-4). Whether they read it is asked of the chat program (`chat-rooms.ts`); here stands what it said last.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { TaskTrigger, TaskTriggerOf, TaskTriggerProblem, TaskTriggerSource, TaskTriggerType, TrackerConnectionKind, TriggerSystem } from '@nexgile/platform-client'
+import { isRepositoryTrigger, type GitPlace, type RepositoryEventType, type TaskTrigger, type TaskTriggerOf, type TaskTriggerProblem, type TaskTriggerSource, type TaskTriggerType, type TrackerConnectionKind, type TriggerSystem } from '@nexgile/platform-client'
 import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import type { FlagKey } from '../../flags/registry.ts'
 import { feedbackActionsOf } from '../../feedback/authz.ts'
+import { BITBUCKET_CLOUD_HOST, productOf } from '../../modules/git/bitbucket/place.ts'
 import { getRepository, type RepositoryRow } from '../../modules/git/github/store.ts'
 import { effectiveAccess, findLiveProject, type SpecsRole } from '../../specs/authz.ts'
 import { testsActionsOf } from '../../testing/authz.ts'
@@ -25,7 +26,7 @@ import type { ChatProgramKind } from '../chat/kinds.ts'
 import { accountsOf, isHeardIn, listPrograms, type OwnAccount, type ProgramRow, readProgram, readRoom, type RoomRow } from '../chat/store.ts'
 import type { TaskStartsEnv } from '../task-starts/env.ts'
 
-type ProjectType = Exclude<TaskTriggerType, 'code_push' | 'ticket_labeled' | 'ticket_assigned' | 'ticket_status' | 'chat_message' | 'chat_marked'>
+type ProjectType = Exclude<TaskTriggerType, 'code_push' | 'ticket_labeled' | 'ticket_assigned' | 'ticket_status' | 'chat_message' | 'chat_marked' | RepositoryEventType>
 /** The switch of a part of Specs that a trigger hears from, besides the switches of Specs in Cowork (`offBy`). */
 const SWITCH: Partial<Record<TaskTriggerType, FlagKey>> = {
   alarm: 'specs.feedback_alarms',
@@ -48,6 +49,11 @@ export const SYSTEM_OF_TRACKER: Readonly<Record<TrackerConnectionKind, TriggerSy
 }
 const HOSTS = ['github', 'gitlab', 'azure_devops', 'bitbucket'] as const
 export const systemOfHost = (provider: string): TriggerSystem | null => HOSTS.find((host) => host === provider) ?? null
+/** AUT-3: where a repository lies. `server`: that of its connection, which tells the two products of Bitbucket apart. */
+export function placeOf(provider: string, server: string | null): GitPlace | null {
+  const system = systemOfHost(provider)
+  return system === 'bitbucket' ? (productOf(server ?? BITBUCKET_CLOUD_HOST) === 'cloud' ? 'bitbucket_cloud' : 'bitbucket_server') : (system as Exclude<GitPlace, 'bitbucket_cloud' | 'bitbucket_server'> | null)
+}
 
 export const systemOfChat = (kind: string): TriggerSystem | null => (['slack', 'teams'] as const).find((one) => one === kind) ?? null
 /** A channel, with its program. */
@@ -167,11 +173,12 @@ export class Access {
   async problem(trigger: TaskTrigger): Promise<TaskTriggerProblem | null> {
     const who = await this.who()
     if (!who) return 'maker_left'
-    if (trigger.type === 'code_push') {
+    if ('repositoryId' in trigger) {
       if (!memberAllows(who, 'repo.list')) return 'rights'
       const repository = await this.repository(trigger.repositoryId)
-      if (!repository) return 'gone'
-      const ofProject = trigger.projectId ? await this.projectProblem(trigger.projectId, trigger.type) : null
+      // an import is seen through its project only
+      if (!repository || (isRepositoryTrigger(trigger) && !systemOfHost(repository.provider))) return 'gone'
+      const ofProject = trigger.type === 'code_push' && trigger.projectId ? await this.projectProblem(trigger.projectId, trigger.type) : null
       if (ofProject) return ofProject
       if (repository.removedAt || !(await this.isConnected(repository.installationId))) return 'not_connected'
       return null
@@ -194,6 +201,11 @@ export class Access {
       select removed_at is null and suspended_at is null as on from git_installations where org_id = ${this.tx.orgId} and id = ${installationId}`
     return row?.on === true
   }
+  /** The server of a connection with a token; null: GitHub's App. */
+  async serverOf(installationId: string): Promise<string | null> {
+    const [row] = await this.tx.named('cowork.trigger_server')<{ host: string }>`select host from git_token_credentials where org_id = ${this.tx.orgId} and installation_id = ${installationId}`
+    return row?.host ?? null
+  }
   private async takesAlarms(projectId: string): Promise<boolean> {
     const [row] = await this.tx.named('cowork.trigger_alarm_address')<{ on: boolean }>`select enabled as on from feedback_alarm_addresses where org_id = ${this.tx.orgId} and project_id = ${projectId}`
     return row?.on === true
@@ -207,11 +219,13 @@ export class Access {
       const project = await this.project(id)
       return typeof project === 'string' ? null : project
     }
-    if (trigger.type === 'code_push') {
+    if ('repositoryId' in trigger) {
       const repository = memberAllows(who, 'repo.list') ? await this.repository(trigger.repositoryId) : null
-      const project = trigger.projectId ? await open(trigger.projectId) : null
-      if (!repository || (trigger.projectId && !project)) return null
-      return { name: repository.fullName.slice(0, 300), project: project?.name ?? null, system: systemOfHost(repository.provider), about: {} }
+      const projectId = trigger.type === 'code_push' ? trigger.projectId : undefined
+      const project = projectId ? await open(projectId) : null
+      if (!repository || (projectId && !project)) return null
+      const place = placeOf(repository.provider, await this.serverOf(repository.installationId))
+      return { name: repository.fullName.slice(0, 300), project: project?.name ?? null, system: systemOfHost(repository.provider), ...(place ? { place } : {}), about: {} }
     }
     if ('roomId' in trigger) {
       const at = await this.chatRoom(trigger.roomId)

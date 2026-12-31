@@ -1,11 +1,12 @@
 import type { TFunction } from 'i18next'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { MarketplaceInstallState, SkillsMarketplaceError } from '@nexgile/shared/skills/marketplace/types'
 
 /** When GitHub's limit ends, as this computer writes a time; undefined for another error or without one */
 export function rateLimitResetTime(error: SkillsMarketplaceError): string | undefined {
   const resetAt = error.code === 'rate_limited' ? error.details?.resetAt : undefined
   const date = resetAt ? new Date(resetAt) : undefined
-  return date && !Number.isNaN(date.getTime()) ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : undefined
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleTimeString(shownLocale(), { hour: 'numeric', minute: '2-digit' }) : undefined
 }
 
 /**

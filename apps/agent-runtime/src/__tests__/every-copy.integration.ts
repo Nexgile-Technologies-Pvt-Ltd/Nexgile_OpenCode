@@ -62,8 +62,8 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
     ['made', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, test: true }],
     ['plans', { kind: 'http', settings: { url: 'https://tools.example.com/plans', sign_in: 'none' }, test: true }],
   ],
-  // it leads to the one before
-  connectionChoices: [['letters_shop', { title: 'Shop', choices: { made: { connection: 'made' } } }]],
+  // it leads to the one before, and is for a package that comes later: what an active one has no connection for is refused
+  connectionChoices: [['trips_shop', { title: 'Shop', choices: { made: { connection: 'made' } } }]],
   content: [[null, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }] }]],
   doorRequestsPerMinute: [[null, 77]],
   eventAddresses: [['shop_returns__k3f9a2xy', { title: 'Issues', sign: { form: 'github' } }]],

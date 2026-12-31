@@ -16,8 +16,11 @@ export interface OpenCode {
   problem: 'not_linked' | 'host_unavailable' | null
 }
 
-/** Those of the repositories that this person may open; `userId` null: a program without one. */
-export async function openCode(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, repositoryIds: readonly string[]): Promise<OpenCode> {
+/** What is shown of the code and the name of a repository rests on an answer of the Git host that is no older than this; which ones are searched at all, on one of 10 minutes. */
+export const SHOWN_AGE_MS = 60_000
+
+/** Those of the repositories that this person may open; `userId` null: a program without one. `maxAgeMs`: how old the Git host's answer may be. */
+export async function openCode(deps: PersonAccessDeps, who: { orgId: string; userId: string | null }, repositoryIds: readonly string[], opts: { maxAgeMs?: number } = {}): Promise<OpenCode> {
   const { orgId, userId } = who
   if (repositoryIds.length === 0 || !(await agentReadsPersonAccess(deps.db, orgId))) return { ids: new Set(repositoryIds), problem: null }
   if (userId === null) return { ids: new Set(), problem: null }
@@ -27,7 +30,7 @@ export async function openCode(deps: PersonAccessDeps, who: { orgId: string; use
   const reasons = new Set<string>()
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, parts.length) }, async () => {
     for (let part = parts.shift(); part; part = parts.shift()) {
-      const { readable, notRead } = await personRepositoryAccess(deps, { orgId, userId, repositoryIds: part })
+      const { readable, notRead } = await personRepositoryAccess(deps, { orgId, userId, repositoryIds: part, ...opts })
       for (const id of readable) ids.add(id)
       for (const { reason } of notRead) reasons.add(reason)
     }

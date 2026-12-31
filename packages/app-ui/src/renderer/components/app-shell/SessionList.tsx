@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button"
 import { useTranslation } from "react-i18next"
 import { useSetAtom } from "jotai"
 import { isToday, isYesterday, format, startOfDay } from "date-fns"
-import { getDateLocale } from "@nexgile/shared/i18n"
+import { shownDay } from "@nexgile/shared/i18n/shown-locale"
 import { useAction } from "@/actions"
 import { Inbox, Archive, Flag } from "lucide-react"
 
@@ -104,10 +104,10 @@ interface SessionListProps {
 export type { SessionStatusId }
 
 // Note: uses date-fns format for non-today/yesterday dates; Today/Yesterday translated at render time
-function formatDateGroupLabel(date: Date, t: (key: string) => string, lang: string): string {
+function formatDateGroupLabel(date: Date, t: (key: string) => string): string {
   if (isToday(date)) return t('common.today')
   if (isYesterday(date)) return t('common.yesterday')
-  return format(date, 'MMM d', { locale: getDateLocale(lang) })
+  return shownDay(date, format(date, 'MMM d'), { month: 'short', day: 'numeric' })
 }
 
 /** Collapsed families saved per workspace, the most recent kept, so ids of deleted sessions don't pile up */
@@ -499,7 +499,7 @@ export function SessionList({
       if (!groupsByKey.has(groupKey)) {
         groupsByKey.set(groupKey, {
           key: groupKey,
-          label: formatDateGroupLabel(day, t, i18n.resolvedLanguage ?? 'en'),
+          label: formatDateGroupLabel(day, t),
           items: [],
           collapsible: true,
         })
@@ -514,7 +514,7 @@ export function SessionList({
         const date = new Date(meta.key)
         groupsByKey.set(meta.key, {
           key: meta.key,
-          label: formatDateGroupLabel(date, t, i18n.resolvedLanguage ?? 'en'),
+          label: formatDateGroupLabel(date, t),
           items: [],
           collapsible: true,
           collapsedCount: meta.count,
@@ -957,7 +957,7 @@ export function SessionList({
           'data-focus-zone': 'navigator',
           'data-list-role': 'sessions',
           role: 'listbox',
-          'aria-label': 'Sessions',
+          'aria-label': t('sessionList.label'),
         }}
         scrollAreaClassName="select-none"
         collapsedGroups={collapsedGroups}

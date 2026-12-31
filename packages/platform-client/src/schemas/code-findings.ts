@@ -14,6 +14,7 @@
  * GET  /api/v1/orgs/:orgId/security/settings                        security.settings.get       security.read
  * PUT  /api/v1/orgs/:orgId/security/settings                        security.settings.set       security.manage
  *
+ * Every answer that names no area holds only what is about security: what the other searches find (`CODE_QUALITY_AREAS`, code-searches.ts) is asked for by its area.
  * Every answer holds only findings of repositories that the person may open. A finding of another one is answered as one that is not there.
  */
 import { z } from 'zod'
@@ -55,16 +56,29 @@ export const CODE_FINDING_LIMITS = {
   perFile: 20_000,
   /** Findings that one agent repairs at once, and what the person who asks adds. */
   perRepair: 20,
+  /** The same for one of `CODE_QUALITY_AREAS`: such a pull request stays small. */
+  perSmallRepair: 5,
   repairNote: 4_000,
   /** Days that one can be accepted. */
   acceptedDays: 366,
 } as const
 const L = CODE_FINDING_LIMITS
 
+/** Areas that are not about security (SCN-5): slow places, code that nobody uses, behaviour without a test, barriers. They have a view and numbers of their own. */
+export const CODE_QUALITY_AREAS = ['speed', 'unused', 'tests', 'accessibility'] as const
+export type CodeQualityArea = (typeof CODE_QUALITY_AREAS)[number]
+/** What can be counted of a finding, or measured before and after its repair. */
+export const CODE_AMOUNT_UNITS = ['questions', 'requests', 'rounds', 'rows', 'kilobytes', 'milliseconds', 'percent', 'barriers', 'lines'] as const
+export type CodeAmountUnit = (typeof CODE_AMOUNT_UNITS)[number]
+export const CodeAmount = z.strictObject({ value: z.number().min(0).max(1e12), unit: z.enum(CODE_AMOUNT_UNITS), /** What was counted: "one page of 50 orders". */ of: z.string().max(200).nullable() })
+/** Which part of the code tests run through, as a coverage file says it. */
+export const TestCoverage = z.strictObject({ percent: z.number().min(0).max(100), /** The file of the repository that says so. */ file: z.string().max(1_000), at: Timestamp.nullable() })
+
 const Severity = z.enum(CODE_FINDING_SEVERITIES)
 const State = z.enum(CODE_FINDING_STATES)
 /** `security`, or what another search looks for. */
-const Area = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/)
+export const FindingArea = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/)
+const Area = FindingArea
 const Kind = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/)
 const Day = z.iso.date()
 const Reason = z.string().trim().min(1).max(L.reason)
@@ -89,6 +103,7 @@ const findingShape = {
   path: z.string().max(L.path).nullable(),
   startLine: z.number().int().positive().nullable(),
   dependency: CodeFindingDependency.nullable(),
+  amount: CodeAmount.nullable(),
   state: State,
   acceptedUntil: Day.nullable(),
   /** The pull request that repairs it, or that repaired it. */
@@ -106,6 +121,7 @@ const listFilter = {
   /** Part of the title, the file, the package or the repository, without case; or `CWE-89`. */
   query: z.string().trim().min(1).max(200).optional(),
   repositoryId: Id.optional(),
+  /** Left out: everything about security. */
   area: Area.optional(),
   kind: Kind.optional(),
   /** What is alike: `groupKey` of a finding or a group. */
@@ -160,6 +176,25 @@ export const CodeFindingEvent = z.strictObject({
   by: PersonRef.nullable(),
 })
 
+/** A number of a repair, before it and after it. A program read it from what another program said, and never from the agent's words. */
+export const CodeMeasurement = z.strictObject({
+  /** Null: of a finding that is not in the list any more. */
+  findingId: Id.nullable(),
+  moment: z.enum(['before', 'after']),
+  /** `command`: a test or a script printed it. `coverage`: from a coverage file. `page`: the checker for accessibility in the browser. `checks`: whether the build and the tests are green. */
+  way: z.enum(['command', 'coverage', 'page', 'checks']),
+  value: z.number().min(0).max(1e12).nullable(),
+  unit: z.enum(CODE_AMOUNT_UNITS).nullable(),
+  of: z.string().max(200).nullable(),
+  /** The command, the file or the page. */
+  by: z.string().max(400).nullable(),
+  /** The command ended without an error; null: there was none. */
+  passed: z.boolean().nullable(),
+  /** Why there is no number. */
+  missing: z.string().max(400).nullable(),
+  at: Timestamp,
+})
+
 /** An agent repairs it, or did: a thread from outside like any other (docs/cloud/threads-from-outside.md). */
 export const CodeFindingRepair = z.strictObject({
   id: Id,
@@ -176,6 +211,8 @@ export const CodeFindingRepair = z.strictObject({
   ended: z.enum(['merged', 'closed', 'no_change']).nullable(),
   /** How many findings it repairs. */
   findings: z.number().int().positive(),
+  /** For slow places, code that nobody uses, missing tests and barriers: what proves it, the oldest first. */
+  measured: z.array(CodeMeasurement).max(40),
 })
 
 /** One entry of another scanner that is this finding (SCN-3). */
@@ -277,7 +314,7 @@ export const CodeFindingNumbers = z.strictObject({
   hoursUntilRepaired: z.number().nonnegative().nullable(),
   notAProblem: z.number().int().nonnegative(),
   accepted: z.number().int().nonnegative(),
-  /** Open ones by what the searches look for. */
+  /** Open ones by what the searches look for, all of them, whatever this answer is about. */
   areas: z.array(z.strictObject({ area: Area, open: z.number().int().nonnegative() })).max(50),
   /** Repositories in which something was found, for the filter. */
   found: z.array(z.strictObject({ id: Id, fullName: z.string().max(512), open: z.number().int().nonnegative() })).max(1000),
@@ -343,7 +380,7 @@ export const CODE_FINDING_ROUTES = {
     auth: 'session', scope: 'org', idempotency: 'supported',
   }),
   'security.groups.list': defineRoute({ id: 'security.groups.list', method: 'GET', path: `${PATH}/groups`, params: OrgParams, query: z.strictObject({ ...listFilter, by: z.enum(['repository', 'alike']) }), response: z.strictObject({ items: z.array(CodeFindingGroup).max(1000) }), ...read }),
-  'security.numbers.get': defineRoute({ id: 'security.numbers.get', method: 'GET', path: `${PATH}/numbers`, params: OrgParams, response: CodeFindingNumbers, ...read }),
+  'security.numbers.get': defineRoute({ id: 'security.numbers.get', method: 'GET', path: `${PATH}/numbers`, params: OrgParams, query: z.strictObject({ area: Area.optional() }), response: CodeFindingNumbers, ...read }),
   'security.file.get': defineRoute({ id: 'security.file.get', method: 'GET', path: `${PATH}/file`, params: OrgParams, query: CodeFindingFileQuery, response: { kind: 'stream', contentTypes: ['application/sarif+json', 'text/csv'] }, ...read }),
   'security.file.take': defineRoute({
     id: 'security.file.take', method: 'POST', path: `${PATH}/file`, params: OrgParams, query: TakeCodeFindingFileQuery, response: TakenCodeFindingFile, maxBodyBytes: L.fileBytes,
@@ -355,6 +392,9 @@ export const CODE_FINDING_ROUTES = {
 
 export type CodeFindingRow = z.infer<typeof CodeFindingRow>
 export type CodeFinding = z.infer<typeof CodeFinding>
+export type CodeAmount = z.infer<typeof CodeAmount>
+export type CodeMeasurement = z.infer<typeof CodeMeasurement>
+export type TestCoverage = z.infer<typeof TestCoverage>
 export type CodeFindingEvent = z.infer<typeof CodeFindingEvent>
 export type CodeFindingFoundBy = z.infer<typeof CodeFindingFoundBy>
 export type CodeFindingRepair = z.infer<typeof CodeFindingRepair>

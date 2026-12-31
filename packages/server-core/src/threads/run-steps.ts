@@ -121,7 +121,7 @@ const DELEGATED = new Set(['new_task', 'new_parallel_tasks', 'message_task'])
 /** Tools that give the output of a command that runs in the background. */
 const BACKGROUND_OUTPUT = new Set(['bashoutput', 'taskoutput'])
 
-const bareName = (tool: string): string => (parseMcpToolName(tool)?.tool ?? tool).replace(/^session__/, '').toLowerCase()
+export const bareName = (tool: string): string => (parseMcpToolName(tool)?.tool ?? tool).replace(/^session__/, '').toLowerCase()
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '')
 
 /** `git` in `folder`: its output, or null when it failed. */
@@ -184,7 +184,7 @@ function linesOf(path: string): number {
 }
 
 /** The end of a file a program wrote its output to, or null when it cannot be read. */
-function tailOf(path: string): string | null {
+export function tailOf(path: string): string | null {
   try {
     const fd = openSync(path, 'r')
     try {
@@ -202,7 +202,7 @@ function tailOf(path: string): string | null {
 }
 
 /** What a command wrote: an engine that shows only the beginning of a long output names the file that has all of it. */
-function outputOf(result: string): string {
+export function outputOf(result: string): string {
   const file = /(?:Full output saved to|Full output): (\/\S+)/.exec(result.slice(0, 4000) + result.slice(-1000))?.[1]?.replace(/[)\]>.,]+$/, '')
   return (file && tailOf(file)) || result.slice(-OUTPUT_TAIL_BYTES)
 }

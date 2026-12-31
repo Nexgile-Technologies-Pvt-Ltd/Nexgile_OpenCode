@@ -126,6 +126,8 @@ export const RecoveryTreeDifference = z.strictObject({
   text: z.string().min(1).max(1_000),
   /** WHL-7: a document asks for it, and nothing that was found in the code does it. */
   notBuilt: z.literal(true).optional(),
+  /** WLK-3: the feature has its page, and both sides are as the last run read them: the report of an earlier run has it, and that of this one does not name it again. */
+  known: z.literal(true).optional(),
 })
 export type RecoveryTreeDifference = z.infer<typeof RecoveryTreeDifference>
 
@@ -502,6 +504,8 @@ export const RecoveryStart = z.strictObject({
   hasPages: z.boolean(),
   /** That of the project's documents, in which all of it is written, whatever language the sources have. */
   language: z.enum(SPEC_LANGUAGES),
+  /** That of what people added, when it is another one (WLK-1). */
+  sourcesLanguage: z.enum(SPEC_LANGUAGES).optional(),
   /** Why the project's agent cannot work now; null: it can. */
   agent: z.enum(AGENT_NOT_READY_REASONS).nullable(),
   /** Whether the installation has machines for workspaces, in which the agents read the code. */

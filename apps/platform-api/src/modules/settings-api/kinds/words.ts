@@ -9,6 +9,7 @@ import type { RouteId, SettingsKind } from '@nexgile/platform-client'
 export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: string }>> = {
   organization: { title: 'The name and the address of the organisation' },
   'time-zone': { title: 'The time zone in which a day starts, also for budgets' },
+  language: { title: 'The language that the app starts in for people who chose none' },
   messages: { title: 'Which messages go to the devices of people' },
   invitations: { title: 'Who is invited, and with which role', why: 'an invitation does not change: delete it and make another one' },
   members: { title: 'The role of each member, the end of their time, and who approves in Studio or reads the audit log', why: 'nobody becomes a member without wanting to: invite them' },
@@ -36,6 +37,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   containers: { title: 'Whether agents may use containers in a workspace, and how large these may be' },
   previews: { title: 'How far people may share an app that runs in a workspace' },
   'published-pages': { title: 'How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model' },
+  'shared-chats': { title: 'How far people may share a single chat with others of the organisation: to read, to write in, or not at all' },
   addresses: { title: 'The network addresses from which the organisation can be reached' },
   'ai-connections': { title: 'Providers of AI models with their keys. A key can be written and never read' },
   'ai-use': { title: 'Whether the organisation uses AI at all' },
@@ -85,7 +87,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   security: { title: 'How findings in the code are repaired by agents' },
   'security-sources': { title: 'Scanners whose findings are read. A key can be written and never read' },
   'security-projects': { title: 'Which projects of a scanner are read, and which repository each one is', why: 'the projects are what the scanner shows' },
-  'security-searches': { title: 'How often a repository is searched for weaknesses', why: 'every repository has these settings from the start' },
+  'security-searches': { title: 'How often a repository is searched for weaknesses, slow places, code that nobody uses, missing tests and barriers', why: 'every repository has these settings from the start' },
   environments: { title: 'What is made ready for the workspaces of a repository' },
   'machine-pools': { title: 'Who may use which of the organisation’s own machines' },
   'automation-pause': { title: 'Whether all automations are paused' },
@@ -160,6 +162,7 @@ export const NOT: readonly NotByCode[] = [
 export const ELSEWHERE: readonly { name: string; scope: string; routes: readonly RouteId[] }[] = [
   { name: 'Taking the audit log out', scope: 'audit:read', routes: ['audit.export'] },
   { name: 'The organisation’s own machines', scope: 'machines:write', routes: ['machines.keys.create', 'machines.keys.withdraw', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty'] },
+  { name: 'For which repositories the platform keeps an index of the code', scope: 'code_index:write', routes: ['codeIndex.update', 'codeIndex.build', 'codeIndex.remove'] },
   { name: 'Changing many people at once', scope: 'members:write', routes: ['orgs.people.change'] },
   { name: 'A library that a script fills, and its files', scope: 'knowledge:write', routes: ['specs.knowledge.org.sources.create', 'specs.knowledge.sources.seen', 'specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledge.sources.deleteFile'] },
 ]

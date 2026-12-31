@@ -27,7 +27,9 @@ import {
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
   TAKE_OVER_LIMITS,
+  REPOSITORY_FILTERS_MAX,
   TASK_START_LIMITS,
+  TASK_TRIGGER_LIMITS,
   AGENT_JOB_LIMITS,
   type AgentLimitName,
   AI_CONNECTIONS_PER_ORG,
@@ -268,6 +270,7 @@ import {
   WORKSPACE_LINE_LIMITS,
   PREVIEW_MAX_DAYS,
   ALL_WORK_LIMITS,
+  SHARED_CHAT_LIMITS,
   CHAT_MOVE_LIMITS,
   PUBLICATION_DAYS,
   PUBLICATION_LIMITS,
@@ -298,6 +301,7 @@ import { READING_FILE_MAX_CHARS, READING_MAX_CHARS } from '../../apps/platform-a
 import { RULES_LIMITS as REVIEW_RULES_LIMITS } from '../../apps/platform-api/src/review/rules.ts'
 import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { OWNER_LOOK_UP_LIMITS } from '../../apps/platform-api/src/knowledge/owners/look-up.ts'
+import { LOOK_LIMITS as NEWS_LOOKS, NEWS_MAX } from '../../apps/platform-api/src/cowork/repository-news/shape.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
@@ -365,6 +369,7 @@ import type { RateLimitRule } from '../../apps/platform-api/src/http/middleware/
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
 import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/src/modules/gateway/limits.ts'
 import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
+import { DEVICE_INTERVAL_SECONDS } from '../../apps/platform-api/src/modules/oauth/device.ts'
 import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
 import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
 import { FILES_READ } from '../../apps/platform-api/src/specs/release-fixes/answers.ts'
@@ -564,6 +569,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['workspaces.*', 'PLT-07'],
   ['chatMoves.*', 'CLI-5'],
   ['allWork.*', 'CLI-8'],
+  ['sharedChats.*', 'SHW-4'],
+  ['runner.sharedChats.*', 'SHW-4'],
   ['runner.allWork', 'CLI-8'],
   ['runner.chatMoves.*', 'CLI-5'],
   ['publications.*', 'SHW-3'],
@@ -1051,6 +1058,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['billing.*', 'PLT-16'],
   ['sso.*', 'PLT-18'],
   ['scim.*', 'PLT-18'],
+  ['oauth.device*', 'CLI-1'],
   ['oauth.*', 'HND-06'],
   ['mcp.*', 'HND-01'],
   ['ops.*', 'OPS-10'],
@@ -1301,6 +1309,8 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       },
       { what: 'An OAuth authorization request waiting for the person', key: 'request', limit: duration(OAUTH_REQUEST_TTL_SECONDS), window: '—', over: 'the consent page says the request is gone', owner: 'HND-06' },
       { what: 'An OAuth authorization code', key: 'code', limit: `${duration(OAUTH_CODE_TTL_SECONDS)}, used once`, window: '—', over: '400 `invalid_grant`; a second use also ends the tokens the first gave', owner: 'HND-06' },
+      { what: 'A program that waits for a sign-in with a code', key: 'code', limit: `${duration(OAUTH_REQUEST_TTL_SECONDS)}, used once`, window: '—', over: '400 `expired_token`: the program begins again; a second use of the device code also ends the tokens the first gave', owner: 'CLI-1' },
+      { what: 'How often a program asks whether its code was allowed', key: 'code', limit: `every ${DEVICE_INTERVAL_SECONDS} s`, window: '—', over: '400 `slow_down`, and 5 s more between two questions', owner: 'CLI-1' },
       { what: 'Apps signed in as one person (live OAuth grants)', key: 'person', limit: num(MAX_LIVE_GRANTS), window: 'at once', over: 'the grant used least recently is revoked (`grant_limit`)', owner: 'HND-06' },
       {
         what: 'Refused OAuth bearer tokens from one address',
@@ -1364,6 +1374,23 @@ const taskStartLimits = (): Limit[] => [
   { what: 'How long a message waits for its workspace', key: 'message', limit: duration(TASK_START_LIMITS.waitingHours * 3600), window: '—', over: 'it starts nothing any more; the list of the task says so, and Start again works', owner: 'AUT-1' },
   { what: 'What the list of a task keeps', key: 'task', limit: `messages of ${num(TASK_START_LIMITS.days)} days, the contents of the last ${num(TASK_START_LIMITS.contents)}, and the last ${num(TASK_START_LIMITS.refused)} that were refused`, window: '—', over: 'the older ones are deleted', owner: 'AUT-1' },
   { what: 'Fields of a message that somebody chooses for a task', key: 'task', limit: `${num(TASK_START_LIMITS.fields)}, a name at most ${num(TASK_START_LIMITS.fieldName)} characters`, window: '—', over: '400 `validation_failed`', owner: 'AUT-1' },
+  {
+    what: 'Triggers of a task ([start a task from outside](start-a-task.md#triggers))',
+    key: 'task',
+    limit: `${num(TASK_TRIGGER_LIMITS.perTask)}; ${num(REPOSITORY_FILTERS_MAX)} filters for an event of a repository; ${num(TASK_TRIGGER_LIMITS.values)} values in one filter`,
+    window: 'at once',
+    over: '400 `validation_failed`, 422 `limit_reached`',
+    owner: 'AUT-2, AUT-3',
+  },
+  { what: 'Runs that the same ticket, document, pull request or work item starts of a task', key: 'task and thing', limit: num(TASK_TRIGGER_LIMITS.sameInAnHour), window: '1 hour', over: 'the list of the task says that it may be a loop', owner: 'AUT-2' },
+  {
+    what: 'Looks at a repository whose events start a task ([events of a Git host](start-a-task.md#events-of-a-git-host))',
+    key: 'repository',
+    limit: `1, that reaches back ${num(NEWS_LOOKS.days)} day at most and brings ${num(NEWS_MAX)} entries of a list at most`,
+    window: `${num(NEWS_LOOKS.quietMinutes)} minutes; ${num(NEWS_LOOKS.toldMinutes)} where the host's messages arrive`,
+    over: 'what was left out is one line in the list of the task',
+    owner: 'AUT-3',
+  },
   { what: 'Tasks of a workspace that the platform knows of', key: 'workspace', limit: num(TASK_START_LIMITS.tasks), window: 'at once', over: 'the others get no address', owner: 'AUT-1' },
 ]
 
@@ -1565,6 +1592,29 @@ function allWorkArea(): LimitArea {
       row('An answer in words', 'answer', `${num(ALL_WORK_LIMITS.answer)} characters`, '400 `validation_failed`'),
       row('A question that is answered in the list', 'entry', `${num(ALL_WORK_LIMITS.question)} characters and ${num(ALL_WORK_LIMITS.choices)} suggested answers`, 'the chat is opened to answer it'),
       row('The last words of a chat', 'entry', `${num(ALL_WORK_LIMITS.result)} characters, for ${num(ALL_WORK_WORDS_DAYS)} days after its last change`, 'the rest is in the chat'),
+    ],
+  }
+}
+
+/** SHW-4: one chat of a workspace, shared with people of the organisation. */
+function sharedChatsArea(): LimitArea {
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'SHW-4' })
+  const L = SHARED_CHAT_LIMITS
+  return {
+    title: 'Shared chats',
+    intro: 'One chat of a workspace, shared with people of the organisation ([share-a-chat.md](share-a-chat.md)).',
+    limits: [
+      row('People and groups that a chat is shared with', 'chat', num(L.people), '422 `limit_reached`'),
+      row('Chats that are shared at the same time', 'workspace', num(L.perWorkspace), '422 `limit_reached`'),
+      row('How far away the day may be on which it ends', 'person or group', `${num(L.days)} days`, '400 `validation_failed`; without a day it does not end by itself'),
+      row('Messages and steps in the copy', 'chat', num(L.entries), 'the first ones are left out, and the page says so'),
+      row('A message, or what a step returned', 'message', `${num(L.text)} characters`, 'the rest is left out, and the page says so'),
+      row('Files that the copy shows', 'chat', `${num(L.files)}, at most ${num(L.filesPerEntry)} for each message and ${bytes(L.fileBytes)} each`, 'the page names the file and says why it is not there'),
+      row('What a reader writes', 'message', `${num(L.message)} characters`, '400 `validation_failed`'),
+      row('Messages that wait for a workspace that sleeps', 'chat', num(L.waiting), '422 `limit_reached`'),
+      row('Messages and steps in one answer', 'request', num(L.page), 'the page asks for older ones when somebody goes up'),
+      row('How long a page waits for the next change', 'request', `${num(L.waitSeconds)} seconds`, 'an answer without a change; the page asks again'),
+      row('Steps that somebody leaves out, or lets through, one by one', 'chat', `${num(L.chosen)} of each`, '400 `validation_failed`'),
     ],
   }
 }
@@ -3463,6 +3513,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     publicationsArea(),
     chatMovesArea(),
     allWorkArea(),
+    sharedChatsArea(),
     storageArea(config),
     notificationArea(config),
     specsArea(config),

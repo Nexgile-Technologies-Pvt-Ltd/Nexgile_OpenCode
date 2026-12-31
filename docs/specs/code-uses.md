@@ -116,7 +116,8 @@ Both ask only when you open them, show the ten nearest uses, and link the page w
 
 ## The agent's machine
 
-The graph is on the machine of the project's agent, which sleeps when nobody uses it. The page never wakes it by itself:
+Where the platform has a copy of the graph ([code-index-on-the-platform.md](../cloud/code-index-on-the-platform.md)), the page answers at once, for every
+connected repository. Otherwise the graph is on the machine of the project's agent, which sleeps when nobody uses it. The page never wakes it by itself:
 press **Start the agent**, and the uses show as soon as it can answer, usually within a few minutes. The first graph of a
 large repository takes longer; the page says how many files are read.
 

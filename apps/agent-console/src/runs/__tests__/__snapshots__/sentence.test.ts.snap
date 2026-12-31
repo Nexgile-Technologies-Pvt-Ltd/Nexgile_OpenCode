@@ -2144,6 +2144,14 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"case.kept_back: The test out of this case does not go to Studio any more: the case has a class whose texts stay in it. It was on its way already, so it can be in Studio all the same.
+    (waiting)"
+,
+  
+"case.kept_back: The test out of this case stays here: the case has a class whose texts stay in it.
+    (waiting)"
+,
+  
 "code.asked: The program of the step “add-up” is to run in a sealed box.
     (waiting)
     Program: print("Ada Example")"
@@ -5919,6 +5927,14 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "case.kept_back: Olivia Owner hat den Test aus diesem Fall zurückgenommen. Er hat die Runtime nicht verlassen.
     (plain)"
+,
+  
+"case.kept_back: Der Test aus diesem Fall geht nicht mehr an Studio: Der Fall hat eine Schutzklasse, deren Texte in ihm bleiben. Er war schon unterwegs und kann deshalb trotzdem in Studio sein.
+    (waiting)"
+,
+  
+"case.kept_back: Der Test aus diesem Fall bleibt hier: Der Fall hat eine Schutzklasse, deren Texte in ihm bleiben.
+    (waiting)"
 ,
   
 "code.asked: Das Programm des Schritts „add-up“ soll in einer abgeschlossenen Box laufen.

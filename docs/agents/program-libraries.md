@@ -83,7 +83,7 @@ A network without internet, or a rule that nothing comes from outside, needs no 
    ```
 
 2. [Check where they were built](publish-libraries.md#check-where-a-package-was-built), if they come from the workflow.
-3. Install the file:
+3. Install the file. Its name has the number of its build, such as `1.0.0-rc.1`, which Python writes `1.0.0rc1`:
 
    | | |
    | --- | --- |
@@ -113,7 +113,13 @@ The [stack on your machine](local-stack.md) has everything: the Runtime, a made-
    export NEXGILE_RUNTIME=http://127.0.0.1:4150 NEXGILE_ACCESS_KEY=nxr_…
    ```
 
-A second time it prints the same at once, because the same key is the same start.
+A second time it prints the same at once, because the same key is the same start. The example `more` runs with the same two values. The others show another door, so they need one thing more, and are refused without it:
+
+| Example | Needs |
+| --- | --- |
+| `helpdesk` | The [help desk](local-stack.md#a-help-desk-to-talk-with), signed and active. The program `made-up-platform`, [added and allowed to ask its agent `Refunds`](asked-by-others.md#switch-one-on). And in place of the access key a [token in the name of Mia Member](local-stack.md#the-runtime), who has signed in to the Console once |
+| `remember` | `memory` among the `--features`, and an access key with the role **Program for the memory** that may write and read about customers |
+| `guard`, in Java and C# `AskBefore` | `organization_rules` and `settings` among the `--features`, and [a policy and a key](checks-for-programs.md#in-ten-minutes). The policy has the name `shop`, and stays as the page proposes it |
 
 ## What a library does by itself
 

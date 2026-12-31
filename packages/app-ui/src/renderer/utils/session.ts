@@ -5,6 +5,7 @@ import { hostNow } from '@nexgile/ui/host-clock'
 import type { Session, Message } from "../../shared/types"
 import type { SessionMeta } from "../atoms/sessions"
 import type { SessionStatusId } from "../config/session-status-config"
+import i18n from "i18next"
 
 /** Common session fields used by getSessionTitle */
 type SessionLike = Pick<Session, 'name' | 'preview'> & { messages?: Session['messages'] }
@@ -77,7 +78,7 @@ export function getSessionTitle(session: SessionLike | SessionMeta): string {
     }
   }
 
-  return i18next.t('session.defaultTitle', 'New chat')
+  return i18next.t('session.defaultTitle', i18n.t('chatView.newChat'))
 }
 
 /**

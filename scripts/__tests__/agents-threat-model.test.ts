@@ -11,6 +11,7 @@ import { describe, expect, it } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
 import { dirname, join, normalize, resolve } from 'path'
 import { renderMermaidSVG } from 'beautiful-mermaid'
+import { AREA_PARTS } from '../../packages/agent-spec/src/parts/area-parts.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const PAGE = 'docs/security/agents-threat-model.md'
@@ -146,6 +147,20 @@ export function customerProblems(page: string, forCustomers: string): string[] {
   ]
 }
 
+/** The rows of "Before you switch on a part": the part, and what it opens. */
+export const partsIn = (forCustomers: string): Map<string, string> =>
+  new Map([...(forCustomers.split('\n## Before you switch on a part\n')[1] ?? '').split('\n## ')[0]!.matchAll(/^\| \[([^\]]+)\]\([^)]+\) \| ([^|]+) \| [^|]+ \|$/gm)].map(([, part, opens]) => [part!, opens!]))
+
+/** Whoever turns a part of an area on reads first what it opens: with the number of what is left, or that it is nothing new. */
+export function partProblems(forCustomers: string, parts: readonly string[]): string[] {
+  const rows = partsIn(forCustomers)
+  return [
+    ...parts.filter(part => !rows.has(part)).map(part => `${FOR_CUSTOMERS} does not say what the part "${part}" opens`),
+    ...[...rows.keys()].filter(part => !parts.includes(part)).map(part => `${FOR_CUSTOMERS} names the part "${part}", which is none`),
+    ...[...rows].filter(([, opens]) => !/^Nothing new\./.test(opens) && !/\([A-Z]\d+(?:, [A-Z]\d+)*\)$/.test(opens)).map(([part]) => `the part "${part}" has no number of what is left, and does not say "Nothing new."`),
+  ]
+}
+
 describe('the threat model of the agents', () => {
   const page = read(PAGE)!
 
@@ -168,6 +183,15 @@ describe('the threat model of the agents', () => {
   it('sees what the page for customers leaves out, and what it makes up', () => {
     expect(customerProblems(page, '(O1, X9) and (L2)').slice(-2)).toEqual([`${FOR_CUSTOMERS} names X9, which is no threat`, `${FOR_CUSTOMERS} names L2, where nothing is left`])
     expect(customerProblems(page, '')).toContain(`${FOR_CUSTOMERS} does not say what is left at O1`)
+  })
+
+  it('says for each part of an area what it opens, before somebody switches it on', () => {
+    expect(partProblems(read(FOR_CUSTOMERS)!, Object.values(AREA_PARTS).map(({ title }) => title.en))).toEqual([])
+  })
+
+  it('sees a part that nobody has thought about, and one that is gone', () => {
+    const table = '\n## Before you switch on a part\n\n| [Files](files.md) | A file from outside (N5) | A program |\n| [Old](old.md) | Something | Nothing |\n\n## Next\n\n| [Chat](chat.md) | Later (O1) | Nothing |\n'
+    expect(partProblems(table, ['Files', 'Chat'])).toEqual([`${FOR_CUSTOMERS} does not say what the part "Chat" opens`, `${FOR_CUSTOMERS} names the part "Old", which is none`, 'the part "Old" has no number of what is left, and does not say "Nothing new."'])
   })
 
   it('names each attack test at the threat that it tries', () => {

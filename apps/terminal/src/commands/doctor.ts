@@ -7,6 +7,7 @@ import { EngineError, engineLog } from '../engine/start'
 import { keysInEnv, usable } from '../engine/models'
 import { EXIT, type ExitCode } from '../exit-codes'
 import { readBranch, type Here } from '../here'
+import { nameOf } from './cloud'
 import type { Output } from '../output'
 import { colorDepth } from '../screen/colors'
 import { clean, wrap, type Line } from '../screen/text'
@@ -15,7 +16,7 @@ import { VERSION } from '../version'
 export type State = 'good' | 'warn' | 'bad'
 export interface Finding {
   /** A name for programs that read it, which stays */
-  id: 'program' | 'files' | 'engine' | 'keys' | 'model' | 'network' | 'folder' | 'git' | 'trust' | 'sandbox' | 'terminal'
+  id: 'program' | 'files' | 'engine' | 'keys' | 'model' | 'cloud' | 'folder' | 'git' | 'trust' | 'sandbox' | 'terminal'
   state: State
   what: string
   /** What the person can do about it */
@@ -81,7 +82,7 @@ export async function examine(here: Here): Promise<Report> {
     out.push({ id: 'engine', state: 'bad', what: words(error), todo: error instanceof EngineError && error.details ? error.details : `Its record: ${engineLog(here.configDir)}` })
   }
 
-  if (answers) out.push(...await Promise.all([keys(here), model(here)]).then((both) => both.flat()))
+  if (answers) out.push(...await Promise.all([keys(here), model(here), cloud(here)]).then((both) => both.flat()))
 
   const git = await run('git', ['--version'], folder)
   out.push(git ? { id: 'git', state: 'good', what: git } : { id: 'git', state: 'warn', what: 'Git is not here.', todo: 'The agent works without it, but nothing can be committed, and /rewind knows only the files that the agent changed itself.' })
@@ -110,12 +111,22 @@ export async function examine(here: Here): Promise<Report> {
   return reportOf(out)
 }
 
+/** As the app calls them in its settings */
+const STORES: Record<string, string> = { keychain: 'the Keychain of macOS', dpapi: 'Windows', gnome_libsecret: 'the keyring of the desktop', kwallet: 'the KDE wallet', kwallet5: 'the KDE wallet', kwallet6: 'the KDE wallet' }
+
 async function keys({ engine, configDir }: Here): Promise<Finding[]> {
-  const health = await engine.api.getCredentialHealth().catch(() => null)
-  if (health && !health.healthy) return [{ id: 'keys', state: 'bad', what: `The saved keys cannot be read: ${health.issues.map((issue) => issue.message).join(' ')}`, todo: 'nexgile login saves a key again.' }]
   const file = join(configDir, 'credentials.enc')
+  const [health, storage] = await Promise.all([engine.api.getCredentialHealth().catch(() => null), engine.api.getCredentialStorageStatus().catch(() => null)])
+  if (storage?.mode === 'locked') {
+    return [{
+      id: 'keys', state: 'bad', what: 'The saved keys are locked: the key store of the system, which protects them, does not open here.',
+      todo: `Open the keyring, or sign in on the screen of this computer, and try again. If its key is gone, move ${file} away and set the keys again with nexgile login.`,
+    }]
+  }
+  if (health && !health.healthy) return [{ id: 'keys', state: 'bad', what: `The saved keys cannot be read: ${health.issues.map((issue) => issue.message).join(' ')}`, todo: 'nexgile login saves a key again.' }]
   if (process.platform !== 'win32' && existsSync(file) && (statSync(file).mode & 0o077) !== 0) return [{ id: 'keys', state: 'warn', what: `Others on this computer can read ${file}.`, todo: `Take that right away: chmod 600 ${file}` }]
-  return [{ id: 'keys', state: 'good', what: 'The saved keys can be read.' }]
+  if (storage?.mode === 'os-keychain') return [{ id: 'keys', state: 'good', what: `The saved keys can be read. They are protected by ${STORES[storage.store ?? ''] ?? 'the key store of the system'}.` }]
+  return [{ id: 'keys', state: 'good', what: 'The saved keys can be read. They are in a file that only you can read.' }]
 }
 
 async function model({ engine, env }: Here): Promise<Finding[]> {
@@ -131,6 +142,19 @@ async function model({ engine, env }: Here): Promise<Finding[]> {
   const answer = await within(20_000, api.testLlmConnection(first.slug).catch((error: unknown) => ({ success: false, error: words(error) })), { success: false, error: 'No answer after 20 seconds.' })
   if (answer.success) return [{ id: 'model', state: 'good', what: `Models: ${first.name}${others}. ${first.name} answers.` }]
   return [{ id: 'model', state: 'bad', what: `Models: ${first.name}${others}. ${first.name} does not answer: ${answer.error ?? 'no reason was given'}`, todo: 'Look at the network and at the key. nexgile login sets a new one.' }]
+}
+
+/** The account at Nexgile Cloud, which nobody needs for the work on this computer. */
+async function cloud({ engine, workspaceId, configDir }: Here): Promise<Finding[]> {
+  const status = await within(20_000, workspaceId().then((id) => engine.api.getCloudSpecsStatus(id)).catch(() => null), null)
+  if (!status) return [{ id: 'cloud', state: 'warn', what: 'The sign-in to Nexgile Cloud could not be read.', todo: `Its record: ${engineLog(configDir)}` }]
+  const { account, unreachable } = status
+  if (!account.address) return [{ id: 'cloud', state: 'good', what: 'Nexgile Cloud: nobody is signed in. The work on this computer does not need it; nexgile login cloud signs in.' }]
+  const { host } = new URL(account.address)
+  if (account.needsSignIn) return [{ id: 'cloud', state: 'warn', what: `Nexgile Cloud: the sign-in at ${host} is over.`, todo: 'nexgile login cloud signs in again.' }]
+  if (unreachable) return [{ id: 'cloud', state: 'warn', what: `Nexgile Cloud: signed in at ${host}, which does not answer now.`, todo: 'Look at the network. The work on this computer goes on without it.' }]
+  const name = nameOf(status)
+  return [{ id: 'cloud', state: 'good', what: `Nexgile Cloud: signed in at ${host}${name ? ` as ${name}` : ''}.` }]
 }
 
 export async function doctor(here: Here, isJson: boolean, output: Output): Promise<ExitCode> {

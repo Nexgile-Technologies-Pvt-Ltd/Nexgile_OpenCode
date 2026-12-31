@@ -89,7 +89,7 @@ Bitbucket:
 3. Choose the events: under **Repository**, **Push**; under **Pull request**, **Opened**, **Source branch updated**, **Modified**,
    **Merged** and **Declined**.
 4. If you use Nexgile's workspaces, choose **Approved**, **Changes requested** and **Comment added** as well: a workspace that waits
-   for a review then goes on at once. **Comment added** is also what answers `/nexgile fix` at once, if Nexgile reviews your pull
+   for a review then goes on at once, and tasks that wait for one or for a comment start at once. **Comment added** is also what answers `/nexgile fix` at once, if Nexgile reviews your pull
    requests.
 5. Leave it **Active** and select **Create**. The button **Test connection** is not needed.
 
@@ -172,6 +172,7 @@ workspace the token is never written to a file, and the agent does not see it; G
 | Exports, and workspaces that push and open pull requests | **Repository write** |
 | Drift checks on pull requests | **Repository write**, and the webhook |
 | The automatic review of pull requests | **Repository read** |
+| Tasks that wait for what happens in a repository | **Repository read** |
 
 ## What the check does
 

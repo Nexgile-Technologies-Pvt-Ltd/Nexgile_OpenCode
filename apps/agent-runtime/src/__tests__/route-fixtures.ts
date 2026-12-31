@@ -395,7 +395,8 @@ async function settingThatWaits({ runtime: { settingsDesk, areaSettings, store }
 }
 
 /** The parts that the settings file of these tests leaves to the page: one that is turned, and one that waits for a second administrator. No route belongs to them. */
-const [TURNED, WAITS] = ['hosted', 'answer_sources'] as const
+export const PARTS_TO_TURN = ['hosted', 'answer_sources'] as const
+const [TURNED, WAITS] = PARTS_TO_TURN
 export const PARTS_IN_FILE = AREA_FEATURES.filter((name) => name !== TURNED && name !== WAITS)
 async function partToTurn({ runtime: { areaSettings } }: Program) {
   const row = areaSettings.stored('finance').get(`parts.${TURNED}`)?.row

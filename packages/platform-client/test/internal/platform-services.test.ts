@@ -83,6 +83,7 @@ describe('PLATFORM_SERVICES', () => {
       previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },
       publications: { channels: ['publications:make', 'publications:piece'], pushes: [] },
       'all-work': { channels: ['allWork:answer'], pushes: [] },
+      'shared-chats': { channels: ['sharedChats:follow', 'sharedChats:look', 'sharedChats:say', 'sharedChats:answer'], pushes: [] },
       'chat-moves': { channels: ['chatMoves:prepare', 'chatMoves:take', 'chatMoves:drop', 'chatMoves:look', 'chatMoves:give', 'chatMoves:gone'], pushes: [] },
       'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
       push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },

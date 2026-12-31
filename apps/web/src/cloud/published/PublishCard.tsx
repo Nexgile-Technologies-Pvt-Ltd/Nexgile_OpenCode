@@ -179,8 +179,8 @@ export function PublishCard({ client, org, userId, workspaceId, creationId, deta
             {audiencesFor(org.personal, publication?.audience ?? null).map((one) => {
               const isOffered = may.audiences.includes(one) || one === publication?.audience
               return (
-                <div key={one} className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:min-h-11 pointer-coarse:min-h-11">
-                  <label className={`flex min-w-0 flex-1 basis-32 items-center gap-2 ${isOffered ? 'cursor-pointer' : 'text-secondary'}`}>
+                <div key={one} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                  <label className={`flex min-h-8 min-w-0 flex-1 basis-32 items-center gap-2 max-sm:min-h-11 pointer-coarse:min-h-11 ${isOffered ? 'cursor-pointer' : 'text-secondary'}`}>
                     <input
                       type="radio" name={`${id}-who`} value={one} checked={choice.audience === one} disabled={!isOffered} aria-describedby={isOffered ? undefined : `${id}-not`} onChange={() => change({ audience: one })}
                       className="size-4 shrink-0 accent-[var(--accent-solid)]" data-publish-for={one}
@@ -189,7 +189,7 @@ export function PublishCard({ client, org, userId, workspaceId, creationId, deta
                   </label>
                   {!isOffered && (
                     <span id={`${id}-not`} className="min-w-0 rounded-full bg-foreground/[0.07] px-2.5 py-0.5 text-caption font-medium wrap-anywhere" data-publish-refused={one}>
-                      {mayRules ? <ShellLink href={rulesHref} className="underline underline-offset-2">{t('cloud.published.who.allow')}</ShellLink> : t('cloud.published.who.notAllowed')}
+                      {mayRules ? <ShellLink href={rulesHref} className="inline-flex items-center underline underline-offset-2 max-sm:min-h-11 pointer-coarse:min-h-11">{t('cloud.published.who.allow')}</ShellLink> : t('cloud.published.who.notAllowed')}
                     </span>
                   )}
                 </div>
@@ -231,6 +231,7 @@ export function PublishCard({ client, org, userId, workspaceId, creationId, deta
         )}
         {may.change && isChanged && <SecondaryButton className={SMALL} disabled={isBusy !== null || isMissingPeople} onClick={() => void save()} data-publish-save="">{t(isBusy === 'save' ? 'cloud.published.publish.saving' : 'cloud.published.publish.save')}</SecondaryButton>}
         {isAsleep && mayPublish && <SecondaryButton className={SMALL} onClick={() => creation.ask(true)} data-publish-wake="">{t('cloud.published.look.wake')}</SecondaryButton>}
+        {creation.state.status === 'problem' && !creation.state.isGone && mayPublish && <SecondaryButton className={SMALL} onClick={() => creation.ask(true)} data-publish-again="">{t('web.shell.retry')}</SecondaryButton>}
         {publication && may.end && <SecondaryButton className={SMALL} disabled={isBusy !== null} aria-haspopup="dialog" onClick={() => setEnding(true)} data-unpublish="">{t('cloud.published.end.button')}</SecondaryButton>}
       </div>
       <p role="status" className="min-h-5 text-secondary wrap-anywhere" data-publish-said="">{said}</p>

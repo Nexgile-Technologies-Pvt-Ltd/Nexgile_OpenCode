@@ -15,6 +15,12 @@ export async function orgGitSettings(tx: OrgTx): Promise<OrgGitSettings> {
   return { agentReadsPersonAccess: row?.agentReadsPersonAccess ?? false, updatedAt: row ? row.updatedAt.toISOString() : null }
 }
 
+/** Nobody else writes them until this transaction ends. The first time there is no row to lock: then it is made, with every default. */
+export async function lockGitSettings(tx: OrgTx): Promise<void> {
+  await tx.named('git.settings.row')`insert into org_git_settings (org_id) values (${tx.orgId}) on conflict (org_id) do nothing`
+  await tx.named('git.settings.row_lock')`select 1 from org_git_settings where org_id = ${tx.orgId} for update`
+}
+
 /** Writes the setting; returns the settings and whether the value changed. */
 export async function putOrgGitSettings(tx: OrgTx, userId: string, value: boolean, now: Date): Promise<{ settings: OrgGitSettings; changed: boolean }> {
   const before = await tx.named('git.settings.lock')<{ agentReadsPersonAccess: boolean }>`

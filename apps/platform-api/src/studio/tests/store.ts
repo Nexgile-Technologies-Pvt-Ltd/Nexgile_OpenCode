@@ -6,7 +6,7 @@
  * A function that reads cases for a person takes `withLocked`, and no function gives a locked case to somebody without asking for it.
  * The answers go in and out as text: their columns are `json`, so the fields stay in the order of the file.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { StudioCaseRun, StudioCaseState, StudioPerson, StudioSaid, StudioSetOfRuns, StudioSetTests, StudioSetWithRelease, StudioTestCase } from '@nexgile/platform-client'
 import { textList, uuidList } from '../lists.ts'
 import { approvesIn } from '../rights.ts'
@@ -129,6 +129,20 @@ export async function countSets(tx: OrgTx, projectId: string): Promise<number> {
   return row!.n
 }
 
+// A copy says where the set or the case began, and where somebody decided about it.
+const CASE_COLUMNS = (tx: OrgTx) => tx.fragment`org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at, run, waits, path, made_in, decided_in`
+const CASE_OF = (tx: OrgTx, to: string) => tx.fragment`
+  c.org_id, ${to}, r.id, c.case_id, c.state, c.because, c.locked, c.revision, c.input, c.start, c.day, c.said, c.right_answer, c.who_was_right, c.decided_by, c.decided_at, c.note, c.added_by, c.added_at, c.run, c.waits, c.path,
+  coalesce(c.made_in, c.project_id), case when c.decided_at is not null then coalesce(c.decided_in, c.project_id) end`
+
+async function insertSetsOf(tx: OrgTx, to: string, pairs: ReadonlyArray<{ old: string; id: string }>): Promise<void> {
+  if (pairs.length === 0) return
+  await tx.named('studio.tests.copy_sets')`
+    insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, reading, sent, all_with_release, created_by, created_at, updated_at, first_id, made_in)
+    select r.id, s.org_id, ${to}, s.title, s.tests_kind, s.tests_id, s.owner_id, s.secret, s.reading, s.sent, s.all_with_release, s.created_by, s.created_at, s.updated_at, coalesce(s.first_id, s.id), coalesce(s.made_in, s.project_id)
+    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_sets s on s.org_id = ${tx.orgId} and s.id = r.old`
+}
+
 /**
  * A new branch gets the test sets of the one that it is made from (BLD-8), with their cases and what people decided about each. What somebody
  * proposed there is a matter of that branch, and a set of which parts still come goes to the one that has its first parts.
@@ -137,29 +151,32 @@ export async function copySets(tx: OrgTx, from: string, to: string): Promise<voi
   const sets = await tx.named('studio.tests.sets_to_copy')<{ id: string }>`select id from studio_test_sets where org_id = ${tx.orgId} and project_id = ${from} and is_whole order by created_at, id`
   if (sets.length === 0) return
   const pairs = sets.map(({ id }) => ({ old: id, id: Bun.randomUUIDv7() }))
-  await tx.named('studio.tests.copy_sets')`
-    insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, reading, sent, all_with_release, created_by, created_at, updated_at)
-    select r.id, s.org_id, ${to}, s.title, s.tests_kind, s.tests_id, s.owner_id, s.secret, s.reading, s.sent, s.all_with_release, s.created_by, s.created_at, s.updated_at
-    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_sets s on s.org_id = ${tx.orgId} and s.id = r.old`
+  await insertSetsOf(tx, to, pairs)
   await tx.named('studio.tests.copy_cases')`
-    insert into studio_test_cases (org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at, run, waits, path)
-    select c.org_id, ${to}, r.id, c.case_id, c.state, c.because, c.locked, c.revision, c.input, c.start, c.day, c.said, c.right_answer, c.who_was_right, c.decided_by, c.decided_at, c.note, c.added_by, c.added_at, c.run, c.waits, c.path
-    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_cases c on c.org_id = ${tx.orgId} and c.set_id = r.old`
+    insert into studio_test_cases (${CASE_COLUMNS(tx)}) select ${CASE_OF(tx, to)} from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid) join studio_test_cases c on c.org_id = ${tx.orgId} and c.set_id = r.old`
 }
 
+/** What one branch has seen of the others: everything of `branch` up to `at` (../promotions/seen.ts). */
+export type Seen = ReadonlyArray<{ branch: string; at: Date }>
+
 /**
- * What came into the test sets of one branch since `since` goes into those of another one of its project (BLD-9): sets that are new, cases that are new in one
- * that both have, and what people decided about a case, unless somebody decided about it over there since. Nothing goes out: a case that somebody
- * deleted in one branch stays in the other. `room`: a project has at most so many sets, and cases with so many bytes. What has no room stays where it is.
+ * What the test sets of one branch have that another one of its project does not know (BLD-9): sets that are new to it, cases that are new in one that both
+ * have, and what people decided about a case, unless somebody decided about it over there meanwhile. Nothing goes out, and what somebody deleted over
+ * there does not come again. `seen`: what each of the two knows. `room`: a project has at most so many sets, and cases with so many bytes. What has no
+ * room stays where it is.
  */
-export async function bringSets(tx: OrgTx, from: string, to: string, since: Date, room: { sets: number; cases: number; bytes: number }): Promise<{ sets: number; cases: number; left: number }> {
+export async function bringSets(tx: OrgTx, from: string, to: string, seen: { target: Seen; source: Seen }, room: { sets: number; cases: number; bytes: number }): Promise<{ sets: number; cases: number; left: number }> {
+  // whether the target has seen what began in `where` at `when`
+  const isKnown = (where: SqlFragment, when: SqlFragment) => tx.fragment`(${where} = ${to} or exists (select 1 from jsonb_to_recordset((${{ seen: seen.target }}::jsonb)->'seen') as k(branch uuid, at timestamptz) where k.branch = ${where} and ${when} <= k.at))`
+  const isNewCase = tx.fragment`not ${isKnown(tx.fragment`coalesce(c.made_in, c.project_id)`, tx.fragment`c.added_at`)}`
   const sets = await tx.named('studio.tests.sets_to_bring')<{ id: string; other: string | null; count: number; bytes: number }>`
     select s.id, o.id as other, count(c.case_id)::int as count,
       coalesce(sum(octet_length(c.input::text) + coalesce(octet_length(c.start::text), 0) + octet_length(c.said::text) + coalesce(octet_length(c.right_answer::text), 0) + coalesce(octet_length(c.run::text), 0)), 0)::float8 as bytes
     from studio_test_sets s
-      left join lateral (select id from studio_test_sets o where o.org_id = s.org_id and o.project_id = ${to} and o.is_whole and (o.title, o.tests_kind, o.tests_id) = (s.title, s.tests_kind, s.tests_id) order by o.created_at, o.id limit 1) o on true
-      left join studio_test_cases c on c.org_id = s.org_id and c.set_id = s.id and (o.id is null or c.added_at > ${since}) and not exists (select 1 from studio_test_cases t where t.org_id = c.org_id and t.set_id = o.id and t.case_id = c.case_id)
-    where s.org_id = ${tx.orgId} and s.project_id = ${from} and s.is_whole and (o.id is not null or s.created_at > ${since}) group by s.id, o.id, s.created_at order by s.created_at, s.id`
+      left join lateral (select id from studio_test_sets o where o.org_id = s.org_id and o.project_id = ${to} and o.is_whole and (coalesce(o.first_id, o.id) = coalesce(s.first_id, s.id) or (o.title, o.tests_kind, o.tests_id) = (s.title, s.tests_kind, s.tests_id))
+        order by coalesce(o.first_id, o.id) = coalesce(s.first_id, s.id) desc, o.created_at, o.id limit 1) o on true
+      left join studio_test_cases c on c.org_id = s.org_id and c.set_id = s.id and (o.id is null or ${isNewCase}) and not exists (select 1 from studio_test_cases t where t.org_id = c.org_id and t.set_id = o.id and t.case_id = c.case_id)
+    where s.org_id = ${tx.orgId} and s.project_id = ${from} and s.is_whole and (o.id is not null or not ${isKnown(tx.fragment`coalesce(s.made_in, s.project_id)`, tx.fragment`s.created_at`)}) group by s.id, o.id, s.created_at order by s.created_at, s.id`
   let [places, cases, bytes] = [room.sets - (await countSets(tx, to)), room.cases - (await countCases(tx, to)).reduce((sum, { count }) => sum + count, 0), room.bytes - (await storedBytes(tx, to))]
   const pairs: Array<{ old: string; id: string; isNew: boolean }> = []
   let left = 0
@@ -174,18 +191,18 @@ export async function bringSets(tx: OrgTx, from: string, to: string, since: Date
     pairs.push({ old: set.id, id: set.other ?? Bun.randomUUIDv7(), isNew: set.other === null })
   }
   if (pairs.length === 0) return { sets: 0, cases: 0, left }
-  await tx.named('studio.tests.bring_sets')`
-    insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret, reading, sent, all_with_release, created_by, created_at, updated_at)
-    select r.id, s.org_id, ${to}, s.title, s.tests_kind, s.tests_id, s.owner_id, s.secret, s.reading, s.sent, s.all_with_release, s.created_by, s.created_at, s.updated_at
-    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid, "isNew" boolean) join studio_test_sets s on s.org_id = ${tx.orgId} and s.id = r.old where r."isNew"`
+  await insertSetsOf(tx, to, pairs.filter(({ isNew }) => isNew))
   const brought = await tx.named('studio.tests.bring_cases')<{ n: number }>`
-    insert into studio_test_cases as t (org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at, run, waits, path)
-    select c.org_id, ${to}, r.id, c.case_id, c.state, c.because, c.locked, c.revision, c.input, c.start, c.day, c.said, c.right_answer, c.who_was_right, c.decided_by, c.decided_at, c.note, c.added_by, c.added_at, c.run, c.waits, c.path
-    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid, "isNew" boolean) join studio_test_cases c on c.org_id = ${tx.orgId} and c.set_id = r.old and (r."isNew" or c.added_at > ${since} or c.decided_at > ${since})
-    where c.added_at > ${since} or r."isNew" or exists (select 1 from studio_test_cases o where o.org_id = c.org_id and o.set_id = r.id and o.case_id = c.case_id)
+    insert into studio_test_cases as t (${CASE_COLUMNS(tx)})
+    select ${CASE_OF(tx, to)}
+    from jsonb_to_recordset((${{ pairs }}::jsonb)->'pairs') as r(old uuid, id uuid, "isNew" boolean) join studio_test_cases c on c.org_id = ${tx.orgId} and c.set_id = r.old
+      left join studio_test_cases o on o.org_id = c.org_id and o.set_id = r.id and o.case_id = c.case_id
+    where case when o.case_id is null then r."isNew" or ${isNewCase}
+      else not o.locked and c.decided_at is not null and (c.decided_at, coalesce(c.decided_in, c.project_id)) is distinct from (o.decided_at, coalesce(o.decided_in, o.project_id))
+        and not ${isKnown(tx.fragment`coalesce(c.decided_in, c.project_id)`, tx.fragment`c.decided_at`)}
+        and (o.decided_at is null or coalesce(o.decided_in, o.project_id) = ${from} or exists (select 1 from jsonb_to_recordset((${{ seen: seen.source }}::jsonb)->'seen') as k(branch uuid, at timestamptz) where k.branch = coalesce(o.decided_in, o.project_id) and o.decided_at <= k.at)) end
     on conflict (org_id, set_id, case_id) do update set state = excluded.state, because = excluded.because, revision = t.revision + 1, right_answer = excluded.right_answer, who_was_right = excluded.who_was_right,
-      decided_by = excluded.decided_by, decided_at = excluded.decided_at, note = excluded.note, waits = excluded.waits, path = excluded.path
-      where excluded.decided_at > ${since} and (t.decided_at is null or t.decided_at <= ${since}) and not t.locked
+      decided_by = excluded.decided_by, decided_at = excluded.decided_at, decided_in = excluded.decided_in, note = excluded.note, waits = excluded.waits, path = excluded.path, last_tests = null
     returning 1 as n`
   return { sets: pairs.filter(({ isNew }) => isNew).length, cases: brought.length, left }
 }
@@ -417,7 +434,7 @@ export async function decideCase(
   tx: OrgTx, setId: string, id: string, to: Pick<CaseRow, 'state' | 'because' | 'right'> & { who: CaseRow['whoWasRight']; note: string; userId: string; at: Date },
 ): Promise<void> {
   await tx.named('studio.tests.decide')`
-    update studio_test_cases set state = ${to.state}, because = ${to.because}, right_answer = ${to.right && JSON.stringify(to.right)}::text::json, who_was_right = ${to.who}, note = ${to.note}, decided_by = ${to.userId}, decided_at = ${to.at},
+    update studio_test_cases set state = ${to.state}, because = ${to.because}, right_answer = ${to.right && JSON.stringify(to.right)}::text::json, who_was_right = ${to.who}, note = ${to.note}, decided_by = ${to.userId}, decided_at = ${to.at}, decided_in = null,
       locked = locked and ${to.state} = 'ready', last_tests = null, revision = revision + 1
     where org_id = ${tx.orgId} and set_id = ${setId} and case_id = ${id}`
 }

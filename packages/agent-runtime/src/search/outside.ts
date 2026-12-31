@@ -262,7 +262,8 @@ export class OutsideSearch {
       if (those.length < hits.length) this.parts.onStrange?.(areaId, index.connection, hits.length - those.length)
       return those
     }
-    // what a store has put in its order by the meaning, too, has a place in this list, also when none of the words stands in it
+    // What a store has put in its order by the meaning, too, has a place in this list, also when none of the words stands in it.
+    // Beside vectors that are compared here, such a part comes behind what they found, as in every other store: its place may be made of the small words of the question.
     const lists = isAlone ? made(index, finder, words.length, look, age, [], fitting(byWords)) : made(index, finder, words.length, look, age, fitting(byWords), fitting(compared?.near ?? []))
     // a store that only says which parts have a word leaves the order to us
     if (can.words === 'found') lists.words.sort((a, b) => b.weighed - a.weighed || a.text.length - b.text.length)
@@ -270,7 +271,7 @@ export class OutsideSearch {
     const isFirst = ({ of, text }: Hit): boolean => hasCode(`${of.title}\n${text}`, codes)
     // when there is no meaning to compare, the words are all that there is, and the other way round
     const weight = isAlone ? 1 : !compared ? 0 : by === 'meaning' || (can.words === null && !isWhole) ? 1 : how ? how.meaning : 0.5
-    const joined = joinByRank<Hit>({ words: lists.words, meaning: lists.meaning, keyOf: ({ of }) => of.digest, isFaint: ({ share }) => !isWhole && share < ENOUGH_WORDS, isFirst: (hit) => weight < 1 && isFirst(hit), ...(how && { weights: weightsOf(weight) }) })
+    const joined = joinByRank<Hit>({ words: lists.words, meaning: lists.meaning, keyOf: ({ of }) => of.digest, isFaint: ({ share }) => share < ENOUGH_WORDS, isFirst: (hit) => weight < 1 && isFirst(hit), ...(how && { weights: weightsOf(weight) }) })
     const likeness = new Map(lists.meaning.map((hit) => [hit.of.digest, hit.likeness]))
     // a store whose number is no likeness still has them in order: the first place counts as very alike, and the last one as half of it
     const isMeasured = lists.meaning.every((hit) => hit.likeness !== null)

@@ -11,6 +11,7 @@
  */
 
 import { useArtifactExportGate } from '../artifacts/export-gate'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Table2 } from 'lucide-react'
@@ -243,7 +244,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
             </thead>
             <tbody>
               {table.rows.map((row, r) => (
-                <tr key={r}>{row.map((v, c) => <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>{typeof v === 'number' ? (formatValue?.(v) ?? v.toLocaleString('en-US')) : v}</td>)}</tr>
+                <tr key={r}>{row.map((v, c) => <td key={c} className={cn('border-b border-[var(--art-rule)] px-2 py-1 text-[var(--art-ink)]', typeof v === 'number' && 'text-right tabular-nums')}>{typeof v === 'number' ? (formatValue?.(v) ?? v.toLocaleString(shownLocale('en-US'))) : v}</td>)}</tr>
               ))}
             </tbody>
           </table>

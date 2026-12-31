@@ -205,25 +205,28 @@ export type SubscribeEvents = typeof subscribeProjectEvents
 /**
  * Calls `onChange` after events of the project (at most every 250 ms, and less often in a long row of them: `LooksInARow`) and after the
  * stream came back from a drop.
- * Does nothing where the browser has no `EventSource`. `isReadBefore`: what the page shows was read before it listened
- * (`read-ahead.ts`), so the first opening is one after a drop too. `isAbout`: which changes it follows soonest where many people have the
+ * Does nothing where the browser has no `EventSource`. `readAt`: the server was asked for what the page shows
+ * then, before the page could listen (`read-ahead.ts`; the page says so with `notePageRead`): it reads once more only when the stream does not
+ * tell all that came since. `isAbout`: which changes it follows soonest where many people have the
  * project open (`crowd.ts`); without it the ones that the page is about (`usePageIsAbout`).
  */
-export function useProjectEvents(orgId: string, projectId: string | null, onChange: () => void, subscribe: SubscribeEvents = subscribeProjectEvents, isReadBefore = false, isAbout?: (e: ProjectEvent) => boolean): void {
+export function useProjectEvents(orgId: string, projectId: string | null, onChange: () => void, subscribe: SubscribeEvents = subscribeProjectEvents, readAt?: number, isAbout?: (e: ProjectEvent) => boolean): void {
   const latest = useRef(onChange)
   latest.current = onChange
-  const wasReadBefore = useRef(isReadBefore)
+  const readBefore = useRef(readAt)
   // Asked at each event: a page that has just learned which thing it shows would drop the look that is about to come if it listened anew
   const about = useRef(isAbout)
   about.current = isAbout
   const knowsAbout = isAbout !== undefined
   useEffect(() => {
     if (!projectId || typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
-    let dropped = wasReadBefore.current
-    wasReadBefore.current = false
+    let dropped = false
+    const at = readBefore.current
+    readBefore.current = undefined
     const { soon, stop } = lookSoon(() => latest.current())
     const stream = subscribe(orgId, projectId, soon, {
       ...(knowsAbout ? { isAbout: (e: ProjectEvent) => about.current?.(e) ?? false } : {}),
+      ...(at !== undefined ? { readAt: at } : {}),
       onStatus: (status) => {
         if (status === 'reconnecting') dropped = true
         if (status === 'open' && dropped) {

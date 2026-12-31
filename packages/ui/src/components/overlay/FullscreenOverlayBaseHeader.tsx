@@ -105,8 +105,9 @@ interface FilePathBadgeProps {
  * not re-trigger the in-app preview interceptor.
  */
 function FilePathBadge({ filePath }: FilePathBadgeProps) {
+  const { t } = useTranslation()
   const { onOpenFileExternal, onRevealInFinder, fileManagerName, openFileLabel = 'Open', ...platform } = usePlatform()
-  const revealLabel = platform.revealLabel ?? `Reveal in ${fileManagerName || 'Finder'}`
+  const revealLabel = platform.revealLabel ?? t('preview.file.revealIn', { manager: fileManagerName || 'Finder' })
 
   const handleOpen = useCallback(() => {
     onOpenFileExternal?.(filePath)
@@ -286,7 +287,7 @@ export function FullscreenOverlayBaseHeader({
       >
         {/* The name is what the button shows: somebody who speaks to the computer says "Close" or "Esc" */}
         <span className="sr-only">{t('common.close')} </span>
-        <kbd className="pointer-coarse:hidden rounded border border-foreground/15 px-1 font-sans text-[0.6875rem] font-medium leading-4 text-tertiary">Esc</kbd>
+        <kbd className="pointer-coarse:hidden rounded border border-foreground/15 px-1 font-sans text-[0.6875rem] font-medium leading-4 text-tertiary">{t('preview.file.esc')}</kbd>
         <X className="size-4" aria-hidden="true" />
       </button>
     </div>

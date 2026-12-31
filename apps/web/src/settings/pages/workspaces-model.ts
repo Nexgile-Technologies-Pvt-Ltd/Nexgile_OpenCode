@@ -18,6 +18,7 @@
  * Editor), so the role choice offers Viewer only for them.
  */
 import { canWorkIn, memberAllows, WORKSPACE_MEMBER_ROLES, type Member, type MemberStanding, type Workspace, type WorkspaceAccessEntry, type WorkspaceMemberRole } from '@nexgile/platform-client'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { managesWorkspace, workspaceActions } from '../../cloud/agents/agents-model'
 import { detailNumber, reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
@@ -53,14 +54,14 @@ type WhereTheyWork = Pick<Member, 'role' | 'worksIn'>
 /** Organisation members not yet on the access list, by name. */
 export function addableMembers(members: readonly Member[], access: readonly Pick<WorkspaceAccessEntry, 'userId'>[]): Member[] {
   const listed = new Set(access.map(a => a.userId.toLowerCase()))
-  return members.filter(m => !m.accountDeleted && !listed.has(m.userId.toLowerCase())).sort((a, b) => memberLabel(a).localeCompare(memberLabel(b)))
+  return members.filter(m => !m.accountDeleted && !listed.has(m.userId.toLowerCase())).sort((a, b) => memberLabel(a).localeCompare(memberLabel(b), shownLocale()))
 }
 
 /** Who may receive a workspace whose owner left: a member who may work in one. */
 export function transferCandidates(members: readonly Member[], formerOwnerId: string): Member[] {
   return members
     .filter(m => m.userId.toLowerCase() !== formerOwnerId.toLowerCase() && canWorkIn(m, 'cowork') && !m.accountDeleted)
-    .sort((a, b) => memberLabel(a).localeCompare(memberLabel(b)))
+    .sort((a, b) => memberLabel(a).localeCompare(memberLabel(b), shownLocale()))
 }
 
 /** A member's name for a list: the display name, else the email (owners and admins see it), else `unnamed`, else the id. */
@@ -78,7 +79,7 @@ export function addedByName(addedBy: string | null, members: readonly Member[], 
 /** The access list in a stable order: the owner first, then editors, then viewers, each by name. */
 export function sortAccess(items: readonly WorkspaceAccessEntry[]): WorkspaceAccessEntry[] {
   const rank = { owner: 0, editor: 1, viewer: 2 } as const
-  return [...items].sort((a, b) => rank[a.role] - rank[b.role] || (a.displayName ?? '').localeCompare(b.displayName ?? '') || a.userId.localeCompare(b.userId))
+  return [...items].sort((a, b) => rank[a.role] - rank[b.role] || (a.displayName ?? '').localeCompare(b.displayName ?? '', shownLocale()) || a.userId.localeCompare(b.userId, shownLocale()))
 }
 
 /** PLT-07's refusals on the access list and on transfer, worded; anything else as on every settings page. */

@@ -115,9 +115,11 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   signOutCloudAccount: REPLACED,
   setCloudAddress: REPLACED,
   onCloudSpecsChanged: REPLACED,
-  // cloudAccount (3): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
+  // cloudAccount (5): the cloud workspaces the desktop may open (HND-05); the web app lists them itself
   listCloudWorkspaces: REPLACED,
   signInToCloudAccount: REPLACED,
+  signInToCloudWithCode: REPLACED,
+  waitForCloudCode: REPLACED,
   addCloudWorkspace: REPLACED,
   // chatToCloud (7): a chat of the own computer goes on in the cloud (CLI-5); a chat of the web app is there already
   getChatsToCloud: DESKTOP_ONLY,

@@ -29,6 +29,17 @@ export interface PlacedPath {
   alsoRead?: true
 }
 
+export interface PlacedDifference {
+  kind: TreeDiffersKind
+  short: string
+  text: string
+  a: string | null
+  b: string | null
+  notBuilt?: true
+  /** All that its two sides stand in; null when one of them stands in no file and no document, a page of the project for one. */
+  rests: { sources: NamedSource[]; files: Array<{ repositoryId: string; path: string }> } | null
+}
+
 export interface PlacedFeature {
   code: string
   name: string
@@ -38,7 +49,7 @@ export interface PlacedFeature {
   files: number
   sources: NamedSource[]
   /** `notBuilt`: a document asks for it, and nothing found in the code does it. */
-  differs: Array<{ kind: TreeDiffersKind; short: string; text: string; a: string | null; b: string | null; notBuilt?: true }>
+  differs: PlacedDifference[]
   page: string | null
   /** WHL-7: of a product without code. */
   later?: true
@@ -233,6 +244,11 @@ export function placeFiles(answer: TreeAnswer, found: readonly FoundThing[], rep
       const thing = id === null ? undefined : byId.get(id)
       return thing ? (thing.sources[0]?.title ?? thing.code?.files[0] ?? null) : null
     }
+    const restsOn = (...ids: Array<string | null>): PlacedDifference['rests'] => {
+      const things = ids.flatMap((id) => (id === null ? [] : (byId.get(id) ?? [])))
+      if (things.some((t) => t.sources.length === 0 && !t.code)) return null
+      return { sources: things.flatMap((t) => t.sources), files: things.flatMap(({ code }) => (code ? [...code.files, ...code.alsoReads].map((path) => ({ repositoryId: code.repositoryId, path })) : [])) }
+    }
     return {
       code: f.code,
       name: f.name,
@@ -242,7 +258,7 @@ export function placeFiles(answer: TreeAnswer, found: readonly FoundThing[], rep
       places: [...places[i]!, ...largest(alsoRead(i, f.alsoReads))],
       files: counts[i]!,
       sources: [...sources.values()],
-      differs: f.differs.map((d) => ({ ...d, a: nameOf(d.a), b: nameOf(d.b), ...(d.kind === 'differs' && d.b === null ? { notBuilt: true as const } : {}) })),
+      differs: f.differs.map((d) => ({ ...d, a: nameOf(d.a), b: nameOf(d.b), rests: restsOn(d.a, d.b), ...(d.kind === 'differs' && d.b === null ? { notBuilt: true as const } : {}) })),
       page: f.page,
       ...(f.later ? { later: true as const } : {}),
       ...(f.idea === undefined ? {} : { idea: f.idea }),

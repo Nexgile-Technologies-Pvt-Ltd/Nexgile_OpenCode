@@ -190,6 +190,17 @@ describe('which sign-ins a deployment offers', () => {
     expect(a.mail.messages).toEqual([])
   })
 
+  test('EVR-5: the email with the code is in the language of the page; another word for a language is refused', async () => {
+    const a = app({ provider: null })
+    const email = person('german')
+    expect((await a.post('/api/v1/auth/email/start', { email, language: 'de' })).status).toBe(200)
+    const message = a.mail.to(email)[0]!
+    expect(message.html).toContain('<html lang="de">')
+    expect(message.subject).toContain(spacedCode(a.codeFor(email)))
+    expect(message.subject).not.toContain('sign-in code')
+    for (const language of ['xx', '../de', '', null]) expect((await a.post('/api/v1/auth/email/start', { email: person('other'), language })).status).toBe(400)
+  })
+
   test('without a client at the account server, GET /api/v1/auth/sign-in goes to the page with the email form; prompt adds again=1; with the sign-in by email off it is provider_unavailable', async () => {
     const a = app({ provider: null })
     expect((await a.get('/api/v1/auth/sign-in')).headers.get('location')).toBe('/sign-in?returnTo=%2F')

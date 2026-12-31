@@ -28,7 +28,7 @@ export interface PersonalPageProps extends CardProps {
 
 export function PersonalPage({ rules, edit, client, orgId, slug, page, isSaving }: PersonalPageProps) {
   return (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(20rem,1fr)]" data-personal-page="">
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(20rem,1fr)] xl:grid-cols-[minmax(0,1.25fr)_minmax(20rem,1fr)]" data-personal-page="">
       <div className="flex min-w-0 flex-col gap-4">
         <Kinds of="small" kinds={SMALL_KINDS} rules={rules} edit={edit} />
         <Kinds of="whole" kinds={WHOLE_KINDS} rules={rules} edit={edit} />
@@ -42,7 +42,7 @@ export function PersonalPage({ rules, edit, client, orgId, slug, page, isSaving 
 }
 
 /** On a phone each line stands below the other, and the roles say that it is a table all the same. */
-const LINE = 'border-t border-border align-top max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-2.5'
+const LINE = 'border-t border-border align-top max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:py-2.5'
 
 export function Kinds({ of, kinds, rules, edit }: CardProps & { of: 'small' | 'whole'; kinds: readonly ContentShape[] }) {
   const { t } = useTranslation()
@@ -54,13 +54,13 @@ export function Kinds({ of, kinds, rules, edit }: CardProps & { of: 'small' | 'w
       aside={edit && <SecondaryButton onClick={() => setOpen(true)} className={SMALL_BUTTON} aria-label={t('studio.contentRules.personal.changeOf', { title })} data-rules-change={`kinds-${of}`}>{t('studio.contentRules.personal.byPlace')}</SecondaryButton>}
     >
       <p className="text-label-sm text-secondary">{t(`studio.contentRules.personal.${of}.about`)}</p>
-      <table role="table" aria-label={title} className="w-full border-collapse text-start text-label-sm max-sm:block">
-        <thead role="rowgroup" className="max-sm:sr-only">
+      <table role="table" aria-label={title} className="w-full border-collapse text-start text-label-sm max-md:block">
+        <thead role="rowgroup" className="max-md:sr-only">
           <tr role="row" className="text-secondary">
             {(['kind', 'example', 'then', 'on'] as const).map((column) => <th key={column} role="columnheader" scope="col" className="px-2 py-1.5 text-start font-normal first:ps-0 last:pe-0">{t(`studio.contentRules.personal.column.${column}`)}</th>)}
           </tr>
         </thead>
-        <tbody role="rowgroup" className="max-sm:block">
+        <tbody role="rowgroup" className="max-md:block">
           {kinds.map((kind) => <KindLine key={kind} kind={kind} rules={rules} edit={edit} />)}
         </tbody>
       </table>
@@ -79,9 +79,9 @@ function KindLine({ kind, rules, edit }: CardProps & { kind: ContentShape }) {
   const partly = isPartlyHidden(kind) && isHidden(rules, kind) ? kind : null
   return (
     <tr role="row" className={LINE} data-personal-kind={kind} data-on={on}>
-      <th role="rowheader" scope="row" className="min-w-0 py-2.5 pe-2 text-start font-medium wrap-anywhere max-sm:p-0">{name}</th>
-      <td role="cell" id={about} dir="auto" className="min-w-0 px-2 py-2.5 text-secondary wrap-anywhere max-sm:order-3 max-sm:col-span-2 max-sm:p-0">{t(`studio.contentRules.personal.example.${kind}`)}</td>
-      <td role="cell" className={`min-w-0 px-2 py-2 sm:w-52 max-sm:order-4 max-sm:col-span-2 max-sm:p-0 ${on ? '' : 'text-secondary'}`}>
+      <th role="rowheader" scope="row" className="min-w-0 py-2.5 pe-2 text-start font-medium wrap-anywhere max-md:p-0">{name}</th>
+      <td role="cell" id={about} dir="auto" className="min-w-0 px-2 py-2.5 text-secondary wrap-anywhere max-md:order-3 max-md:col-span-2 max-md:p-0">{t(`studio.contentRules.personal.example.${kind}`)}</td>
+      <td role="cell" className={`min-w-0 px-2 py-2 md:w-60 max-md:order-4 max-md:col-span-2 max-md:p-0 ${on ? '' : 'text-secondary'}`}>
         <span className="inline-block py-0.5" data-personal-then={choice ?? 'places'}>{then}</span>
         {partly && (edit ? (
           <Choice
@@ -90,7 +90,7 @@ function KindLine({ kind, rules, edit }: CardProps & { kind: ContentShape }) {
           />
         ) : <span className="block text-secondary" data-personal-hidden={partly}>{t(`studio.contentRules.personal.hidden.${partly}.${hiddenAsOf(rules, partly)}`)}</span>)}
       </td>
-      <td role="cell" className="py-2.5 ps-2 text-end max-sm:order-2 max-sm:p-0"><Switch name={kind} isOn={on} label={name} describedBy={about} isLocked={!edit} onChange={(next) => edit?.choose(withKind(kind, next))} /></td>
+      <td role="cell" className="py-2.5 ps-2 text-end max-md:order-2 max-md:p-0"><Switch name={kind} isOn={on} label={name} describedBy={about} isLocked={!edit} onChange={(next) => edit?.choose(withKind(kind, next))} /></td>
     </tr>
   )
 }

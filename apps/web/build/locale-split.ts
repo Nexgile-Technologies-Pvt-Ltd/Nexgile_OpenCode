@@ -23,14 +23,18 @@
  *   `specs.*`, `studio.*` and `web.*` that none of its modules names. The workspace page loads it before it mounts the shared app
  *   (`src/app-strings.ts`), and a key the shell asks for that is not in its chunk loads both (`appStringsOptions`).
  *
+ * The other languages (EVR-5) are split the same way into chunks of their own (`languages.ts`).
+ *
  * In the development server the file is not split: the shell gets all of `en.json` and the others are empty.
  * `en.json` stays the one source, so the i18n lints are unchanged.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { Plugin } from 'vite'
+import type { TranslatedLanguage } from '@nexgile/shared/i18n/app-languages'
 import { DYNAMIC_KEYS } from '@nexgile/shared/i18n/prefixes'
 import { keysNamed } from '../../../scripts/build/keys-in-code'
+import { languageChunk, languageModule, languagesCode, languagesState, LANGUAGES_STATE_ID, LANGUAGES_STATE_IMPORT, LANGUAGES_STATE_TOKEN, languageToken, LANGUAGE_PARTS, LANGUAGES_IMPORT, partOf, partOfModule, readTexts } from './languages'
 
 /** What `src/app-strings.ts` imports: the strings the shell's chunk leaves out. */
 export const APP_STRINGS_IMPORT = 'virtual:nexgile-locale-en-app'
@@ -81,7 +85,7 @@ export const STUDIO_BOUNDARIES: readonly string[] = [
   '/apps/web/src/studio/mail-designs/DesignsPage.tsx',
 ]
 /** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the alerts and incidents (AUT-6), the searches (SCN-2) with the checks of public code (SCN-7), and the wikis (WIS-3) of repositories, their pull requests (PRQ-4), the list of all work (CLI-8), the databases that a chat can ask (WIS-4) and the answers that people keep (WIS-5), the card that shares an app (SHW-2) and a person's own sign-in at a source (CTL-7). */
-export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/incidents/IncidentsPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/data/AnswersPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/all-work/AllWorkPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/published/PublishedPagesPage.tsx', '/apps/web/src/cloud/published/PublishedCreationPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/data/AnswerActions.tsx', '/apps/web/src/cloud/data/KeptPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/chat-moves/ToComputerQuestion.tsx', '/apps/web/src/cloud/web-editor/EditorPane.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx']
+export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/incidents/IncidentsPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/data/AnswersPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/all-work/AllWorkPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/published/PublishedPagesPage.tsx', '/apps/web/src/cloud/published/PublishedCreationPage.tsx', '/apps/web/src/cloud/shared/SharedChatsPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/data/AnswerActions.tsx', '/apps/web/src/cloud/data/KeptPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/chat-moves/ToComputerQuestion.tsx', '/apps/web/src/cloud/web-editor/EditorPane.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx']
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of
  * the settings are here too: the shell's links to them come from the list that also loads them (`settings/pages/index.ts`), so they would
@@ -93,6 +97,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/SetupPage.tsx',
   '/apps/web/src/settings/pages/EnvironmentsPage.tsx',
   '/apps/web/src/settings/pages/GeneralPage.tsx',
+  '/apps/web/src/settings/pages/LanguagesPage.tsx',
   '/apps/web/src/privacy/OrgDataPage.tsx',
   '/apps/web/src/settings/pages/MembersPage.tsx',
   '/apps/web/src/settings/pages/GuestsPage.tsx',
@@ -112,6 +117,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/ActivityPage.tsx',
   '/apps/web/src/settings/pages/PreviewsPage.tsx',
   '/apps/web/src/settings/pages/PublishedPagesPage.tsx',
+  '/apps/web/src/settings/pages/SharedChatsPage.tsx',
   '/apps/web/src/settings/pages/SignInDataPage.tsx',
   '/apps/web/src/rule-sets/RuleSetsPage.tsx',
   '/apps/web/src/rule-sets/WorkspaceRules.tsx',
@@ -130,7 +136,7 @@ export function localeSplitChunk(id: string): string | undefined {
   if (id === COWORK_ID) return 'locale-en-cowork'
   if (id === SETTINGS_ID) return 'locale-en-settings'
   if (id === APP_ID) return 'locale-en-app'
-  return undefined
+  return languageChunk(id)
 }
 
 export interface GraphModule {
@@ -216,7 +222,7 @@ const isWrittenByServer = dynamicIn('apps/platform-api/')
 const isBuiltByWeb = dynamicIn('apps/web/')
 
 /** The JavaScript for a chunk's placeholder: `JSON.parse` of a string literal, which engines read faster than an object. */
-const asModuleValue = (messages: Record<string, string>) => JSON.stringify(JSON.stringify(messages))
+const asModuleValue = (messages: object) => JSON.stringify(JSON.stringify(messages))
 
 export interface LocaleSplitOptions {
   /** The locale file to split. Default: `packages/shared/src/i18n/locales/en.json`. */
@@ -243,6 +249,13 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
   const settingsBoundaries = options.settingsBoundaries ?? SETTINGS_BOUNDARIES
   let build = false
   let split: ReturnType<typeof splitMessages> | undefined
+  const english = () => JSON.parse(readFileSync(localeFile, 'utf8')) as Record<string, string>
+  const translated = new Map<string, Record<string, string>>()
+  const textsOf = (language: TranslatedLanguage) => {
+    const there = translated.get(language) ?? readTexts(language, english(), dirname(localeFile))
+    translated.set(language, there)
+    return there
+  }
   return {
     name: 'nexgile:web-locale-split',
     enforce: 'pre',
@@ -252,6 +265,7 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
     },
     buildStart() {
       split = undefined
+      translated.clear()
     },
     resolveId(source, importer) {
       if (source === APP_STRINGS_IMPORT) return APP_ID
@@ -259,19 +273,33 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
       if (source === STUDIO_STRINGS_IMPORT) return STUDIO_ID
       if (source === COWORK_STRINGS_IMPORT) return COWORK_ID
       if (source === SETTINGS_STRINGS_IMPORT) return SETTINGS_ID
+      if (source === LANGUAGES_STATE_IMPORT) return LANGUAGES_STATE_ID
+      const other = languageModule(source)
+      if (other) return other
       if (build && importer && source.endsWith('.json') && normalise(resolve(dirname(normalise(importer)), source)) === normalise(localeFile)) return SHELL_ID
       return null
     },
     load(id) {
+      if (id === languageModule(LANGUAGES_IMPORT)) return languagesCode()
+      const other = partOfModule(id)
+      if (other) {
+        if (build) return `export default JSON.parse(${JSON.stringify(languageToken(other))})`
+        // As in English, the development server gives every text to the shell
+        if (other.part !== LANGUAGE_PARTS[0]) return 'export default {}'
+        this.addWatchFile(resolve(dirname(localeFile), `${other.language}.json`))
+        return `export default JSON.parse(${asModuleValue(readTexts(other.language, english(), dirname(localeFile)))})`
+      }
+      if (id === LANGUAGES_STATE_ID) return `export default JSON.parse(${build ? JSON.stringify(LANGUAGES_STATE_TOKEN) : asModuleValue(languagesState(english(), null, dirname(localeFile)))})`
       if (!Object.hasOwn(PARTS, id)) return null
       // The development server's shell has every string: its locale file is not this module
       if (!build) return 'export default {}'
       return `export default JSON.parse(${JSON.stringify(tokenOf(PARTS[id as keyof typeof PARTS]))})`
     },
     renderChunk(code, chunk) {
-      const id = chunk.moduleIds.find((module): module is keyof typeof PARTS => Object.hasOwn(PARTS, module))
+      const id = chunk.moduleIds.find((module) => Object.hasOwn(PARTS, module) || partOfModule(module) || module === LANGUAGES_STATE_ID)
       if (!id) return null
-      const part = PARTS[id]
+      const other = partOfModule(id)
+      const part = other?.part ?? PARTS[id as keyof typeof PARTS]
       if (!split) {
         const graph = new Map<string, GraphModule>()
         const entries: string[] = []
@@ -284,7 +312,7 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
         const from = (names: readonly string[]) => [...graph.keys()].filter(module => names.some(name => normalise(module).endsWith(name)))
         const reached = (starts: string[], stops: readonly string[]) =>
           [...shellModules(graph, starts, stops)].filter(module => !Object.hasOwn(PARTS, module)).map(module => this.getModuleInfo(module)?.code ?? '')
-        const messages = JSON.parse(readFileSync(localeFile, 'utf8')) as Record<string, string>
+        const messages = english()
         const shell = reached(entries, [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...settingsBoundaries, ...boundaries])
         // An area reaches the shell's route table, and through it the other areas: those have their own strings
         const specs = reached(from(specsBoundaries), [...studioBoundaries, ...coworkBoundaries, ...settingsBoundaries, ...boundaries])
@@ -300,9 +328,12 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
       }
       // The placeholder is a one-line string literal, in whichever quotes the printer chose: the chunk's source map is
       // otherwise unchanged
-      const placeholder = new RegExp(`(["'\`])${tokenOf(part)}\\1`)
-      if (!placeholder.test(code)) this.error(`${chunk.fileName} has lost the placeholder ${tokenOf(part)} of the locale split`)
-      return { code: code.replace(placeholder, () => asModuleValue(split![part])), map: null }
+      const token = other ? languageToken(other) : id === LANGUAGES_STATE_ID ? LANGUAGES_STATE_TOKEN : tokenOf(part)
+      const placeholder = new RegExp(`(["'\`])${token}\\1`)
+      if (!placeholder.test(code)) this.error(`${chunk.fileName} has lost the placeholder ${token} of the locale split`)
+      const parts = split
+      const texts = other ? partOf(textsOf(other.language), english(), parts[part]) : id === LANGUAGES_STATE_ID ? languagesState(english(), new Set(LANGUAGE_PARTS.flatMap((name) => Object.keys(parts[name]))), dirname(localeFile)) : parts[part]
+      return { code: code.replace(placeholder, () => asModuleValue(texts)), map: null }
     },
   }
 }

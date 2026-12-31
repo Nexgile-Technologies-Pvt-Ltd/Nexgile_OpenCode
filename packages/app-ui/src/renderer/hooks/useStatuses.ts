@@ -9,6 +9,7 @@ import { useState, useEffect, useCallback } from 'react'
 import type { StatusConfig } from '@nexgile/shared/statuses'
 import { clearIconCache } from '@/config/session-status-config'
 import { useKeptRead } from './useKeptRead'
+import { useTranslation } from 'react-i18next'
 
 export interface UseStatusesResult {
   statuses: StatusConfig[]
@@ -26,6 +27,7 @@ export interface UseStatusesResult {
  * - Use file watcher in main process (more complex but real-time)
  */
 export function useStatuses(workspaceId: string | null): UseStatusesResult {
+  const { t } = useTranslation()
   const [statuses, setStatuses] = useState<StatusConfig[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -44,7 +46,7 @@ export function useStatuses(workspaceId: string | null): UseStatusesResult {
   }, [])
   const showFailure = useCallback((err: unknown, willRetry: boolean) => {
     console.error('[useStatuses] Failed to load statuses:', err)
-    setError(err instanceof Error ? err.message : 'Failed to load statuses')
+    setError(err instanceof Error ? err.message : t('appNotices.failedToLoadStatuses'))
     setIsLoading(willRetry)
   }, [])
   const refresh = useKeptRead(workspaceId, read, showFailure)

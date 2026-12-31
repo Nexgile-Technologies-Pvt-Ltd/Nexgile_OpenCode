@@ -33,6 +33,7 @@ The page knows what it can find out by itself and asks only the rest (`GET …/r
 | Code | the repository, when there is one | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
 | Documents of Knowledge | what cannot be read, and why; what the project says of itself, for a product without code | which of them it leaves out |
 | Tickets that are copied ([Jira](jira.md), [Azure Boards](azure-boards.md), [GitHub and GitLab](github-gitlab-issues.md)) | how many of each tracker. The agents look up those that belong to a page | nothing |
+| Language | the one in which all of it is written, that of the [project's documents](templates.md) | when the files, or what people wrote for the product, are in another one: whether to write in that (**Write in German**), from whoever runs the project only |
 | What it is for | nothing | our product, or an old system that is replaced: that one goes on at [the page of old systems](old-systems.md) |
 | What it may cost | what reading costs without a limit | a budget, from the project's owners and admins only |
 | How strong the models are | nothing | only when the project [has a choice](#which-model-does-what) |
@@ -212,9 +213,14 @@ page was made of it (in the report of the run: *Known since the last run, withou
 changes or a new document speaks of it: *Take back in* asks for it again. In doubt a feature stays in the tree:
 
 - one of its files is new or changed, or it reads a new one. When it has no file of its own, every file that it reads counts;
-- no page rests on one of its files, and it was no shared part; or the file belongs to a feature whose page was never written, or was deleted;
+- no page rests on one of its files, and it was no shared part, nor known without a page, in the last run; or the file belongs to a feature whose page was never written, or was deleted;
 - a document speaks of it that came after the last run, or one of the repository that changed since asks for something that is not built;
 - one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
+
+**What differed already is not asked again.** An agent finds each time where documents and code say different things, and in other words each time, so nobody could tell by the words that you
+decided it. Where the feature has its page and both sides are as the last run read them, the tree marks it: it has no badge in the row, *Where the sources differ* counts it in one line below what is
+new, the sheet of the feature shows it last, and the report of the run leaves it out, because the report of the earlier run says what differed then. Where only one side is named ("nothing in the code does it"),
+every file and document of the feature, and every file that its page names, has to be as it was. In doubt it is new. With *Read files again that a document describes already* all of them are.
 
 The last run is the newest one that was finished or wrote a page: one that was stopped before does not count. What somebody left out of it at its start, a file or a
 repository, is compared with the newest run before it that read it (of the last ten), when each feature of that run has its page. Of a repository with more than 200 files that
@@ -277,8 +283,9 @@ than one feature, "All features in one go" is its first answer. The agent names 
 - **Up to five questions** stand above the tree, one at a time: only such whose answer would change the tree. Each has its answers with what
   speaks for and against them, and one that is recommended. The tree is made as if that one was given, so nobody has to answer before the
   approval. Another answer, also in own words, has the agent change the tree as [in words](#the-tree-of-the-product); taking that change back takes the answer back.
-- **What nobody wrote** and the pages would need is listed beside the tree, and nobody makes it up. First stands what a source itself leaves open ("Open: what
-  happens when a tool is lost?"), then what the agent misses.
+- **What the agent found no answer to** and the pages would need is listed beside the tree, and nobody makes it up. First stands what a source itself leaves
+  open ("Open: what happens when a tool is lost?"), then what the agent misses. The tree is made from a line about each thing and not from the whole
+  documents, so each page looks into the sources for an answer first; what it does not find is a flag there.
 - **Each criterion says who asks for it.** Where a page of a program that runs names lines of code, a page of a new product names the sentence that asks for
   the criterion: of a file in Knowledge, of a ticket, of the project's description, of a product page, or of what was answered in Get started
   ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. A page
@@ -634,7 +641,7 @@ section.
 **A page whose code is as it was is not read again.** A second run of a tree knows which files are new, say something else or are gone since the last run that read them
 ([the same comparison](#how-the-tree-is-made) as for the features). A part or a piece without such a file, whose page the last run got through and the project has, is left out by itself, with that reason: *Its
 code did not change since the last run*. The overview is left out when nothing of the product changed. The estimate counts the others alone, and the report names these pages under *Described already*. **Take back in** has one
-read again all the same, and *Read files again that a document describes already* all of them.
+read again all the same while the run goes on, and in a later run *Read files again that a document describes already* all of them.
 
 **A page that cannot be written** fails after three tries, and the run goes on. The overview names the part without a link and says that it has no page yet.
 
@@ -967,7 +974,7 @@ that wrote none of their pages is not there (`report-part.ts`).
 | What | From |
 | --- | --- |
 | **Contradicts**, **Differs**, **Missing**, **Unclear**, **Written twice** | [a flag](comments.md#flags) at a sentence of a page of the run: one that waits with the page ([decided here](#decide-before-you-accept-a-page)), or a comment on the page that is there, whoever raised it. Also one that this run found on [a page of an earlier run](#what-is-new-since-the-last-run) |
-| **Contradicts**, **Differs** | a difference that the tree names; **Contradicts** also a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
+| **Contradicts**, **Differs** | a difference that the tree names, but for one that [was there already](#how-the-tree-is-made) when an earlier run wrote the page; **Contradicts** also a rule for which no check found words that the code bears out, an open point with two sides on a page of the run |
 | **Only on paper** | a promise of a document or a ticket that no area found in the code |
 | **Written twice** | two features that the agent would put together |
 | **Missing**, **Unclear** | a question of an area without an answer: without one that the agent holds for right it is missing, with one it is unclear |
@@ -1019,7 +1026,8 @@ somebody took over is decided at its sentence (`threadId`), with the answers tha
 asked. One of a page that waits is [decided in the line](#decide-before-you-accept-a-page) (`does: waiting`).
 
 What was said of a line is kept for the project and not for the run (`recovery_report_lines`, by a digest of what the line is about). So the report of the next run
-says what is **new since the last one**, and what was decided stays decided.
+says what is **new since the last one**, and what was decided stays decided. A promise of a document is the same one when the agent copied a little more or less of its words this
+time, whichever earlier run named it: a run in between that compared nothing makes no old promise new. One that the code did meanwhile, and does no more, is new.
 
 ### What else it says
 

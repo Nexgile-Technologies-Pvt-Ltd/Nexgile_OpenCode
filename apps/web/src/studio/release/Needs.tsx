@@ -76,7 +76,8 @@ function More({ need, orgSlug, projectId, keyHref, releaseHref }: { need: Studio
         </>
       )
     case 'tests':
-      return need.reasons.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-reasons="">{need.reasons.map(({ message }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{message}</li>)}</ul>
+      // the report below names each case and rule, so its long sentence is not said twice
+      return need.reasons.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-reasons="">{need.reasons.map(({ code, message }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{code === 'failed' ? t('studio.releases.need.tests.failed') : message}</li>)}</ul>
     case 'severity':
       return link(studioProjectPath(orgSlug, projectId, 'tests', queryOf({ page: 'judges', isSeverity: true })), t('studio.releases.need.severity.link'), 'severity')
     case 'number':

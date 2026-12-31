@@ -10,7 +10,7 @@ Administrators do it on the page **New parts** in the Console, the last one unde
 
 1. **Turn on …** asks for a reason and says before: which parts go on with it, what can leave the network, and what works better with something that is not there yet. A part that needs something that is missing cannot go on. Its row says what, with a link to where that is set up.
 2. Within five seconds the part is on in every running copy of the program. Its pages stand in the navigation, its routes answer, and its work in the background begins. Nothing is restarted, and runs that are open go on.
-3. The **switch** of a part that is on turns it off. The page first counts what works with it: open conversations, schedules, connections, packages. All of that waits. Nothing is deleted, and it goes on when the part is on again. When a rule becomes looser without the part, such as content checks that are stricter in the Console than in the file, a second administrator has to agree.
+3. The **switch** of a part that is on turns it off. The page first counts what works with it: open conversations, schedules, connections, packages. All of that waits. Nothing is deleted, and it goes on when the part is on again. When a rule becomes looser without the part, such as content checks that are stricter in the Console than in the file, a second administrator has to agree. Whoever has a page of the part open at that moment, such as a conversation, reads that it is turned off and that nothing is lost, and the page opens by itself when the part is on again.
 4. Below the list stands who turned which part, when and why. The same stands in the [record of the area](record.md) as a change of the setting `parts.<name>`.
 
 | What you see | Why |

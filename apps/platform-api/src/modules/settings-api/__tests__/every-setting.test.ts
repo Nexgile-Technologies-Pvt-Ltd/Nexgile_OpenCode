@@ -4,12 +4,15 @@
  * makes this fail; so does a new page of the settings that nobody says anything about.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { API_TOKEN_SCOPES, ROUTES, SETTINGS_KIND_NAMES, type RouteId } from '@nexgile/platform-client'
 import { SETTINGS_VALUES, settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { SETTING_REQUESTS, settingChangedBy } from '@nexgile/platform-client/schemas/settings-requests'
 import { SETTINGS_GUIDE, settingsGuide } from '../../../../scripts/settings-kinds.ts'
+import { PROVIDER, providerFiles, providerKinds, providerPages, type Shape } from '../../../../scripts/settings-provider.ts'
+import { pathsWithWords } from '../kinds/field-words.ts'
 import { DRIVERS } from '../kinds/index.ts'
 import { ELSEWHERE, KIND_WORDS, NOT } from '../kinds/words.ts'
 import { OUTSIDE } from './outside.ts'
@@ -25,7 +28,7 @@ const WORK: Record<string, readonly string[]> = {
     'test-executions', 'test-runs', 'themes', 'theme-proposals', 'feedback', 'feedback-forms', 'feedback-links', 'feedback-quotes', 'feedback-senders', 'feature-comparisons', 'security-findings', 'standard-exceptions', 'programmes', 'trackers',
     'tracker-mapping-sets', 'guest', 'cloud-runs', 'agent-chats', 'agent-jobs', 'automation-runs',
   ],
-  'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'publications', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
+  'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'publications', 'shared-chats', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
   'files of the library': ['knowledge', 'knowledge-folders', 'knowledge-links', 'knowledge-places', 'objects', 'skills'],
   'questions to databases and their answers': ['data-answers', 'data-pages'],
   'a person, for themselves': ['me', 'editor-settings', 'dictation', 'meeting-accounts', 'connected-systems', 'push-messages', 'outside-action-accounts'],
@@ -41,9 +44,10 @@ const DOING: Record<string, readonly RouteId[]> = {
     'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start',
     'security.batches.stop', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
   ],
+  'asks something of the code and changes nothing': ['codeIndex.search'],
   'one automation, by who answers for it': ['specs.automations.acceptRunAs', 'specs.automations.updateRecommended', 'specs.automations.changeNotes', 'specs.automations.restoreNotes'],
   'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],
-  'ends what is running for people now': ['guests.end', 'personSources.endAll', 'personSources.endOne', 'previews.endMany'],
+  'ends what is running for people now, or what is left of somebody who went': ['guests.end', 'orgs.members.withdrawAccess', 'personSources.endAll', 'personSources.endOne', 'previews.endMany'],
   'what somebody says about one finding, one pull request, one page or one row of the audit log': [
     'audit.look.see', 'audit.look.unsee',
     'reviews.findings.update', 'reviews.rules.add', 'reviews.kinds.update', 'reviews.approvals.takeBack', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.file.take', 'pullRequests.readFiles',
@@ -152,6 +156,31 @@ describe('every setting of an organisation', () => {
 
   test('the lists of the guide are those of the code (run: cd apps/platform-api && bun scripts/settings-kinds.ts)', () => {
     expect(readFileSync(SETTINGS_GUIDE, 'utf8') === settingsGuide()).toBe(true)
+  })
+
+  test('the provider for Terraform and OpenTofu, and its pages, are written from the code of today (run: cd apps/platform-api && bun scripts/settings-provider.ts)', () => {
+    const files = providerFiles()
+    expect([...files].filter(([path, text]) => !existsSync(join(PROVIDER, path)) || readFileSync(join(PROVIDER, path), 'utf8') !== text).map(([path]) => path)).toEqual([])
+    expect(providerPages().filter((path) => !files.has(path))).toEqual([])
+  })
+
+  test('each field that the provider has is said in words, and no words are left of a field that is gone', () => {
+    // a field without words makes providerKinds throw, and names it
+    const asked = new Set<string>()
+    const kinds = providerKinds((kind, path) => asked.add(`${kind} ${path}`))
+    expect(kinds.map((k) => k.kind)).toEqual([...SETTINGS_KIND_NAMES])
+    expect(SETTINGS_KIND_NAMES.flatMap((kind) => pathsWithWords(kind).map((path) => `${kind} ${path}`)).filter((is) => !asked.has(is))).toEqual([])
+    // and each is one sentence that begins with a capital letter, without the point that the provider puts there
+    const odd: string[] = []
+    const walk = (kind: string, shape: Shape): void => {
+      for (const f of shape.fields ?? []) {
+        if (!/^[A-Z`][^]*\.$/.test(f.words) || /\.\.$/.test(f.words)) odd.push(`${kind}.${f.as}: ${f.words}`)
+        walk(`${kind}.${f.as}`, f)
+      }
+      if (shape.of) walk(kind, shape.of)
+    }
+    for (const k of kinds) walk(k.name, { type: 'object', fields: k.fields })
+    expect(odd).toEqual([])
   })
 
   test('a scope that another route needs is one that a token can have', () => {

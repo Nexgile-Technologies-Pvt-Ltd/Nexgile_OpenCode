@@ -56,7 +56,10 @@ describe('every use of a model is counted, and asks the budgets', () => {
   test('what begins work in a runner is named, channel by channel; the rest costs nothing', () => {
     const begins = Object.entries(PLATFORM_SERVICES).flatMap(([service, { channels }]) => channels.map((channel) => [`${service} ${channel}`, workOfCall(service, channel)] as const)).filter(([, work]) => work !== null)
     expect(Object.fromEntries(begins)).toEqual({
+      'all-work allWork:answer': 'thread',
       'cowork-chat threads:answerOutsideAsk': 'thread',
+      'shared-chats sharedChats:answer': 'thread',
+      'shared-chats sharedChats:say': 'thread',
       'cowork-doors threads:startOutsideThread': 'thread',
       'cowork-doors threads:sendToOutsideThread': 'thread',
       'previews previews:comment': 'thread',

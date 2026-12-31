@@ -7,6 +7,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Ban, Clock, Hourglass, MessageSquareShare, Pause, Play, RefreshCw, Wallet } from 'lucide-react'
@@ -136,7 +137,7 @@ export function LimitEventLine({ entry, thread }: { entry: EventEntry; thread?: 
     case 'idle_wake':
       icon = <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       text = entry.tokens
-        ? t('threads.limits.idleWake', { title: thread?.title ?? '', idle: idleWords(entry.minutes ?? 0), tokens: entry.tokens.toLocaleString() })
+        ? t('threads.limits.idleWake', { title: thread?.title ?? '', idle: idleWords(entry.minutes ?? 0), tokens: entry.tokens.toLocaleString(shownLocale()) })
         : t('threads.limits.idleWakeNoTokens', { title: thread?.title ?? '', idle: idleWords(entry.minutes ?? 0) })
       break
     case 'paused':

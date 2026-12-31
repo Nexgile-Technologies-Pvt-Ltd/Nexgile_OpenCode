@@ -33,8 +33,14 @@ const OWN_AUDIT = 'the module writes its own audit rows (chat_move.*) in the tra
 /** The person that asks. */
 export function moverOf(ctx: RequestContext, refusal = 'A chat belongs to a person, so a service token can not move one.'): Mover {
   const { principal } = ctx
-  if (principal.kind !== 'user' && principal.kind !== 'oauth' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
   if (principal.kind === 'api_token' && principal.tokenKind === 'service') throw new ApiError('forbidden', refusal, { details: { reason: 'person_needed' } })
+  return callerOf(ctx)
+}
+
+/** Who asks, a person or a token of the organisation. */
+export function callerOf(ctx: RequestContext): Mover {
+  const { principal } = ctx
+  if (principal.kind !== 'user' && principal.kind !== 'oauth' && principal.kind !== 'api_token') throw new ApiError('unauthenticated')
   return {
     userId: principal.userId,
     actor: principal.kind === 'api_token' ? { type: 'api_token', id: principal.tokenId } : { type: 'user', id: principal.userId },

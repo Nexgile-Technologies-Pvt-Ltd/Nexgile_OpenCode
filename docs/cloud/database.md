@@ -2242,7 +2242,7 @@ The base tables:
   column, false in every row of before.
 - `0607_security_findings.sql` (SCN-1, [security findings of the code](security-findings.md)) adds five tables on the tenant convention: `security_findings`, one
   weakness in one repository with its state and the hashes by which it is known again; `security_finding_places`, which source sees it on which branch;
-  `security_finding_events`, its history; `security_takes`, each time a source brought what it found; and `security_settings`, what an organisation chose. They go
+  `security_finding_events`, its history; `security_takes`, each time a source brought what it found (of one that is not about security, `area` says which search it was); and `security_settings`, what an organisation chose. They go
   with the repository. Expand only: new tables.
 - `0608_cowork_threads.sql` (DOR-1, [threads that start outside the app](threads-from-outside.md)) adds four tables on the tenant convention:
   `cowork_threads`, one row for each thread that a door started, with who it works for, its door and the key of that door (unique, so that the same
@@ -2644,6 +2644,26 @@ The base tables:
   copy of the service has the row until when; and `hosted_code_files`, the file of its words and the one of its graph, with their keys under the organisation's key. Their bytes are objects of
   the class `code_index`. `code_index_copies` is global: the copies of platform-api that answer questions now. `workspaces.kind` gets `code_index`, the machine that reads the repositories.
   Expand only.
+- `0752_studio_improve_branches.sql` (END-2, [into another branch](../agents/improve.md#into-another-branch)) adds to `studio_improve_decisions` in which branch a change was taken over (`branch_id`, without a
+  reference, because the decision outlives the branch) and with which version of the project that branch came in (`arrived_version`, `arrived_at`). `studio_finding_events.what` takes `arrived`. Expand only: columns that may be empty.
+  `0753_studio_improve_branches_index.sql` builds the index of what has not come in yet, while people write.
+- `0754_shared_chats.sql` (SHW-4, [share one chat](share-a-chat.md)) adds, on the tenant convention with `guest_limit`, seven tables. `shared_chats`: a chat of a workspace that is
+  shared now, with what is left out and how far its copy is; everything else goes with its row. `shared_chat_people`: with whom, a person, a group or a group of the directory, one row
+  each, with a reference to the membership of whoever shared it, so that it ends when they leave. `shared_chat_entries`: the copy, one row for each message or step at its place, sealed
+  with the organisation's key; `n` is the state of the copy that brought it, so that a reader asks for what is newer. `shared_chat_files` (the objects that it shows, by SHA-256),
+  `shared_chat_words` (messages on their way to the chat), `shared_chat_reads` (who has it open) and `shared_chat_rules` (how far an organisation lets its people share).
+  Expand only: new tables.
+- `0756_code_search_numbers.sql` (SCN-5, [searches for slow places, unused code, missing tests and barriers](quality-searches.md)) adds the numbers of these searches: `security_findings.amount`,
+  how much of it there is; `security_takes.area`, which search a take-in was of, where null means about security; `security_repairs.measured` and `cowork_threads.measured`, what was counted before
+  and after a repair; and `security_repair_findings.n`, which number a finding has in the thread's task. Expand only: columns that may be null or have a constant default.
+- `0757_studio_cases_of_branches.sql` (BLD-9, [one branch into another](../agents/bring-into.md)) says of each test set, test case and marked case of a step where it began: `made_in` on `studio_test_sets`, `studio_test_cases`
+  and `studio_class_cases` is the branch in which somebody added it, `decided_in` and `marked_in` the one in which somebody decided about it or marked it (null: this one), and `first_id` the number of the first one of its
+  copies. With the time beside it, Studio knows whether another branch has seen it. Expand only: a null in every row of before.
+- `0758_cowork_repository_looks.sql` (AUT-3, [events of a Git host](start-a-task.md#events-of-a-git-host)) adds `cowork_repository_looks` on the tenant convention with
+  `guest_limit`: one row for each part of a repository that a task of Cowork listens to, with when it was looked at, what the next look compares with, and why a look failed. It goes
+  with its repository. `cowork_tasks.enabled_at` says when a task was switched on again last. Expand only: a new table, and a column that may be empty.
+- `0759_oauth_device_codes.sql` (CLI-1, [sign in with a code](oauth.md#sign-in-with-a-code)) adds the global table `oauth_device_codes`: a program that waits for a person to type its code. It hangs on an
+  `oauth_requests` row and goes with it; `nexgile_app` has no grant. Expand only: a new table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

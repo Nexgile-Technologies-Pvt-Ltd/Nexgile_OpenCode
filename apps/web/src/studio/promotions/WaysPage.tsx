@@ -96,8 +96,8 @@ function StepFields({ step, at, count, form, faults, isAsked, busy, page, onStep
               <div className="grid min-w-0 gap-2 sm:grid-cols-2">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <label htmlFor={`${id}-branch`} className="text-label-sm font-medium">{t('studio.ways.step.branch')}</label>
-                  <select id={`${id}-branch`} value={step.branch} onChange={(event) => onStep({ branch: event.target.value as StepForm['branch'] })} className={`${SELECT} h-9`} aria-invalid={faultOf('branch') !== null || undefined} data-step-branch-kind=""><option value="main">{t('studio.ways.branch.main')}</option><option value="named">{t('studio.ways.branch.named')}</option></select>
-                  {step.branch === 'main' && faultOf('branch') && <p role="alert" className="text-label-sm text-destructive">{faultOf('branch')}</p>}
+                  <select id={`${id}-branch`} value={step.branch} onChange={(event) => onStep({ branch: event.target.value as StepForm['branch'] })} className={`${SELECT} h-9`} aria-invalid={(step.branch === 'main' && faultOf('branch') !== null) || undefined} aria-describedby={step.branch === 'main' && faultOf('branch') !== null ? `${id}-branch-wrong` : undefined} data-step-branch-kind=""><option value="main">{t('studio.ways.branch.main')}</option><option value="named">{t('studio.ways.branch.named')}</option></select>
+                  {step.branch === 'main' && faultOf('branch') && <p id={`${id}-branch-wrong`} role="alert" className="text-label-sm text-destructive">{faultOf('branch')}</p>}
                 </div>
                 {step.branch === 'named' && <TextField id={`${id}-branch-name`} label={t('studio.branches.name.label')} value={step.branchName} maxLength={150} dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} className="min-w-0 font-mono" error={faultOf('branch')} onChange={(event) => onStep({ branchName: event.target.value })} data-step-branch-name="" />}
               </div>
@@ -211,7 +211,7 @@ function OneWay({ way, mayChange, onEdit, onDelete }: { way: StudioWay; mayChang
 export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
-  useShellTitle(t('studio.ways.page.title'))
+  useShellTitle('studio.ways.page.title')
   const { value: page, error, again, reading } = useKeptFresh(useCallback((signal: AbortSignal) => client.call('studio.ways.list', { params: { orgId } }, { signal }), [client, orgId]))
   const [editing, setEditing] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<StudioWay | null>(null)

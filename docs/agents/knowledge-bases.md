@@ -308,7 +308,7 @@ connections:
 
 - **`bases`** names 2 to 50 of them. **`label`** means every base of the area that carries this label. Whoever sets a base writes its labels under **Who may**. A base that gets the label next month is searched from then on, without a new release. A connection says one of `base`, `bases` and `label`. In TypeScript they are `bases: ['travel', …]` and `label: 'service'`, in Python `bases=["travel", …]` and `label="service"`.
 - **A read over it is written like one over a single base**: `search`, `by`, `where`, `use: explain` and `use: decide`. Questions over [facts](knowledge-facts.md) and a step that [keeps a document](#a-step-that-keeps-a-document) need a connection to one base, and the check of the package says so.
-- **In tests** a document says with `base` in which of them it stands. Without it, it is in the first one, or in one that is called like the label.
+- **In tests** a document says with `base` in which of them it stands. Without it, it is in the first one, or in one that is called like the label. A document of `test_documents` that is called like one of the bases stands in that one.
 - **A base that an agent searches by a label** cannot be deleted either. The answer names the agent and the label.
 
 **Which ones are asked.** Up to four are all asked, and nobody has to choose. Of more, half of them and one more are asked, and never more than eight: seven of twelve, eight of fourteen, eight of fifty. The rest would only cost time. What a base says about itself is compared with the question:

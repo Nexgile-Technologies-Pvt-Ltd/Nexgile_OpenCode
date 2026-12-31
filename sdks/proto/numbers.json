@@ -800,7 +800,8 @@
       "run": [54,".RunOfCase"],
       "you": [55,".Approval.You"],
       "names": [56,".Names"],
-      "account": [57,".Run.Connection"]
+      "account": [57,".Run.Connection"],
+      "is_theirs_alone": [58,"bool"]
     },
     "Approval.Limit": {
       "name": [1,"string"],

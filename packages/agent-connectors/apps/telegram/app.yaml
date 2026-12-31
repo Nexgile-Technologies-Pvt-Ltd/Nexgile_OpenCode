@@ -95,8 +95,8 @@ actions:
       en: "Up to 50 MB, with up to 1,024 characters beside it. Telegram keeps the file, and whoever is in the chat can load it and pass it on."
       de: "Bis zu 50 MB, mit bis zu 1.024 Zeichen daneben. Telegram behält die Datei, und wer im Chat ist, kann sie laden und weitergeben."
     words:
-      en: [send a document, send a PDF, send the invoice, share a file with the driver]
-      de: [Dokument senden, PDF senden, Rechnung schicken, Datei an den Fahrer]
+      en: [send a document, send a PDF, send the invoice, share a file with the driver, send a PDF to the group]
+      de: [Dokument senden, PDF senden, Rechnung schicken, Datei an den Fahrer, der Gruppe ein PDF schicken]
     docs: https://core.telegram.org/bots/api#senddocument
     changes: true
     undo: delete-message
@@ -132,8 +132,8 @@ actions:
       en: "A JPG, PNG or WebP of up to 10 MB. Telegram makes it smaller for the phones. Send it as a file when every point counts."
       de: "JPG, PNG oder WebP bis 10 MB. Telegram verkleinert es für die Handys. Kommt es auf jeden Punkt an, senden Sie es als Datei."
     words:
-      en: [send a photo, show a picture in the chat, photo of the damage]
-      de: [Foto senden, Bild im Chat zeigen, Foto vom Schaden]
+      en: [send a photo, show a picture in the chat, photo of the damage, show the group a photo]
+      de: [Foto senden, Bild im Chat zeigen, Foto vom Schaden, der Gruppe ein Foto zeigen]
     docs: https://core.telegram.org/bots/api#sendphoto
     changes: true
     undo: delete-message
@@ -163,8 +163,8 @@ actions:
       en: "A point on the map that the phone can lead to. With a name and an address, both stand below the map."
       de: "Ein Punkt auf der Karte, zu dem das Handy führen kann. Mit Name und Adresse stehen beide unter der Karte."
     words:
-      en: [send a location, where to go, address on the map, meeting point, place of delivery]
-      de: [Standort senden, wohin fahren, Adresse auf der Karte, Treffpunkt, Lieferort]
+      en: [send a location, where to go, address on the map, meeting point, place of delivery, send the location of the office, how to get to us]
+      de: [Standort senden, wohin fahren, Adresse auf der Karte, Treffpunkt, Lieferort, den Standort des Büros schicken, wo wir zu finden sind]
     docs: https://core.telegram.org/bots/api#sendvenue
     changes: true
     undo: delete-message
@@ -195,8 +195,8 @@ actions:
       en: "Only one that the bot has written itself. Its buttons go away unless you give them again. The bot cannot read what stood there before, so nothing brings it back."
       de: "Nur eine, die der Bot selbst geschrieben hat. Ihre Knöpfe verschwinden, wenn Sie sie nicht noch einmal angeben. Was vorher dort stand, kann der Bot nicht lesen, also bringt es nichts zurück."
     words:
-      en: [edit a message, correct a message, take the buttons away, write the state into the message]
-      de: [Nachricht bearbeiten, Nachricht korrigieren, Knöpfe entfernen, Stand in die Nachricht schreiben]
+      en: [edit a message, correct a message, take the buttons away, write the state into the message, correct a typo in my message]
+      de: [Nachricht bearbeiten, Nachricht korrigieren, Knöpfe entfernen, Stand in die Nachricht schreiben, einen Tippfehler in meiner Nachricht verbessern]
     docs: https://core.telegram.org/bots/api#editmessagetext
     changes: true
     undo: null
@@ -224,8 +224,8 @@ actions:
       en: "It goes away for everybody, and nothing brings it back. Possible for 48 hours. In a group where the bot is an administrator, it can delete the messages of others too."
       de: "Sie verschwindet bei allen, und nichts bringt sie zurück. Möglich 48 Stunden lang. In einer Gruppe, in der der Bot Administrator ist, kann er auch Nachrichten anderer löschen."
     words:
-      en: [remove a message, take a message back, unsend]
-      de: [Nachricht entfernen, Nachricht zurücknehmen]
+      en: [remove a message, take a message back, unsend, take my message back]
+      de: [Nachricht entfernen, Nachricht zurücknehmen, meine Nachricht zurücknehmen]
     docs: https://core.telegram.org/bots/api#deletemessage
     changes: true
     undo: null
@@ -246,8 +246,8 @@ actions:
       en: "Everybody in the other chat sees who wrote it first. Both chats have to stand in the settings of the connection."
       de: "Alle im anderen Chat sehen, wer sie zuerst geschrieben hat. Beide Chats müssen in den Einstellungen der Verbindung stehen."
     words:
-      en: [pass a message on, send a message to another chat, share with another group]
-      de: [Nachricht weitergeben, in einen anderen Chat senden, mit einer anderen Gruppe teilen]
+      en: [pass a message on, send a message to another chat, share with another group, send the message on to another chat]
+      de: [Nachricht weitergeben, in einen anderen Chat senden, mit einer anderen Gruppe teilen, die Nachricht in einen anderen Chat weiterleiten]
     docs: https://core.telegram.org/bots/api#forwardmessage
     changes: true
     undo: delete-message
@@ -277,8 +277,8 @@ actions:
       en: "It stands at the top of the chat for everybody. In a group, the bot has to be an administrator who may pin messages."
       de: "Sie steht für alle oben im Chat. In einer Gruppe muss der Bot Administrator sein und Nachrichten anheften dürfen."
     words:
-      en: [keep a message at the top, make a message stick, important message]
-      de: [Nachricht oben halten, wichtige Nachricht, festmachen]
+      en: [keep a message at the top, make a message stick, important message, keep the message at the top of the chat]
+      de: [Nachricht oben halten, wichtige Nachricht, festmachen, die Nachricht oben im Chat anheften]
     docs: https://core.telegram.org/bots/api#pinchatmessage
     changes: true
     undo: unpin-message
@@ -319,8 +319,8 @@ actions:
       en: "Two to twelve choices. With \"showsNames\", everybody sees who has chosen what, and \"read-poll\" names them. Without it, nobody can see it, also not the bot."
       de: "Zwei bis zwölf Antworten zur Wahl. Mit „showsNames“ sehen alle, wer was gewählt hat, und „read-poll“ nennt sie. Ohne das kann es niemand sehen, auch der Bot nicht."
     words:
-      en: [ask a group, vote, find a date, survey, which day suits you]
-      de: [Gruppe fragen, abstimmen, Termin finden, Abstimmung, welcher Tag passt]
+      en: [ask a group, vote, find a date, survey, which day suits you, ask the group with a poll]
+      de: [Gruppe fragen, abstimmen, Termin finden, Abstimmung, welcher Tag passt, die Gruppe mit einer Umfrage fragen]
     docs: https://core.telegram.org/bots/api#sendpoll
     changes: true
     undo: delete-message
@@ -359,8 +359,8 @@ actions:
       en: "While it goes on. Telegram keeps votes for a bot for 24 hours. When the last one is older, only \"end-poll\" gives the result. It needs a bot that is no channel for conversations."
       de: "Während sie läuft. Telegram behält Stimmen 24 Stunden für den Bot. Ist die letzte älter, gibt nur „end-poll“ das Ergebnis. Es braucht einen Bot, der kein Kanal für Gespräche ist."
     words:
-      en: [who has voted, how many votes, state of the poll, result so far]
-      de: [wer hat abgestimmt, wie viele Stimmen, Stand der Umfrage, bisheriges Ergebnis]
+      en: [who has voted, how many votes, state of the poll, result so far, how did they vote]
+      de: [wer hat abgestimmt, wie viele Stimmen, Stand der Umfrage, bisheriges Ergebnis, wie haben sie abgestimmt]
     docs: https://core.telegram.org/bots/api#getupdates
     changes: false
     right: []
@@ -388,8 +388,8 @@ actions:
       en: "Nobody can vote afterwards, and everybody in the chat sees the result. It works with every bot, however long ago the votes were. Nothing opens a poll again."
       de: "Danach kann niemand mehr abstimmen, und alle im Chat sehen das Ergebnis. Das geht mit jedem Bot, egal wie lange die Stimmen her sind. Nichts öffnet eine Umfrage wieder."
     words:
-      en: [close a poll, stop a vote, result of the vote]
-      de: [Umfrage schließen, Abstimmung beenden, Ergebnis der Abstimmung]
+      en: [close a poll, stop a vote, result of the vote, nobody may vote any more]
+      de: [Umfrage schließen, Abstimmung beenden, Ergebnis der Abstimmung, niemand darf mehr abstimmen]
     docs: https://core.telegram.org/bots/api#stoppoll
     changes: true
     undo: null
@@ -418,8 +418,8 @@ actions:
       en: "The person presses a button, and \"read-choice\" says which one. It works only with a bot that is no channel for conversations: Telegram tells one place alone what was pressed."
       de: "Die Person drückt einen Knopf, und „read-choice“ sagt, welchen. Es geht nur mit einem Bot, der kein Kanal für Gespräche ist: Telegram sagt nur einer Stelle, was gedrückt wurde."
     words:
-      en: [let somebody choose, ask yes or no, buttons, quick answer, ask the driver what to do]
-      de: [jemanden wählen lassen, ja oder nein fragen, Knöpfe, schnelle Antwort, den Fahrer fragen]
+      en: [let somebody choose, ask yes or no, buttons, quick answer, ask the driver what to do, let the person choose between buttons]
+      de: [jemanden wählen lassen, ja oder nein fragen, Knöpfe, schnelle Antwort, den Fahrer fragen, die Person zwischen Knöpfen wählen lassen]
     docs: https://core.telegram.org/bots/api#inlinekeyboardbutton
     changes: true
     undo: delete-message
@@ -449,8 +449,8 @@ actions:
       en: "Telegram keeps it for 24 hours, so look at least once a day. The first one who presses decides, and \"all\" has everybody who pressed. Take the buttons away afterwards with \"change-message\"."
       de: "Telegram behält es 24 Stunden, also sehen Sie jeden Tag nach. Wer zuerst drückt, entscheidet, und „all“ nennt alle. Nehmen Sie die Knöpfe danach mit „change-message“ weg."
     words:
-      en: [what did the person choose, answer of the person, was a button pressed]
-      de: [was hat die Person gewählt, Antwort der Person, wurde ein Knopf gedrückt]
+      en: [what did the person choose, answer of the person, was a button pressed, which button did the person press]
+      de: [was hat die Person gewählt, Antwort der Person, wurde ein Knopf gedrückt, welchen Knopf hat die Person gedrückt]
     docs: https://core.telegram.org/bots/api#callbackquery
     changes: false
     right: []
@@ -570,7 +570,7 @@ actions:
       de: "Der Bot selbst zählt mit."
     words:
       en: [how many people are in the group, size of the group]
-      de: [wie viele sind in der Gruppe, Größe der Gruppe]
+      de: [wie viele sind in der Gruppe, Größe der Gruppe, wie viele Leute sind in der Gruppe]
     docs: https://core.telegram.org/bots/api#getchatmembercount
     changes: false
     right: []
@@ -589,8 +589,8 @@ actions:
       en: "Whoever has the link comes in, so a person says yes before. \"most\" and \"endsAt\" keep it small. The bot has to be an administrator who may invite people."
       de: "Wer den Link hat, kommt hinein, deshalb sagt vorher eine Person ja. „most“ und „endsAt“ halten sie klein. Der Bot muss Administrator sein und einladen dürfen."
     words:
-      en: [invite somebody to the group, link to join, add a person to the group]
-      de: [jemanden in die Gruppe einladen, Link zum Beitreten, Person zur Gruppe hinzufügen]
+      en: [invite somebody to the group, link to join, add a person to the group, link with which people join the group]
+      de: [jemanden in die Gruppe einladen, Link zum Beitreten, Person zur Gruppe hinzufügen, "Link, mit dem man der Gruppe beitritt"]
     docs: https://core.telegram.org/bots/api#createchatinvitelink
     changes: true
     undo: end-invitation

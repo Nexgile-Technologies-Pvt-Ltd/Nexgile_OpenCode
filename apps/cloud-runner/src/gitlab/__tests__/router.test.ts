@@ -216,7 +216,7 @@ describe('RunnerThreadGitHost', () => {
       calls.push(`${name}.${method}`)
       return method === 'mergeMethod' ? 'merge' : method === 'baseFailingChecks' ? { branch: 'main', sha: 'x', names: ['ci'] } : undefined
     }
-    const methods = ['prForBranch', 'prCreate', 'branchOnRemote', 'prBody', 'prEditBody', 'prView', 'prInlineComments', 'viewerLogin', 'mergeMethod', 'prMerge', 'baseFailingChecks']
+    const methods = ['prForBranch', 'prCreate', 'branchOnRemote', 'prBody', 'prEditBody', 'prView', 'prInlineComments', 'viewerLogin', 'mergeMethod', 'prMerge', 'baseFailingChecks', 'checkAt']
     return Object.fromEntries(methods.map(m => [m, rec(m)])) as unknown as ThreadGitHost & ThreadGitLab
   }
 
@@ -331,6 +331,10 @@ describe('RunnerThreadGitHost', () => {
     await r.prInlineComments('/w/bb', bb)
     await r.prMerge('/w/bb', bb, { method: 'merge', head: 'a'.repeat(40) })
     expect(calls.splice(-2)).toEqual(['bitbucket.prInlineComments', 'bitbucket.prMerge'])
+    // AUT-7: a check of a commit is asked for where the folder comes from
+    for (const folder of ['/w/gh', '/w/gl', '/w/az', '/w/bb']) await r.checkAt(folder, 'a'.repeat(40), 'build', 'main')
+    expect(calls.splice(-4)).toEqual(['github.checkAt', 'gitlab.checkAt', 'azure.checkAt', 'bitbucket.checkAt'])
+    await expect(r.checkAt('/w/az-gone', 'a'.repeat(40), 'build')).rejects.toThrow(NOT_AVAILABLE_MESSAGE)
     expect(calls).toEqual(['github.prView', 'gitlab.prView', 'gitlab.prBody', 'gitlab.prEditBody', 'gitlab.prInlineComments', 'gitlab.viewerLogin', 'gitlab.mergeMethod', 'github.prMerge', 'github.baseFailingChecks'])
   })
 

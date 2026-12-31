@@ -12,7 +12,8 @@ import { RPC_CHANNELS, type CreateSessionOptions, type Session, type WorkspaceSe
 import type { PermissionModeState } from '@nexgile/shared/protocol'
 import { Chat } from '../chat/chat'
 import type { EngineApi, EngineConnection } from '../engine/connection'
-import { allProviders, choicesOf, findModel, keysInEnv, setUpProvider, usable, type KeyInEnv } from '../engine/models'
+import { ASKING } from '../engine/key-store/asking'
+import { allProviders, areKeysLocked, choicesOf, findModel, keysInEnv, LOCKED, setUpProvider, usable, type KeyInEnv } from '../engine/models'
 import { t } from '../words'
 import type { Line } from '../screen/text'
 import { hardWrap, wrap } from '../screen/text'
@@ -116,6 +117,7 @@ export class Talk {
 
   /** What there is to say while no engine answers, or null. */
   get lostWords(): string | null {
+    if (this.options.engine.isAsking) return ASKING
     if (this.state !== 'lost') return null
     const { lastProblem } = this.options.engine
     return lastProblem ? `The engine ended, and no other one can be reached yet: ${words(lastProblem).replace(/[^.!?]$/, '$&.')} It is tried again; nothing that you wrote is lost.` : 'The engine ended. Another one is starting; nothing that you wrote is lost.'
@@ -140,7 +142,7 @@ export class Talk {
     this.useWishedModel()
     this.onChange()
     if (!this.isTrusted) await this.askTrust()
-    if (!this.opened && !usable(this.connections).length) this.askForKey()
+    if (!this.opened && !usable(this.connections).length) await this.needKey()
     await this.sendWaiting()
   }
 
@@ -315,6 +317,12 @@ export class Talk {
   }
 
   /** No model can be used yet: a key from the environment, or one that is typed. */
+  /** A new key could not be saved either while the saved ones are locked. */
+  private async needKey(): Promise<void> {
+    if (await areKeysLocked(this.api)) this.say(LOCKED, 'bad')
+    else if (!this.opened) this.askForKey()
+  }
+
   askForKey(then?: () => unknown): void {
     const found = keysInEnv(this.options.env)
     const use = ({ provider, key }: { provider: KeyInEnv['provider']; key: string }) => async () => {
@@ -441,7 +449,7 @@ export class Talk {
     this.notice = null
     if (this.state !== 'ready' || this.opened?.id === 'trust' || !usable(this.connections).length) {
       this.waiting.push(text)
-      if (this.state === 'ready' && !this.opened) this.askForKey()
+      if (this.state === 'ready' && !this.opened) await this.needKey()
       this.onChange()
       return
     }

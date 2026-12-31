@@ -376,6 +376,7 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
         const next = { key, state, name, url: address, description, ref, updates: (known?.updates ?? 0) + 1 }
         if (known) Object.assign(known, next)
         else kept.push(next)
+        writtenAt.set(known ?? next, now())
         return { status: 204 }
       }
     }
@@ -644,11 +645,15 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
     return { status: 200, body: { user: userJson(token.user), emoticon: { shortcut: emoji } } }
   }
 
+  /** When a build was last written; one that a test put there: when it was first asked for. */
+  const writtenAt = new WeakMap<FakeServerBuild, number>()
+  const timeOf = (b: FakeServerBuild): number => writtenAt.get(b) ?? writtenAt.set(b, now()).get(b)!
+
   /** `/rest/build-status/latest/commits/<sha>`: the builds of a commit, whatever repository it is in. */
   function buildStatus(request: SourceRequest, token: Held | null, sha: string): SourceAnswer {
     if (!token) return error(401, 'Authentication failed.', 'auth.IncorrectPasswordAuthenticationException')
     const kept = repositories.filter((r) => sees(token, r)).flatMap((r) => buildsOf(r, sha))
-    return listOf(request, kept.map((b) => ({ state: b.state, key: b.key, name: b.name, url: b.url, description: b.description, dateAdded: now() })))
+    return listOf(request, kept.map((b) => ({ state: b.state, key: b.key, name: b.name, url: b.url, description: b.description, dateAdded: timeOf(b) })))
   }
 
   // ── Git ──────────────────────────────────────────────────────────────────

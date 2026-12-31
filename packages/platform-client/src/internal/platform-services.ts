@@ -159,6 +159,11 @@ export const PLATFORM_SERVICES = {
    */
   'all-work': { channels: ['allWork:answer'], pushes: [] },
   /**
+   * One chat shared alone (SHW-4): `follow` and `look` act for whoever shares it, who works in the workspace. `say` and `answer` act for somebody
+   * without a place there: their token names the one chat, and the runner refuses every other (`packages/protocol/src/one-chat.ts`).
+   */
+  'shared-chats': { channels: ['sharedChats:follow', 'sharedChats:look', 'sharedChats:say', 'sharedChats:answer'], pushes: [] },
+  /**
    * Starts of tasks from outside (AUT-1): platform-api reads the runner's one local workspace id (`workspaces:get`) and hands over what
    * came in for its tasks, such as a message to a task's address, acting for the owner of the workspace who allowed it. Each start has an
    * id, and the runner runs it once. It can start nothing but a task that the workspace has, with the permission mode that the task

@@ -121,7 +121,7 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
       authz: READ, rateLimit: READS, audit: null,
       handle: (ctx, { query: { by, ...filter } }) => withFindings(ctx, 'security.groups.list', async (tx, open, userId) => ({ items: await listGroups(tx, open, userId, filter, by) })),
     },
-    'security.numbers.get': { authz: READ, rateLimit: READS, audit: null, handle: (ctx) => withFindings(ctx, 'security.numbers.get', (tx, open) => readNumbers(tx, open, new Date(deps.now()), mayDo(ctx))) },
+    'security.numbers.get': { authz: READ, rateLimit: READS, audit: null, handle: (ctx, { query }) => withFindings(ctx, 'security.numbers.get', (tx, open) => readNumbers(tx, open, new Date(deps.now()), mayDo(ctx), query.area)) },
     'security.settings.get': { authz: READ, rateLimit: READS, audit: null, handle: (ctx, { params }) => deps.db.withOrg(params.orgId, readSettings, { name: 'security.settings.get' }) },
     'security.settings.set': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,

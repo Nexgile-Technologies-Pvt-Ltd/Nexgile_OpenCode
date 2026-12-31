@@ -39,10 +39,12 @@ function limitsOfServer(): Map<string, string> {
 
 /** Pages with one limit alone: their model has the words of `limit_reached`, without the limit's name. */
 const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
+  'budgets/groups-model.ts': ['group_budgets'],
   'cloud/data/words.ts': ['data_connections'],
   'cloud/previews/share-model.ts': ['previews_per_workspace'],
   'cloud/security/problems.ts': ['findings_per_take'],
   'roles/model.ts': ['own_roles'],
+  'rule-sets/model.ts': ['rule_sets'],
   'settings/pages/publish-model.ts': ['publish_targets'],
   'settings/pages/repository-templates-model.ts': ['repository_templates_per_org'],
   'specs/api-callers/model.ts': ['api_caller_logs'],

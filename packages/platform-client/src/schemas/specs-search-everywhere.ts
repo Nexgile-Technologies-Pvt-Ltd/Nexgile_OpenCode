@@ -162,6 +162,8 @@ export const SearchCodePage = z.strictObject({
     .max(SEARCH_EVERYWHERE_LIMITS.code),
   /** Repositories that were not searched, and why: it is being read for the first time, the person may not read it, or it could not be. */
   notSearched: z.array(z.strictObject({ repository: z.string().max(300), why: z.enum(['reading', 'not_readable', 'failed']) })).max(SEARCH_EVERYWHERE_LIMITS.codeNamed),
+  /** The platform's own index had the others (WIS-1); these are only in the machine of the project's agent, which sleeps or said nothing. */
+  machine: z.strictObject({ state: z.enum(['asleep', 'no_answer']), repositories: z.array(z.string().max(300)).max(SEARCH_EVERYWHERE_LIMITS.codeNamed), count: z.number().int().min(1) }).optional(),
 })
 export type SearchCodePage = z.infer<typeof SearchCodePage>
 

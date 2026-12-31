@@ -18,7 +18,7 @@ await foreach (var happened in run.EventsAsync()) Console.WriteLine(happened.Nam
 Console.WriteLine((await run.ResultAsync()).Output);
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. Four programs stand in [the folder `examples`](examples): a letter goes in and what was done about it comes out (`Refund.cs`), what went wrong with files and calls (`More.cs`), a conversation in the name of a person (`HelpDesk.cs`), and what a CRM knows for the next case (`Remember.cs`).
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. Four programs stand in [the folder `examples`](examples): a letter goes in and what was done about it comes out (`Refund.cs`), what went wrong with files and calls (`More.cs`), a conversation in the name of a person (`HelpDesk.cs`), and what a CRM knows for the next case (`Remember.cs`). Put one of them beside your `Program.cs`, write `await Refund.RunAsync();` into that, and call `dotnet run`. [What each one needs](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md#try-it-on-your-machine).
 
 <!-- in the repository -->
 ```sh

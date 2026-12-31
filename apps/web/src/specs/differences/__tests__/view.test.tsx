@@ -397,6 +397,11 @@ describe('after an answer', () => {
     expect(said(ended({ why: 'not_merged' }))[0]).toBe('Pull request 214 was closed without a merge')
     expect(said(ended({}))).toHaveLength(2)
   })
+  test('a commit that ended it, such as a merge taken back, brought the lines of now: they do not stand under the pull request (#2231)', () => {
+    const cardsOf = (d: Difference) => textOf(render(<SideCards difference={d} />))
+    expect(cardsOf(ended({ document: requirement().document }))).toContain('Pull request 214')
+    expect(cardsOf(ended({ commit: '1a2b3c4d5e6f' }))).not.toContain('Pull request 214')
+  })
 
   test('Next leads to the next one that waits; after the last one it leads home', () => {
     const d = difference({ state: 'not_a_difference', waits: false, decision: decision(null, 'x') })

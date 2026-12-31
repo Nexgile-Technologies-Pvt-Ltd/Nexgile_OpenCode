@@ -75,6 +75,17 @@ export type CloudAccountSignInResult =
   | { state: 'signed_in' }
   | { state: 'cancelled' | 'unreachable' | 'no_address'; message?: string }
 
+/**
+ * A sign-in with a code (`cloudAccount:signInWithCode`, `cloudAccount:waitForCode`, CLI-1): the person types the code in a browser, on this computer
+ * or on another one.
+ */
+export type CloudCodeSignIn =
+  | { state: 'signed_in'; address: string }
+  /** `expiresAt`: epoch milliseconds */
+  | { state: 'waiting'; address: string; userCode: string; page: string; pageWithCode: string; expiresAt: number }
+  /** `not_offered`: the address has no such sign-in, or not for anybody yet */
+  | { state: 'refused' | 'expired' | 'cancelled' | 'not_offered' | 'unreachable' | 'failed' | 'no_address'; address: string | null; message?: string }
+
 /** The cloud workspace the Open a cloud workspace step adds to this computer's list (`cloudAccount:addWorkspace`). */
 export interface CloudWorkspaceChoice {
   orgId: string

@@ -1412,6 +1412,6 @@ def test_the_age_of_a_document_has_words_or_numbers_and_a_share_is_a_number() ->
         "day": "made",
     }
     for wrong in ("0.3", True):
-        assert says(lambda wrong=wrong: call.age(half_after_days=90, never_below=wrong)) == (  # type: ignore[arg-type]
+        assert says(lambda wrong=wrong: call.age(half_after_days=90, never_below=wrong)) == (  # type: ignore[misc]
             f"{wrong!r} is no share. Write a number, such as never_below=0.3."
         )

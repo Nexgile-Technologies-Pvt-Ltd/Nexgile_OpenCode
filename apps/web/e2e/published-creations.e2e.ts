@@ -14,8 +14,10 @@
  * - Light and dark, 1280, 390 and 360 pixels, axe, the keyboard alone.
  */
 import { readFileSync } from 'node:fs'
-import type { Browser, BrowserContext, Page } from '@playwright/test'
-import { type ListedPublication, PUBLISHED_PAGE_TYPE, type PublishedPage, type PublishedRow } from '@nexgile/platform-client'
+import type { Browser, BrowserContext, Page, Route } from '@playwright/test'
+import {
+  type ListedPublication, type Publication, type PublicationDetail, type PublicationLook, type PublicationMay, PUBLISHED_PAGE_TYPE, type PublishedPage, type PublishedRow,
+} from '@nexgile/platform-client'
 import { setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -23,6 +25,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { gotoReady } from './support/load.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
 import { stack } from './support/stack.ts'
@@ -402,7 +405,16 @@ test.describe('what a visitor sees', () => {
     consoleGuard.allow(TRIES)
     test.setTimeout(120_000)
     await publishedOn(org)
-    await world(page)
+    // The answers come from inside the page: `page.route` would take every file of the app through the test, and none from the browser's cache
+    await page.addInitScript(({ name, published, html, type }) => {
+      const real = window.fetch.bind(window)
+      window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        const what = /\/publications\/(open|page|rows)$/.exec(new URL(input instanceof Request ? input.url : input, location.href).pathname)?.[1]
+        if (!what || !location.pathname.endsWith(name)) return real(input, init)
+        const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+        return Promise.resolve(what === 'open' ? json({ state: 'open', page: published }) : what === 'rows' ? json({ rev: 1, collections: [] }) : new Response(html, { headers: { 'content-type': type } }))
+      }) as typeof fetch
+    }, { name: NAME, published: PAGE, html: notesPage('Orders and visitors'), type: PUBLISHED_PAGE_TYPE })
     await gotoReady(page, `/p/${NAME}`, () => expect(inside(page).getByRole('heading', { level: 1 })).toBeVisible())
     const { value: samples } = await alone(async () => {
       const took: number[] = []
@@ -429,6 +441,181 @@ test.describe('what a visitor sees', () => {
 })
 
 // ── the list ────────────────────────────────────────────────────────────
+
+const ID = '01a2c000-0000-7000-9000-000000000001', WS = '01a2c000-0000-7000-a000-000000000001'
+const person = (n: number, displayName: string) => ({ userId: `01a2c000-0000-7000-b000-00000000000${n}`, displayName })
+const looked = (version: number, more: Partial<PublicationLook> = {}): PublicationLook => ({
+  creationId: 'orders', version, sha256: String(version % 10).repeat(64), name: 'Orders and visitors', type: 'html', sizeBytes: 40_000, keepsData: true, needs: [], keys: [], personal: [], isOut: false, ...more,
+})
+const detailOf = (more: Partial<Publication> = {}, may: Partial<PublicationMay> = {}): PublicationDetail => ({
+  publication: {
+    id: ID, workspaceId: WS, creationId: 'orders', title: 'Orders and visitors', type: 'html', url: `${stack.web}/p/${NAME}`, audience: 'org', opensTo: 'org', people: [], keepsData: true, visitorsWrite: true, needs: [], asksModel: false,
+    version: 3, visitors: 4, linkVisits: 0, openedAt: '2027-01-07T10:00:00.000Z', createdBy: person(1, 'Mia Member'), createdAt: '2027-01-02T10:00:00.000Z', publishedAt: '2027-01-07T10:00:00.000Z', expiresAt: '2027-04-07T10:00:00.000Z',
+    revision: 5, ...more,
+  },
+  versions: [3, 2, 1].map(n => ({ n, sizeBytes: 40_000, publishedBy: person(1, 'Mia Member'), publishedAt: `2027-01-0${n + 3}T10:00:00.000Z` })),
+  may: { audiences: ['people', 'org'], days: 365, asksModel: false, change: true, end: true, ...may },
+})
+type Asked = 'publish' | 'save'
+interface Kept { detail: PublicationDetail; look: PublicationLook | 'asleep' | 'fails'; asked: Array<{ what: Asked; body: Record<string, unknown> }>; next: { status: number; error: Record<string, unknown> } | null; slow: number; fails: boolean }
+
+/** The platform's answers for who looks after a published page. `next`: how the next change is refused, once. */
+async function keeper(page: Page, orgId: string, start: Partial<Kept> = {}): Promise<Kept> {
+  const w: Kept = { detail: detailOf(), look: looked(4), asked: [], next: null, slow: 0, fails: false, ...start }
+  const down = { status: 503, json: { error: { code: 'unavailable', message: 'x', requestId: 'r' } } }
+  const change = async (route: Route, what: Asked, apply: (body: Record<string, unknown>) => Partial<Publication>) => {
+    const { revision, ...body } = route.request().postDataJSON() as Record<string, unknown>
+    w.asked.push({ what, body })
+    if (w.slow) await new Promise(resolve => setTimeout(resolve, w.slow))
+    if (w.next) {
+      const { status, error } = w.next
+      w.next = null
+      return route.fulfill({ status, json: { error: { message: 'x', requestId: 'r', ...error } } })
+    }
+    const was = w.detail.publication
+    if (revision !== was.revision) return route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'x', requestId: 'r', details: { reason: 'changed_meanwhile' } } } })
+    w.detail = { ...w.detail, publication: { ...was, ...apply(body), revision: was.revision + 1 } }
+    return route.fulfill({ json: what === 'publish' ? { state: 'published', ...w.detail } : w.detail })
+  }
+  await page.route(url => url.pathname === `/api/v1/orgs/${orgId}/publications/${ID}`, (route) => {
+    if (w.fails) return route.fulfill(down)
+    if (route.request().method() === 'GET') return route.fulfill({ json: w.detail })
+    return change(route, 'save', ({ audience, version, visitorsWrite }) => ({ ...(audience !== undefined && { audience: audience as 'people', opensTo: audience as 'people' }), ...(version !== undefined && { version: version as number }), ...(visitorsWrite !== undefined && { visitorsWrite: visitorsWrite as boolean }) }))
+  })
+  await page.route(url => url.pathname === `/api/v1/orgs/${orgId}/workspaces/${WS}/publications/look`, (route) => {
+    if (w.look === 'fails') return route.fulfill(down)
+    return route.fulfill({ json: w.look === 'asleep' ? { state: 'asleep' } : { state: 'ready', look: { ...w.look, isOut: w.look.version === w.detail.publication.version } } })
+  })
+  await page.route(url => url.pathname === `/api/v1/orgs/${orgId}/workspaces/${WS}/publications`, route => change(route, 'publish', ({ version }) => {
+    w.detail = { ...w.detail, versions: [{ ...w.detail.versions[0]!, n: version as number }, ...w.detail.versions] }
+    return { version: version as number }
+  }))
+  return w
+}
+const managePath = (org: Pick<TestOrg, 'slug'>) => `${listPath(org)}/${ID}`
+const said = (page: Page) => page.locator('[data-publish-said]')
+const problem = (page: Page) => page.locator('[data-publish-problem]')
+
+test.describe('who looks after it', () => {
+  test('the page and its cards in light and dark, wide and narrow; pressed twice, a slow answer, a refusal, somebody else was faster', async ({ page, org, consoleGuard }) => {
+    consoleGuard.allow(TRIES)
+    consoleGuard.allow(/status of (409|503)/)
+    test.setTimeout(120_000)
+    await publishedOn(org)
+    await world(page, { page: { ...PAGE, version: 3 } })
+    const w = await keeper(page, org.id, { look: looked(4, { personal: [{ kind: 'email', count: 2, lines: [4, 9] }] }) })
+    await gotoReady(page, managePath(org), () => expect(now(page)).toHaveText(p('publish.version', { version: 4 })))
+    await expect(inside(page).getByRole('heading', { level: 1 })).toHaveText('Orders and visitors')
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme })
+      // (640: 1280 at 200 %)
+      for (const width of [1440, 1280, 640, 390, 360]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(now(page)).toBeVisible()
+        await fits(page)
+        await expectNoSeriousViolations(page)
+        await shot(page, `keeper-${colorScheme}-${width}`)
+      }
+    }
+    // What a thumb presses is large enough
+    const small = await page.locator('[data-publish-card], [data-versions-card]').locator('button:visible, a:visible, select:visible, label:has(input):visible').evaluateAll(all => all.filter(one => one.getBoundingClientRect().height < 40).map(one => one.outerHTML.slice(0, 160)))
+    expect(small).toEqual([])
+    await page.setViewportSize({ width: 1280, height: 900 })
+
+    // Pressed twice while the answer is on its way: it goes out once, and the card says that it is going out
+    w.slow = 1_500
+    await now(page).click()
+    await dialog(page, 'personal-data').getByRole('button', { name: p('personal.publish', { version: 4 }) }).click()
+    await expect(card(page).getByRole('button', { name: p('publish.busy') })).toBeDisabled()
+    await expect(card(page).locator('[data-unpublish]')).toBeDisabled()
+    await page.keyboard.press('Enter')
+    await expect(said(page)).toHaveText(p('said.published', { version: 4 }))
+    expect(w.asked.map(({ what }) => what)).toEqual(['publish'])
+    w.slow = 0
+
+    // A failure: one sentence, and the choice stands until it works
+    const forPeople = card(page).locator('[data-publish-for="org"]'), write = card(page).getByRole('switch')
+    await expect(forPeople).toBeChecked()
+    await write.click()
+    w.next = { status: 503, error: { code: 'unavailable' } }
+    await card(page).locator('[data-publish-save]').click()
+    await expect(problem(page)).toHaveText(p('problem.noAnswer'))
+    await expect(write).not.toBeChecked()
+    // Somebody else goes back to version 2 meanwhile: that is said and shown, nothing of theirs is written over, and the choice made here still stands
+    w.detail = { ...w.detail, publication: { ...w.detail.publication, version: 2, revision: w.detail.publication.revision + 1 } }
+    await card(page).locator('[data-publish-save]').click()
+    await expect(problem(page)).toHaveText(p('problem.changed'))
+    await expect(page.locator('[data-published-badge]')).toHaveText(p('badge', { version: 2 }))
+    await expect(write).not.toBeChecked()
+    await expectNoSeriousViolations(page)
+    await card(page).locator('[data-publish-save]').click()
+    await expect(said(page)).toHaveText(p('said.saved'))
+    expect(w.asked.at(-1)).toEqual({ what: 'save', body: { visitorsWrite: false } })
+    expect(w.detail.publication).toMatchObject({ version: 2, visitorsWrite: false })
+    // Read once more, and in a second tab: the same
+    await page.reload()
+    await expect(write).not.toBeChecked()
+    await expect(page.locator('[data-published-badge]')).toHaveText(p('badge', { version: 2 }))
+  })
+
+  test('the workspace sleeps, does not answer or is gone; the page cannot be read, and the way back; who may only end it', async ({ page, org, consoleGuard }) => {
+    consoleGuard.allow(TRIES)
+    consoleGuard.allow(/status of 503/)
+    await publishedOn(org)
+    await world(page)
+    const w = await keeper(page, org.id, { fails: true })
+    await gotoReady(page, managePath(org), () => expect(page.locator('[data-published-one="failed"]')).toBeVisible())
+    await expectNoSeriousViolations(page)
+    w.fails = false
+    w.look = 'asleep'
+    await page.getByRole('button', { name: en('web.shell.retry') }).click()
+    await expect(look(page)).toHaveText(p('look.asleep'))
+    await expect(now(page)).toHaveCount(0)
+    w.look = 'fails'
+    await card(page).locator('[data-publish-wake]').click()
+    await expect(look(page)).toHaveText(p('problem.noAnswer'))
+    await expectNoSeriousViolations(page)
+    w.look = looked(4)
+    await card(page).locator('[data-publish-again]').click()
+    await expect(now(page)).toHaveText(p('publish.version', { version: 4 }))
+    await expect(card(page).locator('[data-publish-again]')).toHaveCount(0)
+
+    // The workspace is gone: the page can still be changed and ended, and nothing newer is looked for
+    w.detail = detailOf({ workspaceId: null })
+    await page.reload()
+    await expect(card(page)).toContainText(p('publish.noWorkspace'))
+    await expect(now(page)).toHaveCount(0)
+    await expect(look(page)).toHaveCount(0)
+    await expect(card(page).locator('[data-unpublish]')).toBeEnabled()
+
+    // An administrator who does not work in that workspace ends it, and nothing else
+    w.detail = detailOf({}, { change: false, audiences: [] })
+    await page.reload()
+    await expect(card(page).locator('[data-unpublish]')).toBeEnabled()
+    await expect(card(page).getByRole('radio')).toHaveCount(0)
+    await expect(card(page).locator('[data-published-move]')).toHaveCount(0)
+    await expect(page.locator('[data-versions-card]').getByRole('button', { name: p('versions.back') })).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+  })
+
+  test('a personal space has its own words: it is for its person alone or for everybody with the link', async ({ signInAs, browser, org }) => {
+    void org // the person of this test is another one
+    const context = await browser.newContext()
+    contexts.push(context)
+    const own = await context.newPage()
+    await signInAs(own, 'member@acme.test')
+    const { org: space } = await platformClient(own.request).call('me.personalSpace.create', {})
+    await publishedOn(space)
+    await world(own, { page: { ...PAGE, organization: null } })
+    await keeper(own, space.id, { detail: detailOf({}, { audiences: ['people', 'org', 'link'] }) })
+    await gotoReady(own, managePath(space), () => expect(now(own)).toBeVisible())
+    await expect(card(own).getByRole('radio')).toHaveCount(2)
+    await expect(card(own).getByRole('radio', { name: p('who.org_personalSpace') })).toBeChecked()
+    await expect(card(own).getByRole('radio', { name: p('who.link') })).toBeEnabled()
+    await fits(own)
+    await expectNoSeriousViolations(own)
+  })
+})
 
 const NAMES = ['Orders and visitors', '売上と来店者数の一覧', 'قائمة الطلبات', '<img src=x onerror=alert(1)>', `Quarter ${'of a very long name '.repeat(8)}`.trim(), 'Sales 📈']
 const many = (n: number): ListedPublication[] => Array.from({ length: n }, (_, i) => ({
@@ -534,10 +721,10 @@ test.describe('Published pages', () => {
     const { value: samples } = await alone(async () => {
       const took: number[] = []
       for (let i = 0; i < 10; i++) {
-        await page.getByRole('link', { name: en('web.titles.cowork') }).first().click()
-        await page.locator('[data-open-published]').waitFor()
+        await page.getByRole('link', { name: en('web.shell.products.home'), exact: true }).first().click()
+        await expect(table(page)).toHaveCount(0)
         const from = Date.now()
-        await page.locator('[data-open-published]').click()
+        await page.evaluate(() => history.back())
         await rows(page).nth(LISTED - 1).waitFor()
         took.push(Date.now() - from)
       }

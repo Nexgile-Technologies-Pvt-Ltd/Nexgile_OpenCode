@@ -5,7 +5,7 @@
  * person's own filters.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TASK_TRIGGER_LIMITS, TRIGGER_CATALOGUE, type TaskTrigger, type TaskTriggerOf, type TaskTriggerTried } from '@nexgile/platform-client'
+import { type RepositoryEventType, TASK_TRIGGER_LIMITS, TRIGGER_CATALOGUE, type TaskTrigger, type TaskTriggerOf, type TaskTriggerTried } from '@nexgile/platform-client'
 import { verbsOf } from '../../automations/triggers/activity.ts'
 import type { EventActivity } from '../../automations/triggers/store.ts'
 import { textArray } from '../../specs/requirement-sources.ts'
@@ -45,8 +45,8 @@ export const answerOf = (from: 'event' | 'example', at: Date | null, title: stri
   fields: fieldsOf(contentOf(event), FIELDS).fields.map(({ name, value }) => ({ name, value: cutTo(value, VALUE) })),
 })
 
-/** A message is asked of its chat program (`chat-rooms.ts`), with no transaction open. */
-type Known = Exclude<TaskTrigger, { type: 'chat_message' | 'chat_marked' }>
+/** A message is asked of its chat program (`chat-rooms.ts`), and an event of a repository of its host (`repository-news/try.ts`), with no transaction open. */
+type Known = Exclude<TaskTrigger, { type: 'chat_message' | 'chat_marked' | RepositoryEventType }>
 
 export async function tryTrigger(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: Known): Promise<TaskTriggerTried> {
   const found = await lastOf(tx, env, access, trigger)

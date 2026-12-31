@@ -198,7 +198,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     void cloudRuns.reload()
   }
   const itemId = state.item?.id ?? null
-  useProjectEvents(org.orgId, project.id, refreshAll, undefined, false, useCallback((event: ProjectEvent) => itemId === null || isEventAbout(event, [itemId]), [itemId]))
+  useProjectEvents(org.orgId, project.id, refreshAll, undefined, undefined, useCallback((event: ProjectEvent) => itemId === null || isEventAbout(event, [itemId]), [itemId]))
   // CWK-6: that an item waits for its turn, or moved up, changes nothing that the project's events tell
   useAgentsAtWorkEvents(org.orgId, part ? null : project.id, useReadSoon(cloudRuns.reload))
   // Its row is newer: somebody changed it there, or the list heard of it first

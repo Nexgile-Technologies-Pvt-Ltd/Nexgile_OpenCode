@@ -237,8 +237,8 @@ export const AGENT_CHAT_LIMITS = {
   requirementsPerRoute: 20,
   /** AGT-2: top-level sections of that Markdown (each becomes one suggestion when the document is created). */
   sectionsPerDocument: 50,
-  /** TRC-1: the sources a proposed document names (its criteria's and sections' files, with their quotes). */
-  sourcesPerDocument: 50,
+  /** TRC-1: the sources a proposed document names (its criteria's and sections' files, with their quotes): a page in full depth has seventy criteria, and each names its own. */
+  sourcesPerDocument: 200,
   /** RUL-1: the pieces of code it names as evidence for its rules, and the characters of their lines in all. */
   evidencePerDocument: 200,
   evidenceChars: 200_000,

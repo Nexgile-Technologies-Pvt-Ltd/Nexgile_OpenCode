@@ -36,6 +36,8 @@ export interface ProductDifference {
   text: string;
   /** WHL-7: a document asks for it, and nothing that was found in the code does it. */
   notBuilt?: true;
+  /** WLK-3: the feature has its page, and what differs is as the last run read it: it was there when the page was written, so nobody is asked again. */
+  known?: true;
 }
 export type ProductFeatureChange = 'added' | 'name' | 'sentence' | 'code' | 'moved' | 'joined' | 'divided' | 'left_out' | 'taken_back' | 'release';
 

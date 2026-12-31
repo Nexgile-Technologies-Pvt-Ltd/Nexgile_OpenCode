@@ -2,7 +2,7 @@
  * The names of the triggers of the catalogue (AUT-2, `packages/platform-client/src/trigger-catalogue.ts`), for the two editors that offer them: an
  * automation of a Specs project (`specs/automations`) and a scheduled task of a Cowork workspace (`cloud/tasks/triggers`). Both say the same.
  */
-import type { AUTOMATION_DOCUMENT_KINDS, TriggerGroup, TriggerSystem, TriggerType } from '@nexgile/platform-client'
+import type { AUTOMATION_DOCUMENT_KINDS, GitPlace, TriggerGroup, TriggerSystem, TriggerType } from '@nexgile/platform-client'
 
 export const TRIGGER_NAMES: Readonly<Record<TriggerType, string>> = {
   schedule: 'specs.automations.triggerType.schedule',
@@ -32,6 +32,17 @@ export const TRIGGER_NAMES: Readonly<Record<TriggerType, string>> = {
   ticket_labeled: 'cloud.taskStarts.triggers.name.ticketLabeled',
   ticket_assigned: 'cloud.taskStarts.triggers.name.ticketAssigned',
   ticket_status: 'cloud.taskStarts.triggers.name.ticketStatus',
+  pr_opened: 'cloud.taskStarts.triggers.name.pullOpened',
+  pr_updated: 'cloud.taskStarts.triggers.name.pullUpdated',
+  pr_merged: 'cloud.taskStarts.triggers.name.pullMerged',
+  pr_draft: 'cloud.taskStarts.triggers.name.pullDraft',
+  review_given: 'cloud.taskStarts.triggers.name.reviewGiven',
+  comment_written: 'cloud.taskStarts.triggers.name.commentWritten',
+  ci_finished: 'cloud.taskStarts.triggers.name.checksFinished',
+  release_published: 'cloud.taskStarts.triggers.name.releasePublished',
+  deployment_finished: 'cloud.taskStarts.triggers.name.deploymentFinished',
+  issue_opened: 'cloud.taskStarts.triggers.name.issueOpened',
+  issue_labeled: 'cloud.taskStarts.triggers.name.issueLabeled',
 }
 
 export const TRIGGER_GROUP_NAMES: Readonly<Record<TriggerGroup, string>> = {
@@ -75,4 +86,13 @@ export const SYSTEM_NAMES: Readonly<Record<TriggerSystem, string>> = {
   bitbucket: 'Bitbucket',
   slack: 'Slack',
   teams: 'Microsoft Teams',
+}
+
+/** The products of the Git hosts by their own names (AUT-3): Bitbucket is two, and they do not have the same. */
+export const PLACE_NAMES: Readonly<Record<GitPlace, string>> = {
+  github: 'GitHub',
+  gitlab: 'GitLab',
+  azure_devops: 'Azure DevOps',
+  bitbucket_cloud: 'Bitbucket Cloud',
+  bitbucket_server: 'Bitbucket Data Center',
 }

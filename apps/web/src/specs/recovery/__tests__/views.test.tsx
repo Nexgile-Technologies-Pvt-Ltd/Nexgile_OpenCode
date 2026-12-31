@@ -60,7 +60,7 @@ describe('where a run is', () => {
     expect(said({ state: 'done', way: 'tree' }, false)).toContain('area by area')
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
-    expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')
+    expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run wrote anything')
     expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start', 'budget'] })).toContain('Say what the run may cost')
     expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start'] })).toContain('An owner or admin of the project says first')
     expect(said({})).toBe('The agent works on 1 area.')
@@ -223,6 +223,10 @@ describe('the areas', () => {
     expect(html).toContain('data-recovery-area-error="unchanged"')
     expect(html).not.toMatch(/text-destructive"[^>]*data-recovery-area-error/)
     expect(textOf(html)).not.toMatch(/Tried|Why it is left out/)
+    // nobody can take it back into a run that ended: the words name the way that is left
+    const ended = textOf(list(run({ state: 'done', allowed: [] }), [done(1), area(2, { name: 'Orders', files: 0, state: 'left_out', lastError: 'unchanged', page })]))
+    expect(ended).toContain('A new run reads it again with “Read files again that a document describes already”.')
+    expect(ended).not.toContain('Take it back in')
   })
 
   test('only the person whose chat it is creates its documents, once nothing works on it any more', () => {

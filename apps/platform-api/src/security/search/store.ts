@@ -37,6 +37,12 @@ export interface SearchFacts {
   changedMore: boolean
   /** Parts that matter most, by the first question. */
   targets: number | null
+  /** Marked places alone, without the ways in. Missing in a search of before. */
+  marks?: number
+  /** Languages of which no program marked a place. Missing in a search of before, as `tests`. */
+  unknown?: string[]
+  /** For missing tests: files with tests, and what the repository's own coverage file says. */
+  tests?: { files: number; coverage: { file: string; percent: number } | null } | null
 }
 
 export interface SearchRow {

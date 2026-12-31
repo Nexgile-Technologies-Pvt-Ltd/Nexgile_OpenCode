@@ -15,6 +15,7 @@
  * (`members`), is not listed there.
  */
 import type { ComponentType } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { memberAllows, personalSpaceAllows, type FlagKey, type MemberStanding, type StudioGapsGroup } from '@nexgile/platform-client'
 
 /** The groups of the navigation, in its order, with the key of each name. */
@@ -46,6 +47,8 @@ export interface OrgSettingsPageDef {
   aboutAgents?: boolean
   /** A page of Studio: not in the navigation where Studio is off (`studio.enabled`), and its address says that it is off. */
   ofStudio?: boolean
+  /** A page made of parts of Specs or Studio, which are in English until their turn (EVR-5): all of it is in English, whatever language the person reads. */
+  english?: boolean
   /** With `ofStudio`: it came with this group of new parts, and shows only where its switch `studio.gaps.<group>` is on. */
   gap?: StudioGapsGroup
   /** A page of a feature that is off by default: not in the navigation while it is off for the person, and its address says so (`FlagGate`). */
@@ -114,7 +117,7 @@ export class OrgSettingsRegistry {
 
   /** Every registered page, in navigation order: by group, then by `order` (then by id, so equal orders never swap). */
   all(): OrgSettingsPageDef[] {
-    return [...this.pages.values()].sort((a, b) => GROUP_IDS.indexOf(pageGroup(a)) - GROUP_IDS.indexOf(pageGroup(b)) || pageOrder(a) - pageOrder(b) || a.id.localeCompare(b.id))
+    return [...this.pages.values()].sort((a, b) => GROUP_IDS.indexOf(pageGroup(a)) - GROUP_IDS.indexOf(pageGroup(b)) || pageOrder(a) - pageOrder(b) || a.id.localeCompare(b.id, shownLocale()))
   }
 
   /** The pages `who` may see, in navigation order (`personal`: in a personal space). */

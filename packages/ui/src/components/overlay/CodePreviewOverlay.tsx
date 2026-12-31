@@ -66,12 +66,12 @@ export function CodePreviewOverlay({
   command,
 }: CodePreviewOverlayProps) {
   const { t } = useTranslation()
-  const errorBanner = useLoadErrorBanner({ label: mode === 'write' ? 'Write Failed' : 'Read Failed', message: error, tooLarge, filePath })
+  const errorBanner = useLoadErrorBanner({ label: mode === 'write' ? t('preview.code.writeFailed') : t('preview.code.readFailed'), message: error, tooLarge, filePath })
 
   // Build subtitle with line info
   const subtitle =
     startLine !== undefined && totalLines !== undefined && numLines !== undefined
-      ? `Lines ${startLine}–${startLine + numLines - 1} of ${totalLines}`
+      ? t('preview.code.linesOf', { startLine, numLines: startLine + numLines - 1, totalLines })
       : undefined
 
   return (
@@ -95,7 +95,7 @@ export function CodePreviewOverlay({
         <div className="px-6 mb-4">
           <div className="w-full">
             <div className="bg-background shadow-minimal rounded-[8px] px-4 py-3 font-mono">
-              <div className="text-xs font-semibold text-muted-foreground/70 mb-1">Command</div>
+              <div className="text-xs font-semibold text-muted-foreground/70 mb-1">{t('preview.code.command')}</div>
               <div className="text-sm text-foreground overflow-x-auto">
                 <span className="text-muted-foreground select-none">$ </span>
                 <span>{command}</span>

@@ -104,6 +104,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'security.findings',
       'security.searches',
       'settings.write',
+      'shared_chats.sweep',
       'source_sign_in.lookup',
       'source_sign_ins.sweep',
       'specs.approvals.remind',

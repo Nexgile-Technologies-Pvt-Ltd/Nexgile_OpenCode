@@ -1,22 +1,23 @@
 /** What the page Security says and asks (SCN-1): its address, a sentence for each thing that can happen, the keys of the list, and what a page read again changes. */
 import { describe, expect, test } from 'bun:test'
-import { CODE_FINDING_LIMITS, CODE_FINDING_SAID_STATES, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, type CodeFindingEvent, type CodeFindingFoundBy, type CodeFindingRow } from '@nexgile/platform-client'
+import { CODE_AMOUNT_UNITS, CODE_FINDING_LIMITS, CODE_FINDING_SAID_STATES, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, CODE_FINDING_STATES, CODE_QUALITY_AREAS, type CodeFindingEvent, type CodeFindingFoundBy, type CodeFindingRow } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { QUALITY_KINDS } from '@nexgile/shared/security-scan/quality-kinds'
 import { WEAKNESS_KINDS } from '@nexgile/shared/security-scan/weakness-kinds'
-import { askedOf, filterOf, isFiltered, isId, NOTHING_ASKED, securityPath } from '../asked'
+import { askedOf, filterOf, isFiltered, isId, NOTHING_ASKED, otherView, securityPath, viewOf } from '../asked'
 import { chosenAfter, nextRow } from '../FindingList'
 import { securityProblem } from '../problems'
 import { repairsOf } from '../RepairDialog'
 import { dayOf } from '../SayDialogs'
 import { freshened, type PagedList } from '../../use-pages'
-import { areaWord, cweWords, eventWords, foundByWord, foundByWords, kindWord, placeWords, severityWord, stateWord, stateWords, untilRepairedWords, weekWords } from '../words'
+import { amountWords, areaWord, countedWords, cweWords, eventWords, foundByWord, foundByWords, kindWord, placeWords, severityWord, stateWord, stateWords, untilRepairedWords, weekWords } from '../words'
 
 const t = i18n.t.bind(i18n)
 setupI18n()
 const id = (n: number) => `01890000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const SONAR: CodeFindingFoundBy = { kind: 'scanner', name: 'SonarQube', ref: null }
 const row = (n: number, over: Partial<CodeFindingRow> = {}): CodeFindingRow => ({
-  id: id(n), repository: { id: id(900), fullName: 'shop/web' }, area: 'security', kind: 'sql_injection', cwe: [89], severity: 'high', confidence: 'sure', title: 'SQL', path: 'src/a.ts', startLine: 4, dependency: null,
+  id: id(n), repository: { id: id(900), fullName: 'shop/web' }, area: 'security', kind: 'sql_injection', cwe: [89], severity: 'high', confidence: 'sure', title: 'SQL', path: 'src/a.ts', startLine: 4, dependency: null, amount: null,
   state: 'new', acceptedUntil: null, pullRequest: null, assignee: null, foundBy: [SONAR], openedAt: '2026-12-01T10:00:00.000Z', lastSeenAt: '2026-12-02T10:00:00.000Z', version: 1, ...over,
 })
 /** No key and no empty place shows. */
@@ -40,16 +41,34 @@ describe('the address', () => {
     expect(filterOf(NOTHING_ASKED)).toEqual({})
     expect(filterOf(askedOf('?query=%20x%20&who=nobody&by=alike&state=accepted'))).toEqual({ query: 'x', assignee: 'nobody', state: 'accepted' })
     expect([isFiltered(NOTHING_ASKED), isFiltered(askedOf('?by=alike')), isFiltered(askedOf('?state=all'))]).toEqual([false, false, true])
+    // a view is no filter, an area of the security view is one
+    expect([isFiltered(askedOf('?area=speed')), isFiltered(askedOf('?area=speed&severity=high')), isFiltered(askedOf('?area=licences'))]).toEqual([false, true, true])
+  })
+})
+
+describe('the views', () => {
+  test('each of the other searches has one, and everything else is about security', () => {
+    expect(CODE_QUALITY_AREAS.map((area) => viewOf({ area }))).toEqual([...CODE_QUALITY_AREAS])
+    expect([viewOf({ area: 'security' }), viewOf({ area: null }), viewOf({ area: 'brand_new' })]).toEqual([null, null, null])
+  })
+  test('another one begins with what is open there, in the same repository', () => {
+    const asked = askedOf(`?query=x&severity=high&group=kind%3Ax&by=alike&state=all&repository=${id(1)}`)
+    expect(otherView(asked, 'tests')).toEqual({ ...NOTHING_ASKED, repository: id(1), area: 'tests' })
+    expect(securityPath('acme', otherView(askedOf('?area=tests'), null))).toBe('/o/acme/agents/security')
   })
 })
 
 describe('the words', () => {
+  test('a number of each unit has its word', () => {
+    for (const unit of CODE_AMOUNT_UNITS) for (const value of [0, 1, 2.5]) for (const of of [null, 'one page']) expect(isSentence(countedWords(t, { value, unit, of })), unit).toBe(true)
+    expect([amountWords(t, { value: 1, unit: 'requests', of: 'per order' }), amountWords(t, { value: 1_200, unit: 'rows', of: null }), countedWords(t, { value: 12, unit: 'lines', of: null })]).toEqual(['1 request for order', '1,200 rows', '12 lines'])
+  })
   test('each kind, state, severity, source and area has some, also one that a newer search brings', () => {
-    for (const kind of [...Object.keys(WEAKNESS_KINDS), 'other']) expect(isSentence(kindWord(t, kind)) && kindWord(t, kind) !== kind, kind).toBe(true)
+    for (const kind of [...Object.keys(WEAKNESS_KINDS), ...Object.values(QUALITY_KINDS).flat(), 'other']) expect(isSentence(kindWord(t, kind)) && kindWord(t, kind) !== kind, kind).toBe(true)
     for (const one of CODE_FINDING_STATES) expect(isSentence(stateWord(t, one)), one).toBe(true)
     for (const one of CODE_FINDING_SEVERITIES) expect(isSentence(severityWord(t, one)), one).toBe(true)
     for (const kind of CODE_FINDING_SOURCE_KINDS) expect(isSentence(foundByWord(t, { kind, name: '', ref: null })), kind).toBe(true)
-    for (const area of ['security', 'speed', 'unused_code', 'accessibility']) expect(i18n.exists(`web.security.area.${area}`), area).toBe(true)
+    for (const area of ['security', ...CODE_QUALITY_AREAS]) expect(i18n.exists(`web.security.area.${area}`), area).toBe(true)
     expect([kindWord(t, 'brand_new_kind'), areaWord(t, 'brand_new')]).toEqual(['brand new kind', 'brand new'])
   })
   test('who found it', () => {
@@ -125,6 +144,10 @@ describe('the repair of many', () => {
     expect(repairsOf(rows).map((of) => of.map((one) => one.id))).toEqual([[id(1), id(5)], [id(2)]])
     expect(repairsOf(rows.slice(2, 4))).toEqual([])
     expect(repairsOf(Array.from({ length: 45 }, (_, n) => row(n))).map((of) => of.length)).toEqual([20, 20, 5])
+  })
+  test('is small where a number proves it, and never of two kinds of search', () => {
+    const rows = [...Array.from({ length: 7 }, (_, n) => row(n, { area: 'speed', kind: 'query_in_loop' })), row(10, { area: 'tests', kind: 'untested_rule' }), row(11), row(12, { area: 'licences', kind: 'other' })]
+    expect(repairsOf(rows).map((of) => of.map((one) => one.area))).toEqual([['speed', 'speed', 'speed', 'speed', 'speed'], ['speed', 'speed'], ['tests'], ['security', 'licences']])
   })
 })
 

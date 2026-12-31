@@ -41,7 +41,7 @@ import { MODEL_AWAY, MODEL_GONE, modelSaid, modelsOfRun, withEnded, withStarted,
 import { readRepositories, readRun, writeRun, type RunRow } from './store.ts'
 import { placedLeftOut, storedTree } from './stored-tree.ts'
 import { readBeside, writeTree } from './tree-store.ts'
-import { comparedWithBefore, droppedBefore, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
+import { comparedWithBefore, droppedBefore, knownDifferences, toldFindings, toldProduct, treeAfterBefore, writtenBefore } from './written-before.ts'
 import { enqueueWork, lockOrgRecovery } from './work-store.ts'
 
 export type ReadingEnv = Pick<RuleVerdictsEnv, 'db' | 'logger' | 'now' | 'jobs' | 'evidence' | 'hidden' | 'personScope' | 'hostedModel' | 'switchOn'> & Pick<AppDeps, 'auditSink'>
@@ -244,7 +244,8 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const { language } = await projectWritingStandard(tx, run.projectId)
   const dropped = compared ? droppedBefore(written.features, compared.now, compared.told) : new Map<string, string | null>()
   const already = compared ? writtenBefore(written.features, compared.now, compared.told, dropped) : new Map<string, string[]>()
-  const stored = storedTree(written, { already, dropped, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
+  const known = compared ? knownDifferences(written.features, compared.now, compared.told, written.pageOf, written.leftOut) : new Map<string, ReadonlySet<number>>()
+  const stored = storedTree(written, { already, dropped, known, names, sources: await openSources(tx, knowledgeIn(product)), newId: () => Bun.randomUUIDv7(), language })
   await writeTree(tx, run, stored, at)
   if (compared) await countPagesToWrite(tx, run, at)
   await writeRun(tx, { ...run, state: 'planned', readAt: at, failures: 0 }, at)
@@ -254,7 +255,7 @@ async function finish(env: ReadingEnv, tx: OrgTx, run: RunRow, readings: readonl
   const others = stored.read.flatMap((r) => (r.otherProduct && r.id !== null ? [r.id] : []))
   if (others.length > 0) await leaveOutOfRun(tx, run, others, at)
   await said(tx, { audit: env.auditSink }, null, run, 'planned', { files: written.count.files })
-  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length, written_before: already.size, dropped_before: dropped.size })
+  env.logger.info('Recovery run: the tree is there', { event: 'specs.recovery.tree_made', run_id: run.id, features: stored.features.length, files: written.count.files, left_out: written.count.leftOut, orders: kept, other_products: others.length, written_before: already.size, dropped_before: dropped.size, known_differences: [...known.values()].reduce((n, list) => n + list.size, 0) })
 }
 
 /** There is nothing left that may be read. */

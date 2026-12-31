@@ -25,6 +25,8 @@ interface OverviewProps {
   hrefOf(to: Partial<TestsPlace>): string
   /** Where somebody checks a rule or an action, named as in `made_from`: `rule:refund-allowed`. */
   checkHref(entry: string): string
+  /** Where the tests run. */
+  runHref: string
   onMove(): void
   heading: RefObject<HTMLHeadingElement>
   tests: StudioTests
@@ -40,11 +42,16 @@ interface OverviewProps {
   onReload(): Promise<void>
 }
 
-export function Overview({ client, params, place, hrefOf, checkHref, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
+export function Overview({ client, params, place, hrefOf, checkHref, runHref, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
   const { t } = useTranslation()
+  const hasTests = tests.package.byHand + tests.package.made + tests.sets.length > 0
   return (
     <>
-      <h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.tests.title')}</h2>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.tests.title')}</h2>
+        {/* they run where the release asks for their report: whoever has tests finds the way there first */}
+        {hasTests && <ShellLink href={runHref} className={SECONDARY_BUTTON_CLASS} data-to-run-tests="">{t('studio.trend.toRelease')}</ShellLink>}
+      </div>
       <Section title={t('studio.tests.sets.title')} name="sets">
         <p className="text-secondary">{t('studio.tests.sets.about')}</p>
         {tests.sets.length === 0 && <p className="text-label-sm text-secondary" data-no-sets="">{t('studio.tests.sets.none')}</p>}

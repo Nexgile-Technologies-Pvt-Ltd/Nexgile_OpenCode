@@ -53,8 +53,7 @@ const CALLS: Array<[of: { prototype: object }, calls: Calls]> = [
     put: (w, { who, names }) => each(names, (name) => w.bases.put(AREA, who, BASE, { key: name, title: 'Mine' }, { name: 'mine.md', size: 4, bytes: (async function* () { yield new TextEncoder().encode('mine') })() })),
     forgetUnreadable: (w, { who, names }) => each(names, (name) => w.bases.forgetUnreadable(AREA, who, BASE, name)),
     erase: (w, { who, names }) => each(names, (name) => w.bases.erase(AREA, who, BASE, name)),
-    // it says yes or no to a name that somebody has, and `erase` above says the same
-    erasable: 'names no document',
+    erasable: (w, { who, names }) => w.bases.erasable(AREA, who, names.map((name) => ({ base: BASE, name }))),
     // the program itself, for a person who is deleted
     eraseFor: 'names no document',
     ofFile: (w, { who }) => w.fileIds().then((ids) => each(ids, (file) => w.bases.ofFile(AREA, who, file))),

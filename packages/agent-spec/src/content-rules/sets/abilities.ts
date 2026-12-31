@@ -39,6 +39,7 @@ export const ABILITIES = {
   explained: program(PROVEN_BY.decisions, 'runs', 'decisions'),
   requests: program(PROVEN_BY.requests, 'requests', 'deleted'),
   'who-asks': program(PROVEN_BY.whoAsks, 'requests'),
+  'class-lowered': program(PROVEN_BY.classes, 'classes'),
 
   // ── what the set switches on in the texts ───────────────────────────────────
   cards: {
@@ -123,6 +124,7 @@ export const ABILITIES = {
   'network-limited': fact({ by: 'fact', fact: 'network_limited', least: 1 }, 'settings'),
   clock: fact({ by: 'fact', fact: 'clock_off_seconds', most: 2 }, 'lists'),
   'requests-in-time': fact({ by: 'fact', fact: 'requests_late', most: 0 }, 'requests'),
+  'class-rules': fact({ by: 'fact', fact: 'class_rules', least: 1 }, 'classes', 'settings'),
   groups: { held: { by: 'groups' }, proof: ['releases'], test: PROVEN_BY.groups },
 
   // ── what only a person can answer, and answers again after its time ─────────
@@ -140,6 +142,8 @@ export const ABILITIES = {
   'no-training': person(YEAR),
   abroad: person(YEAR),
   'can-leave': person(YEAR),
+  'class-marked': person(YEAR),
+  'class-allowed': person(YEAR),
   'told-of-ai': person(YEAR),
   'decisions-told': person(YEAR),
   'person-decides': person(YEAR, 'approvals', 'decisions'),

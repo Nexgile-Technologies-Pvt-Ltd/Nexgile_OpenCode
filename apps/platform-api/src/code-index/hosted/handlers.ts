@@ -18,13 +18,15 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { runnerProviderNotConfigured } from '../../modules/runners/errors.ts'
 import { registerQuotaCounter } from '../../modules/usage/quotas.ts'
-import { openCode } from './access.ts'
+import { openCode, SHOWN_AGE_MS } from './access.ts'
 import { afterSettling, settleIndexes, type Settled } from './choices.ts'
 import { hostedCodeEnvOf } from './env.ts'
+import { codeSearchHandler } from './search/route.ts'
+import { commitPage } from '../../specs/repo-sync/host-pages.ts'
 import { askNow, countStates, heldIndexes, listIndexes, lockChoices, readFiles, readScope, writeChoice, writeScope, type HostedView } from './store.ts'
 
 type Routes = typeof ROUTES
-type HostedCodeRouteId = Exclude<Extract<keyof Routes, `codeIndex.${string}`>, 'codeIndex.search'>
+type HostedCodeRouteId = Extract<keyof Routes, `codeIndex.${string}`>
 
 // PLT-11 counts `code_index.repositories.max` with the repositories that have an index, or are getting one
 registerQuotaCounter('code_index.repositories.max', (tx) => heldIndexes(tx))
@@ -57,7 +59,7 @@ export function viewOf(row: HostedView): HostedCodeIndex {
     choice: row.choice,
     step: row.state === 'working' || row.state === 'waiting' ? row.step : null,
     index: index && {
-      commit: index.commit, pushedAt: index.pushedAt?.toISOString() ?? null, builtAt: index.builtAt.toISOString(), files: index.files, filesTotal: index.filesTotal, bytes: index.bytes, hasGraph: index.hasGraph,
+      commit: index.commit, commitUrl: commitPage(row, index.commit), pushedAt: index.pushedAt?.toISOString() ?? null, builtAt: index.builtAt.toISOString(), files: index.files, filesTotal: index.filesTotal, bytes: index.bytes, hasGraph: index.hasGraph,
     },
     isBehind: index !== null && row.isBehind,
     error: row.error as HostedCodeError | null,
@@ -120,7 +122,7 @@ export function hostedCodeHandlers(deps: AppDeps): { [Id in HostedCodeRouteId]: 
           return { settings, rows: await listIndexes(tx, { scope: settings.scope, limit: query.limit + 1, after, ...(query.query ? { query: query.query } : {}), ...(query.state ? { state: query.state } : {}) }) }
         })
         const page = rows.slice(0, query.limit)
-        const open = await openCode(deps, who, page.map((row) => row.repositoryId))
+        const open = await openCode(deps, who, page.map((row) => row.repositoryId), { maxAgeMs: SHOWN_AGE_MS })
         return { settings, items: page.filter((row) => open.ids.has(row.repositoryId)).map(viewOf), nextCursor: rows.length > query.limit ? cursorOf(page.at(-1)!) : null, problem: open.problem }
       },
     },
@@ -178,6 +180,7 @@ export function hostedCodeHandlers(deps: AppDeps): { [Id in HostedCodeRouteId]: 
           return settled
         }),
     },
+    'codeIndex.search': codeSearchHandler(deps),
   }
 }
 

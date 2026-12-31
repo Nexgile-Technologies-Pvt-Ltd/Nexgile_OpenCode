@@ -6,15 +6,15 @@ import { codeSearchSubject } from '../../modules/runners/line/subjects.ts'
 import { addFindings } from '../findings/index.ts'
 import type { IncomingFinding } from '../findings/types.ts'
 import type { SearchEnv } from './env.ts'
-import { kindOfAnswer } from './kinds.ts'
-import { AREA, openFindings, SOURCE, stepText } from './known.ts'
+import { openFindings, SOURCE, stepText } from './known.ts'
 import { titleOf } from './plan.ts'
+import { profileOf, readsParts, type SearchProfile } from './profiles.ts'
 import { enqueueRun, partsOfStep, type PartRow, type SearchRow } from './store.ts'
 
 export const SEARCH_ACTOR = { type: 'system' as const, id: 'code-search' }
 
 /** Nothing that was read is there any more, or there will never be an answer: a new search is needed. */
-const FINAL: ReadonlySet<CodeSearchReason> = new Set(['branch_gone', 'commit_gone', 'too_many_files'])
+const FINAL: ReadonlySet<CodeSearchReason> = new Set(['branch_gone', 'commit_gone', 'too_many_files', 'language_unknown'])
 const NOT_READ_KEPT = 200
 const TITLE_CHARS = 300
 
@@ -43,30 +43,33 @@ export async function standStill(env: Pick<SearchEnv, 'now' | 'audit' | 'logger'
 /** What holds goes into the list, and the search is over: both, or none of it. `stands`: known findings whose code is still where it was. The caller holds the row. */
 export async function completeSearch(env: SearchEnv, tx: OrgTx, row: SearchRow, stands: readonly string[]): Promise<void> {
   const at = new Date(env.now())
+  const profile = profileOf(row.search)
   const [follow, disprove] = [await partsOfStep(tx, row.id, 'follow'), await partsOfStep(tx, row.id, 'disprove')]
-  const out = outcome(row.id, disprove)
-  const open = new Map((out.known.length > 0 ? await openFindings(tx, row.repositoryId, row.branch) : []).map((f) => [f.id, f]))
+  const out = outcome(row.id, disprove, profile)
+  const open = new Map((out.known.length > 0 ? await openFindings(tx, row.repositoryId, row.branch, profile.area) : []).map((f) => [f.id, f]))
   const known = out.known.flatMap(({ findingId, at: place, code }): IncomingFinding[] => {
     const f = open.get(findingId)
     if (!f) return []
-    return [{ area: AREA, kind: f.kind, key: f.key, severity: f.severity, confidence: f.confidence, title: f.title, path: place?.file ?? f.path, startLine: place?.line ?? f.line, code: place ? code : f.code }]
+    return [{ area: profile.area, kind: f.kind, key: f.key, severity: f.severity, confidence: f.confidence, title: f.title, path: place?.file ?? f.path, startLine: place?.line ?? f.line, code: place ? code : f.code, amount: f.amount }]
   })
   const findings = [...out.findings, ...known].slice(0, CODE_FINDING_LIMITS.perTake)
   const taken = await addFindings(tx, env.findings, { userId: null, audit: SEARCH_ACTOR }, {
     repositoryId: row.repositoryId, branch: row.branch, commit: row.commitSha, seenAt: row.startedAt ?? at, source: SOURCE, findings,
     // only what somebody looked for can be gone: a search that the limit ended early closes nothing that it did not see
-    whole: { areas: [AREA], only: out.lookedFor }, stands,
+    whole: { areas: [profile.area], only: out.lookedFor }, stands,
   })
-  const unread = follow.filter((part) => part.status === 'not_read')
+  // where no agent reads the code part by part, what the limit leaves out are pieces that nobody looked for users of
+  const read = readsParts(profile) ? follow : disprove
+  const unread = read.filter((part) => part.status === 'not_read')
   const notRead = [
     ...row.notRead,
-    ...unread.map((part) => ({ title: part.title.slice(0, TITLE_CHARS).toWellFormed(), files: part.files.length, why: part.reason ?? ('no_answer' as const) })),
+    ...unread.map((part) => ({ title: part.title.slice(0, TITLE_CHARS).toWellFormed(), files: part.files.length || filesOf(part), why: part.reason ?? ('no_answer' as const) })),
     ...follow.flatMap(unfinished),
   ]
   // one that went on after its end says what it brought in all
   const before = row.counts
   const counts: KeptCounts = {
-    files: row.facts?.files ?? 0, lines: row.facts?.lines ?? 0, parts: follow.length, partsRead: follow.length - unread.length, suspicions: out.holds + out.disproved + out.unchecked, disproved: out.disproved, unchecked: out.unchecked, holds: out.holds,
+    files: row.facts?.files ?? 0, lines: row.facts?.lines ?? 0, parts: read.length, partsRead: read.length - unread.length, suspicions: out.holds + out.disproved + out.unchecked, disproved: out.disproved, unchecked: out.unchecked, holds: out.holds,
     added: (before.added ?? 0) + taken.added, back: (before.back ?? 0) + taken.back, gone: (before.gone ?? 0) + taken.gone, quiet: taken.quiet, notRead: notRead.length,
   }
   const reason: CodeSearchReason | null = [...unread, ...disprove].some((part) => part.status === 'not_read' && part.reason === 'limit') ? 'limit_reached' : null
@@ -76,6 +79,8 @@ export async function completeSearch(env: SearchEnv, tx: OrgTx, row: SearchRow, 
     where org_id = ${tx.orgId} and id = ${row.id}`
   await ended(env, tx, row, 'completed', reason, at, { holds: counts.holds, added: counts.added, gone: counts.gone, not_read: counts.notRead })
 }
+
+const filesOf = ({ claims }: Pick<PartRow, 'claims'>): number => new Set(claims?.claims.map((claim) => claim.steps.at(-1)!.file)).size
 
 /** What an agent says that it did not get to, of the files that it was given. */
 function unfinished({ status, files, answer }: PartRow): SearchRow['notRead'] {
@@ -95,7 +100,7 @@ export interface Outcome {
 }
 
 /** What the second look left over: what nobody checked is counted, and shown nowhere. */
-export function outcome(searchId: string, parts: ReadonlyArray<Pick<PartRow, 'claims' | 'answer' | 'status'>>): Outcome {
+export function outcome(searchId: string, parts: ReadonlyArray<Pick<PartRow, 'claims' | 'answer' | 'status'>>, profile: SearchProfile): Outcome {
   const out: Outcome = { findings: [], known: [], lookedFor: [], holds: 0, disproved: 0, unchecked: 0 }
   for (const { claims, answer, status } of parts) {
     if (!claims) continue
@@ -108,9 +113,13 @@ export function outcome(searchId: string, parts: ReadonlyArray<Pick<PartRow, 'cl
         out.holds++
         const steps = about.steps.length > 0 ? about.steps : claim.steps
         const place = steps.at(-1)!
-        const kind = kindOfAnswer(claim.kind)
+        const kind = profile.kindOf(claim.kind)
+        const amount = (profile.hasAmounts || profile.amountOf ? (about.amount ?? claim.amount) : null) ?? null
+        const isListed = !readsParts(profile)
         out.findings.push({
-          area: AREA, ...(kind ? { kind } : {}), cwe: claim.cwe, key: `${searchId}:${claim.id}`, severity: about.severity ?? claim.severity, confidence: about.certainty ?? claim.certainty, title: claim.title, description: claim.why, steps: steps.map(stepText),
+          area: profile.area, ...(kind ? { kind } : {}), cwe: claim.cwe, key: `${searchId}:${claim.id}`, severity: (isListed ? null : about.severity) ?? claim.severity, confidence: about.certainty ?? claim.certainty, title: claim.title, amount,
+          // where a program lists the code, what the agent adds is where it looked for users
+          description: isListed && about.why ? `${claim.why}\n\n${about.why}` : claim.why, steps: isListed ? [] : steps.map(stepText),
           proposal: claim.proposal || null, path: place.file, startLine: place.line, code: about.code,
         })
       }

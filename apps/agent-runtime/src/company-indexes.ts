@@ -4,7 +4,7 @@
  * nothing of it. docs/agents/company-index.md is the page.
  */
 import { createHash } from 'node:crypto'
-import { type ClassDesk, OF_NO_CASE } from '@nexgile/agent-runtime/classes'
+import { type ClassDesk, OF_NO_CASE, withTextsOf } from '@nexgile/agent-runtime/classes'
 import { connectionWithSecret } from '@nexgile/agent-runtime/connectors'
 import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, indexDoor, keepsFiles, type LineParts, ownNamesOf, saysRights, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, ConnectionTest, Json, JsonObject, OfTexts, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
@@ -106,10 +106,15 @@ export class CompanyIndexes {
   readonly isHeld = (areaId: string, connection: string): Promise<boolean> => this.isHeldFor(OF_NO_CASE, areaId, connection)
   /** A person holds it back, or the base has a document whose class may not go there, or the question has one. Then the base is searched here. */
   private async isHeldFor(of: OfTexts, areaId: string, connection: string): Promise<boolean> {
-    if (await this.searchParts.isHeld(areaId, connection)) return true
+    return (await this.searchParts.isHeld(areaId, connection)) || (await this.isClosedFor(of, areaId, connection))
+  }
+  private async isClosedFor(of: OfTexts, areaId: string, connection: string): Promise<boolean> {
     const base = this.connections(areaId).find(({ name }) => name === connection)?.base
     return base !== undefined && (await this.base.classes.whyNotWithBase(areaId, of, base, connection)) !== null
   }
+  /** A document of the base has a class that may not go there, and nobody holds the connection back: what lies there is taken away. */
+  readonly mayNotLie = async (areaId: string, connection: string): Promise<boolean> =>
+    !(await this.searchParts.isHeld(areaId, connection)) && (await this.isClosedFor(OF_NO_CASE, areaId, connection))
   /** What of a question or of a document may go into a store outside, by the rules of the area. */
   readonly mayLeave = (areaId: string, value: Json, release?: string): Promise<Json | null> => this.base.search.forSystem(areaId, value, release)
 
@@ -174,7 +179,8 @@ export class CompanyIndexes {
     try {
       const { fields, ...index } = outsideOf(name, settings, (around, asked) => lines.with(settings.store, { areaId, connection: name, ...around }, asked))
       const search = new OutsideSearch({ ...parts, isHeld, models, questions, readers })
-      return await tryIndex({ models, questions, readers, search }, areaId, index, { fields: matched.fields ? fields : null, rights: matched.rights ? settings.rights! : null, reader }, limits)
+      // the question of the test is made up
+      return await withTextsOf(OF_NO_CASE, () => tryIndex({ models, questions, readers, search }, areaId, index, { fields: matched.fields ? fields : null, rights: matched.rights ? settings.rights! : null, reader }, limits))
     } finally {
       lines.close()
     }
@@ -182,7 +188,7 @@ export class CompanyIndexes {
 
   /** The indexes that such an account sees there, not more than `most`. Nothing in them is read. */
   async there(areaId: string, { name, settings }: IndexConnection, secret: string | null, { most, withinMs, signal }: { most: number; withinMs: number; signal: AbortSignal }): Promise<IndexThere[]> {
-    if (await this.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
+    if (await this.searchParts.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
     const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
     try {
       return await lines.with(settings.store, { areaId, connection: name, timeoutMs: withinMs, signal }, (its, line, within) => {
@@ -196,7 +202,7 @@ export class CompanyIndexes {
 
   /** The test for a store in which the Runtime is to make an index of its own. A small one is made there, and is gone again at the end. */
   async tryOwn(areaId: string, { name, settings }: IndexConnection, secret: string | null, { size, model, signal }: { size: number; model: string; signal: AbortSignal }): Promise<TriedOwn> {
-    if (await this.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
+    if (await this.searchParts.isHeld(areaId, name)) throw new IndexAway('stopped', `A person holds the connection "${name}" back, so nothing leaves over it.`, false)
     const lines = new CompanyIndexLines({ ...this.lineParts, connectionOf: () => Promise.resolve({ settings, secret }) })
     try {
       return await tryOwnIndex(placeFrom(name, settings, (around) => ({ areaId, connection: name, ...around }), lines), { area: areaId, size, model, clock: this.base.clock, signal })

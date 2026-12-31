@@ -99,7 +99,7 @@ export function useMapFeatures(client: Pick<SpecsClient, 'call'>, orgId: string,
     // the links to the code are read out just after a new text is stored
     clearTimeout(later.current)
     later.current = setTimeout(() => void reload(), LINKS_REBUILD_MS)
-  }, undefined, false, isOnlySums)
+  }, undefined, undefined, isOnlySums)
   useEffect(() => () => clearTimeout(later.current), [reload])
   useEffect(() => {
     const back = () => document.visibilityState === 'visible' && void reload()

@@ -19,7 +19,8 @@
 import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isIP } from 'node:net'
-import { resolve as resolvePath } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join as joinPath, resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
 import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName } from '@nexgile/platform-client'
@@ -292,6 +293,7 @@ export interface PlatformConfig {
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
   ownMachines: OwnMachinesConfig
+  codeIndex: CodeIndexConfig
   /** DICTATION_MODEL_DIR: a folder with the models that turn speech into text in the browser (EVR-3); null: they are copied from their publisher. */
   dictationModelDir: string | null
   /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
@@ -592,6 +594,16 @@ export interface AbuseConfig {
    * are refused in staging and production, and any other name everywhere. Null: no `abuse.detect` job.
    */
   source: AbuseSourceKind | null
+}
+
+/** The code index on the platform (WIS-1, docs/cloud/code-index-on-the-platform.md): what a copy of platform-api keeps near to it to search it. */
+export interface CodeIndexConfig {
+  /** CODE_INDEX_DIR: the folder for the sealed files; a folder of the system for things that may go when it is left out. */
+  dir: string
+  /** CODE_INDEX_DISK_MB: what they may take there. */
+  diskBytes: number
+  /** CODE_INDEX_MEMORY_MB: what the open ones may hold in memory. */
+  memoryBytes: number
 }
 
 /** Machines that organisations connect themselves (MCH-9, docs/cloud/own-machines.md). */
@@ -1412,6 +1424,9 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
   'PLATFORM_DIRECT_MODEL_FAKE_URL',
+  'CODE_INDEX_DIR',
+  'CODE_INDEX_DISK_MB',
+  'CODE_INDEX_MEMORY_MB',
   'DICTATION_MODEL_DIR',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'PLATFORM_ALLOW_PRIVATE_DATA_HOSTS',
@@ -1681,6 +1696,9 @@ const EnvSchema = z.object({
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
+  CODE_INDEX_DIR: z.string().max(500).optional(),
+  CODE_INDEX_DISK_MB: int(100, 1_000_000).default(4096),
+  CODE_INDEX_MEMORY_MB: int(64, 65_536).default(512),
   DICTATION_MODEL_DIR: z.string().max(500).optional(),
   OWN_MACHINES_PEER_URL: z.string().max(300).optional(),
   RUNNER_DIAL_PROXY: z.string().max(200).optional(),
@@ -3484,6 +3502,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     gitHosts,
     dataHosts,
     ownMachines,
+    codeIndex: {
+      dir: resolvePath(process.cwd(), e.CODE_INDEX_DIR?.trim() || joinPath(tmpdir(), 'nexgile-code-index')),
+      diskBytes: e.CODE_INDEX_DISK_MB * 1024 ** 2,
+      memoryBytes: e.CODE_INDEX_MEMORY_MB * 1024 ** 2,
+    },
     dictationModelDir: e.DICTATION_MODEL_DIR?.trim() ? resolvePath(process.cwd(), e.DICTATION_MODEL_DIR.trim()) : null,
     directModelFakeUrl,
     sso,

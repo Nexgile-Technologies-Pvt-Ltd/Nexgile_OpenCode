@@ -1,15 +1,16 @@
 /** AUT-2: the words of a trigger: its name, what narrows it, and why a run began. A person reads them, so they are looked at as whole sentences. */
 import { describe, expect, test } from 'bun:test'
-import { COWORK_ONLY_TRIGGER_TYPES, TASK_TRIGGER_PROBLEMS, TASK_TRIGGER_TYPES, TRIGGER_GROUPS, TRIGGER_TYPES, type TaskTrigger, type TriggerSystem } from '@nexgile/platform-client'
+import { COWORK_ONLY_TRIGGER_TYPES, isRepositoryEventType, NOT_AT, REPOSITORY_EVENT_FIELDS, REPOSITORY_EVENT_TYPES, TASK_TRIGGER_PROBLEMS, TASK_TRIGGER_TYPES, TRIGGER_GROUPS, TRIGGER_TYPES, type TaskTrigger, type TriggerSystem } from '@nexgile/platform-client'
 import texts from '../../../../../../../packages/shared/src/i18n/locales/en.json'
 import { TRIGGER_GROUP_NAMES, TRIGGER_NAMES } from '../../../../shell/trigger-names'
 import { en } from '../../../../specs/__tests__/fixtures'
 import { shownTrigger, SOURCE } from '../../__tests__/fixtures'
-import { checkWords, detailWords, filterWords, problemKey, PROBLEMS, systemOf, triggerName, whyWords } from '../trigger-words'
+import { checkWords, detailWords, filterWords, lookWords, problemKey, PROBLEMS, systemOf, triggerName, whyWords } from '../trigger-words'
+import { canHear, HOST_NAMES, LACKS, OPS, repositoryCheckWords } from '../repository-words'
 import { ABOUT, FULL } from './examples'
 
 const source = (system: TriggerSystem | null = null, more = {}) => ({ name: 'Shop', project: null, system, about: ABOUT, ...more })
-const told = (trigger: TaskTrigger, system: TriggerSystem | null = null) => [triggerName(trigger.type, en, systemOf(trigger, source(system))), ...detailWords({ trigger, source: source(system) }, en)!].join(' · ')
+const told = (trigger: TaskTrigger, system: TriggerSystem | null = null) => [triggerName(trigger.type, en, systemOf(trigger, source(system)), trigger), ...detailWords({ trigger, source: source(system) }, en)!].join(' · ')
 
 test('every trigger, group and problem has a name of its own', () => {
   const keys = [...TRIGGER_TYPES.map((type) => TRIGGER_NAMES[type]), ...TRIGGER_GROUPS.map((group) => TRIGGER_GROUP_NAMES[group]), ...TASK_TRIGGER_PROBLEMS.map((problem) => PROBLEMS[problem])]
@@ -20,7 +21,7 @@ test('every trigger, group and problem has a name of its own', () => {
 
 describe('a trigger in words', () => {
   test('each kind with every filter', () => {
-    expect(TASK_TRIGGER_TYPES.map((type) => told(FULL[type], type.startsWith('ticket_') ? 'jira' : type.startsWith('chat_') ? 'slack' : null))).toEqual([
+    expect(TASK_TRIGGER_TYPES.map((type) => told(FULL[type], type.startsWith('ticket_') ? 'jira' : type.startsWith('chat_') ? 'slack' : isRepositoryEventType(type) ? 'gitlab' : null))).toEqual([
       'A message in Slack has a certain word · Shop · says “error” or “broken” · also of other programs · also answers in a thread',
       'Somebody marks a message in Slack with an emoji · Shop · marked with :bug: or :eyes: · says “checkout”',
       'An alarm goes off · Shop · from Grafana or Sentry · severity is critical · service is checkout · environment is production · says “500” · only new ones',
@@ -28,6 +29,17 @@ describe('a trigger in words', () => {
       'A ticket of Jira is assigned · Shop · assigned to Mia Member · type is Bug · says “checkout” or “pay”',
       'A ticket of Jira changes its status · Shop · now In Progress · before To Do · type is Bug · says “checkout” or “pay”',
       'Code is pushed · Shop · branch main or hotfix/* · also the branches of releases or release/* · only files that a document links',
+      'On GitLab: a merge request is opened · Shop · target branch is main · title starts with “Fix” · no draft · only by people who may write',
+      'On GitLab: a merge request gets new commits · Shop · label “bug” or “urgent” · only by people who may write',
+      'On GitLab: a merge request is merged · Shop · source branch fits “^release/[0-9]+” · only by people who may write',
+      'On GitLab: a merge request becomes a draft · Shop · author is not mia or eddie · only by people who may write',
+      'On GitLab: a merge request is reviewed · Shop · result is changes asked for or only commented · only by people who may write',
+      'On GitLab: a comment is written · Shop · text contains “agent” · on a merge request · only by people who may write',
+      'On GitLab: a pipeline failed · Shop · branch main · name of the pipeline contains “test” · only by people who may write',
+      'On GitLab: a release is published · Shop · tag starts with “v4” · only by people who may write',
+      'On GitLab: a deployment finishes · Shop · environment is production · result is failed or stopped · only by people who may write',
+      'On GitLab: an issue is opened · Shop · text contains “crash” · only by people who may write',
+      'On GitLab: an issue gets a label · Shop · label “bug” · only by people who may write',
       'A document is created · Shop · kind is Requirements or Design',
       'A document is edited · Shop · kind is Requirements · after 20 quiet minutes',
       'A knowledge file is added · Shop',
@@ -76,6 +88,12 @@ describe('why a run began', () => {
     expect(whyWords({ type: 'alarm', why: [{ filter: 'tools', found: ['grafana'] }, { filter: 'severities', found: ['critical'] }, { filter: 'words', found: ['500'] }] }, en)).toEqual(['An alarm of Grafana', 'severity is critical', 'says “500”'])
     expect(whyWords({ type: 'ticket_labeled', why: [{ filter: 'labels', found: ['error'] }] }, en)).toEqual(['A ticket gets a label', 'label “error”'])
     expect(whyWords({ type: 'document_created', why: [] }, en)).toEqual(['A document is created'])
+    // AUT-3: in the words of the host, and who may not write
+    const checks = [{ filter: 'result', found: ['failed'] }, { filter: 'branch', found: ['main'] }]
+    expect(whyWords({ type: 'ci_finished', why: [{ filter: 'host', found: ['gitlab'] }, ...checks] }, en)).toEqual(['On GitLab: a pipeline failed', 'branch is main'])
+    expect(whyWords({ type: 'ci_finished', why: checks }, en)).toEqual(['Checks finish (a pipeline, a build)', 'result is failed', 'branch is main'])
+    expect(whyWords({ type: 'pr_opened', why: [{ filter: 'host', found: ['bitbucket'] }] }, en)).toEqual(['On Bitbucket: a pull request is opened'])
+    expect(whyWords({ type: 'comment_written', why: [{ filter: 'host', found: ['gitlab'] }, { filter: 'on', found: ['pull_request'] }, { filter: 'requireWriteAccess', found: ['mallory'] }] }, en)).toEqual(['On GitLab: a comment is written', 'on a merge request', 'mallory may not write'])
     expect(whyWords({ type: 'later', why: [{ filter: 'planet', found: ['Mars', 'Venus'] }] }, en)).toEqual(['Another start', 'Mars, Venus'])
   })
   test('what the event had instead, where it did not match', () => {
@@ -106,4 +124,61 @@ test('why it starts nothing: of a channel some have words of their own', () => {
   for (const type of TASK_TRIGGER_TYPES) for (const problem of TASK_TRIGGER_PROBLEMS) expect(en(problemKey(type, problem), { name: 'Mia Member' })).not.toMatch(/cloud\.|\{\{/)
   expect(en(problemKey('chat_marked', 'paused'))).toBe('It hears nothing: the chat program is paused.')
   expect(en(problemKey('ticket_status', 'paused'))).toBe('It hears nothing: the tracker is paused.')
+})
+
+describe('an event of a repository (AUT-3)', () => {
+  const failed = (result = 'failed') => ({ filters: [{ field: 'result' as const, op: 'one_of' as const, value: result }] })
+  test('is called as its host calls it', () => {
+    const names = (type: string, trigger: Parameters<typeof triggerName>[3] = null) => HOST_NAMES.map((host) => triggerName(type, en, host, trigger))
+    expect(names('pr_opened')).toEqual(['On GitHub: a pull request is opened', 'On GitLab: a merge request is opened', 'On Azure DevOps: a pull request is opened', 'On Bitbucket: a pull request is opened'])
+    expect(names('ci_finished', failed())).toEqual(['On GitHub: checks failed', 'On GitLab: a pipeline failed', 'On Azure DevOps: a pipeline failed', 'On Bitbucket: a build failed'])
+    expect(names('ci_finished', failed('failed,stopped'))).toEqual(['On GitHub: checks finish', 'On GitLab: a pipeline finishes', 'On Azure DevOps: a pipeline finishes', 'On Bitbucket: a build finishes'])
+    expect(names('issue_labeled')[2]).toBe('On Azure DevOps: a work item gets a tag')
+    expect(triggerName('deployment_finished', en, 'gitlab', failed('passed'))).toBe('On GitLab: a deployment passed')
+    // where nobody knows the host, and for a host of a later version
+    expect(triggerName('ci_finished', en)).toBe('Checks finish (a pipeline, a build)')
+    expect(triggerName('pr_opened', en, 'jira')).toBe('A pull request is opened')
+    for (const type of REPOSITORY_EVENT_TYPES) for (const host of [null, ...HOST_NAMES]) for (const result of ['', 'passed', 'failed', 'stopped']) expect(triggerName(type, en, host, failed(result))).not.toMatch(/cloud\.|\{\{/)
+  })
+  test('the only result that is waited for stands in the name and not once more beside it', () => {
+    const one = { type: 'ci_finished' as const, repositoryId: SOURCE, requireWriteAccess: false, ...failed() }
+    expect(filterWords(one, {}, en, 'github')).toEqual([])
+    expect(filterWords(one, {}, en)).toEqual(['result is failed'])
+    expect(filterWords({ ...one, filters: [...one.filters, { field: 'result', op: 'not_one_of', value: 'stopped' }] }, {}, en, 'github')).toEqual(['result is failed', 'result is not stopped'])
+  })
+  test('what a host has not stands grey, with a reason', () => {
+    const grey = REPOSITORY_EVENT_TYPES.flatMap((type) => HOST_NAMES.filter((host) => !canHear(host, type)).map((host) => `${type} ${host}`))
+    expect(grey).toEqual(['release_published azure_devops', 'release_published bitbucket', 'issue_opened bitbucket', 'issue_labeled bitbucket'])
+    // one product of Bitbucket has deployments, the other has not
+    expect(canHear('bitbucket', 'deployment_finished', ['bitbucket_cloud', 'bitbucket_server'])).toBe(true)
+    expect(canHear('bitbucket', 'deployment_finished', ['bitbucket_server'])).toBe(false)
+    expect(canHear('gitlab', 'pr_opened', ['github'])).toBe(false)
+    expect(Object.keys(LACKS).sort()).toEqual(Object.keys(NOT_AT).sort())
+    expect(Object.values(LACKS).filter((key) => !(texts as Record<string, string>)[key])).toEqual([])
+    expect(Object.values(OPS).filter((key) => !(texts as Record<string, string>)[key])).toEqual([])
+  })
+  test('what an event had, and who did it', () => {
+    const said = (filter: string, found: string[], isMet = false, system: TriggerSystem | null = null) => repositoryCheckWords('ci_finished', { filter, found }, isMet, system, en)
+    expect(said('branch', ['receipts'])).toBe('branch is receipts')
+    expect(said('branch', [])).toBe('no branch')
+    expect(said('result', ['passed'])).toBe('result is passed')
+    expect(said('labels', ['ui', 'later'], false, 'azure_devops')).toBe('tag is “ui” and “later”')
+    expect(said('requireWriteAccess', ['mia'], true)).toBe('mia may write')
+    expect(said('requireWriteAccess', ['guest'])).toBe('guest may not write')
+    expect(said('requireWriteAccess', [])).toBe('the host does not say who did it')
+    expect(said('requireWriteAccess', [], true)).toBe('only by people who may write')
+    expect(said('constructor', ['x'])).toBeNull()
+    expect(checkWords('pr_opened', { filter: 'on', found: ['issue'] }, true, en)).toBe('on an issue')
+    for (const type of REPOSITORY_EVENT_TYPES) for (const field of REPOSITORY_EVENT_FIELDS) for (const host of [null, ...HOST_NAMES]) expect(repositoryCheckWords(type, { filter: field, found: ['x'] }, true, host, en)).not.toMatch(/cloud\.|\{\{/)
+  })
+  test('how the looks go: what is wrong, what comes back by itself, and what nobody saw', () => {
+    const look = { at: null, problem: null, about: null, missed: null }
+    expect(lookWords(undefined, en)).toEqual([])
+    expect(lookWords(look, en)).toEqual([])
+    expect(lookWords({ ...look, problem: 'refused' }, en).map(({ kind }) => kind)).toEqual(['problem'])
+    expect(lookWords({ ...look, problem: 'gone' }, en)).toEqual([{ kind: 'problem', text: expect.stringContaining('the repository is not there') }])
+    expect(lookWords({ ...look, problem: 'refused', about: 'Deployments: read' }, en)[0]!.text).toContain('“Deployments: read”')
+    expect(lookWords({ ...look, problem: 'away', missed: { from: '2026-12-29T08:00:00.000Z', to: '2026-12-30T08:00:00.000Z' } }, en).map(({ kind }) => kind)).toEqual(['waits', 'missed'])
+    expect(lookWords({ ...look, problem: 'limited' }, en)[0]!.text).toContain('wait')
+  })
 })

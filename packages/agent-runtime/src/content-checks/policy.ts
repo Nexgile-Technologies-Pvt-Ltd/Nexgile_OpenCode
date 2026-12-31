@@ -10,7 +10,7 @@ import {
   type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN,
 } from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
-import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, SHAPES_BY_CHOICE, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, PLACE_MEANINGS, SHAPES_BY_CHOICE, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
 import { type HarmPolicy, looksForHarm, parseHarmPolicy } from './harm/rules.ts'
 import { withTable } from './follows.ts'
 import type { OwnRule } from './own-rules.ts'
@@ -272,6 +272,7 @@ function sourcesIn(value: unknown): SourcesRule | null {
  *
  * - `pictures`: sound and video, and text in pictures that nobody has read. A text that holds a picture is noted in the record
  * - `names`: a few names and addresses in a hundred that the small model misses, and names in letters that are neither Latin, Greek nor Cyrillic
+ * - `places`: about one in ten regions, organisations and jobs that the small model misses, and a few towns. Only for an area that asks for one of them (`limitsOf`)
  * - `passwords`: one without a known shape
  * - `spread`: a number that is spread over several fields of a system, or written in words
  * - `own_words`: a word or a pattern of the area in other words, in another language, spelled letter by letter, or longer than 500 characters
@@ -279,4 +280,7 @@ function sourcesIn(value: unknown): SourcesRule | null {
  *   only harmful because of what was said before
  * - `other_orders`: the marks know the usual sentences in English, German and Spanish, and somebody who knows the rules can write around them
  */
-export const CONTENT_CHECK_LIMITS = ['pictures', 'names', 'passwords', 'spread', 'other_orders', 'own_words', 'harm'] as const
+export const CONTENT_CHECK_LIMITS = ['pictures', 'names', 'places', 'passwords', 'spread', 'other_orders', 'own_words', 'harm'] as const
+/** Those of an area with these rules. */
+export const limitsOf = ({ places }: Pick<ContentPolicy, 'places'>): Array<(typeof CONTENT_CHECK_LIMITS)[number]> =>
+  CONTENT_CHECK_LIMITS.filter((limit) => limit !== 'places' || CONTENT_PLACES.some((place) => PLACE_MEANINGS.some((kind) => places[place][kind] !== 'let_through')))

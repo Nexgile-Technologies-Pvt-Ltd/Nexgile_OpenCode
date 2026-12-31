@@ -126,12 +126,12 @@ export function ActivityGroupRow({
             <ChevronRight aria-hidden className={SIZE_CONFIG.iconSize} />
           </motion.span>
           <ActivityStatusIcon status={group.parent.status} toolName={group.parent.toolName} />
-          <span className={cn(CHIP_NEUTRAL, 'font-medium')}>{group.continued ? t('turnCard.subagent') : subagentType || 'Task'}</span>
+          <span className={cn(CHIP_NEUTRAL, 'font-medium')}>{group.continued ? t('turnCard.subagent') : subagentType || t('turnCard.group.task')}</span>
           {group.continued ? (
             // A subagent launched in an earlier turn: its rows are grouped here, collapsed
             <span className="min-w-0 truncate text-tertiary">{t('turnCard.subagentContinued', { count: group.children.length })}</span>
           ) : (
-            <span className={cn('min-w-0 truncate', hasError && 'text-destructive')}>{description || 'Task'}</span>
+            <span className={cn('min-w-0 truncate', hasError && 'text-destructive')}>{description || t('turnCard.group.task')}</span>
           )}
           {isComplete && taskOutput && (taskOutput.durationMs !== undefined || hasTokens) && (
             <span className="shrink-0 text-label-sm tabular-nums text-tertiary">

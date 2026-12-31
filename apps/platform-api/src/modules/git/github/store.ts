@@ -270,6 +270,8 @@ export async function updateInstallationDetails(
 export interface RepositoryListOptions {
   query?: string
   installationId?: string
+  /** Of this host. */
+  provider?: string
   limit: number
   /** The `[pushedAt or null, id]` of the last item of the previous page. */
   after?: { pushedAt: string | null; id: string }
@@ -284,6 +286,7 @@ export async function listRepositories(tx: OrgTx, opts: RepositoryListOptions): 
     select * from repositories
     where removed_at is null and provider <> 'import'
       and (${opts.installationId ?? null}::uuid is null or installation_id = ${opts.installationId ?? null}::uuid)
+      and (${opts.provider ?? null}::text is null or provider = ${opts.provider ?? null}::text)
       and (${pattern}::text is null or full_name ilike ${pattern}::text)
       and (${afterTime}::timestamptz is null
            or (coalesce(pushed_at, '-infinity'::timestamptz), id) < (${afterTime}::timestamptz, ${afterId}::uuid))

@@ -300,6 +300,8 @@ const SENTENCE_GOES_ON = String.raw`(?<=:\s{1,3})(?:(?:${SMALL_WORD}|${WORD_OF_A
 
 /** The number behind {@link SIZE_BEFORE_CREDENTIAL} in code: `SHORTEST_PASSWORD = 10`, `"minPassword": 8,`. */
 const SIZE_GOES_ON = String.raw`(?<=${SIZE_BEFORE_CREDENTIAL}["']?\s{0,3}(?::=|[:=])\s{0,3})(?:=\s{0,3})?\d{1,3}(?![^\s,;)\]}])`;
+/** The signs that end the bold name in Markdown: `**Password:** Winter-2026`. The value stands behind them (`maskGivenInDocument`). */
+const BOLD_ENDS = String.raw`(?<=:\s{0,3})[*_]{2,3}(?=\s)`;
 /** The type of a parameter, a field or a column behind its name: `(password: string): Promise<void>`, `token: string | null`. */
 const TYPE_GOES_ON = String.raw`(?<=:\s{0,3})(?:string|str|bytes|SecureString)(?=\s{0,3}(?:[,;)}\]>|=]|$))`;
 
@@ -317,7 +319,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   // --password abc, of a command
   [/((?:^|\s)--(?:password|passwd|token|secret|api-key|access-token|client-secret)\s{1,20}\\{0,8}["']?)[^\s"'\\-][^\s"'\\]*/gi, `$1${REDACTED_VALUE}`],
   // api_key=..., "token": "...", password: ..., Passwort: ...; also in JSON that stands in a text of JSON, where backslashes stand before each quote
-  [new RegExp(String.raw`((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?!${SENTENCE_GOES_ON}|${SIZE_GOES_ON}|${TYPE_GOES_ON})(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+`, 'gi'), `$1${REDACTED_VALUE}`],
+  [new RegExp(String.raw`((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?!${SENTENCE_GOES_ON}|${SIZE_GOES_ON}|${TYPE_GOES_ON}|${BOLD_ENDS})(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+`, 'gi'), `$1${REDACTED_VALUE}`],
   // 密码：…, 密钥=…: only a value in the letters of a keyboard, since a rule about passwords goes on in Chinese
   [/((?:密码|密碼|口令|密钥|密鑰|秘钥|令牌)["'”]?\s{0,20}(?:[:=：]|是|为|為)\s{0,20}["'“]?)[\x21\x23-\x25\x28-\x2b\x2d-\x3a\x3c-\x7e]{4,}/g, `$1${REDACTED_VALUE}`],
   // SAS and Oracle's loaders: pw=..., orapw="..."
@@ -344,7 +346,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   [/\b(fig(?!ma_)[a-z]{1,2}_)[A-Za-z0-9_-]{32,}/g, `$1${REDACTED_VALUE}`],
   // Nexgile's own (LST-5): of a person, a program, an app, a trial, a runner, the address of a task or of alarms, a sender, the key proxy, the Runtime of an agent;
   // and the key that pairs a machine. Each has 43 letters or more, so a name like `nfs_mount_options` stays
-  [/\b((?:ng(?:p|s|at|rt|ac|t)|nr[bs]|nx(?:[acdgmprs]|kp)|nf[as])_)[A-Za-z0-9_-]{40,}/g, `$1${REDACTED_VALUE}`],
+  [/\b((?:ng(?:p|s|at|rt|ac|dc|t)|nr[bs]|nx(?:[acdgmprs]|kp)|nf[as])_)[A-Za-z0-9_-]{40,}/g, `$1${REDACTED_VALUE}`],
   // a cookie of ours, wherever its name stands
   [/\b(nexgile(?:_session|_signin|-preview)=)[^\s;,"'<>&]{16,}/g, `$1${REDACTED_VALUE}`],
   [/\b(NXM-)(?:[0-9A-Z]{4}-){3}[0-9A-Z]{4}\b/g, `$1${REDACTED_VALUE}`],
@@ -356,6 +358,97 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   [/([a-z0-9+.-]:\/\/[^\s:/@]+:)[^\s@/]+@/gi, `$1${REDACTED_VALUE}@`],
 ];
 
+// ── what a person writes in a document (#2231) ──────────────────────────────
+
+/** A password's name as it stands in a sentence, and a key's, whose two words the patterns above join with `_` or `-`. */
+const NAME_IN_WORDS = 'password|passphrase|passwort|kennwort|contrase[nñ]a|mot de passe|(?:api|access|secret) key';
+/** The signs of Markdown and the quotes in which a value may stand. */
+const OPENS = String.raw`["'\x60*_„“”«]{0,3}`;
+/** A value in a sentence, up to a sign that no sentence has inside a word. The backslash is Markdown's: `Winter\_2026`. */
+const WORD_IN_SENTENCE = String.raw`((?:[^\s"'\x60*“”»|<>(),;\\]|\\(?=[_*.!#+-])){8,200})(?![\w(])`;
+/**
+ * What a letter and a digit do not make a secret: a method (`SHA-256`), a length ("12-character"), a day, the number of a rule
+ * (`REQ-AUTH-001`), the name of a setting (`DB_PASSWORD_2`), an address, and a place to fill in.
+ */
+const NO_SECRET_RES = [
+  /^(?:sha|md|pbkdf|argon|bcrypt|scrypt|base|aes|rsa|utf|oauth|openid|scram|hmac|iso|nist|rfc|owasp|totp|2fa|mfa|http)-?_?\d|^(?:2fa|mfa|otp)\b/i,
+  /^\d+-\p{L}+$|^\d{4}-\d\d/u,
+  /^[A-Z][A-Z0-9]*(?:[-_][A-Z0-9]+)*[-_]\d+(?:\.\d+)*$|^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/,
+  /:\/\/|^[^@\s]+@[\w-]+(?:\.[\w-]+)+$|^[<{[$%]|\[REDACTED\]|^(?:change-?me|example|your[-_]|xxx)/i,
+];
+/** Whether somebody made up this word to be a password: letters and digits, and in a sentence also a sign, a large letter inside, or many of them. */
+function looksGiven(word: string, inSentence: boolean): boolean {
+  if (word.length < (inSentence ? 8 : 6) || !/\d/.test(word) || !/\p{L}/u.test(word) || NO_SECRET_RES.some((none) => none.test(word))) return false;
+  return !inSentence || word.length >= 16 || /[^\p{L}\d]/u.test(word) || (/\p{Lu}/u.test(word) && /\p{Ll}/u.test(word));
+}
+
+/** `**Password:** Winter-2026`, `- **Password of the lab**: Winter-2026`, with what stands behind it on its line. */
+const BOLD_NAME_RE = new RegExp(
+  String.raw`((\*{2,3}|_{2,3})([^\s*_:|][^*_:|\r\n]{0,40}\s)?(?:${NAME_IN_WORDS}|passwd|(?:api|access|secret)[-_]?key|secret|token)(?:\s(?:of|for|to|für|von|pour|de|para)\s[^*_:|\r\n]{1,40})?(?:\s?[:：]\2|\2\s?[:：])[ \t]{1,3}${OPENS})`
+  + String.raw`([^\s"'\x60*]{1,400})(?=([^\r\n]{0,20}))`,
+  'gi',
+);
+/** "The password for the test system is Winter-2026", "API key: a1b2c3…". */
+const NAME_IS_RE = new RegExp(
+  String.raw`((?:(?:${NAME_IN_WORDS})(?:\s(?:for|of|to|on|für|von|des|der|zum|pour|de|du|para|del)\s[^.:;!?|\r\n]{1,60}?)?\s(?:is|was|ist|lautet|war|est|es)|(?:api|access|secret) key\s?[:=])\s${OPENS})${WORD_IN_SENTENCE}`,
+  'gi',
+);
+/** "It opens with the password Winter-2026." */
+const WITH_NAME_RE = new RegExp(String.raw`(\b(?:the|with|your|our|a|das|dem|dein|ihr|mit|le|la|el|su)\s(?:${NAME_IN_WORDS})\s${OPENS})${WORD_IN_SENTENCE}`, 'gi');
+/** The name of a row or of a column that holds passwords: `Password`, `**Admin password**`. */
+const CELL_NAME_RE = new RegExp(String.raw`^[*_\x60\s]{0,6}(?:[\p{L}-]{1,30}\s){0,3}(?:${NAME_IN_WORDS}|token|secret)[\s:*_\x60]{0,6}$`, 'iu');
+const TABLE_ROW_RE = /^\s{0,20}(?:>\s?)?\|/;
+const SEPARATOR_ROW_RE = /^[\s>|:-]{0,2000}-[\s|:-]{0,2000}$/;
+
+/** A row of a table without what a password's row or column says. The other cells stay letter by letter. */
+function maskRow(line: string, columns: ReadonlySet<number>): string {
+  const cells = line.split('|');
+  for (let i = 1; i < cells.length; i++) {
+    const cell = cells[i]!;
+    if (cell.length > 400 || cells[i - 1]!.length > 200 || !(columns.has(i) || CELL_NAME_RE.test(cells[i - 1]!))) continue;
+    const word = cell.replace(/^[\s`*]+|[\s`*]+$/g, '');
+    // more than one word is a rule about it, or what happens with it
+    if (!/\s/.test(word) && looksGiven(word, false)) cells[i] = cell.replace(word, () => REDACTED_VALUE);
+  }
+  return cells.join('|');
+}
+function maskTables(text: string): string {
+  const lines = text.split('\n');
+  let columns: ReadonlySet<number> = new Set();
+  for (const [i, line] of lines.entries()) {
+    if (line.length > 20_000 || !TABLE_ROW_RE.test(line)) {
+      if (columns.size > 0) columns = new Set();
+      continue;
+    }
+    const next = lines[i + 1];
+    if (next !== undefined && TABLE_ROW_RE.test(next) && SEPARATOR_ROW_RE.test(next)) columns = new Set(line.split('|').flatMap((cell, at) => (cell.length <= 200 && CELL_NAME_RE.test(cell) ? [at] : [])));
+    else lines[i] = maskRow(line, columns);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The passwords that people write into a brief: behind a bold name, in a table, or in a sentence ("The test system opens with the
+ * password …"). Only a word goes that somebody made up to be one, so what a text says about passwords stays as it is. Alone
+ * behind a bold `Password:` any word is one, as it is without the bold.
+ */
+function maskGivenInDocument(text: string): string {
+  if (!/pass(?:w|phrase)|kennwort|contrase|mot de passe|key|secret|token/i.test(text)) return text;
+  const inWords = (all: string, before: string, word: string) => {
+    const said = word.replace(/[.:!?]+$/, '');
+    return looksGiven(said, true) ? before + REDACTED_VALUE + word.slice(said.length) : all;
+  };
+  let out = text;
+  if (out.includes('**') || out.includes('__')) {
+    out = out.replace(BOLD_NAME_RE, (all, before: string, _signs: string, whose: string | undefined, word: string, after: string) => {
+      const isAlone = whose === undefined && word.length > 2 && word !== REDACTED_VALUE && !NO_SECRET_RES.at(-1)!.test(word) && after.replace(/[\s*_`"'.\\]/g, '') === '';
+      return isAlone || looksGiven(word, false) ? before + REDACTED_VALUE : all;
+    });
+  }
+  out = out.replace(NAME_IS_RE, inWords).replace(WITH_NAME_RE, inWords);
+  return out.includes('|') ? maskTables(out) : out;
+}
+
 /**
  * Redact credential-looking values inside free text. Value-pattern based
  * (unlike the key-name helpers above) because log lines have no keys.
@@ -365,7 +458,7 @@ export function redactSecretsInText(text: string): string {
   for (const [pattern, replacement] of TEXT_SECRET_PATTERNS) {
     out = typeof replacement === 'string' ? out.replace(pattern, replacement) : out.replace(pattern, replacement);
   }
-  return out;
+  return maskGivenInDocument(out);
 }
 
 /** Who the app runs as, for {@link redactEventInPlace}. Both optional: the renderer knows neither name. */

@@ -272,7 +272,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
     <>
       {isReference ? asText('expression')
         : input.kind === 'text' ? asText(input.form, input.most)
-        : input.kind === 'number' && typeof value !== 'string' ? <NumberInput {...control} value={typeof value === 'number' ? String(value) : ''} least={input.least} most={input.most} onCommit={set} />
+        : input.kind === 'number' && typeof value !== 'string' ? <NumberInput {...control} value={typeof value === 'number' ? String(value) : ''} isDecimal={input.isDecimal} least={input.least} most={input.most} onCommit={set} />
         : input.kind === 'yesNo' && typeof value !== 'string' ? (
             <ChoiceInput
               {...control} isRequired={field.isRequired} value={typeof value === 'boolean' ? String(value) : null} onCommit={(next) => set(next === null ? undefined : next === 'true')}

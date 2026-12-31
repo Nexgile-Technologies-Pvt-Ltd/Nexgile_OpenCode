@@ -1,4 +1,5 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { ownUseOfHost, useDictationHost, useRoleAllows } from '@/host'
@@ -1420,7 +1421,7 @@ export function FreeFormInput({
     // on it at once, the condition being its task. `/goal` alone and `/goal clear` open the card.
     const goalToSend = editorCommand?.id === 'goal' && editorCommand.action === 'set' ? editorCommand.condition : null
     if (goalToSend !== null && goalToSend.length > GOAL_CONDITION_MAX_CHARS) {
-      toast.error(t('editorCommands.goal.tooLong', { length: goalToSend.length.toLocaleString(), limit: GOAL_CONDITION_MAX_CHARS.toLocaleString() }))
+      toast.error(t('editorCommands.goal.tooLong', { length: goalToSend.length.toLocaleString(shownLocale()), limit: GOAL_CONDITION_MAX_CHARS.toLocaleString(shownLocale()) }))
       return false
     }
     if (editorCommand && sessionId && goalToSend === null) {
@@ -2236,7 +2237,7 @@ export function FreeFormInput({
             {...addLabelEditConfig}
             defaultValue={addLabelPrefill}
             secondaryAction={workspaceRootPath ? {
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${workspaceRootPath}/labels/config.json`,
             } : undefined}
             side="top"

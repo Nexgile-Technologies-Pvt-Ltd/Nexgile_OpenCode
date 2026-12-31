@@ -35,7 +35,7 @@ import type { DriftCheck, Suggestion, WorkItem } from '@nexgile/platform-client'
 import { lastMessageRole, lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, ScriptedModel } from '../support/fixtures.ts'
-import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, signedGitlabDelivery } from '../support/gitlab.ts'
+import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, ownGitlabProject, signedGitlabDelivery } from '../support/gitlab.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
@@ -603,7 +603,8 @@ async function githubTodo(team: SpecsTeam, fakeGithub: FakeGithubHelpers): Promi
 async function gitlabTodo(team: SpecsTeam): Promise<PushRepository> {
   const token = fakeGitlabToken()
   const folder = `drift-push-${randomBytes(4).toString('hex')}`
-  const project = `/api/v4/projects/${encodeURIComponent(FAKE_GITLAB_PROJECT)}`
+  const own = await ownGitlabProject('drift')
+  const project = `/api/v4/projects/${own.id}`
   const there = new Set<string>()
   const commit = async (files: Record<string, string>, message: string) => {
     const res = await fakeGitlabRequest('POST', `${project}/repository/commits`, { token, body: { branch: 'main', commit_message: message, actions: Object.entries(files).map(([file_path, content]) => ({ action: there.has(file_path) ? 'update' : 'create', file_path, content })) } })
@@ -617,14 +618,13 @@ async function gitlabTodo(team: SpecsTeam): Promise<PushRepository> {
   const connected = await client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Fake GitLab' } })
   const signing = newGitlabSigningToken()
   await client.call('git.connections.webhook', { params: { orgId: team.orgId, installationId: connected.installation.id }, body: { signingToken: signing.text } })
-  const projectId = ((await fakeGitlabRequest('GET', project, { token })).body as { id: number }).id
   return {
-    repository: connected.repositories.find(r => r.fullName === FAKE_GITLAB_PROJECT)!,
+    repository: connected.repositories.find(r => r.fullName === own.path)!,
     file,
     otherFile: `${folder}/notes/meeting.md`,
     async push(files, message) {
       const made = await commit(files, message)
-      const d = signedGitlabDelivery('Push Hook', { object_kind: 'push', before: made.parent_ids[0], after: made.id, ref: 'refs/heads/main', checkout_sha: made.id, project_id: projectId, project: { id: projectId, path_with_namespace: FAKE_GITLAB_PROJECT, default_branch: 'main', visibility_level: 0 }, commits: [{ id: made.id, message, added: [], modified: Object.keys(files), removed: [] }], total_commits_count: 1 }, signing.key)
+      const d = signedGitlabDelivery('Push Hook', { object_kind: 'push', before: made.parent_ids[0], after: made.id, ref: 'refs/heads/main', checkout_sha: made.id, project_id: own.id, project: { id: own.id, path_with_namespace: own.path, default_branch: 'main', visibility_level: 0 }, commits: [{ id: made.id, message, added: [], modified: Object.keys(files), removed: [] }], total_commits_count: 1 }, signing.key)
       expect((await fetch(`${stack.api}/api/v1/webhooks/gitlab/${connected.installation.id}`, { method: 'POST', headers: d.headers, body: d.body })).status).toBe(202)
       return made.id
     },

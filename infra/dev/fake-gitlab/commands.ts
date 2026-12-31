@@ -15,6 +15,7 @@ import { gitlabWebhook, type FakeGitLab, type FakeGitLabMergeRequest, type FakeG
 import { madeUpJobs } from '../../../apps/platform-api/test/fakes/pipelines.ts'
 import { parseSigningToken } from '../../../apps/platform-api/src/modules/git/gitlab-webhook-signature.ts'
 import { git } from '../fake-github/repos.ts'
+import { makeNews, NEWS_TAKES, type MadeNews } from '../made-up-news.ts'
 import { answerDev, BadCommand, need, type Commands } from '../made-up-server.ts'
 import { deliverHere } from '../webhooks.ts'
 
@@ -37,6 +38,12 @@ interface Kept {
 interface Before {
   branches: Record<string, string>
   mergeRequests: Map<number, { state: string; head: string; draft: boolean; title: string; description: string }>
+}
+
+/** What GitLab tells of it (https://docs.gitlab.com/user/project/integrations/webhook_events/). A label is an event of its issue. */
+const NEWS_HOOKS: Readonly<Record<MadeNews['what'], { event: string; body: string }>> = {
+  run: { event: 'Pipeline Hook', body: 'pipeline' }, release: { event: 'Release Hook', body: 'release' }, deployment: { event: 'Deployment Hook', body: 'deployment' }, issue: { event: 'Issue Hook', body: 'issue' },
+  label: { event: 'Issue Hook', body: 'issue' }, comment: { event: 'Note Hook', body: 'note' },
 }
 
 export interface GitLabControls {
@@ -239,7 +246,11 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
       takes: '{ project, iid, status: "running" | "success" | "failed" | … | null }: the pipeline of a merge request; or { project, iid, jobs: [{ name, stage?, state?: "failed" | "passed" | "running" | "waiting" | "manual" | "cancelled" | "skipped", allowedToFail?, reason?, log?, tests?: [{ name, message? }], child?: { jobs } }] }: a new one with these jobs and their logs',
       run: i => {
         const [project, iid] = [projectOf(i.project).id, need(i.iid, 'iid')]
-        return i.jobs === undefined ? gitlab().setPipeline(project, iid, i.status === null ? null : need(i.status, 'status')) : { pipeline: gitlab().runPipeline(project, iid, madeUpJobs(i.jobs)) }
+        if (i.jobs === undefined) return gitlab().setPipeline(project, iid, i.status === null ? null : need(i.status, 'status'))
+        const pipeline = gitlab().runPipeline(project, iid, madeUpJobs(i.jobs))
+        const p = projectOf(i.project)
+        send(p, 'Pipeline Hook', { object_kind: 'pipeline', project: { id: p.id, path_with_namespace: gitlab().fullPath(p.id), default_branch: p.defaultBranch }, object_attributes: { id: pipeline, status: gitlab().mergeRequest(p.id, iid).pipeline!.status } })
+        return { pipeline }
       },
     },
     findings: {
@@ -290,6 +301,22 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
         const about = mergeRequestBody(p, mr, 'update')
         send(p, 'Note Hook', { object_kind: 'note', event_type: 'note', user: about.user, project: about.project, object_attributes: { id, note: body, noteable_type: 'MergeRequest', discussion_id: talkOf(id).id, action: 'create' }, merge_request: { iid, state: mr.state } })
         return { id }
+      },
+    },
+    news: {
+      takes: `{ project, ${NEWS_TAKES}`,
+      run(i) {
+        const p = projectOf(i.project)
+        const { people } = gitlab()
+        const made = makeNews({
+          news: gitlab().news(p.id), branch: p.defaultBranch ?? 'main', shaOf: (branch) => p.branches[branch],
+          person: (login) => ({ id: people.all.get(login)?.id ?? gitlab().idOf(login), login, name: people.all.get(login)?.name ?? login }),
+        }, i)
+        const { event, body } = NEWS_HOOKS[made.what]
+        const status = made.result && { passed: 'success', failed: 'failed', stopped: 'canceled', running: 'running' }[made.result]
+        const path = gitlab().fullPath(p.id)
+        send(p, event, { object_kind: body, project: { id: p.id, path_with_namespace: path, default_branch: p.defaultBranch }, ...(made.what === 'deployment' ? { status } : { object_attributes: { id: made.id, ...(status ? { status } : {}) } }) })
+        return made
       },
     },
     fail: {

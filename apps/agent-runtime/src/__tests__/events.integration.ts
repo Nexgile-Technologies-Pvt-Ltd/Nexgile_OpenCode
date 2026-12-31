@@ -144,6 +144,8 @@ test('an event for a run that waits reaches its step once, and who tells it hear
   expect(await tell('G-1', '1')).toMatchObject({ status: 200, body: { heard: 1 } })
   await until('the end of the run', async () => (await run(body.runId)).state === 'done')
   expect(await tell('G-1', '1')).toMatchObject({ status: 200, body: { heard: 0 } })
+  // once, and with the key of the shop: the record says who let this run go on
+  expect([...(await t.owner`select actor_kind as kind, details from area_events where type = 'event.told'`)]).toEqual([{ kind: 'access_key', details: { event: 'parcel-came', count: 1, runs: [{ run: body.runId, step: 'parcel' }] } }])
   // What the area hides, and what the step does not ask for, is not kept
   const { events } = (await call(program, mia, 'GET', `/api/v1/areas/finance/runs/${body.runId}/events`)).body
   expect(events.find(({ event }: { event: { type: string; step?: string } }) => event.type === 'step.finished' && event.step === 'parcel').event.output).toEqual({ weight: 3, account: expect.stringMatching(/^\[iban 1 \w{5}\]$/) })

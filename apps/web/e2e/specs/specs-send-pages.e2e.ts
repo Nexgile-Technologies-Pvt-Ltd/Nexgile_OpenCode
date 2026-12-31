@@ -55,9 +55,9 @@ test('three pages go to Eddie, who finds them, reads and accepts one; Olivia see
   await page.locator('[data-take-over-send="8"]').click()
   await expect(dialog(page).locator('[data-send-chosen="3"]')).toBeVisible()
   // Victor may only read, and Mia is not in the project
-  const names = await page.locator('[data-send-to] option:not([disabled])').allTextContents()
-  expect(names).toContain('Eddie Editor')
-  expect(names.join()).not.toContain('Victor')
+  const names = page.locator('[data-send-to] option:not([disabled])')
+  await expect(names.filter({ hasText: 'Eddie Editor' })).toHaveCount(1)
+  expect((await names.allTextContents()).join()).not.toMatch(/Victor|Mia/)
   await expect(page.locator('[data-send-pages]')).toBeDisabled()
   await page.locator('[data-send-to]').selectOption({ label: 'Eddie Editor' })
   await expectNoSeriousViolations(page, { include: 'dialog[open]' })

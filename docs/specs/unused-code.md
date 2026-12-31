@@ -3,7 +3,8 @@
 An old system carries code that nobody needs any more: programs that no job starts, routines that nothing calls, routes that no
 client asks for. To recover it costs as much as to recover the rest, and its rules end up in the new system as if they were
 alive. This page finds that code and leaves it out of a run of reverse engineering, by name, until a person puts it back
-(DBR-8). **Nothing in your repository is changed or deleted.**
+(DBR-8). **Nothing in your repository is changed or deleted.** To take such code out of a repository that lives on, use the
+[search for code that nobody uses](../cloud/quality-searches.md) in Cowork: it reads the same list, and an agent makes small pull requests.
 
 Code alone cannot prove that something is not used: a scheduler, a gateway or another system may start it. So the page puts two
 things together:

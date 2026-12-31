@@ -30,9 +30,11 @@ let program: Program
 let people: People
 let omar: TestCaller
 
-const settings = (text: string): string => `${world.settings(null)(text)
+/** With a rule for a class (GRD-3), which none of the letters has. */
+const CLASSES = { classes: [{ scheme: 'pspf', rules: [{ from: 'protected', systems: [] }] }] }
+const settings = (text: string): string => `${world.settings(null, ['quality', 'settings', 'organization_rules'])(text)
   .replace('https://studio.example.com', server.url)
-  .replace('  finance:\n', '  finance:\n    checks: { export-control: { places: [to_system] } }\n')}checks:
+  .replace('  finance:\n', `  finance:\n    checks: { export-control: { places: [to_system] } }\n    content: ${JSON.stringify(CLASSES)}\n`)}checks:
   export-control: { kind: http, name: Export control, url: "${company.url}", requireTls: false, secret: { env: CHECK_SECRET }, seconds: 5 }
 `
 
@@ -248,6 +250,41 @@ describe('which runs', () => {
     expect(await ask(people.olga, 'POST', '/case-sets/look', { runs: [good, other] })).toMatchObject({ able: 1, leftOut: { has_test: 1 } })
     expect((await rowsOf(set.id))[0]).toMatchObject({ state: 'left_out', reason: 'by_person', test: null, says: null })
     expect(await refused(people.olga, 'POST', `/case-sets/${set.id}/leave-out`, { revision: set.revision + 1, tests: [first.test] })).toEqual([409, 'nothing_there'])
+  })
+
+  test('nothing is given out of a case with a class from which something follows (GRD-3), at whatever step the class comes: the others go on', async () => {
+    const [before, meanwhile, waiting, late, good] = (await runsOf([700, 701, 702, 703, 704])).map(({ run }) => run) as [string, string, string, string, string]
+    const raise = (run: string) => ask(people.olga, 'POST', `/runs/${run}/class`, { class: 'protected' })
+    await raise(before)
+    expect(await ask(people.olga, 'POST', '/case-sets/look', { runs: [before, meanwhile, waiting, late, good] })).toMatchObject({ found: 5, able: 4, leftOut: { classed: 1 }, plans: { lot: 4 } })
+    // the area stands still, so the set waits for the program that makes it, and one of its cases gets a class
+    const { stop } = await ask(people.olga, 'POST', '/stops', { covers: 'area', form: 'pause', reason: 'Somebody looks at the letters' }, 201)
+    const { id } = await ask(people.olga, 'POST', '/case-sets', { id: crypto.randomUUID(), name: 'With a class', runs: [before, meanwhile, waiting, late, good] }, 201)
+    await raise(meanwhile)
+    await ask(people.olga, 'DELETE', `/stops/${stop.stopId}`, { reason: 'All is well' }, 204)
+    await t.owner`update case_sets set next_at = now() where state = 'making'`
+    await until('the set is made', async () => (await get(id)).set.state !== 'making')
+    const whyOf = async () => Object.fromEntries((await rowsOf(id)).map(({ run, state, reason }) => [run, reason ?? state]))
+    expect(await whyOf()).toEqual({ [meanwhile]: 'classed', [waiting]: 'made', [late]: 'made', [good]: 'made' })
+
+    const revision = await asked(id)
+    await raise(waiting)
+    studio.does = 'away'
+    await lookAtEnough(id, omar)
+    await ask(omar, 'POST', `/case-sets/${id}/agree`, { revision })
+    await until('it waits for Studio', async () => {
+      await give()
+      return (await get(id)).set.problem === 'away'
+    })
+    expect(await whyOf()).toEqual({ [meanwhile]: 'classed', [waiting]: 'classed', [late]: 'made', [good]: 'made' })
+    await raise(late)
+    studio.does = 'work'
+    await again(id)
+    await isSent(id)
+    expect(await whyOf()).toEqual({ [meanwhile]: 'classed', [waiting]: 'classed', [late]: 'classed', [good]: 'made' })
+    expect(studio.caseSets.flatMap(({ rows }) => rows)).toHaveLength(1)
+    const given = async (run: string) => (await eventsOf(run)).filter(({ type }) => type === 'case.given_out' || type === 'case.kept_back').map(({ type }) => type)
+    expect([await given(meanwhile), await given(waiting), await given(late), await given(good)]).toEqual([[], [], ['case.given_out', 'case.kept_back'], ['case.given_out']])
   })
 
   test('no test is made of a run whose release cannot be read any more, also when it goes while the set is made', async () => {

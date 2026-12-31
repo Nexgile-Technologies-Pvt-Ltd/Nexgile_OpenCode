@@ -37,7 +37,8 @@ export interface Named {
 
 export type Input =
   | { kind: 'text'; form: TextForm; most?: number }
-  | { kind: 'number'; least?: number; most?: number }
+  /** A whole number, unless it is a decimal. */
+  | { kind: 'number'; isDecimal?: true; least?: number; most?: number }
   | { kind: 'yesNo' }
   | { kind: 'choice'; options: Json[] }
   /** The name of something. `names` are those that are there, `of` says what can be made new. */
@@ -144,7 +145,7 @@ const isShape = (value: unknown): value is DataSchema => isFields(value) && DATA
 const isRowsBack = (part: PartName, path: StepPath) => part === 'tests' && path.length === 4 && path[0] === 'talk' && path[3] === 'rows'
 const isStepList = (part: PartName, path: StepPath) => part === 'workflows' && path.at(-1) === 'steps'
 /** `-9007199254740991` says only that it is a whole number. */
-const bound = (value: number | undefined) => (value === undefined || !Number.isSafeInteger(value) || Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value)
+const bound = (value: number | undefined) => (value === undefined || !Number.isFinite(value) || Math.abs(value) >= Number.MAX_SAFE_INTEGER ? undefined : value)
 
 type More = Pick<FormField, 'isRequired'> & Partial<Pick<FormField, 'isFree' | 'title' | 'about' | 'isMark' | 'isIdle' | 'usual'>> & { shape?: unknown }
 
@@ -177,6 +178,14 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
     return [
       ...(ways.some((name) => has(value, name)) ? ways.filter((name) => !has(value, name)) : []), ...(isDocument || !ways.some((name) => has(value, name)) ? [] : ['name', 'fields', 'readers', 'hide']),
       ...(has(value, 'look') ? ['then', 'deadline'] : value.then === 'go_on' ? ['deadline'] : []),
+    ]
+  }
+  // how much the age of a document counts: said in one way, and by one day
+  if (path.at(-1) === 'age' && (part === 'reads' || has(value, 'counts') || has(value, 'half_after_days'))) {
+    const hasDay = value.counts !== 'not_at_all'
+    return [
+      ...(has(value, 'half_after_days') ? ['counts'] : has(value, 'counts') ? ['half_after_days', 'never_below'] : ['never_below']),
+      ...(!hasDay || has(value, 'field') ? ['day'] : []), ...(!hasDay || has(value, 'day') ? ['field'] : []),
     ]
   }
   if (value.kind === 'protect') return idleInProtect(value)
@@ -307,7 +316,7 @@ class Form {
     if (type === 'boolean') return open({ kind: 'yesNo' }, ways, way)
     if (type === 'integer' || type === 'number') {
       const [least, most] = [bound(schema.minimum), bound(schema.maximum)]
-      return open({ kind: 'number', ...(least !== undefined && { least }), ...(most !== undefined && { most }) }, ways, way)
+      return open({ kind: 'number', ...(type === 'number' && { isDecimal: true }), ...(least !== undefined && { least }), ...(most !== undefined && { most }) }, ways, way)
     }
     if (type === 'string') {
       const of = namedAt(part, path)

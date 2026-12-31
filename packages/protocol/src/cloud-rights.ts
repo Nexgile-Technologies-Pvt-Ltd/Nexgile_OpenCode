@@ -40,6 +40,7 @@ const MERGE = 'cowork.merge'
 const FILES = 'cowork.files.change'
 const SOURCES = 'cowork.sources.use'
 const SETTINGS = 'cowork.settings'
+const TERMINAL = 'cowork.terminal'
 
 const fieldOf = (value: unknown, name: string): unknown => (typeof value === 'object' && value !== null && Object.hasOwn(value, name) ? (value as Record<string, unknown>)[name] : undefined)
 
@@ -99,12 +100,21 @@ const CARD_ACTIONS: Readonly<Record<string, readonly CloudNeed[]>> = {
   update_setup: [APPROVE, SETTINGS],
 }
 
+/** AUT-7: how a goal is measured: a command runs in the workspace without a question, and a source is asked in the person's name. */
+const goalNeeds = ([, , goal]: readonly unknown[]): readonly CloudNeed[] => {
+  const guards = fieldOf(goal, 'guards')
+  const kinds = [goal, ...(Array.isArray(guards) ? guards : [])].map((one) => fieldOf(fieldOf(one, 'measure'), 'kind'))
+  return [...(kinds.some((kind) => kind !== 'check' && kind !== 'source') ? [TERMINAL] as const : []), ...(kinds.includes('source') ? [SOURCES] as const : [])]
+}
+
 /** The channels whose arguments ask for more than the channel does: what it usually needs is needed by every call. */
 const MORE_BY_ARGUMENTS: Readonly<Record<string, (args: readonly unknown[]) => readonly CloudNeed[]>> = {
   'sessions:create': ([, options]) => [...permissionModeNeeds(fieldOf(options, 'permissionMode')), ...(isEmpty(fieldOf(options, 'enabledSourceSlugs')) ? [] : [SOURCES] as const)],
   // the mode that every new chat begins in
   'projects:create': ([, input]) => permissionModeNeeds(fieldOf(fieldOf(input, 'sessionDefaults'), 'permissionMode')),
   'projects:update': ([, , patch]) => permissionModeNeeds(fieldOf(fieldOf(patch, 'sessionDefaults'), 'permissionMode')),
+  'threads:setGoal': goalNeeds,
+  'threads:tryGoal': goalNeeds,
   'workspaceSettings:update': ([, key, value]) => (key === 'permissionMode' ? permissionModeNeeds(value) : []),
 }
 /** The channels of which some calls need something else: whoever lacks what the channel usually needs may still make those. */

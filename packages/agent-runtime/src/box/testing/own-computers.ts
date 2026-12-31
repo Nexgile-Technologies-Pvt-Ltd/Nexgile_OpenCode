@@ -69,7 +69,8 @@ export function ownComputers({ proxy, authority, browser = ownBrowser()! }: { pr
         writeFileSync(join(home, 'authority.pem'), authority)
         const child = Bun.spawn(['node', '--disable-warning=ExperimentalWarning', DRIVER, join(home, 'task.json')], {
           cwd: home, stdin: 'pipe', stdout: 'pipe', stderr: process.env.COMPUTER_SAYS ? 'inherit' : 'ignore',
-          env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', NEXGILE_BOX_DOOR: door.at, NEXGILE_BOX_BROWSER: browser, NODE_EXTRA_CA_CERTS: join(home, 'authority.pem') },
+          // the first one: a machine may start each browser with one home for all, and there two that start together take the authority from each other
+          env: { CHROMIUM_KEEP_HOME: '1', PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', NEXGILE_BOX_DOOR: door.at, NEXGILE_BOX_BROWSER: browser, NODE_EXTRA_CA_CERTS: join(home, 'authority.pem') },
         })
         all.add(child)
         void (async () => {

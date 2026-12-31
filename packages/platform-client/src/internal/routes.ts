@@ -43,6 +43,7 @@
  * POST /internal/v1/runner/previews         runner.previews.create       the session token (SHW-2)
  * POST /internal/v1/runner/editor-settings  runner.webEditor.settings    the session token (SHW-6)
  * POST /internal/v1/runner/work             runner.allWork               the session token (CLI-8)
+ * …    /internal/v1/runner/shared-chats…    runner.sharedChats.…         the session token (SHW-4; `shared-chats.ts` lists the six)
  * GET  /internal/v1/runner/chat-moves/:moveId/content   runner.chatMoves.content   the session token (CLI-5)
  * POST /internal/v1/runner/chat-moves/:moveId/begin      runner.chatMoves.begin     the session token (CLI-6)
  * PUT  /internal/v1/runner/chat-moves/:moveId/parts/:part runner.chatMoves.part     the session token (CLI-6)
@@ -77,6 +78,10 @@ import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPerson
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
 import { ALL_WORK_ROUTE, RunnerAllWork, RunnerAllWorkAnswer } from './all-work.ts'
+import {
+  RunnerSharedChatCopy, RunnerSharedChatFileTaken, RunnerSharedChats, RunnerSharedChatTell, RunnerSharedChatTold, SHARED_CHAT_FILE_BYTES, SHARED_CHAT_TELL_BYTES, SHARED_CHATS_ROUTE,
+  SharedChatFileParams, SharedChatGone, SharedChatParams, SharedChatTaken, SharedChatWordsKnown, SharedChatWordsParams,
+} from './shared-chats.ts'
 import {
   RunnerChatMoveBeginRequest, RunnerChatMoveBeginResponse, RunnerChatMoveContentQuery, RunnerChatMoveFinishResponse, RunnerChatMoveParams, RunnerChatMovePartParams,
   RunnerChatMovePartQuery, RunnerChatMovePartResponse,
@@ -294,6 +299,67 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${ALL_WORK_ROUTE}`,
     body: RunnerAllWork,
     response: RunnerAllWorkAnswer,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // SHW-4: the copy of a chat that is shared alone (internal/shared-chats.ts).
+  'runner.sharedChats.list': defineRoute({
+    id: 'runner.sharedChats.list',
+    method: 'GET',
+    path: `/internal/v1/runner/${SHARED_CHATS_ROUTE}`,
+    response: RunnerSharedChats,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.sharedChats.copy': defineRoute({
+    id: 'runner.sharedChats.copy',
+    method: 'GET',
+    path: `/internal/v1/runner/${SHARED_CHATS_ROUTE}/:sharedChatId`,
+    params: SharedChatParams,
+    response: RunnerSharedChatCopy,
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.sharedChats.tell': defineRoute({
+    id: 'runner.sharedChats.tell',
+    method: 'POST',
+    path: `/internal/v1/runner/${SHARED_CHATS_ROUTE}/:sharedChatId`,
+    params: SharedChatParams,
+    body: RunnerSharedChatTell,
+    response: RunnerSharedChatTold,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: SHARED_CHAT_TELL_BYTES,
+  }),
+  'runner.sharedChats.file': defineRoute({
+    id: 'runner.sharedChats.file',
+    method: 'PUT',
+    path: `/internal/v1/runner/${SHARED_CHATS_ROUTE}/:sharedChatId/files/:key`,
+    params: SharedChatFileParams,
+    response: RunnerSharedChatFileTaken,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: SHARED_CHAT_FILE_BYTES,
+    rawBody: { contentTypes: [TRANSFER_CONTENT_TYPE], timeoutSeconds: TRANSFER_PART_TIMEOUT_SECONDS },
+  }),
+  'runner.sharedChats.gone': defineRoute({
+    id: 'runner.sharedChats.gone',
+    method: 'POST',
+    path: `/internal/v1/runner/${SHARED_CHATS_ROUTE}/:sharedChatId/gone`,
+    params: SharedChatParams,
+    response: SharedChatGone,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.sharedChats.taken': defineRoute({
+    id: 'runner.sharedChats.taken',
+    method: 'POST',
+    path: `/internal/v1/runner/${SHARED_CHATS_ROUTE}/words/:wordsId/taken`,
+    params: SharedChatWordsParams,
+    body: SharedChatTaken,
+    response: SharedChatWordsKnown,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

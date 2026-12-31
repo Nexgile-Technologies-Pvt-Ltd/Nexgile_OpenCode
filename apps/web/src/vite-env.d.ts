@@ -49,6 +49,18 @@ declare module 'virtual:nexgile-guides' {
 }
 
 /** The strings the build keeps out of the shell's locale chunk (build/locale-split.ts); empty in the development server. */
+/** EVR-5: the texts of the other languages, in the parts of the English ones (build/languages.ts). */
+declare module 'virtual:nexgile-locales' {
+  const languages: Readonly<Record<string, Readonly<Record<string, () => Promise<{ default: Record<string, string> } | void>>>>>
+  export default languages
+}
+
+/** EVR-5: how far each language is, for the page of the languages. */
+declare module 'virtual:nexgile-locales-state' {
+  const state: { stay: readonly string[]; languages: Readonly<Record<string, { texts: number; translated: number; changed: number; refused: number }>> }
+  export default state
+}
+
 declare module 'virtual:nexgile-locale-en-app' {
   const messages: Record<string, string>
   export default messages

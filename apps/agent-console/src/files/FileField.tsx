@@ -58,6 +58,14 @@ export function useFileDesk(area: string, rules: FileRules | null, classOf?: Fil
   const files = useMemo(() => new FilesOnTheirWay({ client, connection, area, classOf: () => asked.current?.() }), [client, connection, area])
   const known = useSyncExternalStore(files.subscribe, files.get, files.get)
   useEffect(() => () => files.removeAll(), [files])
+  const isBusy = [...known.values()].some(({ state }) => state === 'waits' || state === 'sends' || state === 'broken')
+  useEffect(() => {
+    if (!isBusy) return
+    // the browser asks before the page is closed or loaded again: a large file may be almost there
+    const ask = (event: BeforeUnloadEvent): void => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [isBusy])
   const isOn = rules !== null
   useEffect(() => {
     if (!isOn) return
@@ -244,7 +252,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
           </div>
         )}
         {file.linked?.stays && <p className="text-label break-words text-secondary">{t('sending.stays', { place: visible(file.linked.place) })}</p>}
-        {state === 'sends' && file.wentOnAt !== null && <p className="text-label break-words text-secondary">{wentOnText(texts, file.wentOnAt)}</p>}
+        {state === 'sends' && file.wentOnAt !== null && <p className="text-label break-words text-secondary">{wentOnText(texts, file.wentOnAt, file.isFromBefore)}</p>}
         {state === 'broken' && (
           <div className="flex flex-wrap items-center gap-2 text-label">
             <p className="min-w-40 flex-1 break-words">{t(file.isNoRoom ? 'sending.noRoom' : 'sending.broken')}</p>

@@ -323,7 +323,7 @@ TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real
 - Names in Arabic, Chinese, Japanese and other scripts.
 - Some names, user names and addresses whose parts stand in two short lines (17 of 664 values stay readable in a quoted mail with 40 signs a line, 4 in the plain text).
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
-- About every seventh organisation and job, as the numbers above say: most often a firm whose name is made of plain words ("The Paper Boat", "Zum Alten Bahnhof"), and a job that is only spoken of ("the treasurer is against it").
+- About every tenth region, organisation and job, as the numbers above say: most often a firm whose name is made of plain words ("The Paper Boat", "Zum Alten Bahnhof"), and a job that is only spoken of ("the treasurer is against it").
 - A town or a country that somebody is called like, now and then the other way round: "Florian und Regina heiraten" hides a town.
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
 - A year alone, a quarter, a season and "the day after", with the kind `date`. How long something takes, with the kind `time`.

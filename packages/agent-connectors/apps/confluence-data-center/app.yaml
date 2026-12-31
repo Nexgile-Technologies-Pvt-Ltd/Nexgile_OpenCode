@@ -535,8 +535,8 @@ actions:
       en: 'Its name, what it is for and its first page.'
       de: 'Name, Zweck und erste Seite.'
     words:
-      en: [what a space is for, description of a space, home page of a space, first page of a space]
-      de: [wozu ist ein Bereich da, Beschreibung eines Bereichs, Startseite eines Bereichs, erste Seite eines Bereichs]
+      en: [what a space is for, description of a space, home page of a space, first page of a space, what is this space about]
+      de: [wozu ist ein Bereich da, Beschreibung eines Bereichs, Startseite eines Bereichs, erste Seite eines Bereichs, worum geht es in dem Bereich]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-spacekey-get
     changes: false
     right: [read]
@@ -555,8 +555,8 @@ actions:
       en: 'Open to everybody whom Confluence lets into a new one, or private to the account of the connection. "template" is the key of a kind of space, and only a site with roles in the cloud takes it.'
       de: 'Offen für alle, die Confluence in einen neuen lässt, oder privat für das Konto der Verbindung. „template“ ist der Schlüssel einer Bereichsart. Nur eine Cloud-Site mit Rollen nimmt ihn an.'
     words:
-      en: [new space, open a wiki for a project, space for a team, private space]
-      de: [neuer Bereich, Wiki für ein Projekt anlegen, Bereich für ein Team, privater Bereich]
+      en: [new space, open a wiki for a project, space for a team, private space, create a space for the project, new area for a team]
+      de: [neuer Bereich, Wiki für ein Projekt anlegen, Bereich für ein Team, privater Bereich, einen neuen Bereich für das Projekt anlegen]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-post
     changes: true
     undo: null
@@ -588,8 +588,8 @@ actions:
       en: 'Its name, what it is for and which page comes first. The key stays.'
       de: 'Name, Zweck und welche Seite zuerst kommt. Der Schlüssel bleibt.'
     words:
-      en: [rename a space, another first page for a space, describe a space]
-      de: [Bereich umbenennen, andere Startseite für einen Bereich, Bereich beschreiben]
+      en: [rename a space, another first page for a space, describe a space, rename the space]
+      de: [Bereich umbenennen, andere Startseite für einen Bereich, Bereich beschreiben, den Bereich umbenennen]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-spacekey-put
     changes: true
     undo: null
@@ -618,8 +618,8 @@ actions:
       en: 'As a tree: each page is followed by those below it, and "level" says how deep it stands. A folder is in it too.'
       de: 'Als Baum: Auf jede Seite folgen die darunter, und „level“ sagt, wie tief sie steht. Auch ein Ordner steht darin.'
     words:
-      en: [page tree, table of contents of a space, all pages of a space, structure of the wiki]
-      de: [Seitenbaum, Inhaltsverzeichnis eines Bereichs, alle Seiten eines Bereichs, Aufbau des Wikis]
+      en: [page tree, table of contents of a space, all pages of a space, structure of the wiki, which pages does the space have]
+      de: [Seitenbaum, Inhaltsverzeichnis eines Bereichs, alle Seiten eines Bereichs, Aufbau des Wikis, welche Seiten hat der Bereich]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-space/#api-rest-api-space-spacekey-content-type-get
     changes: false
     right: [read]
@@ -675,8 +675,8 @@ actions:
       en: 'Those that have all the labels, or with "anyOfThem" one of them. The one that was changed last comes first.'
       de: 'Die alle Labels haben, oder mit „anyOfThem“ eines davon. Das zuletzt Geänderte zuerst.'
     words:
-      en: [pages with a label, everything tagged with a word, posts with a label]
-      de: [Seiten mit einem Label, alles mit einem Schlagwort, Beiträge mit einem Label]
+      en: [pages with a label, everything tagged with a word, posts with a label, pages with this label]
+      de: [Seiten mit einem Label, alles mit einem Schlagwort, Beiträge mit einem Label, Seiten mit diesem Stichwort]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-search-get
     changes: false
     right: [read]
@@ -713,8 +713,8 @@ actions:
       en: 'The one that was changed last comes first.'
       de: 'Der zuletzt geänderte zuerst.'
     words:
-      en: [news in the wiki, search the blog, announcements, posts of a colleague]
-      de: [Neuigkeiten im Wiki, im Blog suchen, Ankündigungen, Beiträge eines Kollegen]
+      en: [news in the wiki, search the blog, announcements, posts of a colleague, what is new in the blog]
+      de: [Neuigkeiten im Wiki, im Blog suchen, Ankündigungen, Beiträge eines Kollegen, was ist neu im Blog]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-search-get
     changes: false
     right: [read]
@@ -785,8 +785,8 @@ actions:
       en: 'The text is Markdown, as that of a page. Everybody who may open the space sees it at once.'
       de: 'Der Text ist Markdown, wie der einer Seite. Alle, die den Bereich öffnen dürfen, sehen ihn sofort.'
     words:
-      en: [write news, announce something in the wiki, publish a post, weekly news]
-      de: [Neuigkeit schreiben, etwas im Wiki ankündigen, Beitrag veröffentlichen, Wochennachrichten]
+      en: [write news, announce something in the wiki, publish a post, weekly news, write a news article, announce something in the blog, write a blog post for the space]
+      de: [Neuigkeit schreiben, etwas im Wiki ankündigen, Beitrag veröffentlichen, Wochennachrichten, einen Blogbeitrag schreiben, Neuigkeit im Blog bekannt geben, Artikel für den Bereich schreiben]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-post
     changes: true
     undo: delete-post
@@ -890,8 +890,8 @@ actions:
       en: 'The newest first: who changed it, when, and what they wrote about it.'
       de: 'Die neueste zuerst: wer sie geändert hat, wann, und was dazu geschrieben wurde.'
     words:
-      en: [history of a page, who changed a page, older versions, changes of a guideline]
-      de: [Verlauf einer Seite, wer hat eine Seite geändert, ältere Versionen, Änderungen einer Richtlinie]
+      en: [history of a page, who changed a page, older versions, changes of a guideline, who changed the page and when, show the older versions of a page]
+      de: [Verlauf einer Seite, wer hat eine Seite geändert, ältere Versionen, Änderungen einer Richtlinie, wer hat die Seite wann geändert, die älteren Fassungen einer Seite zeigen]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-id-get
     changes: false
     right: [read, people]
@@ -951,8 +951,8 @@ actions:
       en: 'Line by line: "-" stands before a line that is gone, and "+" before one that is new. Without "with", the version is held against the one of now.'
       de: 'Zeile für Zeile: „-“ steht vor einer Zeile, die weg ist, und „+“ vor einer neuen. Ohne „with“ wird mit der Version von jetzt verglichen.'
     words:
-      en: [what is different, what changed on a page, difference between versions, diff]
-      de: [was ist anders, was hat sich auf einer Seite geändert, Unterschied zwischen Versionen, Diff]
+      en: [what is different, what changed on a page, difference between versions, diff, what is different between two versions, what was changed since last week]
+      de: [was ist anders, was hat sich auf einer Seite geändert, Unterschied zwischen Versionen, Diff, was ist zwischen zwei Fassungen anders, was wurde seit letzter Woche geändert]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-id-get
     changes: false
     right: [read, people]
@@ -979,8 +979,8 @@ actions:
       en: 'Makes a new version with the title and the text of the old one, and a note that says which. Every version stays, so the way back is the same action with the version of before.'
       de: 'Macht eine neue Version mit Titel und Text der alten und einem Vermerk, welche das ist. Jede Version bleibt, also führt dieselbe Aktion mit der Version von vorher wieder zurück.'
     words:
-      en: [restore an old version, undo the changes of a page, bring back the old text]
-      de: [alte Version wiederherstellen, Änderungen einer Seite zurücknehmen, alten Text zurückholen]
+      en: [restore an old version, undo the changes of a page, bring back the old text, return to yesterday's version of the page, bring back the earlier text of the page, take the page back to how it was]
+      de: [alte Version wiederherstellen, Änderungen einer Seite zurücknehmen, alten Text zurückholen, zur gestrigen Fassung der Seite zurück, früheren Text der Seite zurückholen, "die Seite wieder so machen, wie sie war", Änderungen an einer Seite rückgängig machen]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
     changes: true
     undo: null
@@ -1006,8 +1006,8 @@ actions:
       en: 'Who is named at the page itself, and which pages above it are closed: whoever is not named there does not get in either.'
       de: 'Wer an der Seite selbst genannt ist und welche Seiten darüber geschlossen sind: Wer dort nicht genannt ist, kommt auch hier nicht hinein.'
     words:
-      en: [restrictions of a page, who can see a page, is this page public, who can edit a page]
-      de: [Einschränkungen einer Seite, wer kann eine Seite sehen, ist diese Seite offen, wer kann eine Seite bearbeiten]
+      en: [restrictions of a page, who can see a page, is this page public, who can edit a page, who is allowed to open the page]
+      de: [Einschränkungen einer Seite, wer kann eine Seite sehen, ist diese Seite offen, wer kann eine Seite bearbeiten, wer darf die Seite öffnen]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-restrictions/#api-rest-api-content-id-restriction-byoperation-get
     changes: false
     right: [read, people]
@@ -1024,8 +1024,8 @@ actions:
       en: 'Those in "mayOpen" read it, and those in "mayChange" change it too. Without "mayOpen", everybody goes on reading it. The account of the connection keeps both, so that this can be taken back.'
       de: 'Wer in „mayOpen“ steht, liest sie, wer in „mayChange“ steht, ändert sie auch. Ohne „mayOpen“ lesen sie weiter alle. Das Konto der Verbindung behält beides, damit sich das zurücknehmen lässt.'
     words:
-      en: [close a page, make a page confidential, only the board may read it, lock a page, limit who can edit]
-      de: [Seite sperren, Seite vertraulich machen, nur die Leitung darf sie lesen, Seite schließen, Bearbeiten einschränken]
+      en: [close a page, make a page confidential, only the board may read it, lock a page, limit who can edit, only the managers may see the page, hide the page from the others, nobody but some people should read the page]
+      de: [Seite sperren, Seite vertraulich machen, nur die Leitung darf sie lesen, Seite schließen, Bearbeiten einschränken, nur die Leitung darf die Seite sehen, die Seite vor anderen verbergen, außer einigen soll niemand die Seite lesen]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-restrictions/#api-rest-api-content-id-restriction-put
     changes: true
     undo: open-page-again
@@ -1055,8 +1055,8 @@ actions:
       en: 'Everybody who may open the space opens the page. When a page above it is closed, it stays closed for whoever is not named there.'
       de: 'Alle, die den Bereich öffnen dürfen, öffnen die Seite. Ist eine Seite darüber geschlossen, bleibt sie für alle zu, die dort nicht genannt sind.'
     words:
-      en: [remove the restrictions, unlock a page, everybody may read it again]
-      de: [Einschränkungen aufheben, Seite entsperren, alle dürfen sie wieder lesen]
+      en: [remove the restrictions, unlock a page, everybody may read it again, everybody may see the page again]
+      de: [Einschränkungen aufheben, Seite entsperren, alle dürfen sie wieder lesen, alle dürfen die Seite wieder sehen]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-restrictions/#api-rest-api-content-id-restriction-put
     changes: true
     undo: restrict-page
@@ -1079,8 +1079,8 @@ actions:
       en: 'Those at some words of the page that nobody has settled yet, each followed by its answers. "about" has the words.'
       de: 'Die an einzelnen Wörtern der Seite, die noch niemand erledigt hat, jeweils mit ihren Antworten. In „about“ stehen die Wörter.'
     words:
-      en: [inline comments, open remarks in a document, review notes, what is still to be settled]
-      de: [Inline-Kommentare, offene Anmerkungen im Dokument, Anmerkungen aus der Prüfung, was ist noch zu klären]
+      en: [inline comments, open remarks in a document, review notes, what is still to be settled, remarks at a sentence of the page]
+      de: [Inline-Kommentare, offene Anmerkungen im Dokument, Anmerkungen aus der Prüfung, was ist noch zu klären, Anmerkungen an einem Satz der Seite]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-child-content/#api-rest-api-content-id-child-comment-get
     changes: false
     right: [read, people]
@@ -1103,8 +1103,8 @@ actions:
       en: 'At its place in the text. Everybody who sees the page reads it.'
       de: 'An ihrer Stelle im Text. Wer die Seite sieht, liest die Antwort.'
     words:
-      en: [reply to an inline comment, answer a remark, respond to a review]
-      de: [auf einen Inline-Kommentar antworten, Anmerkung beantworten, auf eine Prüfung antworten]
+      en: [reply to an inline comment, answer a remark, respond to a review, answer the remark in the text]
+      de: [auf einen Inline-Kommentar antworten, Anmerkung beantworten, auf eine Prüfung antworten, auf die Anmerkung im Text antworten]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-post
     changes: true
     undo: delete-comment
@@ -1210,8 +1210,8 @@ actions:
       en: 'With everything below it. Into another space only with "toSpace", and then a person says yes first. A page that is closed because of a page above it does not leave that page.'
       de: 'Mit allem darunter. In einen anderen Bereich nur mit „toSpace“, und dann stimmt zuerst eine Person zu. Eine Seite, die wegen einer Seite darüber geschlossen ist, verlässt diese nicht.'
     words:
-      en: [put a page somewhere else, reorder pages, another parent page, sort the page tree]
-      de: [Seite woanders einordnen, Seiten umsortieren, andere übergeordnete Seite, Seitenbaum ordnen]
+      en: [put a page somewhere else, reorder pages, another parent page, sort the page tree, put the page below another one, hang the page under another page]
+      de: [Seite woanders einordnen, Seiten umsortieren, andere übergeordnete Seite, Seitenbaum ordnen, die Seite unter eine andere hängen, Seite an eine andere Stelle legen]
     docs: https://developer.atlassian.com/server/confluence/rest/v10223/api-group-content-resource/#api-rest-api-content-contentid-put
     changes: true
     undo: move-page-back

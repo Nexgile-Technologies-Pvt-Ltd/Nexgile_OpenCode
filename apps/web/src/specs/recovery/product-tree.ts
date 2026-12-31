@@ -198,7 +198,10 @@ export interface FoundDifference {
   feature: RecoveryFeature
   text: string
 }
-export const differencesOf = (features: readonly RecoveryFeature[]): FoundDifference[] => features.filter((f) => f.state === 'in').flatMap((feature) => feature.differences.map(({ text }) => ({ feature, text })))
+/** What a feature's sources say differently, without what was there when an earlier run wrote its page (WLK-3): that run's report has it. */
+export const newDifferences = (f: Pick<RecoveryFeature, 'differences'>): RecoveryFeature['differences'] => f.differences.filter((d) => !d.known)
+export const differencesOf = (features: readonly RecoveryFeature[]): FoundDifference[] => features.filter((f) => f.state === 'in').flatMap((feature) => newDifferences(feature).map(({ text }) => ({ feature, text })))
+export const countKnown = (features: readonly RecoveryFeature[]): number => features.reduce((n, f) => n + (f.state === 'in' ? f.differences.length - newDifferences(f).length : 0), 0)
 
 // ---- a product that was planned before its code ----
 

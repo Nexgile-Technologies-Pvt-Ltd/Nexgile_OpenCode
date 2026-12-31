@@ -63,7 +63,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 
 ### Ways in from outside
 
-Each of these ways is off until somebody switches it on, and behind each hold the same rights, limits and approvals. [The table of all ways in](../security/agents-threat-model.md#the-ways-in) says who is known there by what.
+Each of these ways is off until somebody switches it on, and behind each hold the same rights, limits and approvals. [The table of all ways in](../security/agents-threat-model.md#the-ways-in) says who is known there by what. [255 tries](../security/agent-tries.md) to get around them, over twelve of these ways, stand there with what happened.
 
 | What can still happen | What you can do |
 | --- | --- |
@@ -161,6 +161,48 @@ An area can let programs run, in a [sealed box](sealed-box.md): to add up a tabl
 | Your machine has no gVisor. Then only the kernel of the machine stands around a program | Let only programs run that your own people have written. The Runtime refuses those of an agent there by itself |
 | A program may reach a site that its step names, and sends it everything that it has | Name only sites that may hear the data of the case. The [content checks](content-checks.md) look at the program and its files before |
 | The program calculates something else than somebody wanted | Treat its result like that of an agent: a rule or a person decides about what is paid. An amount that nothing but the program of an agent says [waits for a person](calculate.md) in any case |
+
+## Before you switch on a part
+
+An administrator turns the [parts of an area](new-parts.md) on, one by one. Each part opens a little more than before. This is the first thing to think of for each one; the numbers lead to the rows above.
+
+| Part | What it opens | Before you switch it on |
+| --- | --- | --- |
+| [Addresses for events on a page](event-addresses.md) | Another system can start work, and whoever has its secret can do the same (E1) | A secret for each sender. A limit for the runs that an event starts |
+| [Alerts](alerts.md) | Names of agents and numbers go to a mailbox or a chat (S5) | Name addresses that belong to a team, and not to one person who may leave |
+| [Changing settings](area-settings.md) | Administrators change the area on a page, without the file of the server (Z5) | Have two administrators at least: what matters most needs [a second one](area-settings.md#change-agree-go-back) who agrees |
+| [Channels](channels.md) | The rights of a person come with their account in the chat program (N1) | Say up to which amount an approval may be answered there |
+| [Chat](conversations.md) | People write what they like, and the agent hears it (O1, N10) | Say after how many days a message goes (`messageDays`) |
+| [Computers for agents](computer.md) | The agent works on pages that somebody else has made (N11) | An account with few rights on each site. Leave the yes of a person before each sending on |
+| [Connections](ready-connections.md) | An administrator connects a business system without the file of the server (O2, S2) | Name the hosts that are allowed (`connectionHosts`), and use an account with few rights |
+| [Every sentence with a source](sources-of-answers.md) | Nothing new. It finds a sentence without a source, and it can be wrong like every judge (O7) | Say who decides when too few sentences have one |
+| [Files](files.md) | A file from outside comes to an agent and to the computers of your people (N5, S10, S14) | Name a program that looks for viruses |
+| [Finding runs](console.md) | Nothing new. Everybody finds only the runs that they may read | Nothing |
+| [For programs](programs.md) | A program follows runs, and the Runtime calls addresses of yours (N4, N9) | A key for each program, with an end. Only hosts that you know |
+| [Hosted Runtime](trial-runtime.md) | The area lies with somebody else (P8) | Type no real data |
+| [Knowledge bases](knowledge-bases.md) | Agents answer from what others have written (O7, N6) | An owner for each base who approves a new version |
+| [Limits](budgets.md) | Nothing new. It makes the damage smaller (O6, D3) | Set the limit of the area first |
+| [Models for new agents](models.md#studio-proposes-one) | Studio hears what the models of the area cost and can do, and a try costs money at their vendors (P7) | Switch it on only in an area for tests |
+| [More of MCP](mcp.md) | A server of tools may ask people something and send files (O2, O3) | Connect only servers that you would trust without an agent |
+| [Other agents](other-agents.md) | Agents of other companies answer yours, and give them work (N2, N3) | Hide personal data in the connection. Offer only workflows with small limits |
+| [Outside index](company-index.md) | Agents answer from a store that somebody else may write to, or your documents lie in one more place (O7, S2) | Let only the program that fills it write there |
+| [Overview of the changes](audit-overview.md) | Nothing new. It counts what is on the page "Changes" already | Nothing |
+| [People outside and repeated runs](outside-answers.md) | Somebody without an account answers a question or says yes by email (N7) | Allow only the domains that you need. Ask one of you as well before something final |
+| [Public agents](public-agents.md) | Everybody can write to an agent (N14) | A budget of its own, and tools that read little and change nothing without a proof |
+| [Quality](quality.md) | A model reads runs again to judge them, and may be wrong (S3) | Choose a judge at a vendor that may see the cases |
+| [Questions](questions.md) | An agent reads tables of a database (R3, S3) | Approve only tables whose rows everybody may see who may ask, or let each person ask with their own account |
+| [Questions over several documents](knowledge-facts.md) | A model writes down what the documents say about things and people, and agents believe it (O7, S3) | Let somebody look at the facts before they count. Choose only documents that this model may see |
+| [Questions about runs](run-questions.md) | A model gets the question and the numbers, and never the text of a case (S3) | Nothing |
+| [Reports of the use of agents](usage.md) | Finance sees who used how much (S4) | Where nobody is to see what one person has used, write `byPerson: false` before the first day |
+| [Rules of the organization](content-rules.md) | Two people in Studio can change what is allowed in every area (P10) | Keep what matters most in the settings of the areas too |
+| [Schedules on a page](schedules.md) | Work starts without a person, also when nobody looks (D3) | A limit of runs at a time. Say who hears about a failed one |
+| [Sealed box](sealed-box.md) | Code that an agent wrote runs on a machine of yours (N8) | A machine on which nothing else runs |
+| [Several models for each role](models.md) | The same text can go to a second vendor when the first one is away (S3) | A contract with each vendor of the list |
+| [Short tours](tours.md) | Nothing new. It shows people where things are | Nothing |
+| [Signs of life](connect-studio.md) | Each agent is asked something once an hour, and that costs a little (P6) | Nothing |
+| [The web](web.md) | Agents read pages that anybody can write (O1, O5) | Name the sites. Give the same agent no secrets and no customer data |
+| [Values of workflows](kept-values.md) | What one run keeps, the next one believes (N10, N13, S13) | Look at the page "Memory" from time to time |
+| [Workbenches for agents](workbench.md) | An agent runs commands, and can send what it has to the allowed sites (N12, N17) | Allow no site that it does not need. Name packages one by one |
 
 ## Before the first real case
 

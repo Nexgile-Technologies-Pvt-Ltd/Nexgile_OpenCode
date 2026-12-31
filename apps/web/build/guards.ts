@@ -77,6 +77,8 @@ export interface BundleReport {
   coworkLocales: BundleSizes
   /** The strings of the settings and the account, which load with those pages and with no other. */
   settingsLocales: BundleSizes
+  /** EVR-5: the texts of each other language, all parts together, by its code in small letters. */
+  languages: Record<string, BundleSizes>
 }
 
 function sizesOf(bundle: Rolldown.OutputBundle, fileNames: Iterable<string>): BundleSizes {
@@ -96,6 +98,8 @@ function sizesOf(bundle: Rolldown.OutputBundle, fileNames: Iterable<string>): Bu
 
 const isLocaleChunk = (fileName: string) => /(?:^|\/)locale-[a-z-]+-[\w-]+\.js$/.test(fileName)
 
+/** EVR-5: a part of another language (build/languages.ts), which only its readers load. */
+const isOtherLanguage = (fileName: string) => /(?:^|\/)locale-lang-/.test(fileName)
 const isSpecsLocale = (fileName: string) => /(?:^|\/)locale-en-specs-/.test(fileName)
 const isStudioLocale = (fileName: string) => /(?:^|\/)locale-en-studio-/.test(fileName)
 const isCoworkLocale = (fileName: string) => /(?:^|\/)locale-en-cowork-/.test(fileName)
@@ -140,7 +144,9 @@ export function bundleReport(bundle: Rolldown.OutputBundle, appModule = '/packag
     const item = bundle[name]
     return item?.type === 'chunk' ? item.imports.filter(isLocaleChunk) : []
   }))
-  const localeChunks = chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)
+  const everyLocale = chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)
+  const localeChunks = everyLocale.filter(name => !isOtherLanguage(name))
+  const languages = Map.groupBy(everyLocale.filter(isOtherLanguage), name => /locale-lang-([a-z-]+)-(?:shell|app|cowork|settings)-/.exec(name)?.[1] ?? name)
   return {
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
@@ -150,6 +156,7 @@ export function bundleReport(bundle: Rolldown.OutputBundle, appModule = '/packag
     studioLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isStudioLocale(name))),
     coworkLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isCoworkLocale(name))),
     settingsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSettingsLocale(name))),
+    languages: Object.fromEntries([...languages].map(([code, names]) => [code, sizesOf(bundle, names)])),
   }
 }
 

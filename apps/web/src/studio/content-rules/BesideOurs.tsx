@@ -102,7 +102,7 @@ export function Beside({ compared: { name, service, region, hasNoKey, least, tex
         {place && <span className={`rounded-full px-2.5 py-0.5 text-label-sm font-medium wrap-anywhere ${hasNoKey ? 'bg-success-tint text-success' : 'bg-fill-selected text-secondary'}`}>{place}</span>}
       </div>
       <p className="rounded-md bg-sunken px-3 py-2 text-label-sm wrap-anywhere">{text}</p>
-      <div className="max-h-[26rem] min-w-0 overflow-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={title} tabIndex={0}>
+      <div className="min-w-0 overflow-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-h-[26rem]" role="region" aria-label={title} tabIndex={0}>
         <table role="table" aria-label={title} className="w-full border-collapse text-start text-label-sm max-sm:block" data-beside-rows={rows.length}>
           <thead role="rowgroup" className="sticky top-0 bg-raised max-sm:sr-only">
             <tr role="row" className="text-secondary">

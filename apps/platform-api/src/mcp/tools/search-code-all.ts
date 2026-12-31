@@ -1,13 +1,14 @@
 /**
  * `search_code_all` (RPO-5.2, docs/cloud/code-index.md "Searching all repositories"): words in the code of every
- * repository that is connected to the chat's project, open or not. The agent workspace's runner searches the indexes it
- * keeps; a hit names the repository, the file and the line, says whether the repository is open now, and of which commit
- * its index is. The agent then opens the repository (`open_repository`) to read it.
+ * repository that is connected to the chat's project, open or not. The platform searches the indexes it has (WIS-1), the
+ * agent workspace's runner the ones that are open there and those the platform has none of; a hit names the repository,
+ * the file and the line, says whether the repository is open now, and of which commit its index is. The agent then opens
+ * the repository (`open_repository`) to read it.
  *
  * Who may: as `open_repository`, while the kill switch `specs.search_all_code` is on too. Repositories the person who
  * asks may not read (BRN-4) are left out before the runner is asked, and named as not read.
  *
- * A repository that nobody opened yet has no index: the runner reads it for the first time then, one after another. A
+ * A repository without any index: the runner reads it for the first time then, one after another. A
  * call waits up to `SEARCH_WAIT_MS` for them, then says how many are left, and the agent calls again. The answer's note
  * (`code_read.search`) tells the person how many were searched. The query and what was found never go to a log.
  *
@@ -17,9 +18,10 @@
 import { CODE_SEARCH_NAMED_MAX, type AgentChatCodeSearch, type RepositoryNotRead } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { withCodeNames, type TermCodeName } from '@nexgile/spec-model/terms'
-import { searchReading, type SearchedCode } from '../../code-index/reading.ts'
+import { searchProjectCode } from '../../code-index/hosted/search/for-projects.ts'
+import type { SearchedCode } from '../../code-index/reading.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
-import { noteSearched } from '../../specs/agent-chat/code-read.ts'
+import { noteSearched, openInChat } from '../../specs/agent-chat/code-read.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
 import { usableTerms } from '../../specs/terms.ts'
@@ -140,7 +142,8 @@ export const searchCodeAllTool = defineSpecsTool(
     if (!org) throw new McpToolFailure('forbidden', ENDED)
     const { terms, ...place } = await inOrg(deps, ctx, org, 'search_code_all', async (tx) => {
       const at = await turnPlace(tx, turn, userId)
-      return { ...at, terms: await usableTerms(tx, { flagEnabled: (key, scope) => deps.app.flags.isEnabled(key, scope) }, at.projectId, userId) }
+      const openIds = deps.app.hostedCode.isOn(turn.orgId) ? await openInChat(tx, turn.chatId, at.workspaceId) : []
+      return { ...at, openIds, terms: await usableTerms(tx, { flagEnabled: (key, scope) => deps.app.flags.isEnabled(key, scope) }, at.projectId, userId) }
     })
     noteScope(ctx, org, place.projectId)
     if (place.connected.length === 0) throw new McpToolFailure('not_found', 'The project has no connected repository.')
@@ -161,7 +164,7 @@ export const searchCodeAllTool = defineSpecsTool(
     if (readable.length > 0) {
       await note({ state: 'running', repositories: readable.length, searched: 0, reading: 0, failed: 0, failedNames: [] })
       try {
-        found = await searchReading({ runnerCalls: deps.app.runnerCalls }, { orgId: turn.orgId, workspaceId: place.workspaceId, userId, repositoryIds: readable.map((r) => r.id), query, session: `chat:${turn.chatId}`, waitMs: SEARCH_WAIT_MS })
+        found = await searchProjectCode(deps.app, { orgId: turn.orgId, projectId: place.projectId, workspaceId: place.workspaceId, userId, repositoryIds: readable.map((r) => r.id), openIds: place.openIds, query, session: `chat:${turn.chatId}`, waitMs: SEARCH_WAIT_MS })
       } catch (err) {
         if (!(err instanceof RunnerCallError)) throw err
         await note(null)

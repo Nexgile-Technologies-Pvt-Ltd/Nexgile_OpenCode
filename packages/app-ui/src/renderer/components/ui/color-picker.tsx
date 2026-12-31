@@ -42,11 +42,11 @@ export function ColorPicker({
   presets,
   fallbackColor = '#6366f1',
   triggerClassName,
-  ariaLabel = 'Pick color',
+  ariaLabel,
   align = 'start',
   trigger,
   onClear,
-  clearLabel = 'Reset to default',
+  clearLabel,
 }: ColorPickerProps) {
   const { t } = useTranslation()
   const displayColor = value || fallbackColor
@@ -57,7 +57,7 @@ export function ColorPicker({
         {trigger ?? (
           <button
             type="button"
-            aria-label={ariaLabel}
+            aria-label={ariaLabel ?? t('colorPicker.pickColor')}
             className={cn(
               'h-7 w-7 rounded-md ring-1 ring-foreground/10 hover:ring-foreground/30 transition-shadow cursor-pointer',
               triggerClassName
@@ -127,7 +127,7 @@ export function ColorPicker({
               onClick={onClear}
               className="text-xs text-foreground/65 hover:text-foreground self-start mt-1"
             >
-              {clearLabel}
+              {clearLabel ?? t('colorPicker.resetToDefault')}
             </button>
           )}
         </div>

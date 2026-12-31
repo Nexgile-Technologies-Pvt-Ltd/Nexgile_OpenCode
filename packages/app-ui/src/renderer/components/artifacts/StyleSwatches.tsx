@@ -11,6 +11,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import { DESIGN_STYLES, getDesignStyle, type DesignStyleId } from '@nexgile/shared/artifacts/design-styles'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/useTheme'
 
@@ -41,7 +42,7 @@ export function StyleSwatches({ value, onChange, autoLabel }: { value: StyleChoi
                 'group relative flex cursor-pointer flex-col gap-1 rounded-md border border-default p-1 text-label-sm text-secondary hover:bg-fill-hover',
                 'has-[:checked]:border-accent has-[:checked]:bg-accent/10 has-[:checked]:font-medium has-[:checked]:text-foreground has-[:checked]:ring-1 has-[:checked]:ring-inset has-[:checked]:ring-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent',
               )}
-              title={style ? `${style.name}: ${style.mood}` : autoLabel ?? t('artifacts.makeNew.styleAutoHint')}
+              title={style ? `${style.name}: ${builtIn(style.mood)}` : autoLabel ?? t('artifacts.makeNew.styleAutoHint')}
               data-testid={`artifacts-style-${option}`}
             >
               <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)} className="sr-only" />

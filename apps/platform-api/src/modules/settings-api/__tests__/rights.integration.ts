@@ -19,12 +19,15 @@ interface There {
 /** One setting of every kind, and what somebody would like to make of it; what a test took away is made again. */
 const there = {} as Record<SettingsKind, There>
 async function setUp(): Promise<void> {
+  // the owner writes more here than a person may in a minute, and what is refused for that stays as the test before left it
+  w.clock.now += 10 * 60_000
   const who = await everything()
   for (const kind of SETTINGS_KIND_NAMES) {
     if (there[kind]) {
       const { is, first } = there[kind]
       // what the organisation has once stands again as it was: whether it uses AI, and who says who reads the code
       const now = settingsKind(kind).one ? await ask(who, 'PATCH', `/${kind}/org`, { value: first }, { 'if-match': '*' }) : await ask(who, 'GET', `/${kind}/${is.id}`)
+      if (now.status === 429) throw new Error(`${kind}: ${now.text}`)
       if (now.status === 200) {
         there[kind].is = now.body
         continue
@@ -69,7 +72,7 @@ describe('the role of the person', () => {
   /** What the pages keep from an editor and a viewer: the money, the secrets, the invitations, the roles, the sources. */
   const HIDDEN = {
     ...{ invitations: 'member.invite', groups: 'studio.people.manage', roles: 'role.manage', 'role-holders': 'role.manage', guests: 'guest.manage', 'company-domain': 'org.sso.manage', 'single-sign-on': 'org.sso.manage' },
-    ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', 'published-pages': 'org.update', addresses: 'org.addresses.manage' },
+    ...{ 'git-sign-ins': 'git.installation.manage', reviews: null, 'approval-rules': null, secrets: 'secret.org.read', 'network-systems': 'org.update', previews: 'org.update', 'published-pages': 'org.update', 'shared-chats': 'org.update', addresses: 'org.addresses.manage' },
     ...{ 'skills-library': 'skills.review', 'knowledge-connections': 'knowledge.connect', 'knowledge-sources': 'knowledge.connect', 'person-sources': 'org.update', 'publish-targets': 'knowledge.connect' },
     ...{ budgets: 'usage.read', 'group-budgets': 'usage.read', 'budget-raises': 'usage.read', 'group-choices': 'usage.read', 'agent-limits': 'org.update' },
     ...{ 'rule-sets': 'rules.manage', 'rule-places': 'rules.manage', 'message-rules': 'rules.manage', 'message-rules-for-all': 'rules.manage', 'machine-pools': 'machine.read' },

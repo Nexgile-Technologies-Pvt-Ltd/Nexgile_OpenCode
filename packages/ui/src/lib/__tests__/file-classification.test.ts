@@ -29,6 +29,7 @@ describe('classifyFile: every type of text the product reads opens in the app (#
     expect(classifyFile('a.json5').type).toBe('json')
     expect(classifyFile('a.mdx').type).toBe('markdown')
     expect(classifyFile('a.pdf').type).toBe('pdf')
+    expect(['a.glb', 'a.gltf', 'A.STL', 'a.obj'].map(name => classifyFile(name).type)).toEqual(['model', 'model', 'model', 'model'])
     expect(classifyFile('a.perl').canPreview).toBe(true)
     for (const path of ['a.zip', 'a.bin', 'a.docx', 'a.mp4', 'folder', '/Applications/Notes.app', 'my.folder/binary']) {
       expect(classifyFile(path)).toEqual({ type: null, canPreview: false })

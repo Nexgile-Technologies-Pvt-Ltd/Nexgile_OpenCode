@@ -170,6 +170,17 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   our answers follow them; to end those, stop the threads.
 - **Back on**: `bun run admin flags set cloud.comment_commands --enabled true --allow-org <slug> …`. Comments that were written in between start nothing.
 
+### cloud.terminal_program
+
+- **For one organisation**: `set cloud.terminal_program --enabled true --allow-org <slug>`. Its people see **Account**, **Terminal**, with the download of
+  the terminal program, and can sign in with it ([Sign in with a code](../cloud/oauth.md#sign-in-with-a-code)).
+- **When to take it away**: somebody uses the sign-in with a code to trick people into allowing a program that is not theirs, or the download is wrong.
+- **Command**: `bun run admin flags set cloud.terminal_program --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.terminal_program …` for all.
+- **What people see**: the page is gone, and a code is refused. Once nobody has the switch, the program hears that this address offers no sign-in with a code.
+- **What keeps working**: the program itself on each computer, and who is signed in. To end a sign-in, the person revokes the app under **Account**,
+  **Connected apps**; for all people see [OAuth](oauth.md).
+- **Back on**: `bun run admin flags set cloud.terminal_program --enabled true --allow-org <slug> …`.
+
 ### cloud.task_starts
 
 - **For one organisation**: `set cloud.task_starts --enabled true --allow-org <slug>`. It is off as well where `cloud.ai` is.
@@ -453,6 +464,21 @@ on for an organisation, a thread in a workspace can get a machine of its own ([t
 - **Before an older version of the platform is deployed**: turn it off and end every machine first. A version from before MCH-1 does not know the kind `thread` and
   does not delete their disks.
 
+### cloud.workstream_goal
+
+Not a kill switch: the rollout of goals that are a number (AUT-7, [the guide](../cloud/workstream-goals.md)), off by default. While it is on for an
+organisation, a workstream has the page **Goal**, and its workspace works for the goal each day or week.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.workstream_goal --enabled true --allow-org <slug> …`. Its workspaces need the
+  runner image of this version. Rounds wake a sleeping workspace, so they cost machine time as a scheduled task does.
+- **Turn it off when** rounds cost more than the week's money of their goals, begin work twice, or keep workspaces awake.
+  `bun run admin flags kill cloud.workstream_goal …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: the page is gone, its calls answer `FEATURE_DISABLED`, and no workspace begins a round or starts work for a goal: from its next
+  heartbeat on (30 seconds). A thread that works already goes on within the money of its week, and one that waits for the next week goes
+  on when that begins. Goals and their values stay in the workspace.
+- **How to see that it works**: `round <n> of its goal` in the runner's log for each round, and `workspace.workstream_goal_changed` in the audit log for
+  what people did.
+
 ### cloud.rule_sets
 
 Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,
@@ -477,6 +503,18 @@ organisation, a token with the scopes of the settings reads and writes what Owne
 - **What stops**: 403 `feature_disabled` for every route below `/config`, at once, and the pages say nothing about code any more. What was set stays as it
   is, and people change it on the pages as before.
 - **How to see that it works**: the rows of the audit log whose actor is an API token, and `settings.marked` for a setting that is kept in code.
+
+### cloud.languages
+
+Not a kill switch: the rollout of the app in other languages (EVR-5, [the guide](../translations.md)), off by default. While it is on for an organisation, its
+people choose the language of the app under Account, and an owner or admin the one it starts with. Specs and Studio stay in English.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.languages --enabled true --allow-org <slug> …`. The pages before the sign-in are in the
+  browser's language only when it is on for everybody.
+- **Turn it off when** a language says something wrong that people act on, or pages stay empty in it. `bun run admin flags kill cloud.languages …`, or
+  `--remove-allow-org <slug>` for one organisation. One wrong text is better repaired by itself ([the guide](../translations.md)).
+- **What stops**: every page, message and email is in English, for an open page after its next answer of `GET /api/v1/me`. What people chose stays stored.
+- **How to see that it works**: `GET /api/v1/me` of a person has `languages`, and `<html lang>` of their page is the language they chose.
 
 ### cloud.message_rules
 
@@ -3503,13 +3541,14 @@ owner or an admin of it turned the check on, too.
 
 Off by default until the owner turns it on (`set cloud.weakness_search --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.findings` too.
 
-- **When**: [searches of whole repositories](../cloud/code-searches.md) cost more than they should, take the places of other work, put many wrong findings into the list, or an
+- **When**: [searches of whole repositories](../cloud/code-searches.md), for weaknesses or [for speed, unused code, tests and barriers](../cloud/quality-searches.md), cost more than they should, take the places of other work, put many wrong findings into the list, or an
   agent of theirs reaches something that it must not (then also tell the security contact).
 - **Command and back on**: `set cloud.weakness_search --enabled false`, or `set cloud.weakness_search --deny-org <slug>` for one organisation, then
   `set cloud.weakness_search --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: the page Searches is not in Cowork, and "Scan now" is not on the page Security. Programs get 403 `feature_disabled`. A search that runs ends its questions within some
   seconds and stands still; what it cost by then is counted.
-- **What keeps working**: everything else. The list of findings with everything that searches found, reviews and scanners.
+- **What keeps working**: everything else. The list of findings with everything that searches found, reviews and scanners. The views of the four other searches stay as long as something of theirs is open.
+- **Only one of the five**: turn its schedule off in the settings of each repository. Taking away `cloud.code_graph` stops the search for unused code alone.
 - **After it is on again**: nobody has to do anything for the nights. A search that stood still goes on when somebody presses **Go on**, at the same place.
 
 ### cloud.incident_agent
@@ -3648,6 +3687,20 @@ Off by default until the owner turns it on (`set cloud.published_creations --ena
   their time is over. `publications.end` works whatever the switch says, so a page can be taken away for good.
 - **Less than all of it**: an administrator ends one page under **Published pages**, and says under **Settings, Published pages** how far people may publish. A narrower rule
   holds back the pages that go further at once (`nobody` closes all of them for visitors).
+
+### cloud.shared_chats
+
+Off by default until the owner turns it on (`set cloud.shared_chats --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: a [shared chat](../cloud/share-a-chat.md) shows somebody something that must not leave its workspace, a message of a reader does more than it may, or the copies
+  make platform-api or the runners slow.
+- **Command and back on**: `set cloud.shared_chats --enabled false`, or `set cloud.shared_chats --deny-org <slug>` for one organisation, then
+  `set cloud.shared_chats --enabled true`. It counts at the next flag read (10 seconds) on platform-api.
+- **What people see**: the page of a shared chat says that this is switched off, and one that is open closes within five seconds. **Share** is not at the chats. The routes
+  answer 403 `feature_disabled`, except the list of what is shared, ending it and the rule of the organisation.
+- **What keeps working**: the chats and their workspaces. What is shared stays as it is, with its day, and whoever shares it or an administrator can end it. The runners send
+  nothing while it is off, and bring the copies up to date when it is back. A message that waited for a workspace waits on.
+- **Less than all of it**: an administrator ends one shared chat, lets the organisation's people share for reading only, or not at all, under **Settings, Shared chats**.
 
 ### cloud.web_editor
 

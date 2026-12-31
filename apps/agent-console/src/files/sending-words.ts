@@ -36,8 +36,8 @@ export function howFarText({ t, language }: Pick<Texts, 't' | 'language'>, { siz
 }
 /** In steps in which nobody sees it jump. */
 const timeLeft = (t: Texts['t'], seconds: number): string => (seconds <= 90 ? t('sending.left.seconds', { count: Math.max(1, Math.ceil(seconds / 5)) * 5 }) : t('sending.left.minutes', { count: Math.ceil(seconds / 60) }))
-/** `41 MB`: where it went on after a break. */
-export const wentOnText = ({ t, language }: Pick<Texts, 't' | 'language'>, at: number): string => t('sending.wentOn', { at: at >= 1e6 ? `${Math.floor(at / 1e6)} MB` : sizeOf(language, at) })
+/** `41 MB`: where it went on after a break, or with what was here before the page was closed. */
+export const wentOnText = ({ t, language }: Pick<Texts, 't' | 'language'>, at: number, isFromBefore: boolean): string => t(isFromBefore ? 'sending.wentOn.before' : 'sending.wentOn', { at: at >= 1e6 ? `${Math.floor(at / 1e6)} MB` : sizeOf(language, at) })
 
 const PROBLEMS: Record<Exclude<FileProblem, 'kind' | 'too_large' | 'together'>, TextKey> = {
   empty: 'sending.problem.empty', two_kinds: 'sending.problem.twoKinds', unreadable: 'sending.problem.unreadable', name: 'sending.problem.name', virus: 'sending.problem.virus', changed: 'sending.problem.changed',

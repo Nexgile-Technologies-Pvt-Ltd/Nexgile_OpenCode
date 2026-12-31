@@ -181,7 +181,7 @@ export function MetersTable({ summary, personal }: { summary: Summary; personal:
   return (
     // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
     <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
-      <table className="w-full border-collapse text-left text-label-sm [&_tbody_tr:hover]:bg-fill-hover sm:[&_td]:py-3 max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5 max-sm:[&_th]:[overflow-wrap:anywhere] max-sm:[&_td]:[overflow-wrap:anywhere]" data-usage-meters="">
+      <table className="w-full border-collapse text-left text-label-sm [&_tbody_tr:hover]:bg-fill-hover sm:[&_td]:py-3 max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5 max-sm:[&_tbody_th]:[overflow-wrap:anywhere] max-sm:[&_tbody_th]:hyphens-auto" data-usage-meters="">
         <caption id={`${id}-caption`} className="sr-only">{t('web.settings.usage.meters.caption', { from: formatDay(summary.period.start, locale), to: formatDay(summary.period.end, locale) })}</caption>
         <thead className="bg-sunken text-secondary">
           <tr>

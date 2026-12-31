@@ -325,7 +325,7 @@ export async function bringBackPromotion(env: PromotionEnv, tx: OrgTx, actor: Pr
   const at = (version: number) => trees.of({ branch: target.id, version })
   const values = await valuesToKeep(tx, main.id, await placeOf(tx, main.id, row.sourceId, row.sourceName), target)
   // from what came in to what was there before: that, on the newest version
-  const joined = await trees.join(await trees.keeping({ base: await at(row.targetVersion), theirs: await at(target.version), mine: await at(row.targetBefore) }, values), input.decisions)
+  const joined = await trees.join(await trees.keeping(await trees.sidesOfUndo(edgeOf(all, id), { branch: target.id, version: target.version }), values), input.decisions)
   const { conflicts, decided } = joined
   if (conflicts.length > 0) throw bothChanged(conflicts)
   const files = await trees.afterUndo(joined.files, edgeOf(all, id), { branch: target.id, version: target.version })
@@ -402,7 +402,10 @@ export async function detailsOfPromotion(env: PromotionEnv, tx: OrgTx, actor: Pr
   return {
     promotion, needs: judged && judged.needs, stale: conflicts > 0 ? 'conflicts' : isOpen && source.version > row.sourceVersion ? 'source' : null,
     may: {
-      answer: isOpen && mayRelease, yes: isOpen && mayRelease && holds && judged.helps(actor.userId), renew: isOpen && mayEdit(actor) && !request?.isMerged && !(request && isChangedThere(request)), withdraw: mayEdit(actor) && !request?.isMerged, undo: false,
+      answer: isOpen && mayRelease,
+      // a pull request that needs no yes comes in when somebody merges it
+      yes: isOpen && mayRelease && holds && judged.helps(actor.userId) && !(request && judged.needs.yes === null),
+      renew: isOpen && mayEdit(actor) && !request?.isMerged && !(request && isChangedThere(request)), withdraw: mayEdit(actor) && !request?.isMerged, undo: false,
       merge: isOpen && mayEdit(actor) && !!request && request.number !== null && !isChangedThere(request) && !request.isBehind && !request.isMerged && holds && !waitsFor(judged),
     },
     first: [],

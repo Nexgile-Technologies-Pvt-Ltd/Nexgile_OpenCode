@@ -127,7 +127,7 @@ describe('the way into the project', () => {
 
 describe('the set among the others of the project', () => {
   const show = (set: StudioTestSet, hasQuality = true) =>
-    whole(html(<Overview client={client} params={params} hrefOf={(to) => `/tests?${JSON.stringify(to)}`} onMove={() => {}} heading={heading} place={placeOf('')} version={3} checkHref={() => '/map'} tests={tests({ sets: [set] })} mayEdit hasQuality={hasQuality} classSteps={0} onChanged={() => {}} onReload={async () => {}} />))
+    whole(html(<Overview client={client} params={params} hrefOf={(to) => `/tests?${JSON.stringify(to)}`} onMove={() => {}} heading={heading} place={placeOf('')} version={3} checkHref={() => '/map'} runHref="/releases" tests={tests({ sets: [set] })} mayEdit hasQuality={hasQuality} classSteps={0} onChanged={() => {}} onReload={async () => {}} />))
   test('where it is from, how far it is, and who waits', () => {
     const text = words(show(ofRuns({ asked: ASKED })))
     for (const part of ['After the new form', 'Real runs from the Runtime “Finance”.', '8 are done. 38 wait for a look.', 'Eddie Editor has proposed a change.']) expect(text).toContain(part)

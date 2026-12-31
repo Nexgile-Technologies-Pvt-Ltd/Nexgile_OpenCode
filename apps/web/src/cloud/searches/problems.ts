@@ -23,6 +23,9 @@ export const NOT_READY_KEYS: Readonly<Record<NonNullable<RepositoryCodeSearches[
   no_branch: 'web.searches.notReady.noBranch',
 }
 
+/** Why one search cannot begin though others can. */
+export const KIND_NOT_READY_KEYS: Readonly<Record<NonNullable<RepositoryCodeSearches['searches'][number]['notReady']>, string>> = { no_code_graph: 'web.searches.notReady.noCodeGraph' }
+
 /** While it waits, and while it stands still: what goes on by itself, and what needs somebody. */
 export const REASON_KEYS: Readonly<Record<CodeSearchReason, string>> = {
   turn: 'web.searches.reason.turn',
@@ -44,6 +47,9 @@ export const REASON_KEYS: Readonly<Record<CodeSearchReason, string>> = {
   limit_reached: 'web.searches.reason.limitReached',
   interrupted: 'web.searches.reason.interrupted',
   internal: 'web.searches.reason.internal',
+  code_graph_off: 'web.searches.reason.codeGraphOff',
+  code_graph_failed: 'web.searches.reason.codeGraphFailed',
+  language_unknown: 'web.searches.reason.languageUnknown',
 }
 
 const REASONS: Readonly<Record<string, SearchRefusal>> = {
@@ -52,6 +58,7 @@ const REASONS: Readonly<Record<string, SearchRefusal>> = {
   changed_meanwhile: { key: 'web.searches.refused.changed', isOld: true },
   no_ai_connection: { key: NOT_READY_KEYS.no_ai_connection, isOld: true },
   no_branch: { key: NOT_READY_KEYS.no_branch, isOld: true },
+  no_code_graph: { key: KIND_NOT_READY_KEYS.no_code_graph, isOld: true },
   runner_provider_not_configured: { key: NOT_READY_KEYS.no_runners, isOld: true },
 }
 

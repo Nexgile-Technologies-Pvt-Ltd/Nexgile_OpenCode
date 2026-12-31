@@ -33,6 +33,7 @@ import {
   type TurnReviewControls,
 } from './TurnReviewView'
 import { cn } from '../../lib/utils'
+import { useTranslation } from 'react-i18next'
 
 /**
  * A single file change (Edit or Write)
@@ -173,6 +174,7 @@ export function MultiDiffPreviewOverlay({
   onDiffViewerSettingsChange,
   review,
 }: MultiDiffPreviewOverlayProps) {
+  const { t } = useTranslation()
   const { onOpenFileExternal } = usePlatform()
 
   // ── Review mode ─────────────────────────────────────────────────────
@@ -311,25 +313,25 @@ export function MultiDiffPreviewOverlay({
 
   // Type badge: for single file, show Edit/Write; for multi-file, show edit count
   const typeBadge = useMemo((): { icon: typeof PencilLine; label: string; variant: BadgeVariant } => {
-    if (reviewMode) return { icon: ListChecks, label: 'Review', variant: 'blue' }
+    if (reviewMode) return { icon: ListChecks, label: t('preview.kind.review'), variant: 'blue' }
     const hasWrite = changes.some(c => c.toolType === 'Write' && !c.error)
     if (isMultiFile) {
       return {
         icon: hasWrite ? FilePlus : PencilLine,
-        label: `${totalChangeCount} edit${totalChangeCount !== 1 ? 's' : ''}`,
+        label: t('preview.changes.edits', { count: totalChangeCount }),
         variant: hasWrite ? 'green' : 'orange',
       }
     }
     // Single file — show tool type and count if multiple changes
     const firstSection = fileSections[0]
-    if (!firstSection) return { icon: PencilLine, label: 'Edit', variant: 'orange' }
+    if (!firstSection) return { icon: PencilLine, label: t('preview.kind.edit'), variant: 'orange' }
     const sectionHasWrite = firstSection.changes.some(c => c.toolType === 'Write')
     const count = firstSection.changes.length
     return {
       icon: sectionHasWrite ? FilePlus : PencilLine,
       label: count > 1
-        ? `${count} ${sectionHasWrite ? 'Write' : 'Edit'}s`
-        : (sectionHasWrite ? 'Write' : 'Edit'),
+        ? t(sectionHasWrite ? 'preview.kind.writes' : 'preview.kind.edits', { count })
+        : t(sectionHasWrite ? 'preview.kind.write' : 'preview.kind.edit'),
       variant: sectionHasWrite ? 'green' : 'orange',
     }
   }, [changes, isMultiFile, totalChangeCount, fileSections, reviewMode])
@@ -338,9 +340,9 @@ export function MultiDiffPreviewOverlay({
   const reviewFileCount = review?.review?.files.length ?? 0
   const headerFilePath = reviewMode ? undefined : !isMultiFile ? fileSections[0]?.filePath : undefined
   const headerTitle = reviewMode
-    ? `Review changes in ${reviewFileCount} file${reviewFileCount !== 1 ? 's' : ''}`
+    ? t('preview.changes.reviewIn', { count: reviewFileCount })
     : isMultiFile
-      ? `${totalChangeCount} edit${totalChangeCount !== 1 ? 's' : ''} across ${fileSections.length} file${fileSections.length !== 1 ? 's' : ''}`
+      ? t('preview.changes.across', { edits: t('preview.changes.edits', { count: totalChangeCount }), files: t('preview.changes.files', { count: fileSections.length }) })
       : undefined
 
   // Header actions: total diff stats + viewer controls (+ Accept all / Reject all in review mode)
@@ -424,8 +426,8 @@ export function MultiDiffPreviewOverlay({
                         >
                           <X className="w-4 h-4 text-destructive shrink-0 mt-0.5" />
                           <div className="flex-1 min-w-0">
-                            <div className="text-xs font-semibold text-destructive/70 mb-0.5">
-                              {change.toolType} Failed
+                            <div className="text-xs font-semibold text-destructive mb-0.5">
+                              {change.toolType} {t('preview.changes.failed')}
                             </div>
                             <p className="text-sm text-destructive whitespace-pre-wrap break-words">
                               {change.error}

@@ -62,7 +62,7 @@ export class EngineConnection {
     const failed = new Map<string, number>()
     for (let attempt = 1; ; attempt++) {
       // One that did not answer twice is no longer waited for, whatever its file says
-      const at = await openEngine({ ...this.options, isSilent: (one) => (failed.get(one.token) ?? 0) >= 2 })
+      const at = await openEngine({ ...this.options, onAsking: () => { this.isAsking = true; this.onAsking() }, isSilent: (one) => (failed.get(one.token) ?? 0) >= 2 })
       const client = new WsRpcClient(at.url, { token: at.token, autoReconnect: false, mode: 'local', clientCapabilities: [CLIENT_OPEN_EXTERNAL], ...(this.workspaceId ? { workspaceId: this.workspaceId } : {}) })
       client.handleCapability(CLIENT_OPEN_EXTERNAL, (url: string) => this.options.openPage?.(url))
       client.connect()
@@ -77,6 +77,7 @@ export class EngineConnection {
         continue
       }
       if (this.isClosed) { client.destroy(); throw new EngineGoneError() }
+      this.isAsking = false
       this.client = client
       this.at = at
       for (const channel of this.listeners.keys()) this.listen(client, channel)
@@ -113,6 +114,10 @@ export class EngineConnection {
       }
     }
   }
+
+  /** The system asks the person something before the engine can answer. */
+  isAsking = false
+  onAsking: () => void = () => {}
 
   /** Why no engine could be reached again, until one was. */
   lastProblem: unknown = null

@@ -1,12 +1,13 @@
 /**
  * The page Searches of Cowork, `/o/:orgSlug/agents/searches?repository=…` and `/o/:orgSlug/agents/searches/:searchId` (SCN-2, docs/cloud/code-searches.md):
- * whole repositories searched for weaknesses, by hand or on a schedule. What is found stands on the page Security. Beside them stands whether new code is
+ * whole repositories searched, by hand or on a schedule: for weaknesses, and (SCN-5) for slow places, code that nobody uses, behaviour without a test, and
+ * barriers. What is found stands on the page Security, each kind in its own view. Beside them stands whether new code is
  * copied from public code (SCN-7), with a page of its own behind `/agents/searches/public-code`.
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import type { CodeSearch } from '@nexgile/platform-client'
+import { CODE_SEARCH_AREAS, type CodeSearch, type CodeSearchKind } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
@@ -39,7 +40,7 @@ import { SearchHistory } from './SearchHistory'
 import { bodyOf, SearchSettings } from './SearchSettings'
 import { ContinueDialog, StartDialog } from './StartDialog'
 import { firstOf, isAtWork, type OneKind, useLastRepository, useSearch, useSearchesOf, withSearch, type SearchesClient } from './use-searches'
-import { KIND_KEYS, plannedWords, STATUS_KEYS } from './words'
+import { isAlwaysAll, KIND_KEYS, plannedWords, STATUS_KEYS } from './words'
 
 const REFRESH_MS = 60_000
 const REFRESH_WORKS_MS = 5_000
@@ -72,12 +73,13 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
   usePeriodicRefresh(refresh, works ? REFRESH_WORKS_MS : REFRESH_MS)
 
   // a link that asks for a new search opens its dialog once, and going back does not open it again
-  const mayStartNow = of !== null && !read.isOther && of.mayStart && of.notReady === null && !of.searches.some(({ latest }) => latest && isAtWork(latest))
+  const { starting } = place
   useEffect(() => {
-    if (!place.isStarting || !of || read.isOther) return
+    if (!starting || !of || read.isOther) return
     navigateShell(searchesPath(slug, { repositoryId: of.repository.id }), { replace: true })
-    if (mayStartNow) setDialog({ kind: 'start', search: 'weaknesses' })
-  }, [place.isStarting, of, read.isOther, mayStartNow, slug])
+    const mayStartNow = of.mayStart && of.notReady === null && of.searches.some(({ search, latest, notReady }) => search === starting && notReady === null && !(latest && isAtWork(latest)))
+    if (mayStartNow) setDialog({ kind: 'start', search: starting })
+  }, [starting, of, read.isOther, slug])
 
   const [off, setOff] = useState<string | null>(null)
   const onOff = useCallback((error: unknown) => {
@@ -94,12 +96,14 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
   const take = (search: CodeSearch) => {
     if (of) read.put(withSearch(of, search))
     if (place.searchId === search.id) opened.put(search)
-    setSaid(t('web.searches.said', { status: t(STATUS_KEYS[search.status]) }))
+    setSaid(t('web.searches.said', { search: t(KIND_KEYS[search.search].name), status: t(STATUS_KEYS[search.status]) }))
   }
   const begun = (search: CodeSearch) => {
     take(search)
     setDialog(null)
-    if (place.searchId !== null && place.searchId !== search.id) navigateShell(searchesPath(slug, { repositoryId: search.repository.id }))
+    // beside another one that is at work, the new one has a page of its own
+    const isFirst = !of || firstOf(withSearch(of, search).searches)?.id === search.id
+    if (!isFirst || (place.searchId !== null && place.searchId !== search.id)) navigateShell(searchesPath(slug, isFirst ? { repositoryId: search.repository.id } : { searchId: search.id }))
   }
   const stop = (search: CodeSearch) => step.run(async () => {
     try {
@@ -111,11 +115,11 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
   })
   const takeSettings = (kind: OneKind['search'], settings: OneKind['settings']) => {
     if (of) read.put({ ...of, searches: of.searches.map((one) => (one.search === kind ? { ...one, settings } : one)) })
-    setSaid(t('web.searches.planned.said', { kind: t(KIND_KEYS[kind].name), planned: plannedWords(t, settings) }))
+    setSaid(t('web.searches.planned.said', { kind: t(KIND_KEYS[kind].name), planned: plannedWords(t, settings, kind) }))
   }
   const plan = ({ search, settings }: OneKind, isOn: boolean) => planning.run(async () => {
     try {
-      takeSettings(search, await client.call('codeSearches.settings', { params: { orgId, repositoryId: of!.repository.id, search }, body: { ...bodyOf(settings), atNight: isOn, eachMonth: isOn, beforeVersion: false } }))
+      takeSettings(search, await client.call('codeSearches.settings', { params: { orgId, repositoryId: of!.repository.id, search }, body: { ...bodyOf(settings), atNight: isOn, eachMonth: isOn && !isAlwaysAll(search), beforeVersion: false } }))
     } catch (error) {
       if (searchRefusal(error).isOld) refresh()
       throw error
@@ -124,6 +128,8 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
   const choices = repositories.value ?? []
   const isListed = repositoryId === null || choices.some((one) => one.id === repositoryId)
   const kindOf = (search: OneKind['search']) => of?.searches.find((one) => one.search === search)
+  /** What our own searches of this kind found and is open. */
+  const findingsOf = (search: CodeSearchKind, repository: string) => securityPath(slug, { ...(search !== 'weaknesses' && { area: CODE_SEARCH_AREAS[search] }), repository, source: 'own_scan' })
   const settingsPage = (page: string) => `/o/${encodeURIComponent(slug)}/settings/${page}`
   const isBusy = step.busy || planning.busy
   const clear = () => { step.clear(); planning.clear() }
@@ -131,7 +137,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
   const isLoading = repositoryId === null ? place.searchId !== null ? opened.error === null : (last.reading || repositories.reading) && last.value === null : of === null && read.error === null
   const openError = place.searchId && opened.error !== null ? opened.error : null
   return (
-    <div className={PAGE} data-searches-page="" data-ready={!isLoading && !read.isOther ? '' : undefined}>
+    <div className={PAGE} data-searches-page="" data-ready={!isLoading && (repositoryId === null || !read.isOther) ? '' : undefined}>
       <ShellLink href={`/o/${encodeURIComponent(slug)}/agents`} className={PROJECT_BACK} data-back-to-cowork=""><ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />{t('web.searches.back')}</ShellLink>
       <header className="flex min-w-0 flex-wrap items-end justify-between gap-x-8 gap-y-3">
         <div className="flex min-w-0 flex-col gap-1">
@@ -141,7 +147,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
         {!isNone && (
           <div className="flex w-full min-w-0 flex-col gap-1 sm:w-72">
             <label htmlFor={`${id}-repository`} className={LABEL}>{t('web.searches.repository')}</label>
-            <select id={`${id}-repository`} value={repositoryId ?? ''} disabled={repositories.value === null} onChange={({ target }) => { clear(); navigateShell(searchesPath(slug, { repositoryId: target.value, isStarting: place.isStarting })) }} className={`${FIELD} h-9 w-full`} data-choose-repository="">
+            <select id={`${id}-repository`} value={repositoryId ?? ''} disabled={repositories.value === null} onChange={({ target }) => { clear(); navigateShell(searchesPath(slug, { repositoryId: target.value, starting })) }} className={`${FIELD} h-9 w-full`} data-choose-repository="">
               {repositoryId === null && <option value="">{t('web.searches.choose')}</option>}
               {!isListed && of && <option value={of.repository.id}>{written(of.repository.fullName)}</option>}
               {choices.map((one) => <option key={one.id} value={one.id}>{written(one.name)}</option>)}
@@ -177,13 +183,13 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
         <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
           {shown ? (
             <SearchCard
-              search={shown} busy={isBusy} isOther={read.isOther && !place.searchId} findingsHref={securityPath(slug, { repository: shown.repository.id, source: 'own_scan' })} aiSettingsHref={of?.mayManage ? settingsPage('ai') : null}
+              search={shown} busy={isBusy} isOther={read.isOther && !place.searchId} findingsHref={findingsOf(shown.search, shown.repository.id)} aiSettingsHref={of?.mayManage ? settingsPage('ai') : null}
               onStop={() => stop(shown)} onContinue={() => { clear(); setDialog({ kind: 'continue', search: shown }) }} refused={dialog === null && <Refused error={step.error} />}
             />
           ) : of && <NoSearchYet repository={of.repository.fullName} mayStart={of.mayStart} isOff={read.isOther || of.notReady !== null} onStart={() => setDialog({ kind: 'start', search: 'weaknesses' })} />}
           <div className="flex min-w-0 flex-col gap-4 empty:hidden">
             {of && (
-              <LookFor of={of} busy={isBusy} isOther={read.isOther} onPlanned={plan} onSettings={({ search }) => { clear(); setDialog({ kind: 'settings', search }) }} onStart={({ search }) => { clear(); setDialog({ kind: 'start', search }) }}>
+              <LookFor of={of} busy={isBusy} isOther={read.isOther} shownId={shown?.id ?? null} findingsHrefOf={(search) => findingsOf(search, of.repository.id)} searchHrefOf={(searchId) => searchesPath(slug, { searchId })} onPlanned={plan} onSettings={({ search }) => { clear(); setDialog({ kind: 'settings', search }) }} onStart={({ search }) => { clear(); setDialog({ kind: 'start', search }) }}>
                 {dialog === null && <Refused error={planning.error} />}
               </LookFor>
             )}

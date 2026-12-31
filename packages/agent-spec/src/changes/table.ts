@@ -1371,7 +1371,8 @@ const TEST: Shape = {
 /** For each kind of file its fields, and what a new one means. The files with named things in them hold only those. */
 export const FILES = {
   manifest: { shape: MANIFEST, one: neutral },
-  agents: { shape: AGENT, one: more(level((agent) => (own(agent, 'mode') === 'act' ? 1 : 0))) },
+  // an agent that everybody on the internet can talk with is no small thing, also when it only reads
+  agents: { shape: AGENT, one: more(level((agent) => (own(agent, 'mode') === 'act' || own(own(agent, 'chat'), 'public') !== undefined ? 1 : 0))) },
   workflows: { shape: WORKFLOW, one: byWeight },
   objects: { shape: OBJECT, one: more(level((object) => (own(object, 'questions') === undefined ? 0 : 1))) },
   links: { shape: LINK, one: neutral },

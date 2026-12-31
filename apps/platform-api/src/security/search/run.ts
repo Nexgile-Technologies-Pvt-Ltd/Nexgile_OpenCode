@@ -10,7 +10,8 @@
  *   with its turn or gives the answer that nobody took (ask.ts).
  * - Every step reads the same commit, also when the search goes on tomorrow.
  *
- * The steps. `survey`: a program on the runner lists what comes in and which places are dangerous; no model is asked. `targets`: an agent says what the program is
+ * The steps (each search has its own, profiles.ts). `survey`: a program on the runner lists what comes in and which places are dangerous, or, for code that nobody uses, the
+ * code graph lists that code (then no agent reads the parts: `disprove` comes next); no model is asked. `targets`: an agent says what the program is
  * and which parts matter most. `follow`: agents read part by part, the most important first. `disprove`: others try to disprove what the first ones say,
  * and look again at what earlier searches found. `write`: what holds goes into the list of findings (`addFindings`).
  *
@@ -21,8 +22,9 @@ import type { OrgTx } from '@nexgile/db'
 import { isDbUnavailable, throughOutage } from '@nexgile/db'
 import type { CodeSearchNotRead, CodeSearchReason } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import type { CodeWindow } from '@nexgile/shared/security-scan/fingerprint'
 import { READ_CODE_LIMITS, type ReadCodeAnswer, type RepositorySurvey, type SurveyAnswer, type SurveyRequest } from '@nexgile/shared/security-scan/survey'
-import { buildDisprovePrompt, buildFollowPrompt, buildTargetsPrompt, parseDisproveAnswer, parseFollowAnswer, parseTargetsAnswer, SEARCH_LIMITS as ASK_LIMITS } from '@nexgile/spec-model/agent-jobs-search'
+import { buildDisprovePrompt, buildFollowPrompt, buildTargetsPrompt, parseDisproveAnswer, parseFollowAnswer, parseTargetsAnswer, SEARCH_LIMITS as ASK_LIMITS, type Suspicion } from '@nexgile/spec-model/agent-jobs-search'
 import { standingIn } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -39,23 +41,28 @@ import { ask, NoAnswer, noAnswerOf, NotWanted, type Usage } from '../../review/a
 import { askDay, lockOrgAgentJobs } from '../../specs/agent-jobs/limits.ts'
 import { decideReadiness } from '../../specs/agent-jobs/readiness.ts'
 import { runnerWorkspaceId } from '../../specs/agent-jobs/runner-workspace.ts'
+import { lookAnswer, type LookAnswer } from '../../specs/unused-code/ask.ts'
 import type { RepositoryRow } from '../../wiki/store.ts'
 import { filesNamed, linesAround, settleSteps, settleSuspicion } from './check.ts'
 import type { SearchEnv } from './env.ts'
 import { completeSearch, outcome, standStill } from './finish.ts'
-import { hintsFor, SEARCHED_KINDS } from './kinds.ts'
 import { isStillIn, isTouched, knownIn, maybeMoved, openFindings } from './known.ts'
 import { costOfAnswer, searchModel, type SearchModel } from './model.ts'
 import { bytesOf, type Claim, costOf, inQuestions, joinClaims, looksAt, mostFor, ORDER_FROM, partsOf, PLAN, titleOf } from './plan.ts'
+import { profileOf, readsParts, type SearchProfile } from './profiles.ts'
 import {
   addCost, enqueueRun, insertParts, moneyOf, partsOfStep, readPart, readSearch, repositoryRow, RUN_JOB, RUN_MAX_ATTEMPTS, type NewPart, type PartAnswer, type PartClaims, type PartRow, type PartStep, type SearchFacts, type SearchRow,
 } from './store.ts'
+import { saidInSpecs, signOf, unusedClaims, UNUSED_MAX } from './unused.ts'
 
 /** How often a search is taken over from a copy of the service that is gone, with nothing done in between: something in it may be what ends them. */
 const MOST_TAKEN_OVER = 5
 const AWAY_MS = [10_000, 30_000, 90_000, 180_000, 300_000, 600_000]
 /** How often the runner is asked whether its survey is done: it answers after 20 seconds at the latest. */
 const SURVEY_ROUNDS = 180
+/** The same for the code graph, which is made anew for the first question; the runner answers after ten seconds at the latest. */
+const GRAPH_ROUNDS = 400
+const OLD_GRAPH_ROUNDS = 40
 /** Bytes of the list of parts that the first question holds; parts beyond keep the order that a program gave them. */
 const PARTS_SHOWN_BYTES = 90_000
 /** Files that are kept in memory while a search works. */
@@ -73,6 +80,7 @@ interface Pass {
   holder: string
   repository: RepositoryRow
   model: SearchModel
+  profile: SearchProfile
   actingFor: PlatformCallActingFor
   abort: AbortController
   /** Why nobody waits here any more: the search is over, another copy has it, or this one stops. */
@@ -209,7 +217,7 @@ export async function runSearch(env: SearchEnv, orgId: string, searchId: string)
   if (!taken) return
   const { row, repository, model } = taken
   const p: Pass = {
-    env, orgId, searchId, holder, repository, model, actingFor: row.trigger === 'person' ? { userId: row.requestedBy! } : { automation: SEARCH_AUTOMATION },
+    env, orgId, searchId, holder, repository, model, profile: profileOf(row.search), actingFor: row.trigger === 'person' ? { userId: row.requestedBy! } : { automation: SEARCH_AUTOMATION },
     abort: new AbortController(), why: null, isStopping: false, place: null, target: null, mine: new Set(), code: new Map(), codeChars: 0, done: Promise.resolve(),
   }
   passes.set(searchId, p)
@@ -342,7 +350,7 @@ async function work(p: Pass, first: SearchRow): Promise<void> {
   try {
     for (;;) {
       if (p.isStopping) return await held(p, 'code_search.stopped', (tx, now) => standStill(p.env, tx, now, 'person_stopped'))
-      if (row.step === 'survey') await survey(p, row)
+      if (row.step === 'survey') await (readsParts(p.profile) ? survey(p, row) : listUnused(p, row))
       else if (row.step === 'write') {
         const stands = await stillStanding(p, row)
         return await held(p, 'code_search.write', (tx, now) => completeSearch(p.env, tx, now, stands))
@@ -363,13 +371,13 @@ const refOf = (row: Pick<SearchRow, 'branch'>): string => `refs/heads/${row.bran
 async function survey(p: Pass, row: SearchRow): Promise<void> {
   const { env } = p
   const found = await surveyed(p, row)
-  const { parts, left } = partsOf(found)
+  const { parts, left } = partsOf(found, p.profile.harm)
   const folders = found.folders.slice(0, ASK_LIMITS.folders)
   const changed = found.since ? [...found.since.changed, ...found.since.gone] : null
   const facts: SearchFacts = {
     files: found.code.files, lines: found.code.lines, bytes: bytesOf(found.files), ways: found.files.reduce((n, f) => n + f.ways.length, 0), places: parts.reduce((n, part) => n + part.places, 0), parts: parts.length,
     languages: found.languages.slice(0, 30), folders, leftOut: found.leftOut, notesFile: found.notes?.path ?? null, hasPageNotes: row.notes !== null,
-    changed: changed?.slice(0, CHANGED_LISTED) ?? null, changedMore: found.since !== null && (!found.since.isAll || (changed?.length ?? 0) > CHANGED_LISTED), targets: null,
+    changed: changed?.slice(0, CHANGED_LISTED) ?? null, changedMore: found.since !== null && (!found.since.isAll || (changed?.length ?? 0) > CHANGED_LISTED), targets: null, marks: parts.reduce((n, part) => n + part.places - part.files.reduce((ways, f) => ways + f.ways.length, 0), 0), unknown: found.unknown ?? [], tests: found.tests ?? null,
   }
   const notRead = [
     ...(left.length > 0 ? [{ title: titleOf(left), files: left.length, why: 'too_much' as const }] : []),
@@ -398,7 +406,7 @@ async function survey(p: Pass, row: SearchRow): Promise<void> {
 
 async function surveyed(p: Pass, row: SearchRow): Promise<RepositorySurvey> {
   const request: SurveyRequest = {
-    jobId: `${row.id}-survey`, repositoryPath: repositoryPathOf(p), ref: refOf(row), ...(row.commitSha ? { commit: row.commitSha } : {}), ...(row.scope === 'changed' && row.sinceSha ? { since: row.sinceSha } : {}),
+    jobId: `${row.id}-survey`, repositoryPath: repositoryPathOf(p), ref: refOf(row), ...(row.search === 'weaknesses' ? {} : { search: row.search }), ...(row.commitSha ? { commit: row.commitSha } : {}), ...(row.scope === 'changed' && row.sinceSha ? { since: row.sinceSha } : {}),
   }
   for (let round = 0; round < SURVEY_ROUNDS; round++) {
     const answer = await callCode<SurveyAnswer>(p, row, 'security:surveyRepository', request)
@@ -415,10 +423,10 @@ async function surveyed(p: Pass, row: SearchRow): Promise<RepositorySurvey> {
   throw new NoAnswer('runner', 'survey_failed', 'no_end')
 }
 
-/** One of the two calls that read code without an agent. Rejects with {@link NoAnswer}. */
-async function callCode<T>(p: Pass, row: SearchRow, channel: string, request: object): Promise<T> {
+/** One of the calls that read code without an agent. Rejects with {@link NoAnswer}. */
+async function callCode<T>(p: Pass, row: SearchRow, channel: string, request: object, service: 'specs-agent' | 'code-index' = 'specs-agent'): Promise<T> {
   const target = await workspaceFor(p, row)
-  const by = { service: 'specs-agent', actingFor: p.actingFor }
+  const by = { service, actingFor: p.actingFor }
   try {
     const { id } = await runnerWorkspaceId(p.env.runnerCalls, target, { ...by, startingMs: p.env.limits.startingMs, signal: p.abort.signal })
     await p.place?.began()
@@ -427,6 +435,8 @@ async function callCode<T>(p: Pass, row: SearchRow, channel: string, request: ob
     if (p.abort.signal.aborted) throw new NotWanted()
     // a workspace that began before the image that knows how to do this
     if (err instanceof RunnerCallError && err.reason === 'refused' && err.detail === 'CHANNEL_NOT_FOUND') throw new Halt('runner_too_old')
+    // or of before the image that can look for something else than weaknesses
+    if (err instanceof RunnerCallError && row.search !== 'weaknesses' && /unknown field: search/.test(err.message)) throw new Halt('runner_too_old')
     throw noAnswerOf(err)
   }
 }
@@ -456,6 +466,14 @@ function forgetCode(p: Pass): void {
   p.codeChars = 0
 }
 const codeIn = (p: Pass) => (path: string) => p.code.get(path) ?? null
+/** The lines around a place, by which the list knows it again. */
+function codeAt(p: Pass, at: { file: string; line: number } | undefined | null): CodeWindow | null {
+  const window = at && windowOf(codeIn(p)(at.file) ?? [], at.line, at.line)
+  return window ? { ...window, lines: withoutSecrets(window.lines.map((line) => line.slice(0, 2_000).toWellFormed()).join('\n')).split('\n') } : null
+}
+
+/** What one question of the second look is expected to cost. */
+const costOfLook = (p: Pick<Pass, 'model' | 'profile'>, facts: SearchFacts | null): number => costOf.disprove(p.model.price, facts?.bytes ?? 0) * p.profile.disproveTimes
 
 /** What is expected of the whole search now. */
 async function sayExpected(p: Pass, tx: OrgTx, { id: searchId, facts }: Pick<SearchRow, 'id' | 'facts'>): Promise<void> {
@@ -463,7 +481,7 @@ async function sayExpected(p: Pass, tx: OrgTx, { id: searchId, facts }: Pick<Sea
   // what the second look costs is not known before the parts were read
   const open = await tx.named('code_search.parts_open')<{ bytes: number; places: number }>`
     select size_bytes::float8 as bytes, places from code_search_parts where org_id = ${tx.orgId} and search_id = ${searchId} and step = 'follow' and status in ('waits', 'works')`
-  const disprove = open.length === 0 ? 0 : Math.max(1, looksAt(open)) * costOf.disprove(p.model.price, facts?.bytes ?? 0)
+  const disprove = open.length === 0 ? 0 : Math.max(1, looksAt(open)) * costOfLook(p, facts)
   await tx.named('code_search.expected')`
     update code_searches set expected_usd = round((cost_usd + ${money.targets.expected + money.follow.expected + money.disprove.expected + disprove})::numeric, 4) where org_id = ${tx.orgId} and id = ${searchId}`
 }
@@ -473,7 +491,7 @@ export async function usualRatio(tx: OrgTx, about: Pick<SearchRow, 'repositoryId
   const [row] = await tx.named('code_search.ratio')<{ ratio: number | null }>`
     select (sum(actual) / nullif(sum(expected), 0))::float8 as ratio from (
       select sum(p.cost_usd) as actual, sum(p.expected_usd) as expected from code_search_parts p join code_searches s on s.org_id = p.org_id and s.id = p.search_id
-      where p.org_id = ${tx.orgId} and p.status = 'done' and p.step = 'follow' and s.repository_id = ${about.repositoryId} and s.search = ${about.search} group by s.id having count(*) >= 3) r`
+      where p.org_id = ${tx.orgId} and p.status = 'done' and p.expected_usd > 0 and p.step = ${readsParts(profileOf(about.search)) ? 'follow' : 'disprove'} and s.repository_id = ${about.repositoryId} and s.search = ${about.search} group by s.id having count(*) >= 3) r`
   return Math.min(3, Math.max(0.3, row?.ratio ?? 1))
 }
 
@@ -535,7 +553,7 @@ async function claim(p: Pass, step: PartStep): Promise<PartRow | null> {
       const waits = rows.filter((part) => part.status === 'waits')
       if (waits.length === 0) return null
       const money = await moneyOf(tx, now.id)
-      const kept = step === 'follow' ? (Math.ceil((await foundSoFar(tx, now.id)) / PLAN.claims) + 1) * costOf.disprove(p.model.price, now.facts?.bytes ?? 0) : 0
+      const kept = step === 'follow' ? (Math.ceil((await foundSoFar(tx, now.id)) / p.profile.claims) + 1) * costOfLook(p, now.facts) : 0
       const wallet = { limit: now.limitUsd, spent: now.costUsd + money.targets.reserved + money.follow.reserved + money.disprove.reserved, kept }
       let cap: number | null = null
       const next = waits.find((part) => (cap = mostFor(part.expectedUsd, wallet)) !== null)
@@ -608,19 +626,20 @@ async function askAbout(p: Pass, row: SearchRow, part: PartRow): Promise<void> {
 async function promptOf(p: Pass, row: SearchRow, part: PartRow): Promise<string> {
   const { env, orgId } = p
   const common = { repository: p.repository.fullName, notes: row.notes }
+  const { texts, kinds, hintsFor } = p.profile
   if (part.step === 'targets') {
     const parts = await env.db.withOrg(orgId, (tx) => partsOfStep(tx, row.id, 'follow'), { name: 'code_search.targets' })
     let bytes = 0
     const shown = parts.filter((one) => (bytes += JSON.stringify(one.files).length) <= PARTS_SHOWN_BYTES)
-    return buildTargetsPrompt({ ...common, languages: row.facts!.languages, folders: row.facts!.folders, parts: shown.map((one) => ({ id: `P${one.n}`, files: one.files })), onlyChanged: row.scope === 'changed' })
+    return buildTargetsPrompt({ ...common, languages: row.facts!.languages, folders: row.facts!.folders, parts: shown.map((one) => ({ id: `P${one.n}`, files: one.files })), onlyChanged: row.scope === 'changed' }, { ...texts, targets: texts.targets! })
   }
   if (part.step === 'follow') {
     const paths = part.files.map((file) => file.path)
-    const known = await env.db.withOrg(orgId, (tx) => knownIn(tx, row.repositoryId, paths), { name: 'code_search.known_in' })
-    return buildFollowPrompt({ ...common, part: { id: `P${part.n}`, files: part.files }, look: part.look, picture: row.picture, kinds: SEARCHED_KINDS, hints: hintsFor(paths), known })
+    const known = await env.db.withOrg(orgId, (tx) => knownIn(tx, row.repositoryId, paths, p.profile.area), { name: 'code_search.known_in' })
+    return buildFollowPrompt({ ...common, part: { id: `P${part.n}`, files: part.files }, look: part.look, picture: row.picture, kinds, hints: hintsFor(paths), known }, { ...texts, follow: texts.follow! })
   }
   const { claims, known } = part.claims!
-  return buildDisprovePrompt({ ...common, picture: row.picture, claims, known })
+  return buildDisprovePrompt({ ...common, picture: row.picture, claims, known }, texts)
 }
 
 /** What the agent said, with each line looked up in the code; null when nobody can read it. */
@@ -646,7 +665,13 @@ async function answerOf(p: Pass, row: SearchRow, part: PartRow, reply: string): 
     const said = parseFollowAnswer(reply)
     if (!said) return null
     await loadCode(p, row, filesNamed(said.suspicions))
-    const suspicions = said.suspicions.flatMap((one) => settleSuspicion(one, codeIn(p)) ?? [])
+    const suspicions = said.suspicions.flatMap((one) => {
+      const settled = settleSuspicion(one, codeIn(p))
+      if (!settled) return []
+      const file = part.files.find(({ path }) => path === settled.steps.at(-1)!.file)
+      const amount = file && p.profile.amountOf?.(file)
+      return [amount ? { ...settled, amount } : settled]
+    })
     const notInCode = said.suspicions.length - suspicions.length
     if (notInCode > 0) p.env.metrics?.claims.inc({ end: 'not_in_code' }, notInCode)
     return { answer: { suspicions, left: said.left, notInCode, notRead: said.notRead }, found: suspicions.length }
@@ -659,18 +684,13 @@ async function answerOf(p: Pass, row: SearchRow, part: PartRow, reply: string): 
   const [answered, looked] = [said.claims.filter((one) => asked.has(one.id)), said.known.filter((one) => asked.has(one.id))]
   if (answered.length + looked.length === 0) return null
   await loadCode(p, row, [...claims.map((one) => one.steps.at(-1)!.file), ...filesNamed(answered), ...looked.flatMap((one) => (one.at ? filesNamed([{ steps: [{ ...one.at, what: '' }] }]) : []))])
-  // the lines around the place, by which the list knows it again
-  const codeAt = (at: { file: string; line: number } | undefined | null) => {
-    const window = at && windowOf(codeIn(p)(at.file) ?? [], at.line, at.line)
-    return window ? { ...window, lines: withoutSecrets(window.lines.map((line) => line.slice(0, 2_000).toWellFormed()).join('\n')).split('\n') } : null
-  }
   const checked = answered.map((one) => {
     const steps = (one.holds && settleSteps(one.steps, codeIn(p))) || []
-    return { ...one, steps, code: one.holds ? codeAt(steps.at(-1) ?? claims.find((claim) => claim.id === one.id)?.steps.at(-1)) : null }
+    return { ...one, steps, code: one.holds ? codeAt(p, steps.at(-1) ?? claims.find((claim) => claim.id === one.id)?.steps.at(-1)) : null }
   })
   const seen = looked.map((one) => {
     const at = one.at && (settleSteps([{ ...one.at, what: '' }], codeIn(p))?.[0] ?? null)
-    return { ...one, at, code: codeAt(at) }
+    return { ...one, at, code: codeAt(p, at) }
   })
   const holds = answered.filter((one) => one.holds).length
   p.env.metrics?.claims.inc({ end: 'holds' }, holds)
@@ -720,14 +740,110 @@ async function partFailed(p: Pass, row: SearchRow, part: PartRow, err: NoAnswer)
   if (troubles > 0) await pause(Math.round((AWAY_MS[Math.min(troubles - 1, AWAY_MS.length - 1)]! * env.limits.againMs) / 20_000), p.abort.signal)
 }
 
+// ── code that nobody uses ───────────────────────────────────────────────────
+
+/** What the code graph of this workspace lists. The first graph of a repository takes minutes, and a look at a large one a minute. */
+async function askGraph(p: Pass, row: SearchRow): Promise<LookAnswer & { commit: string }> {
+  for (let round = 0; round < GRAPH_ROUNDS; round++) {
+    if (!p.env.hasCodeGraph(p.orgId)) throw new Halt('code_graph_off')
+    const raw = await callCode<unknown>(p, row, 'codeGraph:unused', { repository: p.repository.fullName }, 'code-index')
+    const answer = lookAnswer(raw)
+    if (!answer) throw new NoAnswer('runner', 'graph_failed', 'unreadable')
+    if (answer.state === 'no_graph') {
+      if (answer.reason === 'fetch_failed') throw new NoAnswer('host', 'graph_failed', answer.reason)
+      p.env.logger.warn('A search got no code graph', { event: 'code_search.no_graph', org_id: p.orgId, search_id: row.id, reason: answer.reason })
+      throw new Halt(answer.reason === 'off' ? 'code_graph_off' : 'code_graph_failed')
+    }
+    if (answer.state === 'unavailable') throw new NoAnswer('runner', 'graph_failed', answer.reason)
+    if (answer.state === 'answered') {
+      // one of an older commit, while the new one is made: what was pushed just now is waited for, but not for ever
+      const isOld = (raw as { graph?: { newer?: unknown } }).graph?.newer === true && round < OLD_GRAPH_ROUNDS
+      if (!isOld && answer.commit) return { ...answer, commit: answer.commit }
+      if (!isOld) throw new Halt('code_graph_failed')
+    }
+    if (p.isStopping) throw new Halt('person_stopped')
+    await pause(Math.min(answer.state === 'answered' ? 5_000 : 1_000, p.env.limits.againMs), p.abort.signal)
+  }
+  throw new NoAnswer('runner', 'graph_failed', 'no_end')
+}
+
+/**
+ * The code graph lists what nothing uses, and a program puts it into claims; no agent reads the code for it. Known findings need none either: they are on the list still, or
+ * somebody uses that code now, or it is gone. For all others agents look for users next.
+ */
+async function listUnused(p: Pass, row: SearchRow): Promise<void> {
+  const { env, orgId } = p
+  const graph = await askGraph(p, row)
+  const at = { ...row, commitSha: graph.commit }
+  const counted = await surveyed(p, { ...at, scope: 'all' })
+  const { used, open, settled } = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const used = await saidInSpecs(tx, row.repositoryId)
+      const files = [...new Set(graph.found.map((one) => one.file))]
+      return { used, open: await openFindings(tx, row.repositoryId, row.branch, p.profile.area), settled: (await knownIn(tx, row.repositoryId, files, p.profile.area)).filter((one) => one.isNone) }
+    },
+    { name: 'code_search.unused_known' },
+  )
+  const all = unusedClaims(graph, used)
+  const listed = new Map(all.map((one) => [signOf({ path: one.steps[0]!.file, title: one.title }), one]))
+  const isKnown = new Set([...open.map(signOf), ...settled.map((one) => signOf({ path: one.file, title: one.title }))])
+  const others = all.filter((one) => !isKnown.has(signOf({ path: one.steps[0]!.file, title: one.title })))
+  const fresh = others.slice(0, UNUSED_MAX)
+  await loadCode(p, at, [...fresh, ...open.flatMap((f) => listed.get(signOf(f)) ?? [])].map((one) => one.steps[0]!.file))
+  /** The line where the piece begins, as it stands in the code. */
+  const lineAt = ({ steps: [step] }: Suspicion) => (codeIn(p)(step!.file)?.[step!.line - 1] ?? '').trim()
+  const claims = fresh
+    .filter((one) => lineAt(one) !== '')
+    .map((one, i): Claim => {
+      const [step] = one.steps
+      return { ...one, steps: [{ ...step!, code: withoutSecrets(lineAt(one).slice(0, 300)) }], id: `C${i + 1}`, part: 0, extract: linesAround(codeIn(p)(step!.file), step!.line, 12) }
+    })
+  const questions = inQuestions(claims, p.profile.claims)
+  const known: PartClaims['known'] = []
+  const seen: Extract<PartAnswer, { known: unknown }>['known'] = []
+  for (const f of open) {
+    const one = listed.get(signOf(f))
+    // where the look did not reach all of the code, nobody can say that a piece is used now
+    if (!one && graph.cut) continue
+    const id = `K${known.length + 1}`
+    known.push({ id, findingId: f.id, file: f.path ?? '', line: f.line, title: f.title, why: '', code: '' })
+    const [step] = one?.steps ?? []
+    seen.push({ id, state: one ? 'open' : 'gone', why: '', at: step ? { file: step.file, line: step.line, code: lineAt(one!) } : null, code: step ? codeAt(p, step) : null })
+  }
+  const facts: SearchFacts = {
+    files: counted.code.files, lines: counted.code.lines, bytes: counted.code.bytes, ways: 0, places: all.length, parts: questions.length, languages: counted.languages.slice(0, 30), folders: counted.folders.slice(0, ASK_LIMITS.folders), leftOut: counted.leftOut,
+    notesFile: null, hasPageNotes: row.notes !== null, changed: null, changedMore: false, targets: null, unknown: counted.unknown ?? [], tests: null,
+  }
+  const notRead = others.length > fresh.length ? [{ title: '', files: new Set(others.slice(UNUSED_MAX).map((one) => one.steps[0]!.file)).size, why: 'too_much' as const }] : []
+  await held(p, 'code_search.listed', async (tx, now) => {
+    if (now.step !== 'survey') return
+    const ratio = now.estimateUsd ? await usualRatio(tx, now) : 1
+    const rows = questions.map((some, i): NewPart => ({
+      step: 'disprove', n: i + 2, rank: i + 2, title: titleOfQuestion({ claims: some, known: [] }), places: some.length, sizeBytes: 0, files: [], claims: { claims: some, known: [] }, expectedUsd: round4(costOfLook(p, facts) * ratio),
+    }))
+    if (known.length > 0) rows.unshift({ step: 'disprove', n: 1, rank: 1, title: p.repository.fullName, places: 0, sizeBytes: 0, files: [], claims: { claims: [], known }, expectedUsd: 0 })
+    await insertParts(tx, now.id, rows)
+    const answer: PartAnswer = { claims: [], known: seen }
+    if (known.length > 0) await tx.named('code_search.known_by_graph')`update code_search_parts set status = 'done', answer = ${noSecretsIn(answer)}::jsonb, ended_at = ${new Date(env.now())} where org_id = ${tx.orgId} and search_id = ${now.id} and step = 'disprove' and n = 1`
+    await tx.named('code_search.listed')`
+      update code_searches set step = ${questions.length > 0 ? 'disprove' : 'write'}, tries = 0, commit_sha = ${graph.commit}, scope = 'all', since_sha = null, facts = ${facts}::jsonb, not_read = (${{ v: notRead }}::jsonb) -> 'v', updated_at = ${new Date(env.now())}
+      where org_id = ${tx.orgId} and id = ${now.id}`
+    await sayExpected(p, tx, { id: now.id, facts })
+  })
+  env.logger.info('The code graph was asked for code that nobody uses', { event: 'code_search.surveyed', org_id: orgId, search_id: row.id, files: facts.files, lines: facts.lines, places: facts.places, parts: facts.parts, scope: 'all', cut: graph.cut })
+}
+
 // ── the second look ─────────────────────────────────────────────────────────
+
+const titleOfQuestion = ({ claims, known }: PartClaims): string => titleOf([...new Set([...claims.map((c) => c.steps.at(-1)!.file), ...known.map((k) => k.file || '?')])].map((path) => ({ path })))
 
 /** What the agents suspect, each place once, and what earlier searches found and may be repaired, as questions for the next step. */
 async function planDisprove(p: Pass, row: SearchRow): Promise<void> {
   const { env, orgId } = p
   const { follow, before, open } = await env.db.withOrg(
     orgId,
-    async (tx) => ({ follow: await partsOfStep(tx, row.id, 'follow'), before: await partsOfStep(tx, row.id, 'disprove'), open: await openFindings(tx, row.repositoryId, row.branch) }),
+    async (tx) => ({ follow: await partsOfStep(tx, row.id, 'follow'), before: await partsOfStep(tx, row.id, 'disprove'), open: await openFindings(tx, row.repositoryId, row.branch, p.profile.area) }),
     { name: 'code_search.suspicions' },
   )
   const asked = before.flatMap((part) => part.claims?.claims ?? [])
@@ -748,14 +864,14 @@ async function planDisprove(p: Pass, row: SearchRow): Promise<void> {
   const known = again.map((f, i): PartClaims['known'][number] => ({
     id: `K${askedAgain.size + i + 1}`, findingId: f.id, file: f.path ?? '', line: f.line, title: f.title, why: [f.description, ...f.steps].filter(Boolean).join('\n'), code: f.code?.lines.join('\n') ?? '',
   }))
-  const questions: PartClaims[] = inQuestions(claims).map((some) => ({ claims: some, known: [] }))
+  const questions: PartClaims[] = inQuestions(claims, p.profile.claims).map((some) => ({ claims: some, known: [] }))
   for (let i = 0; i < known.length; i += PLAN.known) questions.push({ claims: [], known: known.slice(i, i + PLAN.known) })
   await held(p, 'code_search.planned', async (tx, now) => {
     if (now.step !== 'follow') return
     const from = before.reduce((most, part) => Math.max(most, part.n), 0)
     await insertParts(tx, now.id, questions.map((one, i): NewPart => ({
-      step: 'disprove', n: from + i + 1, rank: from + i + 1, title: titleOf([...one.claims.map((c) => ({ path: c.steps.at(-1)!.file })), ...one.known.map((k) => ({ path: k.file || '?' }))]), places: one.claims.length + one.known.length, sizeBytes: 0, files: [],
-      claims: one, expectedUsd: round4(costOf.disprove(p.model.price, now.facts?.bytes ?? 0)),
+      step: 'disprove', n: from + i + 1, rank: from + i + 1, title: titleOfQuestion(one), places: one.claims.length + one.known.length, sizeBytes: 0, files: [],
+      claims: one, expectedUsd: round4(costOfLook(p, now.facts)),
     })))
     const [waits] = await tx.named('code_search.waits_for_check')<{ n: number }>`select count(*)::int as n from code_search_parts where org_id = ${tx.orgId} and search_id = ${now.id} and step = 'disprove' and status in ('waits', 'works')`
     await tx.named('code_search.planned')`update code_searches set step = ${waits!.n > 0 ? 'disprove' : 'write'}, tries = 0, updated_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${now.id}`
@@ -768,8 +884,8 @@ async function stillStanding(p: Pass, row: SearchRow): Promise<string[]> {
   const known = await p.env.db.withOrg(
     p.orgId,
     async (tx) => {
-      const { findings, lookedFor } = outcome(row.id, await partsOfStep(tx, row.id, 'disprove'))
-      return maybeMoved(tx, row.repositoryId, findings, lookedFor)
+      const { findings, lookedFor } = outcome(row.id, await partsOfStep(tx, row.id, 'disprove'), p.profile)
+      return maybeMoved(tx, row.repositoryId, findings, lookedFor, p.profile.area)
     },
     { name: 'code_search.maybe_moved' },
   )

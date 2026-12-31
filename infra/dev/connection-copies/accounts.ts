@@ -30,6 +30,8 @@ export interface CopySignIn {
   sign_in?: JsonObject | 'key' | 'none'
   fields?: Record<string, string>
   given?: Record<string, string>
+  /** What an administrator lets some actions go to. Without it, each goes exactly where the check wants it to. */
+  only?: Record<string, Record<string, string[]>>
   /** Where a token is only made when somebody asks for it. */
   token?(apps: Apps): Promise<string>
   /** The same account at another interface of the vendor, where a token holds only at one. */
@@ -98,7 +100,13 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     person: (apps, does) => apps.do('intercom', 'write', { customer: 'kim', text: markOf(does) }),
   },
   linear: { secret: linearKey('eddie') },
-  hubspot: { secret: deskToken('hubspot', 'mia'), person: (apps, does) => apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) },
+  hubspot: {
+    secret: deskToken('hubspot', 'mia'),
+    person: (apps, does) => {
+      const [mail] = /[\w-]+@example\.com/.exec(does.words.en) ?? []
+      return mail === undefined ? apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) : apps.do('hubspot', 'send_form', { values: { email: mail, message: 'Please help.' } })
+    },
+  },
   'microsoft-365': {
     service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: OFFICE_FIELDS, given: OFFICE, before: officeBefore, finds: officeFinds,
     token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...OFFICE_AT.graph),
@@ -126,10 +134,17 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   slack: { secret: DEV_SLACK_APP.botToken, given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
   'slack-person': { system: 'slack', secret: DEV_SLACK_APP.userToken('mia'), given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
   discord: { secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general, server: DISCORD_SERVER, role: DISCORD_ROLES.guest } },
+  // whether a thread lies in a channel that is on the list has to be asked first
+  'discord-listed': {
+    system: 'discord', secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general, server: DISCORD_SERVER, role: DISCORD_ROLES.guest },
+    only: Object.fromEntries(['send-message', 'delete-channel'].map((action) => [action, { channel: [DISCORD_CHANNELS.general] }])),
+  },
   telegram: {
     secret: DEV_TELEGRAM_BOT.token, given: { chat: String(telegramUser(personOf('mia'))), group: String(TELEGRAM_GROUP.id) },
     before: (apps) => { apps.do('telegram', 'say', { person: 'mia', text: 'Hello' }); apps.do('telegram', 'group', { person: 'mia', add: true }); return apps.do('telegram', 'admin', {}) },
   },
+  // Telegram tells of a group other things than of a chat with one person
+  'telegram-group': { system: 'telegram', secret: DEV_TELEGRAM_BOT.token, given: { chat: String(TELEGRAM_GROUP.id), group: String(TELEGRAM_GROUP.id) }, before: (apps) => { apps.do('telegram', 'group', { person: 'mia', add: true }); return apps.do('telegram', 'admin', {}) } },
   'sap-s4hana': { service: 'sap', secret: deskToken('sap', 'adam'), fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user }, given: { order: '4500000001', customer: '17100001', taxCode: 'V0' } },
   successfactors: {
     secret: `${certificate.key}\n${certificate.certificate}`, sign_in: { certificate: { client_id: DEV_SUCCESSFACTORS.clientId, user: DEV_SUCCESSFACTORS.user } }, fields: { host: DEV_SUCCESSFACTORS.host, company: DEV_SUCCESSFACTORS.company },

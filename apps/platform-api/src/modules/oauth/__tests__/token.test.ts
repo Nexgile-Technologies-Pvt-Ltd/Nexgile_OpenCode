@@ -20,6 +20,7 @@ const deps = () => ({
   metrics: createOAuthMetrics(new MetricsRegistry()),
   log,
   now: new Date('2026-12-02T10:00:00Z'),
+  deviceOpen: false,
   meta: { ip: '10.0.0.1', userAgent: null, requestId: 'r' },
 })
 const form = (text: string) => readForm(text) as Extract<FormRead, { ok: true }>
@@ -46,6 +47,15 @@ describe('the token endpoint, before the database', () => {
     ['a resource given as a path', `grant_type=refresh_token&client_id=c&refresh_token=${newCredential('refresh')}&resource=%2Fmcp`, 'invalid_target'],
     ['an unknown scope on refresh', `grant_type=refresh_token&client_id=c&refresh_token=${newCredential('refresh')}&scope=admin`, 'invalid_scope'],
   ]
+  test('a sign-in with a code: refused while it is switched off, and only with a device code of ours', async () => {
+    const body = `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:device_code')}&client_id=c`
+    expect(await tokenRequest(deps(), form(`${body}&device_code=${newCredential('device')}`))).toMatchObject({ ok: false, status: 400, error: 'unauthorized_client' })
+    const open = { ...deps(), deviceOpen: true }
+    expect(await tokenRequest(open, form(body))).toMatchObject({ ok: false, status: 400, error: 'invalid_request' })
+    expect(await tokenRequest(open, form(`${body}&device_code=${newCredential('access')}`))).toMatchObject({ ok: false, status: 400, error: 'invalid_grant' })
+    expect(await tokenRequest(open, form(`${body}&device_code=${newCredential('device')}`))).toMatchObject({ ok: false, status: 503 })
+  })
+
   for (const [name, body, error] of cases) {
     test(`${name}: ${error}`, async () => {
       const answer = await tokenRequest(deps(), form(body))

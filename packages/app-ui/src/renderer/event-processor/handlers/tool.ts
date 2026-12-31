@@ -15,6 +15,7 @@ import {
   generateMessageId,
   timestampAtEnd,
 } from '../helpers'
+import i18n from 'i18next'
 
 /**
  * Handle tool_start - create or update tool message
@@ -276,7 +277,7 @@ export function handleTaskCompleted(
   if (toolIndex !== -1) {
     const updatedSession = updateMessageAt(session, toolIndex, {
       toolStatus: event.status === 'failed' ? 'error' : 'completed',
-      toolResult: event.summary || `Background task ${event.status}`,
+      toolResult: event.summary || i18n.t('chatView.backgroundTask', { status: event.status }),
     })
     return { session: updatedSession, streaming }
   }

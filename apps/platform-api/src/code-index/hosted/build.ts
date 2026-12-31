@@ -50,6 +50,8 @@ const PART_BYTES = 8 * 1024 * 1024
 const AGAIN_MS = [2 * 60_000, 10 * 60_000, 60 * 60_000, 6 * 60 * 60_000, 24 * 60 * 60_000] as const
 /** What no second try soon would change: the next push, "Build now", or a day. */
 const LASTING: ReadonlySet<string> = new Set<HostedError>(['auth_failed', 'not_found', 'too_large', 'empty', 'kept_out', 'runner_too_old'])
+/** Of these the first one may pass: a Git host needs a moment until it knows a repository that was just made or just opened to us. */
+const MAY_PASS: ReadonlySet<string> = new Set<HostedError>(['auth_failed', 'not_found'])
 
 /** Why an index could not be made: what the machine says, and what the platform finds out itself. */
 export const HOSTED_ERRORS = [...CODE_PACK_ERRORS, 'kept_out', 'machine_failed', 'machine_lost', 'runner_too_old', 'not_stored'] as const
@@ -248,7 +250,7 @@ const DONE = { state: 'ready', step: null, doing: null, ask: null, begunAt: null
 
 async function failed(held: Held, tx: OrgTx, at: Date, code: HostedError): Promise<void> {
   const { row } = held
-  const wait = LASTING.has(code) ? AGAIN_MS.at(-1)! : AGAIN_MS[Math.min(row.tries, AGAIN_MS.length - 1)]!
+  const wait = LASTING.has(code) && !(row.tries === 0 && MAY_PASS.has(code)) ? AGAIN_MS.at(-1)! : AGAIN_MS[Math.min(row.tries, AGAIN_MS.length - 1)]!
   await saveRow(
     tx, held, { state: 'failed', step: null, doing: null, ask: null, begunAt: null, buildingCommit: null, buildingAt: null, tries: Math.min(row.tries + 1, 1_000), error: code }, later(at, wait), at, { givesBack: true },
   )

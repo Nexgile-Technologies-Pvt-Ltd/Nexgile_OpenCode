@@ -11,6 +11,7 @@ WEB-09 (#409); what else differs from the desktop app is in [Features in the bro
 | A picture (PNG, JPEG, GIF, WebP, SVG) | The app's picture preview. An SVG is drawn as a picture, so a script inside it never runs. |
 | A PDF | The app's PDF preview. |
 | A Word, Excel or PowerPoint file | The app's Office preview, drawn on the frames site. |
+| A 3D model (glTF, GLB, STL, OBJ) | The app's viewer for models ([below](#3d-models)). |
 | Markdown, text and code | The app's own preview or editor. Code is every language the platform reads, COBOL, JCL and PL/I included, and files known by their name (`Dockerfile`, `Makefile`, `Cargo.lock`, `.gitignore`). A link with a line (`refunds.rs:49`) opens there. |
 | An HTML page a chat wrote | The chat's **Preview** button shows the page, with the files of its folder (below). |
 | Any other file (a zip, a binary), and **Download** in a file link's menu | A download under the file's own name. The browser saves it and never opens it in the app's page. |
@@ -31,11 +32,34 @@ Larger files go through the platform's storage instead (below, "Large files").
 - A long text (over 2,000 lines) shows at once, and takes its colours as you scroll. One over 100,000 lines stays without
   colours, and the first 800,000 lines are shown. A JSON file over 200,000 characters shows as text in place of a tree.
 - A PDF up to **200 MiB** opens in the preview through storage; a larger one shows **Too large to preview** with Download.
+  The same holds for a 3D model.
 - An export of a creation that comes out larger is refused with its size and the limit, and so is a PDF that comes out
   larger. Export fewer slides or pages at a time.
 - Anything shown in a frame (a creation, a page, a preview) can be at most 20 MB; a file stops earlier, at the read limit.
 - The editor opens a text of up to 5 MB, and its **Search** and **Replace** leave larger files out ("Files over 5 MB are not
   searched." stands under a search without results). The terminal's `rg` and the agent read them all.
+
+## 3D models
+
+A `.gltf`, `.glb`, `.stl` or `.obj` file opens in a viewer, in the web app and in the desktop app, from the Explorer, Quick
+Open, a link in a chat or a list of files.
+
+- **Turn** (drag), **Zoom** (the wheel, two fingers, or drag with **Zoom** pressed), Shift and drag to move, **Fit**, **From
+  above**, and **Wire** for the edges of the triangles only. With the keyboard: the arrow keys turn, with Shift they move,
+  plus and minus zoom, and F fits.
+- Above the model stand the number of its triangles and its size: wide, deep, high. A glTF file says metres. STL and OBJ files
+  hold numbers without a unit, and the viewer says so.
+- **Picture for the chat** puts what you see into the message box of the open chat.
+- Files that a model names (its data, its colours, its pictures) are read from its own folder. What is missing is named, and
+  the model is shown without it. An address in a model is never opened, and nothing in it is run.
+- A file that cannot be shown says why: damaged, without a surface, an old glTF (version 1), corners packed with Draco or
+  meshopt, more than 6 million triangles, or over 200 MiB (then with Download).
+- The code that draws is loaded with the first model, not with the app. The browser needs WebGL 2.
+
+**The agent** looks at a model with its tool `look_at_3d_model`: pictures from a corner, the front, the back, the left, the
+right, above and below, with the size and the triangles. The workspace draws them itself, without a graphics card, with plain
+colours. The file must lie in a folder of the chat or be uploaded, and the files that are kept from the agent (`.env`, keys,
+the ignore files) stay closed. The most is 100 MB and 2 million triangles. A model that sees no pictures gets the numbers.
 
 ## An Office file in a chat
 

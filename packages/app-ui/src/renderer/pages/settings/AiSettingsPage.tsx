@@ -10,6 +10,7 @@
  */
 
 import type { ProviderOptions } from '@config/provider-options'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useState, useEffect, useCallback, useMemo, useRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/components/ui/button'
@@ -165,7 +166,7 @@ function getHealthIssueMessage(issue: CredentialHealthIssue, t: (key: string) =>
     case 'no_default_credentials':
       return t("settings.ai.credentialNotFound")
     default:
-      return issue.message || 'Credential issue detected.'
+      return issue.message || t('settings.ai.problem.credentialIssueDetected')
   }
 }
 
@@ -586,7 +587,7 @@ function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: 
       // Roll back only the changed key
       setSettings(prev => prev ? { ...prev, [key]: previousValue } : prev)
 
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       const settingLabel = WORKSPACE_SETTING_LABELS[key] ?? String(key)
       console.error(`Failed to save ${String(key)}:`, error)
       toast.error(t("toast.failedToSaveSetting", { setting: settingLabel }), {
@@ -825,7 +826,7 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
       window.dispatchEvent(new CustomEvent(WORKSPACE_SETTINGS_CHANGED_EVENT, { detail: { workspaceId } }))
       return true
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Unknown error'
+      const msg = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t("toast.failedToSaveSetting", { setting: t('settings.ai.chatStarters.title') }), { description: msg })
       return false
     } finally {
@@ -1960,7 +1961,7 @@ export default function AiSettingsPage() {
               .sort((a, b) => {
                 if (a.isDefault && !b.isDefault) return -1
                 if (!a.isDefault && b.isDefault) return 1
-                return a.name.localeCompare(b.name)
+                return a.name.localeCompare(b.name, shownLocale())
               })
               .map((conn) => (
               <ConnectionRow

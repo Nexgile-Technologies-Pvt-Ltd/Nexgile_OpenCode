@@ -118,6 +118,19 @@ testBefore('a meeting becomes suggestions in the right pages with two presses, a
     }
   })
 
+  await test.step('a small phone and a low window show the button too, and the chat comes behind (#2231)', async () => {
+    for (const [width, height] of [[320, 568], [740, 500], [DESK.width, 620]] as const) {
+      await page.setViewportSize({ width, height })
+      const show = page.locator('[data-meeting-hint-open]')
+      await expect(panelOf(page).or(show).filter({ visible: true }).first()).toBeVisible()
+      if (!(await panelOf(page).isVisible())) await show.click()
+      await expect(suggestButton(page), `at ${width} x ${height}`).toBeInViewport({ ratio: 1 })
+      await page.locator('[data-chat-form]').scrollIntoViewIfNeeded()
+      await expect(page.locator('[data-chat-form]'), `at ${width} x ${height}`).toBeInViewport({ ratio: 1 })
+    }
+    await page.setViewportSize(DESK)
+  })
+
   await test.step('the second press writes the ticked ones as suggestions, and nothing more', async () => {
     await suggestButton(page).click()
     await expect(panelOf(page).locator('[data-meeting-taken]')).toHaveText(words('taken.done_other', { count: 3 }))

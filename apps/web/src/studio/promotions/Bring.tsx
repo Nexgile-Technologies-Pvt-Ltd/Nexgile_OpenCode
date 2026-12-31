@@ -8,7 +8,7 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { RequestError } from '../../notifications/RequestError'
-import { PrimaryButton } from '../../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, PrimaryButton } from '../../pages/page-parts'
 import type { Form } from '../changes/comparison'
 import { Problem, SaidHere } from '../changes/parts'
 import { CARD } from '../layout'
@@ -44,8 +44,15 @@ export function BothRow({ open, decided, places, disabled, onThrough }: { open: 
       <span className="min-w-0 wrap-anywhere" data-open={open} data-decided={decided}>
         {open === 0 && decided === 0 ? t('studio.promotions.both.nothing') : [open > 0 && (places.length === open ? places.join('; ') : t('studio.promotions.both.open', { count: open, number: formatNumber(open) })), decided > 0 && t('studio.promotions.both.decided', { count: decided, number: formatNumber(decided) })].filter(Boolean).join(' ')}
       </span>
-      {open > 0 && <PrimaryButton type="button" disabled={disabled} onClick={() => onThrough(false)} className="min-h-8 px-3" data-go-through="">{t('studio.promotions.both.go', { count: open, number: formatNumber(open) })}</PrimaryButton>}
-      {open === 0 && decided > 0 && <button type="button" disabled={disabled} onClick={() => onThrough(true)} className="inline-flex min-h-8 items-center rounded-md border border-border bg-background px-2.5 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent" data-go-through-again="">{t('studio.promotions.both.again')}</button>}
+      {/* one button, whatever is left to decide: whoever pressed it with the keyboard is still on it when the dialog is closed */}
+      {open + decided > 0 && (
+        <button
+          type="button" disabled={disabled} onClick={() => onThrough(open === 0)} {...(open > 0 ? { 'data-go-through': '' } : { 'data-go-through-again': '' })}
+          className={open > 0 ? `${PRIMARY_BUTTON_CLASS} min-h-8 px-3` : 'inline-flex min-h-8 items-center rounded-md border border-border bg-background px-2.5 text-label-sm font-medium outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent'}
+        >
+          {open > 0 ? t('studio.promotions.both.go', { count: open, number: formatNumber(open) }) : t('studio.promotions.both.again')}
+        </button>
+      )}
     </Row>
   )
 }

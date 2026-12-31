@@ -43,7 +43,7 @@ const NOT_THERE: Readonly<Record<string, readonly string[]>> = {
   apollo: ['read-mobile-phone'], 'box-program': ['read-file-facts', 'read-file'], github: ['read-release-file', 'read-artifact'], 'github-server': ['read-release-file', 'read-artifact'],
   'microsoft-365': ['find-row', 'read-chart-as-picture', 'row-added'], successfactors: ['read-request'], workday: ['read-request'],
   // Telegram keeps an answer for a day, and nobody has asked anything here
-  telegram: ['read-poll', 'read-choice'],
+  telegram: ['read-poll', 'read-choice'], 'telegram-group': ['read-poll', 'read-choice'],
 }
 
 const world = await copyWorld()
@@ -70,6 +70,11 @@ describe.each(Object.keys(APPS).sort())('%s', (id) => {
     expect(report.takenAway).toBe(report.made - report.left.length)
     expect(report.results.filter(({ isOnlyAsked }) => isOnlyAsked).map(({ name }) => name).sort()).toEqual([...(ONLY_ASKED[name] ?? [])].sort())
     for (const { kind, name, state } of report.results) if (state === 'works') worked.add(`${kind} ${name}`)
+  }, 20_000)
+  test.each(Object.entries(COPIES).filter(([name, { system = name }]) => system === id).map(([name]) => name))('%s: a second check finds what the first one found, and takes its own away too', async (name) => {
+    const report = await world.again(name, { recorder, copy: copyOf(await COPY_RECORDS[id]!()) })
+    expect(report.results.filter((one) => one.state !== 'works' && !NOT_FOR[name]?.(one.name)).map((one) => [one.name, one.state, one.why, one.differences])).toEqual([])
+    expect(report.left.map(({ action, isForGood }) => (isForGood ? action : `${action}, which could go`)).sort()).toEqual([...(STAYS[name] ?? [])].sort())
   }, 20_000)
   // some starts tell a change only when it comes some time after what was made
   test.each(Object.entries(COPIES).filter(([name, { system = name }]) => system === id).map(([name]) => name))('%s answers at once, or needs a second and a half for everything: that is no difference', async (name) => {

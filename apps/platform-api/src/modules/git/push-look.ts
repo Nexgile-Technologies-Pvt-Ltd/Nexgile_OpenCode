@@ -13,8 +13,8 @@
  *   which is tried again with the same delivery id. Also what read-again.ts found, of GitHub's repositories too.
  *
  * Looked at: repositories of an attached connection whose token works, that somebody uses. Used is a repository in a
- * workspace that ran in the last 14 days, one that an environment is built from (MCH-3), or one connected to a live
- * project where something happened in that time. A repository a webhook reported a push of in the last day is left out.
+ * workspace that ran in the last 14 days, one that an environment is built from (MCH-3), one whose pushes start a task (AUT-3), or one
+ * connected to a live project where something happened in that time. A repository a webhook reported a push of in the last day is left out.
  * Not the whole connection: a group's connection can have a
  * webhook on some of its projects only. After a silent day it is looked at again, so a webhook that the host turned off loses
  * no push of the default branch.
@@ -133,6 +133,10 @@ export async function repositoriesToLookAt(tx: OrgTx, installationId: string, no
         or exists (
           select 1 from environment_repositories er join environments e on e.org_id = er.org_id and e.id = er.environment_id
           where er.org_id = r.org_id and er.repository_id = r.id and e.deleted_at is null and 'change' = any(e.rebuild)
+        )
+        or exists (
+          select 1 from cowork_task_starts s join workspaces w on w.org_id = s.org_id and w.id = s.workspace_id
+          where s.org_id = r.org_id and s.kind = 'trigger' and s.enabled and s.source_id = r.id and s.event = 'code_push' and w.deleted_at is null
         )
       )
     order by r.head_checked_at nulls first, r.id

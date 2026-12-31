@@ -54,7 +54,7 @@ import { expandPath, LONG_RESPONSES_DIR } from '@nexgile/shared/utils'
 import { buildGoalDirective, goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { loadWorkspaceProjects, saveThreadDeliveriesToLibrary, saveThreadScreenshotsToLibrary } from '@nexgile/shared/projects'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { builtinSkillsDir, invalidateSkillsCache, offerIncidentSkill } from '@nexgile/shared/skills'
+import { builtinSkillsDir, invalidateSkillsCache, offerIncidentSkill, offerMeasuringSkills } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
 import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
 import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText, outsidePlanOf } from '@nexgile/shared/threads/outside'
@@ -117,7 +117,7 @@ import {
 import { RUN_CHECK_BUDGET_SHARE } from '@nexgile/shared/threads/run-check'
 import { isModelFailure, nextRunModel, type GivenRunModel, type RunModelRole, type RunModels, type RunModelUse } from '@nexgile/shared/threads/run-models'
 import { TRY_OUT_MODE_SLUG } from '@nexgile/shared/threads/try-out'
-import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
+import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadGoal, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
   isPrAddress,
   requestName,
@@ -170,6 +170,8 @@ import {
 } from '@nexgile/shared/threads/folders'
 import { placeRunContracts } from './contract-files'
 import { RunStepsKeeper, type RunStepCheckRequest } from './run-steps'
+import { Measures } from './measures'
+import { withMeasurement } from '@nexgile/shared/security-scan/measure'
 import { runCheckOfChange, wantedOf, type RunCheckAsk } from './run-check'
 import { RUN_SUMMARY_SYSTEM, runSummaryQuestion, writeRunSummary } from './run-summary'
 import { criteriaOfItemFile, keptRunFiles, placedRunFiles, placeRunFiles } from './run-files'
@@ -326,6 +328,10 @@ export interface ThreadRunnerHost {
    * coordinator, or `budget_reached`.
    */
   onThreadEvent?(workspaceId: string, project: LoadedProject, thread: ThreadRecord, type: ThreadEventType, text: string, quiet?: boolean): void
+  /** AUT-7: how much more the goal gives a thread that has used what it was given; null: its goal is not known any more (`GoalRounds`). Absent: nobody here knows. */
+  goalMoney?(project: LoadedProject, thread: ThreadRecord): { usd: number; resetsAt: string; timeZone: string } | null
+  /** AUT-7: what one request of a thread of the goal cost, in USD. */
+  goalStep?(project: LoadedProject, thread: ThreadRecord, usd: number): void
   /** THR-10: what a thread's session has spent, in USD (absent: its session's cost). */
   spentUsd?(sessionId: string): number | undefined
   /** Tests: the clock, for the messaging limits. */
@@ -385,8 +391,10 @@ interface ThreadSession {
   checking?: boolean
   /** The folder it works in. */
   folder?: string
-  /** THR-10: it was stopped at its budget: its end asks the person instead of reporting. */
-  budgetStop?: boolean
+  /** THR-10: it was stopped at its budget: its end asks the person instead of reporting. AUT-7: or at the end of what its workstream's goal gave it: it waits. */
+  budgetStop?: 'thread' | 'goal'
+  /** AUT-7: what it had spent at its last request, while it works for a goal. */
+  goalSpent?: number
   /** It reached its budget with the request of the step that it is in (its id, or true): it stops when the calls of that step have ended. */
   lastStep?: string | true
   /** The calls of its chat that work now, by their ids. */
@@ -402,6 +410,8 @@ interface ThreadSession {
    * (`done_when_progress`) and whether it was reminded to.
    */
   checklist?: { steps: number; said?: boolean; reminded?: boolean }
+  /** SCN-5: numbers of its repair are kept (`measure`). */
+  isMeasured?: boolean
   /** Its "Done when" lines that were met when this turn began. */
   metBefore?: readonly string[]
   /** Its turn ended without a word and without a report, and it was asked to go on (`GO_ON_MESSAGE`). */
@@ -695,6 +705,8 @@ export class ThreadRunner {
   readonly review: ThreadReviewGit
   /** CWK-2: the steps of the threads of cloud runs. */
   readonly runSteps: RunStepsKeeper
+  /** SCN-5: what the chats of threads saw programs count. */
+  private readonly measures = new Measures()
   /** CWK-4: tries the changes of cloud runs out in the running application. */
   readonly tryOuts: TryOuts
   /** Where a thread with steps is, by its id (`runSteps` knows threads only). */
@@ -1457,6 +1469,8 @@ export class ThreadRunner {
   /** A thread's session tools: its report (THR-04) and its messages (THR-10). */
   private setCallbacks(sessionId: string, live: ThreadSession, thread: ThreadRecord): void {
     if (thread.outside?.tellsIncident && offerIncidentSkill()) invalidateSkillsCache()
+    live.isMeasured = thread.outside?.tellsMeasured === true
+    if (live.isMeasured && offerMeasuringSkills()) invalidateSkillsCache()
     // AUT-6: only the secrets, and the commands that read, which were named with its start; one that looks into an alarm asks nobody. They stay when it ends.
     if (thread.outside) setSessionLimits(sessionId, { secrets: thread.outside.secrets, readCommands: thread.outside.readCommands, asksNobody: thread.outside.tellsIncident })
     setThreadReportCallbacks(sessionId, {
@@ -1485,6 +1499,7 @@ export class ThreadRunner {
       shownRecordings: () => this.shownRecordings(sessionId),
       ...(thread.runSteps ? { step: input => this.runSteps.report(live.threadId, input) } : {}),
       ...(thread.outside?.tellsIncident ? { incident: async input => this.incidentFound(live, input) } : {}),
+      ...(thread.outside?.tellsMeasured ? { measure: async input => this.measured(live, input) } : {}),
       ...(this.triesOut(thread) ? { tryOut: input => this.tryOuts.fromAgent(live.threadId, input) } : {}),
     })
     try {
@@ -1700,6 +1715,40 @@ export class ThreadRunner {
     })
   }
 
+  /**
+   * AUT-7: whether a thread that works for the workstream's goal has used what the goal gave it. The goal is asked for more first, and gives it while its week has
+   * some. On a machine of its own the thread cannot ask: its workspace gives it more in time (`GoalRounds.give`).
+   */
+  private isAtGoalsEnd(project: LoadedProject, thread: ThreadRecord): boolean {
+    if (!thread.goal || (this.spentOf(thread) ?? 0) < thread.goal.usd) return false
+    const more = this.host.goalMoney?.(project, thread)
+    if (!more) return true
+    const spent = this.spentOf(thread) ?? 0
+    this.patch(project, thread.id, th => {
+      if (th.goal) th.goal = { ...th.goal, usd: more.usd > 0 ? Math.round((Math.max(th.goal.usd, spent) + more.usd) * 10_000) / 10_000 : th.goal.usd, resetsAt: more.resetsAt, timeZone: more.timeZone }
+    })
+    return more.usd <= 0
+  }
+
+  /** AUT-7: the goal's money is used: the thread waits as for any other budget, and goes on by itself. */
+  private waitForGoal(workspaceId: string, project: LoadedProject, threadId: string): void {
+    const thread = this.threadOf(project, threadId)
+    if (!thread.goal || !thread.sessionId) return
+    this.waitForBudget(workspaceId, project, thread, thread.sessionId, { scope: 'goal', work: 'all', period: 'week', amountUsd: null, resetsAt: thread.goal.resetsAt, timeZone: thread.goal.timeZone, isCut: true })
+  }
+
+  /** AUT-7: there may be more money of the goal: these threads look again. */
+  goalMoneyCame(workspaceId: string, project: LoadedProject, threadIds: readonly string[]): void {
+    const keys = new Set(threadIds.map(id => `${project.config.id}/${id}`))
+    this.budgetWaits.lookNow(key => keys.has(key))
+  }
+
+  /** AUT-7: the goal gives a thread on a machine of its own so much. */
+  giveGoalMoney(workspaceId: string, project: LoadedProject, threadId: string, goal: ThreadGoal): void {
+    this.patch(project, threadId, th => { if (th.goal) th.goal = goal })
+    this.host.changed(workspaceId, project.config.id)
+  }
+
   /** Records what a thread with a budget has spent; returns the thread as it is now. */
   private noteSpend(project: LoadedProject, thread: ThreadRecord): ThreadRecord {
     if (!thread.budget || !thread.sessionId) return thread
@@ -1740,12 +1789,17 @@ export class ThreadRunner {
    */
   private holdForBudget(workspaceId: string, project: LoadedProject, thread: ThreadRecord, words: string, also?: (thread: ThreadRecord) => void): boolean {
     const current = this.noteSpend(project, thread)
-    if (!current.budget || current.running || !budgetReached(current.budget)) return false
+    const isAtBudget = !!current.budget && budgetReached(current.budget)
+    if (current.running || !(isAtBudget || this.isAtGoalsEnd(project, current))) return false
     this.patch(project, thread.id, th => {
       th.pendingNotes = [...(th.pendingNotes ?? []), words].slice(-20)
       also?.(th)
     })
-    this.askBudget(workspaceId, project, thread.id)
+    if (isAtBudget) this.askBudget(workspaceId, project, thread.id)
+    else {
+      this.track(workspaceId, project, current, current.sessionId!)
+      this.waitForGoal(workspaceId, project, thread.id)
+    }
     return true
   }
 
@@ -2483,6 +2537,10 @@ export class ThreadRunner {
       }
       if (this.here(threads).filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
       if (this.holdBack(workspaceId, project, thread)) continue
+      if (this.isAtGoalsEnd(project, thread)) {
+        this.waitForGoal(workspaceId, project, thread.id)
+        continue
+      }
       const went = await this.host.sessions.goOnWith?.(wait.sessionId) ?? { state: 'nothing' as const }
       if (went.state === 'ended') {
         this.waitForBudget(workspaceId, project, thread, wait.sessionId, went.end)
@@ -3110,7 +3168,7 @@ export class ThreadRunner {
     const sessionId = thread.sessionId
     // CTL-6: a set of rules has no place for it now. A person keeps their words; whoever wrote from outside does not see that, so those wait.
     const noPlace = thread.running && this.bySession.has(sessionId) ? undefined : this.heldByRules(project, thread)
-    if (noPlace && !outside) throw new Error(heldBackRefusal(noPlace))
+    if (noPlace && (!outside || extra?.chat)) throw new Error(heldBackRefusal(noPlace))
     if (!noPlace) this.givePlace(project, threadId, Infinity)
     // THR-05: a worktree that went (resolved, or Max Worktrees took it) must be able to come back
     // before anything changes: with no room the send is refused, so the person keeps their words.
@@ -4101,6 +4159,7 @@ export class ThreadRunner {
     // CTL-1: somebody had it go on in its own chat, with a model that costs nothing
     if (event && HEARD_EVENTS.has(event.type) && this.budgetWaits.clear(`${live.projectId}/${live.threadId}`)) this.requestAnswered(live)
     if (event && this.withSteps.has(live.threadId)) this.runSteps.heard(live.threadId, sessionId, event)
+    if (event && live.isMeasured) this.measures.heard(live.threadId, event)
     if (event?.type === 'tool_start' && !live.subtaskChecks && startsSubtasks(event.toolName)) {
       live.subtaskChecks = setInterval(() => this.checkWaiting(sessionId), SUBTASK_CHECK_MS)
       live.subtaskChecks.unref?.()
@@ -4169,6 +4228,16 @@ export class ThreadRunner {
     return { message: `Taken. People read it now${report.found ? '' : ', and that the cause is not known'}. Call report_incident again when you know more; else report with report_to_project and end your turn.` }
   }
 
+  /** SCN-5: a number of the thread's repair, read from what a program said in its chat: kept with the thread, and with the platform by its next change. */
+  private measured(live: ThreadSession, input: unknown): { message: string } {
+    const project = this.resolve(live.workspaceId, live.projectId)
+    const thread = this.threadOf(project, live.threadId)
+    const kept = this.measures.take(live.threadId, input, thread.outside?.measured ?? [], { folder: thread.worktree, now: new Date() })
+    this.patch(project, live.threadId, th => { if (th.outside) th.outside.measured = withMeasurement(th.outside.measured ?? [], kept) })
+    this.host.changed(live.workspaceId, live.projectId)
+    return { message: Measures.said(kept) }
+  }
+
   /**
    * A step of a thread's turn: one with "Done when" lines that took `DONE_WHEN_REMIND_AFTER_STEPS`
    * steps without saying where it is gets `DONE_WHEN_REMINDER` once, at its next step.
@@ -4210,9 +4279,13 @@ export class ThreadRunner {
     }
     const { workspaceRootPath: root, config } = project
     const thread = readThreadsIndex(root, config.slug).threads.find(th => th.id === live.threadId)
-    if (!thread?.budget || !thread.running || live.budgetStop || live.stopping) return false
-    const budget = this.noteSpend(project, thread).budget
-    if (budget && budgetReached(budget)) {
+    // One that waits for money has stopped already: a stop noted now would never end, and count nothing once it goes on
+    if (!(thread?.budget || thread?.goal) || !thread.running || waitsForBudget(thread) || live.budgetStop || live.stopping) return false
+    const now = this.noteSpend(project, thread)
+    const { budget } = now
+    const isAtBudget = !!budget && budgetReached(budget)
+    if (thread.goal && counted) this.goalStepSeen(project, now, live)
+    if (isAtBudget || this.isAtGoalsEnd(project, now)) {
       const goesOn = counted
         ? !counted.parentToolUseId && (live.lastStep === undefined || (counted.requestId !== undefined && counted.requestId === live.lastStep))
         : live.lastStep !== undefined && !!live.openCalls?.size && !live.subtaskChecks
@@ -4220,17 +4293,24 @@ export class ThreadRunner {
         live.lastStep ??= counted?.requestId ?? true
         return false
       }
-      live.budgetStop = true
+      live.budgetStop = isAtBudget ? 'thread' : 'goal'
       void this.host.sessions.cancelProcessing(sessionId).catch(() => {})
       return true
     }
     live.lastStep = undefined
     const spent = budget?.spentUsd ?? 0
-    if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!budget?.withoutPrice !== !!thread.budget.withoutPrice) {
+    if (spent - (live.spendSaid ?? 0) >= SPEND_SAID_USD || !!budget?.withoutPrice !== !!thread.budget?.withoutPrice) {
       live.spendSaid = spent
       this.host.changed(live.workspaceId, config.id)
     }
     return false
+  }
+
+  /** AUT-7: what the last request of the thread cost, so that the goal knows how much one step may be. */
+  private goalStepSeen(project: LoadedProject, thread: ThreadRecord, live: ThreadSession): void {
+    const spent = this.spentOf(thread) ?? 0
+    if (live.goalSpent !== undefined && spent > live.goalSpent) this.host.goalStep?.(project, thread, spent - live.goalSpent)
+    live.goalSpent = spent
   }
 
   private checkWaiting(sessionId: string): void {
@@ -4627,10 +4707,17 @@ export class ThreadRunner {
     // THR-10: a thread with a budget: what it spent; at its budget (stopped there mid-turn too) without a report of its
     // own, it waits on the person's Approve or Deny instead of reporting. With a report it is done: nothing is asked.
     const spent = this.noteSpend(project, thread)
+    const isAtGoal = live.budgetStop === 'goal'
     const budgetStop = !!live.budgetStop
     live.budgetStop = undefined
     live.lastStep = undefined
     live.openCalls = undefined
+    // AUT-7: the goal's money is used: it asks nobody
+    if (isAtGoal && !live.stopping && !live.report) {
+      this.waitForGoal(live.workspaceId, project, thread.id)
+      void this.schedule(live.workspaceId, project.config.id)
+      return
+    }
     if (spent.budget && !live.stopping && !live.report && (budgetStop || (evt.reason === 'complete' && budgetReached(spent.budget)))) {
       this.askBudget(live.workspaceId, project, thread.id)
       void this.schedule(live.workspaceId, project.config.id)

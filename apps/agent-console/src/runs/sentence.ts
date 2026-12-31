@@ -372,12 +372,14 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('waiting', text, written(fact('runs.fact.program', event.program), event.program), filesFact('runs.fact.files', event.files, words), fact('runs.fact.sites', event.sites.length > 0 ? event.sites : null))
     }
     case 'code.ended': {
-      const said = [written(fact('runs.fact.output', event.output), event.output), written(fact('runs.fact.errors', event.errors), event.errors), filesFact('runs.fact.newFiles', event.files, words), fact('runs.fact.took', event.times === null ? null : words.t('runs.code.seconds', { seconds: Math.round(event.times.tookMs / 100) / 10 }))]
+      // the own box is where a program runs unless somebody said otherwise: only another place is named
+      const at = fact('runs.fact.runsAt', event.way === 'e2b' ? words.t('runs.value.outside', { place: placeName(event.way) }) : null)
+      const said = [written(fact('runs.fact.output', event.output), event.output), written(fact('runs.fact.errors', event.errors), event.errors), filesFact('runs.fact.newFiles', event.files, words), at, fact('runs.fact.took', event.times === null ? null : words.t('runs.code.seconds', { seconds: Math.round(event.times.tookMs / 100) / 10 }))]
       switch (event.result) {
         case 'done': return say('good', sentence('runs.story.codeDone'), ...said)
         case 'failed': return say('bad', sentence('runs.story.codeFailed'), ...said)
         case 'broke_off': return say('bad', sentence('runs.story.codeBrokeOff', { why: words.t(`runs.code.limit.${event.limit ?? 'time'}`) }), ...said)
-        case 'lost': return say('bad', sentence('runs.story.codeLost'))
+        case 'lost': return say('bad', sentence('runs.story.codeLost'), at)
         case 'refused': return say('bad', sentence('runs.story.codeRefused', { why: words.t(`runs.code.refusal.${event.refusal ?? 'no_box'}`) }))
       }
       return missing(event)
@@ -578,6 +580,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'case.given_out':
       return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file), fact('runs.fact.testNote', event.note ?? null))
     case 'case.kept_back':
+      // nobody took it back: the case has got a class since
+      if (actor.kind === 'system') return say('waiting', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackClassLate' : 'runs.story.caseKeptBackClass'))
       return say('plain', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackLate' : 'runs.story.caseKeptBack', { who: words.person('id' in actor ? actor.id : '') }))
     case 'case.classed':
       return say('waiting', sentence(`runs.story.caseClassed.${event.because}`, { class: nameOfClass(event.class), who: words.person(event.source ?? '') }), fact('runs.fact.classBefore', event.before && nameOfClass(event.before)))

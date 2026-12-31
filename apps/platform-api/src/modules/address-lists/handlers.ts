@@ -16,6 +16,7 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { languageToWrite, speaksFor } from '../../languages/index.ts'
 import { errorText } from '../../notifications/email/provider.ts'
 import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
@@ -114,7 +115,7 @@ export function addressListHandlers(deps: AppDeps): Handlers<typeof ADDRESS_LIST
         }
         try {
           await deps.emailProvider.send(
-            wayBackMessage({ to: way.to, token, organisation: way.organisation, isPersonal: way.isPersonal, address: ctx.clientIp === 'unknown' ? null : ctx.clientIp, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: way.id }),
+            wayBackMessage({ to: way.to, token, language: languageToWrite(speaksFor(deps.flags), { orgId, userId: actor.userId }, way.languages, way.standard), organisation: way.organisation, isPersonal: way.isPersonal, address: ctx.clientIp === 'unknown' ? null : ctx.clientIp, from: config.email.from, replyTo: config.email.replyTo, publicUrl: config.publicUrl, idempotencyKey: way.id }),
             AbortSignal.timeout(SEND_TIMEOUT_MS),
           )
         } catch (err) {

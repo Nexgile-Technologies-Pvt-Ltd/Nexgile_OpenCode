@@ -198,9 +198,10 @@ export interface ReadingCheckoutHooks {
 
 export interface ReadingCheckout {
   path: string
-  /** Null: the files are there. With `fetched` false they are those of an earlier opening. */
+  /** Null: the files are there. With `fetched` false they are those of an earlier opening, and `notFetched` says why. */
   error: { code: CloudRepositoryErrorCode | 'stopped'; message: string } | null
   fetched: boolean
+  notFetched?: CloudRepositoryErrorCode | 'stopped'
 }
 
 interface Remembered {
@@ -636,7 +637,7 @@ export class Checkouts {
     await this.syncOne(entry, hooks)
     const error = entry.status.error ? { ...entry.status.error, ...(entry.stopped ? { code: 'stopped' as const } : {}) } : null
     if (error && !(had && entry.status.state === 'ready')) return { path: entry.status.path, error, fetched: false }
-    return { path: entry.status.path, error: null, fetched: error === null }
+    return { path: entry.status.path, error: null, fetched: error === null, ...(error ? { notFetched: error.code } : {}) }
   }
 
   status(): CloudWorkspaceStatus {

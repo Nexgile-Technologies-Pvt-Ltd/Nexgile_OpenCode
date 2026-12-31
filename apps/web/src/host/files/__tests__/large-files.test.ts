@@ -20,17 +20,13 @@ import {
   createLargeFiles,
   largeFileFailure,
   LargeFileError,
-  SignedPutError,
   transferContentType,
   transferFileName,
   VERIFY_WAIT_MS,
-  xhrGetBytes,
-  xhrPut,
   type LargeFilesDeps,
-  type UploadFile,
   type UploadProgress,
-  type XhrLike,
 } from '../large-files'
+import { SignedPutError, xhrGetBytes, xhrPut, type UploadFile, type XhrLike } from '../signed-request'
 import type { FileBreadcrumb } from '../read-limits'
 import { downloadWithNotice, uploadFailureText, uploadWithNotice } from '../transfer-notices'
 

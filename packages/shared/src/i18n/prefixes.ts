@@ -33,29 +33,39 @@ export type KeyOwner = 'desktop' | 'shared' | 'web' | 'cloud' | 'specs' | 'studi
  */
 export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   activity: 'shared',
+  adminApproval: 'shared',
   agents: 'shared',
   allWork: 'shared',
   apiSetup: 'shared',
+  appNotices: 'shared',
+  appShell: 'shared',
   artifacts: 'shared',
   attachments: 'shared',
   auth: 'shared',
   automations: 'shared',
   browser: 'shared',
   btw: 'shared',
+  // Texts that are data and not code (packages/shared/src/i18n/built-in.ts); `bun run i18n:words` collects them.
+  builtIn: 'shared',
   canvas: 'shared',
   charts: 'shared',
   chat: 'shared',
   chatContext: 'shared',
   chatInput: 'shared',
+  chatView: 'shared',
   // Cloud product screens: workspaces, repositories, tasks.
   cloud: 'cloud',
+  colorPicker: 'shared',
   commandPalette: 'shared',
   commands: 'shared',
   common: 'shared',
   crash: 'shared',
+  credentialRequest: 'shared',
+  cronBuilder: 'shared',
   // The card of an answer to a question about data, in a chat and on a page that was kept.
   dataAnswer: 'shared',
   datatable: 'shared',
+  dataTable: 'shared',
   debug: 'shared',
   deliverables: 'shared',
   designArtifact: 'shared',
@@ -66,6 +76,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   editPopover: 'shared',
   editor: 'shared',
   editorCommands: 'shared',
+  entityList: 'shared',
   errors: 'shared',
   extensions: 'shared',
   feedback: 'shared',
@@ -79,13 +90,16 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   hooks: 'shared',
   inlineVisual: 'shared',
   kanban: 'shared',
+  labelMenu: 'shared',
   labels: 'shared',
+  markdownBlocks: 'shared',
   markdownReview: 'shared',
   mcp: 'shared',
   mcpInstall: 'shared',
   mcpMarketplace: 'shared',
   mcpProject: 'shared',
   mcpServers: 'shared',
+  mentions: 'shared',
   menu: 'shared',
   mode: 'shared',
   // Built in packages/shared/src/config/models.ts (`descriptionKey: 'model.opusDesc'`), shown by the app UI.
@@ -99,6 +113,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   pages: 'shared',
   panel: 'shared',
   plan: 'shared',
+  planReview: 'shared',
   // No literal reference on main at cc05c931 (`preferences.placeholderLanguage` is unused).
   preferences: 'shared',
   preview: 'shared',
@@ -108,6 +123,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   projectArtifacts: 'shared',
   projectDelete: 'shared',
   projectEnvironment: 'shared',
+  projectGoal: 'shared',
   // Built at run time: packages/app-ui/src/renderer/components/projects/ProjectGeneralSettings.tsx (`t(`projectIcon.${id}`)`).
   projectIcon: 'shared',
   projectInfo: 'shared',
@@ -128,10 +144,15 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   scheduleCommand: 'shared',
   search: 'shared',
   searchPalette: 'shared',
+  selectors: 'shared',
+  sendResource: 'shared',
   sendToWorkspace: 'shared',
+  serverFolders: 'shared',
   session: 'shared',
   sessionDetails: 'shared',
+  sessionFilter: 'shared',
   sessionFolders: 'shared',
+  sessionList: 'shared',
   sessionMenu: 'shared',
   settings: 'shared',
   settingsModal: 'shared',
@@ -149,6 +170,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   sourceInfo: 'shared',
   sourceSignInCard: 'shared',
   sourcesList: 'shared',
+  sourceStatus: 'shared',
+  specPreview: 'shared',
   // Second-level groups are owned per group: see SPECS_GROUPS.
   specs: 'shared',
   spreadsheet: 'shared',
@@ -167,10 +190,12 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   time: 'shared',
   toast: 'shared',
   toolbar: 'shared',
+  toolNames: 'shared',
   transport: 'shared',
   // Only apps/electron/src/main/tray-menu.ts uses it.
   tray: 'desktop',
   turnCard: 'shared',
+  turnReview: 'shared',
   updateStatus: 'shared',
   userQuestion: 'shared',
   // No literal reference on main at cc05c931 (`viewer.clearSession` is unused).
@@ -182,6 +207,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   workbench: 'shared',
   workflows: 'shared',
   workspace: 'shared',
+  workspaceCreation: 'shared',
+  workspaceSwitcher: 'shared',
 }
 
 /**
@@ -549,6 +576,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // EVR-5: texts that are data, found by the text itself.
+  'builtIn.*': 'packages/shared/src/i18n/built-in.ts',
   // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).

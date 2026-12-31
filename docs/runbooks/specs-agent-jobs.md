@@ -20,8 +20,11 @@ rejects. Nothing is applied by the agent.
 - **`SpecsAgentJobsFailing`**: more than 20% of the jobs that ended in the last 30 minutes (at least 10) ended `failed`
   with `runner_unavailable` (the runner could not be reached after 4 attempts with backoff), `turn_failed` (the runner
   answered with an error, or the model failed) or `lost` (no answer within the job's timeout plus 60 s, or the
-  connection to the runner dropped while waiting). People see "The agent could not be reached. Try again in a few
-  minutes." or "The agent stopped with an error". Their documents are unchanged.
+  connection to the runner dropped a fourth time while waiting). The first three times a job goes back to the queue for a
+  second and joins the same turn, which went on in the runner: its answer is paid once. Each time leaves the line
+  `specs.agent_job.line_cut` in the log; many of them at once say that the platform or the runner is too busy to answer.
+  People see "The agent could not be reached. Try again in a few minutes." or "The agent stopped with an error". Their
+  documents are unchanged.
 - **`SpecsAgentDailyCostReached`**: one instance refused more than 3 organisations at the day's agent cost limit
   (`SPECS_AGENT_ORG_DAILY_COST_USD`, default 25 USD per organisation and UTC day, counting what finished jobs cost plus
   the cap of each job still running) in the last hour. Those people get 402 `quota_exceeded`

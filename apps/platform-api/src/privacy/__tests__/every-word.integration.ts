@@ -54,6 +54,7 @@ import { registerSavedViewsExportPart } from '../../specs/work-items/views-expor
 import { registerStudioExportPart } from '../../studio/privacy.ts'
 import { registerTestsExportPart } from '../../testing/privacy.ts'
 import { registerDataExportParts } from '../../data-connections/privacy.ts'
+import { registerPublishedPagesExportPart } from '../../modules/publications/privacy.ts'
 import { registerPullRequestExportPart } from '../../pull-requests/privacy.ts'
 import { registerWikiExportParts } from '../../wiki/privacy.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
@@ -99,6 +100,7 @@ beforeAll(async () => {
   registerSearchExportParts(null)
   registerIncidentExportParts(null)
   registerPublicCodeExportPart(null)
+  registerPublishedPagesExportPart()
   registerEnvironmentsPrivacy(null, () => ({ machines: null }))
   registerPullRequestExportPart()
   registerWikiExportParts(null)
@@ -494,6 +496,13 @@ const OF_A_PRIVATE_AREA = ['knowledge_files.description', 'knowledge_files.name'
 const ENCRYPTED_OF_ONE_S_OWN = ['web_editor_profiles.profile_encrypted']
 
 describe("a person's own export, in an organisation where they made something in every table", () => {
+  test('has every part that the program adds at its start', async () => {
+    const calls = async (path: string) => [...new Set([...(await Bun.file(new URL(path, import.meta.url)).text()).matchAll(/^\s+(register\w*ExportParts?)\(/gm)].map(([, name]) => name!))].sort()
+    // the settings files of the editor are opened with the key of the organisation, as `ENCRYPTED_OF_ONE_S_OWN` says
+    const otherTest = ['registerEditorSettingsExportPart']
+    expect((await calls('../../main.ts')).filter((name) => !otherTest.includes(name))).toEqual(await calls('./every-word.integration.ts'))
+  })
+
   test('the data inventory says of each column what is true', async () => {
     const { filler, stored } = await fill(OPEN)
     const by = count(filler, wordsIn(await zipOf(f.people.commenter.userId, stored, undefined, 'personal')))

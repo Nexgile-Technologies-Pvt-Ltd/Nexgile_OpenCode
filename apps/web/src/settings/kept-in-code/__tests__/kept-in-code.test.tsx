@@ -5,8 +5,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ManagedSetting, SETTINGS_KIND_NAMES, type PlatformClient } from '@nexgile/platform-client'
+import { ManagedSetting, PlatformApiError, SETTINGS_KIND_NAMES, type PlatformClient } from '@nexgile/platform-client'
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
+import { withoutAnswered } from '../../../shell/AskHost'
 import { waitingClient, setBeforeCall } from '../../../shell/before-call'
 import { isHandledBySession } from '../../../shell/errors'
 import { render, textOf } from '../../../specs/__tests__/fixtures'
@@ -15,8 +16,9 @@ import { orgSettingsRegistry } from '../../pages'
 import { settingsProblem } from '../../settings-errors'
 import { asking, type AskDeps, type KeptQuestion } from '../ask'
 import { KeptGroupView } from '../KeptCard'
+import { saysIt } from '../KeptInCode'
 import KeptQuestionDialog from '../KeptQuestionDialog'
-import { agree, groupsOf, isAgreed, titleIn } from '../model'
+import { agree, agreements, forgetEach, groupsOf, isAgreed, onlyOf, titleIn } from '../model'
 
 const NOW = Date.parse('2026-12-31T12:00:00.000Z')
 let made = 0
@@ -165,6 +167,49 @@ describe('what is said', () => {
     await before(...change(mine, 'on-the-page'))
     expect(questions).toEqual([])
   })
+})
+
+test('nothing is asked for without an organisation, without the settings API, and in a step of the set-up that somebody was handed', () => {
+  expect([saysIt({}, true), saysIt({}, false), saysIt(null, true), saysIt({ handedStep: { step: 'git' } }, true)]).toEqual([true, false, false, false])
+})
+
+test('of two questions at once the second is asked when the first is answered', () => {
+  expect(withoutAnswered([{ id: 1 }, { id: 2 }], 1)).toEqual([{ id: 2 }])
+})
+
+test('what was agreed to is told to the card, once for each time', () => {
+  let told = 0
+  const stop = agreements.subscribe(() => void told++)
+  const before = agreements.version()
+  agree('told', [kept(), kept()])
+  expect([told, agreements.version() !== before]).toEqual([1, true])
+  stop()
+  agree('told', [kept()])
+  expect(told).toBe(1)
+})
+
+test('a page that shows its settings in several places names in each only those of the place', () => {
+  const [group, zone] = [kept(), budget()]
+  expect(onlyOf([group, zone], undefined)).toEqual([group, zone])
+  expect(onlyOf([group, zone], ['time-zone'])).toEqual([zone])
+  expect(onlyOf([group, zone], ['secrets'])).toEqual([])
+})
+
+test('"Not kept in code any more" goes on where it stopped, and what somebody else ended is done', async () => {
+  const [a, b, c, d] = [kept(), kept(), kept(), kept()]
+  const asked: string[] = []
+  const gone = new Set<ManagedSetting>()
+  const refuse = (status: number) => new PlatformApiError({ status, code: status === 404 ? 'not_found' : 'rate_limited', message: '' })
+  let isLimited = true
+  const unmark = async (item: ManagedSetting) => {
+    asked.push(item.name!)
+    if (item === b) throw refuse(404)
+    if (item === c && isLimited) throw refuse(429)
+  }
+  await expect(forgetEach([a, b, c, d], gone, unmark)).rejects.toMatchObject({ status: 429 })
+  isLimited = false
+  await forgetEach([a, b, c, d], gone, unmark)
+  expect(asked).toEqual([a, b, c, c, d].map((item) => item.name!))
 })
 
 test('every page that holds a kind of setting says what is kept in code', () => {

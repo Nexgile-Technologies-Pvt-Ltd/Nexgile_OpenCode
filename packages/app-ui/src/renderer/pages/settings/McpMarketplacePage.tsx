@@ -20,6 +20,7 @@
  */
 
 import { normalizeSearchText, searchItems } from '@nexgile/shared/search'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -251,7 +252,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
             </span>
           )}
         </div>
-        <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2')}>{entry.description}</p>
+        <p className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2')}>{builtIn(entry.description)}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-tertiary" data-testid="mcp-marketplace-meta">
           {entry.categories?.[0] && <span>{t(CATEGORY_LABEL_KEYS[entry.categories[0]])}</span>}
           {entry.categories?.[0] && <span aria-hidden>·</span>}
@@ -269,7 +270,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
         <p className="mt-0.5 text-caption text-tertiary" data-testid="mcp-marketplace-source">
           {[
             entry.publisher,
-            t('settings.directory.fromRegistry', { name: item.registryName }),
+            t('settings.directory.fromRegistry', { name: builtIn(item.registryName) }),
             entry.version ? t('mcpMarketplace.version', { version: entry.version }) : null,
           ].filter(Boolean).join(' · ')}
         </p>
@@ -357,7 +358,7 @@ function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem
         </div>
         <p className="mt-0.5 text-caption text-tertiary" data-testid="mcp-installed-details">
           {[
-            t('settings.directory.fromRegistry', { name: item.registryName }),
+            t('settings.directory.fromRegistry', { name: builtIn(item.registryName) }),
             install.version ? t('mcpMarketplace.version', { version: install.version }) : null,
           ].filter(Boolean).join(' · ')}
         </p>

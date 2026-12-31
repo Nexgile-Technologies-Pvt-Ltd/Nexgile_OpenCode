@@ -190,6 +190,24 @@ describe('one that is open', () => {
     expect((await ask(ada, 'PUT', `/${id}`, { ...TERMS, version: (await now()).version, open: true, reason: 'Again' })).status).toBe(200)
   })
 
+  test('it is closed between the first look at it and the message: the message waits for the end of that, and is refused', async () => {
+    const nora = come()
+    const { talk } = await nora.talk('Good morning')
+    const kept = async () => (await t.owner`select count(*)::int as n from conversation_turns`)[0].n as number
+    const before = await kept()
+    let sent: ReturnType<Visitor['send']>[] = []
+    await t.owner.begin(async (tx) => {
+      await tx`update public_agents set state = 'closed' where id = ${id}`
+      // for them it is still open, until this is written
+      sent = [nora.send('And now?', { talk }), come().send('Hello'), nora.ask('POST', '/person', { contact: 'nora@visitor.test', message: 'Please call', key: crypto.randomUUID(), talk })]
+      expect(await Promise.race([...sent, Bun.sleep(500).then(() => 'they wait')])).toBe('they wait')
+    })
+    for (const answer of await Promise.all(sent)) expect([answer.status, answer.body.error.code]).toEqual([404, 'not_found'])
+    expect(await kept()).toBe(before)
+    await t.owner`update public_agents set state = 'open' where id = ${id}`
+    expect((await nora.talk('And now?', talk)).answer).toBe('Good morning.')
+  })
+
   test('a release without it for visitors closes the way in, and the page says why', async () => {
     const closed = await lampsIn(program, { files: withoutPublic() })
     expect(closed).toBeString()
@@ -198,6 +216,24 @@ describe('one that is open', () => {
     expect((await now()).release).toBeNull()
     await lampsIn(program)
     expect((await come().ask('GET')).status).toBe(200)
+  })
+
+  test('a thousand of them, each with visitors of today, are there in less than a second', async () => {
+    await t.owner`insert into people (id, issuer, subject, name, created_at)
+      select p.id || '-' || n, p.issuer, p.subject || '-' || n, p.name, p.created_at from people p join public_agents a on a.person_id = p.id, generate_series(1, 999) n where a.id = ${id}`
+    await t.owner`insert into public_agents select (jsonb_populate_record(a, jsonb_build_object('id', a.id || '-' || n, 'name', 'help-' || n, 'agent', 'help-' || n, 'person_id', a.person_id || '-' || n))).* from public_agents a, generate_series(1, 999) n where a.id = ${id}`
+    await t.owner`insert into public_counts select a.area_id, a.id, c.day, c.what, c.who, c.count from public_agents a, public_counts c where c.public_id = ${id} and a.id <> ${id}`
+    const took: number[] = []
+    for (let n = 0; n < 20; n++) {
+      const from = performance.now()
+      const { status, body } = await ask(ada, 'GET', '')
+      took.push(performance.now() - from)
+      expect([status, body.agents.length]).toEqual([200, 1_000])
+    }
+    took.sort((a, b) => a - b)
+    console.log(`[tlk-2] a list of 1,000 opened agents: ${took[10]!.toFixed(0)} ms in the middle, ${took[18]!.toFixed(0)} ms for 95 of 100`)
+    expect(took[18]!).toBeLessThan(1_000)
+    await t.owner`delete from public_agents where id like ${`${id}-%`}`
   })
 
   test('the name of another one is taken, and one that is not there is not found', async () => {

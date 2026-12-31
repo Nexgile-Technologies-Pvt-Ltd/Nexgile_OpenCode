@@ -292,7 +292,7 @@
 
 /* WLK-1: on a phone the question that waits has the screen. The box for something else is one line until somebody touches it or has written in it. */
 @media (width < 48rem) {
-  [data-agent-drawer]:has([data-one-question]) [data-chat-dock]:not(:focus-within):has([data-chat-question]:placeholder-shown):not(:has([data-chat-chips])) {
+  [data-agent-drawer]:has(.chat-one-question) [data-chat-dock]:not(:focus-within):has(.chat-question-box:placeholder-shown):not(:has(.chat-chips)) {
     padding-block: .5rem;
 
     & > :is([data-agent-chip], [data-agent-chip-none]),

@@ -158,8 +158,8 @@ actions:
       en: "The answer stands below the message and leads to it. With \"callsAuthor\", whoever wrote the message gets a notice. Nobody else is called."
       de: "Die Antwort zeigt auf die Nachricht. Mit „callsAuthor“ bekommt einen Hinweis, wer die Nachricht geschrieben hat. Niemand sonst wird gerufen."
     words:
-      en: [reply to a message, answer a question in the channel, write back]
-      de: [auf eine Nachricht antworten, Frage im Kanal beantworten, zurückschreiben]
+      en: [reply to a message, answer a question in the channel, write back, reply to the message of a member]
+      de: [auf eine Nachricht antworten, Frage im Kanal beantworten, zurückschreiben, auf die Nachricht eines Mitglieds antworten]
     docs: https://docs.discord.com/developers/resources/message#create-message
     changes: true
     undo: delete-message
@@ -187,8 +187,8 @@ actions:
       en: "Up to 20 MiB, and up to 25 MiB in a server with the boost level 2. Everybody in the channel can load it and pass it on."
       de: "Bis zu 20 MiB, in einem Server mit Boost-Stufe 2 bis zu 25 MiB. Alle im Kanal können sie laden und weitergeben."
     words:
-      en: [share a file, post a picture, upload the log, attach a document]
-      de: [Datei teilen, Bild posten, Protokoll hochladen, Dokument anhängen]
+      en: [share a file, post a picture, upload the log, attach a document, upload a picture to the channel]
+      de: [Datei teilen, Bild posten, Protokoll hochladen, Dokument anhängen, ein Bild in den Kanal hochladen]
     docs: https://docs.discord.com/developers/reference#uploading-files
     changes: true
     undo: delete-message
@@ -216,8 +216,8 @@ actions:
       en: "Only one that the bot has written itself. The text that stood there before comes back as \"before\", and with it the change is taken back."
       de: "Nur eine, die der Bot selbst geschrieben hat. Der frühere Text kommt als „before“ zurück, und mit ihm lässt sich die Änderung zurücknehmen."
     words:
-      en: [edit a message, correct a message, write the state into the message]
-      de: [Nachricht bearbeiten, Nachricht korrigieren, Stand in die Nachricht schreiben]
+      en: [edit a message, correct a message, write the state into the message, correct a typo in my message]
+      de: [Nachricht bearbeiten, Nachricht korrigieren, Stand in die Nachricht schreiben, einen Tippfehler in meiner Nachricht verbessern]
     docs: https://docs.discord.com/developers/resources/message#edit-message
     changes: true
     undo: put-text-back
@@ -258,8 +258,8 @@ actions:
       en: "Only one that the bot has written itself. It is gone for everybody, and nothing brings it back."
       de: "Nur eine, die der Bot selbst geschrieben hat. Sie ist für alle weg, und nichts bringt sie zurück."
     words:
-      en: [remove a message, take a message back]
-      de: [Nachricht entfernen, Nachricht zurücknehmen]
+      en: [remove a message, take a message back, take my message back]
+      de: [Nachricht entfernen, Nachricht zurücknehmen, meine Nachricht zurücknehmen]
     docs: https://docs.discord.com/developers/resources/message#delete-message
     changes: true
     undo: null
@@ -280,8 +280,8 @@ actions:
       en: "It stands below the message, and nobody gets a notice. The same emoji a second time changes nothing."
       de: "Es steht unter der Nachricht, und niemand bekommt einen Hinweis. Dasselbe Emoji ein zweites Mal ändert nichts."
     words:
-      en: [thumbs up, mark as seen, tick a message, emoji]
-      de: [Daumen hoch, als gesehen markieren, Haken an eine Nachricht, Emoji]
+      en: [thumbs up, mark as seen, tick a message, emoji, give a thumbs up to the message]
+      de: [Daumen hoch, als gesehen markieren, Haken an eine Nachricht, Emoji, der Nachricht einen Daumen hoch geben]
     docs: https://docs.discord.com/developers/resources/message#create-reaction
     changes: true
     undo: take-reaction-back
@@ -382,8 +382,8 @@ actions:
       en: "For a case or a project. With \"onlyForRoles\" or \"onlyForPeople\", nobody else sees it beside the bot and those who administer the server."
       de: "Für einen Fall oder ein Projekt. Mit „onlyForRoles“ oder „onlyForPeople“ sieht ihn sonst niemand außer dem Bot und denen, die den Server verwalten."
     words:
-      en: [new channel, channel for an incident, room for a case, closed channel]
-      de: [neuer Kanal, Kanal für eine Störung, Raum für einen Fall, geschlossener Kanal]
+      en: [new channel, channel for an incident, room for a case, closed channel, set up a channel for the event]
+      de: [neuer Kanal, Kanal für eine Störung, Raum für einen Fall, geschlossener Kanal, einen Kanal für die Veranstaltung anlegen]
     docs: https://docs.discord.com/developers/resources/guild#create-guild-channel
     changes: true
     undo: delete-channel
@@ -422,8 +422,8 @@ actions:
       en: "For a talk beside the channel, below a message or on its own. It goes to the archive when nobody writes for a while."
       de: "Für ein Gespräch neben dem Kanal, unter einer Nachricht oder für sich. Er kommt ins Archiv, wenn eine Weile niemand schreibt."
     words:
-      en: [start a discussion, talk about one message, side conversation]
-      de: [Diskussion beginnen, über eine Nachricht sprechen, Gespräch nebenbei]
+      en: [start a discussion, talk about one message, side conversation, open a thread below the message, talk about it apart from the channel]
+      de: [Diskussion beginnen, über eine Nachricht sprechen, Gespräch nebenbei, einen Thread zur Nachricht aufmachen, getrennt vom Kanal darüber reden]
     docs: https://docs.discord.com/developers/resources/channel#start-thread-from-message
     changes: true
     undo: delete-channel
@@ -474,8 +474,8 @@ actions:
       en: "With their roles. Discord gives the whole list only to a bot with the intent \"Server Members\". With \"beginsWith\" it searches among the names and needs no intent."
       de: "Mit ihren Rollen. Die ganze Liste gibt Discord nur einem Bot mit dem Intent „Server Members“. Mit „beginsWith“ sucht er unter den Namen und braucht keinen Intent."
     words:
-      en: [who is in the server, find a person by name, who has this role]
-      de: [wer ist im Server, Person mit Namen finden, wer hat diese Rolle]
+      en: [who is in the server, find a person by name, who has this role, who is on the server]
+      de: [wer ist im Server, Person mit Namen finden, wer hat diese Rolle, wer ist auf dem Server]
     docs: https://docs.discord.com/developers/resources/guild#list-guild-members
     changes: false
     right: [VIEW_CHANNEL, GUILD_MEMBERS]
@@ -505,8 +505,8 @@ actions:
       en: "By the number of the person, which \"list-members\" and \"read-messages\" give."
       de: "Mit der Nummer der Person, die „list-members“ und „read-messages“ geben."
     words:
-      en: [which roles does this person have, since when is somebody here]
-      de: [welche Rollen hat diese Person, seit wann ist jemand hier]
+      en: [which roles does this person have, since when is somebody here, which roles does the member have]
+      de: [welche Rollen hat diese Person, seit wann ist jemand hier, welche Rollen hat das Mitglied]
     docs: https://docs.discord.com/developers/resources/guild#get-guild-member
     changes: false
     right: [VIEW_CHANNEL]
@@ -533,8 +533,8 @@ actions:
       en: "Only roles that the settings of the area list. One with which somebody administers the server is never given, also when it stands in the list."
       de: "Nur Rollen, die in den Einstellungen des Bereichs stehen. Eine, mit der jemand den Server verwaltet, wird nie vergeben, auch wenn sie in der Liste steht."
     words:
-      en: [make somebody a tester, let a guest in, add a role to a member]
-      de: [jemanden zum Tester machen, Gast hereinlassen, Mitglied eine Rolle geben]
+      en: [make somebody a tester, let a guest in, add a role to a member, make the member a moderator]
+      de: [jemanden zum Tester machen, Gast hereinlassen, Mitglied eine Rolle geben, das Mitglied zum Moderator machen]
     docs: https://docs.discord.com/developers/resources/guild#add-guild-member-role
     changes: true
     undo: take-role
@@ -566,8 +566,8 @@ actions:
       en: "Only roles that the settings of the area list. Whoever sees a channel because of the role no longer sees it."
       de: "Nur Rollen, die in den Einstellungen des Bereichs stehen. Wer einen Kanal durch die Rolle sieht, sieht ihn nicht mehr."
     words:
-      en: [remove a role, no longer a tester]
-      de: [Rolle entfernen, kein Tester mehr]
+      en: [remove a role, no longer a tester, the member is no longer a moderator]
+      de: [Rolle entfernen, kein Tester mehr, das Mitglied ist kein Moderator mehr]
     docs: https://docs.discord.com/developers/resources/guild#remove-guild-member-role
     changes: true
     undo: give-role

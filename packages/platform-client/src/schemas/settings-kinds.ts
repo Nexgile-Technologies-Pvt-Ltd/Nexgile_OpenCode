@@ -4,6 +4,7 @@
  *
  * Only the platform API and the programs for administrators load this file: it brings the forms of all settings pages along, so the web app does not.
  */
+import { OrgLanguage } from './languages.ts'
 import { z } from 'zod'
 import { LibrarySettingsBody } from '../skills-library.ts'
 import { SetAddressListBody } from './address-list.ts'
@@ -14,7 +15,7 @@ import { CreateGroupBudgetBody } from './budget-groups.ts'
 import { CreateBudgetBody } from './budgets.ts'
 import { UpdateChatRoomBody } from './chat-programs.ts'
 import { SetCodeFindingSettingsBody } from './code-findings.ts'
-import { SetCodeSearchSettingsBody } from './code-searches.ts'
+import { CODE_SEARCHES, SetCodeSearchSettingsBody } from './code-searches.ts'
 import { Id, Timestamp } from './common.ts'
 import { SetDomainJoinBody } from './company.ts'
 import { SetOrgContainersBody } from './containers.ts'
@@ -55,6 +56,7 @@ import { UpdatePersonSourceBody } from './person-sources.ts'
 import { PersonalDataSettingsBody } from './personal-data.ts'
 import { PreviewRules } from './previews.ts'
 import { PublicationRules } from './publications.ts'
+import { SharedChatMost } from './shared-chats.ts'
 import { SetSystemAccessBody } from './private-network.ts'
 import { PushOrgSettings } from './push.ts'
 import { OrgWikiSettingsBody, WikiSettingsBody } from './repository-wiki.ts'
@@ -88,6 +90,8 @@ export interface SettingsKindInfo {
   one?: true
   /** Its ids are names that are the same in every organisation, and no UUIDs. */
   named?: true
+  /** Its ids are a UUID and one of these words: `<repository>-<search>`. */
+  words?: readonly string[]
   /** What can be done; read and list always. */
   may: readonly ('create' | 'change' | 'delete')[]
   /** The page asks for a fresh sign-in for a change, or for some of them: then a token needs `settings_protected:write` too. */
@@ -118,6 +122,7 @@ const APPROVERS = Object.fromEntries(['policy', ...SPEC_PHASES.map((phase) => `p
 export const SETTINGS_KINDS = {
   organization: { area: 'general', page: 'general', one: true, may: change },
   'time-zone': { area: 'general', page: 'general', one: true, may: change },
+  language: { area: 'general', page: 'languages', one: true, may: change },
   messages: { area: 'general', page: 'general', one: true, may: change },
   invitations: { area: 'people', page: 'members', may: madeOrGone, key: 'email', fixed: ['email', 'role'], writeOnly: ['sendEmail'] },
   members: { area: 'people', page: 'members', may: ['change', 'delete'], key: 'about.email' },
@@ -145,6 +150,7 @@ export const SETTINGS_KINDS = {
   containers: { area: 'network', page: 'network', one: true, may: change },
   previews: { area: 'network', page: 'previews', one: true, may: change },
   'published-pages': { area: 'network', page: 'published-pages', one: true, may: change },
+  'shared-chats': { area: 'network', page: 'shared-chats', one: true, may: change },
   addresses: { area: 'network', page: 'sign-in-data', one: true, may: change, isProtected: true },
   'ai-connections': { area: 'tools', page: 'ai', may: all, key: 'slug', fixed: ['slug'], writeOnly: ['apiKey'], sets: ['workspaceIds'] },
   'ai-use': { area: 'tools', page: 'ai', one: true, may: change },
@@ -194,7 +200,7 @@ export const SETTINGS_KINDS = {
   'security-sources': { area: 'rules', page: 'security', may: all, fixed: ['kind', 'address', 'account'], writeOnly: ['key'] },
   'security-projects': { area: 'rules', page: 'security', may: change, key: 'about.name', refs: { repositoryId: 'repositories' } },
   'public-code': { area: 'rules', page: 'security', one: true, may: change, sets: ['allowed'] },
-  'security-searches': { area: 'rules', page: 'security', may: change, key: 'about.repository' },
+  'security-searches': { area: 'rules', page: 'security', words: CODE_SEARCHES, may: change, key: 'about.name' },
   environments: { area: 'workspaces', page: 'environments', may: all, fixed: ['repositoryId', 'folder'], refs: { repositoryId: 'repositories' } },
   'machine-pools': { area: 'workspaces', page: 'machines', may: all, key: 'name', refs: { repositoryIds: 'repositories', userIds: 'members' }, sets: ['repositoryIds', 'userIds'], writeOnly: ['accepted'] },
   'automation-pause': { area: 'workspaces', page: 'automations', one: true, may: change },
@@ -239,6 +245,7 @@ export const SETTINGS_GROUP_PEOPLE_MAX = 5_000
 export const SETTINGS_VALUES = {
   organization: z.strictObject({ name: has(UpdateOrgBody.shape.name), slug: has(UpdateOrgBody.shape.slug) }),
   'time-zone': OrgTimeZone,
+  language: OrgLanguage,
   messages: PushOrgSettings,
   invitations: z.strictObject({ email: CreateInvitationBody.shape.email, role: CreateInvitationBody.shape.role, /** False: no email goes out. */ sendEmail: CreateInvitationBody.shape.sendEmail }),
   members: z.strictObject({ role: has(UpdateMemberBody.shape.role), endsOn: has(UpdateMemberBody.shape.endsOn), studioApprover: has(UpdateMemberBody.shape.studioApprover), auditor: has(UpdateMemberBody.shape.auditor) }),
@@ -290,6 +297,7 @@ export const SETTINGS_VALUES = {
   containers: z.strictObject(containers),
   previews: PreviewRules,
   'published-pages': PublicationRules,
+  'shared-chats': SharedChatMost,
   addresses: z.strictObject(addresses),
   'ai-connections': z.strictObject({
     slug: connection.slug,

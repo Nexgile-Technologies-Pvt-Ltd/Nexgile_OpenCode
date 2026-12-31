@@ -16,6 +16,8 @@
  * (`ReviewSwitch.tsx`), which owners and admins press and everybody else reads. DOR-9: while `cloud.comment_commands` and `cloud.start_outside` are on, it has the
  * switch of the commands in comments too, with a dialog for what a command may cost and who stands for unknown people (`CommandSwitch.tsx`, `CommandLimitsDialog.tsx`).
  *
+ * WIS-1: while `cloud.platform_code_index` is on, a card shows of which commit the platform has an index of each repository (`code-index/CodeIndexPanel.tsx`).
+ *
  * A colleague who was handed this step (`org.handedStep`, docs/cloud/setup.md) sees what is connected and connects a host;
  * the repositories, removing a connection and the rules below stay with the organisation's people.
  *
@@ -42,6 +44,7 @@ import { navigateShell } from '../../shell/router'
 import { hasRoute } from '../../account/AccountLayout'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { CodeIndexPanel } from '../code-index/CodeIndexPanel'
 import { CommitNamesPanel } from '../CommitNamesPanel'
 import { LastCommitsPanel } from '../LastCommitsPanel'
 import { OwnApprovalsPanel } from '../OwnApprovalsPanel'
@@ -140,6 +143,7 @@ export default function GitPage() {
   useFlag('cloud.person_commits', org.orgId)
   const names = flagsStore.isSetOn(org.orgId, 'cloud.person_commits')
   const signs = useSetFlag('cloud.signed_commits', org.orgId)
+  const hasCodeIndex = useSetFlag('cloud.platform_code_index', org.orgId)
   const [hasNames, setHasNames] = useState(false)
   const [hasKeys, setHasKeys] = useState(false)
   const on: Record<DialogHost, boolean> = { gitlab: true, generic: true, azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
@@ -316,6 +320,9 @@ export default function GitPage() {
           />
         )
       })}
+
+      {/* WIS-1: of which commit the platform has an index of each repository; read again when a connection came or went */}
+      {!handed && hasCodeIndex && installations && installations.length > 0 && hasRoute('codeIndex.list') && <CodeIndexPanel key={`index:${installations.length}`} />}
 
       {/* SCP-9: what new repositories start from; read again when a connection was removed */}
       {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}

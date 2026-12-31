@@ -7,6 +7,7 @@ import { SETTINGS_ONE, type SettingsKind } from './settings-api.ts'
 export const SETTING_REQUESTS = {
   organization: ['orgs.update'],
   'time-zone': ['orgs.timeZone.set'],
+  language: ['orgs.language.set'],
   messages: ['orgs.push.set'],
   invitations: ['orgs.invitations.revoke'],
   members: ['orgs.members.update', 'orgs.members.remove'],
@@ -34,6 +35,7 @@ export const SETTING_REQUESTS = {
   containers: ['orgs.containers.set'],
   previews: ['previews.saveRules'],
   'published-pages': ['publications.saveRules'],
+  'shared-chats': ['sharedChats.saveRules'],
   addresses: ['addressList.set'],
   'ai-connections': ['ai.connections.update', 'ai.connections.rotateKey', 'ai.connections.delete'],
   'ai-use': ['ai.use.put'],
@@ -110,5 +112,6 @@ export function isAboutSetting(setting: { id: string; name: string | null }, sen
   if (setting.id === SETTINGS_ONE) return true
   const { orgId: _, ...address } = (sent?.params ?? {}) as Record<string, unknown>
   const said = Object.keys(address).length > 0 ? texts(address) : texts([sent?.query, sent?.body])
-  return said.some((text) => text === setting.id || text === setting.name)
+  // where a thing has several settings of a kind, the id has both parts of the address: `<repository>-<search>`
+  return [...said, said.join('-')].some((text) => text === setting.id || text === setting.name)
 }

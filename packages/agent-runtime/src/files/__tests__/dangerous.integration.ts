@@ -79,6 +79,7 @@ const DANGEROUS: ReadonlyArray<readonly [name: string, bytes: () => Uint8Array, 
   ['a virus behind a photo.png', () => joined(pngOf(10, 10), TEST_VIRUS), 'virus'],
 
   ['10 GB.zip', () => bombFile(1_024, 10 * 1024 * 1024), 'archive_size'],
+  ['50 GB.zip', () => bombFile(5 * 1_024, 10 * 1024 * 1024), 'archive_size'],
   ['an archive in an archive in an archive.zip', () => nested(4), 'archive_depth'],
   ['more files than anybody packs.zip', () => zip(...Array.from({ length: 20_000 }, (_, n): MadeFile => ({ name: `${n}.txt`, bytes: 'x' }))), 'archive_size'],
   ['a letter of 300 MB.docx', () => docxFile('', { more: { 'word/document.xml': `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${LETTER.repeat(Math.ceil((300 * 1024 * 1024) / LETTER.length))}</w:body></w:document>` } }), 'damaged'],
@@ -103,8 +104,8 @@ const DANGEROUS: ReadonlyArray<readonly [name: string, bytes: () => Uint8Array, 
   ['order.xlsx', () => zip({ name: 'META-INF/MANIFEST.MF', bytes: 'Main-Class: Run' }, { name: 'Run.class', bytes: joined('\xca\xfe\xba\xbe', new Uint8Array(60)) }), 'not taken: application/x-executable'],
 ]
 
-test('25 files that are made to do harm: none of it reaches an agent, each is dealt with in seconds, and the next good letter is read', async () => {
-  expect(DANGEROUS).toHaveLength(25)
+test('26 files that are made to do harm: none of it reaches an agent, each is dealt with in seconds, and the next good letter is read', async () => {
+  expect(DANGEROUS).toHaveLength(26)
   const good = async () => expect(await whatBecomesOf('letter.docx', docxFile(LETTER))).toBe('read: Two pumps are missing.')
   await good()
   for (const [name, bytes, becomes] of DANGEROUS) {

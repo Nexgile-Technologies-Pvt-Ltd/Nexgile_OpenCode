@@ -9,6 +9,7 @@
  *   named by the first 12 characters of their ids. The job asks for the whole ones.
  * - What people say about a pull request (`pullrequest:approved`, `changes_request_created`, `comment_created` and their
  *   opposites) only wakes the workspace that waits for it. A comment that asks something of us (`/nexgile fix`, PRQ-3) comes with its number.
+ * - `repo:commit_status_created` and `updated` (AUT-3): a build of a commit went on. Kept is the commit, once the build is over.
  *
  * Bitbucket Data Center ("Event payload", https://confluence.atlassian.com/bitbucketserver/event-payload-938025882.html, read
  * on 2026-12-23) has events of its own for the same:
@@ -37,8 +38,10 @@ export const BITBUCKET_PULL_REQUEST_EVENTS = [...CLOUD_PULL_REQUEST_EVENTS, ...S
 /** What people say about one. */
 const CLOUD_REVIEW_EVENTS = ['pullrequest:approved', 'pullrequest:unapproved', 'pullrequest:changes_request_created', 'pullrequest:changes_request_removed', 'pullrequest:comment_created'] as const
 const SERVER_REVIEW_EVENTS = ['pr:reviewer:approved', 'pr:reviewer:unapproved', 'pr:reviewer:changes_requested', 'pr:reviewer:needs_work', 'pr:comment:added'] as const
+/** The checks of a commit. Data Center tells nobody of them. */
+export const BITBUCKET_STATUS_EVENTS = ['repo:commit_status_created', 'repo:commit_status_updated'] as const
 /** The events the platform asks for, of each product. */
-export const BITBUCKET_CLOUD_EVENTS = [BITBUCKET_PUSH_EVENT, ...CLOUD_PULL_REQUEST_EVENTS, ...CLOUD_REVIEW_EVENTS] as const
+export const BITBUCKET_CLOUD_EVENTS = [BITBUCKET_PUSH_EVENT, ...CLOUD_PULL_REQUEST_EVENTS, ...CLOUD_REVIEW_EVENTS, ...BITBUCKET_STATUS_EVENTS] as const
 export const BITBUCKET_SERVER_EVENTS = [BITBUCKET_SERVER_PUSH_EVENT, ...SERVER_PULL_REQUEST_EVENTS, ...SERVER_REVIEW_EVENTS] as const
 /** The events of a push, of either product. */
 export const BITBUCKET_PUSH_EVENTS = [BITBUCKET_PUSH_EVENT, BITBUCKET_SERVER_PUSH_EVENT] as const
@@ -46,6 +49,8 @@ export const BITBUCKET_PUSH_EVENTS = [BITBUCKET_PUSH_EVENT, BITBUCKET_SERVER_PUS
 const UUID = /^\{([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}$/i
 /** The beginning of a commit's id, or the whole. */
 const COMMIT = /^[0-9a-f]{12,40}$/
+/** The commit of a status is in its address. */
+const COMMIT_IN = /\/commit\/([0-9a-f]{12,40})(?:[/?]|$)/
 const STATES = { OPEN: 'open', MERGED: 'merged', DECLINED: 'closed', SUPERSEDED: 'closed' } as const
 
 /** A pull request as an event describes it. */
@@ -112,6 +117,11 @@ export function bitbucketEventOf(event: string, body: Obj): BitbucketEvent | nul
     const changes = objectOf(body.push)?.changes
     const refs = refUpdates(Array.isArray(changes) ? changes.map(changeOf) : [], about.defaultBranch)
     return refs.length > 0 ? { ...about, refs } : null
+  }
+  if (isOneOf(BITBUCKET_STATUS_EVENTS, event)) {
+    const status = objectOf(body.commit_status)
+    const commit = commitOf(status?.commit) ?? COMMIT_IN.exec(textOf(objectOf(objectOf(status?.links)?.commit)?.href) ?? '')?.[1]
+    return commit && status?.state !== 'INPROGRESS' ? { ...about, commit } : null
   }
   const pullRequest = pullRequestOf(body.pullrequest)
   return pullRequest ? { ...about, pullRequest, ...commentOf(event, body, (c) => objectOf(c.content)?.raw) } : null

@@ -511,17 +511,6 @@ describe('whom it opens to', () => {
       expect((await file(who, one.name, 1)).text).toBe(creations.get(id)!.html)
     }
     expect(opened(await at(P.viewer, 'open', { name: one.name })).by).toBeTruthy()
-    // The name of a personal space says nothing to somebody else
-    const isPersonal = (personal: boolean) => w.t.admin.begin(async (sql) => {
-      await sql`set local session_replication_role = replica` // past the guard that keeps a space what it is
-      await sql`update organizations set personal = ${personal} where id = ${A}`
-    })
-    await isPersonal(true)
-    try {
-      expect(opened(await at(null, 'open', { name: one.name })).organization).toBeNull()
-    } finally {
-      await isPersonal(false)
-    }
     expect((await get(P.owner, one.id)).body.publication).toMatchObject({ linkVisits: 2, visitors: 0 })
 
     // Held back at once, for whoever comes next; and open again when it is allowed again
@@ -833,7 +822,62 @@ describe('the other switches of the organisation', () => {
     for (const who of [P.owner, null]) expect((await at(who, 'open', { name })).status).toBe(404)
     expect((await app.call(P.stranger, 'PUT', `/api/v1/orgs/${space}/publication-rules`, { reach: 'link', days: 30, asksModel: false })).status).toBe(200)
     expect((await change(P.stranger, a.body.publication.id, { revision: 1, audience: 'link' }, space)).status).toBe(200)
-    for (const who of [P.owner, null]) expect((await at(who, 'open', { name })).status).toBe(200)
+    // The name of a personal space says nothing to somebody else
+    for (const who of [P.owner, null]) expect(opened(await at(who, 'open', { name })).organization).toBeNull()
+  })
+
+  test('whoever signs out, is barred or loses the right in the middle does nothing more', async () => {
+    const going = await w.signIn(`shw3-going-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, going, 'editor')
+    const ws = await workspace(going)
+    const id = creation()
+    const one = await out(going, ws, id)
+    next(id)
+    await w.t.admin`update workspace_access set role = 'viewer' where workspace_id = ${ws} and user_id = ${going.userId}`
+    expect([(await look(going, ws, id)).status, (await publish(going, ws, id)).status]).toEqual([403, 403])
+    await w.t.admin`update workspace_access set role = 'owner' where workspace_id = ${ws} and user_id = ${going.userId}`
+    await w.t.admin`update users set suspended_at = now(), suspended_reason = 'test', suspended_by = 'test' where id = ${going.userId}`
+    try {
+      for (const a of [await publish(going, ws, id), await change(going, one.id, { revision: 1, days: 3 }), await end(going, one.id), await at(going, 'open', { name: one.name })]) expect([401, 403]).toContain(a.status)
+    } finally {
+      await w.t.admin`update users set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${going.userId}`
+    }
+    // Signed out: nothing with an account, and the routes without one say what they say to anybody
+    for (const a of [await publish(null, ws, id), await get(null, one.id), await end(null, one.id), await app.call(null, 'POST', '/api/v1/me/publications/open', { name: one.name })]) expect(a.status).toBe(401)
+    expect((await at(null, 'open', { name: one.name })).status).toBe(404)
+    expect((await get(P.admin, one.id)).body.publication).toMatchObject({ version: 1, revision: 1 })
+  })
+})
+
+describe('a body that is not right', () => {
+  test('is refused by each route with a sentence that names the field, and changes nothing', async () => {
+    const ws = await workspace()
+    const id = creation()
+    const one = await out(P.owner, ws, id)
+    const sha256 = shaOf(creations.get(id)!)
+    const url = `/api/v1/orgs/${A}/publications/${one.id}`
+    const name = one.name
+    /** Each: a body that is right but for one field, and that field. */
+    const wrong: Array<[method: string, path: string, body: unknown, field: string]> = [
+      ['POST', inWs(ws, '/look'), {}, 'creationId'], ['POST', inWs(ws, '/look'), { creationId: '../../etc' }, 'creationId'], ['POST', inWs(ws, '/look'), { creationId: id, wake: 'yes' }, 'wake'],
+      ['POST', inWs(ws), { version: 1, sha256 }, 'creationId'], ['POST', inWs(ws), { creationId: id, version: 0, sha256 }, 'version'], ['POST', inWs(ws), { creationId: id, version: 1, sha256: 'x' }, 'sha256'],
+      ['POST', inWs(ws), { creationId: id, version: 1, sha256, audience: 'public' }, 'audience'], ['POST', inWs(ws), { creationId: id, version: 1, sha256, days: 366 }, 'days'], ['POST', inWs(ws), { creationId: id, version: 1, sha256, secret: 1 }, 'secret'],
+      ['PATCH', url, {}, 'revision'], ['PATCH', url, { revision: '1' }, 'revision'], ['PATCH', url, { revision: 1, people: 'all' }, 'people'], ['PATCH', url, { revision: 1, days: 1.5 }, 'days'], ['PATCH', url, { revision: 1, url: 'x' }, 'url'],
+      ['PUT', `/api/v1/orgs/${A}/publication-rules`, { reach: 'world', days: 30, asksModel: false }, 'reach'], ['PUT', `/api/v1/orgs/${A}/publication-rules`, { reach: 'org', days: 0, asksModel: false }, 'days'],
+      ['POST', '/api/v1/me/publications/open', {}, 'name'], ['POST', '/api/v1/me/publications/open', { name: 'short' }, 'name'], ['POST', '/api/v1/publications/open', { name: `${name}x` }, 'name'],
+      ['POST', '/api/v1/me/publications/page', { name }, 'version'], ['POST', '/api/v1/publications/page', { name, version: -1 }, 'version'], ['POST', '/api/v1/me/publications/rows', { name, rev: 'new' }, 'rev'], ['POST', '/api/v1/publications/rows', { name, rev: 'new' }, 'rev'],
+      ['POST', '/api/v1/me/publications/write', { name, writes: [] }, 'writes'], ['POST', '/api/v1/me/publications/write', { name, writes: [{ op: 'drop', collection: 'a' }] }, 'writes'],
+      ['POST', '/api/v1/publications/write', { name, writes: [{ op: 'add', collection: '../a', data: 1 }] }, 'collection'], ['POST', '/api/v1/me/publications/ask', { name, prompt: '' }, 'prompt'],
+    ]
+    for (const [method, path, body, field] of wrong) {
+      const a = await app.call(path.startsWith('/api/v1/publications/') ? null : P.owner, method, path, body)
+      expect([method, path, field, a.status, JSON.stringify(a.body.error).includes(field)]).toEqual([method, path, field, 400, true])
+    }
+    const large = await at(P.owner, 'write', { name, writes: [{ op: 'add', collection: 'a', data: 'x'.repeat(3_000_000) }] })
+    expect(large.status).toBe(413)
+    const text = await app.fetch(`${BASE}/api/v1/me/publications/open`, { method: 'POST', body: '{"name":', headers: { 'content-type': 'application/json', ...authHeaders(P.owner, new URL(BASE).origin) } })
+    expect(text.status).toBe(400)
+    expect((await get(P.owner, one.id)).body.publication).toMatchObject({ version: 1, revision: 1, audience: 'org' })
   })
 })
 

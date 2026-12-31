@@ -19,7 +19,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSpecsAgentSession, isThreadSession, isUnwatchedSession, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadMeasures, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
@@ -227,6 +227,7 @@ export async function* chatTurn(
         includeRunSteps: threadHasRunSteps(sessionId),
         // AUT-6: it looks into an alarm
         includeIncident: threadLooksIntoAlarm(sessionId),
+        includeMeasure: threadMeasures(sessionId),
         // CWK-4: its change can be tried out here; or this is the agent that tries one
         includeTryItOut: threadTriesOut(sessionId),
         includeTryOut: sessionTriesOut(sessionId),
@@ -1667,9 +1668,9 @@ This is a branched conversation. All prior messages in this conversation are par
           type: 'typed_error',
           error: isCwdCause ? {
             code: 'sdk_cwd_missing',
-            title: 'Branch source unavailable on this machine',
+            title: 'Branch source unavailable',
             message:
-              "The folder this branched session was forked from doesn't exist on this machine. " +
+              "The folder this branched session was forked from doesn't exist here. " +
               'This typically happens after importing a session from another workspace. ' +
               'Retrying will start a fresh fork from a summary of the parent conversation.',
             details: [

@@ -62,6 +62,7 @@ describe('reading ahead', () => {
     expect(ahead.look('project', 'org-shop:SHOP')).toBe(PROJECT as never)
     expect(await ahead.take('project', 'org-shop:SHOP')).toBe(PROJECT as never)
     expect(ahead.look('project', 'org-shop:SHOP')).toBeUndefined()
+    expect(ahead.askedAt('project', 'org-shop:SHOP')).toBeUndefined()
     expect(ahead.take('project', 'org-shop:SHOP')).toBeNull()
     expect(await ahead.take('spec', 'p1:keep-the-basket')).toBe(SPEC as never)
     expect(await ahead.take('document', 'd1')).toEqual({ id: 'd1' } as never)
@@ -73,6 +74,22 @@ describe('reading ahead', () => {
     expect(ahead.look('project', 'org-shop:SHOP')).toBeUndefined()
     expect(await ahead.take('project', 'org-shop:SHOP')).toBe(PROJECT as never)
     await started
+  })
+
+  test('says when the server was asked for an answer that is there, not when it came: what changed since then the page has to hear', async () => {
+    let answer: (spec: unknown) => void = () => undefined
+    const { ahead, clock } = harness({ ...ANSWERS, 'specs.specs.getBySlug': new Promise(resolve => { answer = resolve }) })
+    const started = ahead.start(path, session())
+    await settled()
+    clock.now += 700
+    expect(ahead.askedAt('spec', 'p1:keep-the-basket')).toBeUndefined()
+    answer(SPEC)
+    await started
+    clock.now += 500
+    expect(ahead.askedAt('spec', 'p1:keep-the-basket')).toBe(1_000)
+    expect(ahead.askedAt('spec', 'p1:another')).toBeUndefined()
+    clock.now += KEPT_MS
+    expect(ahead.askedAt('spec', 'p1:keep-the-basket')).toBeUndefined()
   })
 
   test('the ticket of the live connection is asked for with the document, also when the document fails; never without one', async () => {

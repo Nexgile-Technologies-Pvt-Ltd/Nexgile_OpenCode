@@ -74,23 +74,31 @@ describe("GitLab's messages", () => {
     }
   })
 
-  test('of a comment (PRQ-3) are passed on when it asks something of us, with that line alone', () => {
+  test('of a comment are passed on with the line that asks something of us (PRQ-3), and of any other only that there is one (AUT-3)', () => {
     const note = (text: string, over: object = {}) => ({ object_kind: 'note', user: { name: 'Ada', email: 'ada@example.test' }, project: PROJECT, object_attributes: { id: 91, note: text, noteable_type: 'MergeRequest', url: 'https://git.internal/x' }, merge_request: { iid: 12, title: 'A secret plan' }, ...over })
     const body = note('/nexgile fix\nThe secret plan of Ada says so.')
     const passed = through('Note Hook', body)
     expect(askingNoteOf('Note Hook', passed)).toEqual({ id: 91, mergeRequest: 12, asks: '/nexgile fix' })
     expect(askingNoteOf('Note Hook', passed)).toEqual(askingNoteOf('Note Hook', body))
     for (const word of ['Ada', 'ada@', 'secret plan', 'git.internal']) expect(JSON.stringify(passed)).not.toContain(word)
-    for (const other of ['A secret plan', 'see /nexgile fix']) expect(gitlabPassed('Note Hook', note(other) as unknown as Obj)).toBeNull()
+    for (const other of ['A secret plan', 'see /nexgile fix']) expect(through('Note Hook', note(other))).toEqual({ project: { id: 7, default_branch: 'main', visibility_level: 0 } })
     // and of what a relay makes up, only that is taken
     expect(contentFromRelay('gitlab', 'Note Hook', { ...body, more: 1 } as unknown as Obj)).toEqual(passed)
-    expect(contentFromRelay('gitlab', 'Note Hook', note('A secret plan') as unknown as Obj)).toBeNull()
+    expect(contentFromRelay('gitlab', 'Note Hook', { ...note('A secret plan'), more: 1 } as unknown as Obj)).toEqual(through('Note Hook', note('A secret plan')))
+  })
+
+  test('that are only a sign to look (AUT-3) carry the project, and whether a pipeline or a deployment is over', () => {
+    const attributes = { id: 5, iid: 3, status: 'failed', title: 'A secret plan', description: 'with details', url: 'https://git.internal/x', ref: 'main' }
+    for (const event of ['Pipeline Hook', 'Release Hook', 'Deployment Hook', 'Issue Hook', 'Work Item Hook']) {
+      const body = { object_kind: 'x', user: PERSON, project: PROJECT, status: 'success', name: 'A secret plan', description: 'with details', object_attributes: attributes, commit: { message: 'A secret plan', author: PERSON } }
+      expect([event, through(event, body)]).toEqual([event, { object_kind: 'x', status: 'success', project: { id: 7, default_branch: 'main' }, object_attributes: { status: 'failed' } }])
+      expect([event, contentFromRelay('gitlab', event, { object_kind: 'x' })]).toEqual([event, null])
+    }
   })
 
   test('of another kind, or without a project, are passed on by nobody', () => {
-    expect(gitlabPassed('Issue Hook', PUSH as unknown as Obj)).toBeNull()
-    expect(gitlabPassed('Note Hook', PUSH as unknown as Obj)).toBeNull()
-    expect(gitlabPassed('Push Hook', { ...PUSH, project: undefined } as unknown as Obj)).toBeNull()
+    for (const event of ['Job Hook', 'Confidential Issue Hook', 'Confidential Note Hook', 'Member Hook']) expect([event, gitlabPassed(event, PUSH as unknown as Obj)]).toEqual([event, null])
+    for (const event of ['Push Hook', 'Note Hook', 'Issue Hook']) expect([event, gitlabPassed(event, { ...PUSH, project: undefined } as unknown as Obj)]).toEqual([event, null])
     expect(contentFromRelay('gitlab', 'Note Hook', {})).toBeNull()
   })
 

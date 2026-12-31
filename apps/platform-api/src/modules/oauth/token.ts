@@ -7,6 +7,8 @@
  *   `code_verifier` (PKCE S256) and an optional `resource` (one of the request's; the first one without it);
  * - `grant_type=refresh_token`: `refresh_token`, `client_id`, an optional `resource` (one of the grant's: a
  *   first-party client switches between `/mcp` and `/api` this way) and an optional narrower `scope`.
+ * - `grant_type=urn:ietf:params:oauth:grant-type:device_code` (CLI-1, device.ts): `device_code`, `client_id` and an optional `resource`; until the
+ *   person has answered, `authorization_pending`.
  * The answer is `{ access_token, token_type: 'Bearer', expires_in, refresh_token, scope }` with `Cache-Control:
  * no-store`; a refusal is an OAuth error body with 400. 120 requests a minute per client id; a database failure
  * answers 503 `temporarily_unavailable` with `Retry-After: 5`.
@@ -14,12 +16,13 @@
  * `POST /api/v1/oauth/revoke` (RFC 7009): `token` and `client_id`; 200 whatever the token was (unknown, another
  * client's, already revoked), 400 `invalid_request` without `token`.
  */
-import type { OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
+import { DEVICE_GRANT_TYPE, type OAuthResourcePath, type OAuthScope } from '@nexgile/platform-client'
 import type { Db } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import { WithStatus } from '../../http/bind-routes.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { OAuthMetrics } from './metrics.ts'
+import { exchangeDeviceCode, type DeviceError, type DeviceResult } from './device.ts'
+import { grantTypeLabel, type OAuthMetrics } from './metrics.ts'
 import { resolveScopes, resourcePathOf, scopeString } from './resources.ts'
 import { exchangeCode, refreshTokens, revokeToken, touchClient, type TokenError, type TokenResult } from './store.ts'
 import { credentialKind, isCredential, type TokenLifetimes } from './tokens.ts'
@@ -27,17 +30,17 @@ import { credentialKind, isCredential, type TokenLifetimes } from './tokens.ts'
 /** Token requests per client id and address per minute (counted by the handler, after the body is read). */
 export const TOKEN_REQUESTS_PER_CLIENT_MINUTE = 120
 
-export type FormRead = { ok: true; get(name: string): string | undefined; has(name: string): boolean } | { ok: false; description: string }
+export type FormRead = { ok: true; get(name: string): string | undefined; has(name: string): boolean; all(name: string): string[] } | { ok: false; description: string }
 
-/** A form body where every parameter appears at most once (RFC 6749 §3.2); `resource` is also checked by the caller. */
-export function readForm(text: string): FormRead {
+/** A form body where every parameter appears at most once (RFC 6749 §3.2), but those of `mayRepeat` (`resource`, RFC 8707); `resource` is also checked by the caller. */
+export function readForm(text: string, mayRepeat: readonly string[] = []): FormRead {
   const params = new URLSearchParams(text)
   const seen = new Map<string, string>()
   for (const [name, value] of params) {
-    if (seen.has(name)) return { ok: false, description: `The parameter ${name.slice(0, 40)} was sent more than once.` }
+    if (seen.has(name) && !mayRepeat.includes(name)) return { ok: false, description: `The parameter ${name.slice(0, 40)} was sent more than once.` }
     seen.set(name, value)
   }
-  return { ok: true, get: (name) => seen.get(name), has: (name) => seen.has(name) }
+  return { ok: true, get: (name) => seen.get(name), has: (name) => seen.has(name), all: (name) => params.getAll(name) }
 }
 
 export interface TokenDeps {
@@ -49,13 +52,15 @@ export interface TokenDeps {
   log: Logger
   now: Date
   meta: { ip: string; userAgent: string | null; requestId: string }
+  /** CLI-1: signing in with a code is turned on for somebody here. */
+  deviceOpen: boolean
 }
 
 export type TokenAnswer =
   | { ok: true; body: { access_token: string; token_type: 'Bearer'; expires_in: number; refresh_token: string; scope: string }; clientId: string }
-  | { ok: false; status: 400 | 503; error: TokenError | 'unsupported_grant_type' | 'temporarily_unavailable'; description: string }
+  | { ok: false; status: 400 | 503; error: TokenError | DeviceError | 'unsupported_grant_type' | 'unauthorized_client' | 'temporarily_unavailable'; description: string }
 
-const bad = (error: TokenError | 'unsupported_grant_type', description: string): TokenAnswer => ({ ok: false, status: 400, error, description })
+const bad = (error: Exclude<Extract<TokenAnswer, { ok: false }>['error'], 'temporarily_unavailable'>, description: string): TokenAnswer => ({ ok: false, status: 400, error, description })
 
 /** The `resource` parameter (an absolute identifier, RFC 8707) as one of this server's paths; undefined when absent, null when it is not one. */
 function resourceParam(publicUrl: string, raw: string | undefined): OAuthResourcePath | null | undefined {
@@ -66,13 +71,13 @@ function resourceParam(publicUrl: string, raw: string | undefined): OAuthResourc
 export async function tokenRequest(deps: TokenDeps, form: Extract<FormRead, { ok: true }>): Promise<TokenAnswer> {
   const grantType = form.get('grant_type')
   if (!grantType) return bad('invalid_request', 'grant_type is required.')
-  if (grantType !== 'authorization_code' && grantType !== 'refresh_token') return bad('unsupported_grant_type', 'Use authorization_code or refresh_token.')
+  if (grantType !== 'authorization_code' && grantType !== 'refresh_token' && grantType !== DEVICE_GRANT_TYPE) return bad('unsupported_grant_type', 'Use authorization_code or refresh_token.')
   const clientId = form.get('client_id')
   if (!clientId || clientId.length > 200) return bad('invalid_request', 'client_id is required.')
   const resource = resourceParam(deps.publicUrl, form.get('resource'))
   if (resource === null) return bad('invalid_target', 'The resource is not one of this server.')
 
-  let result: TokenResult
+  let result: TokenResult | DeviceResult
   try {
     if (grantType === 'authorization_code') {
       const code = form.get('code')
@@ -81,6 +86,12 @@ export async function tokenRequest(deps: TokenDeps, form: Extract<FormRead, { ok
       if (!code || !redirectUri || !verifier) return bad('invalid_request', 'code, redirect_uri and code_verifier are required.')
       if (!isCredential(code, 'code')) return bad('invalid_grant', 'The code is not valid.')
       result = await exchangeCode(deps.db, { code, clientId, redirectUri, codeVerifier: verifier, resource: resource ?? null, now: deps.now, lifetimes: deps.lifetimes, userAgent: deps.meta.userAgent })
+    } else if (grantType === DEVICE_GRANT_TYPE) {
+      if (!deps.deviceOpen) return bad('unauthorized_client', 'Signing in with a code is turned off here.')
+      const deviceCode = form.get('device_code')
+      if (!deviceCode) return bad('invalid_request', 'device_code is required.')
+      if (!isCredential(deviceCode, 'device')) return bad('invalid_grant', 'The device code is not valid.')
+      result = await exchangeDeviceCode(deps.db, { deviceCode, clientId, resource: resource ?? null, now: deps.now, lifetimes: deps.lifetimes, userAgent: deps.meta.userAgent })
     } else {
       const refreshToken = form.get('refresh_token')
       if (!refreshToken) return bad('invalid_request', 'refresh_token is required.')
@@ -100,13 +111,14 @@ export async function tokenRequest(deps: TokenDeps, form: Extract<FormRead, { ok
   }
 
   if (!result.ok) {
-    const level = result.reason === 'refresh_reused' || result.reason === 'code_reused' ? 'warn' : 'info'
+    // a program that waits asks every five seconds
+    const level = result.reason === 'refresh_reused' || result.reason === 'code_reused' ? 'warn' : result.error === 'authorization_pending' ? 'debug' : 'info'
     if (result.reason === 'refresh_reused') deps.metrics.refreshReuse.inc()
     deps.log[level]('OAuth token request refused', { event: 'oauth_token_refused', grant_type: grantType, client_id: clientId, error: result.error, reason: result.reason })
     return bad(result.error, result.description)
   }
   const { pair } = result
-  deps.metrics.tokensIssued.inc({ grant_type: grantType, client_kind: result.clientKind })
+  deps.metrics.tokensIssued.inc({ grant_type: grantTypeLabel(grantType), client_kind: result.clientKind })
   deps.log.info('OAuth tokens issued', { event: 'oauth_token_issued', grant_type: grantType, client_id: clientId, grant_id: result.grantId, resource: pair.resource })
   await touchClient(deps.db, clientId, deps.now).catch((err) => deps.log.warn('OAuth client last-use update failed', { event: 'oauth_client_touch_failed', client_id: clientId, err }))
   return {

@@ -43,9 +43,10 @@ export class BudgetTimers<T> {
     return [...this.waits].filter(([, wait]) => wait.isDue).map(([key, wait]) => [key, wait.of])
   }
 
-  /** A budget was changed: each of them looks now. */
-  lookNow(): void {
+  /** A budget was changed: each of them looks now, or those that are named. */
+  lookNow(isOne: (key: string) => boolean = () => true): void {
     for (const [key, wait] of [...this.waits]) {
+      if (!isOne(key)) continue
       wait.isDue = true
       this.due(key, wait.of)
     }

@@ -251,23 +251,27 @@ export class Tries {
     }
   }
 
-  /** What the person who tries it says to what it asks. Null: it is done, or this is no try of this connection (`isThere: false`). */
-  async say(areaId: string, connection: string, runId: string, what: TrySaid): Promise<{ isThere: boolean; problem: string | null }> {
+  /**
+   * What the person who tries it says to what it asks. Null: it is done, or this is no try of this connection (`isThere: false`). Nobody else says it for
+   * them: a made-up person of the try says yes in the record, and only who began the run stands there by name.
+   */
+  async say(areaId: string, connection: string, runId: string, what: TrySaid, by: string): Promise<{ isThere: boolean; problem: string | null }> {
     const there = await this.callOf(areaId, connection, runId)
     if (!there) return { isThere: false, problem: null }
+    if (there.startedBy.kind !== 'person' || there.startedBy.id !== by) return { isThere: true, problem: 'Somebody else began this try, and only they answer what it asks. Try the action yourself.' }
     await there.steps.news()
     return { isThere: true, problem: await this.hear(there.begun, there.steps, new Map(), 1, what, () => Promise.resolve(null)) }
   }
 
-  private async callOf(areaId: string, connection: string, runId: string): Promise<{ begun: Begun; steps: TrySteps } | null> {
+  private async callOf(areaId: string, connection: string, runId: string): Promise<{ begun: Begun; steps: TrySteps; startedBy: RunRow['startedBy'] } | null> {
     const found = await this.options.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       return run && run.package === CALL_PACKAGE && (await isTryCase(tx, run.caseId)) ? { run, digest: (await getRunFacts(tx, runId))!.release.digest } : null
     }, 'tries.call')
     if (!found) return null
-    const { run: { caseId, workflow }, digest } = found
+    const { run: { caseId, workflow, startedBy }, digest } = found
     const pkg = await this.options.releases.open(areaId, digest)
-    return isCallOf(pkg, connection) ? { begun: { areaId, runId, caseId, workflow, pkg, pins: undefined }, steps: new TrySteps(this.options, pkg, { areaId, runId, workflow }) } : null
+    return isCallOf(pkg, connection) ? { begun: { areaId, runId, caseId, workflow, pkg, pins: undefined }, steps: new TrySteps(this.options, pkg, { areaId, runId, workflow }), startedBy } : null
   }
 
   // --- Begin ------------------------------------------------------------------------------------------------------------------------------

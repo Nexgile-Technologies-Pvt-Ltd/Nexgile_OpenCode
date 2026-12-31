@@ -1488,6 +1488,11 @@ export const RPC_CHANNELS = {
     /** MCH-2: where a thread that did not start will work, and what became of a note that one on a machine of its own wrote for the memory. */
     SET_THREAD_MACHINE: 'threads:setThreadMachine',
     ANSWER_MEMORY_NOTE: 'threads:answerMemoryNote',
+    /** AUT-7: the goal of a workstream that is a number: what the page Goal shows, setting and changing it, what people do with it, and one measurement to try it. */
+    GET_GOAL: 'threads:getGoal',
+    SET_GOAL: 'threads:setGoal',
+    ACT_ON_GOAL: 'threads:actOnGoal',
+    TRY_GOAL: 'threads:tryGoal',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',
@@ -1728,6 +1733,10 @@ export const RPC_CHANNELS = {
     LIST_WORKSPACES: 'cloudAccount:listWorkspaces',
     /** The account's own sign-in at the address in force (the Open a cloud workspace step) */
     SIGN_IN: 'cloudAccount:signIn',
+    /** The account's sign-in with a code that the person types in a browser, on this computer or on another one (CLI-1) */
+    SIGN_IN_WITH_CODE: 'cloudAccount:signInWithCode',
+    /** How that sign-in stands; answers when it ends, or after a while */
+    WAIT_FOR_CODE: 'cloudAccount:waitForCode',
     /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
     ADD_WORKSPACE: 'cloudAccount:addWorkspace',
     /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */
@@ -1771,6 +1780,17 @@ export const RPC_CHANNELS = {
     AGAIN: 'allWork:again',
     /** Push: a WorkChange */
     CHANGED: 'allWork:changed',
+  },
+  /** One chat of a cloud workspace, shared alone (SHW-4: `internal/shared-chats.ts` of the platform client). On the runner, for platform-api only. */
+  sharedChats: {
+    /** () → void: what is shared has changed */
+    FOLLOW: 'sharedChats:follow',
+    /** (SharedChatAskedLook) → SharedChatLooked */
+    LOOK: 'sharedChats:look',
+    /** (SharedChatWords) → SharedChatTaken; only for the chat that the token names (`one-chat.ts`) */
+    SAY: 'sharedChats:say',
+    /** (SharedChatRunnerAnswer) → SharedChatAnswerResult; the same */
+    ANSWER: 'sharedChats:answer',
   },
   /** The program for the terminal (CLI-1) at the engine of this computer, which may be the desktop app's. Local only. */
   terminalProgram: {
@@ -1951,6 +1971,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.threads.REWIND_THREAD]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.UNDO_REWIND]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.KEEP_ATTEMPT]: WORKTREE_TIMEOUT_MS,
+  // It lays the repository out, runs the setup command and measures once, which may take 10 min
+  [RPC_CHANNELS.threads.TRY_GOAL]: 11 * 60_000,
   // It clones a repository that is not on the machine yet (10 min)
   [RPC_CHANNELS.git.CREATE_WORKTREE]: 12 * 60_000,
 }

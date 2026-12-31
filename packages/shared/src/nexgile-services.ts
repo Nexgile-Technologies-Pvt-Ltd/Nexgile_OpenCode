@@ -105,6 +105,16 @@ export function getNexgileReleasesUrl(edition: NexgileEdition = NEXGILE_EDITION)
   return edition === 'taa' ? `${base}/taa` : base;
 }
 
+/** The systems that the terminal program is built for (CLI-1, docs/terminal/README.md). */
+export const TERMINAL_SYSTEMS = ['linux', 'macos', 'windows'] as const;
+export type TerminalSystem = (typeof TERMINAL_SYSTEMS)[number];
+
+/** What somebody types to install the terminal program: the script of the site, which checks the file that it fetches. */
+export function terminalInstallCommand(system: TerminalSystem): string {
+  const site = getNexgileSiteUrl();
+  return system === 'windows' ? `irm ${site}/install-terminal.ps1 | iex` : `curl -fsSL ${site}/install-terminal.sh | sh`;
+}
+
 /** Update channels (issue #79): stable follows /releases/latest/, beta /releases/beta/. */
 export type NexgileUpdateChannel = 'stable' | 'beta';
 

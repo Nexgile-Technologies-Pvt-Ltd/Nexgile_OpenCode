@@ -17,6 +17,7 @@
  */
 
 import * as React from "react"
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from "react-i18next"
 import { CornerDownLeft, File, Hash, Search, SquareChevronRight, X } from "lucide-react"
 import type { WorkbenchFileList } from "@nexgile/shared/protocol"
@@ -252,7 +253,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
     return rows.sort((a, b) =>
       Number(b.enabled) - Number(a.enabled)
       || (text ? b.score - a.score : recent(a.id) - recent(b.id))
-      || a.label.localeCompare(b.label),
+      || a.label.localeCompare(b.label, shownLocale()),
     )
   }, [mode, text, enabled, t, threadsEnabled, hasAllWork])
 
@@ -352,7 +353,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
   let message: string | null = null
   if (mode === "line") {
     if (!editor) message = t("commandPalette.noEditor")
-    else if (!position) message = t("commandPalette.lineHint", { max: editor.getLineCount().toLocaleString() })
+    else if (!position) message = t("commandPalette.lineHint", { max: editor.getLineCount().toLocaleString(shownLocale()) })
   } else if (mode === "files") {
     if (!root) message = t("commandPalette.noFolder")
     else if (!files || files.status === "loading") message = t("commandPalette.loadingFiles")
@@ -421,7 +422,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
         </div>
       )}
       {truncated && !message && (
-        <p className="px-5 pb-2 text-label-sm text-tertiary">{t("commandPalette.filesTruncated", { limit: files.list.files.length.toLocaleString() })}</p>
+        <p className="px-5 pb-2 text-label-sm text-tertiary">{t("commandPalette.filesTruncated", { limit: files.list.files.length.toLocaleString(shownLocale()) })}</p>
       )}
 
       {/* Key hints */}

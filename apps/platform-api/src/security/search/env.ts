@@ -60,6 +60,8 @@ export interface SearchEnv {
   now(): number
   /** Both switches, for the organisation: without the list of findings there is nowhere to write to. */
   enabled(orgId: string): boolean
+  /** The code graph (`cloud.code_graph`), from which code that nobody uses comes. */
+  hasCodeGraph(orgId: string): boolean
   findings: FindingsEnv
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createSearchWorkspace' | 'retireSearchWorkspaces' | 'retireUnusedSearchWorkspaces'> & Partial<Pick<RunnerServices, 'line'>>
@@ -82,6 +84,7 @@ export function searchEnv(deps: AppDeps): SearchEnv {
     audit: deps.auditSink,
     now: deps.now,
     enabled: (orgId) => deps.flags.isEnabled(WEAKNESS_SEARCH_FLAG, { orgId }) && deps.flags.isEnabled(FINDINGS_FLAG, { orgId }),
+    hasCodeGraph: (orgId) => deps.flags.isEnabled('cloud.code_graph', { orgId }),
     findings: findingsEnv(deps),
     runnerCalls: deps.runnerCalls,
     runners: deps.runners,

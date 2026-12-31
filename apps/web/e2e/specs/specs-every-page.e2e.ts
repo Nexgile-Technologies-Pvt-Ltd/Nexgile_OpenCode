@@ -358,9 +358,20 @@ test('a guest: what they see leads to pages that are there, nothing is refused, 
   // the guest came to the work and may begin a change, and to nothing about the people, the settings and the rest of the tools
   for (const path of ['/requirements', '/items', '/tests', '/knowledge', '/new']) expect([...ofGuest.seen]).toContain(path)
   expect([...ofGuest.seen].filter((path) => /^\/(tools|settings|automations|skills|history|security|results|changes|releases)/.test(path))).toEqual([])
-  expect([...ofGuest.outside].filter((path) => path.startsWith('/o/'))).toEqual([])
-  // a page of Knowledge is there to be read
+  // in full depth the search stands in the window's header, on a phone as a button to its page, which looks in what a guest may read
+  const search = `${specsPaths.home(team.orgSlug)}/search`
+  const inDepth = await isInDepth(team)
+  expect([...ofGuest.outside].filter((path) => path.startsWith('/o/'))).toEqual(inDepth ? [search] : [])
   const page = await guest.page.context().newPage()
+  if (inDepth) {
+    await openStill(page, `${search}?q=basket`)
+    await expect(page.locator('[data-search-results] a[href]').first()).toBeVisible()
+    // to the search, to the list of the projects, and into this one
+    const theirs = [search, specsPaths.home(team.orgSlug), specsPaths.project(team.orgSlug, project.key)]
+    const leads = await page.locator('#main a[href]').evaluateAll((all) => all.map((one) => (one as HTMLAnchorElement).pathname))
+    expect(leads.filter((path) => path.startsWith('/o/') && !theirs.includes(path) && !path.startsWith(`${theirs[2]}/`))).toEqual([])
+  }
+  // a page of Knowledge is there to be read
   await openStill(page, `${specsPaths.project(team.orgSlug, project.key)}/knowledge/${shop.files[0]}`)
   await expect(page.locator('[data-knowledge-file-page]')).toContainText('A saved basket is kept for 90 days.')
   await expect(page.locator('[data-knowledge-file-page] [contenteditable="true"]')).toHaveCount(0)

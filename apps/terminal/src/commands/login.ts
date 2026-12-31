@@ -1,4 +1,7 @@
-/** `nexgile login`: the key of a model provider, typed or through the pipe. It is never an argument: those stand in the shell's history. */
+/**
+ * `nexgile login`: the key of a model provider, typed or through the pipe. It is never an argument: those stand in the shell's history.
+ * `nexgile login cloud` signs in to Nexgile Cloud (`cloud.ts`).
+ */
 import { UsageError } from '../args'
 import { allProviders, keysInEnv, PROVIDERS, setUpProvider, type Provider } from '../engine/models'
 import { EXIT, type ExitCode } from '../exit-codes'
@@ -6,10 +9,11 @@ import type { Here } from '../here'
 import type { Output } from '../output'
 import { Prompter } from '../plain/prompt'
 import { hasInput, readInput } from '../print/input'
+import { CLOUD, loginCloud } from './cloud'
 
 const providerOf = (all: Provider[], name: string): Provider => {
   const found = all.find((one) => one.id === name.toLowerCase() || one.name.toLowerCase() === name.toLowerCase())
-  if (!found) throw new UsageError(`There is no provider "${name}" here. There are: ${all.map((one) => one.id).join(', ')}. For a server of your own: nexgile login --url <address> --model <name>`)
+  if (!found) throw new UsageError(`There is no provider "${name}" here. There are: ${all.map((one) => one.id).join(', ')}. For Nexgile Cloud: nexgile login cloud. For a server of your own: nexgile login --url <address> --model <name>`)
   return found
 }
 
@@ -38,6 +42,7 @@ async function ownServer(here: Here, { url, model }: { url: string; model?: stri
 export async function login(here: Here, rest: string[], own: { url?: string; model?: string }, output: Output): Promise<ExitCode> {
   if (own.url !== undefined) return ownServer(here, { ...own, url: own.url }, output)
   const [name, extra] = rest
+  if (name?.toLowerCase() === CLOUD) return loginCloud(here, rest.slice(1), output)
   if (extra !== undefined) throw new UsageError(`A key does not belong into the command: it would stay in the history of the shell. Send it through the pipe, or type it after: nexgile login ${name}`)
   let key = hasInput() ? (await readInput()).trim() : ''
   if (key && name === undefined) throw new UsageError(`Whose key is it? nexgile login <${PROVIDERS.map((one) => one.id).join('|')}>`)
@@ -49,8 +54,12 @@ export async function login(here: Here, rest: string[], own: { url?: string; mod
     const prompter = new Prompter()
     try {
       if (!provider) {
-        const chosen = await prompter.choose('Whose key is it?', all.map((one) => one.name))
+        const chosen = await prompter.choose('What do you want to set up?', [...all.map((one) => `The key of ${one.name}`), 'Nexgile Cloud: sign in with a code'])
         if (chosen === null) return EXIT.interrupted
+        if (chosen === all.length) {
+          prompter.close()
+          return await loginCloud(here, [], output)
+        }
         provider = all[chosen]!
       }
       const { id } = provider

@@ -453,9 +453,15 @@ test('DFT-6: items for several: asked once, slow, pressed twice, refused, and by
   for (const at of [page, eddie]) await expect(said(at)).toContainText('1 item is made for the code.', { timeout: 20_000 })
   expect(await itemsOf()).toHaveLength(4)
   // one of two is answered in another way while the answer is on its way: that one stays as it is, and it says who was faster
+  const { number: faster } = (await overviewOf(shop)).items.find((l) => l.question === BEHIND[4]!.question)!
   await box(eddie, BEHIND[3]!.question).click()
   await box(eddie, BEHIND[4]!.question).click()
-  await Promise.all([press(eddie), decideDifference(shop, { answer: 'not_a_difference', reason: 'The picture of the design is old.' }, (await overviewOf(shop)).items.find((l) => l.question === BEHIND[4]!.question)!.number)])
+  await eddie.unroute(TOGETHER)
+  await eddie.route(TOGETHER, async (route) => {
+    await decideDifference(shop, { answer: 'not_a_difference', reason: 'The picture of the design is old.' }, faster)
+    await route.continue()
+  })
+  await press(eddie)
   await expect(said(eddie)).toContainText('1 item is made for the code.', { timeout: 20_000 })
   await expect(said(eddie).locator('[data-said-left]')).toHaveText('1 was already answered by Olivia Owner.')
   await wellMade(eddie)

@@ -9,7 +9,7 @@
  * - Eddie, an editor, reads and accepts what she sent him; Victor only reads, on a phone.
  * - The brief has an order to the agent and a password: no page has either.
  */
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { BRIEF, MINUTES } from '../../../platform-api/src/specs/recovery/__tests__/invoices.ts'
 import type { FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -208,10 +208,17 @@ test('WLK-1: from two documents to a checked product whose first work item can b
     await dialog.locator('[data-send-pages="5"]').click()
     await expect(olivia.locator('[data-take-over-sent="5"]')).toContainText('Eddie Editor', { timeout: 20_000 })
 
-    // the line is cut right after her press: the pages go on without her, and she finds them
+    // the line is cut once her press has arrived, so she gets no answer: the pages go on without her, and she finds them
+    const takes = /\/page-takes$/
+    const cut = async (route: Route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      await route.fetch()
+      await route.abort('internetdisconnected')
+    }
+    await olivia.route(takes, cut)
     await olivia.locator('[data-take-over-all-clean]').first().click()
-    await olivia.context().setOffline(true)
-    await olivia.context().setOffline(false)
+    await expect(olivia.locator('main [data-specs-problem]').first()).toBeVisible({ timeout: 30_000 })
+    await olivia.unroute(takes, cut)
     await reloadShown(olivia, team, olivia.locator('[data-take-words]'))
     await expect(olivia.locator('[data-page-taken]')).toHaveCount(10, { timeout: 60_000 })
 

@@ -58,6 +58,7 @@ export function goodbye(talk: Talk, cells: number): Line[] {
 
 export async function runScreen(here: Here, args: Args, output: Output, message: string): Promise<ExitCode> {
   const talk = talkOf(here, args)
+  here.engine.onAsking = () => talk.onChange()
   let failure: unknown
   const depth = colorDepth(here.env)
   let paint = styler(depth, isLightGround(null, here.env) === true ? 'light' : 'dark')

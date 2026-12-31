@@ -122,6 +122,8 @@ export interface SessionScopedToolCallbacks {
   databasesFn?: (tool: string, args: Record<string, unknown>) => Promise<string>;
   /** Fetch a file kept in Git LFS (`fetch_large_file`, RPO-11) */
   fetchLargeFileFn?: (path: string) => Promise<string>;
+  /** Pictures of a 3D model (`look_at_3d_model`, SHW-8) */
+  lookAt3dModelFn?: (args: import('@nexgile/session-tools-core').LookAt3dModelToolArgs) => Promise<import('@nexgile/session-tools-core').ToolPictures>;
   /** batch_start_workers (MSH-09): a /batch plan's workers, each in its own worktree */
   startBatchWorkersFn?: (input: { units: Array<{ title: string; brief: string; branch?: string }> }) => Promise<import('@nexgile/session-tools-core').BatchStartWorkersToolResult>;
   /** Rerun saved journeys per environment (BRW-09 `run_journeys`) */
@@ -250,6 +252,11 @@ export function threadHasRunSteps(sessionId: string | undefined): boolean {
 /** Whether the session runs a thread that looks into an alarm (AUT-6: it is offered `report_incident`). */
 export function threadLooksIntoAlarm(sessionId: string | undefined): boolean {
   return !!sessionId && threadReportCallbacks.get(sessionId)?.incident !== undefined;
+}
+
+/** Whether the session runs a thread whose repair is proved by a number (SCN-5: it is offered `measure`). */
+export function threadMeasures(sessionId: string | undefined): boolean {
+  return !!sessionId && threadReportCallbacks.get(sessionId)?.measure !== undefined;
 }
 
 /** Whether the session runs a thread whose change can be tried out in the running application (CWK-4: it is offered `try_it_out`). */

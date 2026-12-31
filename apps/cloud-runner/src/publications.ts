@@ -43,12 +43,20 @@ export interface RunnerPublicationsOptions {
   /** Whether the rules for creations let a web page leave the workspace, as for its export. */
   mayLeave?: () => Promise<boolean>
   draw?: (workspace: { id: string; rootPath: string }, creationId: string) => Promise<PublishedPage>
+  /** What a page that takes long is drawn from; null: this one is drawn again each time. */
+  drawnFrom?: (workspace: { id: string; rootPath: string }, creationId: string) => Promise<string | null>
 }
 
-interface Kept { made: PublicationMade; at: number }
+interface Kept { made: PublicationMade; at: number; from: string | null }
 
 const NO_PERSON = 'A creation is published for a person; this call has none.'
 const pagesMayLeave = async (): Promise<boolean> => isExportFormatAllowed((await import('@nexgile/shared/config/storage')).getArtifactsPolicyState(), 'html')
+/** Slides and designs are drawn as pictures, 80 of them in half a minute, and hold no data that changes without a new version. */
+const slowPageFrom = async (workspace: { id: string; rootPath: string }, creationId: string): Promise<string | null> => {
+  const read = await getArtifactService().getVersion(workspace, creationId)
+  const { type, name, description } = read.config
+  return !('error' in read) && (type === 'slides' || type === 'design') ? JSON.stringify([read.version.n, name, description]) : null
+}
 const drawPage: NonNullable<RunnerPublicationsOptions['draw']> = (workspace, creationId) => publishedPage({ workspace, service: getArtifactService() }, creationId)
 
 export class RunnerPublications {
@@ -108,6 +116,13 @@ export class RunnerPublications {
     if (!(await (this.o.mayLeave ?? pagesMayLeave)())) return none('not_allowed')
     if (this.o.diskFull()) return none('disk_full')
     let page: PublishedPage
+    // What can not be read says so below
+    const from = await (this.o.drawnFrom ?? slowPageFrom)(workspace, creationId).catch(() => null)
+    const same = from !== null && [...this.kept.values()].find((one) => one.from === from && one.made.creationId === creationId)
+    if (same) {
+      same.at = this.now()
+      return same.made
+    }
     try {
       page = await (this.o.draw ?? drawPage)(workspace, creationId)
     } catch (error) {
@@ -130,7 +145,7 @@ export class RunnerPublications {
       sha256: createHash('sha256').update(html).update('\0').update(rowsFile).digest('hex'),
       keys: page.keys.slice(0, 50), personal: page.personal, declares: page.declares, needs: page.needs,
     }
-    this.kept.set(makeId, { made, at: this.now() })
+    this.kept.set(makeId, { made, at: this.now(), from })
     logEvent('runner.publication_made', { result: 'ok', artifact_type: type, bytes: html.length, keys: made.keys.length, seconds: (performance.now() - started) / 1000 })
     return made
   }

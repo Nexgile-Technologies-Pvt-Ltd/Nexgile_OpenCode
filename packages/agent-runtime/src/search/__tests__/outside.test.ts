@@ -203,6 +203,16 @@ describe('what leaves the Runtime', () => {
     expect(await failure(hidden.ask('refund', { where: [{ field: 'region', is: 'equals', values: ['Ann Miller'], orEmpty: false }] }))).toMatchObject({ code: 'kept' })
     expect([...refused.asked, ...hidden.asked]).toEqual([])
   })
+  test('a question about a case whose class may not go there asks nobody, neither the index nor a model (GRD-3)', async () => {
+    const asked: string[] = []
+    const { ask, asked: ofIndex } = world({ ...OPEN, parts_: { whyNotTo: (areaId, connection) => { asked.push(`${areaId} ${connection}`); return Promise.resolve('It has the class PROTECTED.') }, mayLeave: () => Promise.reject(new Error('it was asked')) } })
+    const before = ofIndex.length
+    expect(await failure(ask('refund'))).toMatchObject({ code: 'kept', mayPass: false, message: 'It has the class PROTECTED. Nothing was searched.' })
+    expect([ofIndex.length, new Set(asked).size]).toEqual([before, 1])
+    const open = world({ ...OPEN, parts_: { whyNotTo: () => Promise.resolve(null) } })
+    expect((await open.ask('refund')).parts.length).toBeGreaterThan(0)
+  })
+
   test('when nobody can look at it, it does not leave either', async () => {
     const { ask, asked } = world({ ...OPEN, parts_: { mayLeave: () => Promise.reject(new VectorProblem('away', 'The check does not answer.')) } })
     expect(await failure(ask('refund'))).toMatchObject({ code: 'check_away', mayPass: true, message: 'The check does not answer. So the question does not leave the Runtime, and nothing was searched.' })
@@ -325,6 +335,13 @@ describe('a store with an order of its own', () => {
     expect(asked.map(({ what }) => what).sort()).toEqual(['look', 'meaning', 'question'])
     expect(names(got)[0]).toBe('refund')
     expect(got.parts[0]).toMatchObject({ by: 'both', inWords: 3 })
+  })
+  test('what it found without the words of the question does not come before what the vectors found', async () => {
+    const small = Array.from({ length: 3 }, (_, n) => part(`small-${n}`, `How do I get there, and to the other house number ${n}?`))
+    const parts = [...small, part('refund', 'You get a refund within ten days.'), part('back', 'A reimbursement is on your card after a week.')]
+    const got = await world({ ...OPEN, parts, order: ['small-0', 'small-1', 'small-2', 'refund'] }).ask('Where do I find my money, when I get it back?')
+    expect(names(got)).toEqual(['refund', 'back', 'small-0', 'small-1', 'small-2'])
+    expect(got.parts.map(({ by }) => by)).toEqual(['both', 'meaning', 'words', 'words', 'words'])
   })
   test('only the hidden text of a question goes there, and nobody gets what is for somebody else', async () => {
     const { ask, asked } = world({ order: ['refund-staff', 'refund'], fields: { ...WITHOUT_VECTORS, rights: 'groups' }, parts_: { mayLeave: (_, value) => Promise.resolve({ ...(value as object), question: 'refund for [hidden]' } as Json), readers: { groups: () => Promise.resolve(['staff']), email: () => Promise.resolve(null), known: () => Promise.resolve(0) } } })

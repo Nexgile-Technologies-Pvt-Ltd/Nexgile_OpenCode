@@ -334,6 +334,13 @@ describe('the view the home and the drawer share', () => {
     answers.push(Object.assign(new Error('off'), { status: 404 }))
     await home.refresh()
     expect(home.snapshot()).toBeNull()
+    // whoever waits to know whether there is a plan hears the end of the first read, also when it failed
+    const broken = createWorkflowViewStore({ call: async () => { throw new Error('offline') } } as unknown as Parameters<typeof workflowViewStoreFor>[0], ORG, aProject())
+    const told: boolean[] = []
+    broken.subscribe(() => told.push(broken.isRead()))
+    expect(broken.isRead()).toBe(false)
+    await broken.refresh()
+    expect([told, broken.snapshot()]).toEqual([[true], null])
     // two reads at once: the later one wins even when the earlier answers last
     const pending: Array<(v: SpecWorkflowView) => void> = []
     const slow = { call: () => new Promise<SpecWorkflowView>((resolve) => pending.push(resolve)) } as unknown as Parameters<typeof workflowViewStoreFor>[0]

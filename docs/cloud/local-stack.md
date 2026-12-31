@@ -470,6 +470,7 @@ host service and to `docker compose`. Rules:
 | `KNOWLEDGE_EXTRACT_MODE`, `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` | `process` (a child process with only PATH and TMPDIR); the URL and token are for `service` mode and empty here | SAG-02 |
 | `KNOWLEDGE_EMBED_MODEL_DIR`, `KNOWLEDGE_EMBED_THREADS`, `KNOWLEDGE_EMBED_MAX_RSS_MB`, `KNOWLEDGE_EMBED_FILL_PERCENT` | left out (the folder `bun run models:fetch` fills, 347 MB, once it is there; without it Knowledge is searched by words, and an empty value keeps it so), `2`, `1536`, `50`: the model of the [search by meaning](database.md#search-by-meaning), its threads and memory, and the part of the time files from before take | LNG-1.2 |
 | `KNOWLEDGE_RECORDING_MAX_BYTES`, `KNOWLEDGE_RECORDING_MAX_MINUTES`, `KNOWLEDGE_SPEECH_MODEL_DIR`, `KNOWLEDGE_SPEECH_THREADS`, `KNOWLEDGE_SPEECH_MAX_RSS_MB`, `KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS` | `503316480` (480 MiB) and `180` minutes a recording; the models' folder is left out (the one `bun run models:fetch-speech` fills, 733 MB, once it is there; without it no recording is taken, and an empty value keeps it so); `2` threads, `2560` MB, `1200000` for five minutes of a recording: [recorded meetings](../specs/knowledge.md#recorded-meetings), which also need the flag `specs.knowledge_recordings` | DRD-14 |
+| `CODE_INDEX_DIR`, `CODE_INDEX_DISK_MB`, `CODE_INDEX_MEMORY_MB` | empty (a folder of the system for temporary files), `4096`, `512` | Where platform-api keeps the files of the [code index on the platform](code-index-on-the-platform.md) that it searches, and what they may take there and in memory | WIS-1 |
 | `DICTATION_MODEL_DIR` | empty | A folder with the speech models of the browser ([dictation.md](dictation.md#an-installation-without-the-internet)). Empty: the first person who chooses a model has it copied from its publisher |
 | `FEEDBACK_SUBMITTER_RETENTION_DAYS` | `365`: days an outsider's name and email stay on a feedback item before `feedback.retention` removes them | SAG-05 |
 | `AUTOMATIONS_DISABLED`, `AUTOMATION_ORG_RUNS_PER_HOUR`, `AUTOMATION_PROJECT_MAX` | `false` (automations run), `120` runs an hour per organisation, `100` automations a project | SAG-04 |
@@ -799,6 +800,7 @@ and 1003, and the three Globex people installation 1002 as well.
 | `POST /_dev/repos/:owner/:repo/alerts` `{ code?, secret?, package?, off?, analysed?, fixed?, artifact?, permissions? }` | No auth (SCN-3). What GitHub itself found there: alerts about code, secrets and packages, a list that is not switched on, what is repaired, SARIF files as the artifact of a workflow, and the rights that the App has for them ([Made-up scanners](#made-up-scanners)). |
 | `GET /app/hook/deliveries[?status=failure&per_page=&cursor=]`, `POST /app/hook/deliveries/:id/attempts` | The App's JWT (QAL-1). What the App was sent, with what became of it, newest first; and one of them once more. Stop platform-api for a moment, and `github.deliveries.lost` has something to ask for. |
 | `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
+| `POST /_dev/news/:owner/:repo/run` `{ name?, conclusion?, branch?, login?, fork?, id? }`, `.../release` `{ tag, name?, body? }`, `.../deployment` `{ environment, state?, branch? }`, `.../issue` `{ title, body?, labels? }`, `.../label` `{ number, label }`, `.../comment` `{ number, body }` | No auth (AUT-3). Makes what a [task can wait for](start-a-task.md#events-of-a-git-host) besides pull requests, by the person `login`, and sends the webhook of it. With `silent: true` nothing is sent, as to an App that is not told of it. |
 | `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. With `"delayMs": 45000` each Git request waits that long first, and with `"status": 0` it is then answered as usual (a slow host, or a very large repository). `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
 
 Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
@@ -957,6 +959,9 @@ gitlab merge_request -d '{"project":"acme/platform/api","source":"feature/a","ti
 gitlab pipeline -d '{"project":"acme/platform/api","iid":1,"status":"failed"}'
 gitlab approval -d '{"project":"acme/platform/api","iid":1,"required":1}'   # then "by":"ana"
 gitlab note -d '{"project":"acme/platform/api","iid":1,"body":"Why?","path":"src/a.ts","line":1}'
+# what else happens in a repository: a pipeline of a branch, a release, a deployment, an issue, a label, a comment below an issue
+gitlab news -d '{"project":"acme/platform/api","what":"run","branch":"main","result":"failed","by":"ana"}'
+gitlab news -d '{"project":"acme/platform/api","what":"issue","title":"The total is wrong","labels":["bug"],"by":"ana"}'
 gitlab fail -d '{"status":503,"times":3}'                          # the next three answers of its API
 ```
 
@@ -1199,6 +1204,9 @@ curl -d '{"organisation":"fabrikam","project":"Many","process":"Scrum","items":3
 curl -d '{"organisation":"fabrikam","project":"Shop","title":"Pay later","type":"User Story"}' http://127.0.0.1:4141/_dev/work_item
 curl -d '{"organisation":"fabrikam","id":<number>,"state":"Active"}' http://127.0.0.1:4141/_dev/work_item
 curl -d '{"organisation":"fabrikam","id":<number>,"comment":"Only in Germany."}' http://127.0.0.1:4141/_dev/work_item
+# a run of a pipeline on a branch that failed, and a deployment
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","what":"run","branch":"main","result":"failed","by":"person@example.test"}' http://127.0.0.1:4141/_dev/news
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","what":"deployment","environment":"production","by":"person@example.test"}' http://127.0.0.1:4141/_dev/news
 # the service hooks that an administrator makes by hand, with what the settings of the project show
 curl -d '{"organisation":"fabrikam","project":"Shop","url":"<address>","header":"X-Nexgile-Secret:<secret>"}' http://127.0.0.1:4141/_dev/service_hook
 # the secret stops working; the next answers ask to slow down, with status 200 as Azure DevOps does
@@ -1242,6 +1250,8 @@ curl -d '{"workspace":"fabrikam","name":"web","merge":<number>}' http://127.0.0.
 # the webhook of every repository of the workspace, with the address and the secret of the connection's webhook setup: from
 # then on `commit` and `pull_request` send it signed events
 curl -d '{"workspace":"fabrikam","url":"http://127.0.0.1:4100/api/v1/webhooks/bitbucket/<id>","secret":"<secret>"}' http://127.0.0.1:4142/_dev/webhook
+# a deployment
+curl -d '{"workspace":"fabrikam","name":"web","what":"deployment","environment":"production"}' http://127.0.0.1:4142/_dev/news
 # few calls are left of the hour's 1,000
 curl -d '{"limit":1000}' http://127.0.0.1:4142/_dev/near_limit
 # the same on the Data Center server: `server_repository`, `server_token`, `server_commit`, `server_pull_request`, and the

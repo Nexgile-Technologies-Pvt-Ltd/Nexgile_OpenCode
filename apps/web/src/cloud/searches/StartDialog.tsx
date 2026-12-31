@@ -2,7 +2,7 @@
 import { useDeferredValue, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { CODE_SEARCH_LIMITS as L, type CodeSearch, type CodeSearchEstimate, type CodeSearchScope, type RepositoryCodeSearches } from '@nexgile/platform-client'
+import { CODE_SEARCH_LIMITS as L, type CodeSearch, type CodeSearchEstimate, type CodeSearchKind, type CodeSearchScope, type RepositoryCodeSearches } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDate, formatNumber, typedNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -18,7 +18,7 @@ import { useStep } from '../use-step'
 import { Refused } from './parts'
 import { searchRefusal } from './problems'
 import type { OneKind, SearchesClient } from './use-searches'
-import { SCOPE_KEYS } from './words'
+import { isAlwaysAll, KIND_KEYS, SCOPE_KEYS } from './words'
 
 const LIMIT = { min: L.minUsd, max: L.maxUsd }
 export const limitIn = (typed: string): number | null => dollarsIn(typedNumber(typed), LIMIT)
@@ -35,8 +35,13 @@ function useSettled(text: string): string {
   return settled
 }
 
+/** What each kind looks for, for somebody who starts it for the first time. */
+const ABOUT_KEYS: Readonly<Record<CodeSearchKind, string>> = {
+  weaknesses: 'web.searches.start.aboutWeaknesses', slow_places: 'web.searches.start.aboutSlowPlaces', unused_code: 'web.searches.start.aboutUnusedCode', missing_tests: 'web.searches.start.aboutMissingTests', barriers: 'web.searches.start.aboutBarriers',
+}
+
 /** What it will probably cost, and for what. */
-function Estimate({ estimate, isOther, error, reading, onAgain }: { estimate: CodeSearchEstimate | null; isOther: boolean; error: unknown; reading: boolean; onAgain(): void }) {
+function Estimate({ search, estimate, isOther, error, reading, onAgain }: { search: CodeSearchKind; estimate: CodeSearchEstimate | null; isOther: boolean; error: unknown; reading: boolean; onAgain(): void }) {
   const { t } = useTranslation()
   if (error !== null) {
     const { key, values, isBranch, silent } = searchRefusal(error)
@@ -48,8 +53,8 @@ function Estimate({ estimate, isOther, error, reading, onAgain }: { estimate: Co
   return (
     <div role="status" className="flex min-w-0 flex-col gap-1 rounded-lg border border-border bg-sunken px-3 py-2 text-label-sm" data-estimate={usd ?? why ?? ''}>
       {why ? <p>{t(why === 'plain_server' ? 'web.searches.estimate.plainServer' : 'web.searches.estimate.hostUnavailable')}</p>
-        : files === 0 ? <p>{t(scope === 'changed' ? 'web.searches.estimate.nothingChanged' : 'web.searches.estimate.noCode')}</p>
-          : <><p className="text-label font-medium">{t('web.searches.estimate.about', { usd: amount(usd ?? 0) })}</p><p className="text-secondary">{t('web.searches.estimate.files', { count: files, number: formatNumber(files) })}{model && ` ${t('web.searches.estimate.model', { model: written(model) })}`}</p></>}
+        : files === 0 ? <p>{t(scope === 'changed' ? 'web.searches.estimate.nothingChanged' : search === 'barriers' ? 'web.searches.estimate.noPages' : 'web.searches.estimate.noCode')}</p>
+          : <><p className="text-label font-medium">{t('web.searches.estimate.about', { usd: amount(usd ?? 0) })}</p><p className="text-secondary">{t(isAlwaysAll(search) ? 'web.searches.estimate.listed' : 'web.searches.estimate.files', { count: files, number: formatNumber(files) })}{model && ` ${t('web.searches.estimate.model', { model: written(model) })}`}</p></>}
       {!isPriceKnown && <p className="text-secondary" data-price-unknown="">{t('web.searches.estimate.priceUnknown')}</p>}
     </div>
   )
@@ -66,7 +71,8 @@ export function StartDialog({ client, orgId, repository, kind, onClose, onStarte
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const [scope, setScope] = useState<CodeSearchScope>(kind.lastAt ? 'changed' : 'all')
+  const isAll = isAlwaysAll(kind.search)
+  const [scope, setScope] = useState<CodeSearchScope>(kind.lastAt && !isAll ? 'changed' : 'all')
   const [branch, setBranch] = useState('')
   const [limit, setLimit] = useState<string | null>(null)
   const [isPressed, setPressed] = useState(false)
@@ -99,10 +105,10 @@ export function StartDialog({ client, orgId, repository, kind, onClose, onStarte
   }
   return (
     <SettingsDialog
-      name="start-search" wide busy={busy} title={t('web.searches.start.title', { repository: shortName(repository.fullName) })} description={<p>{t('web.searches.start.about')}</p>} onClose={onClose} onSubmit={start}
+      name="start-search" wide busy={busy} title={t(KIND_KEYS[kind.search].inRepository, { repository: shortName(repository.fullName) })} description={<><p>{t(ABOUT_KEYS[kind.search])}</p><p>{t('web.searches.start.about')}</p></>} onClose={onClose} onSubmit={start}
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy || nothing} data-save="">{busy ? t('web.searches.start.starting') : t('web.searches.start.button')}</PrimaryButton></>}
     >
-      <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy}>
+      {!isAll && <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy}>
         <legend className="mb-1 text-label-sm font-medium">{t('web.searches.start.scope')}</legend>
         {(['changed', 'all'] as const).map((one) => (
           <label key={one} className={`flex min-h-9 items-start gap-2 text-label ${one === 'changed' && !kind.lastAt ? 'text-secondary' : 'cursor-pointer'}`}>
@@ -110,11 +116,11 @@ export function StartDialog({ client, orgId, repository, kind, onClose, onStarte
             <span className="min-w-0">{t(SCOPE_KEYS[one])}<span className="block text-label-sm text-secondary">{one === 'all' ? t('web.searches.scope.allHint') : kind.lastAt ? t('web.searches.scope.changedHint', { day: formatDate(kind.lastAt) }) : t('web.searches.scope.changedNever')}</span></span>
           </label>
         ))}
-      </fieldset>
-      <Labelled id={`${id}-branch`} label={t('web.searches.start.branch')} hint={t('web.searches.start.branchHint', { branch: written(repository.defaultBranch ?? 'main') })} problem={branchProblem}>
+      </fieldset>}
+      {!isAll && <Labelled id={`${id}-branch`} label={t('web.searches.start.branch')} hint={t('web.searches.start.branchHint', { branch: written(repository.defaultBranch ?? 'main') })} problem={branchProblem}>
         <input {...saidOf(`${id}-branch`, true, branchProblem)} type="text" value={branch} maxLength={255} readOnly={busy} spellCheck={false} autoCapitalize="off" autoComplete="off" dir="ltr" onChange={({ target }) => setBranch(target.value)} className={`${FIELD} h-9 w-full`} data-start-branch="" />
-      </Labelled>
-      <Estimate estimate={read.value} isOther={read.isOther} error={read.error} reading={read.reading} onAgain={read.again} />
+      </Labelled>}
+      <Estimate search={kind.search} estimate={read.value} isOther={read.isOther} error={read.error} reading={read.reading} onAgain={read.again} />
       <MoneyField id={`${id}-limit`} label={t('web.searches.limit.label')} hint={t(isShort ? 'web.searches.limit.short' : 'web.searches.limit.hint')} value={shownLimit} disabled={busy} problem={isPressed && limitUsd === null ? limitWrong(t) : null} onChange={setLimit} />
       {!refusal?.isBranch && <Refused error={error} />}
     </SettingsDialog>

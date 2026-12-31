@@ -442,9 +442,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // the change and the reason are encrypted: studio-improve-decisions.jsonl has them (studio/improve/privacy.ts)
   studio_improve_decisions: {
-    columns: ['id', 'org_id', 'project_id', 'improvement_id', 'area', 'group_id', 'decision', 'version', 'decided_by', 'decided_at'],
+    columns: ['id', 'org_id', 'project_id', 'improvement_id', 'area', 'group_id', 'decision', 'version', 'branch_id', 'arrived_version', 'arrived_at', 'decided_by', 'decided_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_improve_decisions')<Row>`
-      select id, org_id, project_id, improvement_id, area, group_id, decision, version, decided_by, decided_at
+      select id, org_id, project_id, improvement_id, area, group_id, decision, version, branch_id, arrived_version, arrived_at, decided_by, decided_at
       from studio_improve_decisions where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
@@ -532,25 +532,25 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   studio_test_sets: {
     columns: [
       'id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at',
-      'sent_id', 'sent', 'is_whole', 'asked_for', 'asked_by', 'asked_at', 'answered', 'answered_by', 'answered_at', 'answered_cases', 'answered_version', 'all_with_release',
+      'sent_id', 'sent', 'is_whole', 'asked_for', 'asked_by', 'asked_at', 'answered', 'answered_by', 'answered_at', 'answered_cases', 'answered_version', 'all_with_release', 'first_id', 'made_in',
     ],
     // how the columns of the file were read, by the names that the business gave them
     exact: ['reading'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_sets')<Row>`
       select id, org_id, project_id, title, tests_kind, tests_id, owner_id, reading, created_by, created_at, updated_at,
-        sent_id, sent, is_whole, asked_for, asked_by, asked_at, answered, answered_by, answered_at, answered_cases, answered_version, all_with_release
+        sent_id, sent, is_whole, asked_for, asked_by, asked_at, answered, answered_by, answered_at, answered_cases, answered_version, all_with_release, first_id, made_in
       from studio_test_sets where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },
   // the locked cases too: who takes this export out is an Owner
   studio_test_cases: {
-    columns: ['org_id', 'project_id', 'set_id', 'case_id', 'state', 'because', 'locked', 'revision', 'input', 'start', 'day', 'said', 'right_answer', 'who_was_right', 'decided_by', 'decided_at', 'note', 'added_by', 'added_at', 'run', 'waits', 'path', 'last_tests'],
+    columns: ['org_id', 'project_id', 'set_id', 'case_id', 'state', 'because', 'locked', 'revision', 'input', 'start', 'day', 'said', 'right_answer', 'who_was_right', 'decided_by', 'decided_at', 'note', 'added_by', 'added_at', 'run', 'waits', 'path', 'last_tests', 'made_in', 'decided_in'],
     // a test compares with them, and `run` is the test of a real run
     exact: ['input', 'start', 'said', 'right_answer', 'run'],
     // a run can have some megabytes, and all cases of a project together have a limit (`STUDIO_TESTS_LIMITS.storedBytes`)
     pageRows: 50,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_cases')<Row>`
-      select org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, to_char(day, 'YYYY-MM-DD') as day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at, run, waits, path, last_tests
+      select org_id, project_id, set_id, case_id, state, because, locked, revision, input, start, to_char(day, 'YYYY-MM-DD') as day, said, right_answer, who_was_right, decided_by, decided_at, note, added_by, added_at, run, waits, path, last_tests, made_in, decided_in
       from studio_test_cases where org_id = ${tx.orgId}
         and (${id(after, 'set_id')}::uuid is null or (set_id, case_id) > (${id(after, 'set_id')}::uuid, ${id(after, 'case_id')}::text collate "C"))
       order by set_id, case_id limit ${limit}`,
@@ -939,9 +939,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   },
   // what the step looks at and the reasons of the model are encrypted: studio-class-cases.jsonl has them (studio/classes/privacy.ts)
   studio_class_cases: {
-    columns: ['org_id', 'id', 'project_id', 'workflow', 'step', 'bytes', 'class', 'marked_by', 'marked_at', 'added_by', 'created_at'],
+    columns: ['org_id', 'id', 'project_id', 'workflow', 'step', 'bytes', 'class', 'marked_by', 'marked_at', 'added_by', 'created_at', 'first_id', 'made_in', 'marked_in'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_class_cases')<Row>`
-      select org_id, id, project_id, workflow, step, bytes, class, marked_by, marked_at, added_by, created_at from studio_class_cases
+      select org_id, id, project_id, workflow, step, bytes, class, marked_by, marked_at, added_by, created_at, first_id, made_in, marked_in from studio_class_cases
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   studio_class_measurements: {

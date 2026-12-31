@@ -4,6 +4,7 @@
  * rows and chart, and the CSV export's file name.
  */
 import { USAGE_RANGE_MAX_DAYS, type UsageDaily } from '@nexgile/platform-client'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { z } from 'zod'
 
 const DAY_MS = 86_400_000
@@ -150,7 +151,7 @@ export interface DailyRow {
 export function dailyRows(answer: z.infer<typeof UsageDaily>): DailyRow[] {
   const rows: DailyRow[] = []
   for (const series of answer.series) for (const point of series.points) if (point.quantity > 0) rows.push({ day: point.day, key: series.key, quantity: point.quantity })
-  return rows.sort((a, b) => b.day.localeCompare(a.day) || b.quantity - a.quantity || a.key.localeCompare(b.key))
+  return rows.sort((a, b) => b.day.localeCompare(a.day, shownLocale()) || b.quantity - a.quantity || a.key.localeCompare(b.key, shownLocale()))
 }
 
 /** The key of what the split does not name: a turn that nobody's message started has no member, for example. */

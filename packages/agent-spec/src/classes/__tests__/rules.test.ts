@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  type ClassRules, ClassRulesSchema, classInWords, classesOf, hiddenFrom, highestClass, highestNamed, INFORMATION_CLASSES, isAtLeast, isInformationClass, isRestricted, nameOfClass, needsOf, unmarkedClass, whyNoModel, whyNoSystem,
+  classInDocument, type ClassRules, ClassRulesSchema, classInWords, classSaid, classesOf, hiddenFrom, highestClass, highestNamed, INFORMATION_CLASSES, isAtLeast, isInformationClass, isRestricted, nameOfClass, needsOf, unmarkedClass, whyNoModel, whyNoSystem,
 } from '../index.ts'
 
 const ORG: ClassRules = {
@@ -25,6 +25,21 @@ test('the words of people', () => {
   expect(['TOP SECRET', 'Protected', ' secret ', 'confidential', ''].map((words) => classInWords(words, 'pspf'))).toEqual(['top-secret', 'protected', 'secret', null, null])
   expect(classesOf('pspf').map(nameOfClass)).toEqual(['UNOFFICIAL', 'OFFICIAL', 'OFFICIAL: Sensitive', 'PROTECTED', 'SECRET', 'TOP SECRET'])
   expect(['protected', 'PROTECTED', 'toString', null, 3].map(isInformationClass)).toEqual([true, false, false, false, false])
+})
+
+test('what a workflow says: the class by its word or its name, and what is no class is the highest that a rule names', () => {
+  expect(['PROTECTED', 'protected', 'OFFICIAL: Sensitive', 'SEC=SECRET', '[SEC=OFFICIAL]'].map((said) => classSaid(said, [ORG]))).toEqual(['protected', 'protected', 'official-sensitive', highestNamed([ORG]), 'official'])
+  for (const said of ['confidential', '', null, undefined, 3, true, ['PROTECTED'], { class: 'official' }]) expect([said, classSaid(said, [ORG])]).toEqual([said, 'protected'])
+  expect(classSaid('no class', [AREA])).toBe(highestNamed([AREA]))
+  // without rules nobody holds anything back
+  expect(classSaid('no class', [])).toBeNull()
+})
+
+test('a document has the highest class of its head and its texts, also before the area has a rule', () => {
+  expect(classInDocument({ title: 'Plan' }, ['Nothing is planned.'])).toBeNull()
+  expect(classInDocument({ title: 'Plan', class: 'x' }, ['PROTECTED\n\nThe plan'])).toBe('protected')
+  expect(classInDocument({ protectiveMarking: 'SECRET' }, ['PROTECTED\n\nThe plan'])).toBe('secret')
+  expect(classInDocument({}, [])).toBeNull()
 })
 
 describe('what a class needs', () => {

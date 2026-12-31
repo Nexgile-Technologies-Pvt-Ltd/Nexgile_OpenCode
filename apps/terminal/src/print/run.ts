@@ -2,7 +2,7 @@
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { UsageError, type Args } from '../args'
-import { useKeyOfEnv, choicesOf, findModel, usable } from '../engine/models'
+import { areKeysLocked, choicesOf, findModel, LOCKED, usable, useKeyOfEnv } from '../engine/models'
 import { EXIT, type ExitCode } from '../exit-codes'
 import type { Here } from '../here'
 import type { Output } from '../output'
@@ -34,6 +34,7 @@ export async function runPrint(here: Here, args: Args, output: Output): Promise<
   const { api } = engine
   const workspaceId = await here.workspaceId()
   await engine.useWorkspace(workspaceId)
+  if (!usable(await api.listLlmConnectionsWithStatus()).length && await areKeysLocked(api)) { output.note(LOCKED); return EXIT.noModel }
   const used = await useKeyOfEnv(api, here.configDir, here.env)
   if (used) note?.(`Using the key in ${used.variable} (${used.provider.name}).`)
   const connections = usable(await api.listLlmConnectionsWithStatus())

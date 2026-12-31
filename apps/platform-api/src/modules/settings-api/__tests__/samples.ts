@@ -47,6 +47,7 @@ export async function project(key: string, orgId = A(), owner: Person = ctx.memb
 
 export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   organization: async () => ({ id: 'org', change: { name: 'Acme in code' } }),
+  language: async () => ({ id: 'org', change: { language: 'de' } }),
   'time-zone': async () => ({ id: 'org', change: { timeZone: 'Europe/Zurich' } }),
   messages: async () => ({ id: 'org', change: { shows: 'waits' } }),
   invitations: async () => ({ create: { email: uniqueEmail('invited'), role: 'viewer', sendEmail: false } }),
@@ -67,6 +68,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   containers: async () => ({ id: 'org', change: (is) => ({ isOn: !is.isOn }) }),
   previews: async () => ({ id: 'org', change: { owners: 'org', days: 3 } }),
   'published-pages': async () => ({ id: 'org', change: { reach: 'people', days: 30 } }),
+  'shared-chats': async () => ({ id: 'org', change: { most: 'read' } }),
   'ai-connections': async () => ({
     create: { slug: `models-${++made}`, name: 'Our models', presetId: 'deepseek', providerType: 'pi', models: ['deepseek-chat'], defaultModel: 'deepseek-chat', apiKey: guardedValue(), workspaceScope: 'all' },
     change: { name: 'Our own models', apiKey: guardedValue() },

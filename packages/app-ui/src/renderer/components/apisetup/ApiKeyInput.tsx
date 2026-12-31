@@ -13,7 +13,7 @@
 import { searchItems } from '@nexgile/shared/search'
 import { ErrorNote } from "@/components/ui/error-note"
 import { useState, useEffect, useCallback, useRef } from "react"
-import { useTranslation } from "react-i18next"
+import { Trans, useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from "cmdk"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -481,7 +481,7 @@ export function ApiKeyInput({
     ?? (providerType === 'google' ? 'AIza...'
     : providerType === 'pi' ? 'pi-...'
     : providerType === 'openai' ? 'sk-...'
-    : 'Paste your key here...')
+    : t('apiSetup.form.pasteYourKeyHere'))
 
   // Fetch Pi SDK models when a provider is selected in pi_api_key flow.
   // Returns all models sorted by cost (expensive-first) for the searchable tier dropdowns.
@@ -728,14 +728,14 @@ export function ApiKeyInput({
     }
 
     if (activePreset === CLOUDFLARE_AI_GATEWAY_PROVIDER && !parseCloudflareGatewayUrl(baseUrl)) {
-      setModelError(`Enter your gateway URL: ${CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE}`)
+      setModelError(t('apiSetup.form.enterYourGatewayUrl', { CLOUDFLARE_AI_GATEWAY_URL_EXAMPLE }))
       return
     }
 
     // Pi API key flow with tier dropdowns — submit selected models
     if (hasPiModels) {
       if (!bestModel || !defaultModel || !cheapModel) {
-        setModelError('Please select a model for each tier.')
+        setModelError(t('apiSetup.form.pleaseSelectAModelForEach'))
         return
       }
       const models: string[] = [bestModel, defaultModel, cheapModel]
@@ -755,11 +755,11 @@ export function ApiKeyInput({
     // Submit with auth method and optional IAM credentials.
     if (isBedrock) {
       if (bedrockAuthMethod === 'iam_credentials' && !awsAccessKeyId.trim()) {
-        setModelError('Access Key ID is required for IAM authentication.')
+        setModelError(t('apiSetup.form.accessKeyIdIsRequiredFor'))
         return
       }
       if (bedrockAuthMethod === 'iam_credentials' && !awsSecretAccessKey.trim()) {
-        setModelError('Secret Access Key is required for IAM authentication.')
+        setModelError(t('apiSetup.form.secretAccessKeyIsRequiredFor'))
         return
       }
       if (bedrockAuthMethod === 'profile' && !awsProfile.trim()) {
@@ -830,7 +830,7 @@ export function ApiKeyInput({
     const isUsingDefaultEndpoint = isDefaultProviderPreset || !effectiveBaseUrl
     const requiresModel = !isDefaultProviderPreset && !!effectiveBaseUrl
     if (requiresModel && parsedModels.length === 0) {
-      setModelError('Default model is required for custom endpoints.')
+      setModelError(t('apiSetup.form.defaultModelIsRequiredForCustom'))
       return
     }
 
@@ -976,9 +976,9 @@ export function ApiKeyInput({
   }
 
   const tierConfigs = [
-    { label: 'Best', desc: 'most capable', value: bestModel, onChange: setBestModel },
-    { label: 'Balanced', desc: 'good for everyday use', value: defaultModel, onChange: setDefaultModel },
-    { label: 'Fast', desc: 'summarization & utility', value: cheapModel, onChange: setCheapModel },
+    { label: t('apiSetup.tier.best'), desc: t('apiSetup.tier.bestHint'), value: bestModel, onChange: setBestModel },
+    { label: t('apiSetup.tier.balanced'), desc: t('apiSetup.tier.balancedHint'), value: defaultModel, onChange: setDefaultModel },
+    { label: t('apiSetup.tier.fast'), desc: t('apiSetup.tier.fastHint'), value: cheapModel, onChange: setCheapModel },
   ]
 
   return (
@@ -991,7 +991,7 @@ export function ApiKeyInput({
             // Chosen in the provider step's list: the key is named after the provider ("DeepSeek API Key")
             : chosenPreset && activePreset !== 'custom' && presets.find(p => p.key === activePreset)
               ? t('apiSetup.provider.apiKeyLabel', { name: presets.find(p => p.key === activePreset)!.label })
-              : 'API Key'}
+              : t('apiSetup.form.apiKey')}
           {catalog?.apiKey === 'optional' && <span className="font-normal text-tertiary"> · {t('apiSetup.provider.optional')}</span>}
         </Label>
         {keyMasked ? (
@@ -1060,7 +1060,7 @@ export function ApiKeyInput({
         {/* Chosen outside the form (the provider step's list): no menu of its own here. */}
         {!chosenPreset && (
         <div className="flex items-center justify-between">
-          <Label htmlFor="base-url">Endpoint</Label>
+          <Label htmlFor="base-url">{t('apiSetup.form.endpoint')}</Label>
           <DropdownMenu
             open={presetMenuOpen}
             onOpenChange={(open) => {
@@ -1197,15 +1197,15 @@ export function ApiKeyInput({
       {/* Protocol Toggle — visible as soon as Custom preset is selected */}
       {activePreset === 'custom' && !isDefaultProviderPreset && (
         <div className="space-y-2">
-          <Label>Protocol</Label>
+          <Label>{t('apiSetup.form.protocol')}</Label>
           <div className={cn(
             "flex gap-0.5 rounded-md bg-fill-hover p-0.5",
             "bg-foreground-2",
             isDisabled && "opacity-50 pointer-events-none"
           )}>
             {([
-              { value: 'openai-completions' as const, label: 'OpenAI Compatible' },
-              { value: 'anthropic-messages' as const, label: 'Anthropic Compatible' },
+              { value: 'openai-completions' as const, label: t('apiSetup.form.openaiCompatible') },
+              { value: 'anthropic-messages' as const, label: t('apiSetup.form.anthropicCompatible') },
             ]).map(({ value, label }) => (
               <button
                 key={value}
@@ -1224,7 +1224,7 @@ export function ApiKeyInput({
             ))}
           </div>
           <p className="text-label-sm text-tertiary">
-            Most third-party APIs (Ollama, vLLM) use OpenAI Compatible.
+            {t('apiSetup.form.mostThirdPartyApisOllamaVllm')}
           </p>
         </div>
       )}
@@ -1330,7 +1330,7 @@ export function ApiKeyInput({
         <>
           {/* Auth Method Toggle */}
           <div className="space-y-2">
-            <Label>Authentication</Label>
+            <Label>{t('apiSetup.form.authentication')}</Label>
             <div className={cn(
               "flex gap-0.5 rounded-md bg-fill-hover p-0.5",
               "bg-foreground-2",
@@ -1366,7 +1366,7 @@ export function ApiKeyInput({
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <Label htmlFor="aws-access-key-id" className="text-label-sm font-normal text-secondary">
-                  Access Key ID
+                  {t('apiSetup.form.accessKeyId')}
                 </Label>
                 <div className="field-surface rounded-md">
                   <Input
@@ -1383,7 +1383,7 @@ export function ApiKeyInput({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="aws-secret-key" className="text-label-sm font-normal text-secondary">
-                  Secret Access Key
+                  {t('apiSetup.form.secretAccessKey')}
                 </Label>
                 <div className="field-surface relative rounded-md">
                   <Input
@@ -1410,7 +1410,7 @@ export function ApiKeyInput({
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="aws-session-token" className="text-label-sm font-normal text-secondary">
-                  Session Token <span className="text-tertiary">· optional</span>
+                  {t('apiSetup.form.sessionToken')} <span className="text-tertiary">{t('apiSetup.form.optional')}</span>
                 </Label>
                 <div className="field-surface rounded-md">
                   <Input
@@ -1491,7 +1491,7 @@ export function ApiKeyInput({
           {bedrockAuthMethod === 'environment' && (
             <div className="rounded-md bg-foreground-2 p-3">
               <p className="text-label-sm text-tertiary">
-                Uses your existing AWS credential chain — <code className="text-secondary">~/.aws/credentials</code>, <code className="text-secondary">AWS_PROFILE</code>, IAM roles, SSO sessions, and environment variables.
+                <Trans i18nKey="apiSetup.form.awsChain" components={{ code: <code className="text-secondary" /> }} />
               </p>
             </div>
           )}
@@ -1499,7 +1499,7 @@ export function ApiKeyInput({
           {/* AWS Region */}
           <div className="space-y-1.5">
             <Label htmlFor="aws-region" className="text-label-sm font-normal text-secondary">
-              AWS Region
+              {t('apiSetup.form.awsRegion')}
             </Label>
             <div className="field-surface rounded-md">
               <Input
@@ -1565,7 +1565,7 @@ export function ApiKeyInput({
                       )}
                     >
                       <span className="truncate text-foreground">
-                        {piModels.find(m => m.id === value)?.name ?? 'Select model...'}
+                        {piModels.find(m => m.id === value)?.name ?? t('apiSetup.form.selectModel')}
                       </span>
                       <ChevronDown className="size-3 shrink-0 text-tertiary" />
                     </PopoverTrigger>
@@ -1606,7 +1606,7 @@ export function ApiKeyInput({
                                 <div className="flex items-center gap-2 min-w-0">
                                   <span className="truncate">{model.name}</span>
                                   {model.reasoning && (
-                                    <span className="shrink-0 text-caption text-tertiary">reasoning</span>
+                                    <span className="shrink-0 text-caption text-tertiary">{t('apiSetup.form.reasoning')}</span>
                                   )}
                                 </div>
                                 <Check className={cn("size-3 shrink-0", value === model.id ? "opacity-100" : "opacity-0")} />
@@ -1627,7 +1627,7 @@ export function ApiKeyInput({
       ) : !isDefaultProviderPreset && !isFoundry && (
         <div className="space-y-2">
           <Label htmlFor="connection-default-model" className="font-normal text-secondary">
-            Default Model{' '}
+            {t('apiSetup.form.defaultModel')}{' '}
             <span className="text-tertiary">
               · {!isBedrock && (baseUrl.trim() || activePreset === 'custom') ? 'required' : 'optional'}
             </span>
@@ -1654,7 +1654,7 @@ export function ApiKeyInput({
           )}
           {/* One hint: the label already says whether the field is required */}
           <p className="text-label-sm text-tertiary">
-            Comma-separated model IDs. The first is the default; the last is used for summarization.
+            {t('apiSetup.form.commaSeparatedModelIdsTheFirst')}
           </p>
         </div>
       )}

@@ -106,6 +106,14 @@ describe('for somebody who may write', () => {
   test('a draft that says the same as the version before it cannot be sent', () => {
     has(view(page({ newest, draft: draft('draft', {}, EIGHT) })), ['Adam Admin changed it, and it says the same as version 8.'], ['Ask for approval', 'See the difference'])
   })
+  test('a page of its own says that there is a draft and where to ask for it, and the page itself has the button', () => {
+    const shown = view(page({ newest, draft: draft('draft') }), {}, { view: 'sets' })
+    has(shown, ['Your changes stand in version 9, a draft. It works nowhere until somebody else approves it.', 'To the content rules, where you ask for approval'])
+    expect(shown).toContain('href="/o/acme/studio/content-rules"')
+    has(view(page({ newest }), {}, { view: 'sets' }), ['What you change here goes into version 9, a draft.'], ['Your changes stand'])
+    has(view(page({ newest, draft: draft('draft'), mayWrite: false, mayNotReview: 'role' }), {}, { view: 'sets' }), [], ['Your changes stand'])
+    has(view(page({ newest, draft: draft('draft') })), ['Ask for approval of version 9'], ['Your changes stand'])
+  })
   test('while it waits nobody changes a rule, and whoever wrote it can take it back but not approve it', () => {
     const shown = view(page({ newest, draft: draft('asked'), mayNotReview: 'edited_by_you' }))
     has(shown, ['Version 9 waits, so nobody can change it.', 'Version 9 waits for approval', 'Adam Admin asked for the approval', 'You wrote something in it, so somebody else has to decide.', 'Take it back', 'Dates of birth, what comes in'], ['Approve version 9', 'Decide about version 9', 'Throw it away'])

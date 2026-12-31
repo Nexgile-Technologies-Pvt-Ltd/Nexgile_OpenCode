@@ -47,6 +47,10 @@ const built = await Bun.build({
     setup(build) {
       build.onResolve({ filter: /^virtual:nexgile-locale-en-[a-z]+$/ }, args => ({ path: args.path, namespace: 'strings-stub' }))
       build.onLoad({ filter: /.*/, namespace: 'strings-stub' }, () => ({ contents: 'export default {}', loader: 'js' }))
+      // EVR-5: no other language, and nothing to say about one
+      build.onResolve({ filter: /^virtual:nexgile-locales(?:-state)?$/ }, args => ({ path: args.path, namespace: 'languages-stub' }))
+      build.onLoad({ filter: /-state$/, namespace: 'languages-stub' }, () => ({ contents: 'export default { stay: [], languages: {} }', loader: 'js' }))
+      build.onLoad({ filter: /.*/, namespace: 'languages-stub' }, () => ({ contents: 'export default {}', loader: 'js' }))
     },
   }, {
     name: 'stub-guides',

@@ -161,10 +161,21 @@ describe('the index as a file', () => {
   it('opens a repository that is opened on demand first, and says why that did not work', async () => {
     const opened: string[] = []
     const codes: Array<string | null> = [null, 'auth_failed', 'too_large', 'low_disk', 'something_new']
-    const w = world({ repositoryOf: async () => ({ name: 'acme/shop', onDemand: true }), open: async id => { opened.push(id); return codes.shift()! } })
+    const w = world({ repositoryOf: async () => ({ name: 'acme/shop', onDemand: true }), open: async id => { opened.push(id); return { failed: codes.shift()!, old: null } } })
     expect(ready(await w.made()).commit).toBe(w.first)
     for (const code of ['auth_failed', 'too_large', 'low_disk', 'fetch_failed']) expect(await w.made()).toEqual({ state: 'failed', code: code as never })
     expect(opened).toEqual(Array.from({ length: 5 }, () => w.id))
+  })
+
+  it('a Git host that does not give what was pushed: the files of before are not given out as the newest ones', async () => {
+    const asked: boolean[] = []
+    const w = world({ repositoryOf: async () => ({ name: 'acme/shop', onDemand: true }), open: async (_id, newest) => { asked.push(newest); return { failed: null, old: 'auth_failed' } } })
+    expect(await w.made()).toEqual({ state: 'failed', code: 'auth_failed' })
+    // A commit that is in the clone is what was asked for
+    expect(ready(await w.made('index', { commit: w.first })).commit).toBe(w.first)
+    // One that is not: why, and not that nobody knows the commit
+    expect(await w.made('index', { commit: 'a'.repeat(40) })).toEqual({ state: 'failed', code: 'auth_failed' })
+    expect(asked).toEqual([true, false, false])
   })
 
   it('says what is wrong: no such repository, a commit of nowhere, no room, a clone that is not there', async () => {

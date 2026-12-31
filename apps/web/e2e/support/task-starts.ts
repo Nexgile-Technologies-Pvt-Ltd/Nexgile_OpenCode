@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
-import type { TaskOverview, Workspace } from '@nexgile/platform-client'
+import type { ShownTaskTrigger, TaskOverview, TaskTrigger, Workspace } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName, type FakeResponder } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from './admin.ts'
 import { deleteOrg, expect, fakeGithubHelpers, signInAs, startScriptedModel, test as base, type TestOrg } from './fixtures.ts'
@@ -120,3 +120,22 @@ export async function send(url: string, message: unknown, headers: Record<string
 export const askedWith = (ws: StartsWorkspace, words: string) => ws.requests().filter(r => askedBy(r.body) === 'thread' && allMessagesText(r.body).includes(words)).map(r => allMessagesText(r.body))
 
 export const hex = () => randomBytes(3).toString('hex')
+
+/** The list of the starts of a task (AUT-2), `T`: its words. */
+export const T = 'cloud.taskStarts.triggers.'
+export const when = (page: Page) => page.locator('[data-task-when]')
+export const search = (page: Page) => page.locator('[data-start-search]')
+export const offer = (page: Page, type: string) => page.locator(`[data-start-offer="${type}"]`)
+export const start = (page: Page, type: string) => page.locator(`[data-start="${type}"]`)
+export const form = (page: Page) => dialogOf(page, 'trigger')
+export const field = (page: Page, name: string) => form(page).locator(`[data-trigger-field="${name}"]`)
+export const saveNew = (page: Page) => form(page).getByRole('button', { name: en(`${T}add`), exact: true })
+export const placeOf = (ws: StartsWorkspace, id: string) => ({ orgId: ws.org.id, workspaceId: ws.workspace.id, taskId: id })
+export const add = (ws: StartsWorkspace, id: string, trigger: TaskTrigger): Promise<ShownTaskTrigger> => asOwner(ws.org, async (client) => (await client.call('tasks.triggers.add', { params: placeOf(ws, id), body: { trigger } })).trigger)
+/** Finds a start by words and opens its form. */
+export async function find(page: Page, words: string, type: string): Promise<void> {
+  await search(page).click()
+  await search(page).fill(words)
+  await offer(page, type).click()
+  await expect(form(page)).toBeVisible()
+}

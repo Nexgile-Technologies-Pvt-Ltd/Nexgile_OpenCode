@@ -190,7 +190,8 @@ export async function putTasks(tx: OrgTx, workspaceId: string, tasks: readonly R
     from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as n (task_id text, name text, project_id text, project_slug text, project_name text, enabled boolean, runs text, uses jsonb)
     order by n.task_id
     on conflict (org_id, workspace_id, task_id) do update set name = excluded.name, project_id = excluded.project_id, project_slug = excluded.project_slug, project_name = excluded.project_name,
-      enabled = excluded.enabled, runs = excluded.runs, uses = excluded.uses, gone_at = null, updated_at = excluded.updated_at
+      enabled = excluded.enabled, runs = excluded.runs, uses = excluded.uses, gone_at = null, updated_at = excluded.updated_at,
+      enabled_at = case when excluded.enabled and (not t.enabled or t.gone_at is not null) then excluded.updated_at else t.enabled_at end
     where (t.name, t.project_id, t.project_slug, t.project_name, t.enabled, t.runs, t.uses, t.gone_at)
       is distinct from (excluded.name, excluded.project_id, excluded.project_slug, excluded.project_name, excluded.enabled, excluded.runs, excluded.uses, null::timestamptz)`
   // that a task has room is written down too while a call to the workspace is under way: its answer may be from before (`setFull`)
@@ -348,6 +349,20 @@ export interface NewMessage {
 
 const ofTrigger = (t: FromTrigger | undefined): Record<string, unknown> => (t ? { start_id: t.startId, event: t.event, why: t.why, subject: t.subject?.slice(0, 300) || null, chain_depth: Math.min(t.chainDepth, 100) } : {})
 
+interface Known {
+  keyHash: string
+  id: string
+  number: number
+}
+/** The messages of a task that these ids belong to (`NewMessage.keyHash`), by the hash. */
+export async function knownKeys(tx: OrgTx, { workspaceId, taskId }: TaskKey, hashes: readonly string[]): Promise<Map<string, Known>> {
+  if (hashes.length === 0) return new Map()
+  const rows = await tx.named('cowork.task_messages_known')<Known>`
+    select key_hash as "keyHash", id, number from cowork_task_messages
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is not null and key_hash = any(${textArray(hashes)}::text[])`
+  return new Map(rows.map((r) => [r.keyHash, r]))
+}
+
 export type Taken = { result: 'taken'; id: string; number: number; repeated: boolean; skipped: boolean } | { result: 'too_many' }
 
 /**
@@ -357,13 +372,7 @@ export type Taken = { result: 'taken'; id: string; number: number; repeated: boo
  */
 export async function addMessages(tx: OrgTx, key: TaskKey, messages: readonly NewMessage[], now: Date, full: Full | null = null): Promise<{ taken: Taken[]; isNew: boolean; skipped: number }> {
   const { workspaceId, taskId } = key
-  const known = new Map(
-    (
-      await tx.named('cowork.task_messages_known')<{ keyHash: string; id: string; number: number }>`
-        select key_hash as "keyHash", id, number from cowork_task_messages
-        where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and number is not null and key_hash = any(${textArray(messages.flatMap((m) => m.keyHash ?? []))}::text[])`
-    ).map((r) => [r.keyHash, r]),
-  )
+  const known = await knownKeys(tx, key, messages.flatMap((m) => m.keyHash ?? []))
   const [there] = await tx.named('cowork.task_messages_waiting')<{ n: number; bytes: number }>`
     select count(*)::int as n, coalesce(sum(bytes), 0)::float8 as bytes from cowork_task_messages
     where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and state = 'waiting'`
@@ -456,19 +465,19 @@ async function dropOldRefused(tx: OrgTx, { workspaceId, taskId }: TaskKey): Prom
 /** The same thing within this time is one line of the list. */
 const LOOP_LINE_MS = 3_600_000
 /**
- * AUT-2: something that the guard against loops keeps from starting the task, for the list: one line for each thing within an hour, with how often it
+ * AUT-2: something that the guard against loops, or the missing right of whoever did it (AUT-3), keeps from starting the task, for the list: one line for each thing within an hour, with how often it
  * came. It has no number and no content, and only the latest of them stay, as those that were refused.
  */
-export async function addLooped(tx: OrgTx, { workspaceId, taskId }: TaskKey, title: string | null, trigger: FromTrigger, now: Date): Promise<void> {
+export async function addHeldBack(tx: OrgTx, { workspaceId, taskId }: TaskKey, title: string | null, trigger: FromTrigger, reason: 'loop_guard' | 'no_write_access', now: Date): Promise<void> {
   const from = ofTrigger(trigger) as { start_id: string; event: string; subject: string | null; chain_depth: number }
   const again = await tx.named('cowork.task_message_looped_again')`
     update cowork_task_messages set times = times + 1, last_came_at = ${now} where org_id = ${tx.orgId} and id = (
       select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and task_id = ${taskId} and subject = ${from.subject}
-        and reason = 'loop_guard' and received_at > ${new Date(now.getTime() - LOOP_LINE_MS)} order by received_at desc, id desc limit 1)`
+        and reason = ${reason} and received_at > ${new Date(now.getTime() - LOOP_LINE_MS)} order by received_at desc, id desc limit 1)`
   if (countOf(again) > 0) return
   await tx.named('cowork.task_message_looped')`
     insert into cowork_task_messages (id, org_id, workspace_id, task_id, kind, received_at, title, state, reason, ended_at, start_id, event, why, subject, chain_depth)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${workspaceId}, ${taskId}, 'trigger', ${now}, ${title}, 'skipped', 'loop_guard', ${now}, ${from.start_id}, ${from.event}, ${JSON.stringify(trigger.why)}::text::jsonb, ${from.subject}, ${from.chain_depth})`
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${workspaceId}, ${taskId}, 'trigger', ${now}, ${title}, 'skipped', ${reason}, ${now}, ${from.start_id}, ${from.event}, ${JSON.stringify(trigger.why)}::text::jsonb, ${from.subject}, ${from.chain_depth})`
   await dropOldRefused(tx, { workspaceId, taskId })
 }
 

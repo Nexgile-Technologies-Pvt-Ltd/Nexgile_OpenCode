@@ -221,7 +221,7 @@
 .frame-panel .frame-tabs[data-depth]:is([data-marked='0'], [data-marked='1']) > button { padding-inline: .4375rem; }
 @container panel-head (width < 30rem) {
   .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]),
-  .frame-panel .frame-tabs[data-depth]:has(> :is([data-frame-tab=connections], [data-frame-tab=history])[aria-selected=true]) > button[aria-selected=false] {
+  .frame-panel:is([data-tab=connections], [data-tab=history]) .frame-tabs[data-depth] > button[aria-selected=false] {
     padding-inline: .375rem;
     flex-grow: var(--picture-grow, 0);
     max-width: var(--picture-most, none);
@@ -403,6 +403,18 @@
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
 /* What a meeting decided is what the person came for (KNW-4); the box for a question stays whole under it (`agent-seat` in agent-drawer.css: 17rem and the edge) */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
+
+/* A small phone, a phone that was turned and a low window have no room for both: the whole panel scrolls, and the chat comes behind what was
+   decided. In half of the panel nobody saw the button that takes it over (#2231) */
+@media (height < 720px) {
+  .frame-agent > [data-frame-slot]:has(> .meeting-panel) {
+    max-height: none;
+    overflow: visible;
+
+    & ~ .frame-agent-seat { min-height: 18.5rem; flex: 0 0 100%; }
+  }
+  .frame-agent:has(.meeting-panel) { overflow: auto; scrollbar-width: thin; }
+}
 
 .frame-agent-job {
   position: relative;

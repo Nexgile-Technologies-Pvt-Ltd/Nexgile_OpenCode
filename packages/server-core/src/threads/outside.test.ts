@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import type { MessageRole, StoredMessage } from '@nexgile/core/types'
 import { forgetThreadSessions, getThreadBranches, getThreadReportCallbacks } from '@nexgile/shared/agent'
 import { asksNobody, mayHaveSecret, readCommandsOf } from '@nexgile/shared/agent/session-limits'
@@ -21,7 +22,7 @@ import { createProject, loadWorkspaceProjects, updateProject } from '@nexgile/sh
 import type { CreateSessionOptions, SendMessageOptions } from '@nexgile/shared/protocol'
 import { getSessionFilePath, loadSession, type StoredSession } from '@nexgile/shared/sessions'
 import { writeSessionJsonl } from '@nexgile/shared/sessions/jsonl'
-import { offerIncidentSkill } from '@nexgile/shared/skills'
+import { loadBuiltinSkills, offerIncidentSkill, offerMeasuringSkills, setBuiltinSkillsDirForTests } from '@nexgile/shared/skills'
 import { readProjectChat, readThreadsIndex, updateThreads, updateThreadsIndex, type ThreadRecord } from '@nexgile/shared/threads'
 import { outsideMessageNote, type StartOutsideThreadRequest, type StartOutsideThreadResult } from '@nexgile/shared/threads/outside'
 import type { ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
@@ -662,6 +663,32 @@ describe('what the platform hears', () => {
 
     it('any other thread has no such tool', async () => {
       expect(getThreadReportCallbacks((await working()).sessionId!)!.incident).toBeUndefined()
+    })
+  })
+
+  describe('one whose repair is proved by numbers (SCN-5)', () => {
+    beforeEach(() => setBuiltinSkillsDirForTests(join(AGENT_RESOURCES_ROOT, 'resources', 'skills')))
+    afterEach(() => {
+      offerMeasuringSkills(false)
+      setBuiltinSkillsDirForTests(undefined)
+    })
+    const offered = () => loadBuiltinSkills().map(skill => skill.slug).filter(slug => slug.startsWith('find-')).sort()
+
+    it('gets the rule, the tool and the two skills; the platform hears the numbers', async () => {
+      const thread = await working({ tellMeasured: true })
+      expect(thread.outside).toMatchObject({ tellsMeasured: true })
+      expect(sessions.to(thread.sessionId!)[0]!.text).toContain('Prove each repair with a number that a program counted')
+      expect(offered()).toEqual(['find-missing-tests', 'find-slow-places'])
+      const { measure } = getThreadReportCallbacks(thread.sessionId!)!
+      await measure!({ finding: 1, moment: 'before', way: 'command', missing: 'The program does not build.' } as never)
+      await until(() => told.at(-1)?.change.measured !== undefined)
+      expect(told.at(-1)!.change.measured).toMatchObject([{ finding: 1, moment: 'before', value: null, missing: 'The program does not build.' }])
+    })
+    it('any other thread has none of it', async () => {
+      const thread = await working()
+      expect(getThreadReportCallbacks(thread.sessionId!)!.measure).toBeUndefined()
+      expect(sessions.to(thread.sessionId!)[0]!.text).not.toContain('MEASURED')
+      expect(offered()).toEqual([])
     })
   })
 

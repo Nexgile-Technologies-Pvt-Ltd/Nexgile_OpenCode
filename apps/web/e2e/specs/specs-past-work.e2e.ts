@@ -344,8 +344,14 @@ test('with the keyboard alone on a narrow page, 320 pixels, light and dark, and 
   const name = rowOf(page, 'Refuse to cancel').locator('[data-row-stop="name"]')
   await name.focus()
   // A browser tells the page of the keys for a menu with this event. The keys that are pressed for a test reach the page without it in Firefox
-  if (browser.browserType().name() === 'firefox') await name.dispatchEvent('contextmenu')
-  else await page.keyboard.press('Shift+F10')
+  const engine = browser.browserType().name()
+  if (engine === 'firefox') await name.dispatchEvent('contextmenu')
+  else if (engine === 'webkit') {
+    // Safari has no key for a menu: the arrow goes on to its button
+    await page.keyboard.press('ArrowRight')
+    await expect(rowOf(page, 'Refuse to cancel').locator('[data-row-stop="menu"]')).toBeFocused()
+    await page.keyboard.press('Enter')
+  } else await page.keyboard.press('Shift+F10')
   await expect(page.locator('[data-row-action="move"]')).toBeVisible()
   await page.locator('[data-row-action="move"]').focus()
   await page.keyboard.press('Enter')

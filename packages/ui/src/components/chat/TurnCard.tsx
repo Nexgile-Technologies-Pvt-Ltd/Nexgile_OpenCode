@@ -84,7 +84,7 @@ import { slideThere } from '../../motion/reduced'
 import { countFailedActivities, summarizeWorkLog, turnFileChanges } from './turn/work-log-summary'
 import { TurnChangesCard } from './turn/TurnChangesCard'
 import { AnsweredQuestionCard } from './turn/AnsweredQuestionCard'
-import { answeredQuestions } from './turn/answered-questions'
+import { answeredByGuest, answeredQuestions } from './turn/answered-questions'
 
 // Presentational pieces live in ./turn/ (work log, tool rows, footer); re-exported here so the
 // public surface of TurnCard stays the same.
@@ -1662,7 +1662,7 @@ export function ResponseCard({
         <>
           {planPreviewDock && messageId ? (
             <>
-              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? 'Refreshing the plan…'}</p>}
+              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? t('turnCard.plan.refreshingThePlan')}</p>}
               <div hidden={previewChanged}><PlanDocumentReview key={messageId} storageKey={`nexgile:plan-review:${sessionId}:${messageId}`}
                 open={planReviewOpen} onClose={() => setPlanReviewOpen(false)}
                 toolbar={<>{planExitFooter}{planDecision && <button type="button" data-plan-exit-choice="refine" aria-expanded={planReviewOpen} onClick={() => setPlanReviewOpen(open => !open)} className="rounded-md bg-fill-hover px-2.5 py-1.5 text-label">{t('plan.exit.review')}</button>}</>}
@@ -1673,7 +1673,7 @@ export function ResponseCard({
             </>
           ) : previewChanged ? (
             <p role="status" className="px-4 pb-3 text-label-sm text-secondary">
-              {planPreviewDock?.error ?? 'The plan has changed. Review controls will return when the updated plan is presented.'}
+              {planPreviewDock?.error ?? t('turnCard.plan.thePlanHasChangedReviewControls')}
             </p>
           ) : (
             <>
@@ -2008,7 +2008,7 @@ export const TurnCard = React.memo(function TurnCard({
       {/* With commentary shown: the model's words, and its steps in runs between them */}
       {workParts && workParts.map((part, index) => {
         if (part.kind === 'question') {
-          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} />
+          return <AnsweredQuestionCard key={part.key} entries={answeredQuestions(part.activity) ?? []} by={answeredByGuest(part.activity)} />
         }
         if (part.kind === 'text') {
           return (

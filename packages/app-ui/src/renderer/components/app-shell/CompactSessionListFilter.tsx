@@ -289,7 +289,7 @@ export function CompactSessionListFilter({
 
           {isSearching && results.states.length === 0 && results.labels.length === 0 && (
             <div className="px-4 py-6 text-center text-label text-tertiary">
-              No matches
+              {t('sessionFilter.noMatches')}
             </div>
           )}
 
@@ -378,6 +378,7 @@ function FilterRow({
   onTap?: () => void
   onModeTap?: () => void
 }) {
+  const { t } = useTranslation()
   const renderedIcon = bareIcon
     ? (
       <span className="shrink-0 h-5 w-5 flex items-center justify-center" style={iconColor ? { color: iconColor } : undefined}>
@@ -418,7 +419,7 @@ function FilterRow({
               ? 'bg-raised text-foreground shadow-elev-1'
               : 'bg-destructive-tint text-destructive',
           )}
-          aria-label={mode === 'include' ? 'Switch to exclude' : 'Switch to include'}
+          aria-label={mode === 'include' ? t('sessionFilter.switchToExclude') : t('sessionFilter.switchToInclude')}
         >
           {mode === 'include' ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
         </button>
