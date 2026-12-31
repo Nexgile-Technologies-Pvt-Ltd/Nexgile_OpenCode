@@ -13,6 +13,7 @@ import type { HeldRules } from '@nexgile/shared/rule-sets/join'
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
 import { SessionManager } from './SessionManager.ts'
 import { comesFrom } from './session-manager/turn-persons.ts'
+import { sessionModelNow } from './session-manager/mini-completion.ts'
 
 const configPath = join(CONFIG_DIR, 'config.json')
 const WS = 'ws-ctl6'
@@ -114,6 +115,7 @@ describe('a change of the rules', () => {
     const notice = one.managed.messages.find(message => message.role === 'info' && message.infoLevel === 'warning')!.content as string
     expect(notice).toContain('claude-haiku-5-5, quick-*')
     expect(notice).toEndWith('(set of rules: Set of person:erin).')
+    expect([one, two, mias].map(({ managed }) => sm.modelNotAllowedNow(managed.id))).toEqual([{ model: 'claude-sonnet-5-5', why: notice, isBySet: true }, null, null])
     expect(announced).toBe(1)
     // Whoever waits for the turn, such as a thread, hears the reason
     await sm.onProcessingStopped(one.managed.id, 'interrupted')
@@ -124,6 +126,44 @@ describe('a change of the rules', () => {
     for (const { managed } of [two, mias]) sm.setProcessing(managed, false)
     offAnnounced()
     off()
+  })
+})
+
+describe('a chat where nobody chose a model', () => {
+  it('works with an allowed one from the next turn on, and with its own again when the rules let it', async () => {
+    const managed = await made({}, { worksFor: 'erin' })
+    await sm.updateSessionModel(managed.id, WS, null)
+    expect(managed.model).toBeUndefined()
+    let model = 'claude-sonnet-5-5'
+    const aborts: string[] = []
+    managed.agent = {
+      getModel: () => model, isProcessing: () => false, setPermissionMode: () => {}, stopTurn: () => false, forceAbort: (reason: string) => aborts.push(reason),
+      updateRuntimeConfig: async (update: { model: string }) => { model = update.model; return true },
+    } as never
+    const nextTurn = () => sm.tryRefreshAgentRuntime(managed, 'send')
+    await nextTurn()
+    expect([model, sessionModelNow(managed)]).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5'])
+
+    // The turn that runs has the model that it began with: it stops, although the chat has another one after it
+    rules = { 'person:erin': { models: ['claude-haiku-*'] } }
+    sm.setProcessing(managed, true)
+    await sm.rulesChanged()
+    expect(aborts).toHaveLength(1)
+    await sm.onProcessingStopped(managed.id, 'interrupted')
+    await nextTurn()
+    expect([model, sessionModelNow(managed), managed.model]).toEqual(['claude-haiku-5-5', 'claude-haiku-5-5', undefined])
+    sm.setProcessing(managed, true)
+    await sm.rulesChanged()
+    expect(aborts).toHaveLength(1)
+    sm.setProcessing(managed, false)
+
+    rules = {}
+    await nextTurn()
+    expect(model).toBe('claude-sonnet-5-5')
+    // Without an agent it is the same: what the next one begins with
+    managed.agent = null
+    rules = { 'person:erin': { models: ['claude-haiku-*'] } }
+    expect(sessionModelNow(managed)).toBe('claude-haiku-5-5')
   })
 })
 

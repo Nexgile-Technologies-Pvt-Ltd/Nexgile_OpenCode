@@ -150,6 +150,42 @@ describe('which sets hold', () => {
     expect(changes).toBe(2)
   })
 
+  test('the switch comes on while people work: nothing of their work is refused until the answer is there; without one for a minute, all of it', async () => {
+    const rules = await runner()
+    await rules.begin(undefined)
+    const held = () => [rulesOfSession('s1').mode, rulesOfWork([])?.rules.threadsAtOnce]
+    let send = () => {}
+    platform.answer = async () => { await new Promise<void>((resolve) => { send = resolve }); return sign(platform.content) }
+    const first = rules.onHeartbeat('v1')
+    await Bun.sleep(5)
+    expect(held()).toEqual([undefined, undefined])
+    send()
+    await first
+    expect([...held(), changes]).toEqual(['ask', undefined, 1])
+
+    // The same where the platform says that there are rules and does not give them
+    await rules.onHeartbeat(undefined)
+    platform.down = true
+    await rules.onHeartbeat('v1')
+    now += 59_000
+    await rules.onHeartbeat('v1')
+    expect([...held(), changes]).toEqual([undefined, undefined, 2])
+    now += 2_000
+    await rules.onHeartbeat('v1')
+    expect([...held(), changes]).toEqual(['safe', 0, 3])
+    await rules.onHeartbeat('v1')
+    expect(changes).toBe(3)
+    Object.assign(platform, { down: false, answer: null })
+    await rules.onHeartbeat('v1')
+    expect([...held(), changes]).toEqual(['ask', undefined, 4])
+
+    // One that is not genuine is no reason to wait
+    await rules.onHeartbeat(undefined)
+    platform.answer = async () => sign(platform.content, { by: theirs })
+    await rules.onHeartbeat('v1')
+    expect([...held(), changes]).toEqual(['safe', 0, 6])
+  })
+
   test('an answer without a set says nothing of anything', async () => {
     platform.content = CONTENT({ sets: [], here: [], people: [], tasks: [], automations: [], doors: [] })
     await (await runner()).begin('v1')

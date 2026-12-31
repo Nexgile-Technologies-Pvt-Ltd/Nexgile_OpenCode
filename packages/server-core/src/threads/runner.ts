@@ -199,7 +199,7 @@ import { cardPrText, descriptionFor, putUnderTemplate } from './pr-template'
 import { defaultThreadGitHost, requestsByOf, type ThreadGitHost } from './git-host'
 import type { PrToCreate } from './github'
 import { ThreadReviewGit } from './review'
-import { heldBackBy, heldBackRefusal, heldBackText, threadFrom } from './rules'
+import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, threadFrom } from './rules'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
 import { tryFilmsPath } from './work-item-events'
@@ -224,7 +224,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'comesFrom' | 'alsoFrom' | 'pullRequestName' | 'deleteSession' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'warmAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal' | 'subtasksOf' | 'costWithSubtasks' | 'modelsUsedBy' | 'updateSessionModel' | 'tryOutInChild' | 'tryOutScreen' | 'goOnWith' | 'modelNotAllowedNow'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -715,6 +715,11 @@ export class ThreadRunner {
   private readonly costLimitSaid = new Set<string>()
   /** Why the coordinator (`stop_thread`) or a set of rules (CTL-6) stopped a thread, until its stop is recorded. */
   protected readonly stopReasons = new Map<string, string>()
+  /** CTL-6: the model of a thread that stops because a set of rules does not allow it, by thread. */
+  private readonly ruledOutModels = new Map<string, string>()
+  /** The threads whose model is allowed again, until they go on. Only a change of the rules (or the start) puts one here, so none is tried again and again. */
+  private readonly modelsBack = new Set<string>()
+  private readonly lookedForModels = new Set<string>()
   /** CTL-6: places that threads were given and whose records do not say so yet (`<projectId>/<threadId>`), and until when that is believed. */
   private readonly placesGiven = new Map<string, number>()
   /** CTL-6: the workstreams in which a thread waits because of a set of rules, and since when its oldest one is there. */
@@ -2329,8 +2334,10 @@ export class ThreadRunner {
   /** The threads that a set of rules held back, or stopped, before anything new starts: each goes on as soon as there is a place for it. */
   private async goOnAfterRules(workspaceId: string, project: LoadedProject): Promise<void> {
     const { workspaceRootPath: root, config } = project
+    // For a thread on a machine of its own the workspace looks
+    if (!this.host.only && !this.lookedForModels.has(config.id)) this.lookForModels(project)
     const read = () => readThreadsIndex(root, config.slug).threads
-    const waits = (th: ThreadRecord | undefined): th is ThreadRecord => !!th?.heldBack && !!th.sessionId && !th.running && !th.resolvedAt
+    const waits = (th: ThreadRecord | undefined): th is ThreadRecord => !!th?.sessionId && !th.running && !th.resolvedAt && (!!th.heldBack || this.modelsBack.has(th.id))
     const max = projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
     for (const { id } of this.here(read()).filter(waits).sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
       const threads = read()
@@ -2338,8 +2345,21 @@ export class ThreadRunner {
       if (!waits(thread)) continue
       if (this.here(threads).filter(takesPlace).length + this.settingUpIn(config.id) >= max) return
       if (this.holdBack(workspaceId, project, thread)) continue
+      this.modelsBack.delete(id)
       this.host.log?.info(`[threads] ${config.slug}: thread ${id} goes on, a set of rules held it back`)
       await this.goOnFromRules(workspaceId, project, thread)
+    }
+  }
+
+  /** Which threads of the project stopped because a set of rules did not allow their model, and may use it now. */
+  private lookForModels({ workspaceRootPath: root, config }: LoadedProject): void {
+    this.lookedForModels.add(config.id)
+    for (const thread of readThreadsIndex(root, config.slug).threads) {
+      const { id, stopped, sessionId } = thread
+      const isBack = stopped?.reason === 'rules' && !!stopped.model && !thread.running && !thread.resolvedAt
+        && mayUseModel(this.comesFrom(thread), stopped.model) && !(sessionId && this.host.sessions.modelNotAllowedNow?.(sessionId))
+      if (isBack) this.modelsBack.add(id)
+      else this.modelsBack.delete(id)
     }
   }
 
@@ -2372,6 +2392,7 @@ export class ThreadRunner {
       this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} stops: ${heldBackText(held)}`)
       await this.stopForRules(workspaceId, project, thread, `${heldBackText(held)}. It goes on by itself once there is a place for it.`)
     }
+    for (const project of projects) this.lookForModels(project)
     await Promise.all(projects.map(({ config }) => this.schedule(workspaceId, config.id)))
   }
 
@@ -4583,6 +4604,13 @@ export class ThreadRunner {
     if (live.checking) return
     // CWK-4: nobody waits any more for what this turn wanted tried out
     this.tryOuts.cancel(thread.id)
+    // CTL-6: a set of rules does not allow its model now: it stops with the reason, and goes on by itself once it is allowed again.
+    const ruledOut = evt.reason !== 'complete' && !live.stopping && !live.report && !thread.resolvedAt ? this.host.sessions.modelNotAllowedNow?.(evt.sessionId) : undefined
+    if (ruledOut?.isBySet) {
+      live.stopping = 'rules'
+      this.stopReasons.set(thread.id, ruledOut.why)
+      this.ruledOutModels.set(thread.id, ruledOut.model)
+    }
     // THR-10: a thread with a budget: what it spent; at its budget (stopped there mid-turn too) without a report of its
     // own, it waits on the person's Approve or Deny instead of reporting. With a report it is done: nothing is asked.
     const spent = this.noteSpend(project, thread)
@@ -5453,6 +5481,8 @@ export class ThreadRunner {
     // `stop_thread`, or a set of rules (CTL-6): why it was stopped, on its record and in its report.
     const why = stopped === 'coordinator' || stopped === 'rules' ? this.stopReasons.get(threadId) : undefined
     this.stopReasons.delete(threadId)
+    const model = stopped === 'rules' ? this.ruledOutModels.get(threadId) : undefined
+    this.ruledOutModels.delete(threadId)
     const given: ThreadReport = why && written.outcome === 'stopped' ? { ...written, summary: `${stopped === 'rules' ? 'Stopped by a set of rules' : 'Stopped by the coordinator'}: ${why}` } : written
     // THR-14: its recordings come from its own reruns, never its words; its screenshots and the
     // recordings' videos are kept in the Library, so the card still shows them once its worktree goes.
@@ -5479,7 +5509,7 @@ export class ThreadRunner {
       th.lastReport = { at, report }
       // its lookup may be cut short: the PR watcher makes up for it
       th.prLookup = (th.branch && !th.pr) || th.repos?.some(r => !r.pr) ? 0 : undefined
-      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}) } : undefined
+      th.stopped = stopped ? { reason: stopped, at, ...(why ? { why } : {}), ...(model ? { model } : {}) } : undefined
       // CTL-6: only what a set of rules stopped goes on by itself
       if (stopped !== 'rules') th.heldBack = undefined
       // THR-10: a report ends what it waited on.

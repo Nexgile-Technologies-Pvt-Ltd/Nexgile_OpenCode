@@ -128,11 +128,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
   await this.releaseIdleAgents({ roomMb: ROOM_FOR_TURN_MB, keep: managed.id })
 
   const workspaceConfig = loadWorkspaceConfig(managed.workspace.rootPath)
-  const backendContext = resolveBackendContext({
+  const backendContext = forChat(managed.id, () => resolveBackendContext({
     sessionConnectionSlug: managed.llmConnection,
     workspaceDefaultConnectionSlug: workspaceConfig?.defaults?.defaultLlmConnection,
     managedModel: managed.model,
-  })
+  }))
   const connection = backendContext.connection
   const sigInput = {
     connection,

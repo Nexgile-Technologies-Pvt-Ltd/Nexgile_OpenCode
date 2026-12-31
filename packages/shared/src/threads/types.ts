@@ -516,7 +516,7 @@ export const threadRewoundSchema = z.object({
     doneWhenTurns: z.array(threadDoneWhenTurnSchema).optional(),
     personSaid: z.array(threadSaidSchema).optional(),
     turnStart: threadTurnStartSchema.optional(),
-    stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+    stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional(), model: z.string().optional() }).optional(),
   }).optional().catch(undefined),
 })
 export type ThreadRewound = z.infer<typeof threadRewoundSchema>
@@ -637,7 +637,13 @@ export const threadRecordSchema = z.object({
   /** Its latest report. */
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */
-  stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+  stopped: z.object({
+    reason: threadStopReasonSchema,
+    at: isoTime,
+    why: z.string().optional(),
+    /** CTL-6: the model that a set of rules does not allow: the thread goes on by itself once it is allowed again. */
+    model: z.string().optional(),
+  }).optional(),
   /** CTL-6: what it comes from (`SessionWork.from`): the named sets of rules of the people, the scheduled task or the door behind it hold for it. */
   from: z.array(nonEmpty.max(200)).max(200).optional().catch(undefined),
   /** CTL-6: it waits, because a set of rules says how many threads of the workspace work at the same time. `sets`: which ones say so. */

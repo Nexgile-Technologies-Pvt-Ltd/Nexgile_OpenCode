@@ -146,6 +146,8 @@ import { personWordsFromThread, threadTookWorkNote } from '@nexgile/shared/threa
 import type { ISessionManager, SessionActivityEvent } from '../handlers/session-manager-interface'
 import type { MessageAuthor } from '@nexgile/core'
 import { getLlmConnection } from '@nexgile/shared/config'
+import { getManagedSettings, isModelAllowed } from '@nexgile/shared/managed-settings'
+import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sameEngine } from '../sessions/session-manager/connection-switch'
@@ -1285,7 +1287,9 @@ export class ProjectCoordinator {
     if (recorded && existing && (!target || existing.llmConnection === target || moved)) {
       if (effort && (moved || existing.thinkingLevel !== effort)) this.host.sessions.setSessionThinkingLevel?.(recorded, effort)
       // The model chosen now; null (the profile's default) when the settings took theirs back
-      const change = moved ? undefined : model ? (existing.model !== model ? model : undefined) : given?.model ? null : undefined
+      // or when a set of rules does not allow the one that its chat began with and nobody chose (CTL-6)
+      const isRuledOut = !!existing.model && !isAutoModel(existing.model) && !isModelAllowed(getManagedSettings(recorded), existing.model)
+      const change = moved ? undefined : model ? (existing.model !== model ? model : undefined) : given?.model || isRuledOut ? null : undefined
       let applied = true
       if (change !== undefined) {
         await this.host.sessions.updateSessionModel?.(recorded, workspaceId, change, existing.llmConnection ?? undefined)

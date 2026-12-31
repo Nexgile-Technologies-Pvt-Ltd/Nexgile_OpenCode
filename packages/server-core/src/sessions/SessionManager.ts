@@ -603,6 +603,10 @@ export class SessionManager implements ISessionManager {
     await turnLifecycle.stopTurnsNotAllowed.call(this)
   }
 
+  modelNotAllowedNow(sessionId: string): turnLifecycle.ModelNotAllowed | null {
+    return turnLifecycle.modelNotAllowedNow.call(this, sessionId)
+  }
+
   alsoFrom(sessionId: string, from: readonly string[]): void {
     const managed = this.sessions.get(sessionId)
     if (managed) alsoFrom(managed, from, this.spendingOf(sessionId).work)

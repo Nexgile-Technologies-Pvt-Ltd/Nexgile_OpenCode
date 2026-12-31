@@ -61,9 +61,13 @@ const CLOSED: RulesInForce = { rules: structuredClone(NOTHING_ALLOWED) as unknow
 
 /** The clocks of the two copies of the platform may differ a little. */
 const CLOCKS_DIFFER_SECONDS = 60
+/** The switch comes on while people work here: their work goes on as it is until the first answer is there. When none comes for so long, nothing is allowed any more. */
+const FIRST_ANSWER_MS = 60_000
 
 export class WorkspaceRules {
   private isOn = false
+  /** When the switch was first seen on, until something holds. */
+  private isComingSince: number | null = null
   private held: GenuineAnswer | null = null
   private isRefused = false
   /** The version and unknown kinds that the platform heard of. */
@@ -130,12 +134,16 @@ export class WorkspaceRules {
 
   private async follow(version: string | undefined): Promise<void> {
     if (version === undefined) return this.off()
-    this.isOn = true
+    this.isComingSince ??= this.now()
     if (this.held?.version !== version || this.isRefused || this.ageSeconds() > RULES_FRESH_SECONDS) await this.fetch()
     if (this.held?.version === version && !this.isRefused) await this.tell({ version, ...(this.held.unknown.length > 0 && { unknown: this.held.unknown.slice(0, 50) }), ...(this.held.messages && !this.held.messages.isPart && this.o.looksAtMessages?.() && { messages: true as const }) })
+    if (this.isOn || this.now() - this.isComingSince < FIRST_ANSWER_MS) return
+    this.isOn = true
+    this.isOther('closed')
   }
 
   private off(): void {
+    this.isComingSince = null
     if (!this.isOn) return
     this.isOn = false
     this.held = null
@@ -182,6 +190,7 @@ export class WorkspaceRules {
   private isOther(result: string): void {
     this.joined.clear()
     this.messages.clear()
+    if (result !== 'off') this.isOn = true
     logEvent('rules.held', { result, version: this.held?.version ?? null, sets: this.held?.sets.length ?? 0 })
     void Promise.resolve(this.o.changed()).catch((error: unknown) => { logEvent('rules.held', { result: 'not_all_told', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'error') })
   }

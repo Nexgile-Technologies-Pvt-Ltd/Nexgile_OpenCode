@@ -207,6 +207,8 @@ export interface ISessionManager {
   personsOf?(sessionId: string): readonly string[]
   /** What this session's work comes from now (`SessionWork.from`, and the people behind it), for the sets of rules that hold for it (CTL-6). */
   comesFrom?(sessionId: string): string[]
+  /** Why the session may not work with the model that it has now (CTL-6); null when it may, or when it is not here. */
+  modelNotAllowedNow?(sessionId: string): { model: string; why: string; isBySet: boolean } | null
   /** What the session does comes from there too, from now on. */
   alsoFrom?(sessionId: string, from: readonly string[]): void
   /** Whose name a new pull request has at its Git server, for its card (PRQ-6). Undefined: nothing to say of it. */
