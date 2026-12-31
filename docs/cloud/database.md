@@ -2438,6 +2438,8 @@ The base tables:
   order in `studio_runtime_orders` and stays when that is deleted after 30 days, until there are twenty newer ones of the agent. Expand only: one new table.
 - `0678_studio_rule_judges.sql` (GRD-4, [checks by a model](../agents/checks-by-a-model.md#in-studio)) adds `studio_runtime_areas.judges`: how often the models of an area
   that judge texts were right about each rule in words, under a digest of it, and what they cost, as the Runtime told it last. Expand only: a new column.
+- `0679_comment_other_tickets.sql` (WLK-2, [flags](../specs/comments.md#flags)) lets `spec_comment_threads.other` be a copied ticket or a file of a chat. The program has
+  both since SOU-2, and the check refused them, so that a flag because of a ticket never became a comment. Expand only: two more words in a check.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

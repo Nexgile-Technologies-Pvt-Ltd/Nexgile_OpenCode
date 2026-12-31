@@ -17,11 +17,11 @@ import { navigateShell } from '../../shell/router'
 import { copyText } from '../components/copy-text'
 import { KIND_LOOK, KindChip } from '../components/KindChip'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
+import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { goToPlace } from '../sources/useRequirementSources'
-import { takeOverPath } from '../paths'
+import { runReportPath, takeOverPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { changeWords, flagWords, isSamePage, isSentHere, madePath, mayReadPage, maySend, nextWaiting, pageKey, textMark, typeWords, waits, type OwnWords, type PageRef, type PagesOf } from './model'
 import { ChangeText } from './ChangeText'
@@ -386,6 +386,11 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
               </li>
             ))}
           </ul>
+          {'run' in of && list.mayTake && waits(page) && !page.change && flags.some((f) => f.reason === 'said') && (
+            <p className="border-t border-border py-2.5 text-label-sm" data-page-decide="">
+              {t('specs.takeOver.decideFirst')} <ShellLink href={runReportPath(place.orgSlug, place.projectKey, of.run)} className={SPECS_LINK}>{t('specs.takeOver.toReport')}</ShellLink>
+            </p>
+          )}
         </section>
       )}
       {page.checking > 0 && <p className="text-label-sm text-foreground/70" data-page-checking={page.checking}>{t('specs.takeOver.checkingLong', { count: page.checking, n: formatNumber(page.checking) })}</p>}

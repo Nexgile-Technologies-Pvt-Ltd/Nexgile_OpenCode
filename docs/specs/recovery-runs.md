@@ -791,7 +791,7 @@ The person the agent works for is told, in the app and by email as they [chose](
 | areas are ready | documents to create or questions to answer; at most one an hour, by email only for who turns that on |
 | most of the budget is spent | at 80 %, once for each budget |
 | the run is paused | with the reason; the limit of the day only the first time |
-| the run ended | done, or stopped; with [a report](#the-report) three lines of it and the link: how much is written, how much a person has to decide, and that nothing counts before that |
+| the run ended | done, or stopped; with [a report](#the-report) three lines of it and the link: how much is written, how much a person has to decide, and that nothing counts before that. It comes once the agent has [ordered the lines](#the-order), so that it names the number that the report has, or 15 minutes after the end |
 
 Nobody is told of what they did themselves.
 

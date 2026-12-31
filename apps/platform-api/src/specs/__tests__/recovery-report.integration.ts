@@ -52,7 +52,8 @@ import { quoteKeyOf } from '../recovery/source-store.ts'
 import { insertAreas, insertRun, readRun, writeRun } from '../recovery/store.ts'
 import { TREE_LIMITS } from '../recovery/tree-service.ts'
 import { writeTree } from '../recovery/tree-store.ts'
-import { weighEnv, weighReport, weighReportKind, WEIGH_REPORT_KIND } from '../recovery/report-weigh.ts'
+import { ENDED_TOLD_MS } from '../recovery/notices.ts'
+import { tellRunEnded, weighEnv, weighReport, weighReportKind, WEIGH_REPORT_KIND } from '../recovery/report-weigh.ts'
 import { RECOVERY_REPORT_JOB } from '../recovery/service.ts'
 import { checkNamedPoint } from '../requirement-sources.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -416,16 +417,24 @@ describe('what the report says (WHL-5)', () => {
 
   test('the end of a run that a limit paused still says which one, and has its report ordered', async () => {
     const ids = await aRun({ ...FULL, state: 'paused' })
-    const was = Number(((await w.t.admin`select count(*)::int as n from jobs where kind = ${RECOVERY_REPORT_JOB}`) as [{ n: number }])[0].n)
     ok(await call(P.second, 'specs.recovery.stop', ids), 200)
     expect(await get(ids)).toMatchObject({ state: 'stopped', early: 'budget' })
-    const queued = (await w.t.admin`select payload from jobs where kind = ${RECOVERY_REPORT_JOB} order by created_at desc`) as Array<{ payload: { runId: string } }>
-    expect([queued.length - was, queued[0]!.payload]).toEqual([1, { runId: ids.runId }])
-    // whoever started it is told in numbers what is in it
-    const [told] = (await w.t.admin`select payload from notifications where user_id = ${P.editor.userId} and type = 'specs.recovery_run.ended' and payload->>'runId' = ${ids.runId}`) as Array<{ payload: { report: unknown } }>
-    expect(told!.payload.report).toEqual({ pages: 4, requirements: 3, criteria: 9, minutes: 52, costUsd: 7.8, differs: 4, nobody: 2 })
+    const queued = (await w.t.admin`select payload, run_at as "at" from jobs where kind = ${RECOVERY_REPORT_JOB} and payload->>'runId' = ${ids.runId} order by run_at`) as Array<{ payload: { runId: string; tell?: true }; at: Date }>
+    expect(queued.map((q) => q.payload)).toEqual([{ runId: ids.runId }, { runId: ids.runId, tell: true }])
+    expect(queued[1]!.at.getTime() - queued[0]!.at.getTime()).toBe(ENDED_TOLD_MS)
+    // whoever started it is told in numbers what is in it, once the lines have their order or it is too late for that
+    const told = async () => (await w.t.admin`select payload from notifications where user_id = ${P.editor.userId} and type = 'specs.recovery_run.ended' and payload->>'runId' = ${ids.runId}`) as Array<{ payload: { report: unknown } }>
+    expect(await told()).toEqual([])
+    await tellRunEnded(weighEnv(agent.deps), A, ids.runId)
+    expect((await told())[0]!.payload.report).toEqual({ pages: 4, requirements: 3, criteria: 9, minutes: 52, costUsd: 7.8, differs: 4, nobody: 2 })
     const [mail] = (await w.t.admin`select data as payload from email_outbox where user_id = ${P.editor.userId} and template = 'specs.recovery_run.ended' order by created_at desc limit 1`) as Array<{ payload: { report?: unknown } }>
     expect(mail!.payload.report).toBeDefined()
+    // the order that is there later says nothing again
+    agent.script = () => 'I would rather not.'
+    await weighReport({ ...weighEnv(agent.deps), isOn: () => true }, A, ids.runId)
+    await agent.settle()
+    await tellRunEnded(weighEnv(agent.deps), A, ids.runId)
+    expect(await told()).toHaveLength(1)
   })
 })
 
@@ -974,6 +983,39 @@ describe('lines that ask the same (WHL-5)', () => {
     expect(report.lines.flatMap((l) => l.sides.map((s) => s.name)).filter((x) => x === 'handbook.md')).toHaveLength(2)
     // everybody has the same
     expect(list(await get(ids, P.viewer)).map((l) => l.id)).toEqual(list(report).map((l) => l.id))
+  })
+
+  test('the message at the end has the number that the page has, and comes once: after the order, or at once when there is none (WLK-2)', async () => {
+    const told = async (ids: Ids) => ((await w.t.admin`select payload->'report' as report from notifications where user_id = ${P.editor.userId} and type = 'specs.recovery_run.ended' and payload->>'runId' = ${ids.runId}`) as Array<{ report: { differs: number; nobody: number } }>).map(({ report: r }) => [r.differs, r.nobody])
+    const stopped = async (over: Partial<Parameters<typeof aRun>[0]> = {}) => {
+      const ids = await aRun({ pages, differences: [TREE, LAW], state: 'paused', ...over })
+      ok(await call(P.second, 'specs.recovery.stop', ids), 200)
+      return ids
+    }
+    const ids = await stopped()
+    expect((await get(ids)).counts).toMatchObject({ differs: { open: 3 }, nobody: { open: 1 } })
+    agent.script = same([['Is it 20', 'How many pieces'], [TREE.text, 'How many pieces']])
+    await weigh(ids)
+    const { differs, nobody } = (await get(ids)).counts
+    expect([await told(ids), [differs.open, nobody.open]]).toEqual([[[1, 1]], [1, 1]])
+    // it cannot be made, nobody makes it, or there is nothing to put in order
+    const failed = await stopped()
+    agent.script = () => 'I would rather not.'
+    await weigh(failed)
+    expect(await told(failed)).toEqual([[3, 1]])
+    const off = await stopped()
+    isOn = false
+    await weigh(off)
+    isOn = true
+    expect(await told(off)).toEqual([[3, 1]])
+    const none = await stopped({ pages: [], differences: [] })
+    await weigh(none)
+    expect(await told(none)).toEqual([[0, 0]])
+    // whoever ended it hears nothing of it
+    const mine = await aRun({ pages, state: 'paused' })
+    ok(await call(P.editor, 'specs.recovery.stop', mine), 200)
+    await weigh(mine)
+    expect(await told(mine)).toEqual([])
   })
 
   test('a sentence of each page has to be looked at: the line waits until the last of them is settled, and the tree follows', async () => {

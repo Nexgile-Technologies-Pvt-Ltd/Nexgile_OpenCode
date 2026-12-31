@@ -56,7 +56,7 @@ import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { branchesJson, dropLostLinks, dropUnfinished } from './branch-pages.ts'
 import { isBranchSpent, type BranchesAtOnce } from './course.ts'
 import { estimateOf, RULES_MEASURED_FROM, timeLeftOf, withChecks, withPages } from './estimate.ts'
-import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
+import { ENDED_TOLD_MS, tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { designIdsOf, isOfSystem } from './page-docs.ts'
 import { areaName } from './plan.ts'
 import { writeRunReport } from './report-store.ts'
@@ -543,13 +543,20 @@ export async function endRun(db: Db, tx: OrgTx, ctx: SpecsEventContext & Recover
   const counts = await countAreas(tx, [run.id])
   const done = counts.find((c) => c.state === 'done')
   if (done?.areas) await createJobQueue(db).enqueue({ kind: RECOVERY_COMPARE_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-compare:${run.id}`, runAt: at, maxAttempts: RECOVERY_COMPARE_ATTEMPTS }, tx)
-  if (run.kind === 'write' && fullDepthOf(tx.orgId)) {
+  const isOrdered = run.kind === 'write' && fullDepthOf(tx.orgId)
+  // the message has the number of lines of the report, which is known once the agent said which of them ask the same
+  const isToldLater = isOrdered && run.startedAt !== null
+  if (isOrdered) {
     // what stopped it is known now only: the run that ended is not paused any more
-    await writeRunReport(tx, run.id, { early: state === 'stopped' ? (run.pause ?? 'person') : null, order: null })
-    if (run.startedAt) await createJobQueue(db).enqueue({ kind: RECOVERY_REPORT_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-report:${run.id}`, runAt: at, maxAttempts: RECOVERY_REPORT_ATTEMPTS }, tx)
+    await writeRunReport(tx, run.id, { early: state === 'stopped' ? (run.pause ?? 'person') : null, order: null, tell: isToldLater ? { by: actor?.userId ?? null } : null })
+    if (isToldLater) {
+      const job = { kind: RECOVERY_REPORT_JOB, maxAttempts: RECOVERY_REPORT_ATTEMPTS }
+      await createJobQueue(db).enqueue({ ...job, payload: { runId: run.id }, dedupeKey: `specs-recovery-report:${run.id}`, runAt: at }, tx)
+      await createJobQueue(db).enqueue({ ...job, payload: { runId: run.id, tell: true }, dedupeKey: `specs-recovery-report:${run.id}:tell`, runAt: new Date(at.getTime() + ENDED_TOLD_MS) }, tx)
+    }
   }
   await said(tx, ctx, actor, run, state, { areas: done?.areas ?? 0 })
-  await tellEnded(tx, ctx, next, state, { done: done?.areas ?? 0, failed: counts.find((c) => c.state === 'failed')?.areas ?? 0 }, actor?.userId ?? null)
+  if (!isToldLater) await tellEnded(tx, ctx, next, state, { done: done?.areas ?? 0, failed: counts.find((c) => c.state === 'failed')?.areas ?? 0 }, actor?.userId ?? null)
   return next
 }
 

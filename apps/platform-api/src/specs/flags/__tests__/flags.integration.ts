@@ -229,6 +229,26 @@ describe('from the proposal to the page', () => {
     expect(((await s.w.t.admin`select count(*)::int as n from jobs where kind = 'specs.flags.raise' and payload->>'messageId' = ${turn.messageId}`) as Array<{ n: number }>)[0]!.n).toBe(1)
   })
 
+  test('whatever the other place is, a flag becomes a comment at its words: a ticket, a page, the code, a file of the chat (WLK-2)', async () => {
+    const { projectId, fileId } = await shop()
+    await s.tickets(projectId, 'SHOP', ['Orders are cancelled within 20 minutes, decided on Monday.'])
+    const other = await s.page(projectId, 'Paying', pageOf('A card is charged when the order is placed.'), [])
+    const turn = await s.turn(projectId)
+    const flags = [
+      flagOf(fileId, { question: 'What does the ticket mean?', other: { ticket: 'SHOP-1', quote: 'Orders are cancelled within 20 minutes' } }),
+      flagOf(fileId, { question: 'Which page counts?', other: { documentId: other, quote: 'A card is charged when the order is placed.' } }),
+      flagOf(fileId, { question: 'Is the code right?', other: { ...GRACE } }),
+      flagOf(fileId, { question: 'What do the notes say?' }),
+    ]
+    expect(code(await s.propose(turn, 'Cancel an order', pageOf(cancelRule), flags))).toBeNull()
+    const notes = { type: 'attachment', refId: Bun.randomUUIDv7(), name: 'notes.txt', quote: 'Fifteen minutes, said Kim.' }
+    await s.w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags,3,other}', ${notes}::jsonb) where id = ${turn.messageId}`
+    const { documentId, applied } = await s.create(turn)
+    expect(applied.flags).toEqual({ made: 4, known: 0, waiting: 0 })
+    const made = flagged(await s.threads(documentId))
+    expect(made.map((t) => [t.comments[0]!.body, t.other?.type ?? null]).toSorted()).toEqual([['Is the code right?', 'code'], ['What do the notes say?', 'attachment'], ['What does the ticket mean?', 'ticket'], ['Which page counts?', 'document']])
+  })
+
   test('the page is made and its flags fail: the card says so, and the next try makes them', async () => {
     const { projectId, fileId } = await shop()
     const turn = await s.turn(projectId)
