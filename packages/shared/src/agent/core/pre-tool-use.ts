@@ -55,7 +55,7 @@ import {
 } from '../mode-manager.ts';
 import { evaluateApiEndpointPolicy, evaluateMcpToolPolicy } from '../source-policy.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
-import { readCommandsOf } from '../session-limits.ts';
+import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandHosts, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
@@ -869,6 +869,15 @@ export function projectSkillOffReason(slug: string): string {
 }
 
 export function runPreToolUseChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
+  const result = checked(ctx);
+  // AUT-6: an agent that looks into an alarm never stands still because of a question that nobody reads at night
+  return result.type === 'prompt' && asksNobody(ctx.sessionId) ? { type: 'block', reason: NOBODY_IS_ASKED } : result;
+}
+
+/** For the agent. What it could not look at belongs into its report. */
+export const NOBODY_IS_ASKED = 'Refused: this is not known to only read, and nobody is asked here. Do not try it again in another form. Find it out with what you may read, or write into your report what you could not look at.';
+
+function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (isDevServerToolName(ctx.toolName)) return checkDevServerCall(ctx);
   if (isRunJourneysToolName(ctx.toolName)) return checkRunJourneysCall(ctx);
   const result = askedByRules(ctx, runChecks(ctx));

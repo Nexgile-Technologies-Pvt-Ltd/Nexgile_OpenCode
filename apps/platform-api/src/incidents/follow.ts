@@ -7,7 +7,7 @@ import type { CoworkThreadError, IncidentReport, IncidentRepairState, IncidentWh
 import { onThreadChange } from '../cowork/threads/service.ts'
 import { digestOf, hasEnded, type ThreadRow } from '../cowork/threads/store.ts'
 import { askRepair, isRepairable } from './begin.ts'
-import { pageOfRepository } from './clean.ts'
+import { pageOfRepository, type ReadRepository, withPullRequestPages } from './clean.ts'
 import { ALERT_DOOR, type IncidentsEnv } from './env.ts'
 import { enqueueRepairOver, enqueueSay } from './queue.ts'
 import { incidentOfThread, lockIncident, newsOf, readAgent, saveIncident, writeEvents, type IncidentDbRow, type IncidentPatch } from './store.ts'
@@ -21,7 +21,15 @@ const WHY: Partial<Record<CoworkThreadError, IncidentWhy>> = {
 }
 export const whyOf = (thread: Pick<ThreadRow, 'state' | 'errorCode'>): IncidentWhy => (thread.state === 'finished' ? 'no_report' : ((thread.errorCode && WHY[thread.errorCode]) ?? 'thread_failed'))
 
-async function reported(tx: OrgTx, env: IncidentsEnv, before: IncidentDbRow, report: IncidentReport, now: Date): Promise<IncidentDbRow> {
+async function repositoryOf(tx: OrgTx, id: string | null): Promise<ReadRepository | undefined> {
+  const [repository] = await tx.named('incidents.read_repository')<ReadRepository>`
+    select full_name as "fullName", html_url as "htmlUrl", provider from repositories where org_id = ${tx.orgId} and id = ${id}::uuid`
+  return repository
+}
+
+async function reported(tx: OrgTx, env: IncidentsEnv, before: IncidentDbRow, thread: Pick<ThreadRow, 'repositoryId'>, said: IncidentReport, now: Date): Promise<IncidentDbRow> {
+  const repository = await repositoryOf(tx, thread.repositoryId)
+  const report = repository ? withPullRequestPages(said, repository) : said
   const isFirst = before.report === null
   const isOther = isFirst || saysOther(before.report!, report)
   let after = await saveIncident(tx, before, { report, reportAt: now, reports: before.reports + 1, state: 'reported', why: null }, now)
@@ -37,7 +45,7 @@ async function reported(tx: OrgTx, env: IncidentsEnv, before: IncidentDbRow, rep
 
 async function followLook(tx: OrgTx, env: IncidentsEnv, found: IncidentDbRow, before: ThreadRow, after: ThreadRow, now: Date): Promise<void> {
   let incident = found
-  if (after.incident && (!before.incident || digestOf(before.incident) !== digestOf(after.incident))) incident = await reported(tx, env, incident, after.incident, now)
+  if (after.incident && (!before.incident || digestOf(before.incident) !== digestOf(after.incident))) incident = await reported(tx, env, incident, after, after.incident, now)
   if (before.state === after.state) return
   const news = async () => {
     if ((await newsOf(tx, incident.id)).length > 0) await enqueueSay(tx, incident.id, incident.says + 1, incident.saidAt ? Math.max(now.getTime(), incident.saidAt.getTime() + env.times.sayMs) : now.getTime())
@@ -62,13 +70,6 @@ async function followLook(tx: OrgTx, env: IncidentsEnv, found: IncidentDbRow, be
   if (why !== 'stopped') await wantMessage(tx, env, incident, 'failed', (around) => failedWords(incident, why, around), now)
 }
 
-/** Where people open the pull request that a workspace named. */
-async function pullRequestPage(tx: OrgTx, repositoryId: string | null, url: string): Promise<string> {
-  const [repository] = await tx.named('incidents.repository_page')<{ fullName: string; htmlUrl: string }>`
-    select full_name as "fullName", html_url as "htmlUrl" from repositories where org_id = ${tx.orgId} and id = ${repositoryId}::uuid`
-  return (repository && pageOfRepository(repository, url)) ?? url
-}
-
 async function followRepair(tx: OrgTx, env: IncidentsEnv, incident: IncidentDbRow, thread: ThreadRow, now: Date): Promise<void> {
   const pr = thread.pullRequest && /^https?:\/\//i.test(thread.pullRequest.url) ? thread.pullRequest : null
   let state: IncidentRepairState
@@ -82,7 +83,10 @@ async function followRepair(tx: OrgTx, env: IncidentsEnv, incident: IncidentDbRo
     await enqueueRepairOver(tx, incident.id, thread.id, thread.version, now.getTime() + env.times.pullRequestLateMs)
     state = 'working'
   }
-  await repairIs(tx, env, incident, { repairState: state, repairWhy: state === 'failed' ? whyOf(thread) : null, ...(pr ? { repairNumber: pr.number, repairUrl: await pullRequestPage(tx, thread.repositoryId, pr.url) } : {}) }, now)
+  // where people open it: the workspace may reach the Git host under another name
+  const repository = pr ? await repositoryOf(tx, thread.repositoryId) : undefined
+  const page = pr && ((repository && pageOfRepository(repository, pr.url)) ?? pr.url)
+  await repairIs(tx, env, incident, { repairState: state, repairWhy: state === 'failed' ? whyOf(thread) : null, ...(pr && page ? { repairNumber: pr.number, repairUrl: page } : {}) }, now)
 }
 
 async function repairIs(tx: OrgTx, env: IncidentsEnv, before: IncidentDbRow, patch: IncidentPatch & { repairState: IncidentRepairState }, now: Date): Promise<void> {

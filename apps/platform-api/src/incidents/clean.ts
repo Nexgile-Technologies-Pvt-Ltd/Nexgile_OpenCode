@@ -11,6 +11,7 @@ import { maskSecretLines } from '@nexgile/shared/artifacts/secret-check'
 import { maskPersonalData } from '@nexgile/shared/personal-data'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { hideIn } from '../feedback/alarms/hide.ts'
+import { pullRequestPage } from '../specs/repo-sync/host-pages.ts'
 
 export const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).toWellFormed()}…`)
 export const shownWords = (text: string): string => maskPersonalData(maskSecretLines(redactSecretsInText(text), undefined, { named: true }).text).text
@@ -76,6 +77,25 @@ export function pageOfRepository({ fullName, htmlUrl }: { fullName: string; html
   const { pathname } = new URL(url)
   const start = pathname.toLowerCase().indexOf(`/${fullName.toLowerCase()}/`)
   return start < 0 ? null : `${htmlUrl.replace(/\/+$/, '')}${pathname.slice(start + fullName.length + 1)}`
+}
+export interface ReadRepository { fullName: string; htmlUrl: string; provider: string }
+/**
+ * The pull requests that a report names, each with its page. An agent finds "#209" in the history, where no address stands; the repository that it read knows it. `source`
+ * of a time or a fact counts too when it is nothing but the number.
+ */
+export function withPullRequestPages(report: IncidentReport, repository: ReadRepository): IncidentReport {
+  const page = <S extends { name: string; url?: string | undefined }>(one: S, pattern: RegExp): S => {
+    const number = pattern.exec(one.name)?.[1]
+    const url = one.url ? (pageOfRepository(repository, one.url) ?? one.url) : number ? pullRequestPage(repository, Number(number)) : null
+    return url ? { ...one, url } : one
+  }
+  const [named, only] = [/^(?:(?:pull|merge) request |PR |MR )?[#!](\d{1,9})\b/i, /^(?:(?:pull|merge) request |PR |MR )?[#!](\d{1,9})$/i]
+  const fact = <F extends { source: { name: string; url?: string | undefined } }>(one: F): F => ({ ...one, source: page(one.source, only) })
+  return {
+    ...report,
+    causes: report.causes.map((cause) => ({ ...cause, ...(cause.change ? { change: page(cause.change, named) } : {}), speaksFor: cause.speaksFor.map(fact), speaksAgainst: cause.speaksAgainst.map(fact) })),
+    times: report.times.map(fact),
+  }
 }
 export const withOpenLinks = (report: IncidentReport, places: OpenPlaces): IncidentReport => mapped(report, (text) => text, (url) => openLink(places, url))
 
