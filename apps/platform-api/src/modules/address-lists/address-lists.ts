@@ -95,9 +95,15 @@ const whoOf = (principal: Principal): Pick<Counted, 'who' | 'userId' | 'token'> 
   : principal.kind === 'oauth' ? { who: principal.grantId, userId: principal.userId, token: principal.clientName.slice(0, 200) || null }
   : null
 
+const byRegistry = new WeakMap<MetricsRegistry, Counter>()
+
+/** One counter for a registry, however often the services are made with it (as the other metrics). */
 export function createAddressListMetrics(registry: MetricsRegistry): Counter {
+  const before = byRegistry.get(registry)
+  if (before) return before
   const refusals = registry.counter('address_list_refusals_total', 'Requests from an address that an organisation did not list, by the mode of its list (on: refused, watch: let in and written down).', ['mode'])
   for (const mode of ['on', 'watch']) refusals.inc({ mode }, 0)
+  byRegistry.set(registry, refusals)
   return refusals
 }
 
