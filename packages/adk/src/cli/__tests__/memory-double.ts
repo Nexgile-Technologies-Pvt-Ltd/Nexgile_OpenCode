@@ -16,6 +16,7 @@ export const MISTAKES: ReadonlyArray<{ name: string; changes: readonly Change[];
   { name: 'does not change the text', changes: [['{ ...one, text, until }', '{ ...one, until }']], wrong: ['change'] },
   { name: 'says that it has deleted, and keeps it', changes: [['    save(new Map([...entries].filter(([other]) => other !== id)))\n', '']], wrong: ['delete'] },
   { name: 'answers 500 for what is not there', changes: [["if (id) return one?.area === area ? [200, one] : [404]", 'if (id) return one?.area === area ? [200, one] : [500]']], wrong: ['read'] },
+  { name: 'does not show one entry by its id', changes: [["if (id) return one?.area === area ? [200, one] : [404]", 'if (id) return [501]']], wrong: ['read'] },
   { name: 'forgets only one entry of an owner', changes: [['one.area !== area || one.owner !== owner', 'one !== within(area, owner)[0]']], wrong: ['forget'] },
   { name: 'forgets every owner with the one', changes: [['one.area !== area || one.owner !== owner', 'one.area !== area']], wrong: ['forget'] },
   { name: 'does not say that there are more pages', changes: [['next: from + PAGE < all.length ? String(from + PAGE) : null', 'next: null']], wrong: ['pages'] },
