@@ -104,6 +104,7 @@ export function AiContractPrices({ id, listed, known, details, disabled, showPro
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
+              enterKeyHint="done"
               onChange={event => setTyped(event.target.value)}
               onKeyDown={event => {
                 if (event.key !== 'Enter') return
