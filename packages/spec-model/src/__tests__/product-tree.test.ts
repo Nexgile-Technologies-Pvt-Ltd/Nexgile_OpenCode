@@ -247,7 +247,7 @@ describe('the first release and what comes later', () => {
     { name: 'Seeing who did what', code: 'LOG', requirements: 3, idea: 'An auditor asks for it' },
   ]
   const later = (tree: readonly ProductFeature[]) => inOrder(tree).filter(({ feature }) => feature.later).map(({ feature }) => feature.name)
-  const estimate = (tree: readonly ProductFeature[]) => treeEstimate(tree, { rates: ASSUMED_TREE_RATES, shared: 0, model: 'recommended' })
+  const estimate = (tree: readonly ProductFeature[]) => treeEstimate(tree, { rates: ASSUMED_TREE_RATES, factors: TREE_MODEL_FACTORS, shared: 0, model: 'recommended' })
 
   test('what the agents said of a feature stays with it', () => {
     const tree = shop(NEW)
