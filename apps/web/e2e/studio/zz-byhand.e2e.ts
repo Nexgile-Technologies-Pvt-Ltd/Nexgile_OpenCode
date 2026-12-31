@@ -35,3 +35,11 @@ test('set up', async ({ page }) => {
   writeFileSync('/tmp/ck/hand.json', JSON.stringify({ org, project: project.id, runtime: runtime.id, path: judgesPath(org, project) }))
   expect(paired.status).toBe(0)
 })
+
+test('sign the others in', async ({ page }) => {
+  for (const who of ['admin@acme.test', 'editor@acme.test', 'viewer@acme.test', 'member@acme.test', 'owner@globex.test']) {
+    await page.context().clearCookies()
+    await signInAs(page, who)
+    await page.context().storageState({ path: `/home/user/Nexgile_OpenCode/apps/web/e2e/.auth/${who}.json` })
+  }
+})

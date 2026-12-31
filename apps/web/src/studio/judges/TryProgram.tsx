@@ -182,10 +182,10 @@ function Tried({ tried, isOther, hrefOfTry, onLine }: { tried: StudioJudgeTry; /
 function Mark({ row: { missing, said }, scale: { least, most, goodFrom } }: { row: StudioJudgeTry['rows'][number]; scale: StudioJudgeTry['scale'] }) {
   const { t } = useTranslation()
   if (missing !== null || said === null) return <span className={`${BADGE} bg-sunken text-secondary`}>{t('studio.judges.program.try.nothing')}</span>
-  if (said.mark === null) return <span className={`${BADGE} border border-[color:var(--warning-solid,var(--border-control))] bg-sunken`} data-no-mark="">{t(said.line === null ? 'studio.judges.program.try.noMark' : 'studio.judges.program.try.mistake')}</span>
+  if (said.mark === null) return <span className={`${BADGE} bg-info-tint text-info`} data-no-mark="">{t(said.line === null ? 'studio.judges.program.try.noMark' : 'studio.judges.program.try.mistake')}</span>
   const isGood = said.mark >= goodFrom
   const words = most === 1 && least === 0 ? t(isGood ? 'studio.judges.program.try.right' : 'studio.judges.program.try.wrong') : t('studio.judges.mark.points', { number: formatNumber(said.mark), most: formatNumber(most) })
-  return <span className={`${BADGE} ${isGood ? 'bg-accent-tint text-accent' : 'bg-destructive/10 text-destructive'}`}>{words}</span>
+  return <span className={`${BADGE} ${isGood ? 'bg-success-tint text-success' : 'bg-destructive-tint text-destructive'}`}>{words}</span>
 }
 
 /** What the program got and what it printed, for whoever looks for a mistake. */

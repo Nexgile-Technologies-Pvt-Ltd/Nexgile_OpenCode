@@ -176,10 +176,14 @@ export const tryKeeper = (env: JudgeEnv, others: OrderKeeper): OrderKeeper => as
   return { result: { judged: Object.keys(said).length } }
 }
 
+const byId = new Intl.Collator('en', { numeric: true })
+
 /** What the last tests gave takes the place of what the tests before them gave. Null when the Runtime sent nothing, or something that nobody can read: the report counts all the same. */
 export async function keepJudgedRuns(env: Pick<JudgeEnv, 'encryptForOrg' | 'now'>, tx: OrgTx, { id, projectId, version }: { id: string; projectId: string; version: number }, sent: unknown): Promise<void> {
   const judged = StudioLinkJudgedRuns.safeParse(sent)
   if (!judged.success) return
-  const { runs, leftOut } = judged.data
+  const { leftOut } = judged.data
+  // tests run side by side and end in another order each time: here each one stands where somebody looks for it
+  const runs = judged.data.runs.toSorted((a, b) => byId.compare(a.test, b.test))
   await db.keepRuns(tx, { projectId, orderId: id, version, runs: runs.length, leftOut, content: await seal(env, tx, JUDGED_RUNS_LABEL, id, { runs, leftOut }), at: new Date(env.now()) })
 }
