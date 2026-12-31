@@ -372,7 +372,7 @@ request over a budget fails with the table.
 |---|---|---|
 | Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~231 KB |
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~143 KB |
-| Shell initial CSS | 300 KB | ~266 KB |
+| Shell initial CSS | 300 KB | ~284 KB |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,340 KB |
 
 The shell's JavaScript holds the definitions of the few API routes it calls
@@ -423,6 +423,10 @@ with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
 The rules for paper are a stylesheet for `print` alone, which the browser loads
 behind the first page (`apps/web/src/paper-styles.ts`).
+
+Tailwind writes every colour with `color-mix()` behind an `@supports` of its
+own. The page asks for a browser that has it, so the build takes these
+conditions away (`apps/web/build/color-mix.ts`): 17 KB less.
 
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end

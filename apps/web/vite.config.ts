@@ -21,6 +21,7 @@ import { webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { ICON_GROUPS, namedChunks } from './build/icon-chunks'
 import { noEvalChunk } from './build/no-eval-chunk'
+import { colorMixAlways } from './build/color-mix'
 import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
@@ -67,6 +68,7 @@ export default defineConfig(({ command }): UserConfig => ({
       },
     },
     tailwindcss(),
+    colorMixAlways(),
     webBuildGuards(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
