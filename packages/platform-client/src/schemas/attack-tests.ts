@@ -110,6 +110,7 @@ export const AttackTestProofDetail = z.strictObject({
   proofAt: z.string().max(512),
   token: z.string().max(200),
 })
+export type AttackTestProofDetail = z.infer<typeof AttackTestProofDetail>
 
 export const AttackTestAgreement = z.strictObject({
   targetId: Id,

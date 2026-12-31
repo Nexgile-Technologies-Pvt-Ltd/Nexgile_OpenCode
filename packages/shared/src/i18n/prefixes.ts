@@ -592,6 +592,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
   'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
   'web.security.batch.by.*': 'apps/web/src/cloud/security/group-words.ts',
+  // SCN-6: what each status, reason, check, ownership, proof and refusal of an attack test is called.
+  'web.attackTests.status.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.reason.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.checks.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.ownership.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.proof.*': 'apps/web/src/cloud/attack-tests/words.ts',
+  'web.attackTests.refusal.*': 'apps/web/src/cloud/attack-tests/words.ts',
   // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
   'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
