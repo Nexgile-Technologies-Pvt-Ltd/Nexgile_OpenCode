@@ -659,6 +659,26 @@ describe('a project that is there already', () => {
       expect((await sources()).at(-1)).toEqual(['Welcome.md', 'not_read', 'waiting'])
     })
 
+    test('WLK-1: what people added is in another language than the documents of the project: the start says which, by the files, and without any by what was written for the product', async () => {
+      const s = await scene()
+      const said = async () => (({ language, sourcesLanguage }) => [language, sourcesLanguage ?? null])((await startOf(s)).start!)
+      expect(await said(), 'nobody can tell').toEqual(['en', null])
+      await w.t.admin`update spec_projects set description = 'Die Kunden bestellen das Brot am Tag vorher und holen es mit einer Nummer ab.' where id = ${s.projectId}`
+      expect(await said()).toEqual(['en', 'de'])
+      const file = await paper(s, 'Brief.md', 'Customers order the bread the day before.')
+      const inLanguage = (code: string) => w.t.admin`update knowledge_files set languages = array[${code}] where id = ${file}`
+      await inLanguage('en')
+      expect(await said()).toEqual(['en', null])
+      await inLanguage('fr')
+      expect(await said()).toEqual(['en', 'fr'])
+      // no document can be written in it, so there is nothing to offer
+      await inLanguage('es')
+      expect(await said()).toEqual(['en', null])
+      await inLanguage('de')
+      await w.t.admin`update spec_projects set settings = jsonb_set(settings, '{requirementsStandard}', '{"language":"de"}'::jsonb) where id = ${s.projectId}`
+      expect(await said()).toEqual(['de', null])
+    })
+
     test('a document and a source that are left out: no agent is given a word of them, the tree says why, and a newer version is left out too', async () => {
       const s = await scene(APP)
       const [stays, out] = [await paper(s, 'Handbook.md', 'Customers send an order back within 14 days.'), await paper(s, 'Old plan.md', `An old plan about ${SECRET}.`)]

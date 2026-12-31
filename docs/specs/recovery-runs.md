@@ -33,6 +33,7 @@ The page knows what it can find out by itself and asks only the rest (`GET …/r
 | Code | the repository, when there is one | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
 | Documents of Knowledge | what cannot be read, and why; what the project says of itself, for a product without code | which of them it leaves out |
 | Tickets that are copied ([Jira](jira.md), [Azure Boards](azure-boards.md), [GitHub and GitLab](github-gitlab-issues.md)) | how many of each tracker. The agents look up those that belong to a page | nothing |
+| Language | the one in which all of it is written, that of the [project's documents](templates.md) | when the files, or what people wrote for the product, are in another one: whether to write in that (**Write in German**), from whoever runs the project only |
 | What it is for | nothing | our product, or an old system that is replaced: that one goes on at [the page of old systems](old-systems.md) |
 | What it may cost | what reading costs without a limit | a budget, from the project's owners and admins only |
 | How strong the models are | nothing | only when the project [has a choice](#which-model-does-what) |

@@ -6,11 +6,11 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next'
 import { CodeXml, FileText, Inbox, Lock, Play, Ticket, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, OLD_SYSTEM_LIMITS, RECOVERY_LIMITS, trackerName, type RecoveryRun, type RecoveryRunList, type RecoveryStart, type RecoveryStartRead } from '@nexgile/platform-client'
-import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
-import { formatDate, formatList, formatNumber } from '../../format'
+import { formatDate, formatLanguageName, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
+import { WritesIn } from '../agent/chat/WritesIn'
 import { OrConnectAi } from '../agent/missing-ai'
 import { NOT_READY_KEYS } from '../agent/model'
 import { LineSearch, useHasSearch } from '../components/ListSearch'
@@ -239,11 +239,16 @@ export function StartForm({ client, params, userId, place, start, may, onStale, 
       )}
       {canStart && !isOld && (
         <>
-          {/* whoever wrote the brief in another language sees in time in which one the pages come */}
-          <p className="text-label-sm wrap-anywhere" data-start-language={start.language}>
-            {t('specs.wholeProduct.language', { language: EARS_LANGUAGES[start.language].name })}{' '}
-            {projectAllows(project, 'project.manage') && <ShellLink href={templatesPath(orgSlug, project.key, 'change')} className={LINK}>{t('specs.wholeProduct.toLanguage')}</ShellLink>}
-          </p>
+          {/* whoever wrote the brief in another language sees in time in which one the pages come, and changes it here */}
+          <div className="flex min-w-0 flex-col">
+            <WritesIn client={client} orgId={params.orgId} project={{ ...project, id: params.projectId }} language={start.sourcesLanguage && { sources: start.sourcesLanguage, documents: start.language }} onChanged={async () => onStale()} />
+            {!start.sourcesLanguage && (
+              <p className="text-label-sm wrap-anywhere" data-start-language={start.language}>
+                {t('specs.wholeProduct.language', { language: formatLanguageName(start.language) })}{' '}
+                {projectAllows(project, 'project.manage') && <ShellLink href={templatesPath(orgSlug, project.key, 'change')} className={LINK}>{t('specs.wholeProduct.toLanguage')}</ShellLink>}
+              </p>
+            )}
+          </div>
           {asks.budget && (
             <Field
               id={`${id}-budget`}

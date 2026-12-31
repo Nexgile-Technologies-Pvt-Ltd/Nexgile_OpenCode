@@ -16,11 +16,10 @@
  * `specs.agent_workflows` is off) for the drawer's progress strip: the step it is at (no names), with `offer`: whether the **Get started** button
  * shows for the person (no spec, no product or steering text of its own or, with `specs.full_depth`, a run under way, the right to suggest, Ask the agent with its
  * skills and writes on (`OFFER_FLAGS`), and a run that is not done), and with the chat in which its agent waits for their answer (`asks`, WLK-1)
- * and, before a run, the language of what was added when it is not that of the documents (`language`, WLK-1).
+ * and, before a run, the language of what was added when it is not that of the documents (`language`, WLK-1; `sources-language.ts`).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SPECS_WORKFLOW_ROUTES, SpecWorkflowView } from '@nexgile/platform-client'
-import { isSpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { WORKFLOW_STATE_SCHEMAS, type SpecAgentWorkflow, type SpecAgentWorkflowRun, type WorkflowState } from '@nexgile/platform-client/schemas/specs-workflows'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -30,7 +29,7 @@ import { allowedSpecsActions, findLiveProject } from './authz.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { fullDepthOn } from './full-depth.ts'
 import { hasFirstPage, needsProductOverview } from './project-home.ts'
-import { projectWritingStandard } from './templates.ts'
+import { otherLanguage } from './sources-language.ts'
 
 interface RunRow {
   state: unknown
@@ -115,20 +114,6 @@ async function chatThatAsks(tx: OrgTx, projectId: string, userId: string): Promi
         where s.org_id = c.org_id and s.chat_id = c.id and d.project_id = ${projectId} and d.skill_source = 'builtin/get-started')
     order by c.updated_at desc, c.id desc limit 1`
   return chat?.id ?? null
-}
-
-/**
- * WLK-1: the language that most files of the project are in, when its documents are written in another one; null when they agree, and when nobody can tell. A brief in
- * German gave a product in English: nobody had said so before the pages were there.
- */
-async function otherLanguage(tx: OrgTx, projectId: string): Promise<NonNullable<SpecWorkflowView['language']> | null> {
-  const [most] = await tx.named('specs.workflow_runs.language')<{ language: string | null }>`
-    select coalesce(f.language, f.languages[1]) as language from knowledge_files f
-    where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.status = 'ready' and f.attached_to is null and f.deletion_id is null and f.withdrawn_at is null
-    group by 1 order by count(*) desc, 1 limit 1`
-  if (!isSpecLanguage(most?.language)) return null
-  const { language: documents } = await projectWritingStandard(tx, projectId)
-  return documents === most.language ? null : { sources: most.language, documents }
 }
 
 /** GRN-1.3: `specs.workflows.get`, the run and whether Get started is offered. */
