@@ -18,6 +18,7 @@ import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { FeatureRecheck, LatestFeatureRecheck, PROJECT_COPY_PARTS, ROUTES, type SpecDocumentFile } from '@nexgile/platform-client'
 import { unzipSync } from 'fflate'
+import { setFullDepth } from '../../../test/helpers/full-depth.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import { LARGE_PRODUCT_PAGES, LARGE_PRODUCT_SEARCH_MS, LARGE_PRODUCT_SEARCHES, largeProductPath } from '../../../test/helpers/large-product-pages.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
@@ -104,8 +105,11 @@ async function timed<T>(name: string, seconds: number, work: () => Promise<T>): 
 }
 
 const get = (path: string) => w.call(P.editor, 'GET', path)
+/** With `specs.full_depth` the pages of features are read by more of what a page asks for. */
+const fullDepth = (on: boolean) => setFullDepth(w, on, A)
 
-test('what its pages read, and the search, stay quick', async () => {
+for (const on of [false, true]) test(`what its pages read, and the search, stay quick, with specs.full_depth ${on ? 'on' : 'off'}`, async () => {
+  await fullDepth(on)
   const slow: string[] = []
   const measure = async (name: string, budget: number, call: (i: number) => string) => {
     const ms = await p95(20, async (i) => {
@@ -130,8 +134,9 @@ test('what its pages read, and the search, stay quick', async () => {
 /** Of an answer while PostgreSQL knows nothing of the rows. */
 const JUST_WRITTEN_MS = 2_000
 
-for (const known of LATE_STATISTICS) {
-  test(`right after an import, when PostgreSQL knows ${known === 'none' ? 'nothing of the tables' : 'the tables as empty'}, no page waits`, async () => {
+for (const on of [false, true]) for (const known of LATE_STATISTICS) {
+  test(`right after an import, when PostgreSQL knows ${known === 'none' ? 'nothing of the tables' : 'the tables as empty'}, no page waits, with specs.full_depth ${on ? 'on' : 'off'}`, async () => {
+    await fullDepth(on)
     const tables = ['feature_rules', 'requirement_sources', 'requirement_source_code', 'spec_documents', 'spec_document_versions', 'spec_document_links', 'spec_document_mentions', 'spec_design_components', 'spec_feature_links', 'specs', 'spec_comment_threads', 'spec_comments', 'work_items']
     await lateStatistics(w.t.admin, known, tables)
     try {
@@ -143,6 +148,8 @@ for (const known of LATE_STATISTICS) {
           const res = await get(largeProductPath(ROUTES[id as keyof typeof ROUTES].path, A, projectId, product.featureIds[37]!))
           const ms = Math.round(performance.now() - from)
           if (res.status !== 200 || ms > Math.max(JUST_WRITTEN_MS, budget)) slow.push(`${page}, ${id}: ${res.status} after ${ms} ms`)
+          // a number that takes too long is left out, and the page comes without it
+          if (id === 'specs.projects.home' && JSON.stringify(res.body.stages).includes('failed')) slow.push(`${page}, ${id}: ${JSON.stringify(res.body.stages)}`)
         }
       }
       expect(slow).toEqual([])
