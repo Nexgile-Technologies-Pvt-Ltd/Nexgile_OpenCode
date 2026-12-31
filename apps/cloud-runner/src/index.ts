@@ -519,7 +519,7 @@ if (orgPolicyFile) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, keepTurnPersonsIn, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, watchIdleAgents },
+  { SessionManager, keepTurnPersonsIn, turnPersonOf, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, watchIdleAgents },
   { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
@@ -811,6 +811,10 @@ if (environmentBuilds) setExtraCommandEnv(() => environmentBuilds.secretEnv())
 // both hide the runner's files and bind in only the Git credential socket. The agents' file tools are refused the
 // runner's paths (`cloud-path-guard.ts`).
 let sandboxLauncher: { dispose(): Promise<void> } | null = null
+// MCH-12: the systems of the company's network that programs in the workspace reach through the platform and the company's relay
+let innerSystems: import('./inner-systems/index.ts').InnerSystems | null = null
+/** For whom a session's commands work now; set once there are sessions. */
+let personOfCommands: (session: string) => string | null = () => null
 // MCH-7: the workspace's screen for programs that are no web page; none in an image without its programs
 let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
 const refusedDevServers = refusalLog()
@@ -848,7 +852,7 @@ if (sandboxForced) {
   if (process.env.UV_PYTHON_INSTALL_DIR) linkImagePythons(cfg.homeDir, process.env.UV_PYTHON_INSTALL_DIR, folderFailed)
   linkNodeHeaders(cfg.homeDir, undefined, folderFailed)
   const tokenFiles = [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p)
-  const paths = {
+  const paths: import('./sandbox-launcher.ts').RunnerSandboxPaths & { toolFolders: string[] } = {
     dataDir: cfg.dataDir,
     configDir: cfg.configDir,
     homeDir: cfg.homeDir,
@@ -860,6 +864,18 @@ if (sandboxForced) {
     toolFolders: toolFolders(cfg.homeDir),
     ...(existsSync(COMMANDS_BASH_ENV) ? { bashEnvFile: COMMANDS_BASH_ENV } : {}),
     ...(ScreenServer.installed() ? { screenSocketDir: SCREEN_SOCKET_DIR } : {}),
+  }
+  if (platformApi && session && !building) {
+    const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
+    paths.systemsFolder = innerSystemsFolder(cfg)
+    innerSystems = new InnerSystems({
+      folder: paths.systemsFolder,
+      api: platformApi,
+      token: session.token,
+      runtime: bridgeRuntime.path ?? process.execPath,
+      extraCertificates: process.env.NODE_EXTRA_CA_CERTS,
+      personOf: id => personOfCommands(id),
+    })
   }
   // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
   Object.assign(process.env, sandboxEnv(paths))
@@ -1152,6 +1168,12 @@ const terminals = createRunnerTerminals({
   inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
 })
 devServerSockets = terminals
+personOfCommands = (session) => {
+  if (session.startsWith('terminal:')) return terminals.openedBy(session.slice('terminal:'.length))
+  const managed = browserSessions?.sessions.get(session)
+  const works = managed ? turnPersonOf(managed) : null
+  return works?.kind === 'person' ? works.id : null
+}
 // RUN-13: the language servers and debugger, each started through the launcher (purpose lsp, and other for the
 // debugger with an inbound socket for a Node program); every path inside the workspace, 2 debug sessions at once
 const editorServices = createRunnerEditorServices({
@@ -1657,6 +1679,7 @@ const shutdown = createShutdown({
         specsConnection?.stop()
         taskStarts?.stop()
         personGit?.stop()
+        await innerSystems?.stop()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()
@@ -1783,6 +1806,8 @@ if (platformApi && session) {
       reporter.onAnswer(answer)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
+      // MCH-12: something was opened or closed for the workspace, or a relay offers something else
+      await innerSystems?.onHeartbeat(answer.systemsVersion)
       // WEB-17: the organisation changed its shared connections or policies
       await orgAi?.onHeartbeat(answer.aiSettingsVersion)
       const protector = credentials.protector

@@ -17,6 +17,7 @@ import { spawn } from 'child_process';
 import { realpathSync } from 'fs';
 import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
+import { SANDBOX_SYSTEMS_BRIDGE_ENV } from './systems.ts';
 
 export type SandboxBackendKind = 'bwrap' | 'sandbox-exec' | 'wsl';
 
@@ -98,6 +99,11 @@ export interface SandboxPlanInput {
    * through the Unix-socket bridge; every other sandbox unsets the variable.
    */
   inbound?: { dir: string };
+  /**
+   * MCH-12: files that stand in place of the image's in the sandbox (`target` exists), and the file for the bridge
+   * (`systems.ts`). Only with `limited` network through the Unix-socket bridge.
+   */
+  systems?: { overlays: { source: string; target: string }[]; bridge: string };
 }
 
 export interface SandboxPlan {
@@ -201,6 +207,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
   for (const p of new Set(input.writable.map(mapPath))) mounts.push({ path: p, rank: 2, args: ['--bind', p, p] });
   mounts.sort((a, b) => depth(a.path) - depth(b.path) || a.rank - b.rank || a.path.localeCompare(b.path));
   for (const mount of mounts) args.push(...mount.args);
+  for (const { source, target } of input.systems?.overlays ?? []) args.push('--ro-bind', mapPath(source), target);
 
   const env: Record<string, string> = { TMPDIR: '/tmp', NEXGILE_SANDBOX: 'bwrap', NEXGILE_SANDBOX_NETWORK: input.network };
   let inner = [input.file, ...input.args];
@@ -222,6 +229,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
       ...inner,
     ];
     Object.assign(env, runtimeEnv, proxyEnv(`http://127.0.0.1:${SANDBOX_PROXY_PORT}`));
+    if (input.systems) args.push('--setenv', SANDBOX_SYSTEMS_BRIDGE_ENV, input.systems.bridge);
   }
   // RUN-17: only a dev server's sandbox gets an inbound socket, in a folder no other sandbox binds; the
   // variable is set inside it alone, and unset everywhere else, so an inherited value never makes a bridge listen

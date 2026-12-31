@@ -62,6 +62,7 @@ export async function runGitSandboxHost(
     loadSettings: () => gitSandboxSettings(env),
     idPrefix: 'git',
     runnersOwn: true,
+    systems: false,
     onLaunch: outcome => send({ t: 'launch', outcome }),
   })
   const hidden = [...new Set([...runnerHiddenPaths(config.paths), ...sensitivePaths(config.paths.homeDir, 'linux', config.paths.configDir), config.dir])]

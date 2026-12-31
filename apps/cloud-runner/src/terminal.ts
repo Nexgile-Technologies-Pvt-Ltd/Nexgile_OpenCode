@@ -138,6 +138,8 @@ export interface RunnerTerminals {
   activeShells(): number
   /** RUN-08's `dev_server`: dev servers that are running. */
   runningDevServers(): number
+  /** MCH-12: who opened the terminals of a session that run now; null when it was not one person alone. */
+  openedBy(sessionId: string): string | null
   /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
   inboundSockets(): InboundSocket[]
   /** SHW-1: the command of the newest dev server of an owner, without the secrets in it; null when none was started. */
@@ -532,6 +534,16 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     },
     runningDevServers() {
       return manager.stats().runningTasks
+    },
+    openedBy(sessionId) {
+      const people = new Set<string | null>()
+      for (const entry of tracked.values()) {
+        if (entry.sessionId !== sessionId || entry.kind !== 'shell' || !entry.running) continue
+        people.add(entry.openedBy)
+        for (const writer of entry.sharedLogged.keys()) people.add(writer)
+      }
+      const [person = null] = people
+      return people.size === 1 ? person : null
     },
     inboundSockets() {
       pruneShellInbound()

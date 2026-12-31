@@ -47,6 +47,9 @@ export type RunnerLogEvent =
   | 'credentials.locked'
   | 'credentials.protector'
   | 'secrets.fetch'
+  // MCH-12: the systems of the company's network
+  | 'systems.list'
+  | 'systems.connection'
   | 'secrets.name_skipped'
   | 'secrets.env_too_large'
   | 'rpc.refused'

@@ -610,6 +610,20 @@ describe('shared terminals (C15)', () => {
     expect(events(logged, 'terminal.shared_write')).toEqual([{ terminalId: dev.server.id, sessionId: 's1', kind: 'task', openedBy: A.sub, writtenBy: B.sub }])
   })
 
+  it('MCH-12: a terminal counts for its opener while nobody else types in it, and for nobody after', async () => {
+    const { rpc, terminals } = setup()
+    expect(terminals.openedBy('s1')).toBeNull()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(B, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect([terminals.openedBy('s1'), terminals.openedBy('s2')]).toEqual([A.sub, null])
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect(terminals.openedBy('s1')).toBeNull()
+    // a new shell is the one's who started it
+    await rpc.call(B, RPC_CHANNELS.terminal.RESTART, 's1')
+    expect(terminals.openedBy('s1')).toBe(B.sub)
+  })
+
   it('a refused write (over 64 KiB) is neither input nor a shared write, and nothing reaches the shell (N1)', async () => {
     const { rpc, logged, terminals, pty } = setup()
     await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')

@@ -103,6 +103,8 @@
     "./sandbox/settings": "./src/sandbox/settings.ts",
     "./git/person-git": "./src/git/person-git.ts",
     "./sandbox/command-env": "./src/sandbox/command-env.ts",
+    "./sandbox/systems": "./src/sandbox/systems.ts",
+    "./sandbox/bridge-script": "./src/sandbox/bridge-script.ts",
     "./prompts": "./src/prompts/index.ts",
     "./prompts/artifacts-section": "./src/prompts/artifacts-section.ts",
     "./sessions": "./src/sessions/index.ts",

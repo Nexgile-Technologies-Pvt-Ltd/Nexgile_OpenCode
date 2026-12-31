@@ -28,7 +28,10 @@ import { posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
-import { OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
+import { OTHER_COMMANDS, shellOf, sessionGitEnv, sessionGitPlace, SESSION_GIT_ENV, SANDBOX_BASH_ENV_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SANDBOX_SCREEN_ENV, SANDBOX_SYSTEMS_ENV, SandboxSystems, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
+
+/** Not below `/run/nexgile`, which is small and lets nothing be started. */
+export const RUNNER_SYSTEMS_FOLDER = '/tmp/.nexgile-systems'
 
 export interface RunnerSandboxPaths {
   dataDir: string
@@ -45,6 +48,8 @@ export interface RunnerSandboxPaths {
   toolFolders?: readonly string[]
   /** The file every bash of a command reads first (the image's `commands.sh`: PATH). */
   bashEnvFile?: string
+  /** The folder of the systems in the company's network (MCH-12); absent without a platform. */
+  systemsFolder?: string
   /** The socket folder of the workspace's screen (MCH-7); absent in an image without one. */
   screenSocketDir?: string
 }
@@ -63,6 +68,8 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
     '/run/nexgile-dev',
     // The picture of the workspace's screen (screen/server.ts)
     '/tmp/nexgile-screen',
+    // MCH-12: the way into the company's network; what commands may see of it is bound back in
+    RUNNER_SYSTEMS_FOLDER,
   ]
   const inFolder = (file: string) => folders.some(folder => file.startsWith(`${folder}/`))
   return [
@@ -86,6 +93,7 @@ export function sandboxEnv(paths: RunnerSandboxPaths): Record<string, string> {
     ...(paths.sessionGitDir && paths.gitCredentialSocket ? { [SESSION_GIT_ENV]: `${paths.sessionGitDir}:${paths.gitCredentialSocket}` } : {}),
     ...(paths.bashEnvFile ? { [SANDBOX_BASH_ENV_ENV]: paths.bashEnvFile } : {}),
     ...(paths.screenSocketDir ? { [SANDBOX_SCREEN_ENV]: paths.screenSocketDir } : {}),
+    ...(paths.systemsFolder ? { [SANDBOX_SYSTEMS_ENV]: paths.systemsFolder } : {}),
   }
 }
 
@@ -141,6 +149,8 @@ export interface SandboxLauncherOptions {
   env: CommandEnvRules
   /** RUN-09's `limit-run --nproc=<n>` (the engine's child command wrapper); empty where none is set. */
   limitRun: () => readonly string[]
+  /** MCH-12: false for commands that never reach into the company's network, such as the runner's own Git (which has a way of its own, RPO-9). */
+  systems?: false
   /** For tests: the sandbox of a launch (default: one `SessionSandbox` per purpose and session). */
   createSandbox?: (key: { purpose: LaunchPurpose; sessionId?: string; interactive: boolean }) => Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>
   /** Counts and logs each launch (`runner_sandbox_launch_total`, `sandbox.launch_refused`). */
@@ -202,6 +212,8 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         // The screen is for programs that a person or an agent starts, not for the runner's own scripts and tool servers
         ...(req.purpose === 'script' || req.purpose === 'lsp' ? { screen: () => null } : {}),
         gitOf: () => gitOf(req),
+        // The runner finds the person by this name (inner-systems/): a terminal's is whoever opened it, every other command's its session's
+        systems: opts.systems === false || req.purpose === 'script' ? null : SandboxSystems.fromEnv(`${req.purpose === 'terminal' ? 'terminal:' : ''}${req.sessionId ?? ''}`),
         ...(interactive ? { interactive: true } : {}),
         ...(reachesDevServers(req) ? { route: opts.devServerRoute!(req.sessionId ?? null, () => ownSockets.get(key) ?? []) } : {}),
       })

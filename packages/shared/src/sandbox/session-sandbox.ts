@@ -21,6 +21,7 @@ import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandbox
 import { gitWriteFolders, threadWorktreeTop } from './git-folders.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
+import { SandboxSystems } from './systems.ts';
 
 export interface SandboxStatus {
   /** The user's setting. */
@@ -147,6 +148,11 @@ export interface SessionSandboxOptions {
    * workspace's dev servers, for a command that asked for them). Only where the proxy is the command's one way out.
    */
   route?: EgressPortRoute;
+  /**
+   * MCH-12: the systems of the company's network that commands reach through the cloud runner (`systems.ts`), and for
+   * which session. Null: these commands get none. Default: those of `NEXGILE_SANDBOX_SYSTEMS`, for `sessionId`.
+   */
+  systems?: SandboxSystems | null;
   onEgress?(decision: EgressDecision): void;
   log?(message: string): void;
 }
@@ -358,9 +364,11 @@ export class SessionSandbox {
   private proxyStarting: Promise<EgressProxy> | null = null;
   private tcpProxy: Promise<EgressProxy> | null = null;
   private disposed = false;
+  private readonly systems: SandboxSystems | null;
 
   constructor(options: SessionSandboxOptions) {
     this.options = options;
+    this.systems = options.systems === undefined ? SandboxSystems.fromEnv(options.sessionId) : options.systems;
     this.platform = options.platform ?? process.platform;
     this.home = options.homeDir ?? homedir();
   }
@@ -440,13 +448,21 @@ export class SessionSandbox {
     return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
   }
 
+  /** What the proxy reaches itself: the workspace's dev servers, for commands that asked for them, and the systems of the company's network. */
+  private routeOf(own: EgressPortRoute | undefined): { route?: EgressPortRoute } {
+    const routes = [own, this.systems?.route].filter(route => route !== undefined);
+    const first = (host: string, port: number) => routes.find(route => route.matches(host, port));
+    if (routes.length < 2) return routes[0] ? { route: routes[0] } : {};
+    return { route: { matches: (host, port) => first(host, port) !== undefined, open: target => first(target.host, target.port)!.open(target) } };
+  }
+
   private async ensureProxy(backend: SandboxBackendKind | 'tcp'): Promise<EgressProxy> {
     if (this.proxy) return this.proxy;
     if (!this.proxyStarting) {
       const base = this.ensureBaseDir();
       const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
       this.proxyStarting = startEgressProxy(listen, {
-        ...(this.options.route ? { route: this.options.route } : {}),
+        ...this.routeOf(this.options.route),
         isAllowed: (host, port) => this.egressAllowed(host, port),
         onDecision: (decision) => {
           this.options.onEgress?.(decision);
@@ -496,6 +512,8 @@ export class SessionSandbox {
     const git = this.cloudGitPaths(workingDir);
     if (!extra.cwdReadOnly) writable.push(...git.writable);
     readable.push(...git.readable, ...this.skillFolders(), ...this.worktreePaths(workingDir));
+    const systems = network === 'limited' && backend.kind === 'bwrap' ? this.systems?.forSandbox() : null;
+    if (systems) readable.push(systems.shared);
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
@@ -541,6 +559,7 @@ export class SessionSandbox {
       runtimeDirs: egress?.kind === 'unix' ? runtimeDirsOf(egress.runtime) : [],
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
+      ...(systems ? { systems } : {}),
     });
     const bashEnv = process.env[SANDBOX_BASH_ENV_ENV];
     if (bashEnv) plan.env.BASH_ENV = bashEnv;
@@ -565,6 +584,7 @@ export class SessionSandbox {
   getEgressProxyPort(): Promise<number> {
     if (this.disposed) return Promise.reject(new Error('Session sandbox was closed'));
     this.tcpProxy ??= startEgressProxy({ port: 0 }, {
+      ...this.routeOf(undefined),
       isAllowed: (host, port) => this.egressAllowed(host, port),
       onDecision: (decision) => {
         this.options.onEgress?.(decision);
