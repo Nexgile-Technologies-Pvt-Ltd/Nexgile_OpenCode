@@ -547,7 +547,8 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
 
 /**
  * WI-2: the changes of a planning proposal, one row per item: its key (a link to it) and title, what happens to it (the
- * phase it goes in, out of its phase, canceled, or merged into the item kept) and the agent's reason.
+ * phase it goes in, out of its phase, canceled, or merged into the item kept) and the agent's reason. WLK-6: lines for its Done when
+ * stand below, each as it will be written, so that a person reads them before they press.
  */
 function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<AgentChatProposal, { kind: 'work_item_changes' }>; place: ChatPlace | null; onFollow?(): void }) {
   const { t } = useTranslation()
@@ -568,7 +569,17 @@ function ProposedItemChanges({ proposal, place, onFollow }: { proposal: Extract<
           <span className={c.cancel ? 'font-medium text-destructive' : 'font-medium'} data-proposal-change-what="">
             {itemChangeLine(c, t)}
           </span>
-          <br />
+          {c.addDoneWhen ? (
+            <ul className="my-1 flex min-w-0 list-disc flex-col gap-0.5 pl-5" data-proposal-change-lines="">
+              {c.addDoneWhen.map((line, i) => (
+                <li key={i} className="break-words">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <br />
+          )}
           <span className="text-foreground/70" data-proposal-change-reason="">
             {c.reason}
           </span>

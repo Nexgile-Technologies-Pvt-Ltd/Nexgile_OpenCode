@@ -168,3 +168,8 @@
   .shell-bar { padding-inline: .5rem; column-gap: .25rem; }
   .shell-brand:has(> .shell-beta) .shell-name { display: none; }
 }
+
+/* The smallest window has no room for the name of the product beside the search of Specs (EAS-5): the sign stays, and the header is one line. */
+@media (max-width: 22rem) {
+  .shell-bar:has([data-header-search]) .shell-name { display: none; }
+}

@@ -2253,14 +2253,20 @@ time; `next` is the `cursor` of the rest). What a page and a comment say is data
 ### `propose_work_item_changes`
 
 Write, Ask the agent turns only (WI-2, [skills.md](skills.md#phase-planning)). Proposes changes of 1 to 100 work items
-of the chat's project at once, for the built-in skills **Phase planning** and **Duplicate check**. Each change names an
+of the chat's project at once, for the built-in skills **Phase planning** and **Duplicate check**, and for the criteria
+that a person asks for. Each change names an
 `item` (its key or id) and a `reason` (one line, at most 300 characters), and exactly one of:
 
 - `phase`: the phase it goes in (a phase's name or id, from `list_work_items`' `phases`), or `null` to take it out of
   its phase;
 - `cancel: true`, with `duplicateOf` (another item's key or id) when the item is a duplicate: applying cancels it and
   adds a note to both items' discussions ("Canceled as a duplicate of BOOK-7: the work goes on there." and "BOOK-24 was
-  canceled as a duplicate of this item.").
+  canceled as a duplicate of this item.");
+- `addDoneWhen` (WLK-6): 1 to 10 lines of at most 300 characters for the item's **Done when**. They are written behind
+  the lines that stand there when the person applies them, without those that are there already, so an item that somebody
+  changed since is no reason to refuse. Applying answers 409 `conflict` when the item was canceled since
+  (`item_canceled`) or has no room for them any more (`done_when_full`). A line that the item has already, and more
+  lines than its Done when holds, are refused when they are proposed. Read the project's writing rules for work items first.
 
 Nothing changes now: the person reads the list under the answer and presses **Apply changes**, which sets the phases
 with the bulk edit of the work items list (one edit per phase) and cancels the others, as the person, all in one
@@ -3563,6 +3569,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   (a duplicate merged into the item kept) of up to 100 work items, applied when the person presses **Apply changes**.
   Kill switch `specs.agent_work_item_changes`. `list_work_items`' items have `phase` and `waitsFor` when they have
   them, and with `project` the answer has the project's `phases` in order (with the `current` one).
+- **2026-12 (WLK-6):** `propose_work_item_changes` takes `addDoneWhen`, lines for the **Done when** of an item that is there.
 - **2026-12 (UX-1):** `propose_wireframe`, a write tool of the Ask the agent chat only: a self-contained HTML wireframe
   stored with the document and suggested as an embed, each change a new version replacing the embed. Kill switch
   `specs.agent_wireframes`. The request body of `POST /mcp` may now hold 2 MB (it was 1 MB), so a 1 MB page fits.
