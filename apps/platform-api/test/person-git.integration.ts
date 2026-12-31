@@ -171,6 +171,9 @@ describe('asking people to link an account', () => {
     expect((await g.w.call(g.members.owner, 'POST', REMIND())).body).toEqual({ people: 2 })
     expect((await asked()).slice(-2).map((a) => a.userId).sort()).toEqual([g.members.owner.userId, g.members.admin.userId].sort())
     expect((await g.w.call(g.members.owner, 'POST', REMIND())).body).toEqual({ people: 0 })
+    // "twice" is for each organisation: a key is kept once for a person over all of theirs, so it names this one
+    const keys = (await g.w.t.admin`select dedupe_key as key from notifications where type = 'git.account_needed'`) as Array<{ key: string }>
+    expect(keys.every(({ key }) => key.startsWith(`git.account_needed:${g.org.id}:`))).toBe(true)
     for (const who of [g.members.editor, g.members.viewer]) expect((await g.w.call(who, 'POST', REMIND())).status).toBe(403)
     await choose('bot')
     expect((await g.w.call(g.members.admin, 'POST', REMIND())).status).toBe(409)
