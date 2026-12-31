@@ -86,6 +86,9 @@ test('over all systems, a task in the words of an office finds an action that do
     ['run an automation', ['n8n/start-workflow']], ['einen Workflow in n8n starten', ['n8n/start-workflow']], ['hand it over to n8n', ['n8n/start-workflow']], ['is the automation done', ['n8n/read-run']], ['auf das Ende eines Workflows warten', ['n8n/read-run']],
     ['which workflows failed today', ['n8n/list-runs']], ['fehlgeschlagene Läufe', ['n8n/list-runs']], ['which automations are there', ['n8n/list-workflows']], ['welche Automatisierungen gibt es', ['n8n/list-workflows']],
     ['what does this automation do', ['n8n/read-workflow']], ['switch an automation off', ['n8n/turn-off']], ['Automatisierung einschalten', ['n8n/turn-on']],
+    // contents of a website
+    ['correct a text on our website', ['contentful/change-entry']], ['Text auf der Website berichtigen', ['contentful/change-entry']], ['publish a blog post in Contentful', ['contentful/publish-entry']], ['which translation is missing', ['contentful/read-entry']],
+    ['draft a news item for the website', ['contentful/make-entry']], ['Bild in die Medienbibliothek legen', ['contentful/put-asset']], ['take a page of the website offline', ['contentful/take-back-entry']], ['Seite der Website finden', ['contentful/find-entries']],
     // research
     ['find papers about agents', ['arxiv/find-papers']], ['wissenschaftliche Artikel suchen', ['arxiv/find-papers']], ['read a paper as text', ['arxiv/read-paper']], ['was ist neu auf arXiv', ['arxiv/newest-papers']], ['newest papers in a subject', ['arxiv/newest-papers']],
     ['who wrote this paper', ['arxiv/read-paper-facts']], ['Fachgebiete von arXiv', ['arxiv/list-subjects']], ['top stories on Hacker News', ['hacker-news/top-stories']], ['Kommentare auf Hacker News lesen', ['hacker-news/read-story']],

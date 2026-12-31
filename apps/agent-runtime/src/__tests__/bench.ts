@@ -38,6 +38,7 @@ import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startA
 import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, deleteConnection, endSettingProposal, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
+import { contentfulToken, DEV_CONTENTFUL } from '../../../../infra/dev/fake-apps/contentful.ts'
 import { n8nKey, n8nPassphrase } from '../../../../infra/dev/fake-apps/n8n.ts'
 import { HelpDoors, type ToldDoor } from '../help-doors.ts'
 import { helpLooks } from '../hosted/help.ts'
@@ -1111,11 +1112,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       google: { url: apps.url, key: APPS_ENV.GOOGLE_KEY! },
       messages: { url: apps.url, discord: DEV_DISCORD_BOT.token, channel: DISCORD_CHANNELS.general, calendly: calendlyToken('mia') },
       work: {
-        url: apps.url, atlassian: DEV_JIRA.cloud, jiraHost: DEV_JIRA.host, confluenceHost: DEV_CONFLUENCE.host, asana: DEV_ASANA.workspace, clickup: CLICKUP_WORKSPACE, trello: DEV_TRELLO.key,
+        url: apps.url, atlassian: DEV_JIRA.cloud, jiraHost: DEV_JIRA.host, confluenceHost: DEV_CONFLUENCE.host, asana: DEV_ASANA.workspace, clickup: CLICKUP_WORKSPACE, trello: DEV_TRELLO.key, contentful: DEV_CONTENTFUL.fabrikam,
         keys: {
           jira: jiraToken('mia', true), 'jira-data-center': jiraToken('mia', false), confluence: confluenceToken('mia', true), 'confluence-data-center': confluenceToken('mia', false), github: githubToken('mia'),
           linear: linearKey('mia'), asana: asanaToken('mia'), trello: trelloToken('mia'), clickup: clickupToken('mia'), notion: notionToken('connection'), 'google-maps': VISIT_KEYS.MAPS_KEY, apollo: VISIT_KEYS.APOLLO_KEY, instantly: SOCIAL_KEYS.INSTANTLY_KEY,
-          n8n: n8nKey(), 'n8n-passphrase': n8nPassphrase(),
+          contentful: contentfulToken(), n8n: n8nKey(), 'n8n-passphrase': n8nPassphrase(),
         },
         // the app of the company at each, with which an administrator agrees over there
         apps: {

@@ -10,6 +10,7 @@ export const ROUNDS: Readonly<Record<string, () => Promise<Round>>> = {
   clickup: async () => (await import('./clickup.ts')).clickup,
   confluence: async () => (await import('./confluence.ts')).confluence,
   'confluence-data-center': async () => (await import('./confluence.ts')).confluence,
+  contentful: async () => (await import('./contentful.ts')).contentful,
   discord: async () => (await import('./discord.ts')).discord,
   docusign: async () => (await import('./docusign.ts')).docusign,
   dropbox: async () => (await import('./dropbox.ts')).dropbox,

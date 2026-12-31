@@ -520,7 +520,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
             continue
           }
           const names = [...says.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
-          const body = names.reduce<Json | undefined>((value, name, index) => withAt(value, [...place, name], `word ${index}`), undefined)
+          const body = names.reduce<Json | undefined>((value, name, index) => withAt(value, [...place, ...name.split('.').map((step) => (/^\d+$/.test(step) ? Number(step) : step))], `word ${index}`), undefined)
           const outcome = await askOf(connect(() => ({ status: 400, body })).connector, id, call())
           expect((outcome as { message: string }).message).toContain(names.reduce((text, name, index) => text.replace(`{${name}}`, `word ${index}`), says))
         }

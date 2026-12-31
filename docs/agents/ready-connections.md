@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-41 systems with 1171 actions, of which 487 only read and 684 change something, and 112 starts.
+42 systems with 1188 actions, of which 493 only read and 695 change something, and 112 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [ClickUp](work-systems.md#clickup) | 6 | 11 | 4 | A made-up service |
 | [Confluence](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
 | [Confluence Data Center](work-systems.md#confluence) | 8 | 11 | 3 | A made-up service |
+| [Contentful](content-systems.md#contentful) | 6 | 11 | 0 | A made-up service |
 | [Discord](message-systems.md#discord) | 1 | 1 | 0 | A made-up service |
 | [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
@@ -490,7 +491,7 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 | `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `before` holds the words that stand there now when `text` takes their place, so people see both below each other. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
 | `people`, `records` | To how many people it goes, how many records it changes |
 | `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `bounced` (mail to them comes back), `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already`, `not_checked` (nobody has checked their address), `in_another` (such as another sequence of mails) |
-| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `begins`, `ends`, `runs_already` (what of the same kind runs at this moment), `keeps` (the version that stays in the history) |
+| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `not_public` (what a text leads to although the public does not see it yet), `begins`, `ends`, `runs_already` (what of the same kind runs at this moment), `keeps` (the version that stays in the history) |
 | `rights` | For a change of who may open something: `who`, `about` (such as the people of a group), and what they may do `before` and `after`: `read`, `change`, `own`, the name that the system has for it, or `null` for nothing. Everybody who may open it stands here, those with a difference first, and it is shown as a table |
 | `versions` | For a file that goes back to an older version: the one of now and that one, each with who made it, when, and the comment |
 

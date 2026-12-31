@@ -57,7 +57,7 @@ interface Systems {
   todoist: { url: string; key: string }
   google: { url: string; key: string }
   messages: { url: string; discord: string; channel: string; calendly: string }
-  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; keys: Record<string, string>; apps: Record<string, [client: string, secret: string]> }
+  work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; contentful: string; keys: Record<string, string>; apps: Record<string, [client: string, secret: string]> }
   microsoft: { url: string; client: string; key: string; tenant: string }
   docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
@@ -1104,6 +1104,10 @@ const WORK: Array<{ app: string; key: string; /** What else the secret has, and 
   { app: 'google-maps', key: 'API key', fields: () => ({ 'Google Cloud project': 'acme-maps-2027' }), read: ['find-address', { address: 'Domkloster 4, 50667 Köln' }] },
   { app: 'apollo', key: 'API key', read: ['find-saved-companies', { name: 'Northwind' }] },
   { app: 'instantly', key: 'API key', read: ['find-campaigns', { name: 'Spring' }] },
+  {
+    app: 'contentful', key: 'Personal access token of a service account', fields: ({ contentful }) => ({ 'What stands behind "app."': 'contentful.com', 'Number of the space': contentful, 'The environments that it may use': 'master' }),
+    read: ['find-entries', { words: 'opening' }],
+  },
   { app: 'n8n', key: 'API key', also: ['Passphrase that signs the start of a workflow', 'n8n-passphrase'], fields: () => ({ 'Address of your n8n': 'fabrikam.app.n8n.cloud' }), read: ['list-workflows', { words: 'order' }] },
 ]
 for (const { app, key, also, fields, read: [action, input] } of WORK) {

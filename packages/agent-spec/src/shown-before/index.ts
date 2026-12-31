@@ -15,9 +15,9 @@ export type LeftOut = (typeof LEFT_OUT)[number]
 /**
  * What a person reads beside the text, each with a value: the record that it belongs to, where it is written down, the template that it was made
  * from, the files of the system that go with it, which version stays in the history, what is there already and is taken, what is made anew, who has it afterwards, where it stands, who can see it, when it goes out, until when the system takes it,
- * what it costs, how much of that is left before, the branch or the campaign into which it goes, which value of the text is not there for how many of those who get it, when something begins and ends that takes days, and what of the same kind runs already.
+ * what it costs, how much of that is left before, the branch or the campaign into which it goes, which value of the text is not there for how many of those who get it, when something begins and ends that takes days, what of the same kind runs already, and what it leads to although the public does not see that yet.
  */
-export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already'] as const
+export const SHOWN_FACTS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public'] as const
 export type ShownFact = (typeof SHOWN_FACTS)[number]
 /** Those whose value can be a moment, so it is written as people read a time. */
 const SHOWN_TIMES: readonly string[] = ['at', 'until', 'begins', 'ends'] satisfies ShownFact[]

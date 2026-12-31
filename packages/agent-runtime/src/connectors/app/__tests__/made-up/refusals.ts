@@ -39,6 +39,7 @@ const graph = (type: string, message: string): Pick<Refusal, 'status' | 'body'> 
 /** https://linear.app/developers/graphql#error-handling: `userPresentableMessage` is for a person, and `message` for a programmer. */
 const linear = (status: number, code: string, message: string, said: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { data: null, errors: [{ message, extensions: { code, type: code.toLowerCase().replaceAll('_', ' '), userPresentableMessage: said } }] } })
 const clickup = (status: number, ECODE: string, err: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: { err, ECODE } })
+const contentful = (status: number, id: string, message: string, details?: Json) => ({ status, body: { requestId: '85f-5fc7-6c80-0a1a-ad3e', sys: { type: 'Error', id }, message, ...(details !== undefined && { details }) } })
 const notion = (status: number, code: string, message: string, more: JsonObject = {}): Pick<Refusal, 'status' | 'body'> => ({ status, body: { object: 'error', status, code, message, ...more } })
 type Means = Refusal['means']
 /** One line of a list: the code, what it means, its status and the words. */
@@ -299,6 +300,20 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   ] as const).map(([code, means, status, said, subcode, message]) => ({ entry: `codes.${code}`, status, body: { error: { message, type: 'OAuthException', code: said, ...(subcode !== undefined && { error_subcode: subcode }), fbtrace_id: 'A-made-up' } }, means })).concat([
     { entry: 'not a professional account', status: 400, body: { error: { message: '(#10) The Instagram account is not a professional account.', type: 'OAuthException', code: 10, fbtrace_id: 'A-made-up' } }, means: 'server_refused' } as never,
   ]),
+  // https://www.contentful.com/developers/docs/references/errors/
+  contentful: [
+    { entry: 'codes.AccessTokenInvalid', ...contentful(401, 'AccessTokenInvalid', 'The access token you sent could not be found or is invalid.'), means: 'sign_in_needed' },
+    { entry: 'codes.AccessDenied', ...contentful(403, 'AccessDenied', 'Forbidden'), means: 'not_allowed' },
+    { entry: 'codes.NotFound', ...contentful(404, 'NotFound', 'The resource could not be found.'), means: 'not_found' },
+    { entry: 'codes.VersionMismatch', ...contentful(409, 'VersionMismatch', ''), means: 'version_changed' },
+    { entry: 'codes.ValidationFailed', ...contentful(422, 'ValidationFailed', 'Validation error', { errors: [{ name: 'required', path: ['fields', 'title', 'de-DE'], details: 'The property "title" is required here' }] }), means: 'server_refused' },
+    { entry: 'codes.UnresolvedLinks', ...contentful(422, 'UnresolvedLinks', 'Validation error', { errors: [{ name: 'notResolvable', path: ['fields', 'author', 'en-US'], link: { type: 'Link', linkType: 'Entry', id: 'nobody' } }] }), means: 'server_refused' },
+    { entry: 'codes.InvalidEntry', ...contentful(422, 'InvalidEntry', 'Validation error'), means: 'server_refused' },
+    { entry: 'codes.UnknownField', ...contentful(422, 'UnknownField', 'A field that was sent is unknown.'), means: 'server_refused' },
+    { entry: 'codes.BadRequest', ...contentful(400, 'BadRequest', 'The body of your request must contain a valid JSON object'), means: 'server_refused' },
+    { entry: 'codes.InvalidQuery', ...contentful(400, 'InvalidQuery', 'The query you sent was invalid.'), means: 'server_refused' },
+    { entry: 'codes.RateLimitExceeded', ...contentful(429, 'RateLimitExceeded', 'You have exceeded the rate limit of the Organization this Space belongs to by making too many API requests within a short timespan.'), headers: { 'X-Contentful-RateLimit-Reset': '1' }, means: 'too_many_calls' },
+  ],
   // https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow: "then `reason` is `review_required` and `versionId` is present"
   n8n: [{ entry: 'codes.review_required', status: 409, body: { message: 'This version needs a review before it can be published.', reason: 'review_required', versionId: 'e4c4c91a-76d7-4e8a-a15e-02e7822e44c5' }, means: 'server_refused' }],
   // https://developer.instantly.ai/api-reference/campaign/create-campaign: a field that is wrong or does not exist

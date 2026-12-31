@@ -10,6 +10,7 @@ export const COPY_RECORDS: Readonly<Record<string, () => Promise<CopyRecord>>> =
   clickup: async () => (await import('./clickup.json', { with: { type: 'json' } })).default,
   confluence: async () => (await import('./confluence.json', { with: { type: 'json' } })).default,
   'confluence-data-center': async () => (await import('./confluence-data-center.json', { with: { type: 'json' } })).default,
+  contentful: async () => (await import('./contentful.json', { with: { type: 'json' } })).default,
   discord: async () => (await import('./discord.json', { with: { type: 'json' } })).default,
   docusign: async () => (await import('./docusign.json', { with: { type: 'json' } })).default,
   dropbox: async () => (await import('./dropbox.json', { with: { type: 'json' } })).default,

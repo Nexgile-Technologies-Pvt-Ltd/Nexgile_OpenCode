@@ -63331,6 +63331,7 @@
   "studio.try.comes.fact.lacks": "Without a value: {{value}}",
   "studio.try.comes.fact.left": "Left before this: {{value}}",
   "studio.try.comes.fact.makes": "Makes new: {{value}}",
+  "studio.try.comes.fact.not_public": "Leads to {{value}}, which is not public",
   "studio.try.comes.fact.runs_already": "Runs already: {{value}}",
   "studio.try.comes.fact.seen_by": "Seen by {{value}}",
   "studio.try.comes.fact.stands_in": "Stands in {{value}}",

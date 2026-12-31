@@ -9041,6 +9041,7 @@
   "inbox.comes.fact.lacks": "Without a value",
   "inbox.comes.fact.left": "Left before this",
   "inbox.comes.fact.makes": "Makes new",
+  "inbox.comes.fact.not_public": "Leads to, and is not public",
   "inbox.comes.fact.runs_already": "Runs already",
   "inbox.comes.fact.seen_by": "Seen by",
   "inbox.comes.fact.stands_in": "Stands in",

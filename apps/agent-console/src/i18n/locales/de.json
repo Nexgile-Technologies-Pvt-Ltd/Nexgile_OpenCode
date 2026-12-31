@@ -9041,6 +9041,7 @@
   "inbox.comes.fact.lacks": "Ohne Wert",
   "inbox.comes.fact.left": "Davor noch übrig",
   "inbox.comes.fact.makes": "Legt neu an",
+  "inbox.comes.fact.not_public": "Führt zu, und ist nicht öffentlich",
   "inbox.comes.fact.runs_already": "Läuft schon",
   "inbox.comes.fact.seen_by": "Sichtbar für",
   "inbox.comes.fact.stands_in": "Steht in",

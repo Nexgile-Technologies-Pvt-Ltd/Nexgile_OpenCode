@@ -1177,7 +1177,7 @@ message Approval {
 
     message Fact {
       // One of: belongs_to, written_down_at, from_template, with_files, keeps, takes, makes, goes_to, stands_in,
-      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already.
+      // seen_by, at, until, costs, left, into, lacks, begins, ends, runs_already, not_public.
       string kind = 1;
       string value = 2;
     }

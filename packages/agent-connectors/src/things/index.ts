@@ -19,6 +19,7 @@ export const THINGS = {
   'a file': 'eine Datei',
   'a goal': 'ein Ziel',
   'a hotel that is not too far away': 'ein Hotel, das nicht zu weit weg ist',
+  'a kind of content with this name': 'eine Inhaltsart mit diesem Namen',
   'a kind of date': 'eine Terminart',
   'a kind of day off that is counted in days': 'eine Abwesenheitsart, die in Tagen zählt',
   'a kind of day off that needs no reason': 'eine Abwesenheitsart, die keinen Grund braucht',
