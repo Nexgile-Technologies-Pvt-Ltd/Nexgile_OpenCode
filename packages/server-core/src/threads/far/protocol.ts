@@ -14,6 +14,7 @@
  * - **The workspace hands on** (`Note`): each has a number, is on the workspace's disk before it is sent, and is sent until the machine says
  *   that it did it (`done`). The machine keeps on its disk which one it did last.
  */
+import { CodedError, formatAttachmentBytes } from '@nexgile/shared/protocol'
 import type { ProjectChatEntry, ThreadRecord, ThreadReport } from '@nexgile/shared/threads'
 import type { Message } from '@nexgile/core/types'
 import type { CredentialId, StoredCredential } from '@nexgile/shared/credentials'
@@ -27,6 +28,15 @@ import type { WorkHead } from './work'
 export const FILE_PART_BYTES = 3 * 1024 * 1024
 /** How much of the chats goes in one message. */
 export const CHAT_PART_CHARS = 2 * 1024 * 1024
+
+/** What a page's call, or its answer, may be at most: a message of the line has 8 MiB, with what is around it. */
+const CALL_MAX_BYTES = 8 * 1024 * 1024 - 64 * 1024
+
+/** Refuses what is too large for one message, by the code that a page knows from its own connection: a file is then brought by `file:exportTransfer`. */
+export function fitsTheLine(value: unknown): void {
+  const size = Buffer.byteLength(JSON.stringify(value) ?? '')
+  if (size > CALL_MAX_BYTES) throw new CodedError('TRANSFER_TOO_LARGE', `This is ${formatAttachmentBytes(size)}, more than one message can carry to or from the machine of a thread (${formatAttachmentBytes(CALL_MAX_BYTES)}).`, { size, limit: CALL_MAX_BYTES })
+}
 
 export interface Person { userId: string; name: string | null; role: 'owner' | 'editor' | 'viewer' }
 

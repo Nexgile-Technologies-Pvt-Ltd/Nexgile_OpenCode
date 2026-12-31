@@ -244,6 +244,7 @@ describe('runPreToolUseChecks', () => {
             workspaceRootPath: '/test/workspace',
             activeSourceSlugs: ['linear'],
           },
+          triesOnScreen: false,
         }
       );
     });

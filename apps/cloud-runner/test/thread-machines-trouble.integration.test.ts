@@ -7,12 +7,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { THREAD_PERSON_SAID_KEPT, type ThreadRecord } from '@nexgile/shared/threads'
-import { doesWhatIsWritten, REPO, ThreadMachinesWorld, threadMachinesSkip, VICTOR } from '../src/__tests__/helpers/thread-machines-world.ts'
+import { doesWhatIsWritten } from '../src/__tests__/helpers/does-what-is-written.ts'
+import { REPO, ThreadMachinesWorld, threadMachinesSkip, VICTOR } from '../src/__tests__/helpers/thread-machines-world.ts'
 
 if (threadMachinesSkip) console.log(`thread-machines-trouble.integration.test: skipped, ${threadMachinesSkip}`)
 
 /** Thirty for the numbers of the task's report, some for every other run. */
 const KILLS = Number(process.env.NEXGILE_TEST_KILLS ?? 4)
+/** Of each of five threads; 400 for the numbers of the task's report. */
+const STEPS = Number(process.env.NEXGILE_TEST_STEPS ?? 15)
 
 function randomFrom(seed: number): () => number {
   let a = seed
@@ -156,25 +159,25 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
     expect(running).toMatchObject({ owner: `thread-app-${thread.id}`, chat })
     // It is asked, which knows the apps in its sandboxes: this test has none, so nothing answers there (`thread-machines.e2e.ts` has them)
     const asked = () => world.lineCalls.filter(({ to, kind }) => to === 'machine' && kind === 'app').length
-    expect(await world.askPreviews('home', 'previews:describe', { port, sessionId: chat })).toEqual({ state: 'no_listener' })
+    expect(await world.askPreviews<unknown>('home', 'previews:describe', { port, sessionId: chat })).toEqual({ state: 'no_listener' })
     expect(asked()).toBe(1)
 
     const day = Date.now() + 86_400_000
     const app = { port, owner: `thread-app-${thread.id}`, chat }
-    expect(await world.askPreviews('home', 'previews:link', { ...app, url: 'https://quiet-otter-12.previews.example.test/', until: day, sharedUntil: day })).toEqual({ state: 'kept' })
+    expect(await world.askPreviews<unknown>('home', 'previews:link', { ...app, url: 'https://quiet-otter-12.previews.example.test/', until: day, sharedUntil: day })).toEqual({ state: 'kept' })
     expect((await world.thread('Shares'))!.preview).toMatchObject({ url: 'https://quiet-otter-12.previews.example.test/' })
     // Nobody uses it any more: it sleeps, and is not over
     await call('threads:stopApp', thread.id)
     await until(() => world.rests.find(rest => rest.threadId === thread.id), 60_000)
     expect(world.rests.filter(rest => rest.threadId === thread.id)).toEqual([{ threadId: thread.id, how: 'stop' }])
     await world.until('Shares', th => !!th.machine?.asleep, 'its sleep')
-    expect(await world.askPreviews('home', 'previews:describe', { port, sessionId: chat })).toEqual({ state: 'no_listener' })
+    expect(await world.askPreviews<unknown>('home', 'previews:describe', { port, sessionId: chat })).toEqual({ state: 'no_listener' })
     expect(asked()).toBe(1)
-    expect(await world.askPreviews('home', 'previews:start', app)).toMatchObject({ state: 'unknown' })
+    expect(await world.askPreviews<unknown>('home', 'previews:start', app)).toMatchObject({ state: 'unknown' })
 
     // A visitor came: the platform wakes that machine and asks it for the app
     await world.wakeMachine(thread.id)
-    expect(await world.askPreviews({ threadId: thread.id }, 'previews:start', app)).toMatchObject({ state: 'starting' })
+    expect(await world.askPreviews<unknown>({ threadId: thread.id }, 'previews:start', app)).toMatchObject({ state: 'starting' })
     expect(await until(() => fetch(`http://127.0.0.1:${port}`).then(answer => answer.text(), () => undefined))).toBe('an app')
     expect((await world.thread('Shares'))!.preview?.url).toBe('https://quiet-otter-12.previews.example.test/')
     // Nobody may open it any more: now the machine is over
@@ -263,4 +266,28 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
     // Each on a branch of its own
     expect(new Set(world.gh.state.pullsOf(REPO).map(p => p.head)).size).toBe(world.gh.state.pullsOf(REPO).length)
   }, 240_000)
+  it(`five threads work at the same time with ${STEPS} steps each, and the page has each step once and within two seconds`, async () => {
+    for (const [id, machine] of world.machines) if (machine.state === 'running') await world.sleep(id)
+    world.max = 8
+    const names = ['one', 'two', 'three', 'four', 'five'].map(name => `Steps ${name}`)
+    // Each step says when it was
+    const steps = Array.from({ length: STEPS }, (_, i) => `RUN echo "step ${i} at $(date +%s%3N)"`).join(' // ')
+    await world.say(`Please.\n${names.map(name => `START ${name} :: ${steps} // REPORT ${name} is done.`).join('\n')}`)
+    const late: number[] = []
+    for (const name of names) {
+      const thread = await world.until(name, reported(`${name} is done.`), 'its report', 60_000 + STEPS * 2_000)
+      const seen = world.olivia.events.filter(e => e.channel === 'session:event').flatMap(({ args, receivedAt }) => {
+        const event = args?.[0] as { type?: string; sessionId?: string; result?: unknown } | undefined
+        const said = event?.type === 'tool_result' && event.sessionId === thread.sessionId ? /step (\d+) at (\d+)/.exec(String(event.result)) : null
+        return said ? [{ step: Number(said[1]), late: receivedAt! - Number(said[2]) }] : []
+      })
+      expect(seen.map(({ step }) => step).sort((a, b) => a - b)).toEqual(Array.from({ length: STEPS }, (_, i) => i))
+      late.push(...seen.map(one => one.late))
+    }
+    late.sort((a, b) => a - b)
+    const at = (share: number) => late[Math.min(late.length - 1, Math.floor(late.length * share))]
+    const slow = late.filter(ms => ms > 2_000).length
+    console.log(`[thread-machines] ${late.length} steps of five threads: p50 ${at(0.5)} ms, p95 ${at(0.95)} ms, p99 ${at(0.99)} ms, most ${late.at(-1)} ms, later than 2 s: ${slow}`)
+    expect(slow / late.length).toBeLessThan(0.01)
+  }, 120_000 + STEPS * 10_000)
 })

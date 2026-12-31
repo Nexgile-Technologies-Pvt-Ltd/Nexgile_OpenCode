@@ -8,7 +8,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ThreadRecord } from '@nexgile/shared/threads'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
-import { doesWhatIsWritten, OLIVIA, REPO, ThreadMachinesWorld, threadMachinesSkip } from '../src/__tests__/helpers/thread-machines-world.ts'
+import { doesWhatIsWritten } from '../src/__tests__/helpers/does-what-is-written.ts'
+import { OLIVIA, REPO, ThreadMachinesWorld, threadMachinesSkip } from '../src/__tests__/helpers/thread-machines-world.ts'
 
 if (threadMachinesSkip) console.log(`thread-machines.integration.test: skipped, ${threadMachinesSkip}`)
 
@@ -60,6 +61,19 @@ for (const own of [true, false]) {
       expect(messages.filter(m => m.isQueued)).toEqual([])
     }, 40_000)
 
+    storyIt('a file that a person sends with a message is where the thread works', async () => {
+      // Larger than one part of what a machine fetches
+      const text = `${'a line of the file\n'.repeat(200_000)}and its end`
+      const file = { type: 'text', path: 'a file.txt', name: 'a file.txt', mimeType: 'text/plain', text, size: text.length }
+      const stored = await world.olivia.invoke<{ storedPath: string }>('file:storeAttachment', one.sessionId, file)
+      const { text: _, ...named } = file
+      await world.olivia.invoke('sessions:sendMessage', one.sessionId, `RUN wc -c < '${stored.storedPath}'; tail -c 7 '${stored.storedPath}'\nREPORT I read the file.`, [{ ...named, storedPath: stored.storedPath }], [stored])
+      await world.until('One', reported('I read the file.'), 'the report')
+      const messages = await world.messages(one.sessionId!)
+      expect(messages.filter(m => m.toolName?.toLowerCase() === 'bash').at(-1)!.toolResult).toContain(`${text.length}\nits end`)
+      expect(messages.findLast(m => m.role === 'user')).toMatchObject({ attachments: [{ name: 'a file.txt' }], author: { id: OLIVIA } })
+    }, 40_000)
+
     storyIt('asks a question and waits for a yes, and the page answers both', async () => {
       await world.tell(one.id, 'ASK Which colour? :: Red | Blue')
       const asked = await world.until('One', th => th.lastReport?.report.outcome === 'blocked' && !th.running, 'the question')
@@ -100,6 +114,14 @@ for (const own of [true, false]) {
       await world.olivia.invoke('terminal:write', one.sessionId, 'echo "$((40 + 2)) $(cat two.txt)"\r')
       const typed = () => world.olivia.events.filter(e => e.channel === 'terminal:data' && e.args?.[0] === one.sessionId).map(e => String(e.args?.[1])).join('')
       await world.until('One', () => typed().includes('42 two, by hand'), 'the answer of its terminal')
+      // What one message cannot carry is said so, and the page fetches it in another way (`file:exportTransfer`)
+      if (own) {
+        await world.olivia.invoke('terminal:write', one.sessionId, 'head -c 9000000 /dev/zero > big && echo "$((40 + 3)) big"\r')
+        await world.until('One', () => typed().includes('43 big'), 'the large file')
+        expect((await world.olivia.request('file:readBinary', join(one.worktree!, 'big'))).error?.code).toBe('TRANSFER_TOO_LARGE')
+        await world.olivia.invoke('terminal:write', one.sessionId, 'rm big && echo "$((40 + 4)) gone"\r')
+        await world.until('One', () => typed().includes('44 gone'), 'its end')
+      }
       await world.olivia.invoke('terminal:close', one.sessionId)
 
       await world.olivia.invoke('projects:saveEnvironment', world.workspace, world.project.slug, { variables: [{ name: 'WORDS', value: 'from the thread' }], runCommand: `exec bun -e 'console.log("It listens."); Bun.serve({ port: Number(process.env.PORT), fetch: () => new Response(process.env.WORDS) })'` })

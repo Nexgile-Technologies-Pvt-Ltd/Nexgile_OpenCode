@@ -16,7 +16,7 @@ import type { HandlerFn, RequestContext } from '../../transport/types'
 import { decodeWire, encodeWire } from '../../transport/codec'
 import { MachineStarts, type FarThreads } from './home'
 import { lineReason } from './line'
-import type { CallAnswer, FarEvent, Person } from './protocol'
+import { fitsTheLine, type CallAnswer, type FarEvent, type Person } from './protocol'
 
 const { threads, sessions, browserPane, browserWorkflow, terminal, file, fs, workbench, sourceControl, git, review, lsp, debug, chatContext } = RPC_CHANNELS
 
@@ -214,10 +214,12 @@ export class FarRouter {
     const wake = there.asleep === 'wake' && person.role !== 'viewer'
     if (!wake && !far.runs(threadId)) return here(ctx, ...args)
     const ms = there.ms ?? 60_000
+    const sent = encodeWire(args) as unknown[]
+    fitsTheLine(sent)
     let answer: CallAnswer
     try {
       answer = await far.doThere<CallAnswer>(place.workspaceId, place.project, threadId, {
-        kind: 'call', client: ctx.clientId, as: person, channel, args: encodeWire(args) as unknown[], timeoutMs: ms,
+        kind: 'call', client: ctx.clientId, as: person, channel, args: sent, timeoutMs: ms,
       }, { person, timeoutMs: ms, wake })
     } catch (error) {
       if (error instanceof MachineStarts) throw error

@@ -227,7 +227,7 @@ describe('the description of a pull request that an agent opened', () => {
       await put(h)
       expect([at, h.state.body.split('It is off once.').length, h.state.body.split('## Summary').length, h.state.edits]).toEqual([at, 2, 2, 1])
     }
-  })
+  }, 30_000) // 30 runners, one after the other: about 4 s on a free machine
 
   it('of a chat: only for the repository of the folder', async () => {
     const h = fake('Done.')

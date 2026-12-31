@@ -25,7 +25,7 @@ import type { GuestThreadRunner } from './guest-runner'
 import { placeKit, type KitPlaces } from './kit'
 import { lineReason, type MachineLine } from './line'
 import { ArrivingPack, partOf, writePack, type PackEntry } from './pack'
-import { FILE_PART_BYTES, type CallAnswer, type FarEvent, type FarFile, type FilesAnswer, type Happening, type HelloAnswer, type HomeMessage, type MachineMessage, type NotKnown, type Note, type NotesAnswer, type Person, type SignIn, type ToldAnswer, type WorkspaceNow } from './protocol'
+import { FILE_PART_BYTES, fitsTheLine, type CallAnswer, type FarEvent, type FarFile, type FilesAnswer, type Happening, type HelloAnswer, type HomeMessage, type MachineMessage, type NotKnown, type Note, type NotesAnswer, type Person, type SignIn, type ToldAnswer, type WorkspaceNow } from './protocol'
 import { GuestState } from './state'
 import { translated, translator, type Translator } from './translate'
 import { checkoutsOf, commitsOf, packWork } from './work'
@@ -614,7 +614,9 @@ export class ThreadGuest {
   private async call({ client, as, channel, args, timeoutMs }: Extract<MachineMessage, { kind: 'call' }>): Promise<CallAnswer> {
     let answer: CallAnswer
     try {
-      answer = { ok: true, result: await this.host.call({ client, as, channel, args, timeoutMs }) }
+      const result = await this.host.call({ client, as, channel, args, timeoutMs })
+      fitsTheLine(result)
+      answer = { ok: true, result }
     } catch (error) {
       const { code, data } = error as { code?: unknown; data?: unknown }
       answer = { ok: false, error: { message: words(error), ...(typeof code === 'string' ? { code } : {}), ...(data !== undefined ? { data } : {}) } }

@@ -59,6 +59,12 @@ describe('where a call of a page is answered', () => {
     expect(sent).toHaveLength(6)
   })
 
+  it('what is too large for one message is refused at once, in the words that a page knows', async () => {
+    await expect(ask(workbench.WRITE_TEXT_FILE, [`${FOLDER}/big.txt`, 'x'.repeat(8 * 1024 * 1024), {}])).rejects.toMatchObject({ code: 'TRANSFER_TOO_LARGE' })
+    expect(sent).toHaveLength(0)
+    expect(await ask(workbench.WRITE_TEXT_FILE, [`${FOLDER}/big.txt`, 'x'.repeat(7 * 1024 * 1024), {}])).toBe('from there')
+  })
+
   it('a text that names a folder is no address: neither long ones, nor what is in a list', async () => {
     expect(await ask(file.READ, [`${FOLDER}/${'x'.repeat(5_000)}`])).toBe('from here')
     expect(await ask(RPC_CHANNELS.lsp.ASK, [{ items: [`${FOLDER}/a`] }])).toBe('from here')
@@ -136,6 +142,14 @@ describe('what a machine opened', () => {
     router.pushed('thr_far', { channel: browserPane.STATE_CHANGED, args: [browser] })
     router.pushed('thr_far', { channel: browserPane.REMOVED, args: ['b1'] })
     expect(await ask(browserPane.CLICK, ['b1'])).toBe('from here')
+  })
+
+  it('a browser that a page opens for a chat is where the chat is, and is known at once', async () => {
+    expect(await ask(browserPane.CREATE, [{ id: 'mine', show: true }])).toBe('from here')
+    answer = () => ({ ok: true, result: encodeWire('b2') })
+    expect(await ask(browserPane.CREATE, [{ show: true, bindToSessionId: 'chat-far' }])).toBe('b2')
+    expect(await ask(browserPane.NAVIGATE, ['b2', 'https://example.com'])).toBe('b2')
+    expect(sent.map(one => [one.message.channel, one.wake])).toEqual([[browserPane.CREATE, true], [browserPane.NAVIGATE, false]])
   })
 
   it('a recording ends where its page began it', async () => {

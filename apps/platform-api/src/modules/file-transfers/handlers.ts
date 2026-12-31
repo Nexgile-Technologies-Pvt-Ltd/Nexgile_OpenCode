@@ -99,6 +99,12 @@ const conflict = (reason: string, message: string, details: Record<string, unkno
 const stateReason = (state: FileTransferState): string =>
   state === 'awaiting_upload' ? 'transfer_not_ready' : state === 'stored' ? 'transfer_stored' : `transfer_${state}`
 
+/** The runner that asks, for its workspace: the files of a thread on a machine of its own come and go through the people of the workspace (MCH-2). */
+const homeOf = (ctx: RequestContext): RunnerPrincipal => {
+  const p = runnerPrincipal(ctx)
+  return { ...p, workspaceId: p.homeWorkspaceId }
+}
+
 export function fileTransferHandlers(deps: AppDeps): {
   'fileTransfers.create': HandlerDef<Routes['fileTransfers.create']>
   'fileTransfers.get': HandlerDef<Routes['fileTransfers.get']>
@@ -244,7 +250,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx, { params, query }) {
         const started = performance.now()
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         const t = await deps.db.withOrg(p.orgId, (tx) => runnerTransfer(tx, p, params.transferId, 'upload'), { name: 'file_transfers.content' })
         if (t.state !== 'stored' || !t.objectId || !t.sha256) {
           failed(ctx, 'upload', stateReason(t.state), { transfer_id: t.id, workspace_id: p.workspaceId, org_id: p.orgId })
@@ -272,7 +278,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       audit: { none: 'the handler writes workspace.file_uploaded, with the person as the actor, in the transaction that claims the transfer' },
       async handle(ctx, { params, body }) {
         const started = performance.now()
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         const at = now()
         const claimed = await deps.db.withOrg(
           p.orgId,
@@ -320,7 +326,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       rateLimit: RUNNER_CREATES,
       audit: { none: 'creating a download stores nothing yet: it is audited as workspace.file_downloaded once its bytes are stored' },
       async handle(ctx, { body }) {
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         if (body.sizeBytes > WORKSPACE_DOWNLOAD_MAX_BYTES) {
           metrics.transfers.inc({ direction: 'download', outcome: 'refused_too_large' })
           throw new ApiError('payload_too_large', `A download can be at most ${WORKSPACE_DOWNLOAD_MAX_BYTES} bytes.`, { details: { maxBytes: WORKSPACE_DOWNLOAD_MAX_BYTES } })
@@ -363,7 +369,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       rateLimit: RUNNER_PIECES,
       audit: { none: 'a part stores nothing visible: the download is audited as workspace.file_downloaded when complete joins its parts' },
       async handle(ctx, { params, bodyStream }) {
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         const t = await deps.db.withOrg(p.orgId, (tx) => runnerTransfer(tx, p, params.transferId, 'download'), { name: 'file_transfers.part_read' })
         if (t.state !== 'awaiting_upload') throw conflict(stateReason(t.state), 'This download already has its bytes.', { state: t.state })
         if (!t.uploadId || !t.uploadObjectId) throw conflict('transfer_completing', 'The parts of this download are being joined.')
@@ -426,7 +432,7 @@ export function fileTransferHandlers(deps: AppDeps): {
       audit: { none: 'the handler writes workspace.file_downloaded, with the person as the actor, in the transaction that adds the object' },
       async handle(ctx, { params, body }) {
         const started = performance.now()
-        const p = runnerPrincipal(ctx)
+        const p = homeOf(ctx)
         const ids = { transfer_id: params.transferId, workspace_id: p.workspaceId, org_id: p.orgId }
         const t = await deps.db.withOrg(p.orgId, (tx) => runnerTransfer(tx, p, params.transferId, 'download'), { name: 'file_transfers.complete_read' })
         // The same complete again (an answer lost on the way back) answers the same.

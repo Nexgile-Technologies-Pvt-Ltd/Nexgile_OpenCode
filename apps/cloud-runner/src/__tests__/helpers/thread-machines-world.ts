@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { RunnerThreadHome, RunnerThreadMachineCall, RunnerThreadMachineRest, RunnerThreadMachineStart, type RunnerThreadMachines } from '@nexgile/platform-client/internal'
 import type { ProjectThreadsState, ThreadRecord } from '@nexgile/shared/threads'
-import { offeredToolName, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from '../../../../electron/e2e/support/fake-llm-server.ts'
+import { startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from '../../../../electron/e2e/support/fake-llm-server.ts'
 import { bareRepoPath } from '../../../../../infra/dev/fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { startFakePlatform, type FakePlatform } from './fake-platform.ts'
@@ -462,55 +462,3 @@ const isRunning = (runner: RunnerProcess | undefined): boolean => !!runner && ru
 const refusal = (status: number, reason: string): Response => Response.json({ error: { code: status === 404 ? 'not_found' : status === 403 ? 'forbidden' : 'conflict', message: `It said ${reason}.`, details: { reason } } }, { status })
 
 const linesOf = (runner: RunnerProcess | undefined, last = 40): string => (runner?.output() ?? 'never ran').split('\n').filter(line => !/"level":"(debug)"|runner\.platform_call|channel_used|Got event: |"component":"(code_index|code_graph|usage)"/.test(line)).slice(-last).map(line => line.replace(/^\{"ts":"[^T]*T([^"]*)".*?"msg":/, '$1 ').replace(/,"(workspace|runner)_id":"[^"]*"/g, '').slice(0, 600)).join('\n')
-
-// ─── The model ───────────────────────────────────────────────────────────────
-
-/**
- * A model that does what is written in what it is told, a line each:
- * - `START <title> :: <task>`: the coordinator starts that thread. ` // ` in the task is a new line.
- * - `RUN <command>`: a thread runs that command.
- * - `PROPOSE <name>`: it makes the file `<name>.txt`, commits and pushes it, and opens the pull request "Add <name>".
- * - `REMEMBER <text>`: it writes that into the memory of its workstream.
- * - `REPORT <words>`: after all of it, it reports that it is finished. With `DELIVER <path>` lines it hands those files over.
- * - `ASK <question> :: <answer> | <answer>`: it reports that it cannot go on without an answer of the person.
- * - `SAY <words>`: it answers with these words. Without one it says what its last tool answered.
- */
-export function doesWhatIsWritten(body: unknown): FakeTurn | undefined {
-  const { tools, messages = [] } = body as { tools?: unknown[]; messages?: Array<{ role: string; content: unknown; tool_calls?: unknown[] }> }
-  if (!tools?.length) return undefined
-  const textOf = (message: { content: unknown } | undefined): string => (typeof message?.content === 'string' ? message.content : ((message?.content ?? []) as Array<{ text?: string }>).map(part => part.text ?? '').join('\n'))
-  const at = messages.findLastIndex(message => message.role === 'user')
-  // What the person said is told to a thread beside its task: the task alone counts
-  const written = messages.slice(0, at + 1).filter(message => message.role === 'user').map(message => textOf(message).replace(/<person_message>[\s\S]*?<\/person_message>/g, ''))
-  // A thread that goes on after its machine stopped does what it was told before that
-  const isTold = (words: string) => /^\s*(START|RUN|PROPOSE|ASK|REMEMBER|REPORT|SAY) /m.test(words)
-  const text = offeredToolName(body, /report_to_project$/) ? written.findLast(isTold) ?? '' : written.at(-1) ?? ''
-  const did = messages.slice(at + 1)
-  const lines = (word: string) => [...text.matchAll(new RegExp(`^\\s*${word} (.+)$`, 'gm'))].map(match => match[1]!)
-  const call = (name: RegExp, args: (line: string) => Record<string, unknown>, word: string) => {
-    const tool = offeredToolName(body, name)
-    return tool ? lines(word).map(line => ({ name: tool, arguments: args(line) })) : []
-  }
-  const first = [
-    ...call(/start_thread$/, (line) => { const [title, task] = line.split(' :: '); return { title, task: task!.replaceAll(' // ', '\n') } }, 'START'),
-    ...call(/^bash$/i, command => ({ command }), 'RUN'),
-    ...call(/project_memory_append$/, note => ({ note }), 'REMEMBER'),
-  ]
-  const report = [
-    ...call(/report_to_project$/, summary => ({ outcome: 'finished', summary, did: summary, delivered: lines('DELIVER') }), 'REPORT'),
-    ...call(/report_to_project$/, (line) => { const [text, answers] = line.split(' :: '); return { outcome: 'blocked', summary: 'It needs an answer.', did: 'It looked.', waits_on: 'An answer', question: { text, suggestions: answers!.split(' | ') } } }, 'ASK'),
-  ]
-  const bash = offeredToolName(body, /^bash$/i)
-  // A push is a command of its own: only then is it the thread's own branch that nobody needs to be asked about
-  const branch = did.flatMap(message => (message.role === 'tool' ? [...textOf(message).matchAll(/^on branch (\S+)$/gm)] : [])).at(-1)?.[1] ?? 'unknown'
-  const propose = bash ? lines('PROPOSE').flatMap(name => [
-    `echo '${name}' > '${name}.txt' && git add -A && git commit -q -m 'Add ${name}' && echo "on branch $(git branch --show-current)"`,
-    `git push -u origin ${branch}`,
-    `gh pr create --head ${branch} --base main --title 'Add ${name}' --body 'By the agent'`,
-  ]) : []
-  const steps = [first, ...propose.map(command => [{ name: bash!, arguments: { command } }]), report].filter(step => step.length)
-  const done = did.filter(message => message.role === 'assistant').length
-  if (steps[done]) return { toolCalls: steps[done] }
-  const said = lines('SAY').join('\n')
-  return said ? { content: said } : did.length ? { content: `It said: ${textOf(did.at(-1)).slice(0, 2_000)}` } : undefined
-}

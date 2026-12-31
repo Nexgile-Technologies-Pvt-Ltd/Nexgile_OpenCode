@@ -297,9 +297,9 @@ describe('the app of a thread', () => {
   it('of a thread that is over does not start; a workstream\'s own run is found by its id', async () => {
     const project = newProject()
     const thread = await threadOf(project)
-    expect(previewThread(thread.id)).toEqual({ isOver: false })
+    expect(previewThread(thread.id)).toEqual({ isOver: false, isElsewhere: false })
     await runner().resolveThread(WS, project.id, thread.id, 'person')
-    expect(previewThread(thread.id)).toEqual({ isOver: true })
+    expect(previewThread(thread.id)).toEqual({ isOver: true, isElsewhere: false })
     expect(previewProjectRun(project.id)).toBeDefined()
     expect(previewProjectRun('no-such')).toBeUndefined()
     await expect(runPreviewThreadApp('thr_gone')).rejects.toThrow('gone')
