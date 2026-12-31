@@ -112,7 +112,7 @@ export function TryProgram({ client, params, version, name, place, program, mayE
       {places.error !== null && <Problem error={places.error} onRetry={places.again} />}
       {(runs.reading && !runs.value) || places.isReading ? <Reading text={t('studio.script.try.reading')} /> : null}
       {runs.value && tests > 0 && tries > 0 && (
-        <Segments
+        <Segments<StudioJudgeTryFrom>
           name="judge-runs" label={t('studio.judges.program.try.which')} value={from} disabled={busy !== null || running} onChange={setWanted}
           options={[['tests', t('studio.judges.program.try.tests')], ['tries', t('studio.judges.program.try.tries')]]}
         />

@@ -7,6 +7,7 @@
  * sentence.
  */
 import { playRunQuestion } from './asked-about-runs.ts'
+import { readBill } from './made-up-bill-reader.ts'
 import { buyer } from './made-up-buyer.ts'
 import { dataTeam } from './made-up-data-clerk.ts'
 import { playHelpDeskOfStore } from './made-up-help-desk.ts'
@@ -284,6 +285,7 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   const booksOfShop = tool('^write-turnover$')
   if (booksOfShop) return playBookkeeper(String(fieldOf(input, 'sales') ?? ''), seen.map(messageText), booksOfShop)
   if (messages.some((message) => message.role !== 'user' && messageText(message).includes('You write for a shop.'))) return say(playShopWriter({ name: String(fieldOf(input, 'name') ?? ''), facts: String(fieldOf(input, 'facts') ?? '') }))
+  if (messages.some((message) => message.role !== 'user' && messageText(message).includes('You read the bills that suppliers send.'))) return say(readBill(String(fieldOf(input, 'bill') ?? '')))
   const [ask, move] = [tool('ask-freight'), tool('move-delivery')]
   if (ask && move) return playDispatcher({ question: String(fieldOf(input, 'question') ?? ''), number: fieldOf(input, 'number') }, seen.map(messageText), { ask, move })
   const listInvoices = tool('list-invoices')

@@ -69,8 +69,8 @@ function Value({ name, value, disabled, problem, onChange, onAway }: { name: str
   const [kind] = useState(() => kindOfValue(value))
   const away = !disabled && <button type="button" onClick={onAway} aria-label={t('studio.judges.form.takeAway', { what: name })} className={SMALL} data-value-away=""><X aria-hidden="true" className="size-4" /></button>
   return (
-    <div className="flex min-w-0 items-start gap-1.5" data-value={name} data-value-kind={kind}>
-      <div className="min-w-0 flex-1">
+    <div className={`flex min-w-0 gap-1.5 ${kind === 'list' || problem ? 'items-start' : 'items-end'}`} data-value={name} data-value-kind={kind}>
+      <div className={`min-w-0 flex-1 ${kind === 'list' ? '' : 'sm:max-w-64'}`}>
         {kind === 'list' ? (
           <Lines
             name={name} label={name} hint={t('studio.judges.program.value.listHint')} addWords={t('studio.judges.program.value.addWord')} nameOf={(number) => t('studio.judges.program.value.word', { name, number })}
@@ -78,14 +78,14 @@ function Value({ name, value, disabled, problem, onChange, onAway }: { name: str
           />
         ) : kind === 'yes_no' ? (
           <Labelled id={id} label={name}>
-            <select id={id} value={String(value)} disabled={disabled} onChange={(event) => onChange(event.target.value === 'true')} className={`${FIELD} h-9 w-full sm:max-w-64`}>
+            <select id={id} value={String(value)} disabled={disabled} onChange={(event) => onChange(event.target.value === 'true')} className={`${FIELD} h-9 w-full`}>
               <option value="true">{t('studio.changes.value.yes')}</option>
               <option value="false">{t('studio.changes.value.no')}</option>
             </select>
           </Labelled>
         ) : (
           <TextField
-            id={id} label={name} value={String(value)} maxLength={P.judgeLine} dir="auto" autoComplete="off" spellCheck={false} disabled={disabled} error={problem ?? null} className="w-full sm:max-w-64"
+            id={id} label={name} value={String(value)} maxLength={P.judgeLine} dir="auto" autoComplete="off" spellCheck={false} disabled={disabled} error={problem ?? null} className="w-full"
             inputMode={kind === 'number' ? 'decimal' : undefined} onChange={(event) => onChange(kind === 'number' ? numberOf(event.target.value) : event.target.value)}
           />
         )}

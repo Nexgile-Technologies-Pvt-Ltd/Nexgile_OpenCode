@@ -174,7 +174,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   const hasPrograms = useGap('sbx', orgId)
   /** The page of a judge that is a program has the whole width: undefined while another one is open, and null for a new one. */
   const program = !hasPrograms ? undefined : place.judge === 'code' ? null
-    : place.file !== null && (programIn(files, model, place.file) !== null || (own?.language ?? null) !== null || hasUnsavedProgram(projectId, place.file)) ? place.file : undefined
+    : place.file !== null && (programIn(files, model, place.file) !== null || hasUnsavedProgram(projectId, place.file)) ? place.file : undefined
   const taken = useMemo(() => new Set([...Object.keys(model.judges), ...(has ?? []).map((one) => one.name), ...(judges ?? []).map((one) => one.name), ...READY.map((one) => one.id)]), [model, has, judges])
   const goOn = useCallback((to: JudgePlace) => navigateShell(hrefOfJudge(to), { replace: true }), [hrefOfJudge])
   useEffect(() => {
@@ -190,7 +190,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
       {isReady && program !== undefined && (program === null && !mayEdit ? <p>{t('studio.errors.notAllowed')}</p> : (
         <ProgramPage
           key={program ?? 'new'} {...{ client, org, project, version, files, model, findings, mayEdit, heading, taken, onMove, onReload }} name={program} own={own} library={judges} backHref={hrefOf({ page: 'judges', isProject: place.isProject })}
-          hrefOfJudge={(judge) => hrefOfJudge({ judge })} hrefOfTry={(tryId) => studioProjectPath(slug, projectId, 'try', { try: tryId })}
+          hrefOfJudge={(judge) => hrefOfJudge({ judge })} hrefOfTry={(tryId) => studioProjectPath(slug, projectId, 'try', { open: tryId })}
           onSaved={(name, title, isMade) => {
             setSaid(t(isMade ? 'studio.judges.did.programMade' : 'studio.judges.did.programSaved', { title }))
             ofProject.again()

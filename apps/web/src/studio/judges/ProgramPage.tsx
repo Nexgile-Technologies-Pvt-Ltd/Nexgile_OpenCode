@@ -14,6 +14,7 @@ import { STUDIO_PROJECT_LIMITS, type StudioJudge, type StudioJudgeInfo, type Stu
 import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { placesOf } from '../changes/both'
 import { LINK } from '../changes/parts'
@@ -211,7 +212,6 @@ export function ProgramPage(props: ProgramPageProps) {
             </div>
           }
         >
-          {!isNew && !saved && !isChanged && <p>{t('studio.judges.unreadable')}</p>}
           {mayEdit && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
               <span className="text-label-sm text-secondary">{t('studio.judges.program.beginWith')}</span>
@@ -238,7 +238,7 @@ export function ProgramPage(props: ProgramPageProps) {
           )}
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex h-96 min-w-0 flex-col overflow-hidden rounded-md border border-[color:var(--border-control)] focus-within:border-accent">
-              <OneFile key={file} ref={editor} file={file} text={text} isLocked={isLocked} findings={found} hints={hints} onText={(next) => put(withText(now(), next))} />
+              <OneFile key={file} ref={editor} file={file} text={text} isLocked={isLocked} findings={found} hints={hints} onText={(next) => { if (next !== textNow(now())) put(withText(now(), next)) }} />
             </div>
             <FoundInFile findings={found.found} onLine={goTo} />
           </div>
@@ -258,7 +258,7 @@ export function ProgramPage(props: ProgramPageProps) {
               <p data-program-moved={isGone ? 'gone' : 'changed'}>{t(isGone ? 'studio.judges.program.gone' : 'studio.judges.program.moved')}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <SecondaryButton type="button" onClick={() => keep({ program: now(), was })} data-stale="mine">{t('studio.judges.staleMine')}</SecondaryButton>
-                <SecondaryButton type="button" onClick={() => { keep(null); setSent(false) }} data-stale="theirs">{t('studio.judges.staleTheirs')}</SecondaryButton>
+                <SecondaryButton type="button" onClick={() => { keep(null); setSent(false); if (isGone) navigateShell(backHref, { replace: true }) }} data-stale="theirs">{t('studio.judges.staleTheirs')}</SecondaryButton>
               </div>
             </Notice>
           )}
@@ -313,8 +313,8 @@ export function ProgramPage(props: ProgramPageProps) {
 function Place({ isOn, children }: { isOn: boolean; children: ReactNode }) {
   const { t } = useTranslation()
   return (
-    <li className={`${BADGE} gap-1 border border-border ${isOn ? '' : 'text-secondary'}`} data-place-on={isOn}>
-      {isOn ? <Check aria-hidden="true" className="size-3.5 text-accent" /> : <Minus aria-hidden="true" className="size-3.5" />}
+    <li className={`${BADGE} gap-1 ${isOn ? 'bg-accent-tint text-accent' : 'bg-sunken text-secondary'}`} data-place-on={isOn}>
+      {isOn ? <Check aria-hidden="true" className="size-3.5" /> : <Minus aria-hidden="true" className="size-3.5" />}
       {children}<span className="sr-only">{t(isOn ? 'studio.changes.value.yes' : 'studio.changes.value.no')}</span>
     </li>
   )

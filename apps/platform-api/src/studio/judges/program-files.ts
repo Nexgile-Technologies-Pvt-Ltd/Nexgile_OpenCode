@@ -23,11 +23,14 @@ export function isUsedElsewhere(files: Texts, path: string, { language, script }
 export const replacedBy = (files: Texts, path: string, here: PackageJudge | null, next?: string): FilesBeside =>
   here?.code && scriptOf(here.code) !== next && !isUsedElsewhere(files, path, here.code) ? [[scriptOf(here.code), null]] : []
 
-/** What the project has set for the program, where the version of the library still has a value with this name and of this kind. */
+/** A list stays a list, and yes or no stays that. A text and a number are one sort: `0.01` can only be written as a text in a package, and `1` is a number. */
+const sortOf = (value: unknown): 'list' | 'yes_no' | 'one' => (Array.isArray(value) ? 'list' : typeof value === 'boolean' ? 'yes_no' : 'one')
+
+/** What the project has set for the program, where the version of the library still has a value with this name and of this sort. */
 function valuesHere(theirs: JudgeValues | undefined, here: PackageJudge | null, from: FromLibrary | null): JudgeValues | undefined {
   if (!theirs) return undefined
   const [mine, before] = [here?.code?.values ?? {}, from?.theirs?.code?.values ?? {}]
-  const isSet = (name: string): boolean => Object.hasOwn(mine, name) && Array.isArray(mine[name]) === Array.isArray(theirs[name]) && typeof mine[name] === typeof theirs[name] && !Bun.deepEquals(mine[name], before[name])
+  const isSet = (name: string): boolean => Object.hasOwn(mine, name) && sortOf(mine[name]) === sortOf(theirs[name]) && !Bun.deepEquals(mine[name], before[name])
   return Object.fromEntries(Object.entries(theirs).map(([name, value]) => [name, isSet(name) ? mine[name]! : value]))
 }
 

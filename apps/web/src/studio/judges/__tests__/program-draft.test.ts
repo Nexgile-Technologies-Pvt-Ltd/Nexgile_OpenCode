@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { bytesOfWords, readPackage, wordsOf, type PackageFiles } from '@nexgile/agent-spec/files'
 import { BEGINNINGS } from '@nexgile/agent-spec/judges'
-import { aboutAgent, begin, beginningOf, filesWith, inLanguage, isProgram, kindOfValue, nameProblem, newName, numberOf, programIn, textNow, withText, withValue, type Program } from '../program-draft'
+import { aboutAgent, begin, beginningOf, emptyProgram, filesWith, firstLine, inLanguage, isProgram, kindOfValue, nameProblem, newName, numberOf, programIn, signOf, textNow, usesName, withText, withValue, type Program } from '../program-draft'
 
 const BILLS = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1/bills')
 const bills = (): Map<string, Uint8Array> => new Map(readdirSync(BILLS, { recursive: true, withFileTypes: true }).filter((item) => item.isFile()).map((item) => join(item.parentPath, item.name))
@@ -101,4 +101,26 @@ test('a new one gets a name of its own', () => {
   expect(newName('Sums are right', new Set(['sums-are-right']))).toBe('sums-are-right-2')
   expect(newName('Суммы', new Set())).toBe('judge')
   expect(newName('x'.repeat(200), new Set()).length).toBeLessThanOrEqual(64)
+})
+
+describe('what the page says of a program', () => {
+  test('a value that the program does not take is named, with the line that takes it', () => {
+    const { draft, texts } = begin('sums', 'python', {})
+    expect(usesName(texts.python!, 'tolerance')).toBe(true)
+    expect(usesName(texts.python!, 'toler')).toBe(false)
+    expect(usesName('def judge(seen, **values):\n    pass\n', 'anything')).toBe(true)
+    expect(firstLine('python', Object.keys(draft.code.values!))).toBe('def judge(seen, tolerance):')
+    expect(firstLine('javascript', ['tolerance', 'words'])).toBe('export function judge(seen, { tolerance, words }) {')
+    expect(firstLine('javascript', [])).toBe('export function judge(seen) {')
+    // the least that runs begins with that line
+    for (const language of ['python', 'javascript'] as const) expect(emptyProgram(language, ['a']).startsWith(firstLine(language, ['a']))).toBe(true)
+  })
+
+  test('another text, another value or another scale is another program than the one that was tried, and another title is not', () => {
+    const one = begin('sums', 'python', {})
+    const sign = signOf(one)
+    expect(signOf({ ...one, draft: { ...one.draft, title: 'Another', description: 'Another' } })).toBe(sign)
+    const others = [withText(one, `${one.texts.python!}\n`), withValue(one, 'tolerance', '0.02'), { ...one, draft: { ...one.draft, scale: 'percent' as const } }, inLanguage(one, 'javascript', {})].map(signOf)
+    expect(new Set([sign, ...others]).size).toBe(5)
+  })
 })
