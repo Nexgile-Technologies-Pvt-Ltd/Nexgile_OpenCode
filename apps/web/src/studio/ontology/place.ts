@@ -52,8 +52,9 @@ export const sameKey = (one: StudioMapKey | null, other: StudioMapKey | null): b
 export const unsentAbout = (projectId: string, key: StudioMapKey): string => `map.${projectId}.${keyText(key)}`
 
 function keyOf(text: string | null): StudioMapKey | null {
-  const [, kind, id] = /^([a-z]+)\/(.{1,64})$/.exec(text ?? '') ?? []
-  return kind && id && among(kind, STUDIO_MAP_KINDS) ? { kind, id } : null
+  const [, kind, id] = /^([a-z]+)\/(.+)$/.exec(text ?? '') ?? []
+  // a variant has the name of its rule and its own: `refund.austria`
+  return kind && id && among(kind, STUDIO_MAP_KINDS) && id.length <= (kind === 'variant' ? 129 : 64) ? { kind, id } : null
 }
 const among = <T extends string>(value: string | null, all: readonly T[]): value is T => (all as readonly (string | null)[]).includes(value)
 
