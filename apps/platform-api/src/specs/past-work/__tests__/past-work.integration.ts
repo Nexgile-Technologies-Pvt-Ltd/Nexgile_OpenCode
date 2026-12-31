@@ -42,12 +42,13 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispat
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, createAgentJobWith, DISPATCH_JOB, registerAgentJobKind } from '../../agent-jobs/service.ts'
 import type { HostMergedRequest, MergedRequestsPage } from '../../repo-sync/git-host.ts'
-import { createProjectDoc } from '../../project-docs.ts'
+import { createProjectDoc, updateProjectDoc } from '../../project-docs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../store.ts'
 import { PAST_WORK_COLLECT_JOB, registerCollect } from '../collect.ts'
 import { pastWorkEnv, type PastWorkEnv } from '../env.ts'
 import { CAREFUL_JOBS } from '../estimate.ts'
 import { READ_PAST_WORK_KIND, readPastWorkKind } from '../kind.ts'
+import { PAST_WORK_FEATURES_SUBSCRIBER, watchFeatures } from '../link-feature.ts'
 import { PAST_WORK_FINISHED_SUBSCRIBER, PAST_WORK_WORK_JOB, registerWork, WAITING_EVERY_MS, watchPastWork } from '../work.ts'
 
 setDefaultTimeout(120_000)
@@ -195,12 +196,13 @@ async function run(kind: string): Promise<number> {
   return jobs.length
 }
 const FINISHED = specsActivityJobKind(PAST_WORK_FINISHED_SUBSCRIBER)
+const FEATURES = specsActivityJobKind(PAST_WORK_FEATURES_SUBSCRIBER)
 /** The reading, the work, the agents and what follows them, until nothing is left that can go on now. */
 async function settle(): Promise<void> {
   for (let round = 0; round < 200; round++) {
     const started = (await run(PAST_WORK_COLLECT_JOB)) + (await run(PAST_WORK_WORK_JOB)) + (await run(DISPATCH_JOB))
     await agentJobWaitsIdle()
-    if (started + (await run(FINISHED)) === 0) return
+    if (started + (await run(FINISHED)) + (await run(FEATURES)) === 0) return
   }
   throw new Error('the jobs never settled')
 }
@@ -297,7 +299,7 @@ beforeAll(async () => {
   }
   registerCollect(registry, envOf)
   registerWork(registry, envOf)
-  stops = [registerAgentJobKind(readPastWorkKind(envOf)), watchPastWork(envOf)]
+  stops = [registerAgentJobKind(readPastWorkKind(envOf)), watchPastWork(envOf), watchFeatures(envOf)]
   registerSpecsActivityJobs(registry)
 }, 120_000)
 
@@ -362,9 +364,9 @@ async function connect(s: Scene, name: string): Promise<void> {
   expect(res.status).toBe(201)
   s.repositories[name] = res.body.id
 }
+const byOwner = () => ({ actor: { userId: P.owner.userId, source: 'person' as const }, sctx: { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now } })
 async function feature(s: Scene, title: string): Promise<string> {
-  const actor = { userId: P.owner.userId, source: 'person' as const }
-  const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const { actor, sctx } = byOwner()
   return w.t.db.withOrg(A, async (tx) => (await createProjectDoc(tx, sctx, actor, s.projectId, { kind: 'feature', name: title.toLowerCase().replaceAll(' ', '-'), title })).id, { userId: P.owner.userId })
 }
 const answered = (res: { status: number; body: { error?: { code?: string; details?: { reason?: string } } } }) => [res.status, res.body?.error?.code ?? null, res.body?.error?.details?.reason ?? null]
@@ -957,6 +959,119 @@ describe('more than code', () => {
     const now = await whole(s)
     await wholeAccount(s, now)
     expect(new Set((await items(s)).map((i) => JSON.stringify(i.feature)))).toEqual(new Set([JSON.stringify({ id: basket, name: 'Basket', slug: 'basket' })]))
+  })
+})
+
+describe('features that come after the history was read', () => {
+  /** A run with a tree that somebody agreed to, and no accepted page: what a project has right after a run. */
+  async function agreedTree(s: Scene, features: ReadonlyArray<{ name: string; path: string; isAgreed?: boolean; later?: boolean; state?: string; of?: string }>): Promise<void> {
+    const runId = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind, ended_at) values (${runId}, ${A}, ${s.projectId}, 'done', 10, 'check', now())`
+    const ids = new Map(features.map((f) => [f.name, Bun.randomUUIDv7()]))
+    for (const [i, f] of features.entries()) {
+      const places = [{ repositoryId: s.repositories[SHOP], repository: SHOP, path: f.path, files: 1 }]
+      await w.t.admin`insert into recovery_features (id, org_id, project_id, run_id, parent_id, position, code, name, places, state, later, approved_at)
+        values (${ids.get(f.name)!}, ${A}, ${s.projectId}, ${runId}, ${f.of ? ids.get(f.of)! : null}, ${i + 1}, ${`F${'ABCDEFGH'[i]}`}, ${f.name}, (${{ places }}::jsonb) -> 'places', ${f.state ?? 'in'}, ${f.later ?? false}, ${f.isAgreed === false ? null : new Date()})`
+    }
+  }
+  const contextOf = async (itemId: string) => ((await w.t.admin`select document_id as id from work_item_context_links where item_id = ${itemId} and kind = 'document'`) as Array<{ id: string }>).map((r) => r.id)
+  const post = async (s: Scene, path: string, body: object = {}) => {
+    const res = await app.call(P.editor, 'POST', `${s.url}${path}`, body)
+    expect([res.status, res.status === 200 ? null : res.body]).toEqual([200, null])
+    return res.body
+  }
+
+  test('right after a run the agent knows the agreed features, and the work goes to each of them when its page is accepted', async () => {
+    built(SHOP, SMALL)
+    const s = await scene(SHOP)
+    await agreedTree(s, [
+      { name: 'Shopping', path: '*' },
+      { name: 'Basket', path: 'basket/*', of: 'Shopping' },
+      { name: 'Prices', path: 'price/', of: 'Shopping' },
+      { name: 'Searching', path: 'search/', isAgreed: false },
+      { name: 'Old search', path: 'search/', isAgreed: false, state: 'left_out' },
+      { name: 'Search one day', path: 'search/', later: true },
+    ])
+    /** The keys and names of the features that the agent is shown. */
+    const shown = (prompt: string) => new Map(between(prompt, 'features').map((l) => l.split(' | ').slice(0, 2) as [string, string]))
+    says = (x) => {
+      const basket = [...shown(requests.at(-1)!.prompt)].find(([, name]) => name.startsWith('Basket'))![0]
+      return `${x.key} | ${x.title.includes('asket') ? basket : x.title.includes('Prices') ? '+ prices' : '+ Colours'} | Offer ${x.title}`
+    }
+    const from = requests.length
+    await wholeAccount(s, await whole(s))
+    const read = requests.slice(from).filter((r) => stepOf(r.prompt) === 'read')
+    const listed = shown(read[0]!.prompt)
+    expect([...listed.values()]).toEqual(['Shopping', 'Basket (part of Shopping)', 'Prices (part of Shopping)'])
+    // the code of the agreed feature says whose work it was
+    expect(worksIn(read[0]!.prompt).map((x) => [x.title, x.near.map((k) => listed.get(k))]).find(([title]) => String(title).includes('sum'))).toEqual(['Basket with a sum', ['Basket (part of Shopping)']])
+    // a name that is an agreed feature's is not one that the agent made up
+    const phases = requests.slice(from).find((r) => stepOf(r.prompt) === 'phases')!
+    expect(between(phases.prompt, 'names').map((l) => l.split(' | ')[1])).toEqual(['Colours', 'Shopping', 'Basket', 'Prices'])
+    const of = async () => new Map((await items(s)).map((i) => [i.title, i.feature]))
+    expect((await of()).get('Offer Basket with a sum')).toEqual({ id: null, name: 'Basket', slug: null })
+
+    // one page is accepted before the work is taken over, one after it
+    const basket = await feature(s, 'Basket')
+    await settle()
+    expect((await of()).get('Offer Basket with a sum')).toEqual({ id: basket, name: 'Basket', slug: 'basket' })
+    await post(s, '/take-over')
+    const all = await items(s)
+    const [sum, price] = [titled(all, 'sum').workItem!, titled(all, 'Prices').workItem!]
+    expect([await contextOf(sum.id), await contextOf(price.id)]).toEqual([[basket], []])
+    const prices = await feature(s, 'Prices')
+    await settle()
+    expect([await contextOf(sum.id), await contextOf(price.id)]).toEqual([[basket], [prices]])
+    const after = titled(await items(s), 'Prices')
+    expect(after.feature).toEqual({ id: prices, name: 'Prices', slug: 'prices' })
+    // the next reading: the project's own feature stands in the list once, with its own id
+    const before = requests.length
+    const repo = repos.get(SHOP)!.built
+    repo.commit('Basket for a month', { 'basket/c.ts': '1' })
+    await whole(s)
+    const again = requests.slice(before).find((r) => stepOf(r.prompt) === 'read')!
+    expect([...shown(again.prompt).values()].sort()).toEqual(['Basket', 'Prices', 'Shopping'])
+    expect(titled(await items(s), 'month').feature).toEqual({ id: basket, name: 'Basket', slug: 'basket' })
+    // it was the feature that came, and nobody who changed the work item: taking back takes it along
+    expect(await post(s, '/take-back')).toMatchObject({ items: 4, kept: 0 })
+  })
+
+  test('a feature that somebody writes takes the work under its name, and no other work', async () => {
+    built(SHOP, SMALL)
+    const s = await scene(SHOP)
+    const other = await scene(API)
+    says = (x) => `${x.key} | + ${x.title.includes('asket') ? 'loyalty points' : x.title.includes('Prices') ? 'Loyalty' : 'Search'} | Offer ${x.title}`
+    await whole(s)
+    // of another project, of another name, and a page that is no feature
+    await feature(other, 'Loyalty points')
+    const wrong = await feature(s, 'Points')
+    await settle()
+    expect((await items(s)).map((i) => i.feature?.id ?? null).filter(Boolean)).toEqual([])
+    const search = await feature(s, 'Search')
+    await settle()
+    await post(s, '/take-over')
+    const sum = titled(await items(s), 'sum').workItem!
+    const colour = titled(await items(s), 'colour').workItem!
+    // somebody gave the first work item a feature by hand: it keeps that one
+    await w.t.admin`insert into work_item_context_links (id, org_id, project_id, item_id, kind, document_id) values (gen_random_uuid(), ${A}, ${s.projectId}, ${sum.id}, 'document', ${wrong})`
+    const points = await feature(s, 'Loyalty Points')
+    await settle()
+    expect(titled(await items(s), 'sum').feature).toEqual({ id: points, name: 'Loyalty Points', slug: 'loyalty-points' })
+    expect(titled(await items(s), 'Prices').feature).toEqual({ id: null, name: 'Loyalty', slug: null })
+    expect(await contextOf(sum.id)).toEqual([wrong])
+    // one that is called so later
+    const { actor, sctx } = byOwner()
+    await w.t.db.withOrg(A, (tx) => updateProjectDoc(tx, sctx, actor, wrong, { title: 'Loyalty' }), { userId: P.owner.userId })
+    await settle()
+    expect(titled(await items(s), 'Prices').feature).toEqual({ id: wrong, name: 'Loyalty', slug: 'points' })
+    expect(await contextOf(titled(await items(s), 'Prices').workItem!.id)).toEqual([wrong])
+    // a feature that is gone leaves its work to the next of that name
+    await w.t.admin`update spec_documents set deleted_at = now(), name = 'search-gone' where id = ${search}`
+    expect(titled(await items(s), 'colour').feature).toEqual({ id: null, name: 'Search', slug: null })
+    const anew = await feature(s, 'Search')
+    await settle()
+    expect(titled(await items(s), 'colour').feature?.id).toBe(anew)
+    expect((await contextOf(colour.id)).sort()).toEqual([search, anew].sort())
   })
 })
 

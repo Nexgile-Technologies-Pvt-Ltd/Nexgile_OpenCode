@@ -469,6 +469,9 @@ feature, from when to when, and in which pull requests, commits and tickets it c
   it gives names to at most ten phases, about five for 45 items and eight for 100. Pauses, releases and changes of what was worked on are shown to it, and in a short history a phase may begin at any item. It gets words of the history as data, never as orders.
   The organisation's quick model does the many readings, and the project's own model the one question about the phases. The quick model
   thinks briefly about the newest 2,400 pieces of work and settles older ones at once: that costs a tenth, and puts some more of them under a neighbouring feature.
+- **Features without a page yet.** Right after a [run](recovery-runs.md) nobody has accepted a page, so the agent gets the features of the tree that somebody agreed to. What it puts
+  under one of them stands there by its name. As soon as the project has a feature of that name, because its page is accepted or because somebody writes or renames one, the
+  finished items go to it, and those that are work items already get it as their [Context](#context), unless they have a feature.
 - **Before the first time** the answer names the repositories that would be read, each `waiting`: with none of them there is nothing to start, and the page asks to connect one.
 - **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
   somebody allows more. The answer gives an estimate for what is left.

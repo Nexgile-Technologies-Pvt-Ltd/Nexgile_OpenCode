@@ -30,7 +30,7 @@ import type { PastWorkEnv } from './env.ts'
 import { CAREFUL_JOBS } from './estimate.ts'
 import { phasesFrom, toldSections } from './phases.ts'
 import { placed, type PhaseTask } from './phasing.ts'
-import { Features, worksToRead } from './reading.ts'
+import { agreedFeatures, Features, low, worksToRead } from './reading.ts'
 import {
   insertItems,
   insertPhases,
@@ -70,10 +70,9 @@ interface PastWorkReport extends Record<string, unknown> {
 type Asked =
   | { step: 'read'; bundles: Map<string, string>; features: Map<string, { id: string; name: string }> }
   | { step: 'gather'; items: Map<string, string> }
-  | { step: 'phases'; task: PhaseTask; names: string[]; features: Map<string, string> }
+  | { step: 'phases'; task: PhaseTask; names: string[]; features: Map<string, string | null> }
 
 const day = (at: Date) => at.toISOString().slice(0, 10)
-const low = (s: string) => s.trim().toLowerCase()
 
 /** The features of the project by their titles, for a name that is one of them. */
 const featuresByTitle = async (tx: OrgTx, projectId: string) => new Map((await liveFeatures(tx, projectId)).map((f) => [low(f.title), f]))
@@ -100,10 +99,13 @@ async function ask(tx: OrgTx, past: PastWorkRow, mine: JobRow, language: string)
   }
   const task = await phaseTaskOf(tx, past, await itemsWithoutPhase(tx, past.id))
   if (task.sections.length === 0) throw new AgentJobTargetGone('nothing_to_phase')
-  const given = await newFeatureNames(tx, past.id, PAST_WORK_PROMPT_LIMITS.names)
-  const features = [...(await featuresByTitle(tx, past.projectId)).values()]
+  const live = await featuresByTitle(tx, past.projectId)
+  const agreed = await agreedFeatures(tx, past.projectId, new Set(live.keys()))
+  const features = [...[...live.values()].map((f) => ({ id: f.id, title: f.title })), ...agreed.map((f) => ({ id: null, title: f.title }))]
+  const known = new Set(features.map((f) => low(f.title)))
+  const given = (await newFeatureNames(tx, past.id, PAST_WORK_PROMPT_LIMITS.names)).filter((name) => !known.has(low(name)))
   // names that were made up beside the project's own, which one of them may mean
-  const names = given.length === 0 ? [] : [...given, ...features.map((f) => f.title).filter((t) => !given.includes(t))].slice(0, PAST_WORK_PROMPT_LIMITS.names)
+  const names = given.length === 0 ? [] : [...given, ...features.map((f) => f.title)].slice(0, PAST_WORK_PROMPT_LIMITS.names)
   return {
     prompt: buildPastWorkPhasesPrompt({ sections: toldSections(task.sections), before: task.before?.name ?? null, most: task.most, names, language }),
     asked: { step: 'phases', task, names, features: new Map(features.map((f) => [f.title, f.id])) },
@@ -126,10 +128,11 @@ async function keep(tx: OrgTx, past: PastWorkRow, asked: Asked, reply: string, a
     for (const { works, feature, title } of answer.items) {
       const bundles = works.map((key) => asked.bundles.get(key)!).filter((b) => waiting.has(b))
       if (bundles.length === 0) continue
-      const known = feature && ('key' in feature ? asked.features.get(feature.key)! : byTitle.get(low(feature.name)))
-      const name = known ? ('name' in known && live.has(known.id) ? live.get(known.id)! : null) : feature && 'name' in feature ? feature.name : null
+      // the page of an agreed feature may have been accepted while the agent read
+      const meant = feature && ('key' in feature ? asked.features.get(feature.key)! : { id: '', name: feature.name })
+      const featureId = !meant ? null : live.has(meant.id) ? meant.id : (byTitle.get(low(meant.name))?.id ?? null)
       const id = Bun.randomUUIDv7()
-      items.push({ id, title, featureId: known && live.has(known.id) ? known.id : null, featureName: name ?? (feature && 'key' in feature ? asked.features.get(feature.key)!.name : null), gathered: false, ...span(bundles.flatMap((b) => waiting.get(b)!.map((s) => s.at))) })
+      items.push({ id, title, featureId, featureName: featureId === null ? (meant?.name ?? null) : live.get(featureId)!, gathered: false, ...span(bundles.flatMap((b) => waiting.get(b)!.map((s) => s.at))) })
       settled.push(...bundles.map((bundle) => ({ bundle, itemId: id, leftOut: null })))
     }
     for (const [key, leftOut] of answer.notTold) settled.push({ bundle: asked.bundles.get(key)!, itemId: null, leftOut })

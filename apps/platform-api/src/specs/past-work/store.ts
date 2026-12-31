@@ -495,6 +495,14 @@ export async function featureCode(tx: OrgTx, projectId: string): Promise<Array<{
     limit 100000`
 }
 
+/** The newest run of the project with features that somebody agreed to. */
+export async function latestTreeOf(tx: OrgTx, projectId: string): Promise<string | null> {
+  const [run] = await tx.named('specs.past_work.latest_tree')<{ id: string }>`
+    select r.id from recovery_runs r where r.org_id = ${tx.orgId} and r.project_id = ${projectId}
+      and exists (select 1 from recovery_features f where f.org_id = r.org_id and f.run_id = r.id and f.state = 'in' and f.approved_at is not null) order by r.created_at desc, r.id desc limit 1`
+  return run?.id ?? null
+}
+
 // ---- jobs ----
 
 const JOB = (tx: OrgTx) => tx.fragment`
