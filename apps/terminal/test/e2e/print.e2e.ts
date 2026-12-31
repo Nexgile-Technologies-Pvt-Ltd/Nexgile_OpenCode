@@ -59,7 +59,10 @@ describe('-p', () => {
     const world = await World.make({ script: Array.from({ length: 6 }, (_, i) => bash(`echo ${i} >> steps.txt`)) })
     const done = await world.run(['-p', 'Go on for ever', '--max-steps', '2', '--mode', 'bypass', '--json'])
     expect(done.code).toBe(3)
-    expect(lines(done.out).at(-1)).toMatchObject({ outcome: 'limit', code: 3 })
+    const end = lines(done.out).at(-1) as { tokens: { input: number; output: number } }
+    expect(end).toMatchObject({ outcome: 'limit', code: 3 })
+    // What was used until then is said too
+    expect(Math.min(end.tokens.input, end.tokens.output)).toBeGreaterThan(0)
     expect(world.read('steps.txt').split('\n').length - 1).toBeLessThanOrEqual(2)
     expect(world.asked).toHaveLength(2)
   })

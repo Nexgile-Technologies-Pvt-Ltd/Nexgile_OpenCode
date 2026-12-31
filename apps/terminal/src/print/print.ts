@@ -39,6 +39,7 @@ export interface PrintOptions {
 }
 
 const OUTPUT_KEPT = 20_000
+const COUNTED_WITHIN_MS = 3000
 
 export async function print(options: PrintOptions): Promise<ExitCode> {
   const { engine, chatId, given, isJson, note, signal } = options
@@ -53,6 +54,8 @@ export async function print(options: PrintOptions): Promise<ExitCode> {
   let isReading = false
   const answered = new Set<string>()
   const { promise: over, resolve: end } = Promise.withResolvers<void>()
+  /** The turn said its last word, with what it used */
+  const { promise: counted, resolve: isCounted } = Promise.withResolvers<void>()
 
   const chat = await Chat.open(engine, chatId, {
     change: () => { for (const ask of chat?.asks ?? []) if (!answered.has(ask.id)) { answered.add(ask.id); void refuse(ask).catch(() => {}) } },
@@ -122,6 +125,7 @@ export async function print(options: PrintOptions): Promise<ExitCode> {
         ending = 'limit'
         limitWords = event.message
         return
+      case 'complete': return isCounted()
       case 'interrupted': ending ??= 'stopped'
     }
   }
@@ -153,6 +157,12 @@ export async function print(options: PrintOptions): Promise<ExitCode> {
   } else await chat.send(given.text)
   if (chat.problem) { failure = chat.problem; end() }
   await over
+  // A turn that is stopped ends first, and what it used is counted after that. An engine that is gone will not say it any more
+  if (ending) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([counted, new Promise<void>((done) => { timer = setTimeout(done, COUNTED_WITHIN_MS) })])
+    clearTimeout(timer)
+  }
   signal.removeEventListener('abort', onAbort)
 
   const text = answerOf(chat)
