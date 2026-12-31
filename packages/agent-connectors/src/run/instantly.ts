@@ -11,7 +11,7 @@ import { isObject, type Json, type JsonObject } from '../json.ts'
 import type { LeftOut } from '@nexgile/agent-spec/shown-before'
 import { each, got, isAddress, isSameJson, type Query, sent, textsIn, timeIn } from './asking.ts'
 import { type ChoicesOf, eachOnce, meant, nameOrNumber } from './choices.ts'
-import { CLOCKS_MS, filled, isText, squeezed, stillComing } from './common.ts'
+import { CLOCKS_MS, isText, squeezed, stillComing } from './common.ts'
 import type { AppFunctions, FunctionParts, PrepareParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
 

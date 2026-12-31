@@ -11,7 +11,7 @@ import { isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes } from '../shown.ts'
 import { teamIn } from './projects.ts'
-import { type Asks, get, gidOf, gone, isWithin, keptTo, list, nameIn, numberIn, numbersIn, OF_COMMENT, one, onlyOpen, oneOf, ownNumber, pagesOf, paidFor, PAID, partOf, personIn, projectIn, suggested, within, WORKSPACE } from './shared.ts'
+import { type Asks, get, gidOf, gone, isWithin, itsGid, keptTo, list, nameIn, numberIn, numbersIn, OF_COMMENT, one, onlyOpen, oneOf, ownNumber, pagesOf, paidFor, PAID, partOf, personIn, projectIn, suggested, within, WORKSPACE } from './shared.ts'
 
 const [PORTFOLIOS, GOALS, ALLOCATIONS] = ['Portfolios', 'Goals', 'The plans of who works how much on a project']
 const portfolioIn = (parts: Asks, value: Json | undefined): Promise<string> => oneOf(parts, 'portfolio', value, 'The action that finds portfolios shows their names.')
@@ -26,7 +26,7 @@ const findPortfolios: AppFunction = async (parts) => {
   paidFor(await get(parts, { path: '/portfolios' }, { workspace: WORKSPACE, owner: 'me', limit: 1, opt_fields: 'name' }, PAID), PORTFOLIOS)
   const all = await suggested(parts, 'portfolio', isText(input.words) ? input.words.trim() : '', query.opt_fields)
   if (all.length >= 100) note('Asana shows a hundred portfolios at once. Name a part of the name to find others.')
-  return { portfolios: all.slice(0, limit + 1).map((each) => ({ portfolio: gidOf(each)!, name: nameIn(each) ?? '', owner: gidOf(each.owner), ownerName: nameIn(each.owner), due: each.due_on ?? null, link: each.permalink_url ?? null })) }
+  return { portfolios: all.slice(0, limit + 1).map((each) => ({ portfolio: gidOf(each), name: nameIn(each) ?? '', owner: gidOf(each.owner), ownerName: nameIn(each.owner), due: each.due_on ?? null, link: each.permalink_url ?? null })) }
 }
 const ITEM = 'name,resource_type,due_on,owner.name,archived,permalink_url,current_status_update.title,current_status_update.status_type,current_status_update.created_at'
 const itemsOf = (parts: Asks, portfolio: string, fields = ITEM): Promise<JsonObject[]> => pagesOf(parts, { path: '/portfolios/{portfolio}/items', values: { portfolio } }, { opt_fields: fields })
@@ -35,11 +35,11 @@ const readPortfolio: AppFunction = async (parts) => {
   const found = one(paidFor(await get(parts, { path: '/portfolios/{portfolio}', values: { portfolio } }, { opt_fields: 'name,owner.name,start_on,due_on,permalink_url' }, PAID), PORTFOLIOS))
   const items: JsonObject[] = []
   // a connection that is kept to some projects hears nothing of the others here either
-  for (const each of await itemsOf(parts, portfolio)) if (each.resource_type === 'project' ? await isWithin(parts, gidOf(each)!) : keptTo(parts) === null) items.push(each)
+  for (const each of await itemsOf(parts, portfolio)) if (each.resource_type === 'project' ? await isWithin(parts, gidOf(each)) : keptTo(parts) === null) items.push(each)
   return {
     portfolio, name: nameIn(found) ?? '', owner: gidOf(found.owner), ownerName: nameIn(found.owner), start: found.start_on ?? null, due: found.due_on ?? null, link: found.permalink_url ?? null,
     items: items.map((each) => ({
-      item: gidOf(each)!, kind: each.resource_type === 'portfolio' ? 'portfolio' : 'project', name: nameIn(each) ?? '', ownerName: nameIn(each.owner), due: each.due_on ?? null, isArchived: each.archived === true,
+      item: gidOf(each), kind: each.resource_type === 'portfolio' ? 'portfolio' : 'project', name: nameIn(each) ?? '', ownerName: nameIn(each.owner), due: each.due_on ?? null, isArchived: each.archived === true,
       state: partOf(each.current_status_update, 'status_type'), stateTitle: partOf(each.current_status_update, 'title'), stateAt: partOf(each.current_status_update, 'created_at'), link: each.permalink_url ?? null,
     })),
   }
@@ -60,7 +60,7 @@ const isListed = (isOn: boolean): AppFunction => async (parts) => {
 
 const GOAL = 'name,html_notes,due_on,start_on,status,owner.name,team.name,is_workspace_level,time_period.display_name,metric.unit,metric.currency_code,metric.initial_number_value,metric.target_number_value,metric.current_number_value,metric.progress_source'
 const goalFrom = (goal: JsonObject): JsonObject => ({
-  goal: gidOf(goal)!, name: nameIn(goal) ?? '', status: goal.status ?? null, owner: gidOf(goal.owner), ownerName: nameIn(goal.owner), team: gidOf(goal.team), teamName: nameIn(goal.team), isOfCompany: goal.is_workspace_level === true,
+  goal: gidOf(goal), name: nameIn(goal) ?? '', status: goal.status ?? null, owner: gidOf(goal.owner), ownerName: nameIn(goal.owner), team: gidOf(goal.team), teamName: nameIn(goal.team), isOfCompany: goal.is_workspace_level === true,
   period: partOf(goal.time_period, 'display_name'), due: goal.due_on ?? null, from: partOf(goal.metric, 'initial_number_value'), target: partOf(goal.metric, 'target_number_value'), reached: partOf(goal.metric, 'current_number_value'),
   unit: partOf(goal.metric, 'unit') === 'currency' ? partOf(goal.metric, 'currency_code') : partOf(goal.metric, 'unit') === 'percentage' ? '%' : null,
 })
@@ -83,18 +83,18 @@ const textIn = (value: Json | undefined): string[] => list<string>(value).filter
 const oneGoal = async (parts: Asks, value: Json | undefined): Promise<JsonObject> => one(paidFor(await get(parts, { path: '/goals/{goal}', values: { goal: await goalIn(parts, value) } }, { opt_fields: GOAL }, PAID), GOALS))
 const readGoal: AppFunction = async (parts) => {
   const found = await oneGoal(parts, parts.input.goal)
-  const goal = gidOf(found)!
+  const goal = itsGid(found)
   const above = await pagesOf(parts, { path: '/goals/{goal}/parentGoals', values: { goal } }, { opt_fields: 'name' })
   const helps = await pagesOf(parts, { path: '/goal_relationships' }, { supported_goal: goal, opt_fields: 'supporting_resource.name,supporting_resource.resource_type,contribution_weight' })
   const supporting: JsonObject[] = []
   for (const { supporting_resource: each, contribution_weight: weight } of helps) {
-    const kind = String(partOf(each, 'resource_type'))
-    if (kind !== 'goal' && keptTo(parts) !== null && !(kind === 'project' && (await isWithin(parts, gidOf(each)!)))) continue
-    supporting.push({ number: gidOf(each)!, kind, name: nameIn(each) ?? '', weight: weight ?? null })
+    const kind = partOf(each, 'resource_type')
+    if (kind !== 'goal' && keptTo(parts) !== null && !(kind === 'project' && (await isWithin(parts, gidOf(each))))) continue
+    supporting.push({ number: gidOf(each), kind, name: nameIn(each) ?? '', weight: weight ?? null })
   }
   return {
     ...goalFrom(found), about: OF_COMMENT.read(found.html_notes).trim() || null, isByHand: found.metric === null || found.metric === undefined ? null : partOf(found.metric, 'progress_source') === 'manual',
-    above: above.map((each) => ({ goal: gidOf(each)!, name: nameIn(each) ?? '' })), supportedBy: supporting,
+    above: above.map((each) => ({ goal: gidOf(each), name: nameIn(each) ?? '' })), supportedBy: supporting,
   }
 }
 /** What the change means for the goal, or why it cannot be. */
@@ -114,7 +114,7 @@ const sameGoal = (parts: FunctionParts): Promise<JsonObject> => oneGoal(parts, i
 const changeGoal: AppFunction = async (parts) => {
   onlyOpen(parts, NO_GOAL)
   const found = await sameGoal(parts)
-  const [goal, changes] = [gidOf(found)!, changesOf(parts, found)]
+  const [goal, changes] = [itsGid(found), changesOf(parts, found)]
   const before = isObject(parts.known?.was) ? parts.known.was : beforeOf(found)
   await parts.writeDown({ was: before, goal }, 'before')
   if (changes.reached !== null) await parts.ask({ method: 'POST', path: '/goals/{goal}/setMetricCurrentValue', body: { data: { current_number_value: '${input.reached}' } } }, { goal, reached: changes.reached }, { mayRepeat: true })
@@ -123,7 +123,7 @@ const changeGoal: AppFunction = async (parts) => {
 }
 const changedGoal: AppFunction = async (parts) => {
   const found = await sameGoal(parts)
-  return { found: isObject(parts.known?.was) && goalIs(found, changesOf(parts, found)) ? [{ goal: gidOf(found)!, before: parts.known.was }] : [] }
+  return { found: isObject(parts.known?.was) && goalIs(found, changesOf(parts, found)) ? [{ goal: gidOf(found), before: parts.known.was }] : [] }
 }
 const said = (value: Json | undefined, unit: string | null): string => (value === null || value === undefined ? '' : `${String(value)}${unit === null ? '' : ` ${unit}`}`)
 const showGoal: AppShows[string][string] = async (parts) => {
@@ -145,14 +145,14 @@ const listPeriods: AppFunction = async (parts) => {
   const query = { workspace: WORKSPACE, start_on: input.from, end_on: input.until, opt_fields: 'display_name,start_on,end_on,period' }
   paidFor(await get(parts, { path: '/time_periods' }, { ...query, limit: 1 }, PAID), GOALS)
   const all = await pagesOf(parts, { path: '/time_periods' }, query, { most: limit + 1 })
-  return { periods: all.slice(0, limit + 1).map((each) => ({ period: gidOf(each)!, name: textOrNull(each.display_name), kind: each.period!, start: each.start_on!, end: each.end_on! })) }
+  return { periods: all.slice(0, limit + 1).map((each) => ({ period: gidOf(each), name: textOrNull(each.display_name), kind: each.period!, start: each.start_on!, end: each.end_on! })) }
 }
 
 // ── Who works how much ────────────────────────────────────────────────────────
 
 const ALLOCATION = 'start_date,end_date,effort,assignee.name,parent.name,created_by.name'
 const allocationFrom = (each: JsonObject): JsonObject => ({
-  allocation: gidOf(each)!, person: gidOf(each.assignee), personName: nameIn(each.assignee), project: gidOf(each.parent), projectName: nameIn(each.parent), start: each.start_date!, end: each.end_date!,
+  allocation: gidOf(each), person: gidOf(each.assignee), personName: nameIn(each.assignee), project: gidOf(each.parent), projectName: nameIn(each.parent), start: each.start_date!, end: each.end_date!,
   effort: partOf(each.effort, 'value'), effortIn: partOf(each.effort, 'type') === 'percent' ? 'percent' : partOf(each.effort, 'type') === null ? null : 'hoursPerDay',
 })
 const findAllocations: AppFunction = async (parts) => {
@@ -162,7 +162,7 @@ const findAllocations: AppFunction = async (parts) => {
   const query = { parent: project, assignee: person, workspace: WORKSPACE, opt_fields: ALLOCATION }
   paidFor(await get(parts, { path: '/allocations' }, { ...query, opt_fields: 'start_date', limit: 1 }, PAID), ALLOCATIONS)
   const seen: JsonObject[] = []
-  for (const each of await pagesOf(parts, { path: '/allocations' }, query, { isWanted: (each) => (!isText(input.from) || String(each.end_date) >= input.from) && (!isText(input.until) || String(each.start_date) <= input.until) })) if (seen.length <= limit && (await isWithin(parts, gidOf(each.parent)!))) seen.push(each)
+  for (const each of await pagesOf(parts, { path: '/allocations' }, query, { isWanted: (each) => (!isText(input.from) || String(each.end_date) >= input.from) && (!isText(input.until) || String(each.start_date) <= input.until) })) if (seen.length <= limit && (await isWithin(parts, gidOf(each.parent)))) seen.push(each)
   return { allocations: seen.map(allocationFrom) }
 }
 function effortOf({ effort: said, effortIn }: JsonObject): JsonObject | null | undefined {
@@ -188,21 +188,21 @@ const makeAllocation = (isLook: boolean): AppFunction => async (parts): Promise<
   const me = await ownNumber(parts)
   const same = (await allocationsAt(parts, project, person)).filter((each) => each.start_date === start && each.end_date === end && sameEffort(each.effort, effort) && gidOf(each.created_by) === me)
   // an allocation says not when it was made, so whatever was not there before the attempt is ours
-  if (isLook) return { found: known === null ? [] : same.filter((each) => !numbersIn(known).includes(gidOf(each)!)).map((each) => ({ allocation: gidOf(each)!, project, person })) }
-  await writeDown({ before: same.map((each) => gidOf(each)!) })
+  if (isLook) return { found: known === null ? [] : same.filter((each) => !numbersIn(known).includes(gidOf(each) ?? '')).map((each) => ({ allocation: gidOf(each), project, person })) }
+  await writeDown({ before: same.map((each) => itsGid(each)) })
   const made = one(paidFor(await parts.ask({ method: 'POST', path: '/allocations', body: { data: '${input.data}' } }, { data: { parent: project, assignee: person, start_date: start, end_date: end, ...(effort !== undefined && { effort }) } }, PAID), ALLOCATIONS))
-  return { allocation: gidOf(made)!, project, person }
+  return { allocation: gidOf(made), project, person }
 }
 const allocationIn = async (parts: Asks, input: JsonObject): Promise<JsonObject> => {
   const allocation = numberIn(input, 'allocation', 'the number of a plan, as the action that finds them shows it')
   const found = one(paidFor(await get(parts, { path: '/allocations/{allocation}', values: { allocation } }, { opt_fields: ALLOCATION }, PAID), ALLOCATIONS))
-  await within(parts, gidOf(found.parent)!)
+  await within(parts, gidOf(found.parent))
   return found
 }
 const changeAllocation = (isLook: boolean): AppFunction => async (parts): Promise<JsonObject> => {
   const { input, known, writeDown } = parts
   const found = await allocationIn(parts, input)
-  const allocation = gidOf(found)!
+  const allocation = itsGid(found)
   const effort = effortOf(input)
   const span = spanOf({ start: input.start ?? found.start_date!, end: input.end ?? found.end_date! })
   const data: JsonObject = { ...(input.start !== undefined && { start_date: span.start }), ...(input.end !== undefined && { end_date: span.end }), ...(effort !== undefined && { effort }), ...(isText(input.person) && { assignee: await personIn(parts, input.person) }) }
@@ -219,11 +219,11 @@ const changeAllocation = (isLook: boolean): AppFunction => async (parts): Promis
 }
 const allocationThatGoes = beforeItGoes(async (parts) => {
   const { personName, projectName, start, end } = allocationFrom(await allocationIn(parts, parts.input))
-  return { parts: [{ title: String(personName ?? ''), to: String(projectName ?? ''), text: `${String(start)} – ${String(end)}` }] }
+  return { parts: [{ title: String(personName ?? ''), to: String(projectName ?? ''), text: `${String(start ?? '…')} – ${String(end ?? '…')}` }] }
 })
 const deleteAllocation: AppFunction = async (parts) => {
   const found = await allocationIn(parts, parts.input)
-  await parts.ask({ method: 'DELETE', path: '/allocations/{allocation}' }, { allocation: gidOf(found)! })
+  await parts.ask({ method: 'DELETE', path: '/allocations/{allocation}' }, { allocation: itsGid(found) })
   return {}
 }
 

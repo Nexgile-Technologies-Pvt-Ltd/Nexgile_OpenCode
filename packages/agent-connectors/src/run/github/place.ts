@@ -1,7 +1,7 @@
 /** Which repository somebody means, as GitHub has it now: its name, its main branch, and whether anybody can still change it. */
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isText, textOrNull } from '../common.ts'
+import { filled, inAnswer, isText, textOrNull } from '../common.ts'
 import type { FunctionParts } from '../index.ts'
 import { type Asks, graph, loginOf, nameOf, type Repo, repoOf, wordOf } from './common.ts'
 
@@ -11,7 +11,7 @@ export interface Place {
   main: string | null
   isArchived: boolean
   /** Of the repository, for a person. */
-  link: string
+  link: string | null
   /** Whose account this is. */
   me: string | null
 }
@@ -26,7 +26,7 @@ interface More {
 export async function placeOf({ ask, note }: Asks & Partial<Pick<FunctionParts, 'note'>>, named: Repo, { fields, takes = '', values = {} }: More = { fields: '' }): Promise<{ place: Place; found: JsonObject }> {
   const answer = await graph({ ask }, `query ($owner: String!, $name: String!${takes === '' ? '' : `, ${takes}`}) { viewer { login } repository(owner: $owner, name: $name) { nameWithOwner url isArchived defaultBranchRef { name }${fields === '' ? '' : ` ${fields}`} } }`, { ...named, ...values })
   const found = answer.repository as JsonObject
-  const [before, now] = [nameOf(named), String(found.nameWithOwner)]
+  const [before, now] = [nameOf(named), isText(found.nameWithOwner) ? found.nameWithOwner : nameOf(named)]
   if (before.toLowerCase() !== now.toLowerCase()) {
     if (repoOf(now).owner.toLowerCase() !== named.owner.toLowerCase()) throw new BadInput(`"${before}" belongs to somebody else now: it is called "${now}". Name it like this if it is the one that you mean.`)
     note?.(`"${before}" is called "${now}" now.`)
@@ -39,11 +39,11 @@ export function canBeChanged({ repo, isArchived }: Place): void {
 }
 
 /** `tree/agent/new-price`: each part by itself, so that a slash stays one. */
-export const branchLink = ({ link }: Place, branch: string): string => `${link}/tree/${branch.split('/').map(encodeURIComponent).join('/')}`
+export const branchLink = ({ link }: Place, branch: string): string | null => filled`${link}/tree/${branch.split('/').map(encodeURIComponent).join('/')}`
 
 /** The number of the commit behind something that Git knows: a tag with words of its own stands before the commit. Null: there is nothing, or it is no commit. */
 export function commitBehind(value: Json | undefined): string | null {
-  for (let one = value, steps = 0; isObject(one) && steps < 5; one = one.target, steps++) if (one.__typename === 'Commit') return String(one.oid)
+  for (let one = value, steps = 0; isObject(one) && steps < 5; one = one.target, steps++) if (one.__typename === 'Commit') return inAnswer(one.oid, 'the number of a commit') as string
   return null
 }
 export const COMMIT_BEHIND = '__typename oid ... on Tag { target { __typename oid ... on Tag { target { __typename oid } } } }'

@@ -6,7 +6,7 @@
 import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { type ChoicesOf, withinOne } from '../choices.ts'
-import { attemptAt, CLOCKS_MS, isSameText, isText, textOrNull } from '../common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type Asks, changeGraph, graph, isSamePerson, loginOf, nameOf, named, nodesIn, PAGE, type Repo, repoOf, since, textOf, titleOf } from './common.ts'
 import { noOrders } from './guard.ts'
@@ -30,9 +30,10 @@ export function discussionIn(input: JsonObject): number {
 // ── Categories ───────────────────────────────────────────────────────────────
 
 const CATEGORIES = 'discussionCategories(first: 100) { nodes { id name description isAnswerable } }'
-interface Category { id: string; name: string; about: string | null }
-const categoriesIn = (repository: JsonObject): Category[] => nodesIn(repository.discussionCategories).map(({ id, name, description }) => ({ id: String(id), name: String(name), about: isText(description) ? description : null }))
-async function talksOf(parts: Asks & Partial<Pick<FunctionParts, 'note'>>, named: Repo): Promise<{ place: Place; id: string; categories: Category[] }> {
+const NUMBER_OF_CATEGORY = 'the number of the category'
+interface Category { id: string | null; name: string; about: string | null }
+const categoriesIn = (repository: JsonObject): Category[] => nodesIn(repository.discussionCategories).flatMap(({ id, name, description }) => (isText(name) ? [{ id: textOrNull(id), name, about: isText(description) ? description : null }] : []))
+async function talksOf(parts: Asks & Partial<Pick<FunctionParts, 'note'>>, named: Repo): Promise<{ place: Place; id: string | null; categories: Category[] }> {
   const { place, found } = await placeOf(parts, named, { fields: `id hasDiscussionsEnabled ${CATEGORIES}` })
   if (found.hasDiscussionsEnabled !== true) throw new BadInput(`"${nameOf(place.repo)}" has no discussions. Somebody who looks after it can switch them on in its settings.`)
   return { place, id: textOrNull(found.id), categories: categoriesIn(found) }
@@ -64,7 +65,7 @@ const findDiscussions: AppFunction = async ({ input, ask, note, limit }) => {
   for (let after: Json = null; all.length <= limit; ) {
     const first = Math.min(PAGE, limit + 1)
     const page = (wanted.length > 0 ? (await graph({ ask }, SEARCH, { question, first, after })).search
-      : ((await graph({ ask }, LIST, { ...repo, first, after, category: category?.id ?? null, states: isText(state) ? [state.toUpperCase()] : null, answered: typeof input.isAnswered === 'boolean' ? input.isAnswered : null })).repository as JsonObject).discussions) as JsonObject
+      : ((await graph({ ask }, LIST, { ...repo, first, after, category: category && inAnswer(category.id, NUMBER_OF_CATEGORY), states: isText(state) ? [state.toUpperCase()] : null, answered: typeof input.isAnswered === 'boolean' ? input.isAnswered : null })).repository as JsonObject).discussions) as JsonObject
     const nodes = nodesIn(page)
     all.push(...nodes.filter((one) => Date.parse(String(one.updatedAt)) >= from))
     const { hasNextPage, endCursor } = page.pageInfo as { hasNextPage: boolean; endCursor: string }
@@ -115,7 +116,7 @@ const makeDiscussion: AppFunction = async ({ input, ask, note, writeDown }) => {
   canBeChanged(place)
   const category = categoryIn(input.category, categories, place.repo)
   await writeDown({ after: Number((await newest({ ask }, place.repo))[0]?.number ?? 0) })
-  const made = await changeGraph({ ask }, 'mutation ($repository: ID!, $category: ID!, $title: String!, $text: String!) { createDiscussion(input: { repositoryId: $repository, categoryId: $category, title: $title, body: $text }) { discussion { number url } } }', { repository: id, category: category.id, title, text })
+  const made = await changeGraph({ ask }, 'mutation ($repository: ID!, $category: ID!, $title: String!, $text: String!) { createDiscussion(input: { repositoryId: $repository, categoryId: $category, title: $title, body: $text }) { discussion { number url } } }', { repository: inAnswer(id, 'the number of the repository'), category: inAnswer(category.id, NUMBER_OF_CATEGORY), title, text })
   return startedFrom(place.repo, (made.createDiscussion as JsonObject).discussion as JsonObject)
 }
 const madeDiscussion: AppFunction = async ({ input, ask, known }) => {
@@ -150,9 +151,9 @@ const writeInDiscussion: AppFunction = async ({ input, ask, writeDown }) => {
   if (one.locked === true) throw new BadInput('Somebody has locked this discussion, so nobody without a role there can write in it.')
   const above = input.answerTo === undefined ? null : await commentAt({ ask }, input, 'answerTo')
   // an answer to an answer stands under the same comment: GitHub knows two steps, and no third one
-  const under = above === null ? null : isObject(above.replyTo) ? above.replyTo.id! : above.id!
-  await writeDown({ after: Math.max(0, ...all.map(({ databaseId }) => Number(databaseId))) })
-  const made = await changeGraph({ ask }, 'mutation ($discussion: ID!, $text: String!, $under: ID) { addDiscussionComment(input: { discussionId: $discussion, body: $text, replyToId: $under }) { comment { id url } } }', { discussion: one.id!, text, under })
+  const under = above === null ? null : inAnswer(isObject(above.replyTo) ? above.replyTo.id : above.id, 'the number of the comment')
+  await writeDown({ after: Math.max(0, ...all.map(({ databaseId }) => Number(databaseId ?? 0))) })
+  const made = await changeGraph({ ask }, 'mutation ($discussion: ID!, $text: String!, $under: ID) { addDiscussionComment(input: { discussionId: $discussion, body: $text, replyToId: $under }) { comment { id url } } }', { discussion: inAnswer(one.id, 'the number of the discussion'), text, under })
   return writtenFrom(input, (made.addDiscussionComment as JsonObject).comment as JsonObject)
 }
 const writtenInDiscussion: AppFunction = async ({ input, run, ask, known }) => {
@@ -163,7 +164,7 @@ const writtenInDiscussion: AppFunction = async ({ input, run, ask, known }) => {
 const deleteDiscussionComment: AppFunction = async ({ input, ask }) => {
   const one = await commentAt({ ask }, input, 'comment')
   if (one.viewerDidAuthor !== true) throw new KeptClosed(`"${loginOf(one.author) ?? 'Somebody else'}" has written this comment, and not the account of this connection. An agent deletes only its own ones.`)
-  await changeGraph({ ask }, 'mutation ($comment: ID!) { deleteDiscussionComment(input: { id: $comment }) { comment { id } } }', { comment: one.id! })
+  await changeGraph({ ask }, 'mutation ($comment: ID!) { deleteDiscussionComment(input: { id: $comment }) { comment { id } } }', { comment: inAnswer(one.id, 'the number of the comment') })
   return {}
 }
 /** One with answers below it stays as an empty place, and GitHub says when it was deleted. */
@@ -174,8 +175,8 @@ const setClosed = (isClosed: boolean): AppFunction => async ({ input, ask }) => 
   const { one } = await talkOf({ ask }, input)
   if (one.closed === isClosed) return {}
   await (isClosed
-    ? changeGraph({ ask }, 'mutation ($discussion: ID!, $reason: DiscussionCloseReason) { closeDiscussion(input: { discussionId: $discussion, reason: $reason }) { discussion { id } } }', { discussion: one.id!, reason: REASONS[isText(input.reason) ? input.reason : 'resolved']! })
-    : changeGraph({ ask }, 'mutation ($discussion: ID!) { reopenDiscussion(input: { discussionId: $discussion }) { discussion { id } } }', { discussion: one.id! }))
+    ? changeGraph({ ask }, 'mutation ($discussion: ID!, $reason: DiscussionCloseReason) { closeDiscussion(input: { discussionId: $discussion, reason: $reason }) { discussion { id } } }', { discussion: inAnswer(one.id, 'the number of the discussion'), reason: REASONS[isText(input.reason) ? input.reason : 'resolved']! })
+    : changeGraph({ ask }, 'mutation ($discussion: ID!) { reopenDiscussion(input: { discussionId: $discussion }) { discussion { id } } }', { discussion: inAnswer(one.id, 'the number of the discussion') }))
   return {}
 }
 const isInState = (isClosed: boolean): AppFunction => async ({ input, ask }) => ({ found: (await talkOf({ ask }, input)).one.closed === isClosed ? [{}] : [] })

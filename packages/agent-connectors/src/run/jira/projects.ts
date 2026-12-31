@@ -12,10 +12,10 @@ import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { quoted } from '../atlassian.ts'
 import { folded, meant, nameOrNumber } from '../choices.ts'
 import { dateOf, dayAt } from '../clock.ts'
-import { isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
+import { inAnswer, isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
 import type { AppFunction, Choice, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes } from '../shown.ts'
-import { eachPage, get, getWith, type Held, inLines, type Issue, isWithin, keptTo, type Many, myself, named, personIn, projectIn, searched, send, sendAllowed, stageOf, type Way, within, wordOf } from './shared.ts'
+import { eachPage, get, getWith, type Held, idOf, inLines, type Issue, isWithin, keptTo, type Many, myself, named, personIn, projectIn, searched, send, sendAllowed, stageOf, type Way, within, wordOf } from './shared.ts'
 
 export interface Project { key: string; name: string; projectTypeKey?: string; issueTypes?: Array<{ name: string }> }
 export const MOST_PROJECTS = 50
@@ -87,7 +87,7 @@ const listComponents = (way: Way): AppFunction => async (parts) => {
 
 // ── Versions ──────────────────────────────────────────────────────────────────
 
-export interface Version { id: string; self: string; name: string; description?: string; archived: boolean; released: boolean; startDate?: string; releaseDate?: string; overdue?: boolean }
+export interface Version { id: string | null; self: string; name: string; description?: string; archived: boolean; released: boolean; startDate?: string; releaseDate?: string; overdue?: boolean }
 const stateOf = ({ archived, released }: Version): string => (archived ? 'archived' : released ? 'released' : 'open')
 export const versionShown = (one: Version): JsonObject => ({ version: textOrNull(one.id), name: one.name, about: aboutOf(one), state: stateOf(one), startsOn: one.startDate ?? null, releasesOn: one.releaseDate ?? null, isLate: one.overdue === true })
 export const versionsOf = (parts: Held, project: string): Promise<Version[]> => eachPage(parts, '/project/{project}/version', { project: within(parts, project) }, { orderBy: 'sequence' })
@@ -108,16 +108,16 @@ function daysAreRight({ startsOn, releasesOn }: JsonObject): void {
   if (isText(startsOn) && isText(releasesOn) && startsOn > releasesOn) throw new BadInput('"startsOn" has to come before "releasesOn".')
 }
 const versionData = ({ name, about, startsOn, releasesOn }: JsonObject): JsonObject => ({ ...(isText(name) && { name: name.trim() }), ...(about !== undefined && { description: about ?? '' }), ...(startsOn !== undefined && { startDate: startsOn }), ...(releasesOn !== undefined && { releaseDate: releasesOn }) })
-const sameName = (all: readonly Version[], name: Json | undefined): Version | undefined => all.find((one) => one.name.toLowerCase() === String(name).trim().toLowerCase())
+const sameName = (all: readonly Version[], name: Json | undefined): Version | undefined => all.find((one) => isText(one.name) && one.name.toLowerCase() === String(name).trim().toLowerCase())
 const makeVersion: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   daysAreRight(input)
   const project = projectIn(input)
   const there = sameName(await versionsOf(parts, project), input.name)
   if (there) throw new BadInput(`The project "${project}" has a version "${there.name}" already.`)
-  const { id } = await get<{ id: string }>(parts, '/project/{project}', { project })
+  const { id } = await get<{ id?: string }>(parts, '/project/{project}', { project })
   if (known === null) await writeDown({ isNew: true })
-  const { status, value } = await send(parts, 'POST', '/version', {}, { projectId: Number(id), ...versionData(input) }, { takes: [404] })
+  const { status, value } = await send(parts, 'POST', '/version', {}, { projectId: Number(inAnswer(id, 'the number of the project')), ...versionData(input) }, { takes: [404] })
   // the project was there a moment ago
   if (status === 404) throw new NotAllowed(NOT_ADMIN)
   return { project, ...versionShown(value as unknown as Version) }
@@ -129,7 +129,7 @@ const madeVersion: AppFunction = async (parts) => {
   return { found: found ? [{ project, ...versionShown(found) }] : [] }
 }
 /** It writes the same again when no answer came. */
-const putVersion = async (parts: FunctionParts, { id }: Version, data: JsonObject): Promise<Version> => (await sendAllowed('Administer Projects', parts, 'PUT', '/version/{version}', { version: id }, data, { mayRepeat: true })).value as unknown as Version
+const putVersion = async (parts: FunctionParts, one: Version, data: JsonObject): Promise<Version> => (await sendAllowed('Administer Projects', parts, 'PUT', '/version/{version}', { version: idOf(one) }, data, { mayRepeat: true })).value as unknown as Version
 const changeVersion: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   const data = { ...versionData(input), ...(typeof input.isArchived === 'boolean' && { archived: input.isArchived }) }
@@ -140,7 +140,7 @@ const changeVersion: AppFunction = async (parts) => {
   const other = isText(input.name) ? sameName(all, input.name) : undefined
   if (other && other.id !== version.id) throw new BadInput(`There is a version "${other.name}" already.`)
   const before = known !== null && isObject(known.before) ? known.before : versionShown(version)
-  if (known === null) await writeDown({ version: version.id, before }, 'before')
+  if (known === null) await writeDown({ version: idOf(version), before }, 'before')
   return { ...versionShown(await putVersion(parts, version, data)), before }
 }
 /** Writing the same once more changes nothing, so it goes again at once when the version is not as it should be. */
@@ -153,14 +153,14 @@ const changedVersion: AppFunction = async (parts) => {
 }
 /** Those that name the version and have no result yet: for Jira, they are open. */
 const OPEN_SHOWN = 1_000
-async function openIn(way: Way, parts: Held, project: string, { id }: Version): Promise<Issue[]> {
-  const { all } = await searched(way, parts, { jql: `project = ${quoted(project)} AND fixVersion = ${id} AND resolution IS EMPTY ORDER BY key ASC`, fields: ['summary', 'status'], most: OPEN_SHOWN })
+async function openIn(way: Way, parts: Held, project: string, version: Version): Promise<Issue[]> {
+  const { all } = await searched(way, parts, { jql: `project = ${quoted(project)} AND fixVersion = ${idOf(version)} AND resolution IS EMPTY ORDER BY key ASC`, fields: ['summary', 'status'], most: OPEN_SHOWN })
   return all
 }
 function nextOne(all: readonly Version[], version: Version, value: Json | undefined): Version | null {
   if (!isText(value)) return null
   const next = meant(all.map((one) => ({ ...one, id: textOrNull(one.id) })), value, 'versions', 'Jira')
-  if (next.id === String(version.id)) throw new BadInput('What is open cannot go into the version that is released.')
+  if (next.id === idOf(version)) throw new BadInput('What is open cannot go into the version that is released.')
   if (next.released || next.archived) throw new BadInput(`The version "${next.name}" is ${stateOf(next)}. Take one that is still open.`)
   return next
 }
@@ -178,7 +178,7 @@ const releaseVersion = (way: Way): AppFunction => async (parts) => {
   if (known === null) mustBeOpen(version)
   const open = known !== null && Array.isArray(known.open) ? (known.open as JsonObject[]) : (await openIn(way, parts, project, version)).map(({ key, fields }) => ({ issue: key, title: fields.summary ?? '', state: wordOf(fields.status) ?? '' }))
   const day = isText(known?.day) ? known.day : isText(input.day) ? input.day : dateOf(dayAt(now().getTime(), (await myself(way, parts)).zone))
-  if (known === null) await writeDown({ version: textOrNull(version.id), next: next?.name ?? null, open, day }, 'before')
+  if (known === null) await writeDown({ version: idOf(version), next: next?.name ?? null, open, day }, 'before')
   const made = await putVersion(parts, version, { released: true, releaseDate: day, ...(next && { moveUnfixedIssuesTo: next.self }) })
   return { project, version: textOrNull(version.id), name: made.name, releasedOn: day, open, movedTo: next?.name ?? null }
 }
@@ -198,7 +198,7 @@ const versionWithOpen = (way: Way) => beforeItGoes(async (parts) => {
 const reopenVersion: AppFunction = async (parts) => {
   const { project, version } = await versionIn(parts)
   if (version.archived) throw new BadInput(`The version "${version.name}" is put away. Bring it back first.`)
-  if (parts.known === null) await parts.writeDown({ version: textOrNull(version.id) })
+  if (parts.known === null) await parts.writeDown({ version: idOf(version) })
   await putVersion(parts, version, { released: false })
   return { version: textOrNull(version.id), name: version.name, project }
 }
@@ -215,13 +215,13 @@ const releasedVersions: AppFunction = async (parts) => {
   // a project that is not there is said by Jira itself, which a start tells whoever has chosen it
   const project = String(input.project)
   const all = await versionsOf(parts, project)
-  const [open, last] = [all.filter(({ released }) => !released).map(({ id }) => String(id)), Math.max(0, ...all.map(({ id }) => Number(id)))]
+  const [open, last] = [all.filter(({ released }) => !released).map(idOf), Math.max(0, ...all.map((one) => Number(idOf(one))))]
   const [remember, seen] = [{ project, open, last }, parts.now().toISOString()]
   if (!isObject(remembered) || remembered.project !== project || !Array.isArray(remembered.open)) return { versions: [], remember }
-  const isNew = ({ id }: Version): boolean => (remembered.open as string[]).includes(String(id)) || Number(id) > Number(remembered.last)
+  const isNew = (one: Version): boolean => (remembered.open as string[]).includes(idOf(one)) || Number(idOf(one)) > Number(remembered.last)
   const out = all.filter((one) => one.released && isNew(one))
   // what is too much for one look comes with the next one
-  open.push(...out.slice(parts.limit).map(({ id }) => String(id)))
+  open.push(...out.slice(parts.limit).map(idOf))
   return { versions: out.slice(0, parts.limit).map((one) => ({ project, ...versionShown(one), releasedOn: one.releaseDate ?? seen.slice(0, 10), at: seen })), remember }
 }
 

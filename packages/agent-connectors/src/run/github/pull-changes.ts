@@ -5,9 +5,9 @@
  */
 import { BadInput, ChangedThere, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type JsonObject } from '../../json.ts'
-import { isSameText, isText, textOrNull } from '../common.ts'
+import { inAnswer, isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { type Asks, changeGraph, graph, isAfter, isPull, isSamePerson, ISSUE_PATH, labelsOf, list, loginOf, nameOf, nodesIn, noteLast, numberIn, PAGE, pagesOf, type Repo, REPO_PATH, repoOf, textOf, titleOf } from './common.ts'
+import { type Asks, changeGraph, graph, isAfter, isPull, isSamePerson, ISSUE_PATH, labelsOf, list, loginOf, nameOf, nodesIn, noteLast, numberIn, PAGE, pagesOf, type Repo, REPO_PATH, repoOf, textOf, titleOf, wordOf } from './common.ts'
 import { isBranchName, noOrders, notMain, ownBranch } from './guard.ts'
 import { isGiven, issueAt, leftOut, plainChange, setBy, squeezedEnd, tellLeftOut } from './issues.ts'
 import { canBeChanged, placeOf } from './place.ts'
@@ -114,16 +114,16 @@ interface Head { repo: Repo; branch: string; commit: string; into: string; one: 
 /** Its branch, when an agent may write there: this is a commit into it. */
 async function headOf({ ask, settings }: Pick<FunctionParts, 'ask' | 'settings'>, input: JsonObject): Promise<Head> {
   const repository = (await graph({ ask }, HEAD, pullIn(input))).repository as JsonObject
-  const [one, name] = [repository.pullRequest as JsonObject, String(repository.nameWithOwner)]
-  const from = isObject(one.headRepository) ? String(one.headRepository.nameWithOwner) : null
+  const [one, name] = [repository.pullRequest as JsonObject, isText(repository.nameWithOwner) ? repository.nameWithOwner : nameOf(repoOf(input.repo))]
+  const from = isObject(one.headRepository) ? inAnswer(one.headRepository.nameWithOwner, 'the repository from which the pull request comes') : null
   if (from !== name) throw new KeptClosed(from === null ? 'The repository from which this pull request comes is gone.' : `This pull request comes from ${from}, and not from ${name} itself. An agent writes only to branches of the repository that it was given.`)
   const branch = ownBranch(settings, one.headRefName)
-  notMain(settings, branch, isObject(repository.defaultBranchRef) ? String(repository.defaultBranchRef.name) : null)
-  return { repo: repoOf(name), branch, commit: textOrNull(one.headRefOid), into: textOrNull(one.baseRefName), one }
+  notMain(settings, branch, wordOf(repository.defaultBranchRef))
+  return { repo: repoOf(name), branch, commit: inAnswer(one.headRefOid, 'the last commit of the pull request') as string, into: inAnswer(one.baseRefName, 'the branch into which it goes') as string, one }
 }
 /** How many commits of its target are not in it. */
 const behindBy = async ({ ask }: Asks, { repo, branch, into }: Head): Promise<number> =>
-  Number(((await ask({ method: 'GET', path: `${REPO_PATH}/compare/{between}`, query: { per_page: 1 } }, { ...repo, between: `${into}...${branch}` })).value as JsonObject).behind_by)
+  Number(inAnswer(((await ask({ method: 'GET', path: `${REPO_PATH}/compare/{between}`, query: { per_page: 1 } }, { ...repo, between: `${into}...${branch}` })).value as JsonObject).behind_by, 'the number of commits that are missing'))
 /** "202 Accepted": GitHub makes the commit a moment later. */
 const LOOKS_MS = [500, 1_000, 1_500, 2_000, 3_000]
 const bringUpToDate: AppFunction = async ({ input, ask, settings, note, wait, writeDown }) => {
@@ -140,7 +140,7 @@ const bringUpToDate: AppFunction = async ({ input, ask, settings, note, wait, wr
   for (const ms of LOOKS_MS) {
     await wait(ms)
     const { status, value } = await ask({ method: 'GET', path: `${REPO_PATH}/git/ref/heads/{branch}` }, { ...head.repo, branch: head.branch }, { mayRepeat: true })
-    const commit = status < 400 ? String(((value as JsonObject).object as JsonObject).sha) : head.commit
+    const commit = status < 400 ? (textOrNull(((value as JsonObject).object as JsonObject).sha) ?? head.commit) : head.commit
     if (commit !== head.commit) return { branch: head.branch, commit, before: head.commit, taken: behind }
   }
   note('GitHub has taken the order and is still at it. Read the pull request in a moment to see its new commit.')

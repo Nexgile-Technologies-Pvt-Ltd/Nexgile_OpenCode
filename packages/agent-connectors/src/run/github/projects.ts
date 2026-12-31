@@ -8,7 +8,7 @@
  */
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isNotThere, isText, textOrNull } from '../common.ts'
+import { filled, inAnswer, isNotThere, isText, textOrNull } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { type Asks, changeGraph, graph, loginOf, named, nodesIn, numberIn, PAGE, personFor, repoOf, wordOf } from './common.ts'
 import { part } from './server.ts'
@@ -37,8 +37,10 @@ function projectIn(value: Json | undefined): { owner: string; number: number } {
 }
 const ONE = 'id number title shortDescription public closed updatedAt url owner { ... on Organization { login } ... on User { login } }'
 const projectFrom = (one: JsonObject): JsonObject => ({
-  project: `${loginOf(one.owner)!}/${String(one.number)}`, title: one.title!, about: isText(one.shortDescription) ? one.shortDescription : null, isPublic: one.public === true, isClosed: one.closed === true, changedAt: one.updatedAt!, link: one.url!,
+  project: filled`${loginOf(one.owner)}/${one.number}`, title: one.title!, about: isText(one.shortDescription) ? one.shortDescription : null, isPublic: one.public === true, isClosed: one.closed === true, changedAt: one.updatedAt!, link: one.url!,
 })
+/** GitHub's own number of the project, or of an entry in it. */
+const idOf = (one: JsonObject): string => inAnswer(one.id, 'the number of the project') as string
 /** Asks something of one project. */
 async function atProject({ ask }: Asks, value: Json | undefined, fields: string, takes = '', values: JsonObject = {}): Promise<JsonObject> {
   const { owner, number } = projectIn(value)
@@ -65,12 +67,13 @@ const findProjects: AppFunction = async ({ input, ask, limit }) => {
 const FIELDS = `fields(first: ${PAGE}) { nodes { __typename ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name } } ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } } } }`
 /** What somebody can write into a field of a project. The others belong to the issue, or GitHub counts them by itself. */
 const KINDS: Readonly<Record<string, string>> = { TEXT: 'text', NUMBER: 'number', DATE: 'date', SINGLE_SELECT: 'choice', ITERATION: 'iteration' }
-interface Field { id: string; name: string; type: string; choices: Array<{ id: string; name: string; from?: string; days?: number; isOver?: boolean }> }
+interface Field { id: string | null; name: string; type: string; choices: Array<{ id: string | null; name: string; from?: string; days?: number; isOver?: boolean }> }
 function fieldsIn(project: JsonObject): Field[] {
-  return nodesIn(project.fields).map((one) => {
-    const iterations = isObject(one.configuration) ? (['iterations', 'completedIterations'] as const).flatMap((which) => ((one.configuration as JsonObject)[which] as JsonObject[]).map(({ id, title, startDate, duration }) => ({ id: String(id), name: String(title), from: String(startDate), days: Number(duration), isOver: which === 'completedIterations' }))) : []
-    const options = Array.isArray(one.options) ? (one.options as JsonObject[]).map(({ id, name }) => ({ id: String(id), name: String(name) })) : []
-    return { id: textOrNull(one.id), name: textOrNull(one.name), type: textOrNull(one.dataType), choices: [...options, ...iterations] }
+  return nodesIn(project.fields).flatMap((one) => {
+    if (!isText(one.name)) return []
+    const iterations = isObject(one.configuration) ? (['iterations', 'completedIterations'] as const).flatMap((which) => ((one.configuration as JsonObject)[which] as JsonObject[]).flatMap(({ id, title, startDate, duration }) => (isText(title) ? [{ id: textOrNull(id), name: title, ...(isText(startDate) && { from: startDate }), ...(typeof duration === 'number' && { days: duration }), isOver: which === 'completedIterations' }] : []))) : []
+    const options = Array.isArray(one.options) ? (one.options as JsonObject[]).flatMap(({ id, name }) => (isText(name) ? [{ id: textOrNull(id), name }] : [])) : []
+    return [{ id: textOrNull(one.id), name: one.name, type: String(one.dataType), choices: [...options, ...iterations] }]
   })
 }
 const readProject: AppFunction = async ({ input, ask }) => {
@@ -118,24 +121,24 @@ const CONTENT = `query ($owner: String!, $name: String!, $issue: Int!) { reposit
 async function contentAt({ ask }: Asks, input: JsonObject, project: string): Promise<{ id: string; item: JsonObject | null }> {
   const { repository } = await graph({ ask }, CONTENT, { ...repoOf(input.repo), issue: numberIn(input, 'issue') })
   const one = (repository as JsonObject).issueOrPullRequest as JsonObject
-  return { id: textOrNull(one.id), item: nodesIn(one.projectItems).find((each) => (each.project as JsonObject).id === project) ?? null }
+  return { id: inAnswer(one.id, 'the number of the issue at GitHub') as string, item: nodesIn(one.projectItems).find((each) => (each.project as JsonObject).id === project) ?? null }
 }
 const addToProject: AppFunction = async ({ input, ask, note }) => {
   const project = await atProject({ ask }, input.project, 'id closed')
   if (project.closed === true) throw new BadInput('This project is closed. Somebody can open it again in its settings.')
-  const { id, item } = await contentAt({ ask }, input, String(project.id))
+  const { id, item } = await contentAt({ ask }, input, idOf(project))
   if (item?.isArchived === true) throw new BadInput('It is in this project already, and somebody has put it into the archive there. Whoever looks after the project can take it out again.')
   if (item) {
     note('It was in this project already.')
     return { project: input.project!, entry: item.id!, wasThere: true }
   }
   // "If you try to add an item that already exists, the existing item ID is returned instead"
-  const made = await changeGraph({ ask }, 'mutation ($project: ID!, $content: ID!) { addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } } }', { project: project.id!, content: id })
+  const made = await changeGraph({ ask }, 'mutation ($project: ID!, $content: ID!) { addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } } }', { project: idOf(project), content: id })
   return { project: input.project!, entry: ((made.addProjectV2ItemById as JsonObject).item as JsonObject).id!, wasThere: false }
 }
 const addedToProject: AppFunction = async ({ input, ask }) => {
   const project = await atProject({ ask }, input.project, 'id')
-  const { item } = await contentAt({ ask }, input, String(project.id))
+  const { item } = await contentAt({ ask }, input, idOf(project))
   return { found: item && item.isArchived !== true ? [{ project: input.project!, entry: item.id!, wasThere: false }] : [] }
 }
 
@@ -147,7 +150,7 @@ async function entryAt({ ask }: Asks, input: JsonObject, project: string): Promi
   if (!isText(id)) {
     const { item } = await contentAt({ ask }, input, project)
     if (!item) return null
-    id = item.id!
+    id = inAnswer(item.id, 'the number of the entry')
   }
   if (!/^[\w=-]{1,200}$/.test(String(id))) throw new BadInput(NOT_AN_ENTRY)
   try {
@@ -163,15 +166,15 @@ async function entryAt({ ask }: Asks, input: JsonObject, project: string): Promi
 }
 const takeOut: AppFunction = async ({ input, ask }) => {
   const project = await atProject({ ask }, input.project, 'id')
-  const one = await entryAt({ ask }, input, String(project.id))
+  const one = await entryAt({ ask }, input, idOf(project))
   if (!one) throw new BadInput('This is not in the project, or somebody has taken it out already.')
   if (one.type === 'DRAFT_ISSUE') throw new BadInput('This is a note that is in the project alone, and it would be lost. A person deletes it there.')
-  await changeGraph({ ask }, 'mutation ($project: ID!, $entry: ID!) { deleteProjectV2Item(input: { projectId: $project, itemId: $entry }) { deletedItemId } }', { project: project.id!, entry: one.id! })
+  await changeGraph({ ask }, 'mutation ($project: ID!, $entry: ID!) { deleteProjectV2Item(input: { projectId: $project, itemId: $entry }) { deletedItemId } }', { project: idOf(project), entry: inAnswer(one.id, 'the number of the entry') })
   return {}
 }
 const isOut: AppFunction = async ({ input, ask }) => {
   const project = await atProject({ ask }, input.project, 'id')
-  return { found: (await entryAt({ ask }, input, String(project.id))) === null ? [{}] : [] }
+  return { found: (await entryAt({ ask }, input, idOf(project))) === null ? [{}] : [] }
 }
 
 // ── One field of an entry ────────────────────────────────────────────────────
@@ -185,7 +188,7 @@ function fieldNamed(all: readonly Field[], value: Json | undefined): Field {
 }
 /** "@current" is the iteration in which this day is, and "@next" the one after it. */
 function iterationIn(field: Field, value: string, today: string): Field['choices'][number] | undefined {
-  const [open, ends] = [field.choices.filter(({ isOver }) => isOver !== true), (one: Field['choices'][number]) => Date.parse(one.from!) + one.days! * 86_400_000]
+  const [open, ends] = [field.choices.filter(({ isOver }) => isOver !== true), (one: Field['choices'][number]) => Date.parse(inAnswer(one.from, 'the first day of an iteration')) + inAnswer(one.days, 'the length of an iteration') * 86_400_000]
   const current = open.find((one) => one.from! <= today && Date.parse(today) < ends(one))
   if (value === '@current') return current
   if (value === '@next') return open.filter((one) => one.from! > (current?.from ?? today)).sort((a, b) => (a.from! < b.from! ? -1 : 1))[0]
@@ -207,6 +210,7 @@ function wantedValue(field: Field, value: string, today: string): { sent: JsonOb
       const isIteration = KINDS[field.type] === 'iteration'
       const one = isIteration ? iterationIn(field, value.trim(), today) : field.choices.find(({ name }) => same(name, value))
       if (!one) throw new BadInput(`"${field.name}" has no "${value}". It has: ${named(field.choices.map(({ name }) => name))}.`)
+      inAnswer(one.id, `the number of "${one.name}"`)
       return { sent: isIteration ? { iterationId: one.id } : { singleSelectOptionId: one.id }, shown: one.name }
     }
     default: return { sent: { text: value }, shown: value }
@@ -219,11 +223,11 @@ const changeField: AppFunction = async ({ input, ask, now }) => {
   if (project.closed === true) throw new BadInput('This project is closed. Somebody can open it again in its settings.')
   const field = fieldNamed(fieldsIn(project), input.field)
   const wanted = isText(input.value) ? wantedValue(field, input.value, now().toISOString().slice(0, 10)) : null
-  const one = await entryAt({ ask }, input, String(project.id))
+  const one = await entryAt({ ask }, input, idOf(project))
   if (!one) throw new BadInput('This is not in the project, or somebody has taken it out. "add-to-project" puts it there.')
   const before = nowIn(one, field)
   if (input.was !== undefined && !isValue(field, before, isText(input.was) ? input.was : null)) throw new ChangedThere(`Somebody has changed "${field.name}" since it was read: ${before === null ? 'it is empty' : `"${before}" stands there`} now. Nothing was changed.`)
-  const values = { project: project.id!, entry: one.id!, field: field.id }
+  const values = { project: idOf(project), entry: inAnswer(one.id, 'the number of the entry'), field: inAnswer(field.id, `the number of the field "${field.name}"`) }
   if (wanted === null) await changeGraph({ ask }, 'mutation ($project: ID!, $entry: ID!, $field: ID!) { clearProjectV2ItemFieldValue(input: { projectId: $project, itemId: $entry, fieldId: $field }) { projectV2Item { id } } }', values)
   else await changeGraph({ ask }, 'mutation ($project: ID!, $entry: ID!, $field: ID!, $value: ProjectV2FieldValue!) { updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $entry, fieldId: $field, value: $value }) { projectV2Item { id } } }', { ...values, value: wanted.sent })
   return { project: input.project!, entry: one.id!, field: field.name, value: wanted?.shown ?? null, was: before }
@@ -232,7 +236,7 @@ const changedField: AppFunction = async ({ input, ask, now }) => {
   const project = await atProject({ ask }, input.project, `id ${FIELDS}`)
   const field = fieldNamed(fieldsIn(project), input.field)
   const wanted = isText(input.value) ? wantedValue(field, input.value, now().toISOString().slice(0, 10)).shown : null
-  const one = await entryAt({ ask }, input, String(project.id))
+  const one = await entryAt({ ask }, input, idOf(project))
   return { found: one && isValue(field, nowIn(one, field), wanted) ? [{ project: input.project!, entry: one.id!, field: field.name, value: wanted, was: input.was ?? null }] : [] }
 }
 

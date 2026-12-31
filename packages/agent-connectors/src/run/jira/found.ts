@@ -3,7 +3,7 @@ import { BadInput } from '../../calls/fill.ts'
 import { quoted } from '../atlassian.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isTooEarly, squeezed } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { type Asks, attemptsIn, type Issue, issueIn, MARK, projectIn, searched, since, type Way, wordOf } from './shared.ts'
+import { type Asks, attemptsIn, type Issue, issueIn, keyOf, MARK, projectIn, searched, since, type Way, wordOf } from './shared.ts'
 
 // ── What is found again ───────────────────────────────────────────────────────────
 
@@ -71,6 +71,6 @@ export const madeIssue = (way: Way): AppFunction => async (parts) => {
 /** A search of a data center gives no properties, so each one is read. */
 export async function eachWithMark({ ask }: Asks, issues: readonly Issue[]): Promise<Issue[]> {
   const all: Issue[] = []
-  for (const { key } of issues) all.push((await ask({ method: 'GET', path: '/issue/{issue}', query: { fields: 'summary', properties: MARK } }, { issue: key })).value as unknown as Issue)
+  for (const one of issues) all.push((await ask({ method: 'GET', path: '/issue/{issue}', query: { fields: 'summary', properties: MARK } }, { issue: keyOf(one) })).value as unknown as Issue)
   return all
 }

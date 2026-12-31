@@ -7,7 +7,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, textOrNull } from '../common.ts'
+import { filled, inAnswer, isText, textOrNull } from '../common.ts'
 import type { AppFunction, Choice, FunctionParts } from '../index.ts'
 import { type Asks, isSamePerson, list, loginOf, MOST_BYTES, nameOf, named, PAGE, pagesOf, personFor, type Repo, REPO_PATH, repoOf, since } from './common.ts'
 import { canBeChanged, placeOf } from './place.ts'
@@ -23,14 +23,17 @@ const runIn = (input: JsonObject) => ({ ...repoOf(input.repo), run: idIn(input, 
 
 const FOLDER = '.github/workflows/'
 /** `ci.yml`. One that GitHub brings itself has no file in the repository, and only a number. */
-const workflowOf = ({ id, path }: JsonObject): string => { const at = String(path).split('@')[0]!; return at.startsWith(FOLDER) ? at.slice(FOLDER.length) : String(id) }
+const workflowOf = ({ id, path }: JsonObject): string | null => { const at = String(path).split('@')[0]!; return at.startsWith(FOLDER) ? at.slice(FOLDER.length) : textOrNull(id) }
 const allWorkflows = ({ ask }: Asks, repo: Repo, most = 10 * PAGE): Promise<JsonObject[]> =>
   pagesOf((page) => ask({ method: 'GET', path: `${ACTIONS}/workflows`, query: { per_page: PAGE, page } }, { ...repo }), { most, isWanted: ({ state }) => state !== 'deleted' }, (value) => (value as JsonObject).workflows)
 const listWorkflows: AppFunction = async ({ input, ask, limit }) => ({
   workflows: (await allWorkflows({ ask }, repoOf(input.repo), limit + 1)).slice(0, limit + 1).map((one) => ({ workflow: workflowOf(one), name: one.name!, path: one.path!, isOn: one.state === 'active', link: one.html_url! })),
 })
 /** For whoever builds an agent and chooses one. */
-export const workflowsOf = async (parts: Asks, repo: string): Promise<Choice[]> => (await allWorkflows(parts, repoOf(repo))).map((one) => ({ value: workflowOf(one), title: textOrNull(one.name), about: textOrNull(one.path) }))
+export const workflowsOf = async (parts: Asks, repo: string): Promise<Choice[]> => (await allWorkflows(parts, repoOf(repo))).flatMap((one) => {
+  const value = workflowOf(one)
+  return value === null ? [] : [{ value, title: isText(one.name) ? one.name : value, ...(isText(one.path) && { about: one.path }) }]
+})
 export function workflowIn(input: JsonObject): string {
   const value = isText(input.workflow) ? input.workflow.trim().replace(/^\/?\.github\/workflows\//, '') : ''
   if (!/^[^\s/\\?#%]+$/.test(value) || /^\.+$/.test(value)) throw new BadInput('"workflow" has to be the file of a workflow, such as "ci.yml", as "list-workflows" gives it.')
@@ -90,9 +93,9 @@ function lastLines(text: string): string {
   return from === lines.length ? lines.at(-1)!.slice(-MOST_SIGNS) : lines.slice(from).join('\n')
 }
 async function logOf({ ask, note }: Pick<FunctionParts, 'ask' | 'note'>, repo: Repo, job: JsonObject): Promise<JsonObject | null> {
-  const answer = await ask({ method: 'GET', path: `${ACTIONS}/jobs/{job}/logs` }, { ...repo, job: textOrNull(job.id) }, { takes: [302, 404, 410] })
+  const answer = await ask({ method: 'GET', path: `${ACTIONS}/jobs/{job}/logs` }, { ...repo, job: inAnswer(textOrNull(job.id), 'the number of the job') }, { takes: [302, 404, 410] })
   if (answer.status !== 302) {
-    note(`GitHub has no log of the job "${String(job.name)}": it has not begun, or its log was deleted because of its age.`)
+    note(`GitHub has no log of the job "${textOrNull(job.name) ?? textOrNull(job.id)}": it has not begun, or its log was deleted because of its age.`)
     return null
   }
   const { text, bytes, isWhole } = await endInStore({ ask }, answer)
@@ -107,7 +110,7 @@ const readRun: AppFunction = async ({ input, ask, note }) => {
   const [jobs, artifacts] = [await under('jobs', 'jobs'), await under('artifacts', 'files')]
   const failed = jobs.filter(({ status, conclusion }) => status === 'completed' && FAILED.has(conclusion ?? null))
   const chosen = wanted === null ? failed.slice(0, MOST_LOGS) : jobs.filter(({ id }) => String(id) === wanted)
-  if (wanted !== null && chosen.length === 0) throw new BadInput(`This run has no job ${wanted}. Its jobs: ${named(jobs.map(({ id, name }) => `${String(id)}: ${String(name)}`))}.`)
+  if (wanted !== null && chosen.length === 0) throw new BadInput(`This run has no job ${wanted}. Its jobs: ${named(jobs.flatMap(({ id, name }) => filled`${id}: ${name}` ?? textOrNull(id) ?? []))}.`)
   if (wanted === null && failed.length > MOST_LOGS) note(`${failed.length} jobs have failed, and the logs of the first ${MOST_LOGS} stand here. Name a "job" to read another one.`)
   const logs: JsonObject[] = []
   for (const job of chosen) {
@@ -119,11 +122,12 @@ const readRun: AppFunction = async ({ input, ask, note }) => {
 const readArtifact: AppFunction = async ({ input, ask, keep }) => {
   const values = { ...repoOf(input.repo), artifact: idIn(input, 'artifact', 'a file of a run') }
   const one = (await ask({ method: 'GET', path: `${ACTIONS}/artifacts/{artifact}` }, values)).value as JsonObject
-  if (one.expired === true) throw new BadInput(`GitHub has deleted "${String(one.name)}"${isText(one.expires_at) ? ` on ${one.expires_at.slice(0, 10)}` : ''}, because its time was over. Run the workflow again to get it.`)
-  if (Number(one.size_in_bytes) > MOST_BYTES) throw new BadInput(`"${String(one.name)}" has more than ${MOST_BYTES / 1_000_000} MB.`)
+  const called = inAnswer(one.name, 'the name of the file') as string
+  if (one.expired === true) throw new BadInput(`GitHub has deleted "${called}"${isText(one.expires_at) ? ` on ${one.expires_at.slice(0, 10)}` : ''}, because its time was over. Run the workflow again to get it.`)
+  if (Number(one.size_in_bytes) > MOST_BYTES) throw new BadInput(`"${called}" has more than ${MOST_BYTES / 1_000_000} MB.`)
   const answer = await ask({ method: 'GET', path: `${ACTIONS}/artifacts/{artifact}/zip` }, values, { takes: [302] })
   const bytes = await fromStore({ ask }, answer)
-  const name = `${String(one.name).replace(/\.zip$/i, '')}.zip`
+  const name = `${called.replace(/\.zip$/i, '')}.zip`
   return { artifact: values.artifact, name, bytes: bytes.length, content: keep({ name, type: 'application/zip', bytes }) }
 }
 
@@ -153,7 +157,7 @@ const startWorkflow: AppFunction = async ({ input, ask, note, wait, writeDown })
   if (branch === null) throw new BadInput(`"${nameOf(place.repo)}" is empty, so there is no workflow in it.`)
   const { status, value } = await ask({ method: 'GET', path: WORKFLOW }, values, { takes: [404] })
   if (status === 404) {
-    const all = (await allWorkflows({ ask }, place.repo)).map(workflowOf)
+    const all = (await allWorkflows({ ask }, place.repo)).map(workflowOf).filter(isText)
     throw new BadInput(`"${nameOf(place.repo)}" has no workflow "${workflow}"${all.length === 0 ? ', and no other one' : `. Its workflows: ${named(all)}`}.`)
   }
   if ((value as JsonObject).state !== 'active') throw new BadInput(`The workflow "${workflow}" is switched off. A person switches it on at GitHub.`)
@@ -169,7 +173,7 @@ const startWorkflow: AppFunction = async ({ input, ask, note, wait, writeDown })
     if (found) return startedFrom(found)
   }
   note('GitHub has taken the order, and the run is not there yet. "list-workflow-runs" shows it in a moment.')
-  return { run: null, link: `${place.link}/actions/workflows/${encodeURIComponent(workflow)}` }
+  return { run: null, link: filled`${place.link}/actions/workflows/${encodeURIComponent(workflow)}` }
 }
 const ours = (all: readonly JsonObject[], { after, branch, me }: { after: number; branch: Json; me: string | null }): JsonObject[] => all.filter((one) => Number(one.id) > after && one.head_branch === branch && isSamePerson(loginOf(one.actor), me))
 const startedWorkflow: AppFunction = async ({ input, ask, known }) => {

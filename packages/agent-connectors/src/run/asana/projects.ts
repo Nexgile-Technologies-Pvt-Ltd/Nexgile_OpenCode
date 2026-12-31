@@ -7,13 +7,13 @@
  */
 import { BadInput, NotDone, NotReady, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isText, NOTHING_BEGUN, stillComing, textOrNull } from '../common.ts'
+import { attemptAt, CLOCKS_MS, filled, isText, NOTHING_BEGUN, stillComing, textOrNull } from '../common.ts'
 import { dateOf, dayAt, dayOf, minuteAt, momentAt, zoneIn } from '../clock.ts'
 import { freeFrom, offFree } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type AppShows, beforeItGoes, type ShownBefore, type ShowParts } from '../shown.ts'
 import {
-  type Asks, get, GID, gidOf, gone, isLike, isOurs, isWithin, lettersOf, list, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, one, onlyOpen, oneOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send,
+  type Asks, get, GID, gidOf, gone, isLike, isOurs, isWithin, itsGid, lettersOf, list, named, nameIn, numberIn, numbersIn, OF_COMMENT, OF_TASK, one, onlyOpen, oneOf, ownNumber, PAGE, pagesOf, paidFor, PAID, partOf, personIn, PLACES, projectIn, remove, sectionIn, sectionsOf, send,
   suggested, textsIn, theOne, type Values, withPeople, within, WORKSPACE, WRITTEN,
 } from './shared.ts'
 
@@ -45,7 +45,7 @@ const findTemplates: AppFunction = async (parts) => {
   paidFor(await get(parts, { path: '/project_templates' }, { ...query, limit: 1 }, PAID), TEMPLATES)
   const words = isText(input.words) ? input.words.trim().toLowerCase() : null
   const all = await pagesOf(parts, { path: '/project_templates' }, query, { most: limit + 1, isWanted: (each) => words === null || String(each.name).toLowerCase().includes(words) })
-  return { templates: all.slice(0, limit + 1).map((each) => ({ template: gidOf(each)!, name: nameIn(each) ?? '', about: isText(each.description) ? each.description : null, team: gidOf(each.team), teamName: nameIn(each.team) })) }
+  return { templates: all.slice(0, limit + 1).map((each) => ({ template: gidOf(each), name: nameIn(each) ?? '', about: isText(each.description) ? each.description : null, team: gidOf(each.team), teamName: nameIn(each.team) })) }
 }
 interface Template { gid: string; name: string; dates: JsonObject[]; roles: JsonObject[]; team: Json; about: Json }
 async function templateIn(parts: Asks, value: Json | undefined): Promise<Template> {
@@ -60,7 +60,7 @@ const readTemplate: AppFunction = async (parts) => {
   const { gid, name, dates, roles, team, about } = await templateIn(parts, parts.input.template)
   return {
     template: gid, name, about: isText(about) ? about : null, team: gidOf(team), teamName: nameIn(team),
-    dates: dates.map((each) => ({ date: gidOf(each)!, name: nameIn(each) ?? '', about: isText(each.description) ? each.description : null })), roles: roles.map((each) => ({ role: gidOf(each)!, name: nameIn(each) ?? '' })),
+    dates: dates.map((each) => ({ date: gidOf(each), name: nameIn(each) ?? '', about: isText(each.description) ? each.description : null })), roles: roles.map((each) => ({ role: gidOf(each), name: nameIn(each) ?? '' })),
   }
 }
 const START = '1'
@@ -71,18 +71,18 @@ export function datesFor(template: Pick<Template, 'name' | 'dates'>, input: Json
   const named_ = (value: Json | undefined): JsonObject => {
     const name = String(value).trim()
     const same = template.dates.filter((each) => gidOf(each) === name || isLike(nameIn(each), name))
-    if (same.length !== 1) throw new BadInput(`The template "${template.name}" ${same.length === 0 ? 'asks for no' : 'has more than one'} date "${name}".${template.dates.length > 0 ? ` It has ${named(template.dates.map((each) => `${nameIn(each)} (${gidOf(each)})`))}.` : ''}`)
+    if (same.length !== 1) throw new BadInput(`The template "${template.name}" ${same.length === 0 ? 'asks for no' : 'has more than one'} date "${name}".${template.dates.length > 0 ? ` It has ${named(template.dates.flatMap((each) => filled`${nameIn(each)} (${gidOf(each)})` ?? []))}.` : ''}`)
     return same[0]!
   }
   for (const [field, gid] of [['start', START], ['due', END]] as const) {
     const day = dayIn(input, field)
     if (day === null) continue
-    if (!template.dates.some((each) => gidOf(each) === gid)) throw new BadInput(`The template "${template.name}" has no date for the ${field === 'start' ? 'beginning' : 'end'} of the project. ${template.dates.length > 0 ? `It has ${named(template.dates.map((each) => nameIn(each) ?? ''))}: give them in "dates".` : 'It has no dates at all: leave it out, and give the tasks their days afterwards.'}`)
+    if (!template.dates.some((each) => gidOf(each) === gid)) throw new BadInput(`The template "${template.name}" has no date for the ${field === 'start' ? 'beginning' : 'end'} of the project. ${template.dates.length > 0 ? `It has ${named(template.dates.flatMap((each) => nameIn(each) ?? []))}: give them in "dates".` : 'It has no dates at all: leave it out, and give the tasks their days afterwards.'}`)
     given.set(gid, day)
   }
-  for (const each of list<JsonObject>(input.dates)) given.set(gidOf(named_(each.name))!, dayIn(each, 'day') ?? '')
-  const missing = template.dates.filter((each) => !given.get(gidOf(each)!))
-  if (missing.length > 0) throw new BadInput(`The template "${template.name}" needs a day for ${named(missing.map((each) => nameIn(each) ?? gidOf(each)!))}. The beginning goes into "start", the end into "due", and any other one into "dates".`)
+  for (const each of list<JsonObject>(input.dates)) given.set(itsGid(named_(each.name)), dayIn(each, 'day') ?? '')
+  const missing = template.dates.filter((each) => !given.get(gidOf(each) ?? ''))
+  if (missing.length > 0) throw new BadInput(`The template "${template.name}" needs a day for ${named(missing.flatMap((each) => nameIn(each) ?? gidOf(each) ?? []))}. The beginning goes into "start", the end into "due", and any other one into "dates".`)
   return [...given].map(([gid, value]) => ({ gid, value }))
 }
 async function rolesFor(parts: Asks, template: Template, roles: Json | undefined): Promise<JsonObject[]> {
@@ -90,8 +90,8 @@ async function rolesFor(parts: Asks, template: Template, roles: Json | undefined
   for (const each of list<JsonObject>(roles)) {
     const name = String(each.role).trim()
     const same = template.roles.filter((role) => gidOf(role) === name || isLike(nameIn(role), name))
-    if (same.length !== 1) throw new BadInput(`The template "${template.name}" ${same.length === 0 ? 'has no' : 'has more than one'} role "${name}".${template.roles.length > 0 ? ` It has ${named(template.roles.map((role) => nameIn(role) ?? ''))}.` : ''}`)
-    all.push({ gid: gidOf(same[0])!, value: await personIn(parts, each.person) })
+    if (same.length !== 1) throw new BadInput(`The template "${template.name}" ${same.length === 0 ? 'has no' : 'has more than one'} role "${name}".${template.roles.length > 0 ? ` It has ${named(template.roles.flatMap((role) => nameIn(role) ?? []))}.` : ''}`)
+    all.push({ gid: gidOf(same[0]), value: await personIn(parts, each.person) })
   }
   return all
 }
@@ -107,7 +107,7 @@ const namesakes = async (parts: Asks, kind: Made, name: string): Promise<JsonObj
 async function newOne(parts: Pick<FunctionParts, 'ask' | 'settings' | 'known' | 'run'>, kind: Made, name: string): Promise<string | null> {
   const [before, from] = [new Set(numbersIn(parts.known)), Date.parse(attemptAt(parts.run)) - CLOCKS_MS]
   const me = await ownNumber(parts)
-  return gidOf((await namesakes(parts, kind, name)).find((each) => Date.parse(String(each.created_at)) >= from && !before.has(gidOf(each)!) && [null, me].includes(gidOf(each[OF_WHOM[kind]]))))
+  return gidOf((await namesakes(parts, kind, name)).find((each) => Date.parse(String(each.created_at)) >= from && !before.has(gidOf(each) ?? '') && [null, me].includes(gidOf(each[OF_WHOM[kind]]))))
 }
 type Ended = { isAtWork: true } | { isAtWork: false; made: string | null }
 async function jobAt(parts: Asks, kind: Made, job: string): Promise<Ended> {
@@ -140,7 +140,7 @@ export async function madeOnce(parts: FunctionParts, kind: Made, name: string, o
     }
   }
   if (!isText(noted.there) && !isText(noted.job)) {
-    await write({ begunAt: now().toISOString(), before: (await namesakes(parts, kind, name)).map((each) => gidOf(each)!) })
+    await write({ begunAt: now().toISOString(), before: (await namesakes(parts, kind, name)).map((each) => itsGid(each)) })
     await write(await order())
   }
   if (!isText(noted.there)) {
@@ -183,7 +183,7 @@ async function offFreeDays(parts: Asks, project: string, input: JsonObject): Pro
   if (days.length === 0) return 0
   const [free, zone] = [freeFrom(days, input.alsoWeekends === true), zoneIn(input.zone) ?? 'UTC']
   const all = await pagesOf(parts, { path: '/tasks' }, { project, opt_fields: WITH_DATES })
-  for (const { gid, num_subtasks: count } of [...all]) if (Number(count) > 0) all.push(...(await pagesOf(parts, { path: '/tasks/{task}/subtasks', values: { task: gid! } }, { opt_fields: WITH_DATES })))
+  for (const { gid, num_subtasks: count } of [...all]) if (Number(count) > 0) all.push(...(await pagesOf(parts, { path: '/tasks/{task}/subtasks', values: { task: itsGid({ gid: gid ?? null }) } }, { opt_fields: WITH_DATES })))
   let moved = 0
   for (const task of all) {
     const at = isText(task.due_at) ? Date.parse(task.due_at) : null
@@ -192,7 +192,7 @@ async function offFreeDays(parts: Asks, project: string, input: JsonObject): Pro
     if (to === null) continue
     // a start goes only together with the day on which the task is due
     const when: JsonObject = at !== null ? { due_at: new Date(momentAt(dayOf(to.due!), minuteAt(at, zone), zone)).toISOString() } : { due_on: to.due }
-    await parts.ask({ method: 'PUT', path: '/tasks/{task}', body: { data: '${input.data}' } }, { task: gidOf(task)!, data: { ...when, ...(to.start !== null && { start_on: to.start }) } }, { mayRepeat: true })
+    await parts.ask({ method: 'PUT', path: '/tasks/{task}', body: { data: '${input.data}' } }, { task: itsGid(task), data: { ...when, ...(to.start !== null && { start_on: to.start }) } }, { mayRepeat: true })
     moved++
   }
   return moved
@@ -204,7 +204,7 @@ async function withSections(parts: Asks, project: string, wanted: readonly strin
   for (const name of missing) {
     const [first] = there
     if (isEmpty && there.length === 1 && !wanted.some((each) => isLike(nameIn(first), each))) {
-      await parts.ask({ method: 'PUT', path: '/sections/{section}', body: { data: { name: '${input.name}' } } }, { section: gidOf(first)!, name }, { mayRepeat: true })
+      await parts.ask({ method: 'PUT', path: '/sections/{section}', body: { data: { name: '${input.name}' } } }, { section: itsGid(first), name }, { mayRepeat: true })
       there = [{ ...first!, name }]
     } else there = [...there, await send(parts, 'POST', '/projects/{project}/sections', { project }, { name })]
   }
@@ -223,7 +223,7 @@ async function settled(parts: FunctionParts, project: string, { sections, isEmpt
   const moved = before + (await offFreeDays(parts, project, parts.input))
   if (moved > before) await write({ moved })
   const found = one(await get(parts, { path: '/projects/{project}', values: { project } }, { opt_fields: PROJECT }))
-  return { project, name: nameIn(found) ?? '', link: found.permalink_url!, sections: all.map((each) => ({ section: gidOf(each)!, name: nameIn(each) ?? '' })), movedTasks: moved }
+  return { project, name: nameIn(found) ?? '', link: found.permalink_url!, sections: all.map((each) => ({ section: gidOf(each), name: nameIn(each) ?? '' })), movedTasks: moved }
 }
 
 const makeProject: AppFunction = async (parts) => {
@@ -239,7 +239,7 @@ const makeProject: AppFunction = async (parts) => {
   if (isText(input.template)) {
     const template = await templateIn(parts, input.template)
     const [dates, roles] = [datesFor(template, input), await rolesFor(parts, template, input.roles)]
-    const order = async () => ({ job: gidOf(one(paidFor(await parts.ask({ method: 'POST', path: '/project_templates/{template}/instantiateProject', body: { data: '${input.data}' } }, { template: template.gid, data: { name, is_strict: true, ...(team !== null && { team }), ...whoSees(input), ...(dates.length > 0 && { requested_dates: dates }), ...(roles.length > 0 && { requested_roles: roles }) } }, PAID), TEMPLATES)))! })
+    const order = async () => ({ job: itsGid(one(paidFor(await parts.ask({ method: 'POST', path: '/project_templates/{template}/instantiateProject', body: { data: '${input.data}' } }, { template: template.gid, data: { name, is_strict: true, ...(team !== null && { team }), ...whoSees(input), ...(dates.length > 0 && { requested_dates: dates }), ...(roles.length > 0 && { requested_roles: roles }) } }, PAID), TEMPLATES))) })
     return madeOnce(parts, 'project', name, order, (project, write) => settled(parts, project, { sections, isEmpty: false, write, more: { ...(about !== null && { html_notes: about }), ...layout } }))
   }
   if (list(input.dates).length > 0 || list(input.roles).length > 0) throw new BadInput('"dates" and "roles" belong to a template. Name it, or leave them out.')
@@ -248,7 +248,7 @@ const makeProject: AppFunction = async (parts) => {
   if (team === null && one(await get(parts, { path: '/workspaces/{workspace}', values: { workspace: parts.settings.workspace! } }, { opt_fields: 'is_organization' })).is_organization === true) throw new BadInput('In an organisation every project belongs to a team. Name it in "team". The action that lists the teams shows which ones there are.')
   const data: JsonObject = { name, ...(team !== null && { team }), ...(about !== null && { html_notes: about }), ...(due !== null && { due_on: due }), ...(start !== null && { start_on: start }), ...layout, ...whoSees(input) }
   // Asana has to hear in which workspace it is, and only the settings know its number
-  const order = async () => ({ there: gidOf(one(paidFor(await parts.ask({ method: 'POST', path: '/projects', body: { data: { ...Object.fromEntries(Object.keys(data).map((key) => [key, `\${input.${key}}`])), workspace: WRITTEN } } }, data, PAID), 'The beginning and the end of a project')))! })
+  const order = async () => ({ there: itsGid(one(paidFor(await parts.ask({ method: 'POST', path: '/projects', body: { data: { ...Object.fromEntries(Object.keys(data).map((key) => [key, `\${input.${key}}`])), workspace: WRITTEN } } }, data, PAID), 'The beginning and the end of a project'))) })
   return madeOnce(parts, 'project', name, order, (project, write) => settled(parts, project, { sections, isEmpty: true, write, more: {} }))
 }
 
@@ -274,7 +274,7 @@ const copyProject: AppFunction = async (parts) => {
   const about = isText(input.about) ? await textOf(parts, input.about) : null
   const day: JsonObject = start !== null ? { start_on: start } : { due_on: due }
   const data: JsonObject = { name, ...(team !== null && { team }), include: [...takes].map((one) => TAKES[one]!).join(','), ...((start !== null || due !== null) && { schedule_dates: { should_skip_weekends: input.alsoWeekends !== true, ...day } }) }
-  const order = async () => ({ job: gidOf(await send(parts, 'POST', '/projects/{project}/duplicate', { project: source }, data))! })
+  const order = async () => ({ job: itsGid(await send(parts, 'POST', '/projects/{project}/duplicate', { project: source }, data)) })
   return madeOnce(parts, 'project', name, order, (project, write) => settled(parts, project, { sections, isEmpty: false, write, more: { ...(about !== null && { html_notes: about }), ...whoSees(input) } }))
 }
 
@@ -353,13 +353,13 @@ const makeSection: AppFunction = async (parts) => {
   const { input, writeDown } = parts
   const [project, name] = [await projectIn(parts, input.project), nameOf(input.name)]
   const all = await sectionsOf(parts, project)
-  await writeDown({ before: all.filter((each) => nameIn(each) === name).map((each) => gidOf(each)!) })
+  await writeDown({ before: all.filter((each) => nameIn(each) === name).map((each) => itsGid(each)) })
   const made = await send(parts, 'POST', '/projects/{project}/sections', { project }, { name, ...(await besideOf(parts, input, project, all, { before: 'insert_before', after: 'insert_after' })) })
-  return { project, section: gidOf(made)! }
+  return { project, section: gidOf(made) }
 }
 const madeSection: AppFunction = async (parts) => {
   const [project, name, before] = [await projectIn(parts, parts.input.project), nameOf(parts.input.name), new Set(numbersIn(parts.known))]
-  return { found: parts.known === null ? [] : (await sectionsOf(parts, project)).filter((each) => nameIn(each) === name && !before.has(gidOf(each)!)).map((each) => ({ project, section: gidOf(each)! })) }
+  return { found: parts.known === null ? [] : (await sectionsOf(parts, project)).filter((each) => nameIn(each) === name && !before.has(gidOf(each) ?? '')).map((each) => ({ project, section: gidOf(each) })) }
 }
 /** Whether it stands there as it was asked for. */
 function standsAt(all: readonly JsonObject[], section: string, beside: JsonObject): boolean {
@@ -411,7 +411,7 @@ const goneSection: AppFunction = async (parts) => {
 /** Which tasks go: those that are named, or all of a section. */
 async function goingTo(parts: Asks, input: JsonObject, project: string, from: string | null, inside: ReadonlySet<string | null>): Promise<{ tasks: string[]; areMore: boolean }> {
   if (from !== null) {
-    const found = (await tasksIn(parts, from, MOST_MOVED + 1)).map((each) => gidOf(each)!)
+    const found = (await tasksIn(parts, from, MOST_MOVED + 1)).map(itsGid)
     return { tasks: found.slice(0, MOST_MOVED), areMore: found.length > MOST_MOVED }
   }
   const wanted = [...new Set(textsIn(input.tasks).map((task) => numberIn({ task }, 'task')))].filter((task) => !inside.has(task))
@@ -447,7 +447,7 @@ const moveToSection = (isLook: boolean): AppFunction => async (parts): Promise<J
 
 const UPDATE = 'title,html_text,status_type,created_at,created_by.name,parent.name'
 const stateFrom = (update: JsonObject): JsonObject => ({
-  update: gidOf(update)!, state: textOrNull(update.status_type), title: update.title ?? '', text: OF_COMMENT.read(update.html_text).trim() || null, by: gidOf(update.created_by), byName: nameIn(update.created_by), at: update.created_at!,
+  update: gidOf(update), state: textOrNull(update.status_type), title: update.title ?? '', text: OF_COMMENT.read(update.html_text).trim() || null, by: gidOf(update.created_by), byName: nameIn(update.created_by), at: update.created_at!,
 })
 const updatesOf = (parts: Asks, project: string, since: string | null, most = Number.POSITIVE_INFINITY): Promise<JsonObject[]> => pagesOf(parts, { path: '/status_updates' }, { parent: project, created_since: since, opt_fields: UPDATE }, { most })
 const newestUpdates = (parts: Pick<FunctionParts, 'ask' | 'settings' | 'run'>, project: string): Promise<JsonObject[]> => updatesOf(parts, project, new Date(Date.parse(attemptAt(parts.run)) - CLOCKS_MS).toISOString())
@@ -458,15 +458,15 @@ const writeState: AppFunction = async (parts) => {
   const { input, writeDown } = parts
   const [project, title, html] = [await projectIn(parts, input.project), titleOfState(input), await textOf(parts, input.text)]
   const me = await ownNumber(parts)
-  await writeDown({ before: (await newestUpdates(parts, project)).filter((each) => gidOf(each.created_by) === me && isThisUpdate(input, title, html)(each)).map((each) => gidOf(each)!) })
+  await writeDown({ before: (await newestUpdates(parts, project)).filter((each) => gidOf(each.created_by) === me && isThisUpdate(input, title, html)(each)).map((each) => itsGid(each)) })
   const made = await send(parts, 'POST', '/status_updates', {}, { parent: project, status_type: input.state!, title, html_text: html })
-  return { project, update: gidOf(made)! }
+  return { project, update: gidOf(made) }
 }
 const stateWritten: AppFunction = async (parts) => {
   const { input } = parts
   const [project, title, html] = [await projectIn(parts, input.project), titleOfState(input), await textOf(parts, input.text)]
   const me = await ownNumber(parts)
-  return { found: (await newestUpdates(parts, project)).filter(isOurs(parts, me)).filter(isThisUpdate(input, title, html)).map((each) => ({ project, update: gidOf(each)! })) }
+  return { found: (await newestUpdates(parts, project)).filter(isOurs(parts, me)).filter(isThisUpdate(input, title, html)).map((each) => ({ project, update: gidOf(each) })) }
 }
 const readStates: AppFunction = async (parts) => {
   const { input, limit } = parts
@@ -477,7 +477,7 @@ async function stateIn(parts: Asks & { input: JsonObject }, more = ''): Promise<
   const update = numberIn(parts.input, 'update', 'the number of a state, as the states of the project show it')
   const found = one(await get(parts, { path: '/status_updates/{update}', values: { update } }, { opt_fields: `${more}parent.name,parent.resource_type` }))
   if (partOf(found.parent, 'resource_type') !== 'project') throw new BadInput('This is the state of a goal or of a portfolio, and not of a project.')
-  await within(parts, gidOf(found.parent)!)
+  await within(parts, gidOf(found.parent))
   return { update, found }
 }
 const stateThatGoes = beforeItGoes(async (parts) => {
@@ -514,7 +514,7 @@ const readPeople: AppFunction = async (parts) => {
   const { input, limit } = parts
   // who may do something else is left out here, so then all of them are read
   const members = await membersOf(parts, await projectIn(parts, input.project), input.may === undefined ? limit + 1 : undefined)
-  const people = members.map((each) => ({ person: gidOf(each.member)!, name: nameIn(each.member) ?? '', isTeam: partOf(each.member, 'resource_type') === 'team', may: OUR_LEVEL[String(each.access_level)] ?? null }))
+  const people = members.map((each) => ({ person: gidOf(each.member), name: nameIn(each.member) ?? '', isTeam: partOf(each.member, 'resource_type') === 'team', may: OUR_LEVEL[String(each.access_level)] ?? null }))
   return { people: input.may === undefined ? people : people.filter(({ may }) => may === input.may) }
 }
 const addPeople: AppFunction = async (parts) => {
@@ -528,7 +528,7 @@ const addPeople: AppFunction = async (parts) => {
   if (known === null) await writeDown({ people, changed }, 'before')
   for (const { person, there } of all) {
     if (there === undefined) await send(parts, 'POST', '/memberships', {}, { parent: project, member: person, ...(level !== null && { access_level: level }) })
-    else if (level !== null && there.access_level !== level) await parts.ask({ method: 'PUT', path: '/memberships/{membership}', body: { data: { access_level: '${input.level}' } } }, { membership: gidOf(there)!, level }, { mayRepeat: true })
+    else if (level !== null && there.access_level !== level) await parts.ask({ method: 'PUT', path: '/memberships/{membership}', body: { data: { access_level: '${input.level}' } } }, { membership: itsGid(there), level }, { mayRepeat: true })
   }
   return { project, people, changed }
 }
@@ -545,7 +545,7 @@ const removePeople: AppFunction = async (parts) => {
   const { all } = await joining(parts, input, project)
   const people = known !== null ? list<string>(known.people) : all.filter(({ there }) => there !== undefined).map(({ person }) => person)
   if (known === null) await writeDown({ people }, 'before')
-  for (const { there } of all) if (there !== undefined) await parts.ask({ method: 'DELETE', path: '/memberships/{membership}' }, { membership: gidOf(there)! }, { takes: [404], mayRepeat: true })
+  for (const { there } of all) if (there !== undefined) await parts.ask({ method: 'DELETE', path: '/memberships/{membership}' }, { membership: itsGid(there) }, { takes: [404], mayRepeat: true })
   return { project, people }
 }
 const peopleRemoved: AppFunction = async (parts) => {
@@ -563,7 +563,7 @@ const rightsAfter = (isJoining: boolean) => async (parts: ShowParts): Promise<Sh
   const ours = (each: JsonObject | undefined): string | null => (each === undefined ? null : (OUR_LEVEL[String(each.access_level)] ?? String(each.access_level)))
   const others = members.filter((each) => !all.some(({ person }) => person === gidOf(each.member)))
   return {
-    parts: [{ title: nameIn(found) ?? '' }], people: all.length, facts: [{ kind: 'belongs_to', value: textOrNull(found.permalink_url) }],
+    parts: [{ title: nameIn(found) ?? '' }], people: all.length, facts: isText(found.permalink_url) ? [{ kind: 'belongs_to', value: found.permalink_url }] : [],
     rights: [
       ...all.map(({ name, there }) => ({ who: name, before: ours(there), after: isJoining ? (there !== undefined && !isText(input.may) ? ours(there) : level) : null })),
       ...others.map((each) => ({ who: nameIn(each.member) ?? '', ...(partOf(each.member, 'resource_type') === 'team' && { about: 'team' }), before: ours(each), after: ours(each) })),
@@ -580,7 +580,7 @@ async function projectsSince(parts: FunctionParts, fields: string): Promise<Json
   if (isText(input.project)) return [one(await get(parts, { path: '/projects/{project}', values: { project: await projectIn(parts, input.project) } }, { opt_fields: fields }))]
   const all = await pagesOf(parts, { path: '/projects' }, { workspace: WORKSPACE, archived: false, opt_fields: fields })
   const seen: JsonObject[] = []
-  for (const each of all) if (await isWithin(parts, gidOf(each)!)) seen.push(each)
+  for (const each of all) if (await isWithin(parts, gidOf(each))) seen.push(each)
   return seen
 }
 const isBetween = (at: Json | undefined, { since, until }: FunctionParts['run']): boolean => Date.parse(String(at)) >= Date.parse(since!) && Date.parse(String(at)) <= Date.parse(until!)
@@ -593,9 +593,9 @@ const newStates: AppFunction = async (parts) => {
     const newest = partOf(project.current_status_update, 'created_at')
     if (!isText(newest) || Date.parse(newest) < Date.parse(run.since!)) continue
     // "created_since" leaves out the moment itself
-    const all = await updatesOf(parts, gidOf(project)!, new Date(Date.parse(run.since!) - 1).toISOString())
+    const all = await updatesOf(parts, itsGid(project), new Date(Date.parse(run.since!) - 1).toISOString())
     if (input.alsoOwn !== true) me ??= await ownNumber(parts)
-    for (const each of all) if (isBetween(each.created_at, run) && (me === null || gidOf(each.created_by) !== me) && (!isText(input.state) || each.status_type === input.state)) found.push({ project: gidOf(project)!, projectName: nameIn(project) ?? '', ...stateFrom(each), link: project.permalink_url! })
+    for (const each of all) if (isBetween(each.created_at, run) && (me === null || gidOf(each.created_by) !== me) && (!isText(input.state) || each.status_type === input.state)) found.push({ project: gidOf(project), projectName: nameIn(project) ?? '', ...stateFrom(each), link: project.permalink_url! })
   }
   return { states: found.sort((a, b) => Date.parse(String(a.at)) - Date.parse(String(b.at))) }
 }
@@ -604,7 +604,7 @@ const newProjects: AppFunction = async (parts) => {
   const made = (await projectsSince(parts, 'name,notes,created_at,owner.name,team.name,permalink_url')).filter((each) => isBetween(each.created_at, run))
   const me = input.alsoOwn === true || made.length === 0 ? null : await ownNumber(parts)
   const all = made.filter((each) => me === null || gidOf(each.owner) !== me)
-  return { projects: all.map((each) => ({ project: gidOf(each)!, name: nameIn(each) ?? '', about: isText(each.notes) ? each.notes : null, owner: gidOf(each.owner), ownerName: nameIn(each.owner), team: gidOf(each.team), teamName: nameIn(each.team), at: each.created_at!, link: each.permalink_url! })).sort((a, b) => Date.parse(String(a.at)) - Date.parse(String(b.at))) }
+  return { projects: all.map((each) => ({ project: gidOf(each), name: nameIn(each) ?? '', about: isText(each.notes) ? each.notes : null, owner: gidOf(each.owner), ownerName: nameIn(each.owner), team: gidOf(each.team), teamName: nameIn(each.team), at: each.created_at!, link: each.permalink_url! })).sort((a, b) => Date.parse(String(a.at)) - Date.parse(String(b.at))) }
 }
 
 export const PROJECTS: Readonly<Record<string, AppFunction>> = {

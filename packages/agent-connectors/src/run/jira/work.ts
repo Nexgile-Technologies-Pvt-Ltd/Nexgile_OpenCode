@@ -14,11 +14,11 @@ import { dayOf, momentAt } from '../clock.ts'
 import { attemptAt, CLOCKS_MS, isNotThere, isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
 import { isDay } from '../days.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { asTime, attemptsIn, eachPage, get, type Held, issueIn, type Many, MARK, marked, myself, opened, sendAllowed, type Way } from './shared.ts'
+import { asTime, attemptsIn, eachPage, get, type Held, idOf, issueIn, type Many, MARK, marked, myself, opened, sendAllowed, type Way } from './shared.ts'
 
 interface Work { id: string; author?: JsonObject; comment?: Json; created: string; updated: string; started: string; timeSpent: string; timeSpentSeconds: number; properties?: Array<{ key: string; value: Json }> }
 const workFrom = (way: Way, one: Work): JsonObject => ({
-  log: String(one.id), by: (one.author?.[way.person] ?? null) as Json, byName: (one.author?.displayName ?? null) as Json, time: one.timeSpent, minutes: Math.round(one.timeSpentSeconds / 60), startedAt: asTime(one.started),
+  log: textOrNull(one.id), by: (one.author?.[way.person] ?? null) as Json, byName: (one.author?.displayName ?? null) as Json, time: one.timeSpent, minutes: typeof one.timeSpentSeconds === 'number' ? Math.round(one.timeSpentSeconds / 60) : null, startedAt: asTime(one.started),
   text: one.comment === undefined || one.comment === null || one.comment === '' ? null : way.texts.read(one.comment), madeAt: asTime(one.created), changedAt: asTime(one.updated),
 })
 const worksOf = (parts: Held, issue: string, query: Record<string, Json | undefined> = {}, most?: number): Promise<Work[]> => eachPage(parts, '/issue/{issue}/worklog', { issue }, query, { name: 'worklogs', page: 100, ...(most !== undefined && { most }) })
@@ -100,7 +100,7 @@ const changeWork = (way: Way): AppFunction => async (parts) => {
   const before = known !== null && isObject(known.before) ? known.before : workFrom(way, work)
   if (known === null) await writeDown({ before }, 'before')
   // Jira takes the hours with every change
-  const { value } = await sendAllowed('Edit Own Worklogs', parts, 'PUT', '/issue/{issue}/worklog/{log}', { issue, log: textOrNull(work.id) }, { timeSpentSeconds: work.timeSpentSeconds, ...data }, { ...estimateIn(input), mayRepeat: true })
+  const { value } = await sendAllowed('Edit Own Worklogs', parts, 'PUT', '/issue/{issue}/worklog/{log}', { issue, log: idOf(work) }, { timeSpentSeconds: work.timeSpentSeconds, ...data }, { ...estimateIn(input), mayRepeat: true })
   return { ...workFrom(way, value as unknown as Work), issue, before }
 }
 /** Jira takes the same hours twice as once, so it goes again at once when they are not there yet. */
@@ -114,7 +114,7 @@ const changedWork = (way: Way): AppFunction => async (parts) => {
 }
 const deleteWork = (way: Way): AppFunction => async (parts) => {
   const { issue, work } = await ownWork(way, parts)
-  await sendAllowed('Delete Own Worklogs', parts, 'DELETE', '/issue/{issue}/worklog/{log}', { issue, log: textOrNull(work.id) }, undefined, estimateIn(parts.input))
+  await sendAllowed('Delete Own Worklogs', parts, 'DELETE', '/issue/{issue}/worklog/{log}', { issue, log: idOf(work) }, undefined, estimateIn(parts.input))
   return {}
 }
 const goneWork: AppFunction = async (parts) => {

@@ -8,7 +8,7 @@
 import { BadInput } from '../../calls/fill.ts'
 import { asText, decoded } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { asHtml, filled, isText, textOrNull } from '../common.ts'
+import { asHtml, isText, textOrNull } from '../common.ts'
 import type { PrepareParts } from '../index.ts'
 import type { Somebody } from './people.ts'
 import { asked, idOf, quoted, rowsOf } from './records.ts'

@@ -9,7 +9,7 @@
  */
 import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isSameText, isText, textOrNull } from '../common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction } from '../index.ts'
 import { type Asks, graph, isAfter, isSamePerson, list, loginOf, madeSince, nameOf, nodesIn, noteLast, numberIn, ownLogin, PAGE, pagesOf, REPO_PATH, repoOf, textOf, textsIn } from './common.ts'
 import { wayTo } from './files.ts'
@@ -92,7 +92,7 @@ function remarkFrom({ path, line, fromLine, side = 'new', text }: JsonObject, fi
 /** The files that it changes, each with what is shown of it. */
 async function filesOf({ ask }: Asks, values: JsonObject): Promise<Map<string, string | null>> {
   const all = await pagesOf((page) => ask({ method: 'GET', path: `${PULL_PATH}/files`, query: { per_page: PAGE, page } }, values), { most: 30 * PAGE })
-  return new Map(all.map((one) => [String(one.filename), isText(one.patch) ? one.patch : null]))
+  return new Map(all.flatMap((one): Array<[string, string | null]> => (isText(one.filename) ? [[one.filename, isText(one.patch) ? one.patch : null]] : [])))
 }
 
 // ── Remarks to lines ─────────────────────────────────────────────────────────
@@ -100,7 +100,7 @@ async function filesOf({ ask }: Asks, values: JsonObject): Promise<Map<string, s
 const outputOf = (repo: Json, one: JsonObject): JsonObject => ({ repo, comment: textOrNull(one.id), link: one.html_url! })
 const writeRemark: AppFunction = async ({ input, ask, writeDown }) => {
   const values = pullIn(input)
-  const commit = refOf((await pullAt({ ask }, input)).head).sha!
+  const commit = inAnswer(refOf((await pullAt({ ask }, input)).head).sha, 'the last commit of the pull request')
   const body = { ...remarkFrom(input, await filesOf({ ask }, values)), commit_id: commit }
   await noteLast({ ask, writeDown }, `${PULL_PATH}/comments`, values, 'id')
   const { value } = await ask({ method: 'POST', path: `${PULL_PATH}/comments`, body: '${input.body}' }, { ...values, body })
@@ -124,7 +124,7 @@ async function remarkAt({ ask }: Asks, input: JsonObject): Promise<JsonObject> {
   return one
 }
 /** "Replies to replies are not supported": an answer goes to the first remark of the talk. */
-const firstOf = (one: JsonObject): Json => one.in_reply_to_id ?? one.id!
+const firstOf = (one: JsonObject): Json => inAnswer(one.in_reply_to_id ?? one.id, 'the number of the remark')
 const answerRemark: AppFunction = async ({ input, ask, writeDown }) => {
   if (!isText(input.text)) throw new BadInput('The text is empty.')
   const [values, text] = [pullIn(input), noOrders(textOf(input.text))]
@@ -155,7 +155,7 @@ const reviewFrom = (repo: Json, one: JsonObject): JsonObject => ({ repo, review:
 const writeReview: AppFunction = async ({ input, ask, writeDown }) => {
   if (!isText(input.text)) throw new BadInput('The text is empty.')
   const [values, text] = [pullIn(input), noOrders(textOf(input.text))]
-  const commit = refOf((await pullAt({ ask }, input)).head).sha!
+  const commit = inAnswer(refOf((await pullAt({ ask }, input)).head).sha, 'the last commit of the pull request')
   const wanted = list<JsonObject>(input.remarks)
   const files = wanted.length > 0 ? await filesOf({ ask }, values) : new Map<string, string | null>()
   const comments = wanted.map((one, at) => {

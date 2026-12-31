@@ -1,6 +1,6 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isText, textOrNull } from '../common.ts'
+import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, AskedAnswer, FunctionParts } from '../index.ts'
 import { type Asks, list, MOST_BYTES, nameOf, REPO_PATH, repoOf } from './common.ts'
 import { noSecretIn, notMain, ownBranch, ownFile } from './guard.ts'
@@ -32,7 +32,7 @@ const findFiles: AppFunction = async ({ input, ask, note, limit }) => {
     if (value.length >= MOST_FOUND) note('GitHub gives the first 1,000 entries of a folder. Look for a part of the name to find others.')
     return { files: (value as JsonObject[]).slice(0, limit + 1).map(from) }
   }
-  const branch = isText(input.branch) ? input.branch : ((await ask({ method: 'GET', path: REPO_PATH }, { ...repoOf(input.repo) })).value as JsonObject).default_branch!
+  const branch = isText(input.branch) ? input.branch : inAnswer(((await ask({ method: 'GET', path: REPO_PATH }, { ...repoOf(input.repo) })).value as JsonObject).default_branch, 'the main branch of the repository')
   const { value } = await ask({ method: 'GET', path: `${REPO_PATH}/git/trees/{branch}`, query: { recursive: 1 } }, { ...repoOf(input.repo), branch })
   const { tree, truncated } = value as unknown as { tree: JsonObject[]; truncated: boolean }
   if (truncated) note('The repository has too many files for one answer of GitHub, so some were not looked at. Name a folder.')
@@ -74,7 +74,7 @@ const readFile: AppFunction = async ({ input, ask, keep }) => {
   const bytes = one.encoding === 'base64' && (isText(one.content) || one.size === 0) ? bytesOf(String(one.content)) : (await contents({ ask }, input, to, { asFile: MOST_BYTES }, { Accept: 'application/vnd.github.raw+json' })).file!.bytes
   const text = plainText(bytes)
   // GitHub does not say what a file is
-  return { path: one.path!, name: one.name!, bytes: bytes.length, text, content: keep({ name: textOrNull(one.name), type: text === null ? null : 'text/plain', bytes }), link: one.html_url ?? null, version: one.sha! }
+  return { path: one.path!, name: one.name!, bytes: bytes.length, text, content: keep({ name: inAnswer(one.name, 'the name of the file') as string, type: text === null ? null : 'text/plain', bytes }), link: one.html_url ?? null, version: one.sha! }
 }
 
 export async function newBytes({ input, file }: Pick<FunctionParts, 'input' | 'file'>): Promise<Uint8Array> {

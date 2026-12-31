@@ -1,6 +1,6 @@
 /** The bytes of a file as a system wants them: whole, or in parts of one size. */
 import { BadInput } from '../calls/fill.ts'
-import { filled } from './common.ts'
+import {  } from './common.ts'
 import type { AppFile } from './index.ts'
 
 /** All of it at once. `most`: what this system takes. */

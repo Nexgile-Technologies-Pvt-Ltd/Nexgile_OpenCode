@@ -1,7 +1,7 @@
 import type { Json, JsonObject } from '../../json.ts'
-import { isText, textOrNull } from '../common.ts'
+import { filled, inAnswer, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { type Asks, commentFrom, graph, isBetween, isOthers, isPull, isSamePerson, list, loginOf, madeSince, MOST_PAGES, nodesIn, PAGE, pagesOf, REPO_PATH, repoIn, repoOf, wordOf } from './common.ts'
+import { type Asks, commentFrom, graph, isBetween, isOthers, isPull, isSamePerson, list, loginOf, madeSince, MOST_PAGES, namesIn, nodesIn, PAGE, pagesOf, REPO_PATH, repoIn, repoOf, wordOf } from './common.ts'
 import { FIELD_PARTS, issueFrom, pullFrom } from './issues.ts'
 import { branchLink, type Place, placeOf } from './place.ts'
 import { refOf } from './pulls.ts'
@@ -30,7 +30,7 @@ const newPulls: AppFunction = async ({ input, run, ask }) => {
 const newComments: AppFunction = async ({ input, run, ask }) => {
   const { repo, isWanted } = await startingAt({ ask }, input)
   const all = await madeSince({ ask }, `${REPO_PATH}/issues/comments`, { ...repo }, Date.parse(run.since!))
-  return { comments: all.filter((one) => isBetween(one.created_at, run) && isWanted(loginOf(one.user))).map((one) => ({ repo: repoIn(one), issue: Number(/\/issues\/(\d+)$/.exec(String(one.issue_url))![1]), isPull: /\/pull\/\d+#/.test(String(one.html_url)), ...commentFrom(one) })) }
+  return { comments: all.filter((one) => isBetween(one.created_at, run) && isWanted(loginOf(one.user))).map((one) => ({ repo: repoIn(one), issue: Number(inAnswer(/\/issues\/(\d+)$/.exec(String(one.issue_url))?.[1], 'the issue of a comment')), isPull: /\/pull\/\d+#/.test(String(one.html_url)), ...commentFrom(one) })) }
 }
 
 /**
@@ -56,8 +56,8 @@ const newReviews: AppFunction = async ({ input, run, ask }) => {
         // one that is not sent yet has no time
         if (!isText(one.submittedAt) || !isBetween(one.submittedAt, run) || (input.alsoOwn !== true && isSamePerson(loginOf(one.author), me))) continue
         found.push({
-          repo: repo!, pull: pull.number!, title: pull.title!, author: by, from: pull.headRefName!, into: pull.baseRefName!, review: /\d+$/.exec(String(one.url))![0], verdict: VERDICTS[String(one.state)] ?? 'commented', text: String(one.body ?? ''),
-          remarks: Number((one.comments as JsonObject).totalCount), by: loginOf(one.author), at: one.submittedAt, link: one.url!,
+          repo: repo!, pull: pull.number!, title: pull.title!, author: by, from: pull.headRefName!, into: pull.baseRefName!, review: /\d+$/.exec(String(one.url))?.[0] ?? null, verdict: VERDICTS[String(one.state)] ?? 'commented', text: String(one.body ?? ''),
+          remarks: (one.comments as JsonObject).totalCount ?? null, by: loginOf(one.author), at: one.submittedAt, link: one.url!,
         })
       }
     }
@@ -103,10 +103,10 @@ const newPushes: AppFunction = async ({ input, run, ask }) => {
   return {
     more,
     pushes: all.filter((one) => PUSHES[String(one.activity_type)] !== undefined && isBetween(one.timestamp, run) && isWanted(loginOf(one.actor))).map((one) => {
-      const [name, kind] = [String(one.ref).replace(/^refs\/heads\//, ''), PUSHES[String(one.activity_type)]!]
+      const [name, kind] = [String(inAnswer(one.ref, 'the branch of a push')).replace(/^refs\/heads\//, ''), PUSHES[String(one.activity_type)]!]
       return {
         repo: `${repo.owner}/${repo.name}`, branch: name, isMain: name === place.main, kind, push: textOrNull(one.id), before: kind === 'made' ? null : one.before!, commit: one.after!, by: loginOf(one.actor), at: one.timestamp!,
-        link: kind === 'made' ? branchLink({ link, ...place, repo }, name) : `${link}/compare/${String(one.before)}...${String(one.after)}`,
+        link: kind === 'made' ? branchLink({ link, ...place, repo }, name) : filled`${link}/compare/${one.before}...${one.after}`,
       }
     }),
   }
@@ -149,7 +149,7 @@ const HISTORY: Readonly<Record<string, { ask: string; says(one: JsonObject): Jso
   IssueFieldRemovedEvent: { ask: `issueField { ${FIELD_PARTS} }`, says: (one) => ({ field: fieldIn(one), from: null, to: null }) },
 }
 const fieldIn = ({ issueField }: JsonObject): string => wordOf(issueField) ?? 'more'
-const valueIn = (value: Json | undefined, options: Json | undefined): string | null => (list(options).length > 0 ? list<JsonObject>(options).map((one) => String(one.name)).join(', ') : value === null || value === undefined ? null : String(value))
+const valueIn = (value: Json | undefined, options: Json | undefined): string | null => (list(options).length > 0 ? namesIn(list<JsonObject>(options)).join(', ') : value === null || value === undefined ? null : String(value))
 const itemType = (name: string): string => name.replace(/(?<=[a-z])(?=[A-Z])/g, '_').toUpperCase()
 /** Something for each kind of line. Those about fields stand last, because not every GitHub knows them. */
 const eachOf = (types: Readonly<Record<string, string>>, between: string, says: (name: string, ask: string) => string): string =>
@@ -179,13 +179,13 @@ const changedIssues: AppFunction = async (parts) => {
   const isWanted = await isOthers(parts, input)
   const { all, more } = await histories(parts, parts, Object.fromEntries(Object.entries(HISTORY).map(([name, { ask }]) => [name, ask])), 'userContentEdits(first: 100) { nodes { id editedAt editor { login } } }')
   const lines = (one: JsonObject): Line[] => [
-    ...nodesIn(one.timelineItems).map((line) => ({ change: textOrNull(line.id), at: textOrNull(line.createdAt), by: loginOf(line.actor), changes: [HISTORY[String(line.__typename)]!.says(line)] })),
+    ...nodesIn(one.timelineItems).map((line) => ({ change: textOrNull(line.id), at: String(line.createdAt), by: loginOf(line.actor), changes: [HISTORY[String(line.__typename)]!.says(line)] })),
     // the first one is the text with which it was made
-    ...nodesIn(one.userContentEdits).filter(({ editedAt }) => Date.parse(String(editedAt)) > Date.parse(String(one.createdAt))).map((edit) => ({ change: textOrNull(edit.id), at: textOrNull(edit.editedAt), by: loginOf(edit.editor), changes: [{ field: 'text', from: null, to: null }] })),
+    ...nodesIn(one.userContentEdits).filter(({ editedAt }) => Date.parse(String(editedAt)) > Date.parse(String(one.createdAt))).map((edit) => ({ change: textOrNull(edit.id), at: String(edit.editedAt), by: loginOf(edit.editor), changes: [{ field: 'text', from: null, to: null }] })),
   ]
   return { changes: all.flatMap((one) => together(lines(one).filter(({ at, by }) => isBetween(at, run) && isWanted(by))).map((change) => ({ ...headOf(one), ...change }))) as unknown as Json[], more }
 }
-interface Line { change: string; at: string; by: string | null; changes: JsonObject[] }
+interface Line { change: string | null; at: string; by: string | null; changes: JsonObject[] }
 /**
  * GitHub writes a line for each label and each field, although somebody has saved them at once: what one person did in the same second is one change.
  * It has the number of its last line. If somebody asks in the middle of it, the whole change comes with the next question, and nothing of it is lost.

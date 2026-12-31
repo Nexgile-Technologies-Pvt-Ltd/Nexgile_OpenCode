@@ -1,6 +1,6 @@
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isText, textOrNull } from '../common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isText, textOrNull } from '../common.ts'
 import type { AskedAnswer, FunctionParts } from '../index.ts'
 import { withMentions } from '../mentions.ts'
 
@@ -83,7 +83,7 @@ export async function pagesOf(ask: (page: number) => Promise<AskedAnswer>, { mos
 
 export const repoIn = (one: JsonObject): string => {
   const at = String(one.repository_url ?? one.issue_url ?? one.url)
-  return /\/repos\/([^/]+\/[^/]+)/.exec(at)![1]!
+  return inAnswer(/\/repos\/([^/]+\/[^/]+)/.exec(at)?.[1], 'the repository of an issue')
 }
 export const isPull = (one: JsonObject): boolean => isObject(one.pull_request)
 /** `https://api.github.com/repos/acme/shop/issues/3` is `acme/shop#3`. */
@@ -92,7 +92,7 @@ export const refIn = (address: Json | undefined): string | null => {
   return repo ? `${repo}#${number}` : null
 }
 export const wordOf = (value: Json | undefined): string | null => (isObject(value) && isText(value.name) ? value.name : null)
-export const labelsOf = (one: JsonObject): string[] => list<string | JsonObject>(one.labels).map((label) => (typeof label === 'string' ? label : String(label.name)))
+export const labelsOf = (one: JsonObject): string[] => list<string | JsonObject>(one.labels).map((label) => (typeof label === 'string' ? label : label.name)).filter(isText)
 
 const LOGIN = /^[A-Za-z0-9][\w-]*(?:\[bot\])?$/
 /** The account of a program is written in another way in the search. */
@@ -106,6 +106,8 @@ export const since = (value: string, field: string): string => {
   return new Date(value).toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 export const nodesIn = (value: Json | undefined): JsonObject[] => (isObject(value) ? list<JsonObject | null>(value.nodes).filter((one) => one !== null) : [])
+/** The names among which somebody chooses. */
+export const namesIn = (all: readonly JsonObject[]): string[] => all.flatMap(({ name }) => (isText(name) ? [name] : []))
 const PERSON = /^[A-Za-z0-9][\w-]*(?:\[bot\])?(?:\/[\w.-]+)?$/
 /** A text as GitHub has it: somebody is named with "@" and the name with which they sign in, and a team with its organisation before it. */
 export function textOf(value: string, field = 'text'): string {

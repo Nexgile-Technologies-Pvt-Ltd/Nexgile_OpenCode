@@ -8,7 +8,7 @@
  */
 import { BadInput, ChangedThere, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { isSameText, isText, textOrNull } from '../common.ts'
+import { inAnswer, isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show } from '../shown.ts'
 import { type Asks, isSamePerson, list, loginOf, MOST_BYTES, nameOf, PAGE, pagesOf, type Repo, REPO_PATH, repoOf, textOf, titleOf } from './common.ts'
@@ -34,6 +34,9 @@ function tagIn(value: Json | undefined, field = 'tag'): string {
   return value
 }
 const filesOf = (one: JsonObject): JsonObject[] => list<JsonObject>(one.assets)
+const nameThat = (file: JsonObject): string => inAnswer(file.name, 'the name of a file') as string
+/** Without it, nobody can say what is released. */
+const tagOf = (one: JsonObject): string => inAnswer(one.tag_name, 'the tag of the release') as string
 /** "starter": an upload that broke off. */
 const isThere = ({ state }: JsonObject): boolean => state === undefined || state === 'uploaded'
 const fileFrom = (one: JsonObject): JsonObject => ({ file: textOrNull(one.id), name: one.name!, title: isText(one.label) ? one.label : null, bytes: one.size!, type: one.content_type ?? null, downloads: one.download_count ?? 0 })
@@ -45,7 +48,7 @@ export const releaseFrom = (one: JsonObject): JsonObject => ({
 
 const listReleases: AppFunction = async ({ input, ask, limit }) => {
   const words = isText(input.words) ? input.words.toLowerCase().split(/\s+/).filter((one) => one !== '') : []
-  const isWanted = ({ draft, tag_name: tag, name }: JsonObject) => (input.state === undefined || (draft === true) === (input.state === 'draft')) && words.every((word) => `${String(tag)} ${String(name ?? '')}`.toLowerCase().includes(word))
+  const isWanted = ({ draft, tag_name: tag, name }: JsonObject) => (input.state === undefined || (draft === true) === (input.state === 'draft')) && words.every((word) => `${String(tag ?? '')} ${String(name ?? '')}`.toLowerCase().includes(word))
   const all = await pagesOf((page) => ask({ method: 'GET', path: RELEASES, query: { per_page: PAGE, page } }, { ...repoOf(input.repo) }), { most: limit + 1, isWanted })
   return { releases: all.slice(0, limit + 1).map(releaseFrom) }
 }
@@ -62,7 +65,7 @@ const readReleaseFile: AppFunction = async ({ input, ask, keep }) => {
   // "The API will either redirect the client to the location, or stream it directly if possible"
   const answer = await ask({ method: 'GET', path: FILE, headers: { Accept: 'application/octet-stream' } }, values, { takes: [302], asFile: MOST_BYTES })
   const bytes = answer.file?.bytes ?? (await fromStore({ ask }, answer))
-  return { file: values.file, name: one.name!, bytes: bytes.length, content: keep({ name: textOrNull(one.name), type: isText(one.content_type) ? one.content_type : null, bytes }) }
+  return { file: values.file, name: one.name!, bytes: bytes.length, content: keep({ name: nameThat(one), type: isText(one.content_type) ? one.content_type : null, bytes }) }
 }
 /** GitHub writes them from the pull requests that were merged since the release before, and keeps nothing of it. */
 const writeNotes: AppFunction = async ({ input, ask }) => {
@@ -90,7 +93,7 @@ async function targetOf({ ask, note }: Asks & Partial<Pick<FunctionParts, 'note'
   // whoever says this name afterwards would get the one or the other
   if (isObject(found.branch)) throw new KeptClosed(`"${name}" has a branch "${tag}". A tag with the same name would stand in its place wherever somebody names it. Take another one.`)
   const [there, wanted] = [commitBehind(found.tag), commitBehind(found.from)]
-  if (wanted === null) throw new BadInput(place.main === null ? `${name} is empty, so there is nothing that could be released.` : `${name} has no branch, tag or commit "${String(from)}".`)
+  if (wanted === null) throw new BadInput(place.main === null ? `${name} is empty, so there is nothing that could be released.` : `${name} has no branch, tag or commit "${isText(from) ? from : place.main}".`)
   if (there !== null && isText(from) && there !== wanted) throw new BadInput(`"${name}" has the tag "${tag}" already, and it stands at another commit: ${there}. Leave "from" out to release that one, or take another tag.`)
   return { repo: place.repo, me: place.me, commit: there ?? wanted }
 }
@@ -100,9 +103,9 @@ const makeRelease: AppFunction = async ({ input, ask, note, writeDown }) => {
   const [tag, title, text] = [tagIn(input.tag), titleOf(input.title), isText(input.text) ? textOf(input.text) : '']
   const { repo, commit } = await targetOf({ ask, note }, repoOf(input.repo), tag, input.from)
   const [draft] = await draftsFor({ ask }, repo, tag)
-  if (draft) throw new BadInput(`There is a draft for "${tag}" already: release ${String(draft.id)}. Change that one.`)
+  if (draft) throw new BadInput(`There is a draft for "${tag}" already: release ${inAnswer(draft.id, 'the number of the draft')}. Change that one.`)
   const { status, value: published } = await ask({ method: 'GET', path: `${RELEASES}/tags/{tag}` }, { ...repo, tag }, { takes: [404] })
-  if (status !== 404) throw new BadInput(`"${tag}" is published already: release ${String((published as JsonObject).id)}. Take another tag.`)
+  if (status !== 404) throw new BadInput(`"${tag}" is published already: release ${inAnswer((published as JsonObject).id, 'the number of the release')}. Take another tag.`)
   await writeDown({ commit })
   const { value } = await ask({ method: 'POST', path: RELEASES, body: '${input.body}' }, { ...repo, body: { tag_name: tag, target_commitish: commit, name: title, body: text, draft: true, prerelease: input.isPreview === true } })
   return madeFrom(repo, value as JsonObject)
@@ -118,7 +121,7 @@ const madeRelease: AppFunction = async ({ input, ask, known }) => {
 /** What is published belongs to everybody who has seen it, so nothing here changes it in silence. */
 async function draftAt({ ask }: Asks, input: JsonObject): Promise<JsonObject> {
   const one = await releaseAt({ ask }, input)
-  if (one.draft !== true) throw new KeptClosed(`"${String(one.tag_name)}" is published, and others may have read or installed it already. An agent changes only a draft. A person can change this one at GitHub, or there is a new release.`)
+  if (inAnswer(one.draft, 'whether it is a draft') !== true) throw new KeptClosed(`"${tagOf(one)}" is published, and others may have read or installed it already. An agent changes only a draft. A person can change this one at GitHub, or there is a new release.`)
   return one
 }
 const CHANGING = ['title', 'text', 'tag', 'from', 'isPreview']
@@ -131,10 +134,10 @@ const changeRelease: AppFunction = async ({ input, run, ask, note }) => {
   const before = await draftAt({ ask }, input)
   if (isText(run.version) && before.updated_at !== run.version) throw new ChangedThere('Somebody has changed this draft since it was read. Read it again.')
   if (input.tag !== undefined || input.from !== undefined) {
-    const tag = isText(input.tag) ? input.tag : String(before.tag_name)
+    const tag = isText(input.tag) ? input.tag : tagOf(before)
     const { repo, commit } = await targetOf({ ask, note }, repoOf(input.repo), tag, input.from ?? before.target_commitish)
     const other = tag === before.tag_name ? undefined : (await draftsFor({ ask }, repo, tag))[0]
-    if (other) throw new BadInput(`There is a draft for "${tag}" already: release ${String(other.id)}.`)
+    if (other) throw new BadInput(`There is a draft for "${tag}" already: release ${inAnswer(other.id, 'the number of the draft')}.`)
     wanted.target_commitish = commit
   }
   // without "draft": if somebody has published it a moment ago, it stays published
@@ -145,7 +148,7 @@ const changedRelease: AppFunction = async ({ input, ask }) => {
   const one = await releaseAt({ ask }, input)
   const isSo = Object.entries(wantedFor(input)).every(([field, value]) => (field === 'body' ? isSameText('text', String(value), one.body) : one[field] === value))
   if (!isSo || input.from === undefined) return { found: isSo ? [{}] : [] }
-  const { commit } = await targetOf({ ask }, repoOf(input.repo), String(one.tag_name), input.from)
+  const { commit } = await targetOf({ ask }, repoOf(input.repo), tagOf(one), input.from)
   return { found: one.target_commitish === commit ? [{}] : [] }
 }
 const deleteDraft: AppFunction = async ({ input, ask }) => {
@@ -161,7 +164,7 @@ const goneRelease: AppFunction = async ({ input, ask }) => ({ found: (await ask(
 
 /** "GitHub renames asset filenames that have special characters, non-alphanumeric characters, and leading or trailing periods." */
 const nameThere = (name: string): string => name.normalize('NFKD').replaceAll(/\p{M}/gu, '').replaceAll(/[^\w.@+-]+/g, '.').replaceAll(/\.{2,}/g, '.').replaceAll(/^\.+|\.+$/g, '').toLowerCase()
-const isNamed = (name: string) => (one: JsonObject): boolean => nameThere(String(one.name)) === nameThere(name)
+const isNamed = (name: string) => (one: JsonObject): boolean => isText(one.name) && nameThere(one.name) === nameThere(name)
 async function digestOf(bytes: Uint8Array): Promise<string> {
   const sum = await globalThis.crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>)
   return `sha256:${[...new Uint8Array(sum)].map((one) => one.toString(16).padStart(2, '0')).join('')}`
@@ -180,12 +183,12 @@ const addFile: AppFunction = async (parts) => {
   noSecretIn(name, data, plainText(data))
   const one = await draftAt({ ask }, input)
   const there = filesOf(one).find(isNamed(name))
-  if (there && isThere(there)) throw new BadInput(`This release has a file "${String(there.name)}" already: ${String(there.id)}. Delete that one first, or give this one another name.`)
+  if (there && isThere(there)) throw new BadInput(`This release has a file "${nameThat(there)}" already: ${inAnswer(there.id, 'the number of the file')}. Delete that one first, or give this one another name.`)
   // "This may leave an empty asset with a state of starter. It can be safely deleted."
-  if (there) await ask({ method: 'DELETE', path: FILE }, { ...repoOf(input.repo), file: textOrNull(there.id) }, { prepares: true, mayRepeat: true, takes: [404] })
+  if (there) await ask({ method: 'DELETE', path: FILE }, { ...repoOf(input.repo), file: inAnswer(textOrNull(there.id), 'the number of the file') }, { prepares: true, mayRepeat: true, takes: [404] })
   const { value } = await ask({ at: 'uploads', method: 'POST', path: `${RELEASE}/assets`, query: { name: '${input.called}', ...(isText(input.title) && { label: '${input.title}' }) } }, { ...releaseIn(input), called: name, title: input.title ?? null }, { bytes: { data, type } })
   const made = value as JsonObject
-  if (made.name !== name) note(`GitHub has called the file "${String(made.name)}".`)
+  if (isText(made.name) && made.name !== name) note(`GitHub has called the file "${made.name}".`)
   return addedFrom(made)
 }
 const addedFrom = (one: JsonObject): JsonObject => ({ file: textOrNull(one.id), name: one.name!, bytes: one.size! })
@@ -216,17 +219,18 @@ const whatIsPublished: Show = async ({ input, ask, settings }) => {
   const one = await draftAt({ ask }, input)
   const named = repoOf(input.repo)
   const { value } = await ask({ method: 'GET', path: REPO_PATH }, { ...named })
-  const { full_name: name, private: isPrivate } = value as JsonObject
-  const [tag, files] = [String(one.tag_name), filesOf(one)]
-  const open = files.filter((file) => !isThere(file)).map((file) => `"${String(file.name)}"`)
+  const { full_name: called, private: isPrivate } = value as JsonObject
+  const name = isText(called) ? called : nameOf(named)
+  const [tag, files] = [tagOf(one), filesOf(one)]
+  const open = files.filter((file) => !isThere(file)).map((file) => `"${nameThat(file)}"`)
   if (open.length > 0) throw new BadInput(`The upload of ${open.join(', ')} has broken off. Delete it, or add it again.`)
   const { commit } = await targetOf({ ask }, named, tag, one.target_commitish)
   return {
     parts: [
-      { to: String(name), title: isText(one.name) ? one.name : tag, text: String(one.body ?? '') },
-      ...files.map((file) => ({ title: textOrNull(file.name), text: `${String(file.size)} bytes${isText(file.digest) ? `, ${file.digest}` : ''}`, raw: { file: textOrNull(file.id) } })),
+      { to: name, title: isText(one.name) ? one.name : tag, text: String(one.body ?? '') },
+      ...files.map((file) => ({ title: nameThat(file), text: `${inAnswer(file.size, 'the size of a file')} bytes${isText(file.digest) ? `, ${file.digest}` : ''}`, raw: { file: inAnswer(textOrNull(file.id), 'the number of a file') } })),
     ],
-    facts: [{ kind: 'makes', value: `Tag ${tag}` }, { kind: 'belongs_to', value: commit }, { kind: 'seen_by', value: isPrivate === true ? String(name) : (ownServer(settings) ?? 'github.com') }],
+    facts: [{ kind: 'makes', value: `Tag ${tag}` }, { kind: 'belongs_to', value: commit }, { kind: 'seen_by', value: isPrivate === true ? name : (ownServer(settings) ?? 'github.com') }],
   }
 }
 const publishedFrom = (repo: Json | undefined, one: JsonObject): JsonObject => ({ repo: nameOf(repoOf(repo)), release: textOrNull(one.id), tag: one.tag_name!, publishedAt: one.published_at ?? null, link: one.html_url! })

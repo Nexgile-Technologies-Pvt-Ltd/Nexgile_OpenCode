@@ -1,7 +1,7 @@
 /** What every function for Asana needs: how it is asked, its texts, and the numbers behind the names that people write. */
 import { BadInput, KeptClosed } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
-import { attemptAt, CLOCKS_MS, isNotThere, isText } from '../common.ts'
+import { attemptAt, CLOCKS_MS, inAnswer, isNotThere, isText } from '../common.ts'
 import type { AppFunction, AskedAnswer, AskHow, FunctionParts } from '../index.ts'
 import { withMentions } from '../mentions.ts'
 import { readAsana, writeAsana } from '../texts/asana.ts'
@@ -20,6 +20,8 @@ export const list = <T>(value: Json | undefined): T[] => (Array.isArray(value) ?
 export const textsIn = (value: Json | undefined): string[] => list<string>(value).filter(isText).map((one) => one.trim())
 export const partOf = (one: Json | undefined, field: string): Json => (isObject(one) ? (one[field] ?? null) : null)
 export const gidOf = (one: Json | undefined): string | null => (isObject(one) && isText(one.gid) ? one.gid : null)
+/** The same where the next question or a change needs it. */
+export const itsGid = (one: Json | undefined): string => inAnswer(gidOf(one), 'the number of an entry')
 export const nameIn = (one: Json | undefined): string | null => (isObject(one) && isText(one.name) ? one.name : null)
 export const named = (names: readonly string[]): string => names.slice(0, 30).map((one) => `"${one}"`).join(', ') + (names.length > 30 ? ` and ${names.length - 30} more` : '')
 export const isLike = (one: string | null, name: string): boolean => one !== null && one.trim().toLowerCase() === name.trim().toLowerCase()
@@ -73,7 +75,7 @@ export async function pagesOf(parts: OnlyAsks, place: Place, query: Values, { mo
     offset = next
   }
 }
-export const ownNumber = async (parts: OnlyAsks): Promise<string> => gidOf(one(await get(parts, { path: '/users/me' }, { opt_fields: 'name' })))!
+export const ownNumber = async (parts: OnlyAsks): Promise<string> => itsGid(one(await get(parts, { path: '/users/me' }, { opt_fields: 'name' })))
 
 // ── Texts ─────────────────────────────────────────────────────────────────────
 
@@ -110,10 +112,10 @@ export function keptTo({ settings }: Pick<Asks, 'settings'>): { isOwn: boolean; 
 /** What was asked about a project in one call is not asked again. */
 const ASKED = new WeakMap<object, Map<string, Promise<boolean>>>()
 /** Whether the connection may work in this project. */
-export function isWithin(parts: Asks, project: string): Promise<boolean> {
+export function isWithin(parts: Asks, project: string | null): Promise<boolean> {
   const kept = keptTo(parts)
-  if (kept === null || kept.numbers.has(project)) return Promise.resolve(true)
-  if (!kept.isOwn) return Promise.resolve(false)
+  if (kept === null || (project !== null && kept.numbers.has(project))) return Promise.resolve(true)
+  if (!kept.isOwn || project === null) return Promise.resolve(false)
   const asked = ASKED.get(parts.ask) ?? new Map<string, Promise<boolean>>()
   ASKED.set(parts.ask, asked)
   const isOwn = async (): Promise<boolean> => gidOf(one(await get(parts, { path: '/projects/{project}', values: { project } }, { opt_fields: 'owner.name' })).owner) === (await ownNumber(parts))
@@ -121,8 +123,8 @@ export function isWithin(parts: Asks, project: string): Promise<boolean> {
   return asked.get(project)!
 }
 const OUTSIDE = 'This connection works only in the projects that its setting "projects" names'
-export async function within(parts: Asks, project: string): Promise<string> {
-  if (!(await isWithin(parts, project))) throw new KeptClosed(`${OUTSIDE}, and ${project} is not one of them.`)
+export async function within<T extends string | null>(parts: Asks, project: T): Promise<T> {
+  if (!(await isWithin(parts, project))) throw new KeptClosed(`${OUTSIDE}, and ${project === null ? 'nobody can say to which one this belongs' : `${project} is not one of them`}.`)
   return project
 }
 /** For what touches no project, or all of them: a goal, a field of the whole company, a new project without "own". */
@@ -138,7 +140,7 @@ const MOST_ABOVE = 6
 export async function isTaskWithin(parts: Asks, task: JsonObject): Promise<boolean> {
   if (keptTo(parts) === null) return true
   for (let at = task, up = 0; ; up++) {
-    for (const { project } of list<JsonObject>(at.memberships)) if (await isWithin(parts, gidOf(project)!)) return true
+    for (const { project } of list<JsonObject>(at.memberships)) if (await isWithin(parts, gidOf(project))) return true
     const above = gidOf(at.parent)
     if (above === null || up === MOST_ABOVE) return false
     at = one(await get(parts, { path: '/tasks/{task}', values: { task: above } }, { opt_fields: PLACES }))
@@ -186,7 +188,7 @@ export const suggested = async (parts: Asks, kind: Kind, words: string, fields =
   many(await get(parts, { at: 'workspace', path: '/typeahead' }, { resource_type: kind, query: words, count, opt_fields: fields }))
 export function theOne(found: readonly JsonObject[], name: string, { what, isMail = false, see }: { what: string; isMail?: boolean; see: string }): string {
   const same = found.filter((each) => isLike(isMail ? (each.email as string | null) : nameIn(each), name))
-  if (same.length === 1) return gidOf(same[0])!
+  if (same.length === 1) return itsGid(same[0])
   if (same.length > 1) throw new BadInput(`There is more than one ${what} "${name}". Give the number of one: ${same.slice(0, 10).map((each) => gidOf(each)).join(', ')}.`)
   const near = isMail ? [] : found.flatMap((each) => nameIn(each) ?? []).slice(0, 10)
   throw new BadInput(`Asana shows no ${what} "${name}" here.${near.length > 0 ? ` There is ${named(near)}.` : ''} ${see}`)
@@ -217,8 +219,8 @@ export async function sectionIn(parts: Asks, value: Json | undefined, project: s
   const same = all.filter((each) => isLike(nameIn(each), name))
   const found = all.find((each) => gidOf(each) === name) ?? same[0]
   if (isStrict && found === same[0] && same.length > 1 && gidOf(found) !== name) throw new BadInput(`This project has ${same.length} sections "${name}". Give the number of one: ${same.map((each) => gidOf(each)).join(', ')}.`)
-  if (!found) throw new BadInput(`This project has no section "${name}". There is ${named(all.map((each) => nameIn(each) ?? ''))}.`)
-  return { gid: gidOf(found)!, name: nameIn(found)! }
+  if (!found) throw new BadInput(`This project has no section "${name}". There is ${named(all.flatMap((each) => nameIn(each) ?? []))}.`)
+  return { gid: itsGid(found), name: nameIn(found)! }
 }
 
 /** A text in our words, and whom it names. Each of them is looked up, because only their number stands in a text of Asana. */
@@ -260,7 +262,7 @@ export const numbersIn = (known: JsonObject | null): string[] => list<string>(pa
 /** Whether it can be ours: it is no older than our attempt, and was not there before it. */
 export const isOurs = ({ known, run }: Pick<FunctionParts, 'known' | 'run'>, me: string) => {
   const [before, from] = [new Set(numbersIn(known)), Date.parse(attemptAt(run)) - CLOCKS_MS]
-  return (made: JsonObject): boolean => gidOf(made.created_by) === me && Date.parse(String(made.created_at)) >= from && !before.has(gidOf(made)!)
+  return (made: JsonObject): boolean => gidOf(made.created_by) === me && Date.parse(String(made.created_at)) >= from && !before.has(itsGid(made))
 }
 /** Whether something is not there any more. */
 export const gone = (path: string, field: string, what?: string): AppFunction => async (parts) => {
