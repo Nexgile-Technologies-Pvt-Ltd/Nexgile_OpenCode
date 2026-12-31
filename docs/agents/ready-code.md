@@ -22,6 +22,8 @@ The Console has a link **Use it from a program** on the list of the agents and o
 
 Each one is there in cURL, for the shell of Linux and macOS and for PowerShell, and in Python, TypeScript, Java and C# with [our libraries](program-libraries.md). Fields that are required have a value, and those that can be left out stand there as a remark. **Use your own values** changes the example, the copy and the try together, and nothing of it is kept. What is chosen stands in the address of the page, so a link shows somebody else the same example. What was typed does not.
 
+The example for Windows sends its JSON over the input of `curl.exe` and writes letters such as ü by their numbers, because the PowerShell that comes with Windows (5.1) loses quotes and such letters in an argument. It is run in our tests with PowerShell 7.
+
 Where an example cannot work, there is none. The page says why, and what somebody can do: the part `files` or `a2a` is off, the workflow has no field for a file, only people start it, no host may be called back yet, nobody has [opened it for programs](asked-by-others.md). An administrator does the last one there with **Open it for programs** and a reason, which stands in the record.
 
 **Make a key** beside it makes a [key](#a-key-for-one-example) with exactly the rights of this example, for 7, 30 or 90 days or a year. It is shown once. The example holds only the name of the variable `NEXGILE_ACCESS_KEY`, also after a key was made. Whoever is no administrator reads whom to ask.
