@@ -184,8 +184,9 @@ export async function give(deps: SharesDeps, at: OfChat, by: Mover, request: Sha
     const most = await mostFor(tx, at.workspaceId, by.userId)
     if (!isWithin(can, most)) {
       const held = await rulesFor(tx, { workspaceId: at.workspaceId, people: [by.userId] })
-      if (held && within('people', held) !== 'people') throw refusedByRules('sharing', 'The rules do not let you share this chat with somebody outside of the workspace', held)
-      throw new ApiError('forbidden', most === 'nobody' ? 'Your organisation does not let its people share a chat.' : 'In your organisation a chat is shared for reading only.', { details: { reason: 'shared_chat_rule', most } })
+      if (held && within('people', held) !== 'people') throw refusedByRules('sharing', 'The rules do not let you share this chat with somebody outside of the workspace', held, {}, { workspace_id: at.workspaceId })
+      const message = most === 'nobody' ? 'Your organisation does not let its people share a chat.' : 'In your organisation a chat is shared for reading only.'
+      throw new AuthzRefusal('shared_chat.give', 'shared_chat_rule', 'forbidden', { target: { workspace_id: at.workspaceId }, message, details: { reason: 'shared_chat_rule', most } })
     }
     await lockWorkspace(tx, at.workspaceId)
     let chat = await findOfChat(tx, at.workspaceId, at.chatId, true)
