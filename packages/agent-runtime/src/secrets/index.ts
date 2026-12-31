@@ -22,7 +22,7 @@ export { cleanedValue, secretCleaner, valueCleaned, withoutSecret, withoutSecret
 export { namedOfRow, nextOfRow, rowOfNamed, rowOfNext } from './named-keys.ts'
 export { daysUntil, noticeOf, RENEW_NOTICE_DAYS, RENEW_TROUBLE, tellSecretsToRenew } from './renew.ts'
 export { DEFAULT_KEEP_HOURS, forgetNamedSecret, isWritable, type Looks, type LookState, MOST_KEEP_HOURS, MOST_SECRETS, type NamedRefusal, type NamedRefused, NamedSecrets, type NamedValue, nameOfSecretActor, type NextValue, OF_THE_SETTINGS, type PlaceLook, secretNameOf, usableAsNamed, secretSetting, type SecretSetting, type SecretSettings, writeSecret } from './named.ts'
-export { azureAccess, azureSignIn, KEY_SERVICES, keyPlace, namedPlace, isPlaceOfPage, nameIn, OUTER_PLACES, outerPlace, placeOfNamed, referenceOf, SECRET_NAME, SECRET_PLACES, secretPlace, secretServicesSettings, type AzureAccess, type KeptPlace, type KeyPlace, type NamedPlace, type OuterSource, type PlaceOfNamed, type PlaceSource, type SecretPlace, type SecretServicesSettings, type ServiceName } from './places.ts'
+export { azureAccess, azureSignIn, KEY_SERVICES, keyPlace, namedPlace, isPlaceOfPage, nameIn, OUTER_PLACES, outerPlace, placeOfNamed, referenceOf, referenceOfServiceKey, SECRET_NAME, SECRET_PLACES, secretPlace, secretServicesSettings, serviceKeyPlace, type AzureAccess, type KeptPlace, type KeyPlace, type NamedPlace, type OuterSource, type PlaceOfNamed, type PlaceSource, type SecretPlace, type SecretServicesSettings, type ServiceKeyPlace, type ServiceName } from './places.ts'
 export type { KeyService } from './service.ts'
 export { openSecret, sealSecret, type SealedPlace, type SealedSecret } from './stored.ts'
 export { MOST_BYTES, SecretUnreadable, type UnreadableCode } from './unreadable.ts'
