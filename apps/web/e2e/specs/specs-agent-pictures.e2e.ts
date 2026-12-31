@@ -18,6 +18,7 @@ import type { ScriptedModel, StartScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { openPanel } from './support/side-panel.ts'
+import { editorContent } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EVA = 'editor@acme.test'
@@ -232,6 +233,8 @@ test.describe('From a picture, with runner containers', () => {
       const vic = team.people[VIC]!.page
       for (const page of [eva, vic]) {
         await page.goto(`${specsPaths.project(team.orgSlug, 'INV')}/features/${made!.name}`)
+        // the list of sources takes its order from the text, which comes a moment later than the page
+        await expect(editorContent(page)).toContainText('two people SHALL approve it')
         await openPanel(page, 'sources')
         const part = page.locator('[data-sources-panel] [data-source-part="button"]')
         await expect(part).toContainText('picture, button Approve', { timeout: 30_000 })
