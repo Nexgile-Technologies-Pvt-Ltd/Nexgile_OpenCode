@@ -263,7 +263,8 @@ people trust it too much.
 that an agent proposes and in a suggestion that adds rules to one, with the reason "The agent named no source for it." in the language of the project. So
 a sentence that nobody asked for never reads like one that somebody did. The mark goes with the first source of any kind that is named for the
 rule, by a person or by a later part of the same page. An open point beside the rule is no source. A rule that a file, a ticket or an answer says
-and no code is **◆ source named** then, and not "no code named".
+and no code is **◆ source named** then, and not "no code named"; in the text the mark of its sources says that. A criterion can name a source and go
+further than it: the [check of the page](checks.md#is-it-complete) marks it as concluded, beside its source.
 
 **Nobody can claim a state.** The server works it out, in one place, from what is stored: an agent that says "read" and
 names no lines is refused; lines the host has not confirmed yet, lines that are wrong and lines named for other words
@@ -272,7 +273,7 @@ word, and the two routes take a person's browser session only.
 
 ### What people see
 
-- **In the text**, after each rule, its symbol and its word. A press opens the rule in the section **Rules**. Like the other
+- **In the text**, after each rule, its symbol and its word, also after each criterion of a requirement in full depth. A press opens the rule in the section **Rules**. Like the other
   marks they are not part of the text: they are in no export, version or copy.
 - **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen or have no code named
   when there are any.

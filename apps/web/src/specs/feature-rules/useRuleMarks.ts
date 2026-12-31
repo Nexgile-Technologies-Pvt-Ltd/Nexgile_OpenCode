@@ -19,7 +19,7 @@ import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { refusesCounts } from '../tests/useCriterionTests'
 import { onProjectEvent } from '../versions/store'
-import { certaintyWordsOf, isOtherRule, markedCounts } from './certainty'
+import { certaintyWordsOf, isOtherRule, markedCounts, TOLD } from './certainty'
 import { markWords } from './model'
 import { onRulesChanged, publishRules } from './rule-list'
 import { codeWrongMark, codeWrongOf, decisionMark } from './decision-mark'
@@ -59,7 +59,8 @@ export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty'>, 
     if (states && item.certainty) {
       const { state } = item.certainty
       const words = certaintyWordsOf(item.certainty, isOtherRule(item))
-      marks.push({ rule, text: t(words.word), label: t('specs.rules.certainty.markLabel', { text: t(words.sentence) }), certainty: state })
+      // where only a source says it, the mark of its sources stands there and says so
+      if (words !== TOLD) marks.push({ rule, text: t(words.word), label: t('specs.rules.certainty.markLabel', { text: t(words.sentence) }), certainty: state, symbol: words.symbol })
     }
     if (item.decision) {
       const words = decisionMark(item.decision, item.text)

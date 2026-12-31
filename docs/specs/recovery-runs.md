@@ -292,7 +292,8 @@ than one feature, "All features in one go" is its first answer. The agent names 
   documents, so each page looks into the sources for an answer first; what it does not find is a flag there.
 - **Each criterion says who asks for it.** Where a page of a program that runs names lines of code, a page of a new product names the sentence that asks for
   the criterion: of a file in Knowledge, of a ticket, of the project's description, of a product page, or of what was answered in Get started
-  ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. A page
+  ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. One that names a source and says more than it
+  does is marked too: **1 · concluded** stands beside it on the page that waits. A page
   with a criterion that has neither is refused, and the agent writes it again.
 
 ### When the code comes later

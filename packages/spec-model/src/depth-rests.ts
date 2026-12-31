@@ -20,8 +20,11 @@ export interface RestingCriterion {
   on: readonly string[];
 }
 
-/** Criteria in one question. */
-export const DEPTH_RESTS_BATCH = 40;
+/**
+ * Criteria in one question. Whoever goes through forty at once is kind to the later ones: on a page of 49 a real model named 14 of those that a second
+ * one finds in no source, and 19 of them ten at a time. The sources and the page stand first, so that the further questions cost next to nothing.
+ */
+export const DEPTH_RESTS_BATCH = 10;
 
 export const DEPTH_RESTS_LANGUAGE = 'depth-rests';
 

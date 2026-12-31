@@ -33,7 +33,7 @@ describe('the criteria that go further than their source', () => {
     expect(prompt).toContain('in German, in one sentence')
     // another page of the product is no source of this one
     expect(prompt).not.toContain('Another page.')
-    expect(DEPTH_RESTS_BATCH).toBeGreaterThanOrEqual(30)
+    expect(DEPTH_RESTS_BATCH).toBeLessThanOrEqual(20)
     // the job and the sources stand first and are the same for each page and each batch: a model reads them from its cache
     const other = buildDepthRestsPrompt({ page: { ...PAGE, title: 'Invoices' }, criteria: criteria.slice(1), language: 'German' })
     const same = [...prompt].findIndex((c, i) => c !== other[i])
