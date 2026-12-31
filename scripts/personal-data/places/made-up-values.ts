@@ -9,7 +9,11 @@ export interface Sources {
   country: By
   region: By
   job: By
+  /** Names of occupations as offices and employers write them. */
+  job_of_a_card: By
   organisation: string[]
+  /** Clubs, inns, schools, shops and firms that few people know, with what stands behind the name of a firm. */
+  small_one: By
   /** Firms of one word that many people know, from countries where the language is spoken. */
   firm: By
   /** Nouns, as German writes them with a capital, and all other words. None of them is a town, a job or anything else of the lists. */
@@ -42,6 +46,19 @@ const WITH_DEM = list(`Harz, Allgäu, Rheinland, Ruhrgebiet, Schwarzwald, Emslan
   Burgenland, Saarland, Baskenland, Wallis, Tessin, Aargau, Thurgau, Rhein-Main-Gebiet, Wendland, Markgräflerland, Chiemgau, Weserbergland, Havelland, Fläming, Spreewald, Rheingau, Zillertal, Montafon, Piemont, Burgund, Wienerwald, Kaukasus, Kosovo, Appenzellerland, Berner Oberland, Teutoburger Wald, Landkreis Harburg, Kreis Steinfurt, Kanton Zug`)
 const WITH_DER = list(`Eifel, Lausitz, Normandie, Bretagne, Provence, Toskana, Lombardei, Uckermark, Altmark, Rhön, Hallertau, Oberpfalz, Pfalz, Steiermark, Kurpfalz, Prignitz, Wetterau, Champagne, Picardie, Schweiz, Türkei, Ukraine, Slowakei, Mongolei, Lüneburger Heide, Schwäbischen Alb, Fränkischen Schweiz, Sächsischen Schweiz, Oberlausitz, Niederlausitz,
   Südpfalz, Westpfalz, Region Hannover, Extremadura, Algarve, Camargue, Auvergne, Vendée, Dordogne, Krim, Walachei, Moldau, Emilia-Romagna`)
+/** Islands stand behind `auf`, rivers and coasts behind `an`. */
+const WITH_AUF = list(`Rügen, Usedom, Sylt, Föhr, Amrum, Fehmarn, Norderney, Borkum, Juist, Langeoog, Helgoland, Hiddensee, Mallorca, Ibiza, Teneriffa, Kreta, Rhodos, Korfu, Korsika, Sardinien, Sizilien, Madeira, Bali, Skye`)
+const WITH_AM = list('Niederrhein, Oberrhein, Hochrhein, Mittelrhein, Kaiserstuhl, Teutoburger Wald')
+const WITH_AN_DER = list('Mosel, Saar, Bergstraße, Weinstraße, Ostseeküste, Nordseeküste, Algarve, Mecklenburgischen Seenplatte')
+/** Those that are `das`: `Das Weserbergland`. The others with `dem` are `der`. */
+const IS_DAS = /(?:land|viertel|gebiet|tal|gebirge|allgäu|wallis|tessin|piemont|burgund|engadin|elsass|kammergut|montafon|friesland)$/i
+/** English regions with an article. */
+const WITH_THE = list(`Cotswolds, Midlands, Highlands, Wirral, Lake District, Peak District, New Forest, Forest of Dean, Fens, Broads, Norfolk Broads, Borders, Yorkshire Dales, Hebrides, Chilterns, Pennines, Weald, South Downs, Mendips, Trossachs,
+  Black Forest, Algarve, Ruhr, Rhineland, Palatinate, Tyrol, Dolomites, Midwest, Bay Area, Texas Panhandle, Catskills, Adirondacks, Ozarks, Hamptons, Rockies, Deep South, Pacific Northwest, Balkans, Caucasus, Punjab, Western Cape,
+  Eastern Cape, Basque Country, Camargue, Dordogne, Harz, Allgäu, Eifel, Scottish Highlands, East Midlands, West Midlands, Home Counties, Northern Territory, Outback, Isle of Wight, Isle of Man, West Country, Loire Valley`)
+/** English regions without one, that no office made. */
+const WITHOUT_THE = list(`Exmoor, Dartmoor, Bodmin Moor, Snowdonia, Anglesey, Skye, Shetland, Orkney, Speyside, Connemara, Cape Cod, Appalachia, Napa Valley, Cape Breton, Long Island, Silicon Valley, New England, East Anglia, Sicily, Sardinia,
+  Corsica, Crete, Flanders, Burgundy, Provence, Alsace, Transylvania, Lapland, Jutland, Silesia, Bohemia, Moravia, Kashmir, Patagonia, Dalmatia, Istria, Bali, Zanzibar, Swabia, Franconia, Pomerania, Tuscany, Umbria, Normandy, Brittany`)
 const NO_REGION = new Set(['Kosovo', 'Schweiz', 'Türkei', 'Ukraine', 'Slowakei', 'Mongolei'])
 /** Family names that are a town, a country or a region as well. */
 export const NAMES_LIKE_TOWNS: By = {
@@ -60,11 +77,17 @@ export const NAMES_LIKE_JOBS: By = {
 /** First names that are a town, a country or a region as well: `Sofia hat ihren Schirm verloren`. */
 const FIRST_LIKE_PLACES = list('Sofia, Sydney, Paris, Florence, Victoria, Charlotte, Austin, Madison, Adelaide, Alexandria, Carolina, Valencia, Kimberley, Georgia, Chad, Jordan, Israel, India, Dakota, Savannah, Brooklyn, Chelsea, Lourdes, Siena, Vienna, Verona, Milan, Roman, Kent, Devon, Tyrone, Clare, Kerry, Iona, Skye, Lorraine, Britta, Regina, Orlando, Santiago, Phoenix, Houston, Jackson, Lincoln, Asia, Kenia, Persia, Virginia, Alberta, Montana')
 const JOBS: By = {
-  de: list(`Bäcker, Bäckerin, Buchhalter, Buchhalterin, Krankenpfleger, Krankenschwester, Pflegefachkraft, Altenpflegerin, Altenpfleger, Lehrer, Lehrerin, Grundschullehrerin, Erzieher, Erzieherin, Arzt, Ärztin, Zahnarzt, Zahnärztin, Tierärztin, Rechtsanwalt, Rechtsanwältin, Notarin, Richter, Richterin, Polizist, Polizistin, Feuerwehrmann, Koch, Köchin, Kellner, Kellnerin, Tischler, Tischlerin, Schreiner, Schreinerin, Elektriker, Elektrikerin, Elektroniker, Maurer, Maler, Malerin, Dachdecker, Klempner, Installateur, Schlosser, Schweißer, Mechaniker, Mechatronikerin, Kfz-Mechatroniker, Ingenieur, Ingenieurin, Bauingenieurin, Architekt, Architektin, Informatiker, Informatikerin, Softwareentwickler, Softwareentwicklerin, Programmierer, Systemadministrator, Projektleiter, Projektleiterin, Verkäufer, Verkäuferin, Kassiererin, Friseur, Friseurin, Kosmetikerin, Apotheker, Apothekerin, Physiotherapeut, Physiotherapeutin, Psychologin, Psychotherapeut, Sozialarbeiter, Sozialarbeiterin, Journalist, Journalistin, Redakteurin, Übersetzer, Übersetzerin, Dolmetscherin, Fotograf, Fotografin, Musiker, Musikerin, Schauspieler, Schauspielerin, Künstlerin, Lkw-Fahrer, Busfahrer, Busfahrerin, Taxifahrer, Pilot, Pilotin, Flugbegleiterin, Lokführer, Lokführerin, Landwirt, Landwirtin, Gärtner, Gärtnerin, Förster, Winzer, Steuerberater, Steuerberaterin, Wirtschaftsprüfer, Bankkaufmann, Bankkauffrau, Industriekaufmann, Industriekauffrau, Bürokauffrau, Kaufmann, Versicherungsmakler, Makler, Immobilienmaklerin, Hausmeister, Reinigungskraft, Lagerist, Lageristin, Logistiker, Disponent, Disponentin, Sachbearbeiter, Sachbearbeiterin, Sekretär, Sekretärin, Assistentin der Geschäftsführung, Geschäftsführer, Geschäftsführerin, Vorstand, Prokurist, Abteilungsleiter, Abteilungsleiterin, Teamleiter, Teamleiterin, Schulleiterin, Hebamme, Optiker, Uhrmacher, Metzger, Fleischer, Konditorin, Hotelfachfrau, Rezeptionistin, Pfarrer, Pfarrerin, Professor, Professorin, Doktorandin, Laborantin, Chemiker, Chemikerin, Biologin, Physiker, Mathematikerin, Bibliothekarin, Historiker, Grafikerin, Mediengestalter, Webdesignerin, Tänzerin, Trainer, Fitnesstrainerin, Bademeister, Schneiderin, Goldschmied, Steinmetz, Zimmermann, Fliesenleger, Glaserin, Anlagenmechaniker, Kranführer, Müllwerker, Postbote, Briefträgerin, Zugbegleiter, Beamter, Beamtin, Staatsanwältin, Soldat, Soldatin, Zollbeamter, Freelancer, Unternehmensberater, Unternehmensberaterin, Data Scientist, Scrum Master, Key Account Manager, Product Owner, HR-Managerin, Office Managerin, Vertriebsmitarbeiter, Außendienstmitarbeiter, Marketingmanagerin, Controller, Controllerin, Einkäufer, Einkäuferin, Qualitätsmanagerin, Betriebsrat, Auszubildender, Azubi, Werkstudentin, Tagesmutter, Haushälterin, Bestatter, Kinderärztin, Hausarzt, Chefarzt, Oberärztin, Chirurg, Chirurgin, Neurologin, Rettungssanitäter, Notfallsanitäterin, Zahntechniker, Hörakustikerin, Restaurantleiter, Filialleiter, Filialleiterin`),
-  en: list(`baker, accountant, nurse, teacher, primary school teacher, maths teacher, doctor, surgeon, dentist, vet, lawyer, solicitor, barrister, judge, police officer, firefighter, chef, cook, waiter, waitress, bartender, barista, carpenter, joiner, electrician, bricklayer, painter, roofer, plumber, welder, mechanic, engineer, civil engineer, mechanical engineer, architect, software engineer, software developer, web developer, data analyst, data scientist, system administrator, project manager, product manager, sales assistant, shop assistant, cashier, hairdresser, beautician, pharmacist, physiotherapist, psychologist, therapist, counsellor, social worker, journalist, editor, translator, interpreter, photographer, musician, actor, actress, artist, truck driver, lorry driver, bus driver, taxi driver, pilot, flight attendant, train driver, farmer, gardener, forester, winemaker, tax adviser, tax consultant, auditor, bank clerk, banker, insurance broker, estate agent, real estate agent, caretaker, cleaner, warehouse worker, dispatcher, office clerk, secretary, receptionist, executive assistant, managing director, chief executive, CEO, CFO, CTO, board member, team leader, head teacher, principal, midwife, optician, watchmaker, butcher, pastry chef, hotel manager, priest, vicar, professor, lecturer, research assistant, lab technician, chemist, biologist, physicist, mathematician, librarian, historian, graphic designer, illustrator, dancer, personal trainer, football coach, lifeguard, tailor, goldsmith, stonemason, tiler, glazier, crane operator, refuse collector, postman, postwoman, civil servant, prosecutor, soldier, customs officer, freelancer, management consultant, business analyst, account manager, HR manager, office manager, sales representative, marketing manager, marketing director, controller, buyer, head of buying, quality manager, apprentice, trainee, intern, childminder, housekeeper, undertaker, paediatrician, GP, cardiologist, neurologist, paramedic, dental technician, restaurant manager, store manager, branch manager, bookkeeper, copywriter, videographer, security guard, plasterer, scaffolder, landscape architect, urban planner, geologist, astronomer, zookeeper, fisherman, miner, blacksmith, florist, call centre agent, care worker, carer, teaching assistant, registered nurse, attorney, paralegal, realtor, mail carrier, police detective, news anchor`),
+  de: list(`Bäcker, Bäckerin, Röster, Rösterin, Kalkulator, Pflegemutter, Tagesvater, Flugschüler, Buchhalter, Buchhalterin, Krankenpfleger, Krankenschwester, Pflegefachkraft, Altenpflegerin, Altenpfleger, Lehrer, Lehrerin, Grundschullehrerin, Erzieher, Erzieherin, Arzt, Ärztin, Zahnarzt, Zahnärztin, Tierärztin, Rechtsanwalt, Rechtsanwältin, Notarin, Richter, Richterin, Polizist, Polizistin, Feuerwehrmann, Koch, Köchin, Kellner, Kellnerin, Tischler, Tischlerin, Schreiner, Schreinerin, Elektriker, Elektrikerin, Elektroniker, Maurer, Maler, Malerin, Dachdecker, Klempner, Installateur, Schlosser, Schweißer, Mechaniker, Mechatronikerin, Kfz-Mechatroniker, Ingenieur, Ingenieurin, Bauingenieurin, Architekt, Architektin, Informatiker, Informatikerin, Softwareentwickler, Softwareentwicklerin, Programmierer, Systemadministrator, Projektleiter, Projektleiterin, Verkäufer, Verkäuferin, Kassiererin, Friseur, Friseurin, Kosmetikerin, Apotheker, Apothekerin, Physiotherapeut, Physiotherapeutin, Psychologin, Psychotherapeut, Sozialarbeiter, Sozialarbeiterin, Journalist, Journalistin, Redakteurin, Übersetzer, Übersetzerin, Dolmetscherin, Fotograf, Fotografin, Musiker, Musikerin, Schauspieler, Schauspielerin, Künstlerin, Lkw-Fahrer, Busfahrer, Busfahrerin, Taxifahrer, Pilot, Pilotin, Flugbegleiterin, Lokführer, Lokführerin, Landwirt, Landwirtin, Gärtner, Gärtnerin, Förster, Winzer, Steuerberater, Steuerberaterin, Wirtschaftsprüfer, Bankkaufmann, Bankkauffrau, Industriekaufmann, Industriekauffrau, Bürokauffrau, Kaufmann, Versicherungsmakler, Makler, Immobilienmaklerin, Hausmeister, Reinigungskraft, Lagerist, Lageristin, Logistiker, Disponent, Disponentin, Sachbearbeiter, Sachbearbeiterin, Sekretär, Sekretärin, Assistentin der Geschäftsführung, Geschäftsführer, Geschäftsführerin, Vorstand, Prokurist, Abteilungsleiter, Abteilungsleiterin, Teamleiter, Teamleiterin, Schulleiterin, Hebamme, Optiker, Uhrmacher, Metzger, Fleischer, Konditorin, Hotelfachfrau, Rezeptionistin, Pfarrer, Pfarrerin, Professor, Professorin, Doktorandin, Laborantin, Chemiker, Chemikerin, Biologin, Physiker, Mathematikerin, Bibliothekarin, Historiker, Grafikerin, Mediengestalter, Webdesignerin, Tänzerin, Trainer, Fitnesstrainerin, Bademeister, Schneiderin, Goldschmied, Steinmetz, Zimmermann, Fliesenleger, Glaserin, Anlagenmechaniker, Kranführer, Müllwerker, Postbote, Briefträgerin, Zugbegleiter, Beamter, Beamtin, Staatsanwältin, Soldat, Soldatin, Zollbeamter, Freelancer, Unternehmensberater, Unternehmensberaterin, Data Scientist, Scrum Master, Key Account Manager, Product Owner, HR-Managerin, Office Managerin, Vertriebsmitarbeiter, Außendienstmitarbeiter, Marketingmanagerin, Controller, Controllerin, Einkäufer, Einkäuferin, Qualitätsmanagerin, Betriebsrat, Auszubildender, Azubi, Werkstudentin, Tagesmutter, Haushälterin, Bestatter, Kinderärztin, Hausarzt, Chefarzt, Oberärztin, Chirurg, Chirurgin, Neurologin, Rettungssanitäter, Notfallsanitäterin, Zahntechniker, Hörakustikerin, Restaurantleiter, Filialleiter, Filialleiterin`),
+  en: list(`baker, medic, roaster, estimator, foster mother, trainee pilot, accountant, nurse, teacher, primary school teacher, maths teacher, doctor, surgeon, dentist, vet, lawyer, solicitor, barrister, judge, police officer, firefighter, chef, cook, waiter, waitress, bartender, barista, carpenter, joiner, electrician, bricklayer, painter, roofer, plumber, welder, mechanic, engineer, civil engineer, mechanical engineer, architect, software engineer, software developer, web developer, data analyst, data scientist, system administrator, project manager, product manager, sales assistant, shop assistant, cashier, hairdresser, beautician, pharmacist, physiotherapist, psychologist, therapist, counsellor, social worker, journalist, editor, translator, interpreter, photographer, musician, actor, actress, artist, truck driver, lorry driver, bus driver, taxi driver, pilot, flight attendant, train driver, farmer, gardener, forester, winemaker, tax adviser, tax consultant, auditor, bank clerk, banker, insurance broker, estate agent, real estate agent, caretaker, cleaner, warehouse worker, dispatcher, office clerk, secretary, receptionist, executive assistant, managing director, chief executive, CEO, CFO, CTO, board member, team leader, head teacher, principal, midwife, optician, watchmaker, butcher, pastry chef, hotel manager, priest, vicar, professor, lecturer, research assistant, lab technician, chemist, biologist, physicist, mathematician, librarian, historian, graphic designer, illustrator, dancer, personal trainer, football coach, lifeguard, tailor, goldsmith, stonemason, tiler, glazier, crane operator, refuse collector, postman, postwoman, civil servant, prosecutor, soldier, customs officer, freelancer, management consultant, business analyst, account manager, HR manager, office manager, sales representative, marketing manager, marketing director, controller, buyer, head of buying, quality manager, apprentice, trainee, intern, childminder, housekeeper, undertaker, paediatrician, GP, cardiologist, neurologist, paramedic, dental technician, restaurant manager, store manager, branch manager, bookkeeper, copywriter, videographer, security guard, plasterer, scaffolder, landscape architect, urban planner, geologist, astronomer, zookeeper, fisherman, miner, blacksmith, florist, call centre agent, care worker, carer, teaching assistant, registered nurse, attorney, paralegal, realtor, mail carrier, police detective, news anchor`),
   fr: list(`boulanger, boulangère, comptable, infirmier, infirmière, professeur, institutrice, médecin, chirurgien, dentiste, vétérinaire, avocat, avocate, notaire, juge, policier, pompier, cuisinier, cuisinière, serveur, serveuse, menuisier, électricien, maçon, peintre, plombier, soudeur, mécanicien, ingénieur, ingénieure, architecte, informaticien, développeuse, chef de projet, vendeur, vendeuse, caissière, coiffeur, coiffeuse, pharmacien, pharmacienne, kinésithérapeute, psychologue, assistante sociale, journaliste, traductrice, photographe, musicien, acteur, actrice, chauffeur routier, conductrice de bus, pilote, hôtesse de l'air, agriculteur, jardinier, vigneron, banquier, agent immobilier, concierge, secrétaire, directeur commercial, directrice générale, gérant, sage-femme, opticien, boucher, bibliothécaire, graphiste, retraité, facteur, factrice, fonctionnaire, consultant, responsable des achats, responsable marketing`),
   es: list(`panadero, panadera, contable, enfermero, enfermera, profesor, profesora, maestra, médico, médica, cirujano, dentista, veterinaria, abogado, abogada, notario, juez, policía, bombero, cocinero, cocinera, camarero, camarera, carpintero, electricista, albañil, pintor, fontanero, soldador, mecánico, ingeniero, ingeniera, arquitecto, arquitecta, informático, programadora, jefe de proyecto, vendedor, vendedora, cajera, peluquero, peluquera, farmacéutico, farmacéutica, fisioterapeuta, psicóloga, trabajadora social, periodista, traductora, fotógrafo, músico, actor, actriz, camionero, conductora de autobús, piloto, azafata, agricultor, jardinero, banquero, agente inmobiliario, conserje, secretaria, director comercial, directora general, gerente, comadrona, óptico, carnicero, bibliotecaria, diseñador gráfico, cartero, funcionario, consultora, jefa de compras, responsable de marketing`),
 }
+/** A thing or a role more often than a job, where nothing but `the` stands before it. */
+const NO_JOB_ALONE = new Set(
+  list(`cleaner, washer, dryer, runner, speaker, drawer, cooker, scraper, ruler, counter, hanger, stripper, sprinkler, printer, scanner, reader, tracker, carrier, server, router, mixer, grinder, sweeper, opener, sander, cutter, trimmer, steamer, cooler, heater, blender, peeler, sender, receiver, recorder, player, viewer, browser, editor,
+    driver, monitor, charger, marker, pointer, binder, folder, holder, roller, planer, second, model, medium, hammer, poster, timer, register, computer, lighter, boiler, crane, star, guide, coach, trap, extra, double, script, agent, assistant, seller, buyer, boss, manager, supplier, user, owner, supervisor, adviser, fellow, chief, head, minor, plant, bank, board,
+    leiter, reiniger, drucker, strahler, rechner, trockner, kocher, läufer, schreiber, öffner, halter, träger, zeiger, melder, ständer, regler, spender, verteiler, wächter, sender, empfänger, lader, kühler, bohrer, hefter, füller, kleber, mixer, toaster, roller, wecker, schrauber, leser, treiber, kopierer, verkäufer, käufer, assistent, mitarbeiter, fahrer, chef, kollege, absender, vermieter, sachbearbeiter, nutzer, besitzer, betreuer, lieferant, springer, nase, arbeit, artikel`),
+)
 const PARTS = {
   de: list('Einkauf, Vertrieb, Personal, Marketing, Logistik, Finanzen, Produktion, Entwicklung, Forschung, Kundendienst, IT, Recht, Controlling, Buchhaltung, Lager, Qualitätssicherung, Technik, Export, Kommunikation, Innendienst'),
   en: list('buying, sales, marketing, finance, logistics, human resources, operations, research, engineering, customer service, IT, legal, communications, procurement, design, production, product, security, compliance, quality, exports, maintenance'),
@@ -126,6 +149,13 @@ const DE_STEMS = list(`Theater, Auktions, Kinder, Jugend, Senioren, Tier, Boots,
 const DE_ALONE = list(`Theater, Netzwerk, Verein, Klinik, Kliniken, Museum, Institut, Akademie, Stiftung, Verband, Bund, Initiative, Projekt, Chor, Orchester, Energie, Umzüge, Transporte, Reisen, Abbruch, Glas, Fenster, Türen, Dächer, Heizung, Elektro, Garten, Pflanzen, Wein, Kaffee, Käse, Brot, Fisch, Obst, Wolle, Stoffe, Spielzeug, Bücher, Musikhaus, Autohaus, Kaufhaus, Gasthaus, Kino, Bad, Hallenbad, Zoo, Tierpark, Zirkus, Radio, Verlag,
   Druck, Foto, Optik, Tankstelle, Werft, Reederei, Fähren, Hütte, Zeche, Grube, Gut, Hof, Domäne, Kloster, Kirche, Gemeinde, Schule, Internat, Fahrschule, Tanzschule, Hort, Kita, Pflege, Hospiz, Labor, Kanzlei, Notariat, Agentur, Bühne, Galerie, Archiv, Bank, Kasse, Fonds, Partei, Gewerkschaft, Kammer, Innung, Genossenschaft, Siedlung, Werkstatt, Atelier, Studio, Haus, Pension, Hotel, Gasthof, Restaurant, Kantine, Mensa, Bar, Club`)
 const DE_RESTS = list('Nord, Süd, Ost, West, Mitte, Direkt, Plus, Aktiv, Regional, International, Global, 24, Zwei, Eins, am See, am Park, am Markt, am Tor, am Ring, an der Brücke, im Hof, im Tal, zum Anker, zum Hirsch, zur Linde, zur Sonne, für alle, ohne Grenzen, von nebenan, der Region, der Stadt, auf Rädern, mit Herz, unter einem Dach')
+/** `The Muddy Boot`, `Zum Goldenen Anker`: the names of inns, bands and shops. */
+const OF_AN_INN = {
+  de: list('Golden, Alt, Grün, Blau, Rot, Schwarz, Weiß, Lustig, Wild, Klein, Still, Krumm, Letzt, Drei, Heilig, Bunt, Silbern, Fröhlich, Groß, Faul'),
+  en: list('Golden, Old, Green, Blue, Red, Black, White, Jolly, Wild, Little, Quiet, Crooked, Last, Three, Holy, Silver, Happy, Muddy, Rusty, Laughing, Broken, Lazy, Wooden, Lost, Hungry, Royal, Flying, Velvet'),
+}
+/** What a firm writes behind its name, and people leave away. */
+const BEHIND_A_NAME = /,? (?:(?:gemeinnützige |g)?(?:GmbH|Gesellschaft mbH|mbH|AG|SE|KG|OHG|UG|eG|GbR|Sàrl|SA|e\. ?[VKG]\.?)(?: \(haftungsbeschränkt\))?(?: & Co\.? ?KG(?:aA)?)?|(?:LIMITED|Limited|LTD\.?|Ltd\.?|PLC|plc|LLC|L\.L\.C\.|LLP|INC\.?|Inc\.?|CIC|DAC|Corporation|Corp\.?|Company)|S\.?[AL]\.?(?:U\.?)?|SARL|SAS)$/
 /** The letters behind the names of firms of other countries. */
 const LEGAL_ELSEWHERE = list('S.p.A., SpA, Srl, S.r.l., B.V., BV, NV, N.V., A/S, ApS, AB, Oy, AS, ASA, sp. z o.o., S.A., Lda, Ltda., s.r.o., a.s., Kft., Zrt, d.o.o., OÜ, SIA, UAB, EOOD, SRL, Pvt Ltd, Sdn Bhd, Co. Ltd., K.K., LLP, LP, GmbH')
 
@@ -163,15 +193,36 @@ export class Values {
     return this.early(this.sources.region[language], 60, 250)
   }
   /** `im Harz`, `aus der Eifel`: the words before the region, the region, and whether it is a country. */
-  withArticle(): { before: string; name: string; isCountry: boolean } {
+  withArticle(language: Language): { before: string; name: string; isCountry: boolean } {
+    if (language !== 'de') {
+      const isBare = this.is(0.4)
+      const before = this.pick(['in', 'from', 'to', 'near', 'across', 'around', 'in', 'from', 'for', 'over', 'outside', 'all over'])
+      return { before: isBare ? before : `${before} the`, name: this.pick(isBare ? WITHOUT_THE : WITH_THE), isCountry: false }
+    }
+    if (this.is(0.25)) {
+      const [names, words] = this.pick([[WITH_AUF, ['auf', 'von', 'nach', 'auf', 'vor', 'über']], [WITH_AM, ['am', 'vom', 'am']], [WITH_AN_DER, ['an der', 'von der', 'an die', 'entlang der']]] as const)
+      return { before: this.pick(words), name: this.pick(names), isCountry: false }
+    }
     const isDem = this.is(0.5)
     const name = this.pick(isDem ? WITH_DEM : WITH_DER)
     const before = this.pick(isDem ? ['im', 'aus dem', 'vom', 'innerhalb von dem', 'nahe dem', 'zum', 'im', 'durch das ganze'] : ['in der', 'aus der', 'von der', 'innerhalb der', 'nahe der', 'in der', 'innerhalb von der', 'durch die', 'in die'])
     return { before, name: before === 'durch die' || before === 'in die' ? name.replace(/en(?= (?:Alb|Schweiz)$)/, 'e') : name, isCountry: NO_REGION.has(name) }
   }
+  /** `Das Weserbergland`, `the Cotswolds`: the article before a region that does something. */
+  articleOf(language: Language): { before: string; name: string; isCountry: boolean } {
+    if (language !== 'de') return { before: 'the', name: this.pick(WITH_THE), isCountry: false }
+    const isDem = this.is(0.6)
+    const name = this.pick(isDem ? WITH_DEM : WITH_DER)
+    return { before: !isDem ? 'die' : IS_DAS.test(name) ? 'das' : 'der', name: isDem ? name : name.replace(/en(?= (?:Alb|Schweiz)$)/, 'e'), isCountry: NO_REGION.has(name) }
+  }
   first(): string {
     if (this.is(0.03)) return this.pick(FIRST_LIKE_PLACES)
     return this.early(this.sources.first, 1_500, 4_000)
+  }
+  /** `Florenz-Marie`, `Sydney`, `Lena`. */
+  child(): string {
+    const name = () => (this.is(0.5) ? this.pick(FIRST_LIKE_PLACES) : this.first())
+    return this.is(0.3) ? `${name()}-${name()}` : name()
   }
   family(language: Language): string {
     const turn = this.random()
@@ -218,7 +269,43 @@ export class Values {
     const whole = `${first} ${middle}${last}`
     return this.is(0.06) ? `The ${whole}` : this.is(0.05) ? `${noun()} for ${this.pick(['All', 'Life', 'Everyone', 'Children', 'Tomorrow'])}` : this.is(0.05) ? `${this.capital(this.pick(EN_LAST))} of ${noun()}` : whole
   }
+  /** The names of others, with what few people write left away: `Sippel-Grund-Konzept GmbH`. */
+  private smallOne(language: Language): string {
+    const name = this.pick(this.sources.small_one[language])
+    const bare = name.replace(BEHIND_A_NAME, '')
+    const words = bare.split(' ')
+    // `Heimatverein Wöhrden`, `Wigan Brass Band`: one of its words is that of another place, or of another owner
+    if ((language === 'de' || language === 'en') && words.length > 1 && words.length < 5 && this.is(0.45)) {
+      const other = this.pick([() => this.town(language), () => this.town(language), () => this.family(language), () => this.family(language), () => this.capital(this.word(language)), () => this.brand(), () => this.region(language).replace(/^the /, ''), () => (language === 'en' ? this.placeLike() : `${this.pick(DE_STEMS)}${this.word('de').toLowerCase()}`)])()
+      const at = language === 'de' ? words.length - 1 : 0
+      if (/^\p{Lu}\p{Ll}/u.test(words[at]!)) return words.with(at, other).join(' ')
+    }
+    return bare.length > 3 && this.is(0.65) ? bare : name
+  }
+  private ofAnInn(language: 'de' | 'en'): string {
+    const noun = () => this.capital(this.word(language))
+    if (language === 'en') {
+      const adjective = this.pick(OF_AN_INN.en)
+      return this.pick([() => `The ${adjective} ${noun()}`, () => `The ${adjective} ${noun()}`, () => `The ${noun()} ${this.pick(['Room', 'Lounge', 'House', 'Shed', 'Corner', 'Company', 'Inn', 'Tavern', 'Arms', 'Boat', 'Box', 'Tree'])}`, () => `The ${noun()} and ${noun()}`, () => `The ${noun()}`, () => `${noun()} & ${noun()}`, () => `${this.family('en')}'s`, () => `${this.first()}'s ${noun()}`, () => `${adjective} ${noun()}`])()
+    }
+    const adjective = this.pick(OF_AN_INN.de)
+    return this.pick([() => `Zum ${adjective}en ${noun()}`, () => `Zur ${adjective}en ${noun()}`, () => `Zum ${noun()}`, () => `Zur ${noun()}`, () => `Die ${adjective}en ${noun()}`, () => `Das ${adjective}e ${noun()}`, () => `Der ${adjective}e ${noun()}`, () => `Die ${this.pick(DE_STEMS)}${this.word('de').toLowerCase()}`, () => `Das ${this.pick(DE_STEMS)}${this.word('de').toLowerCase()}`, () => `${noun()} & ${noun()}`, () => `Bei ${this.first()}`, () => `${this.first()}s ${noun()}`])()
+  }
+  /** `The Last Train`: a film or a book, and no organisation. */
+  title(language: Language): string {
+    const noun = () => this.capital(this.word(language))
+    if (language === 'de') return this.pick([() => `${this.pick(['Der', 'Die', 'Das', 'Ein', 'Kein'])} ${noun()}`, () => `${noun()} und ${noun()}`, () => `${this.pick(['Die letzte', 'Das alte', 'Der blaue', 'Mein erster'])} ${noun()}`, () => `${noun()} im ${noun()}`, noun])()
+    return this.pick([() => `The ${this.pick(OF_AN_INN.en)} ${noun()}`, () => `The ${noun()}`, () => `${noun()} ${noun()}`, () => `${noun()} of the ${noun()}`, () => `My ${noun()} and I`, () => `${noun()} and ${noun()}`])()
+  }
+
   organisation(language: Language): string {
+    const name = this.nameOfOne(language)
+    // `bei der Freien Gemeinde Küstenweg`
+    return language === 'de' && this.is(0.5) ? name.replace(/^(\p{Lu}\p{Ll}{2,}(?:e|er|es))(?= \p{Lu}\p{Ll}+)/u, (word) => (/(?:sche|ische|igte|eie|rste|eue|lte|üne|eine|oße|ere|nale|iale)(?:r|s)?$/.test(word) ? `${word.replace(/e[rs]?$/, '')}en` : word)) : name
+  }
+  private nameOfOne(language: Language): string {
+    if (this.is(language === 'de' || language === 'en' ? 0.3 : 0.4)) return this.smallOne(language)
+    if ((language === 'de' || language === 'en') && this.is(0.09)) return this.ofAnInn(language)
     if (this.is(language === 'de' ? 0.55 : language === 'en' ? 0.4 : 0)) return this.freeName(language)
     const legal = this.pick(LEGAL[language])
     const maybe = (chance: number) => (this.is(chance) ? ` ${legal}` : '')
@@ -246,23 +333,55 @@ export class Values {
     return `${this.country(language).replace(/^(?:the|die|der|les|los) /, '')} ${this.pick(TRADES.en)}`
   }
 
+  /** Somebody of whom a sentence says no more than the name of the job. */
+  somebody(language: Language): string {
+    for (;;) {
+      const job = this.job(language)
+      if (!NO_JOB_ALONE.has(job.toLowerCase())) return job
+    }
+  }
+  /** `dem Lotsen`, `des Kurators`, `zwei Bäcker`; in English more than one of them. */
+  bentJob(language: Language): string {
+    const job = this.somebody(language)
+    if (language === 'en') return /[^aeiou]y$/.test(job) ? `${job.slice(0, -1)}ies` : /man$/.test(job) ? `${job.slice(0, -2)}en` : `${job}${/(?:s|x|ch|sh)$/.test(job) ? 'es' : 's'}`
+    if (language !== 'de' || !/^\S+$/.test(job)) return job
+    if (job.endsWith('in')) return this.is(0.5) ? job : `${job}nen`
+    if (job.endsWith('e')) return `${job}n`
+    if (/(?:ist|ent|ant|oge|at|et|graf|nom|soph)$/.test(job)) return `${job}en`
+    return this.pick([job, job, `${job}s`, /(?:er|el)$/.test(job) ? `${job}n` : job])
+  }
+  /** Another one in the place of this one: `der Bäcker` stays a man. */
+  jobLike(job: string, language: Language): string {
+    if (language !== 'de') return this.job(language)
+    const isWoman = (word: string) => /(?:in|innen|frau|schwester|mädchen)$/.test(word)
+    for (let left = 8; left > 0; left--) {
+      const other = this.job('de')
+      if (isWoman(other) === isWoman(job)) return other
+    }
+    return job
+  }
   job(language: Language): string {
     const turn = this.random()
     let job: string
-    if (turn < 0.5) job = this.pick(JOBS[language])
-    else if (turn < 0.62) {
+    if (turn < 0.38) job = this.pick(JOBS[language])
+    else if (turn < 0.56) {
+      // the short ones are those that people say
+      do job = this.pick(this.sources.job_of_a_card[language])
+      while (/ \S+ /.test(job) && this.is(0.8))
+    }
+    else if (turn < 0.65) {
       if (language === 'de') job = `${this.word('de').replace(/e$/, this.is(0.5) ? 'en' : 'e')}${this.pick(this.pick(ENDS_OF_JOBS))}`
       else if (language === 'en') job = `${this.is(0.75) ? this.word('en') : `${this.word('en')} ${this.word('en')}`} ${this.pick(JOBS_BEHIND_A_WORD)}`
       else job = this.pick(JOBS[language])
       if (job.length > 34) job = this.pick(JOBS[language])
     }
-    else if (turn < 0.76 && language === 'de') {
+    else if (turn < 0.77 && language === 'de') {
       const part = this.pick(PARTS.de)
-      job = this.pick([`Leiter ${part}`, `Leiterin ${part}`, `Leiterin der Abteilung ${part}`, `Leiter des Bereichs ${part}`, `Referentin ${part}`, `Sachbearbeiter ${part}`, `Sachbearbeiterin im ${part}`, `Teamleiter ${part}`, `Teamleiterin ${part}`, `${part}sleiter`, `Head of ${this.pick(PARTS.en)}`, `Mitarbeiterin ${part}`, `Manager ${part}`, `Vorstand ${part}`, `Direktorin ${part}`])
-    } else if (turn < 0.76 && language === 'en') {
+      job = this.pick([`Leiter ${part}`, `Leiterin ${part}`, `${this.pick(['Leiter', 'Leiterin', 'Chef', 'Chefin'])} ${this.pick(['des Einkaufs', 'des Vertriebs', 'des Lagers', 'der Technik', 'der Produktion', 'der Entwicklung', 'der Forschung', 'der Küche', 'der Werkstatt', 'der Poststelle', 'der Filiale', 'der Station', 'des Labors', 'des Innendienstes', 'der Buchhaltung', 'der Verwaltung', 'des Archivs'])}`, `Leiterin der Abteilung ${part}`, `Leiter des Bereichs ${part}`, `Referentin ${part}`, `Sachbearbeiter ${part}`, `Sachbearbeiterin im ${part}`, `Teamleiter ${part}`, `Teamleiterin ${part}`, `${part}sleiter`, `Head of ${this.pick(PARTS.en)}`, `Mitarbeiterin ${part}`, `Manager ${part}`, `Vorstand ${part}`, `Direktorin ${part}`])
+    } else if (turn < 0.77 && language === 'en') {
       const part = this.pick(PARTS.en)
       job = this.pick([`head of ${part}`, `${part} manager`, `${part} director`, `director of ${part}`, `vice president of ${part}`, `VP of ${part}`, `${part} assistant`, `chief ${part} officer`, `${part} consultant`, `${part} specialist`, `${part} coordinator`, `${part} lead`, `senior ${part} manager`, `junior ${part} analyst`])
-    } else if (turn < 0.82 && (language === 'en' || language === 'de')) job = `${this.pick(language === 'en' ? ['senior', 'junior', 'chief', 'assistant', 'retired', 'deputy', 'lead', 'freelance', 'former', 'self-employed'] : ['leitender', 'stellvertretende', 'selbstständige', 'Senior', 'Junior', 'freier', 'angehende', 'staatlich geprüfte'])} ${this.pick(JOBS[language])}`
+    } else if (turn < 0.84 && (language === 'en' || language === 'de')) job = `${this.pick(language === 'en' ? ['senior', 'junior', 'chief', 'assistant', 'retired', 'deputy', 'lead', 'freelance', 'former', 'self-employed'] : ['leitender', 'stellvertretende', 'selbstständige', 'Senior', 'Junior', 'freier', 'angehende', 'staatlich geprüfte', 'kaufmännischer', 'kaufmännische', 'Kfm.', 'Techn.', 'Staatl. gepr.', 'gelernter', 'gelernte'])} ${this.is(0.8) ? this.pick(JOBS[language]) : this.pick(['Angestellter', 'Angestellte', 'Assistent', 'Assistentin', 'Leiter', 'Leiterin'])}`
     else job = this.pick(this.sources.job[language])
     // `Head of Buying` on a card, `head of buying` in a sentence
     if (language !== 'de' && this.is(0.3)) job = job.replace(/(?<![\p{L}'’])\p{Ll}(?=\p{L}{2})/gu, (letter, at: number) => (/^(?:of|and|de|des|du|la|en|for|the|in)\b/.test(job.slice(at)) ? letter : letter.toUpperCase()))

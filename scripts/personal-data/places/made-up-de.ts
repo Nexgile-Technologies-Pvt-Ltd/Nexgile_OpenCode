@@ -1,7 +1,7 @@
 /**
  * Sentences for the training of the second small model, in German. `{T}` is a town, `{C}` a country, `{R}` a region, `{O}` an organisation, `{J}` a job,
- * `{P}` a person, `{F}` a first name, `{N}` a family name; `{t}`, `{j}` are family names that are a town or a job as well (`Herr Hamburger`, `Frau Koch`);
- * `[Paris Hilton]` is a person with that name; `{d}` a date, `{n}` a number, `{z}` a postal code, `{s}` a street, `{w}` a word, `{E}` a region with what stands before it (`im Harz`, `aus der Eifel`), `{a}` one that can be a town or a firm elsewhere, `{x}` a town in the name of a thing. What stands in no slot is nothing of these.
+ * `{P}` a person, `{F}` a first name, `{f}` one that is often a town or a country too, `{N}` a family name; `{t}`, `{j}` are family names that are a town or a job as well (`Herr Hamburger`, `Frau Koch`);
+ * `[Paris Hilton]` is a person with that name; `{d}` a date, `{n}` a number, `{z}` a postal code, `{s}` a street, `{w}` a word, `{E}` a region with what stands before it (`im Harz`, `aus der Eifel`), `{G}` one with its article (`das Allgäu`), `{a}` one that can be a town or a firm elsewhere, `{x}` a town in the name of a thing. What stands in no slot is nothing of these.
  */
 export const DE: readonly string[] = `
 Ich wohne in {T}.
@@ -36,7 +36,7 @@ Ich bin gerade in {T} und komme erst am {d} zurück.
 In {T} regnet es seit gestern.
 {T} hat etwa {n} Einwohner.
 Unser Lager steht in {T}.
-Der Techniker kommt aus {T} und ist gegen {n} Uhr da.
+Der {S} kommt aus {T} und ist gegen {n} Uhr da.
 Das Hotel in {T} war schön, das in {T} weniger.
 Unser Büro in {T} erreichen Sie von 9 bis 17 Uhr.
 Ich habe früher in {T} gelebt, dann in {T}, {T} und {T}.
@@ -128,7 +128,7 @@ Kunden in {R} bekommen die Ware einen Tag später.
 Sie arbeitet in {R} und lebt in {R}.
 Er stammt aus einem Dorf in {R}.
 Das Unwetter in {R} hat die Lieferung aufgehalten.
-Unser Monteur fährt nur in {R}.
+Unser {S} fährt nur in {R}.
 Wir leben auf dem Land in {R}.
 Die Schulen in {R} haben noch zu.
 Für {R} gilt das nicht.
@@ -313,7 +313,7 @@ Fragen Sie Ihren Arzt oder Apotheker.
 Ich muss morgen zum Arzt.
 Das soll ein Fachmann machen.
 Dafür brauche ich einen Elektriker.
-Der Handwerker kommt am {d}.
+Der {S} kommt am {d}.
 Herr {t} hat angerufen.
 Frau {t} bittet um Rückruf.
 Herr {t} und Frau {t} sind verreist.
@@ -417,7 +417,7 @@ export const DE_WIDE: readonly string[] = `
 (Ich|Er|Sie|Mein Mann|Meine Frau|Mein Bruder|Meine Schwester|Unser Nachbar|Eine Freundin|{F}|{P}) (arbeitet|jobbt|fährt|verkauft|putzt|lernt|kellnert|programmiert|war lange|ist jetzt|sitzt|beginnt|kündigt) (bei|für) {O}(.|, aber nur bis {d}.| und verdient dort gut.| in {T}.|)
 (Die|Eine|Diese|Keine) (Rechnung|Mahnung|Lieferung|Garantie|Absage|Zusage|Nachricht|Kündigung|Gutschrift|Bestellung|Ware|Maschine|Lampe) (von|an|für) {O} (ist|war|kam|fehlt|liegt hier|stimmt nicht|ging verloren|wurde bezahlt)(.| seit {d}.)
 (Gestern|Heute|Letzte Woche|Im {d}|Am {d}|Vorhin|Leider) (hat|hatte|wollte|will|muss) {O} (den Auftrag|das Geld|unsere Daten|die Ware|den Termin|das Angebot) (abgelehnt|bekommen|verlangt|zurückgeschickt|verschoben|geprüft).
-(Unser Anwalt|Der Verband|Meine Chefin|{P}|Das Amt|Niemand|Die Behörde) (hat|hatte|will|muss|wird) {O} (nie|zweimal|gestern|noch|schon|schriftlich) (gemahnt|verklagt|angerufen|informiert|gewarnt|empfohlen|besucht).
+(Unser {S}|Der Verband|Meine Chefin|{P}|Das Amt|Niemand|Die Behörde) (hat|hatte|will|muss|wird) {O} (nie|zweimal|gestern|noch|schon|schriftlich) (gemahnt|verklagt|angerufen|informiert|gewarnt|empfohlen|besucht).
 (Die {w}|Das {w}|Der Aufzug|Das Dach|Die Küche|Der Zaun|Die Anlage) (wurde|wird|ist|war) (von|bei) {O} (gebaut|geliefert|repariert|bestellt|verkauft|geprüft|gemietet)(.| und hält.)
 (Er|Sie|{F}|{P}|Mein Onkel|Die Fahrerin) (fährt|steht|sitzt|putzt|kocht|packt|filmt|plant) (abends|täglich|am Wochenende|jeden {n}. Tag|seit {d}) für {O}.
 (Der Brief|Ein Paket|Die Werbung|Eine Mail|Das Angebot|Der Katalog|Der Gutschein) von {O} (lag|ist|war|steckt|kam) (im {w}|offen|zerrissen|heute da|falsch).
@@ -429,7 +429,7 @@ export const DE_WIDE: readonly string[] = `
 {P}, {O}, (hat angerufen|bittet um Rückruf|wartet auf Antwort|möchte ein Angebot|kommt am {d})
 {P} (arbeitet|ist|war) (für|bei) {O} (tätig|beschäftigt|angestellt|im Einkauf|in der Technik).
 (Auf|Neben|In|Vor) (der Kiste|dem Schild|der Quittung|dem Auto|der Tür) (steht|stand|klebt) {O}.
-(Der Chef|Die Chefin|Ein Vertreter|Der Kundendienst|Die Hotline|Der Fahrer|Die Filiale|Der Anwalt|Eine Mitarbeiterin) (von|der) {O} (war unfreundlich|hat das versprochen|ist nicht erreichbar|kommt morgen).
+(Der Chef|Die Chefin|Ein {S}|Der Kundendienst|Die Hotline|Der {S}|Die Filiale|Eine {S}|Eine Mitarbeiterin) (von|der) {O} (war unfreundlich|hat das versprochen|ist nicht erreichbar|kommt morgen).
 {O} (schickt|liefert|baut|vermietet|verkauft|prüft|versichert|sucht|verlangt|behauptet|antwortet|meldet sich) (nichts|das|uns|alles|nicht|nie|Leute|keine Belege)(.| mehr.| seit {d}.)
 (Unser Kunde|Unser Partner|Der Händler|Der Vermieter|Der Hersteller|Der Mieter) (heißt|ist|war) {O}(.| in {T}.)
 (Ich|Er|Sie|Mein Mann|Meine Frau|Mein Bruder|Meine Schwester|Unsere Tochter|Unser Sohn|Meine Nachbarin|{F}|{P}|Der Patient|Die Mieterin|Der Zeuge) (bin|ist|war|wird|wurde|bleibt) (ja |eigentlich |jetzt |leider |schon lange |seit {d} |immer noch |auch |früher |nebenbei |)(ein |eine |)(gelernter |gelernte |ausgebildete |)(|){J}(.|, daher weiß ich das.| und {n} Jahre alt.| in {T}.| bei {O}.|, genau wie {F}.|)
@@ -495,12 +495,12 @@ Dr. {t} (hat|war|kommt|schickt|sagt) (das Bild geschickt|nicht da|morgen|die {w}
 {N}, {F}
 {j}, {F}
 {t}, {F}
-Am (Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag) (war|ist|kommt|habe|hat|geht) (ich|er|sie|der Monteur|die {w}|nichts|{P}) (da|hier|krank|nicht|gekauft|bestellt).
+Am (Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag) (war|ist|kommt|habe|hat|geht) (ich|er|sie|der {S}|die {w}|nichts|{P}) (da|hier|krank|nicht|gekauft|bestellt).
 (Der|Die|Das|Ein|Eine|Mein|Unser|Ihr) {w} (ist|war|hat|geht|kommt|liegt|steht|macht|braucht) (nicht|kaputt|zu groß|zu klein|blau|ein {w}|keinen {w}|im {w}|neben dem {w})(.|, was nun?| seit {d}.)
 (Der|Ein|Mein|Unser|Jeder) (Verkäufer|Käufer|Mieter|Vermieter|Anrufer|Besitzer|Empfänger|Kunde|Nutzer|Leser|Teilnehmer|Bewerber|Schüler|Student|Fahrgast|Gast|Zeuge|Nachbar) (hat|will|muss|zahlt|unterschreibt|wartet|bekommt|klagt) (nichts|das Geld|einen {w}|die {w}|noch)(.| bis {d}.)
 (Der|Ein|Mein|Unser) (Lüfter|Toaster|Trockner|Mixer|Filter|Stecker|Adapter|Akkuschrauber|Beamer|Router|Scanner|Kopierer|Fernseher|Lautsprecher|Bohrer|Hammer|Kühler|Heizkörper|Schraubenzieher|Rasierer|Roller|Trecker|Anhänger|Koffer|Teller) (ist|war|geht|läuft|klemmt|brummt|fehlt|passt) (nicht|laut|kaputt|zu heiß|im Keller).
 Gibt es (Rabatt|Hilfe|Karten|Plätze) für (Rentner|Studenten|Schüler|Kinder|Lehrer|Ärzte|Künstler|Mieter|Eltern)?
-(Rufen Sie|Fragen Sie|Ich brauche|Holen Sie) (einen|den|bitte einen) (Klempner|Elektriker|Arzt|Anwalt|Notar|Schlosser|Techniker|Gärtner)(.|!)
+(Rufen Sie|Fragen Sie|Ich brauche|Holen Sie) (einen|Ihren|bitte einen) (Klempner|Elektriker|Arzt|Anwalt|Schlosser|Techniker)(.|!|, bevor Sie die {w} nehmen.)
 (Der|Die|Das|Ein|Eine|Mein|Unser|Ihr|Kein|Dieser|Jede) {a} (ist|war|hat|geht|kommt|liegt|steht|macht|braucht|fehlt|bleibt) (nicht|kaputt|zu groß|zu klein|blau|im {w}|neben dem {w}|leer|teuer|kalt)(.|, was nun?| seit {d}.)
 (Beim|Vor dem|Nach dem|Im|Am|Zum|Vom|Ohne|Trotz|Mit dem|Hinter dem|Unter dem|Kein|Viel|Mehr) {a} (war|ist|hat|haben|gibt es|kommt|bleibt|wird) (ich|er|sie|nichts|alles|es) (krank|nicht|gut|noch|{w}|kalt|still).
 {a} (und|oder|statt|um) {a}
