@@ -74,6 +74,49 @@ A picture is one of the task that closed the line, taken in the running applicat
 
 "With a real account" says how it was tried where a system of another company is part of it. What was tried how, when and with which version stands for each system in [Check a connection](../check-a-connection.md).
 
+## The plan before this one
+
+The [plan of 28 December 2026](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1959) closed 89 things, each with [its proof](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1959#issuecomment-8136035424). Two days later people asked more of 36 of them. What was left of each stands in the table above, so an old line is complete when its lines here are.
+
+| Before | What it was | Lines here |
+| --- | --- | --- |
+| 8 | Agent published as an app for end users | 4 |
+| 9 | Start a run with a file | 8 |
+| 10 | Schedules that people manage on a page | 6, 7 |
+| 12 | Agent registry with folders, tags and filters | 9 |
+| 15 | Decision tables with all hit policies | 12 |
+| 24 | Approval emails in your own words | 13 |
+| 30 | Knowledge bases shared by many agents | 19, 20, 21 |
+| 32 | Your own vector store | 15 |
+| 33 | Websites as a source | 16 |
+| 34 | Questions to a database in plain language | 18 |
+| 36 | Knowledge graph | 17 |
+| 39 | Page about all memories | 23, 24 |
+| 40 | Memory services of other vendors | 22 |
+| 42 | Ready connectors to business apps | 25, 26, 27, 28, 29, 30, 31, 32 |
+| 43 | Pages to set up and test connections | 35 |
+| 44 | MCP servers | 36 |
+| 45 | Tools from an OpenAPI file | 37 |
+| 47 | Web search, browser and code runner as tools | 33 |
+| 49 | Agents that work on a computer | 34 |
+| 50 | Scans, photos and pictures | 38 |
+| 51 | Files that agents write | 39 |
+| 60 | Catalogue to choose a model | 40, 41 |
+| 61 | All kinds of personal data | 45, 46 |
+| 66 | Compliance frameworks | 42 |
+| 68 | Your own guardrail over HTTP | 44 |
+| 71 | Scores for real runs in production | 49, 50 |
+| 72 | Library of evaluators | 48, 51 |
+| 73 | Real runs become test cases | 52 |
+| 75 | Improvement from what went wrong | 53 |
+| 77 | Trace explorer over all runs | 54 |
+| 78 | Usage reports to download | 55 |
+| 80 | Overview of the whole organisation | 57, 58 |
+| 83 | Budgets by day and month | 56 |
+| 86 | Skills with files, import and a library | 61 |
+| 87 | Client libraries to call agents | 5, 59 |
+| 88 | A Runtime hosted by us, for a first try | 60 |
+
 ## The rule for "complete"
 
 Somebody who knows only the product does it to the end, on a page or over the interface. It has a test, the guide says it, and nothing of "what is missing" in the plan is left. What was decided in the plan stays: a system of another company is built against a strict copy of ours until the owner brings an account, and the libraries are ready for the registries, which only the owner can open.
