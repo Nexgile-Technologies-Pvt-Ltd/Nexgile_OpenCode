@@ -10,7 +10,7 @@
  * What the two agents say to each other is in check-course.test.ts. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, PagesToTake, PageTake, PageToTakeText, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
+import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, PagesToTake, PageTake, PageToTakeText, RecoveryReport, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -1035,7 +1035,7 @@ describe('the list of the pages that the agent wrote', () => {
     await settle()
     expect((await pagesOf(a)).map((x) => [x.proposalId, x.flag?.reason ?? null])).toEqual([['p1', 'asked'], ['p2', null]])
   })
-  test('WHL-7: a check that did not even begin, because the budget of the run is used up: each page says that nobody looked at it, and the report names them', async () => {
+  test('WHL-7: a check that did not even begin, because the budget of the run is used up: each page says that nobody looked at it, and the report names them, and later those with a question', async () => {
     const p = await newProject()
     const runId = await aRecoveryRun(w.t.admin, { orgId: A, projectId: p.id, person: P.eddie.userId, now: w.clock.now }, { state: 'running' })
     await w.t.admin`update recovery_runs set budget_usd = 10, spent_usd = 9.99 where id = ${runId}`
@@ -1055,6 +1055,14 @@ describe('the list of the pages that the agent wrote', () => {
     await settle()
     expect((await pagesOf(a)).map((x) => x.flag?.reason ?? null)).toEqual(['asked', null])
     expect(await unlooked()).toEqual([])
+    // WLK-6: what it asks waits with the page and is no line of the report yet, so the report names the page
+    await w.t.admin`update recovery_runs set state = 'done', ended_at = ${new Date(w.clock.now)} where id = ${runId}`
+    const missing = async () => good(RecoveryReport, await w.call(P.eddie, 'GET', `${org()}/spec-projects/${p.id}/recovery-runs/${runId}/report`)).missing.filter((m) => m.what === 'cases' || m.what === 'flags')
+    expect(await missing()).toEqual([{ what: 'flags', count: 1, names: ['Vouchers p1'] }])
+    // a question that the page asks itself is a line already
+    const { text } = (await pagesOf(a))[0]!.flag!
+    await w.t.admin`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{0,flags}', ${[{ kind: 'missing', anchor: '1.1', question: text, says: 'Nobody says it.', wrote: '', quote: null, anchorText: '', other: null, answers: [], recommended: null }]}::jsonb) where id = ${a.messageId}`
+    expect(await missing()).toEqual([])
   })
 })
 

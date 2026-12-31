@@ -110,6 +110,7 @@ export const newReport = (): RecoveryReport => report({
   lines: LINES.map((l) => ({ ...l, sides: l.sides.filter((s) => s.who !== 'code') })),
   written: { features: 23, designs: 0, products: 4, requirements: 161, criteria: 1284, edges: 402, parts: null, taken: 0, waiting: 27, gone: 0 },
   checked: null,
+  missing: [{ what: 'flags', count: 2, names: ['Send an invoice', 'Remind a customer'] }],
   leftOut: [{ why: 'not_wanted', text: 'Paying invoices is not part of the product.', files: 0, names: [] }, { why: 'person', text: null, files: 0, names: ['Export as a table'] }],
   models: [{ step: 'compare', model: 'large-model', insteadOf: null, count: 5 }],
 })

@@ -1004,7 +1004,7 @@ says what is **new since the last one**, and what was decided stays decided.
 
 How many feature and design pages there are, with their requirements and criteria and how many of these are about errors and limits; how long something worked on it and
 what it cost, the order with it; how many rules agree with the code; what is missing (areas that were not written, repositories and files that nobody read, rules that were
-not compared, sections without a word) and what was left out on purpose, what the run found [odd](#something-odd), and [which model did what](#which-model-does-what). A run that was stopped or paused
+not compared, pages that wait with [questions of the second agent](checks.md#is-it-complete), sections without a word) and what was left out on purpose, what the run found [odd](#something-odd), and [which model did what](#which-model-does-what). A run that was stopped or paused
 says what ended it.
 
 ## For programs

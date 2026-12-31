@@ -34684,6 +34684,8 @@
   "specs.recovery.report.missing.cases_other": "The search for missing cases did not finish on {{formatted}} pages",
   "specs.recovery.report.missing.files_one": "1 file was not read",
   "specs.recovery.report.missing.files_other": "{{formatted}} files were not read",
+  "specs.recovery.report.missing.flags_one": "1 page has more flags, from the agent that looked for missing cases",
+  "specs.recovery.report.missing.flags_other": "{{formatted}} pages have more flags, from the agent that looked for missing cases",
   "specs.recovery.report.missing.repositories_one": "1 repository could not be read completely",
   "specs.recovery.report.missing.repositories_other": "{{formatted}} repositories could not be read completely",
   "specs.recovery.report.missing.rules_one": "1 rule was not compared with the code",
