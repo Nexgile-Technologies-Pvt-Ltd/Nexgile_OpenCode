@@ -580,7 +580,7 @@
 
   &:empty { display: none; }
   & > nav { min-width: 0; flex: 1; }
-  & > .frame-phases-wait { height: 3rem; }
+  & > .frame-phases-wait { height: 2.5rem; }
   & ol { display: flex; min-width: 0; align-items: center; gap: .125rem; padding-inline: .5625rem; }
   & li { display: flex; min-width: 0; align-items: center; }
   & li > :is(a, span) {
@@ -606,7 +606,8 @@
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
   & [data-phase-line] {
-    & ol { gap: .375rem; padding: .375rem 1rem; }
+    /* Close to its edges: the first line of the text stands above 160 pixels */
+    & ol { gap: .375rem; padding: .125rem 1rem; }
     & li > :is(a, span) {
       min-height: 2.25rem;
       padding-inline: .75rem;
@@ -664,7 +665,7 @@
     box-sizing: border-box;
     max-width: 100%;
     margin-inline: 0;
-    padding: 1.125rem 1.125rem 4rem;
+    padding: .875rem 1.125rem 4rem;
   }
   &[data-has-margin] > .frame-column { margin-inline-start: var(--frame-pair); }
 }
