@@ -534,15 +534,18 @@ export interface ProductTreeRates {
   lowUsd: number;
   highUsd: number;
   minutes: number;
+  /** Until its criteria are compared with the code: this goes on after the last page is written. */
+  checkMinutes: number;
   helpers: number;
   basis: 'assumed' | 'measured';
 }
 
 /**
  * Before there is a run to measure: about eight criteria for a requirement, and two minutes of one helper, of whom six work at the same time. The
- * second agent, which reads all sources of a page again, costs more than who writes it.
+ * second agent, which reads all sources of a page again, costs more than who writes it. A requirement brings about four rules, an answer
+ * needs 14 seconds to compare one with the code, and two answers read beside each other.
  */
-export const ASSUMED_TREE_RATES: ProductTreeRates = { criteria: 8, lowUsd: 0.104, highUsd: 0.217, minutes: 2, helpers: 6, basis: 'assumed' };
+export const ASSUMED_TREE_RATES: ProductTreeRates = { criteria: 8, lowUsd: 0.11, highUsd: 0.23, minutes: 2, checkMinutes: 0.47, helpers: 6, basis: 'assumed' };
 
 export type ProductTreeWord = 'strong' | 'recommended' | 'quick';
 export interface ProductTreeFactor {
@@ -645,13 +648,16 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
     branches: branchesFor(open.length, isNew) + (product > 0 ? 1 : 0),
     designs: branchesFor(open.filter((f) => !f.later).length, isNew) + (isNew || o.shared === 0 || open.length === 0 ? 0 : o.shared + OVERVIEW),
   });
+  const writing = turns * rates.minutes * factor.minutes;
+  // the first pages are checked while the others are written; nothing is checked of a product that nobody built
+  const checking = isNew ? 0 : Math.max(0, work * rates.checkMinutes - writing / 2);
   return {
     pages: open.length,
     requirements,
     criteria: Math.round(requirements * rates.criteria),
     designs,
     product,
-    minutes: Math.ceil(turns * rates.minutes * factor.minutes),
+    minutes: Math.ceil(writing + checking),
     lowUsd: cents(low),
     highUsd: cents(high),
   };

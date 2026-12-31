@@ -409,12 +409,26 @@ A run with [a word for its models](#which-model-does-what) is reckoned from its 
 | A branch by itself: it reads its sources before it writes anything, however little that is | 60,000 | 700,000 | 45,000 |
 | Each requirement that the tree expects | 2,000 | 100,000 | 11,000 |
 | [Is it complete?](checks.md#is-it-complete) for each requirement that is written (three of four that the tree expects) | 68,000 | 55,000 | 4,500 |
-| The check of a rule, of which about three come with a requirement | 1,450 | 0 | 1,900 |
+| The check of a rule, of which about four come with a requirement | 1,450 | 0 | 1,900 |
 | A page of the design: of a part that several features use, of the whole, or [the designs of the features](#the-designs-of-the-features) of one branch | 60,000 | 600,000 | 60,000 |
 
 These are tokens, measured in runs over a shop of 85 files with a strong and with a quick model. The page that shows the tree uses the same numbers, for as
 many branches as the tree will be divided into. The second agent is a large part of a run with Strong, and with the checks of the rules the reason why
 Recommended, which has both done by the quick model, costs less.
+
+**The time** is the writing with the number of helpers that write beside each other, and then the checks of the rules that are still left: half of them go on
+while the helpers write. A rule takes about 14 seconds of an answer, and as many answers read beside each other as the organisation has places for. While
+the run works, the time that is left counts the rules that wait too, so it is still said when the last page is written and only checks go on.
+
+What the numbers say beforehand is within 40 percent of what two runs over a made-up shop of 107 files with a small model really took
+(`recovery/__tests__/run-estimate.test.ts`):
+
+| | First run, before a second agent looked at a page | Second run |
+| --- | --- | --- |
+| Feature pages | 43 | 38 |
+| US dollars after the approval | 4.46 | 9.29 |
+| Minutes | 121 | 115 |
+| Rules that were checked | 491 | 820 |
 
 A second agent may spend at least twice what its requirements usually cost with its model, so that a strong model isn't stopped before it has said what is missing.
 

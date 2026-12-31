@@ -55,7 +55,7 @@ const PARTS = Object.keys(TOKENS) as Part[]
 export const ASSUMED_USD: Record<Part, number> = { start: TREE_MODEL_FACTORS.strong.branchUsd, write: 0.05, look: 0.11, check: 0.0094, page: TREE_MODEL_FACTORS.strong.pageUsd }
 /** Of the requirements that the tree expects so many are written, and so many rules come with each of them, before a branch has ended. */
 const WRITTEN_FIRST = 0.75
-const RULES_FIRST = 3
+const RULES_FIRST = 4
 /** How far the truth may be from the middle: before anything is measured, and at least. */
 const WIDTH = 0.35
 const LEAST_WIDTH = 0.12
@@ -160,12 +160,17 @@ const branchUsd = (usd: Record<Part, number>, requirements: number): number => u
 const lookedUsd = (rates: Rates, word: ModelWord): number => rates.looks * rates.usd[word].look + rates.rules * rates.usd[word].check
 const each = (rates: Rates, word: ModelWord): number => rates.usd[word].write + lookedUsd(rates, word)
 
-/** The rates of a tree, which are those of Strong, and what the other words do to them. */
-export function treeRates(rates: Rates): Pick<RecoveryTree, 'rates' | 'factors'> {
+/** Measured: 256 answers read 820 rules, and those once more that were written again, in 187 minutes of their work. */
+const SECONDS_OF_A_RULE = 14
+/** How long the rules take until they are checked, when `atOnce` answers read them beside each other. */
+export const checkMinutes = (rules: number, atOnce: number, secondsOfARule = SECONDS_OF_A_RULE): number => (rules * secondsOfARule) / 60 / Math.max(1, atOnce)
+
+/** The rates of a tree, which are those of Strong, and what the other words do to them. `atOnce`: helpers that write, and answers that check rules, at the same time. */
+export function treeRates(rates: Rates, atOnce: { helpers: number; checks: number }): Pick<RecoveryTree, 'rates' | 'factors'> {
   const strong = each(rates, 'strong')
   const factor = (word: ModelWord): RecoveryTreeFactors[ModelWord] => ({ usd: each(rates, word) / strong, minutes: rates.minutes[word] / rates.minutes.strong, branchUsd: rates.usd[word].start, pageUsd: rates.usd[word].page })
   return {
-    rates: { ...ASSUMED_TREE_RATES, lowUsd: strong * (1 - rates.width), highUsd: strong * (1 + rates.width), minutes: rates.minutes.strong, basis: rates.basis },
+    rates: { ...ASSUMED_TREE_RATES, lowUsd: strong * (1 - rates.width), highUsd: strong * (1 + rates.width), minutes: rates.minutes.strong, checkMinutes: checkMinutes(rates.rules, atOnce.checks), helpers: atOnce.helpers, basis: rates.basis },
     factors: { recommended: factor('recommended'), strong: factor('strong'), quick: factor('quick') },
   }
 }
@@ -285,12 +290,14 @@ export async function ratesOfRun(tx: OrgTx, run: RunRow, at: Date, known?: WordC
   return { rates: ratesAfter(costs, { branches: ended, rules: { checked, written: ended.reduce((n, b) => n + b.rules, 0) }, looked }), branches }
 }
 
-/** What a run with a tree will cost, by the word. While nobody approved the rest of the tree, it is of all that is in it. */
-export async function treeRunEstimate(tx: OrgTx, run: RunRow, open: number, at: Date, costs: WordCosts): Promise<(word: ModelWord) => RecoveryEstimate> {
+/** What a run with a tree will cost, by the word, and how many rules its branches still bring that somebody checks. While nobody approved the rest of the tree, it is of all that is in it. */
+export async function treeRunEstimate(tx: OrgTx, run: RunRow, open: number, at: Date, costs: WordCosts): Promise<{ of(word: ModelWord): RecoveryEstimate; rulesToCome: number }> {
   const { rates, branches } = await ratesOfRun(tx, run, at, costs)
+  // a product that nobody built has no code to check a rule with
+  const rulesOf = (left: ReadonlyArray<{ requirements: number }>) => (run.isNew ? 0 : Math.round(left.reduce((all, b) => all + b.requirements, 0) * rates.rules))
   const going = branches.filter((b) => b.state === 'waiting' || b.state === 'running')
   const done = branches.length - going.length
-  if (going.length > 0 || (run.state !== 'planned' && run.pause !== 'part')) return (word) => runEstimate(rates, { spentUsd: run.spentUsd, word, left: going, open, branches: done })
+  if (going.length > 0 || (run.state !== 'planned' && run.pause !== 'part')) return { of: (word) => runEstimate(rates, { spentUsd: run.spentUsd, word, left: going, open, branches: done }), rulesToCome: rulesOf(going) }
   // nobody approved what is left of the tree: it is thought as the branches that it will be, each with its designs
   const features = (await readFeatures(tx, run.id)).filter(isToWrite)
   const n = branchesFor(features.length, run.isNew)
@@ -298,5 +305,5 @@ export async function treeRunEstimate(tx: OrgTx, run: RunRow, open: number, at: 
   const left = Array.from({ length: n }, () => ({ requirements: requirements / n, usd: 0 }))
   // the pages of a new product come with the first of its features
   if (n > 0 && run.isNew) left.push({ requirements: (await productPagesLeft(tx, run)) * PRODUCT_PAGE, usd: 0 })
-  return (word) => runEstimate(rates, { spentUsd: run.spentUsd, word, left, open, branches: done, pages: n })
+  return { of: (word) => runEstimate(rates, { spentUsd: run.spentUsd, word, left, open, branches: done, pages: n }), rulesToCome: rulesOf(left) }
 }

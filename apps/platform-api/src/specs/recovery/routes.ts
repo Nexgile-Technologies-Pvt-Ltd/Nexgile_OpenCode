@@ -26,7 +26,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from
 import { openPointsEnv } from '../open-points/routes.ts'
 import { openPointsOn } from '../open-points/service.ts'
 import { ruleVerdictsEnv } from '../rule-verdicts/env.ts'
-import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
+import { checksAtOnce, RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { fullDepthOf, fullDepthOn } from '../full-depth.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { suggestionsEnv } from '../suggestions.ts'
@@ -124,18 +124,22 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
     const { allowed } = await allowedSpecsActions(tx, { userId }, project)
     return { userId, enabled, treeOn: fullDepthOn(deps.flags, tx.orgId, userId), mayCheck: deps.flags.isEnabled(RULE_VERDICTS_FLAG, { orgId: tx.orgId, userId }), mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage'), hasMap: fullDepthOn(deps.flags, tx.orgId, userId), hasWords: wordsCount((key, who) => deps.flags.isEnabled(key, who), tx.orgId, userId) }
   }
+  /** How many helpers write, and how many answers check rules, at the same time. */
+  const places = (tx: OrgTx) => ({ branches: () => branchesNow(recoveryWorkEnv(deps), tx), checks: () => checksAtOnce(tx, deps.config.specsAgent.orgConcurrentJobs) })
   const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
     if (!row) throw new ApiError('not_found')
     const { tx } = orgScope(ctx)
     const at = new Date(deps.now())
-    return runJson(tx, row, await viewer(ctx, projectId), at, () => dayLimitOf(recoveryWorkEnv(deps), tx, row, at), () => branchesNow(recoveryWorkEnv(deps), tx))
+    return runJson(tx, row, await viewer(ctx, projectId), at, () => dayLimitOf(recoveryWorkEnv(deps), tx, row, at), places(tx))
   }
   type Change<T> = (tx: OrgTx, sctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor) => Promise<T>
   const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, { ...specsContext(deps, ctx), notifier: createSpecsNotifier(deps.notifier) }, actorOf(ctx)))
   const changeArea = async (ctx: RequestContext, { runId, projectId }: { runId: string; projectId: string }, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, (await readRun(orgScope(ctx).tx, runId))!, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))], new Date(deps.now())))[0]!
   const tree = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryTree> => {
     if (!row) throw new ApiError('not_found')
-    return treeJson(orgScope(ctx).tx, row, await viewer(ctx, projectId), new Date(deps.now()))
+    const { tx } = orgScope(ctx)
+    const { branches, checks } = places(tx)
+    return treeJson(tx, row, await viewer(ctx, projectId), new Date(deps.now()), { helpers: (await branches()).now, checks: await checks() })
   }
   const changeTreeOf = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryTree> => tree(ctx, projectId, await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx)))
   const report = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryReport> => {

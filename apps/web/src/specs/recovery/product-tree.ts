@@ -406,10 +406,10 @@ export function costRange({ lowUsd, highUsd }: Pick<ProductTreeEstimate, 'lowUsd
 export const middleOf = ({ lowUsd, highUsd }: Pick<ProductTreeEstimate, 'lowUsd' | 'highUsd'>): number => (lowUsd + highUsd) / 2
 export const money = (usd: number): string => formatDollars(usd, { short: true })
 
-/** "about 50 minutes", "about 3 hours". */
+/** "about 50 minutes", "about 1.5 hours", "about 6 hours". */
 export function timeRoughly(minutes: number): { key: string; values: { count: number; number: string } } {
   const isShort = minutes <= 90
-  const count = Math.max(1, isShort ? (minutes <= 10 ? minutes : Math.round(minutes / 5) * 5) : Math.round(minutes / 60))
+  const count = Math.max(1, isShort ? (minutes <= 10 ? minutes : Math.round(minutes / 5) * 5) : minutes < 240 ? Math.round(minutes / 30) / 2 : Math.round(minutes / 60))
   return { key: isShort ? 'specs.recovery.tree.will.minutes' : 'specs.recovery.tree.will.hours', values: { count, number: formatNumber(count) } }
 }
 

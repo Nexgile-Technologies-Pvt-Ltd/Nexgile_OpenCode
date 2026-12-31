@@ -228,6 +228,8 @@ export const RecoveryTreeRates = z.strictObject({
   highUsd: z.number().min(0),
   /** Minutes that one helper works on it, and how many work at the same time. */
   minutes: z.number().min(0),
+  /** Minutes until its criteria are compared with the code, which goes on after the last page is written. */
+  checkMinutes: z.number().min(0),
   helpers: z.number().int().min(1),
   /** `measured`: from the runs before; `assumed`: before there are any. */
   basis: z.enum(['assumed', 'measured']),

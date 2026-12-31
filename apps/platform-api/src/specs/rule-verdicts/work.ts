@@ -41,6 +41,8 @@ const AGAIN_RULES = 2
 const CHOSEN_FROM = 60
 /** Jobs of one run at the same time, however many the organisation allows. */
 const JOBS_AT_ONCE = 8
+/** How many answers read rules beside each other: one place of the organisation stays free for what somebody asks meanwhile. */
+export const checksAtOnce = async (tx: OrgTx, configured: number): Promise<number> => Math.min(JOBS_AT_ONCE, Math.max(1, (await agentLimit(tx, 'jobsAtOnce', configured)) - 1))
 /** A job needs at least this much, in US dollars: with less left the budget is spent. */
 export const JOB_LEAST_USD = 0.05
 /** After a job that failed nothing starts for this long, after two in a row twice as long. */
@@ -178,7 +180,7 @@ async function startOne(env: RuleVerdictsEnv, tx: OrgTx, runId: string, rules: R
   await lockOrgRecovery(tx)
   const jobs = env.jobs()
   const { running, last } = await verdictJobs(tx, runId)
-  const places = Math.min(JOBS_AT_ONCE, Math.max(1, (await agentLimit(tx, 'jobsAtOnce', jobs.config.orgConcurrentJobs)) - 1))
+  const places = await checksAtOnce(tx, jobs.config.orgConcurrentJobs)
   if (running.length >= places) return 'over'
   // the end of a job had the run looked at again once this is over
   if (last?.error && at.getTime() < last.endedAt!.getTime() + waitAfter(last.error, run.failures)) return 'over'
