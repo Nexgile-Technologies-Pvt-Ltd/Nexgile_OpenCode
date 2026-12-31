@@ -893,6 +893,8 @@ const EXPECTED_CHANNELS: string[] = [
   'terminal:restart',
   'terminal:stop',
   'terminal:write',
+  'terminalProgram:handOver',
+  'terminalProgram:shell',
   'theme:appChanged',
   'theme:broadcastPreferences',
   'theme:broadcastWorkspaceTheme',

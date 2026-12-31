@@ -160,7 +160,7 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
     // No person meets these: internal, deprecated or never called by a screen
     what: 'Internal',
     instead: '',
-    match: ['server:statusChanged', 'output:appended', 'file:grantHtmlPreviewFolder', 'onboarding', 'sources:startOAuth'],
+    match: ['server:statusChanged', 'output:appended', 'file:grantHtmlPreviewFolder', 'onboarding', 'sources:startOAuth', 'terminalProgram'],
     hidden: true,
   },
 ]
