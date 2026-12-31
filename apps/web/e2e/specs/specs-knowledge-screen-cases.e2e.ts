@@ -582,9 +582,12 @@ test('300 files at once, dropped on a folder: how far it is, the tree stays quic
   await expect(dialogOf(page, 'knowledge-add-question')).toContainText('You chose 300 files')
   await page.locator('[data-knowledge-add-first]').click()
   const all = page.locator('[data-knowledge-adding-list]')
-  for (const count of ['200', '300']) {
+  // the two files of before are in it as well when the first of them is still being read
+  await expect(all).toHaveAttribute('data-knowledge-adding-list', /^10[02]$/)
+  const hundred = Number(await all.getAttribute('data-knowledge-adding-list'))
+  for (const more of [100, 200]) {
     await page.locator('[data-knowledge-adding-next]').click()
-    await expect(all).toHaveAttribute('data-knowledge-adding-list', count, { timeout: 60_000 })
+    await expect(all).toHaveAttribute('data-knowledge-adding-list', String(hundred + more), { timeout: 60_000 })
   }
   await expect(page.locator('[data-knowledge-adding-next]')).toHaveCount(0)
   const countIn = async () => (await clientOf(team).call('specs.knowledge.project.folders.list', { params: shop.params })).folders.find((folder) => folder.name === 'Everything')!.fileCount
