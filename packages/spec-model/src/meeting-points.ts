@@ -202,7 +202,7 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
     '2. Give each decision one place, and say what happens there with `what`:',
     '   - `change`: a statement of a page is worded differently or more exactly. `page` and `at` name it, and `text` is the whole statement as it has to read then.',
     '   - `against`: the decision is **the opposite** of what a statement of a page says now, or cannot be true together with it: the page says the numbers are added, the meeting says the higher one counts. `page`, `at` and `text` as for `change`. A person then decides which of the two holds, so never hide it behind a `change`.',
-    ...(inDepth ? ['     Only when the meeting did not know what the page says. When somebody named the old rule, or said that it changes ("so far it was 14 days", "that is wrong in the text"), it is a `change`.'] : []),
+    ...(inDepth ? ['     Only when the meeting did not know what the page says. When somebody named the old rule, or said that it changes ("so far it was 14 days", "that is wrong in the text", "then no longer by post"), it is a `change` at every statement that it touches, and `knewBy` holds these words.'] : []),
     '   - `add`: the page is right for it and says nothing about it yet. `page` names it, `at` the heading in square brackets it belongs under when one fits, and `text` is the new statement.',
     '   - `remove`: a statement no longer holds and nothing takes its place. `page` and `at` name it.',
     '   - `page`: no page is about it. `title` is the name of the new page in one to four words, `folder` the names of the folder it goes into from the top: the closest one that is there, and one more below it only when that is clearly needed. `text` is its first statement, or empty when the meeting said nothing about what it does.',
@@ -239,7 +239,7 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
     '',
     `Answer with one fenced code block tagged \`${MEETING_POINTS_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
     `${FENCE}json`,
-    `{${inDepth ? '"talked": [{"about": "<a few words>", "end": "<how it ended, and who said so>", "is": "decided" | "todo" | "discussed" | "elsewhere" | "known", "places": ["P1 <number>: <what it says now>", "P2 [<heading>]: new"]}], ' : ''}"points": [{"what": "change" | "against" | "add" | "remove" | "page" | "todo" | "discussed", ${inDepth ? '"knew": true | false, "leftOut": true | false, ' : ''}"page": "P1" | null, "at": "<number of the statement or heading>" | null, "title": "<name of a new page>" | null, "folder": ["<name>", "<name>"], "text": "<the statement>", "short": "<at most 12 words>",${inDepth ? ' "why": "<why it belongs there>" | null,' : ''} "when": "<not before February>" | null, "phase": "H1" | null, "who": "<who has to do it>" | null, "quote": "<words of the meeting>"}], "back": []}`,
+    `{${inDepth ? '"talked": [{"about": "<a few words>", "end": "<how it ended, and who said so>", "is": "decided" | "todo" | "discussed" | "elsewhere" | "known", "places": ["P1 <number>: <what it says now>", "P2 [<heading>]: new"]}], ' : ''}"points": [{${inDepth ? '"knewBy": "<words of the meeting that name the old rule, or say that it changes>" | null, ' : ''}"what": "change" | "against" | "add" | "remove" | "page" | "todo" | "discussed", ${inDepth ? '"leftOut": true | false, ' : ''}"page": "P1" | null, "at": "<number of the statement or heading>" | null, "title": "<name of a new page>" | null, "folder": ["<name>", "<name>"], "text": "<the statement>", "short": "<at most 12 words>",${inDepth ? ' "why": "<why it belongs there>" | null,' : ''} "when": "<not before February>" | null, "phase": "H1" | null, "who": "<who has to do it>" | null, "quote": "<words of the meeting>"}], "back": []}`,
     FENCE,
     ...(inDepth
       ? [
@@ -248,7 +248,7 @@ export function buildMeetingPointsPrompt(input: MeetingPointsInput): string {
           '- `is`: `elsewhere` is about another product or team, `known` is what a page says exactly so already.',
           '- `places`: every statement of every page that is no longer true then, or that says the same with an old value, by its page and number. Go through all pages for it. Then the page and heading for what is new.',
           'Then `points`, made from it: at least one for each thing that is `decided`, one for each of its places, and one for each `todo` and `discussed`. No two of them say the same at the same place.',
-          '`knew`: whether somebody in the meeting said what held until now, or that it changes. `leftOut`: whether they agreed that the product does not do it, or not yet.',
+          '`knewBy`: look for it before you choose `what`, also in what was said some minutes before the decision: the exact words with which somebody in the meeting said what held until now, or that it changes. `leftOut`: whether they agreed that the product does not do it, or not yet.',
           'A `text` that changes a statement keeps its words, but for what the decision changes. What is new, and what is left out of the product, goes to one page only: the one that somebody would open first to look for it.',
         ]
       : []),
@@ -286,6 +286,8 @@ export interface ReadMeetingPart {
   refused: number;
   /** Points of the parts before that this one takes back, by their place in `before`. */
   back: number[];
+  /** In depth: its own notes name decisions, and for most of them no point came. An answer that stopped is no meeting that decided nothing. */
+  isUnfinished: boolean;
 }
 
 export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -303,6 +305,9 @@ export const objects = (v: unknown): Array<Record<string, unknown>> => (Array.is
  * short texts there that nobody reads, and a quote that is missing in one of them must not cost the rest.
  */
 export const withoutNotes = (reply: string, from: string, to: string): string => reply.replace(new RegExp(`"${from}"\\s*:\\s*\\[[\\s\\S]*?(?="${to}"\\s*:\\s*\\[)`, 'g'), '');
+
+/** How many decisions the notes of an answer name. */
+const decidedInNotes = (reply: string): number => (reply.match(/"is"\s*:\s*"decided"/g) ?? []).length;
 
 /** The answer of an agent: the last block of JSON that has a list under `key`, whatever its tag is; `lists`: what else is read of one with a slip. */
 export function answerWith(reply: string, language: string, key: string, lists: readonly string[] = []): Record<string, unknown> | null {
@@ -370,7 +375,7 @@ function pointOf(raw: Record<string, unknown>, input: Pick<MeetingPointsInput, '
   if (!quote) return null;
   const pages: Pages = input.pages.slice(0, L.pages + L.otherPages);
   // SOU-4: whoever knew what the page says changes it, however the agent calls it
-  if (what === 'against' && raw.knew === true) what = 'change';
+  if (what === 'against' && str(raw.knewBy).split(' / ').some((words) => find(words) !== null)) what = 'change';
   let page = isDecision(what) && what !== 'page' ? placeOf(raw.page, 'P', pages.length) : null;
   let at = page === null ? null : numberOf(raw.at);
   const title = headingOf(raw.title, L.titleChars);
@@ -454,7 +459,8 @@ export function parseMeetingPoints(reply: string, input: Pick<MeetingPointsInput
   };
   const points: MeetingPoint[] = [];
   let refused = 0;
-  for (const p of objects(raw.points)) {
+  const given = objects(raw.points);
+  for (const p of given) {
     const point = pointOf(p, input, passages, find);
     if (point === 'known') continue;
     if (!point) {
@@ -471,5 +477,6 @@ export function parseMeetingPoints(reply: string, input: Pick<MeetingPointsInput
   // the prompt lists the last ones only
   const skipped = input.before.length - before;
   const back = [...new Set((Array.isArray(raw.back) ? raw.back : []).flatMap((b) => placeOf(b, 'B', before) ?? []))].map((n) => n + skipped);
-  return { points, refused, back };
+  const noted = decidedInNotes(reply);
+  return { points, refused, back, isUnfinished: noted > 1 && given.filter((p) => isDecision(str(p.what).trim().toLowerCase() as MeetingPointKind)).length * 2 < noted };
 }

@@ -110,7 +110,7 @@ describe('the prompt', () => {
   });
 
   test('in full depth: a change that was known, what is left out, and why something goes there; without it nothing of this', () => {
-    const words = ['"that is wrong in the text"', 'another product, project or team', '"Not part of this", "Out of scope"', 'say in `why`', '"why": "<why it belongs there>"', '`talked` is where you think', '"knew": true | false', '"leftOut": true | false', 'goes to one page only'];
+    const words = ['"that is wrong in the text"', 'another product, project or team', '"Not part of this", "Out of scope"', 'say in `why`', '"why": "<why it belongs there>"', '`talked` is where you think', '"knewBy": "<words of the meeting', '`knewBy` holds these words', '"leftOut": true | false', 'goes to one page only'];
     const [deep, before] = [true, false].map((inDepth) => buildMeetingPointsPrompt(input({ inDepth })));
     for (const w of words) expect([w, deep!.includes(w), before!.includes(w)]).toEqual([w, true, false]);
     expect(buildMeetingPointsPrompt(input())).toBe(before!);
@@ -125,7 +125,7 @@ describe('the prompt', () => {
 describe('the answer', () => {
   test('is null without a block that holds points, and empty when nothing was decided', () => {
     for (const reply of ['', 'I found nothing.', '```json\n{"points": 3}\n```', '```json\n{"points": [\n```']) expect(parseMeetingPoints(reply, input())).toBeNull();
-    expect(parseMeetingPoints(block([]), input())).toEqual({ points: [], refused: 0, back: [] });
+    expect(parseMeetingPoints(block([]), input())).toEqual({ points: [], refused: 0, back: [], isUnfinished: false });
     expect(parseMeetingPoints(block([change], [], 'meeting-points'), input())!.points).toHaveLength(1);
   });
 
@@ -174,7 +174,7 @@ describe('the answer', () => {
   });
 
   test('what the page says already is no point, and none that is refused', () => {
-    expect(read([{ ...change, what: 'add', text: 'If the same item is in both baskets, then the system shall keep one line for it' }])).toEqual({ points: [], refused: 0, back: [] });
+    expect(read([{ ...change, what: 'add', text: 'If the same item is in both baskets, then the system shall keep one line for it' }])).toEqual({ points: [], refused: 0, back: [], isUnfinished: false });
   });
 
   test('a change without a statement to change is a new statement; the heading it names stays', () => {
@@ -226,7 +226,22 @@ describe('the answer', () => {
   });
 
   test('the opposite of a page that somebody in the meeting knew is a change of it', () => {
-    expect([true, false, 'true', undefined].map((knew) => read([{ ...change, what: 'against', knew }]).points[0]!.what)).toEqual(['change', 'against', 'against', 'against']);
+    // only their own words prove it: a yes, or words that nobody said, prove nothing
+    const said = [HIGHER, `Not said by anybody / ${HIGHER}`, true, 'Not said by anybody', '', null, undefined];
+    expect(said.map((knewBy) => read([{ ...change, what: 'against', knewBy }]).points[0]!.what)).toEqual(['change', 'change', 'against', 'against', 'against', 'against', 'against']);
+  });
+
+  test('an answer that noted the decisions and gave no points for most of them stopped too early; a meeting without decisions did not', () => {
+    const note = (is: string) => ({ about: 'a', end: 'b', is, places: [] });
+    const add = (n: number, over = {}) => ({ ...change, what: 'add', at: null, text: `THE SYSTEM SHALL keep it ${n} times`, ...over });
+    const isUnfinished = (notes: string[], points: unknown[]) => parseMeetingPoints(`\`\`\`json\n${JSON.stringify({ talked: notes.map(note), points, back: [] })}\n\`\`\``, input())!.isUnfinished;
+    const four = ['decided', 'decided', 'decided', 'decided'];
+    expect([isUnfinished(four, []), isUnfinished(four, [add(1)]), isUnfinished([...four, 'todo'], [{ what: 'todo', text: 'Send it', short: 's', quote: HIGHER }, add(1)])]).toEqual([true, true, true]);
+    // some of them, also ones that cannot be used, are an answer
+    expect([isUnfinished(four, [add(1), add(2)]), isUnfinished(four, [add(1, { quote: 'Nobody said this' }), add(2, { quote: 'Nor this' })])]).toEqual([false, false]);
+    expect([isUnfinished([], []), isUnfinished(['known', 'todo', 'discussed'], []), isUnfinished(['decided'], [])]).toEqual([false, false, false]);
+    // an answer without notes, as the short way gives it
+    expect(read([]).isUnfinished).toBe(false);
   });
 
   test('a slip in the notes costs nothing, one in a point costs that point', () => {
