@@ -365,7 +365,8 @@ test('what each role may: a viewer reads the code and changes nothing, an editor
   await other.context().close()
 })
 
-test('no tests, no Runtime, no code in the area, an old Runtime, a box that is away, and Stop', async ({ page, org }) => {
+test('no tests, no Runtime, no code in the area, an old Runtime, a box that is away, and Stop', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
   const project = await billsProject(page.request, org)
   await page.goto(judgesPath(org, project, NEW))
   await expect(page.locator('[data-no-runs]')).toHaveText('There is nothing to try it on yet. Run the tests of this project once, or try a draft.')
@@ -397,7 +398,7 @@ test('no tests, no Runtime, no code in the area, an old Runtime, a box that is a
   runtime.link = 14
   await runtime.news()
   await page.locator('[data-try-judge]').click()
-  await expect(programPage(page).locator('.web-request-error')).toContainText(/newer version/)
+  await expect(page.locator('[data-judge-refused]')).toHaveText('This Runtime is too old to ask a judge. Install a newer version of it.')
 })
 
 test('with the switch of the sealed box off, nothing of it is there, and a judge that is a program is a judge like the others', async ({ page, org }) => {
