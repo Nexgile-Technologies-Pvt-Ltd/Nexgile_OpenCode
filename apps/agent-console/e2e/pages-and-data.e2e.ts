@@ -74,8 +74,8 @@ test('a page of HTML is shown in a closed window: nothing in it runs, and the pa
   await expect(view.getByRole('button', { name: 'As text' })).toHaveAttribute('aria-pressed', 'true')
   await expectAccessible(on)
   await view.getByRole('button', { name: 'Compare with 1' }).click()
-  await expect(view.locator('del')).toHaveText(['Gone: 49'])
-  await expect(view.locator('ins')).toHaveText(['New: 59'])
+  await expect(view.locator('del')).toHaveText(['Gone: 49.00'])
+  await expect(view.locator('ins')).toHaveText(['New: 59.00'])
   await expect(view.getByRole('button', { name: 'As text' })).toHaveCount(0)
   await view.getByRole('button', { name: 'Compare with 1' }).click()
   await view.getByRole('button', { name: 'As text' }).click()
@@ -108,7 +108,7 @@ test('JSON is a tree that opens and closes, with the keyboard too, and two versi
   await expect(tree).toHaveText('{"month":"2026-12","currency":"EUR","total":"112400.00","articles":[{"name":"Lamps","total":"48300.00"},{"name":"Bulbs","total":"33200.00"},{"name":"Others","total":"31000.00"}]}')
   await view.getByRole('button', { name: 'Compare with 1' }).click()
   await expect(view).toContainText('1 place is different.')
-  await expect(view.locator('del')).toHaveText(['Gone: 30900'])
+  await expect(view.locator('del')).toHaveText(['Gone: 30900.00'])
 })
 
 test('what does not fit its shape is no file: it is marked where it stands, and nobody saves it', async ({ context, bench }) => {
