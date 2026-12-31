@@ -53,8 +53,9 @@ const NO_PERSON = 'A creation is published for a person; this call has none.'
 const pagesMayLeave = async (): Promise<boolean> => isExportFormatAllowed((await import('@nexgile/shared/config/storage')).getArtifactsPolicyState(), 'html')
 /** Slides and designs are drawn as pictures, 80 of them in half a minute, and hold no data that changes without a new version. */
 const slowPageFrom = async (workspace: { id: string; rootPath: string }, creationId: string): Promise<string | null> => {
-  const { config, version } = await getArtifactService().getVersion(workspace, creationId)
-  return config.type === 'slides' || config.type === 'design' ? JSON.stringify([version.n, config.name, config.description]) : null
+  const read = await getArtifactService().getVersion(workspace, creationId)
+  const { type, name, description } = read.config
+  return !('error' in read) && (type === 'slides' || type === 'design') ? JSON.stringify([read.version.n, name, description]) : null
 }
 const drawPage: NonNullable<RunnerPublicationsOptions['draw']> = (workspace, creationId) => publishedPage({ workspace, service: getArtifactService() }, creationId)
 
