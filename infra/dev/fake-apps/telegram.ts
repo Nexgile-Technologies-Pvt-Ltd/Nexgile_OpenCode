@@ -11,9 +11,13 @@ import { BadCommand, filesIn, formOf, idOf, isRecord, jsonOf, mediaType, numberO
 export const DEV_TELEGRAM_BOT = { token: '700000001:made-up-telegram-token', id: 700000001, username: 'nexgile_agents_bot', name: 'Nexgile Agents' } as const
 export const telegramUser = (person: Person): number => numberOf(`telegram/${person.email}`)
 const GROUP = { id: -1_001_700_000_001, title: 'Drivers North' } as const
+/** The number that the group had before it became a supergroup. Whoever still writes it is told the new one. */
+const GROUP_BEFORE = -700_000_001
 const SECRET_HEADER = 'x-telegram-bot-api-secret-token'
 /** "The maximum file size to download is 20 MB", "50 MB for other files", "10 MB max size for photos". */
 const MB = 1024 * 1024
+/** What an administrator may do: https://core.telegram.org/bots/api#chatmemberadministrator */
+const ADMIN_MAY = ['can_delete_messages', 'can_invite_users', 'can_pin_messages', 'can_change_info', 'can_restrict_members', 'can_promote_members'] as const
 
 interface TgFile { id: string; unique: string; name: string; type: string; bytes: Uint8Array; path: string; until: number }
 interface TgMessage { album: string | null; other: Record<string, unknown> | null; id: number; chat: number; from: number; bot: boolean; date: number; text: string; entities: unknown[]; caption: boolean; file: string | null; photo: boolean; voice: number | null; keyboard: Array<Array<Record<string, unknown>>> | null; edited: number | null; replyTo: number | null; deleted: boolean }
@@ -145,7 +149,11 @@ export function createTelegram(around: Around): AppService {
   const { now, at, limits } = around
   let hook: { url: string; secret: string; allowed: string[] | null; lastError: { at: number; text: string } | null; ip: string }
   let chats: Map<number, { started: boolean; blocked: boolean; deleted: boolean }>
-  let group: { hasBot: boolean }
+  let group: { hasBot: boolean; isAdmin: boolean; may: string[]; pinned: number[] }
+  let polls: Map<string, { question: string; options: string[]; isAnonymous: boolean; several: boolean; isClosed: boolean; closes: number | null; votes: Map<number, number[]> }>
+  let links: Map<string, { chat: number; name: string | null; until: number | null; most: number | null; asks: boolean; isRevoked: boolean }>
+  /** So many requests answer nothing: the bot asks for its updates somewhere else too. */
+  let twice = 0
   let messages: TgMessage[]
   let files: Map<string, TgFile>
   let queries: Map<string, { from: number; until: number; answered: boolean }>
@@ -163,7 +171,10 @@ export function createTelegram(around: Around): AppService {
   function reset(): void {
     hook = { url: '', secret: '', allowed: null, lastError: null, ip: '127.0.0.1' }
     chats = new Map()
-    group = { hasBot: false }
+    group = { hasBot: false, isAdmin: false, may: [], pinned: [] }
+    polls = new Map()
+    links = new Map()
+    twice = 0
     messages = []
     files = new Map()
     queries = new Map()
@@ -216,7 +227,7 @@ export function createTelegram(around: Around): AppService {
 
   // ── Updates ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  const USUAL = ['message', 'edited_message', 'callback_query', 'my_chat_member']
+  const USUAL = ['message', 'edited_message', 'callback_query', 'poll', 'poll_answer', 'my_chat_member']
   const waitingNow = () => (pending = pending.filter(u => now().getTime() - u.at < KEPT_MS))
   async function update(kind: string, value: Record<string, unknown>): Promise<SentAnswer | null> {
     if (!(hook.allowed ?? USUAL).includes(kind)) return null
@@ -260,6 +271,7 @@ export function createTelegram(around: Around): AppService {
   function chatOf(value: unknown): number {
     const id = Number(value)
     if (value === undefined || value === '') throw bad('chat_id is empty')
+    if (id === GROUP_BEFORE) throw new No(400, 'Bad Request: group chat was upgraded to a supergroup chat', { migrate_to_chat_id: GROUP.id })
     if (id === GROUP.id) {
       if (!group.hasBot) throw new No(403, 'Forbidden: bot is not a member of the supergroup chat')
       return id
@@ -324,12 +336,55 @@ export function createTelegram(around: Around): AppService {
     if (isRecord(given) && given.allow_sending_without_reply === true) return null
     throw bad('message to be replied not found')
   }
+  /** "The bot must be an administrator in the chat for this to work and must have the appropriate administrator rights". */
+  const mustBe = (chat: number, right: (typeof ADMIN_MAY)[number], what: string): void => {
+    if (chat === GROUP.id && !(group.isAdmin && group.may.includes(right))) throw bad(`not enough rights to ${what}`)
+  }
+  const thereIn = (args: Record<string, unknown>, chat: number, what: string): TgMessage => {
+    const found = messages.find(m => m.chat === chat && m.id === Number(args.message_id) && !m.deleted)
+    if (!found) throw bad(`message to ${what} not found`)
+    return found
+  }
+  /** "True: the poll needs to be anonymous, defaults to True": then nobody is told who has chosen what. */
+  function pollShown(id: string): Record<string, unknown> {
+    const poll = polls.get(id)!
+    if (poll.closes !== null && poll.closes <= seconds()) poll.isClosed = true
+    const count = (index: number) => [...poll.votes.values()].filter(chosen => chosen.includes(index)).length
+    return {
+      id, question: poll.question, options: poll.options.map((text, index) => ({ persistent_id: `${id}-${index}`, text, voter_count: count(index) })), total_voter_count: poll.votes.size, is_closed: poll.isClosed,
+      is_anonymous: poll.isAnonymous, type: 'regular', allows_multiple_answers: poll.several, allows_revoting: true, members_only: false, ...(poll.closes === null ? {} : { close_date: poll.closes }),
+    }
+  }
+  const isTrue = (value: unknown) => String(value) === 'true'
+  const linkShown = (link: string) => {
+    const { name, until, most, asks, isRevoked } = links.get(link)!
+    return { invite_link: link, creator: userShown(DEV_TELEGRAM_BOT.id), creates_join_request: asks, is_primary: false, is_revoked: isRevoked, ...(name === null ? {} : { name }), ...(until === null ? {} : { expire_date: until }), ...(most === null ? {} : { member_limit: most }) }
+  }
+  const memberShown = (id: number) => {
+    const all = (may: readonly string[]) => ({ can_be_edited: false, is_anonymous: false, ...Object.fromEntries(ADMIN_MAY.map(right => [right, may.includes(right)])), can_manage_chat: true })
+    if (id === DEV_TELEGRAM_BOT.id) return { status: !group.hasBot ? 'left' : group.isAdmin ? 'administrator' : 'member', user: userShown(id), ...(group.hasBot && group.isAdmin ? all(group.may) : {}) }
+    const person = personAt(id)
+    if (!person || !person.email.endsWith('@acme.test')) throw bad('member not found')
+    return person.key === 'olivia' ? { status: 'creator', user: userShown(id), is_anonymous: false, custom_title: 'Head of drivers' } : person.key === 'adam' ? { status: 'administrator', user: userShown(id), ...all(['can_delete_messages', 'can_invite_users', 'can_pin_messages']) } : { status: 'member', user: userShown(id) }
+  }
+  /** A message of the bot with something in it that is no text and no file. */
+  function sendOther(args: Record<string, unknown>, chat: number, other: Record<string, unknown>): Record<string, unknown> {
+    const keyboard = keyboardOf(args.reply_markup)
+    const replyTo = replyOf(args, chat)
+    pace(chat)
+    return messageShown(add({ chat, from: DEV_TELEGRAM_BOT.id, text: '', other, keyboard, replyTo }))
+  }
+  function placeOf(args: Record<string, unknown>): { latitude: number; longitude: number } {
+    const [latitude, longitude] = [Number(args.latitude), Number(args.longitude)]
+    if (args.latitude === undefined || args.longitude === undefined || !(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) throw bad('wrong latitude or longitude specified')
+    return { latitude, longitude }
+  }
   const ownMessage = (args: Record<string, unknown>, to: string): TgMessage => {
     const chat = chatOf(args.chat_id)
     const found = messages.find(m => m.chat === chat && m.id === Number(args.message_id) && !m.deleted)
     if (!found) throw bad(`message to ${to} not found`)
     // "Bots can delete incoming messages in private chats", and "a message can only be deleted if it was sent less than 48 hours ago"
-    if (to === 'delete' ? (!found.bot && chat === GROUP.id) || seconds() - found.date >= 48 * 3600 : !found.bot) throw bad(`message can't be ${to === 'edit' ? 'edited' : 'deleted'}`)
+    if (to === 'delete' ? (!found.bot && chat === GROUP.id && !(group.isAdmin && group.may.includes('can_delete_messages'))) || seconds() - found.date >= 48 * 3600 : !found.bot) throw bad(`message can't be ${to === 'edit' ? 'edited' : 'deleted'}`)
     return found
   }
   function sendFile(args: Record<string, unknown>, field: 'document' | 'photo'): Record<string, unknown> {
@@ -384,8 +439,18 @@ export function createTelegram(around: Around): AppService {
     getwebhookinfo: () => ({ url: hook.url, has_custom_certificate: false, pending_update_count: waitingNow().length, max_connections: 40, ip_address: hook.ip, ...(hook.allowed ? { allowed_updates: hook.allowed } : {}), ...(hook.lastError ? { last_error_date: hook.lastError.at, last_error_message: hook.lastError.text } : {}) }),
     getupdates(args, call) {
       if (hook.url !== '') throw new No(409, "Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first")
+      if (twice > 0) {
+        twice--
+        throw new No(409, 'Conflict: terminated by other getUpdates request; make sure that only one bot instance is running')
+      }
+      const allowed = parsed(args.allowed_updates)
+      if (allowed !== undefined) {
+        if (!Array.isArray(allowed)) throw bad("can't parse allowed_updates")
+        hook.allowed = allowed.length > 0 ? allowed.map(String) : null
+      }
       const offset = Number(args.offset ?? 0)
-      pending = pending.filter(u => u.body.update_id >= offset)
+      // "The negative value can be specified to retrieve updates starting from -offset update from the end of the updates queue. All previous updates will be forgotten."
+      pending = offset < 0 ? waitingNow().slice(offset) : pending.filter(u => u.body.update_id >= offset)
       return waitingNow().slice(0, Math.min(Number(args.limit ?? 100), 100, call.pageSize ?? Infinity)).map(u => u.body)
     },
     sendmessage(args) {
@@ -414,6 +479,95 @@ export function createTelegram(around: Around): AppService {
       pace(message.chat)
       Object.assign(message, { text, entities, keyboard, edited: seconds() })
       return messageShown(message)
+    },
+    editmessagecaption(args) {
+      const message = ownMessage(args, 'edit')
+      const { text, entities } = textOf(args.caption, args.parse_mode, 1024, 'message caption is too long', args.caption_entities)
+      if (message.file === null) throw bad('there is no caption in the message to edit')
+      const keyboard = keyboardOf(args.reply_markup)
+      if (text === message.text && JSON.stringify(entities) === JSON.stringify(message.entities) && JSON.stringify(keyboard) === JSON.stringify(message.keyboard)) throw bad('message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message')
+      pace(message.chat)
+      Object.assign(message, { text, entities, keyboard, edited: seconds() })
+      return messageShown(message)
+    },
+    forwardmessage(args) {
+      const [chat, from] = [chatOf(args.chat_id), chatOf(args.from_chat_id)]
+      const before = thereIn(args, from, 'forward')
+      pace(chat)
+      return messageShown(add({ chat, from: DEV_TELEGRAM_BOT.id, text: before.text, entities: before.entities, caption: before.caption, file: before.file, photo: before.photo, voice: before.voice, other: Object.defineProperties({ forward_origin: { type: 'user', sender_user: userShown(before.from), date: before.date } }, Object.getOwnPropertyDescriptors(before.other ?? {})) }))
+    },
+    sendlocation: args => sendOther(args, chatOf(args.chat_id), { location: placeOf(args) }),
+    sendvenue(args) {
+      const [chat, location, title, address] = [chatOf(args.chat_id), placeOf(args), String(args.title ?? ''), String(args.address ?? '')]
+      if (title === '' || address === '') throw bad('venue title and address must be non-empty')
+      return sendOther(args, chat, { location, venue: { location, title, address } })
+    },
+    sendpoll(args) {
+      const chat = chatOf(args.chat_id)
+      const question = String(args.question ?? '')
+      if (question === '' || question.length > 300) throw bad('poll question must be 1-300 characters')
+      const options = parsed(args.options)
+      if (!Array.isArray(options) || options.length < 1 || options.length > 12) throw bad('poll must have at least 1 and at most 12 options')
+      const texts = options.map((one: unknown) => (isRecord(one) ? String(one.text ?? '') : String(one)))
+      if (texts.some(text => text === '' || text.length > 100)) throw bad('poll options must be 1-100 characters')
+      const closes = args.close_date === undefined ? null : Number(args.close_date)
+      // "Must be at least 5 and no more than 2628000 seconds in the future."
+      if (closes !== null && (!Number.isInteger(closes) || closes - seconds() < 5 || closes - seconds() > 2_628_000)) throw bad('wrong poll close date specified')
+      const id = String(5_400_000_000_000_000_000n + BigInt(numberOf(`poll/${around.next()}`)))
+      polls.set(id, { question, options: texts, isAnonymous: args.is_anonymous === undefined || isTrue(args.is_anonymous), several: isTrue(args.allows_multiple_answers), isClosed: false, closes, votes: new Map() })
+      return sendOther(args, chat, { get poll() { return pollShown(id) } })
+    },
+    stoppoll(args) {
+      const message = ownMessage(args, 'edit')
+      const id = (message.other?.poll as { id: string } | undefined)?.id
+      if (id === undefined) throw bad('message with poll to stop not found')
+      if (pollShown(id).is_closed === true) throw bad('poll has already been closed')
+      polls.get(id)!.isClosed = true
+      return pollShown(id)
+    },
+    pinchatmessage(args) {
+      const chat = chatOf(args.chat_id)
+      const message = thereIn(args, chat, 'pin')
+      mustBe(chat, 'can_pin_messages', 'manage pinned messages in the chat')
+      group.pinned = [...group.pinned.filter(id => id !== message.id), message.id]
+      return true
+    },
+    unpinchatmessage(args) {
+      const chat = chatOf(args.chat_id)
+      const message = thereIn(args, chat, 'unpin')
+      mustBe(chat, 'can_pin_messages', 'manage pinned messages in the chat')
+      group.pinned = group.pinned.filter(id => id !== message.id)
+      return true
+    },
+    getchatmember(args) {
+      const [chat, id] = [chatOf(args.chat_id), Number(args.user_id)]
+      return chat === GROUP.id ? memberShown(id) : { status: 'member', user: userShown(id) }
+    },
+    getchatadministrators(args) {
+      if (chatOf(args.chat_id) !== GROUP.id) throw bad('there are no administrators in the private chat')
+      const all = people().filter(({ key, email }) => ['olivia', 'adam'].includes(key) && email.endsWith('@acme.test')).map(person => memberShown(telegramUser(person)))
+      return [...all, ...(group.isAdmin ? [memberShown(DEV_TELEGRAM_BOT.id)] : [])]
+    },
+    getchatmembercount: args => (chatOf(args.chat_id) === GROUP.id ? people().filter(({ email }) => email.endsWith('@acme.test')).length + 1 : 2),
+    createchatinvitelink(args) {
+      const chat = chatOf(args.chat_id)
+      if (chat !== GROUP.id) throw bad('chat invite links are not available in private chats')
+      mustBe(chat, 'can_invite_users', 'manage chat invite link')
+      const [name, until, most, asks] = [args.name === undefined ? null : String(args.name), args.expire_date === undefined ? null : Number(args.expire_date), args.member_limit === undefined ? null : Number(args.member_limit), isTrue(args.creates_join_request)]
+      if (name !== null && name.length > 32) throw bad('invite link name is too long')
+      if (most !== null && (!Number.isInteger(most) || most < 1 || most > 99_999)) throw bad('wrong member limit specified')
+      // "True, if users joining the chat via the link need to be approved by chat administrators. If True, member_limit can't be specified."
+      if (asks && most !== null) throw bad("member limit can't be specified for links requiring administrator approval")
+      const link = `https://t.me/+${idOf('', `invite/${around.next()}`, 16)}`
+      links.set(link, { chat, name, until, most, asks, isRevoked: false })
+      return linkShown(link)
+    },
+    revokechatinvitelink(args) {
+      const [chat, link] = [chatOf(args.chat_id), String(args.invite_link)]
+      mustBe(chat, 'can_invite_users', 'manage chat invite link')
+      if (links.get(link)?.chat !== chat) throw bad('invite link not found')
+      links.get(link)!.isRevoked = true
+      return linkShown(link)
     },
     editmessagereplymarkup(args) {
       const message = ownMessage(args, 'edit')
@@ -450,7 +604,12 @@ export function createTelegram(around: Around): AppService {
       query.answered = true
       return true
     },
-    getchat: args => ({ ...chatShown(chatOf(args.chat_id)), accent_color_id: 0, max_reaction_count: 11 }),
+    getchat(args) {
+      const chat = chatOf(args.chat_id)
+      const pinned = messages.find(m => m.chat === chat && m.id === group.pinned.at(-1) && !m.deleted)
+      const facts = { description: 'Who drives where, and what is in the way', permissions: { can_send_messages: true, can_send_documents: true, can_send_photos: true, can_send_polls: true, can_invite_users: false, can_pin_messages: false, can_change_info: false }, slow_mode_delay: 10 }
+      return { ...chatShown(chat), accent_color_id: 0, max_reaction_count: 11, ...(chat === GROUP.id ? facts : {}), ...(pinned ? { pinned_message: messageShown(pinned) } : {}) }
+    },
     leavechat(args) {
       if (Number(args.chat_id) !== GROUP.id) throw bad('chat member status can\'t be changed in private chats')
       chatOf(args.chat_id)
@@ -551,11 +710,11 @@ export function createTelegram(around: Around): AppService {
       ended = true
       return refusal(new No(401, 'Unauthorized'))
     },
-    state: () => ({ webhook: { url: hook.url, has_secret: hook.secret !== '', allowed_updates: hook.allowed, last_error: hook.lastError }, waiting_updates: waitingNow().length, chats: Object.fromEntries([...chats].map(([id, c]) => [`${id}`, { person: personAt(id)!.key, ...c }])), group: { ...GROUP, ...group }, messages: messages.map(m => ({ ...m, file: m.file === null ? null : files.get(m.file)!.name })), files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.bytes.byteLength, ...(f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })), actions, drafts: Object.fromEntries(drafts), commands, answered: [...queries.values()].filter(q => q.answered).length }),
+    state: () => ({ webhook: { url: hook.url, has_secret: hook.secret !== '', allowed_updates: hook.allowed, last_error: hook.lastError }, waiting_updates: waitingNow().length, chats: Object.fromEntries([...chats].map(([id, c]) => [`${id}`, { person: personAt(id)!.key, ...c }])), group: { ...GROUP, before: GROUP_BEFORE, ...group }, polls: Object.fromEntries([...polls.keys()].map(id => [id, pollShown(id)])), invitations: [...links.keys()].map(linkShown), messages: messages.map(m => ({ ...m, file: m.file === null ? null : files.get(m.file)!.name })), files: [...files.values()].map(f => ({ id: f.id, name: f.name, type: f.type, size: f.bytes.byteLength, ...(f.bytes.byteLength <= 4096 ? { text: Buffer.from(f.bytes).toString('utf8') } : {}) })), actions, drafts: Object.fromEntries(drafts), commands, answered: [...queries.values()].filter(q => q.answered).length }),
     signIns: () => ({ bot: DEV_TELEGRAM_BOT, api: `${at('api.telegram.org')}/bot<token>/<method>`, files: `${at('api.telegram.org')}/file/bot<token>/<file_path>`, group: GROUP, people: Object.fromEntries(people().map(p => [p.key, telegramUser(p)])) }),
     guide: {
       follows: ['https://core.telegram.org/bots/api', 'https://core.telegram.org/bots/webhooks', 'https://core.telegram.org/bots/faq'],
-      read: '2026-12-28',
+      read: '2026-12-31',
       notPlayed: ['channels, payments, inline mode, games and mini apps', 'a file that Telegram loads from an address', 'parse_mode Markdown (the old one) is taken as plain text', 'rich messages (sendRichMessage)', 'the texts of errors are not documented and are written from what the server is known to say'],
       refusals: [
         { what: 'A wrong token of the bot', answer: '401 Unauthorized', document: 'https://core.telegram.org/bots/api#authorizing-your-bot' },
@@ -565,6 +724,10 @@ export function createTelegram(around: Around): AppService {
         { what: 'A webhook over HTTP to another machine, or a secret with other signs than A-Z a-z 0-9 _ -', answer: '400', document: 'https://core.telegram.org/bots/api#setwebhook' },
         { what: 'getUpdates while a webhook is set', answer: '409', document: 'https://core.telegram.org/bots/api#getupdates' },
         { what: 'A file above 20 MB to load, above 50 MB to send, a photo above 10 MB', answer: '400, 413', document: 'https://core.telegram.org/bots/api#getfile' },
+        { what: 'The number that a group had before it became a supergroup', answer: '400 with parameters.migrate_to_chat_id', document: 'https://core.telegram.org/bots/api#responseparameters' },
+        { what: 'To pin, to invite and to delete the messages of others without the right of an administrator', answer: '400 not enough rights', document: 'https://core.telegram.org/bots/api#chatmemberadministrator' },
+        { what: 'A poll with more than 12 choices, a question above 300 characters, a choice above 100', answer: '400', document: 'https://core.telegram.org/bots/api#sendpoll' },
+        { what: 'A second getUpdates at the same moment', answer: '409', document: 'https://core.telegram.org/bots/api#getupdates' },
         { what: 'A button with more than 64 bytes of data', answer: '400', document: 'https://core.telegram.org/bots/api#inlinekeyboardbutton' },
         { what: 'More than one message a second in a chat, 20 a minute in a group', answer: '429 with parameters.retry_after', document: 'https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this' },
       ],
@@ -611,13 +774,49 @@ export function createTelegram(around: Around): AppService {
           return outcome(await update('callback_query', { id, from: userShown(from), message: messageShown(message), chat_instance: String(numberOf(String(message.chat))), data: input.data }))
         },
       },
+      vote: {
+        takes: '{ person, message_id, choices } a person votes in a poll, with the numbers of the choices from 0. An empty list takes the vote back',
+        async run(input) {
+          onlyFields(input, 'person', 'message_id', 'choices')
+          const from = telegramUser(personOf(input.person))
+          const message = messages.find(m => m.id === Number(input.message_id) && (m.chat === from || m.chat === GROUP.id) && !m.deleted)
+          const id = (message?.other?.poll as { id: string } | undefined)?.id
+          if (id === undefined) throw new BadCommand('this message has no poll for this person')
+          const poll = polls.get(id)!
+          const { choices } = input
+          if (pollShown(id).is_closed === true) throw new BadCommand('the poll is over')
+          if (!Array.isArray(choices) || choices.some(one => typeof one !== 'number' || poll.options[one] === undefined) || (choices.length > 1 && !poll.several)) throw new BadCommand(`choices are numbers from 0 to ${poll.options.length - 1}${poll.several ? '' : ', and one only'}`)
+          if (choices.length === 0) poll.votes.delete(from)
+          else poll.votes.set(from, choices as number[])
+          const shown = outcome(await update('poll', pollShown(id)))
+          // "This object represents an answer of a user in a non-anonymous poll"
+          if (!poll.isAnonymous) await update('poll_answer', { poll_id: id, user: userShown(from), option_ids: choices, option_persistent_ids: (choices as number[]).map(index => `${id}-${index}`) })
+          return shown
+        },
+      },
+      admin: {
+        takes: '{ may? } the owner of the group makes the bot an administrator, with these of its rights, or with all of them. An empty list: it is one no more',
+        run(input) {
+          onlyFields(input, 'may')
+          const may = input.may ?? [...ADMIN_MAY]
+          if (!Array.isArray(may) || may.some(one => !(ADMIN_MAY as readonly unknown[]).includes(one))) throw new BadCommand(`may has names of ${ADMIN_MAY.join(', ')}`)
+          Object.assign(group, { hasBot: true, isAdmin: may.length > 0, may })
+        },
+      },
+      elsewhere: {
+        takes: '{ times? } another program asks for the updates of this bot at the same moment, so many times',
+        run(input) {
+          onlyFields(input, 'times')
+          twice = Number(input.times ?? 1)
+        },
+      },
       group: {
         takes: '{ person, add } a person adds the bot to the group, or takes it out with add: false',
         async run(input) {
           onlyFields(input, 'person', 'add')
           const from = telegramUser(personOf(input.person))
           const before = group.hasBot
-          group.hasBot = input.add !== false
+          group = { ...group, hasBot: input.add !== false, isAdmin: false, may: [] }
           const member = (is: boolean) => ({ user: userShown(DEV_TELEGRAM_BOT.id), status: is ? 'member' : 'left' })
           return outcome(await update('my_chat_member', { chat: chatShown(GROUP.id), from: userShown(from), date: seconds(), old_chat_member: member(before), new_chat_member: member(group.hasBot) }))
         },
@@ -649,7 +848,7 @@ export function createTelegram(around: Around): AppService {
       },
     },
     messages(): ShownMessage[] {
-      return messages.filter(m => !m.deleted).map(m => ({ at: new Date(m.date * 1000).toISOString(), from: m.bot ? DEV_TELEGRAM_BOT.name : personAt(m.from)!.name, place: m.chat === GROUP.id ? GROUP.title : `private chat with ${personAt(m.chat)!.name}`, text: m.text, more: [`message ${m.id}`, m.file ? files.get(m.file)!.name : '', m.keyboard ? `buttons: ${m.keyboard.flat().map(b => String(b.text)).join(', ')}` : '', m.edited ? 'changed' : ''].filter(t => t !== '').join(' · ') }))
+      return messages.filter(m => !m.deleted).map(m => ({ at: new Date(m.date * 1000).toISOString(), from: m.bot ? DEV_TELEGRAM_BOT.name : personAt(m.from)!.name, place: m.chat === GROUP.id ? GROUP.title : `private chat with ${personAt(m.chat)!.name}`, text: m.text || String((m.other?.poll as { question?: string } | undefined)?.question ?? (m.other?.venue as { title?: string } | undefined)?.title ?? ''), more: [`message ${m.id}`, m.file ? files.get(m.file)!.name : '', m.keyboard ? `buttons: ${m.keyboard.flat().map(b => String(b.text)).join(', ')}` : '', m.edited ? 'changed' : ''].filter(t => t !== '').join(' · ') }))
     },
     reset,
   }

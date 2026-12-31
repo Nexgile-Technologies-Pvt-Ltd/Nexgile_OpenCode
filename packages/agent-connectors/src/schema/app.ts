@@ -197,10 +197,11 @@ const RefusalsSchema = z.strictObject({
   details: z.array(z.strictObject({ at: PlaceSchema.describe('Where they stand. "*" is each entry of a list, and each field of an object.'), says: line(500).describe('What a person reads of each one: "{fieldLabel}: {message}". Without it, what stands there is the text itself.').optional() })).max(5).describe('Where the answer says more than in its first sentence, such as which field is wrong.').optional(),
   says_no: SaysNoSchema.describe('For a system that answers every question of one kind with a good status, such as in GraphQL: it holds where an answer has no "says_no" of its own, and for each question of a function.').optional(),
   resets: z.array(z.strictObject({
-    header: HeaderNameSchema,
-    in: z.enum(['seconds', 'milliseconds', 'seconds_from_now']).describe('The header has the time as that many since 1970, or says how many seconds are left.'),
+    header: HeaderNameSchema.optional(),
+    at: PlaceSchema.describe('In place of a header: where the answer itself says it.').optional(),
+    in: z.enum(['seconds', 'milliseconds', 'seconds_from_now']).describe('It is the time as that many since 1970, or how many seconds are left.'),
     while: z.strictObject({ header: HeaderNameSchema, is: line(100) }).describe('Only when this header says this, such as that no call is left.').optional(),
-  })).min(1).max(3).describe('Headers with the time at which a limit ends, for a system that does not send "Retry-After".').optional(),
+  }).refine(({ header, at }) => (header === undefined) !== (at === undefined), { error: 'Say where the time stands: in a "header", or in the answer with "at".' })).min(1).max(3).describe('Where the time stands at which a limit ends, for a system that does not send "Retry-After".').optional(),
 })
 export type Refusals = z.infer<typeof RefusalsSchema>
 

@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-42 systems with 1245 actions, of which 518 only read and 727 change something, and 116 starts.
+42 systems with 1279 actions, of which 527 only read and 752 change something, and 116 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Confluence](work-systems.md#confluence) | 21 | 29 | 5 | A made-up service |
 | [Confluence Data Center](work-systems.md#confluence) | 20 | 25 | 5 | A made-up service |
 | [Contentful](content-systems.md#contentful) | 6 | 11 | 0 | A made-up service |
-| [Discord](message-systems.md#discord) | 1 | 1 | 0 | A made-up service |
+| [Discord](message-systems.md#discord) | 5 | 13 | 0 | A made-up service |
 | [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
@@ -48,7 +48,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
 | [Slack](message-systems.md#slack) | 4 | 4 | 0 | A made-up service |
 | [Stripe](finance-systems.md#stripe) | 6 | 6 | 3 | A made-up service |
-| [Telegram](message-systems.md#telegram) | 1 | 1 | 0 | A made-up service |
+| [Telegram](message-systems.md#telegram) | 6 | 14 | 0 | A made-up service |
 | Todoist | 3 | 6 | 1 | A made-up service |
 | [Trello](work-systems.md#trello) | 11 | 38 | 6 | A made-up service |
 | [Workday](people-systems.md#workday) | 10 | 2 | 2 | A made-up service |

@@ -18,6 +18,103 @@ actions:
       request: { method: POST, path: /sendMessage, body: { chat_id: "-1001234567890", text: "Tor 4 ist wieder frei 🚚", link_preview_options: { is_disabled: true } } }
       answer: { ok: true, result: { message_id: 12, from: { id: 7700000001, is_bot: true, first_name: Nexgile Agents }, chat: { id: -1001234567890, title: Drivers, type: supergroup }, date: 1806400860, text: "Tor 4 ist wieder frei 🚚" } }
       output: { message: "12", chat: "-1001234567890", at: "2027-03-30T10:01:00Z" }
+    - title: in the look of Markdown, as an answer
+      input:
+        chat: "193005216"
+        text: |-
+          **Gate 4** is free again:
+
+          - drive in
+          - _wait_ for Kim
+
+          Code: `4711 * 2`, see [the plan](https://acme.test/plan).
+        marked: true
+        answerTo: "1"
+        quiet: true
+      request:
+        method: POST
+        path: /sendMessage
+        body:
+          chat_id: "193005216"
+          text: |-
+            Gate 4 is free again:
+
+            • drive in
+            • wait for Kim
+
+            Code: 4711 * 2, see the plan (https://acme.test/plan).
+          entities: [ { type: bold, offset: 0, length: 6 }, { type: italic, offset: 36, length: 4 }, { type: code, offset: 56, length: 8 } ]
+          link_preview_options: { is_disabled: true }
+          reply_parameters: { message_id: 1 }
+          disable_notification: true
+      answer:
+        ok: true
+        result:
+          message_id: 2
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+          date: 1806404401
+          reply_to_message:
+            message_id: 1
+            from: { id: 193005216, is_bot: false, first_name: Mia, last_name: Member, username: mia_made_up, language_code: en }
+            chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+            date: 1806404401
+            text: /start
+            entities: [ { type: bot_command, offset: 0, length: 6 } ]
+          text: |-
+            Gate 4 is free again:
+
+            • drive in
+            • wait for Kim
+
+            Code: 4711 * 2, see the plan (https://acme.test/plan).
+          entities: [ { type: bold, offset: 0, length: 6 }, { type: italic, offset: 36, length: 4 }, { type: code, offset: 56, length: 8 } ]
+      output: { message: "2", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+    - title: a text that needs two messages
+      input:
+        chat: "193005216"
+        text: |-
+          The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge.
+
+          Call the office when you are late.
+      request:
+        method: POST
+        path: /sendMessage
+        body:
+          chat_id: "193005216"
+          text: The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday.
+          link_preview_options: { is_disabled: true }
+      answer:
+        ok: true
+        result:
+          message_id: 4
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+          date: 1806404401
+          text: The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday. Take the one along the river, and mind the low bridge. The road to the north is closed until Friday.
+      then:
+        - request:
+            method: POST
+            path: /sendMessage
+            body:
+              chat_id: "193005216"
+              text: |-
+                Take the one along the river, and mind the low bridge.
+
+                Call the office when you are late.
+              link_preview_options: { is_disabled: true }
+          answer:
+            ok: true
+            result:
+              message_id: 5
+              from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+              chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+              date: 1806404401
+              text: |-
+                Take the one along the river, and mind the low bridge.
+
+                Call the office when you are late.
+      output: { message: "4", chat: "193005216", at: 2027-03-30T11:00:01.000Z, messages: [ "4", "5" ] }
   read-chat:
     - input: { chat: "5500112233" }
       request: { method: GET, path: /getChat, query: { chat_id: "5500112233" } }
@@ -28,6 +125,486 @@ actions:
       request: { method: GET, path: /getChat, query: { chat_id: "-1001234567890" } }
       answer: { ok: true, result: { id: -1001234567890, title: "Fahrer & Lager", type: supergroup, accent_color_id: 2, max_reaction_count: 11, permissions: { can_send_messages: true } } }
       output: { chat: "-1001234567890", kind: supergroup, title: "Fahrer & Lager" }
+  send-file:
+    - input: { chat: "193005216", file: tour.txt, text: Your tour of **today**, marked: true, quiet: true }
+      files: { tour.txt: { type: text/plain, text: "1. Berlin\n2. Hamburg\n" } }
+      request:
+        method: POST
+        path: /sendDocument
+        body:
+          chat_id: "193005216"
+          document: { name: tour.txt, type: text/plain, text: "1. Berlin\n2. Hamburg\n" }
+          caption: Your tour of today
+          caption_entities: '[{"type":"bold","offset":13,"length":5}]'
+          disable_notification: "true"
+      answer:
+        ok: true
+        result:
+          message_id: 7
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+          date: 1806404401
+          document: { file_name: tour.txt, mime_type: text/plain;charset=utf-8, file_id: made-up-file-AYFE36RUL7KR2DRC8JM6, file_unique_id: AQADBKNTRZFB, file_size: 21 }
+          caption: Your tour of today
+      output: { message: "7", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+  send-picture:
+    - input: { chat: "-1001700000001", picture: gate.png, text: This gate }
+      files: { gate.png: { type: image/png, text: a made-up picture } }
+      request: { method: POST, path: /sendPhoto, body: { chat_id: "-1001700000001", photo: { name: gate.png, type: image/png, text: a made-up picture }, caption: This gate } }
+      answer:
+        ok: true
+        result:
+          message_id: 9
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: -1001700000001, title: Drivers North, type: supergroup }
+          date: 1806404401
+          photo: [ { file_id: made-up-file-BZAG6VS9TMMV95YYBYU3, file_unique_id: AQAD8N6GYYGE, file_size: 17, width: 1280, height: 960 } ]
+          caption: This gate
+      output: { message: "9", chat: "-1001700000001", at: 2027-03-30T11:00:01.000Z }
+  send-place:
+    - input: { chat: "193005216", latitude: "52.52", longitude: "13.405", title: Warehouse North, address: "Made-up Street 4, Berlin" }
+      request: { method: POST, path: /sendVenue, body: { chat_id: "193005216", latitude: 52.52, longitude: 13.405, title: Warehouse North, address: "Made-up Street 4, Berlin" } }
+      answer:
+        ok: true
+        result:
+          message_id: 11
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+          date: 1806404401
+          location: { latitude: 52.52, longitude: 13.405 }
+          venue: { location: { latitude: 52.52, longitude: 13.405 }, title: Warehouse North, address: "Made-up Street 4, Berlin" }
+      output: { message: "11", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+    - title: only a point
+      input: { chat: "193005216", latitude: "52.52", longitude: "13.405" }
+      request: { method: POST, path: /sendLocation, body: { chat_id: "193005216", latitude: 52.52, longitude: 13.405 } }
+      answer:
+        ok: true
+        result:
+          message_id: 13
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+          date: 1806404401
+          location: { latitude: 52.52, longitude: 13.405 }
+      output: { message: "13", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+  change-message:
+    - input: { chat: "193005216", message: "15", text: The parcel for Kim Example came back. We **send it again**., marked: true }
+      request:
+        method: POST
+        path: /editMessageText
+        body:
+          chat_id: "193005216"
+          message_id: 15
+          text: The parcel for Kim Example came back. We send it again.
+          entities: [ { type: bold, offset: 41, length: 13 } ]
+          link_preview_options: { is_disabled: true }
+      answer:
+        ok: true
+        result:
+          message_id: 15
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+          date: 1806404401
+          edit_date: 1806404401
+          text: The parcel for Kim Example came back. We send it again.
+          entities: [ { type: bold, offset: 41, length: 13 } ]
+      repeats: true
+      takes: [ 400 ]
+      output: { message: "15", chat: "193005216" }
+    - title: the text beside a file
+      input: { chat: "193005216", message: "17", text: The new tour }
+      request: { method: POST, path: /editMessageText, body: { chat_id: "193005216", message_id: 17, text: The new tour, link_preview_options: { is_disabled: true } } }
+      status: 400
+      answer: { ok: false, error_code: 400, description: "Bad Request: there is no text in the message to edit" }
+      repeats: true
+      takes: [ 400 ]
+      then:
+        - request: { method: POST, path: /editMessageCaption, body: { chat_id: "193005216", message_id: 17, caption: The new tour } }
+          answer:
+            ok: true
+            result:
+              message_id: 17
+              from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+              chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+              date: 1806404401
+              edit_date: 1806404401
+              document: { file_name: tour.txt, mime_type: text/plain;charset=utf-8, file_id: made-up-file-46E3KSYWLKP2SLAWKAXB, file_unique_id: AQADL6SJPJF5, file_size: 9 }
+              caption: The new tour
+          repeats: true
+          takes: [ 400 ]
+      output: { message: "17", chat: "193005216" }
+  delete-message:
+    - input: { chat: "193005216", message: "19" }
+      request: { method: POST, path: /deleteMessage, body: { chat_id: "193005216", message_id: 19 } }
+      answer: { ok: true, result: true }
+      repeats: true
+      takes: [ 400 ]
+      written: { begun: true }
+      output: {}
+    - title: the second try, after the first one did nothing
+      input: { chat: "193005216", message: "21" }
+      request: { method: POST, path: /deleteMessage, body: { chat_id: "193005216", message_id: 21 } }
+      answer: { ok: true, result: true }
+      repeats: true
+      takes: [ 400 ]
+      known: { begun: true }
+      output: {}
+  forward-message:
+    - input: { chat: "-1001700000001", from: "193005216", message: "23", quiet: true }
+      request: { method: POST, path: /forwardMessage, body: { chat_id: "-1001700000001", from_chat_id: "193005216", message_id: 23, disable_notification: true } }
+      answer:
+        ok: true
+        result:
+          message_id: 24
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: -1001700000001, title: Drivers North, type: supergroup }
+          date: 1806404401
+          forward_origin: { type: user, sender_user: { id: 193005216, is_bot: false, first_name: Mia, last_name: Member, username: mia_made_up, language_code: en }, date: 1806404401 }
+          text: The gate is broken
+      output: { message: "24", chat: "-1001700000001", at: 2027-03-30T11:00:01Z }
+  pin-message:
+    - input: { chat: "-1001700000001", message: "26", quiet: true }
+      request: { method: POST, path: /pinChatMessage, body: { chat_id: "-1001700000001", message_id: 26, disable_notification: true } }
+      answer: { ok: true, result: true }
+      written: { begun: true }
+      output: { message: "26", chat: "-1001700000001" }
+    - title: the second try, after the first one did nothing
+      input: { chat: "-1001700000001", message: "28", quiet: true }
+      request: { method: GET, path: /getChat, query: { chat_id: "-1001700000001" } }
+      answer:
+        ok: true
+        result:
+          id: -1001700000001
+          title: Drivers North
+          type: supergroup
+          accent_color_id: 0
+          max_reaction_count: 11
+          description: Who drives where, and what is in the way
+          permissions: { can_send_messages: true, can_send_documents: true, can_send_photos: true, can_send_polls: true, can_invite_users: false, can_pin_messages: false, can_change_info: false }
+          slow_mode_delay: 10
+      then: [ { request: { method: POST, path: /pinChatMessage, body: { chat_id: "-1001700000001", message_id: 28, disable_notification: true } }, answer: { ok: true, result: true } } ]
+      known: { begun: true }
+      output: { message: "28", chat: "-1001700000001" }
+  unpin-message:
+    - input: { chat: "-1001700000001", message: "30" }
+      request: { method: POST, path: /unpinChatMessage, body: { chat_id: "-1001700000001", message_id: 30 } }
+      answer: { ok: true, result: true }
+      repeats: true
+      output: { message: "30", chat: "-1001700000001" }
+  send-poll:
+    - input: { chat: "-1001700000001", question: When do we load the truck?, choices: [ Monday, Tuesday ], showsNames: true, endsAt: 2027-04-01T16:00:00Z }
+      request:
+        method: POST
+        path: /sendPoll
+        body:
+          chat_id: "-1001700000001"
+          question: When do we load the truck?
+          options: [ { text: Monday }, { text: Tuesday } ]
+          is_anonymous: false
+          allows_multiple_answers: false
+          close_date: 1806595200
+      answer:
+        ok: true
+        result:
+          message_id: 32
+          from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          chat: { id: -1001700000001, title: Drivers North, type: supergroup }
+          date: 1806404401
+          poll:
+            id: "5400000000236428601"
+            question: When do we load the truck?
+            options: [ { persistent_id: 5400000000236428601-0, text: Monday, voter_count: 0 }, { persistent_id: 5400000000236428601-1, text: Tuesday, voter_count: 0 } ]
+            total_voter_count: 0
+            is_closed: false
+            is_anonymous: false
+            type: regular
+            allows_multiple_answers: false
+            allows_revoting: true
+            members_only: false
+            close_date: 1806595200
+      output: { message: "32", chat: "-1001700000001", at: 2027-03-30T11:00:01.000Z, poll: "5400000000236428601" }
+  read-poll:
+    - input: { poll: "5400000000407902921" }
+      request: { method: GET, path: /getUpdates, query: { limit: "100", allowed_updates: '["poll","poll_answer","callback_query"]' } }
+      answer:
+        ok: true
+        result:
+          - update_id: 900000034
+            poll:
+              id: "5400000000407902921"
+              question: When do we load the truck?
+              options:
+                - { persistent_id: 5400000000407902921-0, text: Monday, voter_count: 0 }
+                - { persistent_id: 5400000000407902921-1, text: Tuesday, voter_count: 1 }
+                - { persistent_id: 5400000000407902921-2, text: Wednesday, voter_count: 0 }
+              total_voter_count: 1
+              is_closed: false
+              is_anonymous: false
+              type: regular
+              allows_multiple_answers: false
+              allows_revoting: true
+              members_only: false
+          - update_id: 900000035
+            poll_answer:
+              poll_id: "5400000000407902921"
+              user: { id: 193005216, is_bot: false, first_name: Mia, last_name: Member, username: mia_made_up, language_code: en }
+              option_ids: [ 1 ]
+              option_persistent_ids: [ 5400000000407902921-1 ]
+          - update_id: 900000036
+            poll:
+              id: "5400000000407902921"
+              question: When do we load the truck?
+              options:
+                - { persistent_id: 5400000000407902921-0, text: Monday, voter_count: 0 }
+                - { persistent_id: 5400000000407902921-1, text: Tuesday, voter_count: 2 }
+                - { persistent_id: 5400000000407902921-2, text: Wednesday, voter_count: 0 }
+              total_voter_count: 2
+              is_closed: false
+              is_anonymous: false
+              type: regular
+              allows_multiple_answers: false
+              allows_revoting: true
+              members_only: false
+          - update_id: 900000037
+            poll_answer:
+              poll_id: "5400000000407902921"
+              user: { id: 725473278, is_bot: false, first_name: Eddie, last_name: Editor, username: eddie_made_up, language_code: en }
+              option_ids: [ 1 ]
+              option_persistent_ids: [ 5400000000407902921-1 ]
+      takes: [ 409 ]
+      output:
+        isHeard: true
+        poll: "5400000000407902921"
+        question: When do we load the truck?
+        isOver: false
+        voters: 2
+        choices: [ { choice: Monday, votes: 0 }, { choice: Tuesday, votes: 2 }, { choice: Wednesday, votes: 0 } ]
+        answers: [ { person: "193005216", name: Mia Member, choices: [ Tuesday ] }, { person: "725473278", name: Eddie Editor, choices: [ Tuesday ] } ]
+    - title: nobody has voted
+      input: { poll: "5400000000602541251" }
+      request: { method: GET, path: /getUpdates, query: { limit: "100", allowed_updates: '["poll","poll_answer","callback_query"]' } }
+      answer: { ok: true, result: [] }
+      takes: [ 409 ]
+      output: { isHeard: false, poll: "5400000000602541251", question: null, isOver: null, voters: null, choices: [], answers: [] }
+  end-poll:
+    - input: { chat: "-1001700000001", message: "38" }
+      request: { method: POST, path: /stopPoll, body: { chat_id: "-1001700000001", message_id: 38 } }
+      answer:
+        ok: true
+        result:
+          id: "5400000000101670813"
+          question: When do we load the truck?
+          options:
+            - { persistent_id: 5400000000101670813-0, text: Monday, voter_count: 0 }
+            - { persistent_id: 5400000000101670813-1, text: Tuesday, voter_count: 1 }
+            - { persistent_id: 5400000000101670813-2, text: Wednesday, voter_count: 0 }
+          total_voter_count: 1
+          is_closed: true
+          is_anonymous: false
+          type: regular
+          allows_multiple_answers: false
+          allows_revoting: true
+          members_only: false
+      output:
+        poll: "5400000000101670813"
+        question: When do we load the truck?
+        isOver: true
+        voters: 1
+        choices: [ { choice: Monday, votes: 0 }, { choice: Tuesday, votes: 1 }, { choice: Wednesday, votes: 0 } ]
+  send-choices:
+    - input:
+        chat: "193005216"
+        text: The parcel for Kim Example came back. What shall happen?
+        choices: [ { choice: send-again, title: Send again }, { choice: money-back, title: Money back } ]
+      request: { method: GET, path: /getWebhookInfo }
+      answer: { ok: true, result: { url: "", has_custom_certificate: false, pending_update_count: 2, max_connections: 40, ip_address: 127.0.0.1 } }
+      then:
+        - request:
+            method: POST
+            path: /sendMessage
+            body:
+              chat_id: "193005216"
+              text: The parcel for Kim Example came back. What shall happen?
+              link_preview_options: { is_disabled: true }
+              reply_markup: { inline_keyboard: [ [ { text: Send again, callback_data: choice:send-again }, { text: Money back, callback_data: choice:money-back } ] ] }
+          answer:
+            ok: true
+            result:
+              message_id: 40
+              from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+              chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+              date: 1806404401
+              text: The parcel for Kim Example came back. What shall happen?
+              reply_markup: { inline_keyboard: [ [ { text: Send again, callback_data: choice:send-again }, { text: Money back, callback_data: choice:money-back } ] ] }
+      output: { message: "40", chat: "193005216", at: 2027-03-30T11:00:01.000Z }
+  read-choice:
+    - input: { chat: "193005216", message: "42" }
+      request: { method: GET, path: /getUpdates, query: { limit: "100", allowed_updates: '["poll","poll_answer","callback_query"]' } }
+      answer:
+        ok: true
+        result:
+          - update_id: 900000048
+            callback_query:
+              id: "2615705099088"
+              from: { id: 193005216, is_bot: false, first_name: Mia, last_name: Member, username: mia_made_up, language_code: en }
+              message:
+                message_id: 42
+                from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+                chat: { id: 193005216, first_name: Mia, last_name: Member, username: mia_made_up, type: private }
+                date: 1806404401
+                text: The parcel for Kim Example came back. What shall happen?
+                reply_markup: { inline_keyboard: [ [ { text: Send again, callback_data: choice:send-again }, { text: Money back, callback_data: choice:money-back } ] ] }
+              chat_instance: "178892654"
+              data: choice:send-again
+      takes: [ 409 ]
+      output: { isAnswered: true, choice: send-again, person: "193005216", name: Mia Member, all: [ { choice: send-again, person: "193005216", name: Mia Member } ] }
+    - title: nobody has pressed
+      input: { chat: "193005216", message: "44" }
+      request: { method: GET, path: /getUpdates, query: { limit: "100", allowed_updates: '["poll","poll_answer","callback_query"]' } }
+      answer: { ok: true, result: [] }
+      takes: [ 409 ]
+      output: { isAnswered: false, choice: null, person: null, name: null, all: [] }
+  read-chat-facts:
+    - input: { chat: "-1001700000001" }
+      request: { method: GET, path: /getChat, query: { chat_id: "-1001700000001" } }
+      answer:
+        ok: true
+        result:
+          id: -1001700000001
+          title: Drivers North
+          type: supergroup
+          accent_color_id: 0
+          max_reaction_count: 11
+          description: Who drives where, and what is in the way
+          permissions: { can_send_messages: true, can_send_documents: true, can_send_photos: true, can_send_polls: true, can_invite_users: false, can_pin_messages: false, can_change_info: false }
+          slow_mode_delay: 10
+          pinned_message:
+            message_id: 46
+            from: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+            chat: { id: -1001700000001, title: Drivers North, type: supergroup }
+            date: 1806404401
+            poll:
+              id: "5400000000464735955"
+              question: When do we load the truck?
+              options:
+                - { persistent_id: 5400000000464735955-0, text: Monday, voter_count: 0 }
+                - { persistent_id: 5400000000464735955-1, text: Tuesday, voter_count: 0 }
+                - { persistent_id: 5400000000464735955-2, text: Wednesday, voter_count: 0 }
+              total_voter_count: 0
+              is_closed: false
+              is_anonymous: false
+              type: regular
+              allows_multiple_answers: false
+              allows_revoting: true
+              members_only: false
+      then:
+        - request: { method: GET, path: /getMe }
+          answer:
+            ok: true
+            result:
+              id: 700000001
+              is_bot: true
+              first_name: Nexgile Agents
+              username: nexgile_agents_bot
+              can_join_groups: true
+              can_read_all_group_messages: false
+              supports_inline_queries: false
+        - request: { method: GET, path: /getChatMember, query: { chat_id: "-1001700000001", user_id: "700000001" } }
+          answer:
+            ok: true
+            result:
+              status: administrator
+              user: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+              can_be_edited: false
+              is_anonymous: false
+              can_delete_messages: true
+              can_invite_users: true
+              can_pin_messages: true
+              can_change_info: true
+              can_restrict_members: true
+              can_promote_members: true
+              can_manage_chat: true
+      output:
+        chat: "-1001700000001"
+        kind: supergroup
+        name: Drivers North
+        about: Who drives where, and what is in the way
+        userName: null
+        hasTopics: false
+        pinned: { message: "46", text: When do we load the truck? }
+        secondsBetween: 10
+        membersMay: [ write, send_files, send_pictures, send_polls ]
+        botIs: administrator
+        botMay: [ delete, invite, pin, change_chat, remove_people, name_administrators ]
+  list-admins:
+    - input: { chat: "-1001700000001" }
+      request: { method: GET, path: /getChatAdministrators, query: { chat_id: "-1001700000001", return_bots: "true" } }
+      answer:
+        ok: true
+        result:
+          - status: creator
+            user: { id: 101273357, is_bot: false, first_name: Olivia, last_name: Owner, username: olivia_made_up, language_code: en }
+            is_anonymous: false
+            custom_title: Head of drivers
+          - status: administrator
+            user: { id: 761961483, is_bot: false, first_name: Adam, last_name: Admin, username: adam_made_up, language_code: en }
+            can_be_edited: false
+            is_anonymous: false
+            can_delete_messages: true
+            can_invite_users: true
+            can_pin_messages: true
+            can_change_info: false
+            can_restrict_members: false
+            can_promote_members: false
+            can_manage_chat: true
+          - status: administrator
+            user: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+            can_be_edited: false
+            is_anonymous: false
+            can_delete_messages: true
+            can_invite_users: true
+            can_pin_messages: true
+            can_change_info: true
+            can_restrict_members: true
+            can_promote_members: true
+            can_manage_chat: true
+      output:
+        - { person: "101273357", name: Olivia Owner, title: Head of drivers, isOwner: true, isBot: false, may: [ delete, invite, pin, change_chat, remove_people, name_administrators ] }
+        - { person: "761961483", name: Adam Admin, title: null, isOwner: false, isBot: false, may: [ delete, invite, pin ] }
+        - { person: "700000001", name: Nexgile Agents, title: null, isOwner: false, isBot: true, may: [ delete, invite, pin, change_chat, remove_people, name_administrators ] }
+  count-members:
+    - input: { chat: "-1001700000001" }
+      request: { method: GET, path: /getChatMemberCount, query: { chat_id: "-1001700000001" } }
+      answer: { ok: true, result: 7 }
+      output: { members: 7 }
+  make-invitation:
+    - input: { chat: "-1001700000001", name: For Kim, endsAt: 2027-03-31T18:00:00Z, most: 1 }
+      request: { method: POST, path: /createChatInviteLink, body: { chat_id: "-1001700000001", name: For Kim, expire_date: 1806516000, member_limit: 1 } }
+      answer:
+        ok: true
+        result:
+          invite_link: https://t.me/+GUKQTJFLNWWEWEQE
+          creator: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          creates_join_request: false
+          is_primary: false
+          is_revoked: false
+          name: For Kim
+          expire_date: 1806516000
+          member_limit: 1
+      output: { link: https://t.me/+GUKQTJFLNWWEWEQE, chat: "-1001700000001", endsAt: 2027-03-31T18:00:00.000Z, most: 1 }
+  end-invitation:
+    - input: { chat: "-1001700000001", link: https://t.me/+L898LSPYUZAGTFT9 }
+      request: { method: POST, path: /revokeChatInviteLink, body: { chat_id: "-1001700000001", invite_link: https://t.me/+L898LSPYUZAGTFT9 } }
+      answer:
+        ok: true
+        result:
+          invite_link: https://t.me/+L898LSPYUZAGTFT9
+          creator: { id: 700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot }
+          creates_join_request: false
+          is_primary: false
+          is_revoked: true
+          member_limit: 1
+      repeats: true
+      output: {}
 
 tasks:
   - { language: en, text: what is the name of this Telegram group, finds: read-chat }
@@ -37,3 +614,39 @@ tasks:
   - { language: en, text: notify somebody on the phone, finds: send-message }
   - { language: de, text: Dem Fahrer Bescheid geben, finds: send-message }
   - { language: de, text: Schreib der Gruppe eine Nachricht, finds: send-message }
+  - { language: en, text: send the driver the PDF with the tour, finds: send-file }
+  - { language: de, text: Schick dem Fahrer die Rechnung als Datei, finds: send-file }
+  - { language: en, text: show the group a photo of the damage, finds: send-picture }
+  - { language: de, text: Ein Foto in die Gruppe senden, finds: send-picture }
+  - { language: en, text: send the meeting point as a place on the map, finds: send-place }
+  - { language: de, text: Dem Fahrer den Lieferort auf der Karte schicken, finds: send-place }
+  - { language: en, text: correct the text of a message that was sent, finds: change-message }
+  - { language: de, text: Eine gesendete Nachricht korrigieren, finds: change-message }
+  - { language: en, text: take a message back that went to the wrong chat, finds: delete-message }
+  - { language: de, text: Eine Nachricht wieder entfernen, finds: delete-message }
+  - { language: en, text: pass this message on to another group, finds: forward-message }
+  - { language: de, text: Die Nachricht an die andere Gruppe weiterleiten, finds: forward-message }
+  - { language: en, text: keep the message at the top of the group, finds: pin-message }
+  - { language: de, text: Die Nachricht oben im Chat anheften, finds: pin-message }
+  - { language: en, text: the pinned message shall no longer stand at the top, finds: unpin-message }
+  - { language: de, text: Die angeheftete Nachricht lösen, finds: unpin-message }
+  - { language: en, text: let the group vote on a date, finds: send-poll }
+  - { language: de, text: Die Gruppe über einen Termin abstimmen lassen, finds: send-poll }
+  - { language: en, text: who has voted in the poll so far, finds: read-poll }
+  - { language: de, text: Wie steht die Umfrage gerade, finds: read-poll }
+  - { language: en, text: close the poll and tell me the result, finds: end-poll }
+  - { language: de, text: Die Abstimmung beenden und das Ergebnis holen, finds: end-poll }
+  - { language: en, text: ask the driver something with buttons to press, finds: send-choices }
+  - { language: de, text: Eine Frage mit Knöpfen stellen, finds: send-choices }
+  - { language: en, text: which button did the person press, finds: read-choice }
+  - { language: de, text: Welcher Knopf wurde gedrückt, finds: read-choice }
+  - { language: en, text: what is this group about and what is pinned there, finds: read-chat-facts }
+  - { language: de, text: Darf der Bot in der Gruppe Nachrichten anheften, finds: read-chat-facts }
+  - { language: en, text: who are the administrators of the group, finds: list-admins }
+  - { language: de, text: Wer leitet die Telegram-Gruppe, finds: list-admins }
+  - { language: en, text: how many people are in the group, finds: count-members }
+  - { language: de, text: Wie viele Mitglieder hat die Gruppe, finds: count-members }
+  - { language: en, text: make a link so that Kim can join the group, finds: make-invitation }
+  - { language: de, text: Jemanden mit einem Link in die Gruppe einladen, finds: make-invitation }
+  - { language: en, text: the invitation link shall no longer work, finds: end-invitation }
+  - { language: de, text: Den Link der Einladung sperren, finds: end-invitation }
