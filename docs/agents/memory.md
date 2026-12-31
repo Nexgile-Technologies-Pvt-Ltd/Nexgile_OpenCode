@@ -189,7 +189,7 @@ As an API: `GET` and `POST /api/v1/areas/{area}/memory-old-kinds`.
 A CRM, a contract system or a tool for the staff knows things that an agent should know in its next case: that this customer has 30 days to pay, that this colleague is on leave. In an area with the part `memory` such a program writes them into the memory by itself, finds what is there, changes it and deletes it.
 
 - **An entry belongs to somebody, not to one agent.** Its `owner` is `{ "customer": "cus-1001" }`, `{ "person": "kim@example.com" }`, `{ "case": "credit-8817" }` or `{ "area": true }`. Every agent of the area whose memory is about the same one gets the entry with `recall`, beside what it remembers by itself. It cannot change it.
-- **It says what it is and where it is from**: `kind` is one of the [kinds](#what-an-entry-is-and-how-much-it-weighs) of the area. `source` is the system that knows it, such as `CRM`, `at` the day since when it is so, and `until` the day on which it ends. The [page Memory](#how-it-grows-and-what-nobody-uses) shows "CRM, 4 Jan 2027".
+- **It says what it is and where it is from**: `kind` is one of the [kinds](#what-an-entry-is-and-how-much-it-weighs) of the area. `source` is the system that knows it, such as `CRM`, `at` the day since when it is so, and `until` the day on which it ends, both as a time such as `2027-01-31T08:00:00Z`. The [page Memory](#how-it-grows-and-what-nobody-uses) shows "CRM, 4 Jan 2027".
 - **It has the key of the program.** The same `key` of the same `source` is the same entry, however often it is sent, also twice at the same moment. With another text it becomes the next version of this entry, and what stood there before stays readable.
 
 ```sh
