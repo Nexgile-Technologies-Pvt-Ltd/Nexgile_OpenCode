@@ -72,6 +72,7 @@ export const SPENDING: SpendingTable = {
     'threads:getProject': null,
     'threads:sendToThread': 'cloud_run',
   },
+  previews: { 'previews:describe': null },
   'cowork-doors': {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',
