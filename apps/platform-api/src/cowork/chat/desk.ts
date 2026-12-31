@@ -12,6 +12,7 @@ import { type Button, type Channel, type ChannelEvent, ChannelProblem, codeIn, p
 import { COWORK_THREAD_LIMITS as L } from '@nexgile/platform-client'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
+import { isOwnBudget } from '../../modules/usage/budget-gate.ts'
 import { checkedFiles, type DoorCaller, mayWork, type OutsideFileInput, sendMessage, startThread, stopThread } from '../threads/service.ts'
 import { hasEnded, readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { nameOfOrg, offerLink, takeCode } from './accounts.ts'
@@ -298,7 +299,8 @@ async function refused(d: Desk, error: unknown): Promise<boolean> {
   if (!isApiError(error)) return false
   const reason = (error.details as { reason?: string } | undefined)?.reason
   const text =
-    error.code === 'quota_exceeded' || error.code === 'rate_limited' ? WORDS.limits
+    isOwnBudget(error) ? WORDS.budget
+    : error.code === 'quota_exceeded' || error.code === 'rate_limited' ? WORDS.limits
     : reason === 'too_many_waiting' ? WORDS.too_many_waiting
     : error.code === 'validation_failed' ? WORDS.too_long
     : error.code === 'forbidden' || error.code === 'not_found' ? WORDS.not_there

@@ -28,6 +28,8 @@ A new address that belongs to a door goes into its first line. A new door gets a
 build it tries it, and writes what they tried and when. The test takes "nobody yet" only for a door that has a switch, and only while that switch is off by
 default. **Open** names every issue that is not repaired; with one of the two highest [severities](vulnerability-management.md#severity) the switch stays off.
 
+A new door also gets a column in [Forbidden things, through each door](doors-and-rules.md), or says there why nothing that a company forbids can be had through it.
+
 What to try at each door: another organisation; a person who left; a stolen link, token, cookie or certificate; orders inside texts; addresses that lead inside; files that are links;
 an old version of a call; two at the same moment; too much of everything; and the door while a part of the platform stands still.
 

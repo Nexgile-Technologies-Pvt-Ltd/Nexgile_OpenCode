@@ -31,7 +31,7 @@ in a private repository they read one line that says so, and in a public one the
 
 The work has the rights and the limits of a person in Nexgile:
 
-1. the person whose account at the host is linked in Nexgile (**Account**, **Git accounts**). They need a role that may work, such as editor;
+1. the person whose account at the host is linked in Nexgile (**Account**, **Git accounts**). They need the right [Start threads](roles.md#the-rights), as an editor has it;
 2. else the person whom an owner or admin named for the repository, when the organisation does not know the writer;
 3. else nobody: the answer says how to link the account.
 

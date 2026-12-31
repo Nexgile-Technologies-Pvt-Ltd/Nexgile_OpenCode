@@ -103,7 +103,6 @@ import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-r
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
 import { turnHidesArgument, turnHidesTool } from '../agent-turn.ts'
 import { allowedToolsOf, clientMayCall, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, keptForAgent, OPENED_FOR_A_TURN, REPORT_DIFFERENCE, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS, SYSTEM_TOOL } from '../client-tools.ts'
-import { THREADS_OFF } from '../cowork/scopes.ts'
 import { registerCoworkMcpTools } from '../cowork/tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
@@ -495,7 +494,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
     coworkOff(name)
-      ? THREADS_OFF
+      ? ctx.codeThreads!.without
       : !listedWhenOn(name)
       ? null
       : workflowsOff(name)

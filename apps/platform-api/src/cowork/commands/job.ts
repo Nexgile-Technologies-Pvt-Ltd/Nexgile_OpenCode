@@ -36,6 +36,7 @@ import { HostTrouble, type HostComment, type HostWriter, type PullRequestData } 
 import { hostOf, pullRequestUrl } from '../../review/hosts.ts'
 import { azureThreadOf } from '../../review/hosts/azure-devops.ts'
 import { enqueuePullRequestJob as enqueueReview } from '../../review/pull-request-job.ts'
+import { MAY_NOT_START } from '../../review/texts.ts'
 import { startThread, stopAtDoor } from '../threads/service.ts'
 import { hasEnded, linkOf, readThreadRow } from '../threads/store.ts'
 import { commandHostOf, type CommandHost, type CommentAt } from './host.ts'
@@ -195,13 +196,13 @@ async function run(env: CommandsEnv, ctx: Pick<JobContext, 'jobId'>, a: Asked, c
 async function actorOf(env: CommandsEnv, a: Asked): Promise<string> {
   const { person, repository, orgId } = a
   if (person) {
-    if (!memberAllows(person.who, 'workspace.create')) throw new Refused('You may only read in this organisation of Nexgile: ask somebody who may work there')
+    if (!memberAllows(person.who, 'cowork.threads.start')) throw new Refused(MAY_NOT_START)
     return person.userId
   }
   const { actsFor } = repository
   if (actsFor) {
     const who = await env.db.withOrg(orgId, (tx) => standingIn(tx, actsFor), { name: 'comment_commands.acts_for' })
-    if (who && memberAllows(who, 'workspace.create')) return actsFor
+    if (who && memberAllows(who, 'cowork.threads.start')) return actsFor
   }
   if (repository.isRelayed) throw new Refused('Nexgile does not know who you are. An owner or admin can name the person for whom such commands work (Settings, Git)')
   const [how, page] = await howToLink(env, orgId, a, false)

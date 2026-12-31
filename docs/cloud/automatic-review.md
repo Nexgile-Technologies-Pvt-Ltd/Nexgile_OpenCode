@@ -170,7 +170,7 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
 - Nexgile puts eyes at the comment that it read, where the host has them, and answers once in the conversation. That answer changes: an agent works on it, it needs a
   person, it is finished and the repair is there, or why it was not repaired.
 - Whoever writes `/nexgile fix` needs the right to write to the repository, where the host tells Nexgile who has it, and their account there linked in Nexgile
-  (**Account**, **Git accounts**), with the role of an editor or above. Without the right there is no answer: on a public repository anybody can write there.
+  (**Account**, **Git accounts**), with the right [Start threads](roles.md#the-rights), as an editor has it. Without the right to write there is no answer: on a public repository anybody can write there.
   An organisation links accounts of a server of its own only after an administrator registered Nexgile there. Until then, and at a server behind a relay, the
   button in Nexgile does the same.
 - At GitLab, Azure DevOps and Bitbucket the webhook needs one more event for an answer at once, for comments. Without it the next look finds the comment.
