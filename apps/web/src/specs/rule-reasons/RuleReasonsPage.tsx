@@ -197,7 +197,7 @@ function Head({ reasons, canCompare, busy, onCompare, onReport }: { reasons: Rul
   const count = reasons.rules.all - reasons.rules.waiting
   return (
     <div className="reasons-head">
-      <p data-reasons-compared={count}>{things === '' ? t('specs.ruleReasons.comparedNothing') : t(reasons.wishes.tickets + reasons.wishes.requests + reasons.wishes.changes === 1 ? 'specs.ruleReasons.comparedOne' : 'specs.ruleReasons.compared', { things, count, number: formatNumber(count, { locale }) })}</p>
+      <p data-reasons-compared={count}>{things === '' ? (reasons.check?.state === 'reading' ? null : t('specs.ruleReasons.comparedNothing')) : t(reasons.wishes.tickets + reasons.wishes.requests + reasons.wishes.changes === 1 ? 'specs.ruleReasons.comparedOne' : 'specs.ruleReasons.compared', { things, count, number: formatNumber(count, { locale }) })}</p>
       <div>
         {canCompare && !isAtWork(reasons.check) && <SecondaryButton className="gap-2" disabled={busy !== null} onClick={onCompare} data-reasons-compare=""><RefreshCw aria-hidden="true" className="size-4 shrink-0" />{t('specs.ruleReasons.compare.again')}</SecondaryButton>}
         <SecondaryButton className="gap-2" disabled={busy !== null} onClick={onReport} data-reasons-report=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(busy === 'report' ? 'specs.ruleReasons.reportBusy' : 'specs.ruleReasons.report')}</SecondaryButton>

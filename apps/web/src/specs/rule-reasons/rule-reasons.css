@@ -48,6 +48,7 @@
 .reasons-table { width: 100%; border-collapse: collapse; text-align: start; font-size: var(--fs-label-sm); }
 .reasons-table :is(th, td) { padding: .4375rem .5rem; text-align: start; vertical-align: middle; }
 .reasons-table th { color: var(--text-secondary); font-weight: 500; }
+.reasons-table :is(th, td).reasons-why { min-width: 8.5rem; }
 .reasons-table tr { border-block-end: 1px solid var(--border); }
 .reasons-table tbody tr { scroll-margin-block: 1rem 6rem; }
 .reasons-table tbody tr[data-open] { background: var(--accent-tint); }
@@ -74,7 +75,7 @@
   .reasons-table tbody tr:not(:has(.reasons-tick)) { grid-template-columns: 0 minmax(0, 1fr) auto; column-gap: 0; }
   .reasons-table td { display: block; padding: .0625rem 0; }
   .reasons-table .reasons-tick { grid-row: 1 / span 3; width: 1rem; }
-  .reasons-table .reasons-wide { grid-column: 2 / -1; }
+  .reasons-table .reasons-wide { min-width: 0; grid-column: 2 / -1; }
   .reasons-table td.reasons-fits { grid-column: 2; }
   .reasons-table td.reasons-since { grid-column: 3; text-align: end; }
   .reasons-table td:empty:not(.reasons-tick) { display: none; }

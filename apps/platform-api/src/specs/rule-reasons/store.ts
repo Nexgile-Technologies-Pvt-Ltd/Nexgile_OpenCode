@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { RuleReasonCheckState, RuleReasonDecision, RuleReasonPause, RuleWishKind, RuleWishOutcome } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import type { CheckableRule } from '../rule-certainty.ts'
 
 /** What is read next: the tickets, the change requests of Knowledge, the merged work, the history of the rules' lines; `over`: it is compared. */
 export type Turn = 'tickets' | 'requests' | 'changes' | 'lines' | 'over'
@@ -257,6 +258,10 @@ export async function ruleRows(tx: OrgTx, projectId: string): Promise<Map<string
     from rule_reason_rules where org_id = ${tx.orgId} and project_id = ${projectId}`
   return new Map(rows.map((r) => [r.ruleId, r]))
 }
+
+/** Whether a rule rests on lines of code, and whether the history was not yet asked who wrote these. */
+export const hasLines = (rule: Pick<CheckableRule, 'anchor' | 'pieces'>): boolean => rule.anchor !== null && rule.pieces > 0
+export const asksForLines = (rule: Pick<CheckableRule, 'evidenceKey'>, row: Pick<RuleRow, 'commits' | 'evidenceKey'> | undefined): boolean => row?.commits == null || row.evidenceKey !== rule.evidenceKey
 
 export async function writeRules(tx: OrgTx, projectId: string, rows: readonly RuleRow[]): Promise<void> {
   for (let i = 0; i < rows.length; i += 500) {

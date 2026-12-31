@@ -535,6 +535,23 @@ describe('when something fails', () => {
     expect(await r.about(s, LIMIT)).toMatchObject({ state: 'reason', since: null, pairs: [{ files: ['limit.ts'], lines: false }] })
   })
 
+  test('while the history of the lines is read, the page tells of how many rules, and of nothing before and after', async () => {
+    const seen: unknown[] = []
+    const s = await r.scene([
+      ...Array.from({ length: 45 }, (_, i) => ({ text: `Shelf ${i + 1} of the hall holds at most ${i + 20} boxes.`, code: { path: 'src/basket/limit.ts', from: 10 + i, to: 12 + i } })),
+      { text: 'Nobody works in the hall on Sundays.' },
+    ])
+    let asked = 0
+    r.x.onRunner = async (channel) => {
+      if (channel === 'codeHistory:merged') seen.push((await r.get(s)).check!.lines)
+      if (channel === 'codeHistory:lines' && asked++ % 30 === 0) seen.push((await r.get(s)).check!.lines)
+      return undefined
+    }
+    await r.whole(s)
+    expect(seen).toEqual([null, { done: 0, all: 45 }, { done: 30, all: 45 }])
+    expect((await r.get(s)).check!.lines).toBeNull()
+  })
+
   test('the budget: it pauses before it costs more, says so, and goes on with a new one', async () => {
     r.x.costUsd = 0.045
     const s = await r.scene(Array.from({ length: 45 }, (_, i) => ({ text: `The reminder about an unpaid bill number ${i + 1} goes out after ${i + 1} weeks.` })))

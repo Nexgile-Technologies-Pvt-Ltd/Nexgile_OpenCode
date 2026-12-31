@@ -82,7 +82,7 @@ export function addUsage(spent: Spent, usage: Usage | null, prices: { input: num
 }
 
 /**
- * How the questions begin of the jobs that ask for no thinking (`thinking: 'off'`: `specs/recovery/reading-kind.ts`, `specs/depth/check-kind.ts`). To a connection of DeepSeek
+ * How the questions begin of the jobs that ask for no thinking (`thinking: 'off'`: `specs/recovery/reading-kind.ts`, `specs/depth/check-kind.ts`, `specs/rule-reasons/kind.ts`). To a connection of DeepSeek
  * itself the product says that; the stack's connection is one to a server of one's own, which has no field for it, and there the model thinks for
  * minutes and three times the money. So it is said here, and what is measured is what a customer gets.
  */
@@ -96,6 +96,7 @@ export const WITHOUT_THINKING = [
   '# Specs agent job: do these sources say the same?',
   '# Specs agent job: where does each note belong?',
   '# Specs agent job: close the gaps of a page of requirements',
+  '# Specs agent job: which ticket is the reason of a rule?',
 ] as const
 /** Jobs that think in their answer instead (`specs/meetings`, and the old rules of `specs/value-changes`): the words with which their questions say so. These have the tools of Specs. */
 const THINKS_IN_ANSWER = ['`talked` is where you think before you decide', '`relies` and `looked` are where you think before you decide', '`looked` is where you think before you decide'] as const

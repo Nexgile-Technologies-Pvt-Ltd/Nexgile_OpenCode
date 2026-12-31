@@ -59,7 +59,7 @@ export function ReasonsTable({ rows, caption, orgSlug, projectKey, openId, onOpe
             </th>
           )}
           <th scope="col">{t('specs.ruleReasons.column.rule')}</th>
-          <th scope="col">{t('specs.ruleReasons.column.reason')}</th>
+          <th scope="col" className="reasons-why">{t('specs.ruleReasons.column.reason')}</th>
           <th scope="col">{t('specs.ruleReasons.column.fits')}</th>
           <th scope="col">{t('specs.ruleReasons.column.since')}</th>
         </tr>
@@ -81,7 +81,7 @@ export function ReasonsTable({ rows, caption, orgSlug, projectKey, openId, onOpe
                   <span {...nameProps(row.text, 200)} />
                 </button>
               </td>
-              <td className="reasons-wide wrap-anywhere">
+              <td className="reasons-wide reasons-why wrap-anywhere">
                 {row.best ? (
                   <>
                     <WishName wish={row.best.wish} orgSlug={orgSlug} projectKey={projectKey} />

@@ -8,6 +8,7 @@ import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/sch
 import { buildMeetingCasesPrompt } from '../../packages/spec-model/src/meeting-cases.ts'
 import { buildMeetingPointsPrompt } from '../../packages/spec-model/src/meeting-points.ts'
 import { buildComparePrompt, buildReadPartPrompt, buildTreePrompt, buildTreeRepairPrompt } from '../../packages/spec-model/src/product-reading.ts'
+import { buildRuleFitsPrompt } from '../../packages/spec-model/src/rule-reasons-prompt.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, isOfOtherPlan, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
 import { buildOrKeep, imageBuildEnv, proxyCaDockerfile, stackStep } from '../oss-harness/machine.ts'
@@ -213,6 +214,8 @@ describe('the recorder', () => {
       buildTreePrompt({ findings: [], pages: [], folders: [], repositories: [], language }),
       buildTreeRepairPrompt({ tree: { features: [], shared: [], leftOut: [] } as never, names: [], without: [], language }),
       buildComparePrompt({ features: [], language }),
+      // SOU-5
+      buildRuleFitsPrompt({ rules: [], wishes: [] }),
     ]
     for (const question of questions) {
       expect(sent(question)).toEqual({ type: 'disabled' })

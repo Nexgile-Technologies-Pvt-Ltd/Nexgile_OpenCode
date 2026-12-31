@@ -131,7 +131,9 @@ export function stateWords({ check, rules }: Pick<RuleReasons, 'check' | 'rules'
     case undefined:
       return null
     case 'reading':
-      return { key: 'specs.ruleReasons.state.reading' }
+      return check.lines === null
+        ? { key: 'specs.ruleReasons.state.reading' }
+        : { key: 'specs.ruleReasons.state.readingLines', values: { count: check.lines.all, done: n(check.lines.done), all: n(check.lines.all) } }
     case 'running':
       return { key: 'specs.ruleReasons.state.running', values: { done: n(rules.all - rules.waiting), all: n(rules.all) } }
     case 'paused':

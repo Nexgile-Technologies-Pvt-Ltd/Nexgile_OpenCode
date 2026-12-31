@@ -69,7 +69,7 @@ export function CompareState(props: Props) {
         {check.state === 'paused' && check.error !== null && <JobTrouble projectId={projectId} errorCode={check.error} at={check.startedAt} />}
         {check.notRead.length > 0 && <p className="text-label-sm wrap-anywhere" data-reasons-not-read={check.notRead.length}>{t('specs.ruleReasons.state.notRead', { count: check.notRead.length, names: check.notRead.map((r) => r.repository).join(', ') })}</p>}
       </div>
-      {atWork && <progress className="reasons-progress" aria-label={t('specs.ruleReasons.state.label')} max={Math.max(rules.all, 1)} {...(check.state === 'running' ? { value: rules.all - rules.waiting } : {})} />}
+      {atWork && <progress className="reasons-progress" aria-label={t('specs.ruleReasons.state.label')} max={Math.max(check.lines?.all ?? rules.all, 1)} {...(check.lines ? { value: check.lines.done } : check.state === 'running' ? { value: rules.all - rules.waiting } : {})} />}
       {words && (
         <p className="text-label-sm text-muted-foreground" data-reasons-spent={check.spentUsd}>
           {isUnpriced ? null : <>{t('specs.ruleReasons.state.spent', { spent: usd(check.spentUsd), budget: usd(check.budgetUsd) })} </>}

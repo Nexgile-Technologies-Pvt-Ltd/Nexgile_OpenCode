@@ -35099,6 +35099,8 @@
   "specs.ruleReasons.state.notRead_one": "The history of {{names}} could not be read. Without it no lines of code are compared.",
   "specs.ruleReasons.state.notRead_other": "The history of {{count}} repositories could not be read: {{names}}. Without it no lines of code are compared.",
   "specs.ruleReasons.state.reading": "The tickets, the change requests and the history of the code are being read.",
+  "specs.ruleReasons.state.readingLines_one": "The history of the code is being read, to see who asked for the lines of each requirement: {{done}} of {{all}} requirement so far.",
+  "specs.ruleReasons.state.readingLines_other": "The history of the code is being read, to see who asked for the lines of each requirement: {{done}} of {{all}} requirements so far.",
   "specs.ruleReasons.state.running": "{{done}} of {{all}} requirements are compared. You can go on working meanwhile.",
   "specs.ruleReasons.state.spent": "{{spent}} of {{budget}} spent.",
   "specs.ruleReasons.state.startedBy": "Started by {{name}} on {{date}}.",

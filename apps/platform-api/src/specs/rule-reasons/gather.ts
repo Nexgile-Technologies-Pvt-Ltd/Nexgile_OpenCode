@@ -43,6 +43,8 @@ import { codeOfRule } from '../rule-why/store.ts'
 import type { RuleReasonsEnv } from './env.ts'
 import { rankRules } from './rank.ts'
 import {
+  asksForLines,
+  hasLines,
   putChanges,
   putRequests,
   putTickets,
@@ -73,8 +75,8 @@ const TRIES = 6
 /** Parts of merged work, and pages of pull requests, that one job reads before another goes on. */
 export const PARTS_PER_RUN = 20
 const WORKS_OF_PART = 300
-/** Rules whose lines one job asks about before another goes on. */
-const RULES_PER_RUN = 60
+/** Rules whose lines one job asks about before another goes on: about half a minute, after which the page tells how far it is. */
+const RULES_PER_RUN = 30
 /** How long the history of lines is asked in one comparison. */
 export const LINES_MS = 8 * 60_000
 /** Places of code of one rule that are looked up, and how long one may take. */
@@ -353,7 +355,7 @@ async function readLines(r: Reading): Promise<Went> {
     await r.inOrg('lines_over', (tx) => next(r, tx, 'over'))
     return 'on'
   }
-  const wanted = rules.filter((rule) => rule.anchor !== null && rule.pieces > 0 && (known.get(rule.id)?.commits == null || known.get(rule.id)!.evidenceKey !== rule.evidenceKey))
+  const wanted = rules.filter((rule) => hasLines(rule) && asksForLines(rule, known.get(rule.id)))
   if (wanted.length === 0 || readyFor.size === 0 || env.now() >= until) return over()
   let runner: HistoryRunner
   try {
