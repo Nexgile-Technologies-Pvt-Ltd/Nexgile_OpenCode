@@ -156,7 +156,7 @@ export const NOT: readonly NotByCode[] = [
   { name: 'Lists of demands and regulations that all projects are compared with', page: 'controls', why: 'they are read out of files, and a person goes through what was found in them', routes: ['specs.controlLists.create', 'specs.controlLists.delete'] },
   {
     name: 'What the page Benefit takes for the hours of one pull request, and whether it lists single people',
-    page: null,
+    page: 'benefit',
     why: 'every member is told which person switched on the list of single people, and the hours are an estimate that a person answers for',
     routes: ['benefit.settings.set'],
   },

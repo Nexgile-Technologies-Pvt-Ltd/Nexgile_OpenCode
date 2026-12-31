@@ -63,6 +63,8 @@ registerOrgSettingsPage({ id: 'own-computers', group: 'security', titleKey: 'web
 registerOrgSettingsPage({ id: 'api-tokens', group: 'security', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', load: () => import('./ApiTokensPage') })
 // Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).
 registerOrgSettingsPage({ id: 'usage', group: 'usage', titleKey: 'web.settings.usage.title', order: 80, load: () => import('./UsagePage') })
+// CTL-11: what agents have done, beside the work of people in the same repositories. Whoever may see the use of the organisation
+registerOrgSettingsPage({ id: 'benefit', group: 'usage', titleKey: 'web.benefit.title', order: 85, action: 'usage.read', flag: 'cloud.adoption_numbers', load: () => import('./BenefitPage') })
 registerOrgSettingsPage({ id: 'billing', group: 'usage', titleKey: 'web.settings.billing.title', order: 90, action: 'billing.manage', load: () => import('./BillingPage') })
 registerOrgSettingsPage({ id: 'audit', group: 'security', titleKey: 'web.settings.audit.title', order: 100, action: 'audit.read', load: () => import('./AuditPage') })
 // PLT-18: single sign-on (domains, identity providers, enforcement), owners only (`org.sso.manage`).

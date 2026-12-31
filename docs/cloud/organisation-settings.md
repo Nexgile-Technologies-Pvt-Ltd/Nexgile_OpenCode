@@ -18,7 +18,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | Code and agents | Workspaces, Environments, Machines, Databases, Git, AI, Automations, Chat programs, New parts of Studio, Design of emails |
 | Documents | Knowledge, Connections, Files nobody can read |
 | Security | Rule sets, Sign-in and data, Secrets, Cloud sign-in, Network access, API tokens, Audit log |
-| Usage | Usage and plan, Billing, Activity |
+| Usage | Usage and plan, Benefit, Billing, Activity |
 
 A group without a page that your role can see is not shown.
 
@@ -61,6 +61,7 @@ A group without a page that your role can see is not shown.
 | API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
 | Audit log | read, filter, export | as owner | for an [auditor](organisations-and-roles.md#auditors) | for an auditor |
 | Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
+| Benefit | what agents did beside the work of people, the two values for the hours, single people on and off | as owner | not shown | not shown |
 | Billing | the subscription, plans, billing email | not shown | not shown | not shown |
 | Activity | the organisation's activity, and the workspaces you can open | as owner | as owner | as owner |
 
@@ -365,6 +366,13 @@ and when the monthly limits reset. Owners and admins also see:
   as a bar chart of the day totals and a table, newest day first (the first 500 rows; the export has all).
 - **Export CSV** downloads `usage-<organisation>-<from>-<to>.csv` with every meter for those days; its first line is
   `day,meter,dimension,quantity`. If the export fails, the page says so with **Retry**.
+
+## Benefit
+
+Behind the switch `cloud.adoption_numbers` (off by default). Owners and admins see what agents have done, beside the work of people
+in the same repositories: how many people used one, the pull requests by week, how long until they were merged, what was changed or
+taken back afterwards, and the cost. What each number means and does not say, the hours as a calculation, the list of single people
+and the file are in [benefit.md](benefit.md).
 
 ## Billing
 
