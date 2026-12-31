@@ -21,9 +21,9 @@ describe('the part for requirements in full depth', () => {
   });
 
   it('leaves the text of before, byte for byte, while the switch is off', () => {
-    // the texts of version 6 and version 41, which had no such part. A new version of the rules for everybody changes these two on purpose
+    // the texts of version 6 and version 44 without the part. A new version of the rules for everybody changes these two on purpose
     expect(sha(skillTextInForce(textOf(REQUIREMENTS), textOf(REQUIREMENTS), false))).toBe('283cee2ccf4a5946715d52460552564d4f987c1910b276b48f9af5f6eb2e6f4c');
-    expect(sha(skillTextInForce(textOf(RECOVERY), textOf(RECOVERY), false))).toBe('e8d4897dbbb95badb51317af2d56277b21f8319a110a2488177d937cf5898de4');
+    expect(sha(skillTextInForce(textOf(RECOVERY), textOf(RECOVERY), false))).toBe('f58429ceaaa72e697744b2676f385a4abcbd54a5b34dafe17e628ba50f286618');
     // and every other skill as it is, with the switch or without
     for (const s of BUILTIN_SKILLS.filter((k) => ![REQUIREMENTS, RECOVERY].includes(k.source))) {
       const text = skillInstructionsOf(s.markdown);
