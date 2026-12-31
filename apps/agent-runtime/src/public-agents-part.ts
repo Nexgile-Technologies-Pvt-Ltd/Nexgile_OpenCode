@@ -11,7 +11,7 @@ import type { Conversations, LiveTalks } from '@nexgile/agent-runtime/conversati
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { Mailer } from '@nexgile/agent-runtime/people'
-import { budgetsOfPublic, KEPT_FOR_VISITORS, PublicDesk, PublicVisits, VisitorProofs } from '@nexgile/agent-runtime/public-agents'
+import { budgetsOfPublic, KEPT_FOR_VISITORS, PublicDesk, PublicVisits, type PublicWindow, VisitorProofs } from '@nexgile/agent-runtime/public-agents'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import { deleteOldPublic, getArea, keepsAllAfterRestore, listPublicAgents, type PublicAgentRow, type Store } from '@nexgile/agent-runtime/store'
 import type { Starts } from '@nexgile/agent-runtime/triggers'
@@ -36,6 +36,9 @@ export class OpenAgents {
 
   constructor(private readonly onClosed: (id: string) => void = () => {}) {}
 
+  has(area: string, name: string): boolean {
+    return [...(this.areas.get(area)?.values() ?? [])].some((row) => row.name === name)
+  }
   budgetsOf(area: string): Budgets {
     return this.budgets.get(area) ?? {}
   }
@@ -81,6 +84,11 @@ export interface PublicAgentsNeeds extends PublicAgentsBase {
 export interface PublicAgents {
   desk: PublicDesk
   visits: PublicVisits
+  /**
+   * What the script for a website needs. Null: no website may show such an agent. Every page of a website asks for it, so it comes from the memory for a few
+   * seconds, and a name that nobody has opened costs no question to the database.
+   */
+  windowOf(area: string, name: string): Promise<PublicWindow | null>
   /** How many requests of one network go on in a minute. */
   limit: DoorLimit
   /** A visitor came through a proxy that no setting names, since this program began. */
@@ -109,6 +117,18 @@ export function createPublicAgents(needs: PublicAgentsNeeds, given: Partial<Publ
   })
   const visits = new PublicVisits({ store, clock, keys: settings.encryptionKeys, releases, proofs, talks: conversations, live, starts, limit, holds: (area, row) => open.hold(area, row) })
 
+  const windows = new Map<string, { until: number; is: Promise<PublicWindow | null> }>()
+  const windowOf = (area: string, name: string): Promise<PublicWindow | null> => {
+    if (!isOn(area) || !open.has(area, name)) return Promise.resolve(null)
+    const key = `${area}/${name}`
+    const known = windows.get(key)
+    if (known && known.until > performance.now()) return known.is
+    const is = visits.window(area, name)
+    windows.set(key, { until: performance.now() + times.lookEveryMs, is })
+    is.catch(() => windows.delete(key))
+    return is
+  }
+
   const clean = async (area: string): Promise<void> => {
     if (await store.inArea(area, keepsAllAfterRestore, 'public_agents.after_restore')) return
     const now = clock.now()
@@ -135,7 +155,7 @@ export function createPublicAgents(needs: PublicAgentsNeeds, given: Partial<Publ
     }
   }
   return {
-    publicAgents: { desk, visits, limit, seen },
+    publicAgents: { desk, visits, windowOf, limit, seen },
     part: {
       name: 'public-agents',
       // the budgets have to be known before the first start

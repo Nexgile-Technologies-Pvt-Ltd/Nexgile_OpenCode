@@ -63,6 +63,7 @@ import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers
 import type { LibraryRelease } from '@nexgile/agent-spec/program-libraries'
 import type { DocumentSystemsOfAreas } from './document-systems.ts'
 import type { PartsInProgram } from './area-settings-part.ts'
+import type { VisitorPages } from './console.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
@@ -314,6 +315,8 @@ export interface Runtime {
   readonly programs: Programs
   /** Agents that people talk with without an account. */
   readonly publicAgents: PublicAgents
+  /** What they open. Null: nobody has built the Console. */
+  readonly visitorPages: VisitorPages | null
   /** Where people talk with agents in the chat program that they use anyway. */
   readonly channels: ChannelDesk
   /** Where an administrator sets them up. */

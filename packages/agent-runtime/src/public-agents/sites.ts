@@ -25,6 +25,9 @@ export function siteOf(typed: string): string | null {
   }
 }
 
+/** Whether a browser names a website so. What somebody else has written there is nothing for the page of an administrator. */
+export const isOrigin = (text: string): boolean => !text.includes('*') && siteOf(text) === text
+
 /** Whether a page of this website may show the window. `origin`: as the browser says it. */
 export function isSiteOf(sites: readonly string[], origin: string): boolean {
   return sites.some((site) => {

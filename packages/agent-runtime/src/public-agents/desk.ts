@@ -13,7 +13,7 @@ import {
   type PublicDay, type PublicTerms, type ReadyChatAgent, readPublicDay, type StopRow, type Store, type UnansweredRow, visitorsPerson,
 } from '../store/index.ts'
 import { DAY, MOST_TERMS, USUAL_TERMS } from './limits.ts'
-import { siteOf } from './sites.ts'
+import { isSiteOf, siteOf } from './sites.ts'
 
 export interface PublicDeskOptions {
   store: Store
@@ -74,7 +74,7 @@ export interface PublicToSee extends Omit<PublicAgentRow, 'personId'> {
   /** So many days a conversation is really kept. */
   kept: number
   today: Omit<PublicDay, 'publicId'>
-  /** Websites that nobody has named and that wanted the window today, the one first that wanted it most often. */
+  /** Websites that nobody has named until now and that wanted the window today, the one first that wanted it most often. */
   refusedSites: Array<{ site: string; times: number }>
 }
 
@@ -121,9 +121,9 @@ export class PublicDesk {
     return all.flatMap((one) => (one ? [one.says] : [])).toSorted((a, b) => a.name.localeCompare(b.name) || a.package.localeCompare(b.package))
   }
 
-  private async refusedSites(areaId: string, id: string): Promise<Array<{ site: string; times: number }>> {
+  private async refusedSites(areaId: string, { id, sites }: Pick<PublicAgentRow, 'id' | 'sites'>): Promise<Array<{ site: string; times: number }>> {
     const now = this.options.clock.now()
-    return this.options.store.inArea(areaId, async (tx) => (await listPublicNames(tx, { publicId: id, day: (await dayWindow(tx, now)).day, what: 'site' })).map(({ who, count }) => ({ site: who, times: count })), 'public_agents.sites')
+    return this.options.store.inArea(areaId, async (tx) => (await listPublicNames(tx, { publicId: id, day: (await dayWindow(tx, now)).day, what: 'site' })).filter(({ who }) => !isSiteOf(sites, who)).map(({ who, count }) => ({ site: who, times: count })), 'public_agents.sites')
   }
 
   /** Questions that had no answer, or none that helped, the newest first. Null: there is no such agent. */
@@ -234,7 +234,7 @@ export class PublicDesk {
     ]
     const { publicId: _, ...counted } = today ?? { publicId: '', ...NOTHING }
     return {
-      ...row, release: found?.says ?? null, troubles, refusedSites: (counted.counts.site?.count ?? 0) > 0 ? await this.refusedSites(areaId, row.id) : [], atOnce: atOnce === Infinity ? null : atOnce, today: counted,
+      ...row, release: found?.says ?? null, troubles, refusedSites: (counted.counts.site?.count ?? 0) > 0 ? await this.refusedSites(areaId, row) : [], atOnce: atOnce === Infinity ? null : atOnce, today: counted,
       kept: Math.min(row.keepDays, found?.says.keepDays ?? Infinity, recordDays ?? Infinity),
     }
   }

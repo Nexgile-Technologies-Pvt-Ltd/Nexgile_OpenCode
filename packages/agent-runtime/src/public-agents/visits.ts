@@ -25,7 +25,7 @@ import { CROWD, DAY, MOST_CONTACT, MOST_HANDED_OVER, MOST_IN_A_MINUTE, MOST_LETT
 import { digestOfNetwork, networkOf, plainDigest } from './network.ts'
 import type { ProofAsked, SentAgain, Typed, VisitorProofs } from './proofs.ts'
 import { makeRiddle, type Riddle, solvedRiddle } from './riddle.ts'
-import { isSiteOf } from './sites.ts'
+import { isOrigin, isSiteOf } from './sites.ts'
 
 export interface VisitDeps {
   store: Store
@@ -79,6 +79,15 @@ export interface PublicFace {
   /** So many days what is said is kept after the last message. */
   keepDays: number
   mostLetters: number
+}
+
+/** What the line of script on a website says before anybody has opened the window. */
+export interface PublicWindow {
+  sites: string[]
+  byLink: boolean
+  color: string | null
+  sign: string | null
+  texts: Partial<Record<PublicLanguage, { name: string; otherWay: string | null }>>
 }
 
 /**
@@ -177,8 +186,20 @@ export class PublicVisits {
     }
   }
 
+  /** What the script for a website needs, for whoever may see it. Null: no website may show this agent. */
+  async window(areaId: string, name: string): Promise<PublicWindow | null> {
+    const there = await this.there(areaId, name)
+    if (!there?.row.byWindow) return null
+    const { texts, look } = there.agent.chat.public
+    return {
+      sites: there.row.sites, byLink: there.row.byLink, color: look?.color ?? null, sign: look?.sign ?? null,
+      texts: Object.fromEntries(languagesOfPublic({ texts }).map((language) => [language, { name: texts[language]!.name, otherWay: texts[language]!.other_way ?? null }])),
+    }
+  }
+
   /** A website that nobody has named wants the window. */
   async noteSite(areaId: string, name: string, site: string): Promise<void> {
+    if (!isOrigin(site)) return
     await this.deps.store.inArea(areaId, async (tx) => {
       const row = await getPublicAgent(tx, { name })
       if (row?.state !== 'open' || isSiteOf(row.sites, site)) return
@@ -373,6 +394,13 @@ export class PublicVisits {
 
   /** The agent as it is now. Null: nobody can talk with it, or not over this door. */
   private async opened({ areaId, name, door, site }: Pick<Visit, 'areaId' | 'name' | 'door' | 'site'>): Promise<Opened | null> {
+    const there = await this.there(areaId, name)
+    if (!there) return null
+    const { row } = there
+    return (door === 'page' ? row.byLink : door === 'a2a' ? row.byA2a : row.byWindow && site !== null && isSiteOf(row.sites, site)) ? there : null
+  }
+  /** Whichever way somebody comes. */
+  private async there(areaId: string, name: string): Promise<Opened | null> {
     const found = await this.deps.store.inArea(areaId, async (tx) => {
       const row = await getPublicAgent(tx, { name })
       if (row?.state !== 'open') return null
@@ -385,7 +413,6 @@ export class PublicVisits {
     }, 'public.opened')
     if (!found) return null
     const { row, digest, day, state } = found
-    if (door === 'page' ? !row.byLink : door === 'a2a' ? !row.byA2a : !row.byWindow || site === null || !isSiteOf(row.sites, site)) return null
     const pkg = await this.deps.releases.load(areaId, digest)
     const agent: Agent | undefined = pkg && Object.hasOwn(pkg.agents, row.agent) ? pkg.agents[row.agent] : undefined
     this.deps.holds?.(areaId, row)

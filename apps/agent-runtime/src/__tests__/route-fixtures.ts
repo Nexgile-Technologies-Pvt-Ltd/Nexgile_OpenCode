@@ -912,6 +912,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'public_agents.change': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/public-agents/nobody', body: { ...PUBLIC_TERMS, version: 1 } }) },
   'public_agents.close': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/public-agents/nobody/close', body: { reason: WHY } }) },
   'public_agents.unanswered': { who: ['administrator', 'operator', 'auditor'], status: 404, request: at('/api/v1/areas/finance/public-agents/nobody/unanswered') },
+  'visitors.page': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody') },
+  'visitors.window': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/window.js') },
   'visitors.look': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody') },
   'visitors.say': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/messages', { text: 'Hello', key: 'made-up-key' }) },
   'visitors.messages': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody') },

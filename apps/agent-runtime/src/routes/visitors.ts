@@ -5,8 +5,9 @@
  * Whatever is not open is as if it were not there: an area that nobody has, a part that is off, an agent that is closed and a website that nobody has
  * named all get the same answer. A visitor is known by a secret that their browser has made, in the header `X-Visitor`. No cookie is set.
  */
-import { MOST_ASKS_IN_A_MINUTE, MOST_CONTACT, MOST_LETTERS, networkOf, type NotTaken, type Visit, type VisitRefusal } from '@nexgile/agent-runtime/public-agents'
+import { isSiteOf, MOST_ASKS_IN_A_MINUTE, MOST_CONTACT, MOST_IN_A_MINUTE, MOST_LETTERS, networkOf, type NotTaken, type Visit, type VisitRefusal } from '@nexgile/agent-runtime/public-agents'
 import { PUBLIC_LANGUAGES } from '@nexgile/agent-spec/public-agents'
+import { markOfSite } from '@nexgile/agent-spec/public-window'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { cameFrom, isProxyUnsaid } from '../http/came-from.ts'
@@ -18,6 +19,8 @@ import { route, type RouteContext } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 
 const HERE = '/api/v1/public/:place/:name'
+/** What a person opens. */
+const PAGE = '/talk/:place/:name'
 const Place = { place: z.string().max(200), name: z.string().max(200) }
 const TalkPath = z.object({ ...Place, talk: Id })
 const ProofPath = z.object({ ...Place, talk: Id, proof: Id })
@@ -106,6 +109,13 @@ export function visitOf({ runtime, request, params, query }: Pick<RouteContext<{
   if (isProxyUnsaid(request, settings)) publicAgents.seen.isProxyUnsaid = true
   return { areaId: params.place, name: params.name, door: query.door, site: query.site ?? null, address: cameFrom(request, settings), secret: request.headers.get(VISITOR), languages: languagesOf(request, query.language) }
 }
+const originOf = (address: string | null): string | null => {
+  try {
+    return address === null ? null : new URL(address).origin
+  } catch {
+    return null
+  }
+}
 /** Areas that are not there share one count: whoever tries names fills no memory with them. */
 export function assertMayAsk({ settings, publicAgents }: Runtime, request: Request, place: string): void {
   const full = publicAgents.limit.take(`net ${settings.areas.some(({ id }) => id === place) ? place : '-'} ${networkOf(cameFrom(request, settings))}`, MOST_ASKS_IN_A_MINUTE)
@@ -125,7 +135,52 @@ const why = 'an administrator has opened this one agent for everybody, and nothi
 const ANYONE = { kind: 'anyone', why } as const
 const ERRORS = ['not_found', 'too_many'] as const
 
+const addressIn = ({ place, name }: { place: string; name: string }): string => `${encodeURIComponent(place)}/${encodeURIComponent(name)}`
+
 export const visitorRoutes = [
+  route({
+    id: 'visitors.page',
+    method: 'GET',
+    path: PAGE,
+    who: ANYONE,
+    summary: 'The page on which a visitor talks with an opened agent. With "door=window" it is for a frame on one of the websites that an administrator has named, and a browser shows it only there.',
+    params: z.object(Place),
+    // whoever passes a link on often hangs something of theirs behind it
+    query: z.object({ ...From, /** Of a window: the colours of the website around it. */ look: z.enum(['light', 'dark']).optional() }),
+    answer: { own: 'The page' },
+    errors: [...ERRORS],
+    async handle(ctx) {
+      const { runtime: { publicAgents: { visits }, visitorPages }, request, params } = ctx
+      const visit = visitOf(ctx)
+      const found = visitorPages === null ? null : await visits.face(visit)
+      if (!found) {
+        if (visit.door === 'window' && visit.site !== null) await visits.noteSite(visit.areaId, visit.name, visit.site)
+        throw nothingOpen()
+      }
+      const { face } = found
+      return visitorPages!.talk(request, { settings: { api: `api/v1/public/${addressIn(params)}`, door: ctx.query.door, site: ctx.query.door === 'window' ? visit.site : null, face }, language: face.language, title: face.name })
+    },
+  }),
+  route({
+    id: 'visitors.window',
+    method: 'GET',
+    path: `${PAGE}/window.js`,
+    who: ANYONE,
+    summary: 'The line of script for a website of the company: a button that opens the talk in a window.',
+    params: z.object(Place),
+    answer: { own: 'A script' },
+    errors: ['not_found'],
+    async handle({ runtime, request, params }) {
+      const { publicAgents: { windowOf, visits, limit }, visitorPages, settings } = runtime
+      const found = visitorPages === null || !hasFeature(settings, params.place, 'chat') ? null : await windowOf(params.place, params.name)
+      if (!found) throw nothingOpen()
+      const { sites, byLink, ...looks } = found
+      const site = originOf(request.headers.get('referer'))
+      // how often one stands there says nothing, so a flood of them is not written down
+      if (site !== null && site !== settings.address.origin && !isSiteOf(sites, site) && limit.take(`site ${params.place} ${params.name}`, MOST_IN_A_MINUTE * 5) === null) await visits.noteSite(params.place, params.name, site)
+      return visitorPages!.script({ page: `${settings.address.origin}${settings.address.path}/talk/${addressIn(params)}`, isPage: byLink, sites: sites.map(markOfSite), ...looks })(request)
+    },
+  }),
   route({
     id: 'visitors.look',
     method: 'GET',
