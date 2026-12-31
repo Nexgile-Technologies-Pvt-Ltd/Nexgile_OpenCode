@@ -1019,10 +1019,13 @@ describe('the registry', () => {
       'environments.builds.list',
       'environments.builds.log',
       'environments.builds.stop',
+      'environments.compare',
       'environments.create',
       'environments.delete',
       'environments.get',
       'environments.list',
+      'environments.pin',
+      'environments.unpin',
       'environments.update',
       'fileTransfers.create',
       // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated

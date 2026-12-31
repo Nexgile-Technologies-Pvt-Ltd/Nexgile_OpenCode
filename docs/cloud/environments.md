@@ -103,13 +103,30 @@ belongs in the folder of the project. A step that tries it fails with a sentence
 - **Its place.** The machine counts among the workspaces that run at the same time, and its time among the hours of the month
   ([usage-and-quotas.md](usage-and-quotas.md)). People come first: a build waits while somebody waits for a place, and a second build leaves the last place
   free. "Who is busy" says that it is a build.
-- **What stays.** The last five good builds with their copies. The record and the log of any other for 30 days.
+- **What stays.** The last five good builds with their copies, and the one that somebody chose ([Versions](#versions)). The record and the log of any
+  other for 30 days.
+- **Who is told.** When two builds in a row fail, everybody who may look after environments gets a message, in the app and as they like by email. It says
+  which version new workspaces start from meanwhile, and comes once, until a build goes well again.
+
+## Versions
+
+Settings, **Environments** lists the builds of the chosen environment as its versions, with what each one was made for and how it ended.
+
+- **Use this version again** goes back to an older good one. New workspaces start from it until somebody presses **Take the pin out**, however many
+  newer builds go well. The nights go on meanwhile, so that the newest one is ready then. The copy of a chosen version is never cleaned up. Is it gone
+  already, the page says so, and nothing changes. **Keep version 14 instead** does the same with the one that is in use now.
+- **What changed.** Below the versions one line compares the one that is shown with the good one before it: "14 against 13: vite 6.0.1 → 6.0.3, 12 packages
+  more, +18 MB". **Compare** opens any two good versions beside each other: the lines of the files that describe them, the packages, the disk, and the commits
+  with a link to the Git host.
+- **Packages** are read from the lock files of the repositories, for npm, pnpm, Yarn, Bun, Python (Poetry, PDM, uv, Pipenv, `requirements.txt`), Java (Maven,
+  Gradle), Go, Rust, .NET, PHP and Ruby, and from the system packages of the build. A version from before Nexgile noted them says that they are not known.
 
 ## Secrets
 
 A build gets no secret by itself. It gets one that is marked **Also for builds** under Settings, Secrets, and only when the description names it, because
 what a build writes to its disk is in every workspace that starts from it. Before a build is good, the whole disk is searched for the values of its
-secrets, also in archives and in the forms in which programs write them down. One that is found fails the build. The log never shows one.
+secrets, also in archives and in the forms in which programs write them down. One that is found fails the build. The log never shows one, also not when a
+program breaks it over several lines.
 [secrets-and-keys.md](secrets-and-keys.md) has the rest.
 
 A description that a pull request changes is not built before it is merged: only the default branch is.
@@ -125,7 +142,8 @@ the same one.
 - **What the build did** lists each step with its time. **Not understood** names the fields of the files that nobody knows, and "fields are not used"
   opens to why each one is not.
 - **The log** follows a build as it runs, and shows all of it or one step. When a step fails, its log opens by itself.
-- **Versions** lists the builds, with what each one began for. **Stop** ends the one that runs, and changes nothing else.
+- **Versions** lists the builds, with what each one began for, and leads back to an older one ([Versions](#versions)). **Stop** ends the one that runs, and
+  changes nothing else.
 
 ## A new workspace
 
@@ -148,10 +166,11 @@ These always start empty: the workspaces in which an agent of Specs, of Studio o
 | --- | --- | --- | --- |
 | See the environments: state, age, duration, size, commit | yes | yes | no (404) |
 | Read the log, the steps, the files and why a step failed | yes, when they may open every repository of it | no | no |
-| Add, change, build, stop, delete | yes | no | no |
+| Compare two versions | yes, when they may open every repository of it | no | no |
+| Add, change, build, stop, delete, choose a version | yes | no | no |
 
 An [API token](api-tokens.md) needs `workspaces:read` or `workspaces:write`, and has no more rights than its person. Adding, changing, deleting,
-each build and each stop are in the [audit log](audit-log.md), without a word of what the description or the log says.
+each build, each stop and each choice of a version are in the [audit log](audit-log.md), without a word of what the description or the log says.
 
 ## For who runs the platform
 

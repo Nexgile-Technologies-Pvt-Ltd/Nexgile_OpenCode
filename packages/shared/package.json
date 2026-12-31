@@ -129,6 +129,7 @@
     "./projects/types": "./src/projects/types.ts",
     "./projects/environment": "./src/projects/environment.ts",
     "./environments": "./src/environments/index.ts",
+    "./lock-packages": "./src/lock-packages/index.ts",
     "./projects/instructions": "./src/projects/instructions.ts",
     "./projects/browser-dock": "./src/projects/browser-dock.ts",
     "./projects/tools": "./src/projects/tools.ts",

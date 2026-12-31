@@ -38,7 +38,7 @@ const files = (ids: readonly string[] | null): Record<string, TableFile> => ({
     columns: ENVIRONMENT_ORG_COLUMNS.environments,
     pageRows: 100,
     page: (tx, after, limit) => tx.named('privacy.export_t_environments')<Row>`
-      select t.org_id, t.id, t.name, t.folder, t.description, t.resource_class, t.time_zone, to_jsonb(t.rebuild) as rebuild, to_jsonb(t.watch) as watch, t.next_night_at, t.version, t.created_by, t.created_at, t.changed_at
+      select t.org_id, t.id, t.name, t.folder, t.description, t.resource_class, t.time_zone, to_jsonb(t.rebuild) as rebuild, to_jsonb(t.watch) as watch, t.next_night_at, t.pinned_number, t.pinned_by, t.pinned_at, t.version, t.created_by, t.created_at, t.changed_at
       from environments t where t.org_id = ${tx.orgId} and t.deleted_at is null and ${isOpen(tx, tx.fragment`t.id`, ids)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },
   environment_repositories: {
@@ -56,7 +56,7 @@ const files = (ids: readonly string[] | null): Record<string, TableFile> => ({
     exact: ['cause_commit'],
     page: (tx, after, limit) => tx.named('privacy.export_t_environment_builds')<Row>`
       select t.org_id, t.id, t.environment_id, t.number, t.state, t.cause, t.cause_repository, t.cause_path, t.cause_commit, t.asked_by, t.asked_at, t.resource_class, t.commits, t.reading, t.steps, t.times, t.error_code,
-        t.error_message, t.error_step, t.started_at, t.ended_at, t.bytes
+        t.error_message, t.error_step, t.started_at, t.ended_at, t.bytes, t.packages
       from environment_builds t join environments e on e.org_id = t.org_id and e.id = t.environment_id
       where t.org_id = ${tx.orgId} and e.deleted_at is null and ${isOpen(tx, tx.fragment`t.environment_id`, ids)} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },

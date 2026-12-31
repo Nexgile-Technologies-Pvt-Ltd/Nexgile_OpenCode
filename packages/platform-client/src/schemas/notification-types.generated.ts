@@ -184,6 +184,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('machine.away', 'agents', true, true, false),
   entry('machine.disk_full', 'agents', true, true, false),
   entry('machine.outdated', 'agents', true, true, false),
+  entry('environment.builds_failing', 'agents', true, true, false),
   entry('handover.passed_on', 'specs', true, true, false),
   entry('skills.version.waits', 'organization', true, true, false, 'waits'),
   entry('skills.version.decided', 'organization', true, false, false),

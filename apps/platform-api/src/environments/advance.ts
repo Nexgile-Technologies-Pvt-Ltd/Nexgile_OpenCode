@@ -19,8 +19,9 @@
  * Logs, metrics and audit rows carry ids, numbers, states and codes: never a command, a line of the log or the name of a repository.
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
-import type { EnvironmentBuildFailure } from '@nexgile/platform-client'
+import { environmentName, type EnvironmentBuildFailure } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
+import { peopleWho } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
 import { getWorkspace, lockWorkspace, orgSuspended, setDesiredState, type WorkspaceRow } from '../modules/runners/store.ts'
@@ -28,8 +29,8 @@ import { newCopyRef } from '../modules/runners/volume-copies.ts'
 import { readAnswer, type BuildAnswer } from './answer.ts'
 import { ENVIRONMENTS_ACTOR, ENVIRONMENTS_SERVICE, type EnvironmentsEnv } from './env.ts'
 import {
-  appendLog, claimBuild, clearLog, dueBuilds, readEnvironmentRow, repositoriesOfEnvironments, saveBuild, ClaimLostError,
-  type BuildChanges, type BuildPlace, type BuildRow,
+  appendLog, claimBuild, clearLog, dueBuilds, newestBuilds, putPackages, readEnvironmentRow, repositoriesOfEnvironments, saveBuild, ClaimLostError,
+  type BuildChanges, type BuildPlace, type BuildRow, type EnvironmentRow,
 } from './store.ts'
 import { nextNight, nextRetry } from './times.ts'
 
@@ -248,6 +249,7 @@ async function heard(held: Held, tx: OrgTx, at: Date, answer: BuildAnswer): Prom
   await lockWorkspace(tx, workspaceId)
   const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
   if (ws?.desiredState === 'running') await setDesiredState(tx, workspaceId, 'stopped', 'build_copied')
+  if (answer.packages) await putPackages(tx, build.id, answer.packages)
   return save(held, tx, { ...known, state: 'copying', phase: null, diskOf: workspaceId }, later(at, SOON_MS), { kick: [workspaceId] })
 }
 
@@ -265,6 +267,7 @@ async function lose(held: Held, tx: OrgTx, at: Date, why: string): Promise<Step>
   }
   const kick = await retire(held, tx, at)
   await clearLog(tx, build.id)
+  await putPackages(tx, build.id, null)
   // A copy that was begun of that disk has no name here any more: the sweep of the copies takes it (copies-sweep.ts)
   return save(held, tx, { state: 'waiting', workspaceId: null, waitsFor: null, phase: null, silentSince: null, commits: [], reading: null, steps: [], times: {}, bytes: null, logSeq: 0, diskOf: null, copyRef: null, copyState: null, copyTries: 0 }, at, { kick, again: true })
 }
@@ -321,6 +324,7 @@ export async function end(held: Omit<Held, 'queue'>, tx: OrgTx, at: Date, how: B
     ...(isGood ? { copyState: 'kept' as const } : build.copyRef ? { copyState: 'going' as const } : {}),
   }, at)
   if (environment) await afterEnd(tx, environment, last, how, at)
+  if (environment && how.state === 'failed') await tellOfFailures(env, tx, environment, last)
   const seconds = last.startedAt ? Math.round((at.getTime() - last.startedAt.getTime()) / 1000) : 0
   const details: AuditDetailsOf<'environment.build_ended'> = {
     number: build.number, cause: build.cause, state: how.state, seconds, attempts: build.attempt, ...(how.state === 'failed' ? { reason: how.code } : {}), ...(isGood && last.bytes !== null ? { bytes: last.bytes } : {}),
@@ -332,8 +336,25 @@ export async function end(held: Omit<Held, 'queue'>, tx: OrgTx, at: Date, how: B
   return { kick, again: false }
 }
 
+/** Two builds in a row failed (MCH-4): said once to whoever looks after environments, until one goes well. One that somebody stopped does not count. */
+async function tellOfFailures(env: EnvironmentsEnv, tx: OrgTx, environment: EnvironmentRow, build: BuildRow): Promise<void> {
+  const before = await tx.named('environments.failures_before')<{ state: string }>`
+    select state from environment_builds where org_id = ${tx.orgId} and environment_id = ${environment.id} and number < ${build.number} and state in ('good', 'failed') order by number desc limit 2`
+  if (before[0]?.state !== 'failed' || before[1]?.state === 'failed') return
+  const recipients = await peopleWho(tx, 'environment.manage')
+  if (recipients.length === 0) return
+  const { used } = (await newestBuilds(tx, [environment.id])).get(environment.id)!
+  const repositories = (await repositoriesOfEnvironments(tx, [environment.id])).get(environment.id) ?? []
+  const name = environmentName({ name: environment.name, repositories, folder: environment.folder })
+  await env.notifier.notify(tx, {
+    type: 'environment.builds_failing', orgId: tx.orgId, recipients,
+    payload: { environmentId: environment.id, name: [...name].slice(0, 100).join(''), number: build.number, used: used?.number ?? null },
+    dedupeKey: `environment.builds_failing:${build.id}`,
+  })
+}
+
 /** What the description says about the next builds, the next try of one that found no answer, and what this one has already. */
-async function afterEnd(tx: OrgTx, environment: NonNullable<Awaited<ReturnType<typeof readEnvironmentRow>>>, build: BuildRow, how: BuildEnd, at: Date): Promise<void> {
+async function afterEnd(tx: OrgTx, environment: EnvironmentRow, build: BuildRow, how: BuildEnd, at: Date): Promise<void> {
   // A description with a mistake says nothing about when to build: the way of before stays, so that the push with the repair is noticed
   const said = build.reading && build.reading.problems.length === 0 ? build.reading : null
   const rebuild = said?.rebuild ?? environment.rebuild

@@ -7,7 +7,7 @@
  * without the switch see, the refusals, "Also for builds" at a secret, and axe at 1280 and 390 px.
  */
 import type { Page, Route } from '@playwright/test'
-import type { EnvironmentBuildDetails, EnvironmentBuildView, EnvironmentReading, EnvironmentView } from '@nexgile/platform-client'
+import type { EnvironmentBuildDetails, EnvironmentBuildView, EnvironmentComparison, EnvironmentReading, EnvironmentView } from '@nexgile/platform-client'
 import { A, B, build, details, environment, step } from '../src/settings/__tests__/environments-fixtures'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -108,6 +108,9 @@ interface Answers {
   supported?: boolean
   versions?: EnvironmentBuildView[]
   build?(environmentId: string, number: number): EnvironmentBuildDetails
+  /** The lines of the first step, when they are not the two that a good build has. */
+  log?: readonly string[]
+  compare?(from: number, to: number): EnvironmentComparison
 }
 
 /**
@@ -118,7 +121,8 @@ async function answerWith(page: Page, org: TestOrg, answers: Answers, change: (r
   const asked: string[] = []
   const root = `/api/v1/orgs/${org.id}/environments`
   await page.route(url => url.pathname.startsWith(root), async (route) => {
-    const path = new URL(route.request().url()).pathname.slice(root.length)
+    const { pathname, searchParams } = new URL(route.request().url())
+    const path = pathname.slice(root.length)
     if (route.request().method() !== 'GET') {
       asked.push(`${route.request().method()} ${path} ${route.request().postData() ?? ''}`.trim())
       return change(route, path)
@@ -128,14 +132,23 @@ async function answerWith(page: Page, org: TestOrg, answers: Answers, change: (r
     const one = answers.items.find(item => item.id === id)
     if (!one) return route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'gone', requestId: 'r' } } })
     if (log) {
-      const after = Number(new URL(route.request().url()).searchParams.get('after') ?? 0)
-      const lines = ['added 1,180 packages in 1m', 'Tests  42 passed'].map((text, index) => ({ seq: index + 1, step: index, at: '2026-12-31T01:01:00.000Z', text })).filter(line => line.seq > after)
-      return route.fulfill({ json: { lines, after: 2, more: false, ended: true } })
+      const [after, limit] = [Number(searchParams.get('after') ?? 0), Number(searchParams.get('limit') ?? 1_000)]
+      const all = answers.log ?? ['added 1,180 packages in 1m', 'Tests  42 passed']
+      const lines = all.slice(after, after + limit).map((text, index) => ({ seq: after + index + 1, step: answers.log ? 0 : Math.min(after + index, 1), at: '2026-12-31T01:01:00.000Z', text }))
+      return route.fulfill({ json: { lines, after: after + lines.length, more: after + lines.length < all.length, ended: true } })
+    }
+    const version = (n: number) => [...(answers.versions ?? []), one.latest, one.used].find(b => b?.number === n)
+    if (kind === 'compare') {
+      const [from, to] = [Number(searchParams.get('from')), Number(searchParams.get('to'))]
+      return route.fulfill({ json: answers.compare?.(from, to) ?? { from: version(from), to: version(to), files: [], packages: null, commits: [] } })
     }
     if (!kind) return route.fulfill({ json: { environment: one, mayManage: true } })
-    if (!number) return route.fulfill({ json: { items: answers.versions ?? [one.latest, one.used].filter((b, index, all) => b && all.findIndex(other => other?.number === b.number) === index), nextCursor: null } })
-    const seen = [...(answers.versions ?? []), one.latest, one.used].find(b => b?.number === Number(number))
-    return route.fulfill({ json: { build: seen, details: answers.build?.(id, Number(number)) ?? details({ reading, steps: [step(), step({ kind: 'check', label: 'npm test -- --run smoke', ms: 31_000 })] }) } })
+    if (!number) {
+      const all = answers.versions ?? [one.latest, one.used].filter((b, index, list): b is EnvironmentBuildView => b !== null && list.findIndex(other => other?.number === b.number) === index)
+      const [from, limit] = [Number(searchParams.get('cursor') ?? 0), Number(searchParams.get('limit') ?? 50)]
+      return route.fulfill({ json: { items: all.slice(from, from + limit), nextCursor: from + limit < all.length ? String(from + limit) : null } })
+    }
+    return route.fulfill({ json: { build: version(Number(number)), details: answers.build?.(id, Number(number)) ?? details({ reading, steps: [step(), step({ kind: 'check', label: 'npm test -- --run smoke', ms: 31_000 })] }) } })
   })
   return asked
 }
@@ -174,7 +187,7 @@ test.describe('with the answers put in', () => {
     if (process.env.NEXGILE_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEXGILE_E2E_PICTURES}/environments.png` })
 
     // An older version, then another environment; the address names it, so that a link opens the same one
-    await page.locator('[data-version="13"] button').click()
+    await page.locator('[data-version="13"]').getByRole('button', { name: e('versionLook', { number: 13 }) }).click()
     await expect(version(page, 13, 'good')).toBeVisible()
     await row(page, 'payment-service').getByRole('button').click()
     await expect(version(page, 9, 'failed')).toBeVisible()
@@ -187,6 +200,127 @@ test.describe('with the answers put in', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing is wider than a phone').toBe(true)
     await expectNoSeriousViolations(page)
     if (process.env.NEXGILE_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEXGILE_E2E_PICTURES}/environments-phone.png`, fullPage: true })
+  })
+
+  test('from a failed build to its reason in two clicks, back to a good version in one more, and out of the pin again', async ({ page, org, consoleGuard }) => {
+    consoleGuard.allow(/status of 409/)
+    const good = [build({ number: 8 }), build({ number: 7, cause: 'nightly', causePath: null }), build({ number: 6, usable: false, cause: 'nightly', causePath: null })]
+    const broken = details({ reading, failedStep: 0, message: 'npm ci ended with exit code 1.', steps: [step({ state: 'failed', exitCode: 1 })] })
+    const answers: Answers = { items: [shop, payments], versions: [payments.latest!, ...good], build: (_id, number) => (number === 9 ? broken : details({ reading })), log: ['npm error code ERESOLVE', 'npm error could not resolve react@19'] }
+    let answer: (route: Route) => Promise<void> = route => refuse(route, 409, 'conflict', { reason: 'copy_gone', number: 7 })
+    const asked = await answerWith(page, org, answers, route => answer(route))
+    await page.goto(environmentsPage(org))
+    // One: the environment. Its log is open at the step that failed.
+    await row(page, 'payment-service').getByRole('button').click()
+    await expect(page.locator('[data-build-failure="step_failed"]')).toBeVisible()
+    await expect(page.getByRole('log')).toContainText('npm error could not resolve react@19')
+
+    // Somebody cleaned up meanwhile: nothing changed, and the page says why
+    await page.locator('[data-version-use="7"]').click()
+    await expect(page.getByText(e('problem.copyGone', { number: 7 }))).toBeVisible()
+    await expect(page.locator('[data-environment-pin]')).toHaveCount(0)
+    await expect(page.locator('[data-version-use="6"]')).toHaveCount(0)
+
+    // Two: the version of before. Enter, as whoever has no mouse presses it.
+    const pinned = { ...payments, used: build({ number: 7 }), pin: { number: 7, by: { userId: A, displayName: 'Olivia Owner' }, at: new Date().toISOString() } }
+    answer = async (route) => {
+      answers.items = [shop, pinned]
+      await route.fulfill({ json: { environment: pinned, mayManage: true } })
+    }
+    await page.locator('[data-version-use="7"]').press('Enter')
+    await expect(page.locator('[data-environment-pin="7"]')).toContainText('Olivia Owner')
+    await expect(page.locator('[data-version="7"]')).toContainText(e('nowUsed'))
+    await expect(row(page, 'payment-service')).toContainText(e('pinnedShort'))
+    await expect(page.locator('[data-environment-unpin]')).toBeFocused()
+    await expectNoSeriousViolations(page)
+    if (process.env.NEXGILE_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEXGILE_E2E_PICTURES}/environments-pin.png`, fullPage: true })
+
+    answer = async (route) => {
+      answers.items = [shop, payments]
+      await route.fulfill({ json: { environment: payments, mayManage: true } })
+    }
+    await page.locator('[data-environment-unpin]').press('Enter')
+    await expect(page.locator('[data-environment-pin]')).toHaveCount(0)
+    await expect(page.locator('[data-environment-keep="8"]')).toBeFocused()
+    expect(asked).toEqual([`PUT /${B}/pin {"number":7}`, `PUT /${B}/pin {"number":7}`, `DELETE /${B}/pin`])
+  })
+
+  test('two versions against each other: the line below the versions, and every package, line and commit in the window', async ({ page, org }) => {
+    const versions = [build(), build({ number: 13, bytes: 2_235_983_462, commits: [{ repositoryId: A, branch: 'main', commit: '1111111c0000000000000000000000000000000a' }] }), build({ number: 12, state: 'failed', usable: false }), build({ number: 11 })]
+    const added = Array.from({ length: 12 }, (_, i) => ({ ecosystem: 'npm' as const, name: `added-${i}`, from: [], to: ['1.0.0'], isDirect: false }))
+    const changed = [{ ecosystem: 'npm' as const, name: 'vite', from: ['6.0.1'], to: ['6.0.3'], isDirect: true }, ...Array.from({ length: 30 }, (_, i) => ({ ecosystem: 'npm' as const, name: `inner-${i}`, from: ['1.0.0'], to: ['1.0.1'], isDirect: false }))]
+    const asked: string[] = []
+    await answerWith(page, org, {
+      items: [shop], versions,
+      compare: (from, to) => {
+        asked.push(`${to} against ${from}`)
+        return {
+          from: versions.find(b => b.number === from)!, to: versions.find(b => b.number === to)!,
+          files: [{ repository: 'acme/shop-demo', path: '.nexgile/environment.yaml', from: 'steps:\n  - npm install\ncheck: npm test\n', to: 'steps:\n  - npm ci\ncheck: npm test\n' }],
+          packages: { changed, added, removed: [], counts: { changed: changed.length, added: 12, removed: 0 } },
+          commits: [{ repositoryId: A, fullName: 'acme/shop-demo', from: '1111111c0000000000000000000000000000000a', to: '9f3ab21c0000000000000000000000000000000a', url: 'https://github.com/acme/shop-demo/compare/1111111...9f3ab21' }],
+        }
+      },
+    })
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.goto(environmentsPage(org))
+    const line = page.locator('[data-environment-compared="13:14"]')
+    await expect(line).toContainText('14 against 13: other description, vite 6.0.1 → 6.0.3, 30 other packages changed, 12 packages more, +18 MB.')
+    if (process.env.NEXGILE_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEXGILE_E2E_PICTURES}/environments-versions.png`, fullPage: true })
+    await line.getByRole('button', { name: e('compare.open') }).click()
+    const dialog = page.locator('dialog[data-settings-dialog="compare-versions"]')
+    await expect(dialog.locator('[data-line="removed"]')).toContainText('- npm install')
+    await expect(dialog.locator('[data-line="added"]')).toContainText('- npm ci')
+    await expect(dialog.locator('[data-package="vite"]')).toContainText('6.0.1 → 6.0.3')
+    await expect(dialog.locator('[data-package^="inner-"]')).toHaveCount(19)
+    await dialog.getByRole('button', { name: e('compare.showAll', { number: 31 }) }).click()
+    await expect(dialog.locator('[data-package^="inner-"]')).toHaveCount(30)
+    await expect(dialog.getByRole('link', { name: e('compare.onHost') })).toHaveAttribute('href', /^https:\/\/github\.com\/acme\/shop-demo\/compare\//)
+    await expectNoSeriousViolations(page)
+    if (process.env.NEXGILE_E2E_PICTURES) await page.screenshot({ path: `${process.env.NEXGILE_E2E_PICTURES}/environments-compare.png` })
+    // Only versions that went well can be compared
+    await expect(dialog.getByLabel(e('compare.from')).locator('option')).toHaveCount(3)
+    await dialog.getByLabel(e('compare.from')).selectOption('11')
+    await expect(dialog.locator('[data-comparison="11:14"]')).toBeVisible()
+    expect(asked).toEqual(['14 against 13', '14 against 13', '14 against 11'])
+
+    await page.setViewportSize({ width: 360, height: 780 })
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= window.innerWidth), 'nothing is wider than a phone').toBe(true)
+    await expectNoSeriousViolations(page)
+    await dialog.getByRole('button', { name: en('common.close') }).last().click()
+    await expect(line.getByRole('button')).toBeFocused()
+  })
+
+  test('300 versions, a log of 100,000 lines and names of 200 characters stay readable and quick', async ({ page, org }) => {
+    const long = `acme/${'very-long-repository-name-'.repeat(8)}`.slice(0, 200)
+    const versions = Array.from({ length: 300 }, (_, i) => build({ number: 300 - i, usable: i < 5, cause: 'watched', causePath: `${'deep/'.repeat(30)}${'x'.repeat(100)}.lock` }))
+    const log = Array.from({ length: 100_000 }, (_, i) => `line ${i + 1} ✓ ${i % 50 === 0 ? 'x'.repeat(400) : 'installed'}`)
+    await answerWith(page, org, { items: [environment({ repositories: [{ id: A, fullName: long, removed: false }], latest: versions[0]!, used: versions[0]! })], versions, log })
+    await page.setViewportSize({ width: 360, height: 780 })
+    await page.goto(environmentsPage(org))
+    await expect(page.locator('[data-version]')).toHaveCount(10)
+    await page.getByRole('button', { name: en('web.settings.table.loadMore') }).click()
+    await expect(page.locator('[data-version]')).toHaveCount(20)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'nothing is wider than a phone').toBe(true)
+    // A version that the list has not read yet still has its address
+    await page.goto(environmentsPage(org, `?environment=${A}&version=7`))
+    await expect(version(page, 7, 'good')).toBeVisible()
+    await page.getByRole('button', { name: e('logShow') }).click()
+    const shown = page.getByRole('log')
+    await expect(shown).toContainText('line 10000 ', { timeout: 15_000 })
+    const more = page.getByRole('button', { name: e('logMore') })
+    for (let read = 20_000; read <= 100_000; read += 10_000) {
+      await more.click()
+      await expect(shown).toContainText(`line ${read} `, { timeout: 20_000 })
+    }
+    await expect(page.locator('[data-build-log="ended"]')).toBeVisible()
+    const waited = await page.evaluate(async () => {
+      const at = performance.now()
+      document.querySelector('[role="log"]')!.scrollTop = 0
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return performance.now() - at
+    })
+    expect(waited, 'scrolling through all of it').toBeLessThan(1_000)
   })
 
   test('Build now, Stop, Change and Delete, and what the page says when each is refused', async ({ page, org, consoleGuard }) => {

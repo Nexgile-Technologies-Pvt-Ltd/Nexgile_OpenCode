@@ -10,12 +10,14 @@ const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 const isPhase = (phase: string | null): phase is (typeof ENVIRONMENT_BUILD_PHASES)[number] => (ENVIRONMENT_BUILD_PHASES as readonly (string | null)[]).includes(phase)
 
 /** What people are called, by their id; somebody who left keeps the name until the account is deleted. */
-export async function namesOf(tx: OrgTx, builds: ReadonlyArray<BuildRow | null>): Promise<Map<string, string | null>> {
-  const ids = [...new Set(builds.flatMap((b) => (b?.askedBy ? [b.askedBy] : [])))]
+export async function namesOf(tx: OrgTx, builds: ReadonlyArray<BuildRow | null>, others: ReadonlyArray<string | null> = []): Promise<Map<string, string | null>> {
+  const ids = [...new Set([...builds.map((b) => b?.askedBy), ...others].flatMap((id) => (id ? [id] : [])))]
   if (ids.length === 0) return new Map()
   const rows = await tx.named('environments.names')<{ id: string; name: string | null }>`select id, display_name as name from users where id = any(${uuids(ids)}::uuid[])`
   return new Map(rows.map((r) => [r.id, r.name]))
 }
+
+const personOf = (userId: string | null, names: ReadonlyMap<string, string | null>) => (userId ? { userId, displayName: names.get(userId)?.slice(0, 200) ?? null } : null)
 
 export function buildJson(b: BuildRow, names: ReadonlyMap<string, string | null>): EnvironmentBuildView {
   const done = b.steps.filter((s) => s.state !== 'waiting' && s.state !== 'running').length
@@ -27,7 +29,7 @@ export function buildJson(b: BuildRow, names: ReadonlyMap<string, string | null>
     progress: b.steps.length > 0 ? { step: Math.min(b.steps.length, done + (b.steps.some((s) => s.state === 'running') ? 1 : 0)), of: b.steps.length } : null,
     cause: b.cause,
     causePath: b.causePath,
-    askedBy: b.askedBy ? { userId: b.askedBy, displayName: names.get(b.askedBy)?.slice(0, 200) ?? null } : null,
+    askedBy: personOf(b.askedBy, names),
     askedAt: b.askedAt.toISOString(),
     startedAt: iso(b.startedAt),
     endedAt: iso(b.endedAt),
@@ -70,7 +72,7 @@ export async function environmentsJson(tx: OrgTx, rows: readonly EnvironmentRow[
   const repositories = await repositoriesOfEnvironments(tx, ids)
   const builds = await newestBuilds(tx, ids)
   const workspaces = await workspacesOfEnvironments(tx, ids)
-  const names = await namesOf(tx, [...builds.values()].flatMap((b) => [b.latest, b.used]))
+  const names = await namesOf(tx, [...builds.values()].flatMap((b) => [b.latest, b.used]), rows.map((e) => e.pinnedBy))
   return rows.map((e) => {
     const { latest, used } = builds.get(e.id) ?? { latest: null, used: null }
     return {
@@ -88,6 +90,7 @@ export async function environmentsJson(tx: OrgTx, rows: readonly EnvironmentRow[
       next: e.wantedAt && e.wantedCause ? { cause: e.wantedCause, path: mayManage ? e.wantedPath : null, at: e.wantedAt.toISOString() } : null,
       latest: latest && buildJson(latest, names),
       used: used && buildJson(used, names),
+      pin: e.pinnedNumber !== null && e.pinnedAt ? { number: e.pinnedNumber, by: personOf(e.pinnedBy, names), at: e.pinnedAt.toISOString() } : null,
       workspaces: workspaces.get(e.id) ?? 0,
       createdAt: e.createdAt.toISOString(),
       version: e.version,

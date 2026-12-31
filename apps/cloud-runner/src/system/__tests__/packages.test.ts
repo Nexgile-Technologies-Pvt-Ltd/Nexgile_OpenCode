@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SystemPackagesState } from '@nexgile/shared/protocol'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
-import { askedFor, SYSTEM_MESSAGES, SystemPackages, whyFailed } from '../packages.ts'
+import { askedFor, besideImage, SYSTEM_MESSAGES, SystemPackages, whyFailed } from '../packages.ts'
 
 const entry = (name: string, size = 10, status = 'install ok installed') => `Package: ${name}\nStatus: ${status}\nInstalled-Size: ${size}\nVersion: 1\n`
 const auto = (name: string) => `Package: ${name}\nArchitecture: amd64\nAuto-Installed: 1\n`
@@ -264,5 +264,8 @@ describe('what apt says', () => {
     const there = [entry('bash'), entry('jq'), entry('tree'), entry('libx'), entry('gone', 1, 'deinstall ok config-files'), entry('half', 1, 'install ok half-configured')].join('\n')
     expect(askedFor(there, image, auto('libx'))).toEqual(['tree'])
     expect(askedFor('', '', '')).toEqual([])
+    const withVersion = (name: string, version: string, state = 'installed') => `Package: ${name}\nStatus: install ok ${state}\nInstalled-Size: 1\nVersion: ${version}`
+    const [now, before] = [[withVersion('bash', '5.2-1'), withVersion('libc6', '2.41-2'), withVersion('tree', '2.2-1'), withVersion('libtree', '1'), withVersion('gone', '1', 'config-files')], [withVersion('bash', '5.2-1'), withVersion('libc6', '2.41-1')]].map(all => all.join('\n\n'))
+    expect(besideImage(now!, before!, 'Package: libtree\nAuto-Installed: 1\n')).toEqual([{ name: 'libc6', version: '2.41-2', isAsked: false }, { name: 'tree', version: '2.2-1', isAsked: true }, { name: 'libtree', version: '1', isAsked: false }])
   })
 })

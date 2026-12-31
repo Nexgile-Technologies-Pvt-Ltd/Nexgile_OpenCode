@@ -1681,6 +1681,18 @@ export const AUDIT_ACTIONS = {
     description: 'Somebody asked for the end of a build. `state`: what it was doing.',
     sample: { number: 14, state: 'building' },
   },
+  'environment.version_pinned': {
+    targetType: 'environment',
+    details: z.strictObject({ number: Count, before: Count.optional() }),
+    description: 'Somebody chose the build that new workspaces start from, until the pin is taken out. `before`: the one that was pinned until then.',
+    sample: { number: 13 },
+  },
+  'environment.version_unpinned': {
+    targetType: 'environment',
+    details: z.strictObject({ number: Count }),
+    description: 'Somebody took the pin out: new workspaces start from the newest good build again.',
+    sample: { number: 13 },
+  },
   'environment.build_ended': {
     targetType: 'environment',
     details: z.strictObject({ number: Count, cause: z.enum(ENVIRONMENT_BUILD_CAUSES), state: z.enum(['good', 'failed', 'stopped']), seconds: Count, attempts: Count, reason: z.enum(ENVIRONMENT_BUILD_FAILURES).optional(), bytes: Bytes.optional() }),

@@ -5,6 +5,7 @@
  * changing, building and stopping need `environment.manage`. What a build printed, what the files say and why a step failed is code of the
  * repositories: it needs `environment.manage` too, and, where the Git host decides who may read a repository, that all of the environment's are
  * open to the person. So these two routes ask before they open their transaction.
+ * What changed between two builds is the same: `environments.compare` asks both too.
  *
  * Each change writes its audit row in its own transaction (service.ts). A running build is looked after by the jobs (jobs.ts), never by a request.
  */
@@ -18,15 +19,16 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { mayOpenRepositories } from '../security/findings/access.ts'
+import { compareBuilds } from './compare.ts'
 import { environmentsEnvOf } from './env.ts'
-import { buildNow, createEnvironment, deleteEnvironment, stopBuild, updateEnvironment, type EnvironmentActor } from './service.ts'
+import { buildNow, createEnvironment, deleteEnvironment, pinBuild, stopBuild, unpinBuild, updateEnvironment, type EnvironmentActor } from './service.ts'
 import { listBuildRows, listEnvironmentRows, readBuildOfNumber, readEnvironmentRow, readLog, repositoriesOfEnvironments, type BuildRow, type EnvironmentRow } from './store.ts'
 import { buildJson, detailsJson, environmentsJson, namesOf } from './view.ts'
 
 type Routes = typeof ROUTES
 type EnvironmentRouteId = Extract<keyof Routes, `environments.${string}`>
 
-const OWN_AUDIT = 'environments/service.ts writes environment.created, .updated, .deleted, .build_started and .build_stopped in the transaction of the change'
+const OWN_AUDIT = 'environments/service.ts writes environment.created, .updated, .deleted, .build_started, .build_stopped, .version_pinned and .version_unpinned in the transaction of the change'
 
 /** The page asks again every few seconds while something is built. */
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
@@ -46,6 +48,8 @@ function txOf(ctx: RequestContext): OrgTx {
   if (!ctx.org?.tx) throw new Error(`route ${ctx.route.id} has no transaction`)
   return ctx.org.tx
 }
+
+const notOpen = (message: string) => new ApiError('forbidden', message, { details: { reason: 'repository_not_open' } })
 
 /** The position of a list of builds: the number of the last one that was shown. */
 const cursorOf = (number: number): string => Buffer.from(`b${number}`, 'utf8').toString('base64url')
@@ -176,6 +180,41 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
         return buildAnswer(tx, await stopBuild(env, tx, byOf(ctx), params.environmentId, params.number), false)
       },
     },
+    'environments.pin': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const tx = txOf(ctx)
+        return answer(tx, await pinBuild(env, tx, byOf(ctx), params.environmentId, body.number))
+      },
+    },
+    'environments.unpin': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const tx = txOf(ctx)
+        return answer(tx, await unpinBuild(env, tx, byOf(ctx), params.environmentId))
+      },
+    },
+    'environments.compare': {
+      authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      rateLimit: LOG_READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const open = await mayReadCode(ctx, params.orgId, params.environmentId)
+        return deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const row = await environmentOf(tx, params.environmentId)
+            if (!open) throw notOpen('What changed between two versions is for people who may read the repositories.')
+            return compareBuilds(tx, row.id, query)
+          },
+          { name: 'environments.compare' },
+        )
+      },
+    },
     'environments.builds.log': {
       authz: { action: 'environment.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
       rateLimit: LOG_READS,
@@ -188,7 +227,7 @@ export function environmentHandlers(deps: AppDeps): { [K in EnvironmentRouteId]:
             const row = await environmentOf(tx, params.environmentId)
             const build = await readBuildOfNumber(tx, row.id, params.number)
             if (!build) throw new ApiError('not_found')
-            if (!open) throw new ApiError('forbidden', 'What this build printed is for people who may read its repositories.', { details: { reason: 'repository_not_open' } })
+            if (!open) throw notOpen('What this build printed is for people who may read its repositories.')
             const lines = await readLog(tx, build.id, query.after, query.limit)
             const after = lines.at(-1)?.seq ?? query.after
             return { lines, after, more: after < build.logSeq, ended: build.endedAt !== null }

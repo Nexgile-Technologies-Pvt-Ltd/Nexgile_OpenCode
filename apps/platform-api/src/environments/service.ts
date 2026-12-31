@@ -8,6 +8,7 @@ import { readOrganisationEnvironment, sameRepository } from '@nexgile/shared/env
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
 import { repositoriesOf } from '../modules/runners/store.ts'
+import { letOldCopiesGo } from './copy.ts'
 import { startBuild, wantBuild, type BuildAsker } from './due.ts'
 import type { EnvironmentsEnv } from './env.ts'
 import { putRepositories, readBuildOfNumber, readEnvironmentRow, type BuildRow, type EnvironmentRow } from './store.ts'
@@ -127,6 +128,39 @@ export async function stopBuild(env: EnvironmentsEnv, tx: OrgTx, by: Environment
     await env.audit.record({ action: 'environment.build_stopped', orgId: tx.orgId, ...auditOf(by), target: { type: 'environment', id: e.id }, outcome: 'success', details: { number, state: build.state } }, tx)
   }
   return (await readBuildOfNumber(tx, e.id, number, { whole: true }))!
+}
+
+/**
+ * "Use this version again": new workspaces start from this build until somebody takes the pin out, however many newer ones are good. Its copy has to
+ * be there still; from then on it stays. Both rows are locked, so that the clean-up cannot take it at the same moment.
+ */
+export async function pinBuild(env: EnvironmentsEnv, tx: OrgTx, by: EnvironmentActor, environmentId: string, number: number): Promise<EnvironmentRow> {
+  const at = new Date(env.now())
+  const e = await locked(tx, environmentId)
+  if (e.pinnedNumber === number) return e
+  const [build] = await tx.named('environments.pin_build')<{ state: string; copyState: string | null }>`
+    select state, copy_state as "copyState" from environment_builds where org_id = ${tx.orgId} and environment_id = ${e.id} and number = ${number} for update`
+  if (!build) throw new ApiError('not_found')
+  if (build.state !== 'good') throw conflict('not_good', `Version ${number} did not go well, so nothing can start from it.`, { number })
+  if (build.copyState !== 'kept') throw conflict('copy_gone', `Version ${number} is not kept any more, so nothing can start from it.`, { number })
+  await tx.named('environments.pin')`
+    update environments set pinned_number = ${number}, pinned_by = ${by.userId}, pinned_at = ${at}, version = version + 1, changed_at = ${at} where org_id = ${tx.orgId} and id = ${e.id}`
+  await env.audit.record({
+    action: 'environment.version_pinned', orgId: tx.orgId, ...auditOf(by), target: { type: 'environment', id: e.id }, outcome: 'success', details: { number, ...(e.pinnedNumber ? { before: e.pinnedNumber } : {}) },
+  }, tx)
+  return (await readEnvironmentRow(tx, e.id))!
+}
+
+/** New workspaces start from the newest good build again. The copy of the one that was pinned goes when it is none of those that stay. */
+export async function unpinBuild(env: EnvironmentsEnv, tx: OrgTx, by: EnvironmentActor, environmentId: string): Promise<EnvironmentRow> {
+  const at = new Date(env.now())
+  const e = await locked(tx, environmentId)
+  if (e.pinnedNumber === null) return e
+  await tx.named('environments.unpin')`
+    update environments set pinned_number = null, pinned_by = null, pinned_at = null, version = version + 1, changed_at = ${at} where org_id = ${tx.orgId} and id = ${e.id}`
+  await letOldCopiesGo(tx, e.id)
+  await env.audit.record({ action: 'environment.version_unpinned', orgId: tx.orgId, ...auditOf(by), target: { type: 'environment', id: e.id }, outcome: 'success', details: { number: e.pinnedNumber } }, tx)
+  return (await readEnvironmentRow(tx, e.id))!
 }
 
 async function locked(tx: OrgTx, environmentId: string): Promise<EnvironmentRow> {

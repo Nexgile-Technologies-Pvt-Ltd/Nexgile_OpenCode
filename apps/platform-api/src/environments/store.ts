@@ -5,8 +5,8 @@
  * The row of an environment is locked before a build of it is made or ended, so its number, its next build and its newest builds have one writer.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { EnvironmentBuildCause, EnvironmentBuildFailure, EnvironmentBuildState, PlainResourceClassName } from '@nexgile/platform-client'
-import type { StoredCommit, StoredLine, StoredReading, StoredStep } from './answer.ts'
+import type { EnvironmentBuildCause, EnvironmentBuildFailure, EnvironmentBuildState, PlainResourceClassName, ResourceClassName } from '@nexgile/platform-client'
+import type { StoredCommit, StoredLine, StoredPackage, StoredReading, StoredStep } from './answer.ts'
 
 export interface EnvironmentRow {
   id: string
@@ -24,6 +24,10 @@ export interface EnvironmentRow {
   wantedPath: string | null
   wantedCommit: string | null
   retries: number
+  /** The build that new workspaces keep to (MCH-4); null: the newest good one. */
+  pinnedNumber: number | null
+  pinnedBy: string | null
+  pinnedAt: Date | null
   version: number
   createdBy: string | null
   createdAt: Date
@@ -73,7 +77,7 @@ export interface BuildRow {
 const environmentColumns = (tx: OrgTx) => tx.fragment`
   e.id, e.name, e.folder, e.description, e.resource_class as "resourceClass", e.time_zone as "timeZone", to_jsonb(e.rebuild) as rebuild, to_jsonb(e.watch) as watch,
   e.next_night_at as "nextNightAt", e.wanted_at as "wantedAt", e.wanted_cause as "wantedCause", e.wanted_repository as "wantedRepository", e.wanted_path as "wantedPath",
-  e.wanted_commit as "wantedCommit", e.retries, e.version, e.created_by as "createdBy", e.created_at as "createdAt"`
+  e.wanted_commit as "wantedCommit", e.retries, e.pinned_number as "pinnedNumber", e.pinned_by as "pinnedBy", e.pinned_at as "pinnedAt", e.version, e.created_by as "createdBy", e.created_at as "createdAt"`
 
 /** Without the reading and the steps, which only the page of one build shows: `whole` has them. */
 const buildColumns = (tx: OrgTx, whole = false) => tx.fragment`
@@ -160,14 +164,18 @@ export async function listBuildRows(tx: OrgTx, environmentId: string, page: { be
     order by b.number desc limit ${page.limit}`
 }
 
-/** Of each environment its newest build, and the newest good one whose copy is there: what new workspaces start from. */
+/**
+ * Of each environment its newest build, and the one that new workspaces start from: the pinned one, or the newest good one whose copy is there. As
+ * long as there is a pin no other one is used (choose.ts).
+ */
 export async function newestBuilds(tx: OrgTx, environmentIds: readonly string[]): Promise<Map<string, { latest: BuildRow | null; used: BuildRow | null }>> {
   const rows = await tx.named('environments.newest_builds')<BuildRow & { isLatest: boolean }>`
-    select ${buildColumns(tx)}, b."isLatest" from unnest(${uuids(environmentIds)}::uuid[]) as e(id) cross join lateral (
+    select ${buildColumns(tx)}, b."isLatest" from environments e cross join lateral (
       (select *, true as "isLatest" from environment_builds l where l.org_id = ${tx.orgId} and l.environment_id = e.id order by l.number desc limit 1)
       union all
-      (select *, false as "isLatest" from environment_builds u where u.org_id = ${tx.orgId} and u.environment_id = e.id and u.state = 'good' and u.copy_state = 'kept' order by u.number desc limit 1)
-    ) b`
+      (select *, false as "isLatest" from environment_builds u where u.org_id = ${tx.orgId} and u.environment_id = e.id and u.state = 'good' and u.copy_state = 'kept' and (e.pinned_number is null or u.number = e.pinned_number)
+        order by u.number desc limit 1)
+    ) b where e.org_id = ${tx.orgId} and e.id = any(${uuids(environmentIds)}::uuid[])`
   const out = new Map<string, { latest: BuildRow | null; used: BuildRow | null }>(environmentIds.map((id) => [id, { latest: null, used: null }]))
   for (const { isLatest, ...build } of rows) {
     const of = out.get(build.environmentId)
@@ -247,6 +255,19 @@ export async function saveBuild(tx: OrgTx, build: BuildRow, claim: string, c: Bu
     where org_id = ${tx.orgId} and id = ${build.id} and claim = ${claim} and is_active returning id`
   if (rows.length === 0) throw new ClaimLostError()
   return n
+}
+
+// ---- what a good build holds (MCH-4) ----
+
+export async function putPackages(tx: OrgTx, buildId: string, packages: readonly StoredPackage[] | null): Promise<void> {
+  await tx.named('environments.packages_put')`
+    update environment_builds set packages = ${packages && JSON.stringify(packages)}::text::jsonb where org_id = ${tx.orgId} and id = ${buildId}`
+}
+
+/** Null for a build that did not name them: an older one, or one of an older image. */
+export async function readPackages(tx: OrgTx, buildId: string): Promise<StoredPackage[] | null> {
+  const [row] = await tx.named('environments.packages')<{ packages: StoredPackage[] | null }>`select packages from environment_builds where org_id = ${tx.orgId} and id = ${buildId}`
+  return row?.packages ?? null
 }
 
 // ---- the log ----

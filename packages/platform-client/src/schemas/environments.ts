@@ -12,6 +12,9 @@
  * GET    /api/v1/orgs/:orgId/environments/:environmentId/builds/:number          environments.builds.get   environment.read
  * POST   /api/v1/orgs/:orgId/environments/:environmentId/builds/:number/stop     environments.builds.stop  environment.manage
  * GET    /api/v1/orgs/:orgId/environments/:environmentId/builds/:number/log      environments.builds.log   environment.manage
+ * PUT    /api/v1/orgs/:orgId/environments/:environmentId/pin                     environments.pin          environment.manage
+ * DELETE /api/v1/orgs/:orgId/environments/:environmentId/pin                     environments.unpin        environment.manage
+ * GET    /api/v1/orgs/:orgId/environments/:environmentId/compare                 environments.compare      environment.manage
  *
  * Every member sees which environments there are, how old their builds are and what they cost in time and space. What a build printed, what stands
  * in the descriptions and why a step failed is code of the repository: only who looks after environments reads it (`details` is null for the others).
@@ -33,6 +36,8 @@ export const ENVIRONMENTS_LIMITS = Object.freeze({
   keptBuilds: 5,
   /** Days for which the record and the log of a build stay that is none of those. */
   recordDays: 30,
+  /** Packages that a comparison names of each kind; it counts all of them. */
+  comparedPackages: 500,
 })
 
 /**
@@ -42,6 +47,18 @@ export const ENVIRONMENTS_LIMITS = Object.freeze({
 export const ENVIRONMENT_BUILD_STATES = ['waiting', 'starting', 'building', 'copying', 'good', 'failed', 'stopped'] as const
 export type EnvironmentBuildState = (typeof ENVIRONMENT_BUILD_STATES)[number]
 export const isActiveBuild = (state: EnvironmentBuildState): boolean => state === 'waiting' || state === 'starting' || state === 'building' || state === 'copying'
+
+/** The last part of `owner/name`, which is what people call it. */
+const shortRepository = (fullName: string): string => fullName.split('/').at(-1) || fullName
+
+/** What an environment is called, on the page and in messages: its own name, or its repositories ("shop-demo + warehouse"), with the folder when one is described. */
+export function environmentName(e: { name: string | null; repositories: ReadonlyArray<{ fullName: string }>; folder: string }): string {
+  if (e.name) return e.name
+  const names = e.repositories.map((r) => shortRepository(r.fullName))
+  // two of the same name, from two owners: then the whole names say which is which
+  const shown = new Set(names).size === names.length ? names : e.repositories.map((r) => r.fullName)
+  return shown.join(' + ') + (e.folder ? `/${e.folder}` : '')
+}
 
 /**
  * What started a build. `description`, `lock_file`, `watched`: a push to the default branch changed such a file. `pushed`: which files a push changed
@@ -183,6 +200,8 @@ export const EnvironmentView = z.strictObject({
   latest: EnvironmentBuildView.nullable(),
   /** The one that new workspaces start from. */
   used: EnvironmentBuildView.nullable(),
+  /** "Use this version again" (MCH-4): new workspaces start from this build until somebody takes the pin out, also when a newer one is good. */
+  pin: z.strictObject({ number: z.number().int(), by: Person.nullable(), at: Timestamp }).nullable(),
   /** Workspaces that began with one of its builds and are still there. */
   workspaces: z.number().int(),
   createdAt: Timestamp,
@@ -262,13 +281,51 @@ export const EnvironmentLogAnswer = z.strictObject({
   ended: z.boolean(),
 })
 
+/** The build that new workspaces are to start from. */
+export const PinEnvironmentBody = z.strictObject({ number: z.number().int().min(1).max(2_147_483_647) })
+export type PinEnvironmentBody = z.input<typeof PinEnvironmentBody>
+
+const ComparedPackage = z.strictObject({
+  /** The registry that it is from, as OSV calls it: npm, PyPI, Debian … */
+  ecosystem: z.string().max(40),
+  name: z.string().max(300),
+  /** The versions that only the older build has, and those that only the newer one has: several where one lock file holds several. */
+  from: z.array(z.string().max(200)).max(50),
+  to: z.array(z.string().max(200)).max(50),
+  /** The project itself asks for it, rather than one of its packages. */
+  isDirect: z.boolean(),
+})
+const ComparedPackages = z.array(ComparedPackage).max(ENVIRONMENTS_LIMITS.comparedPackages)
+
+/** What changed from one build to another (MCH-4). Only builds that ended well say which packages they hold. */
+export const EnvironmentComparison = z.strictObject({
+  from: EnvironmentBuildView,
+  to: EnvironmentBuildView,
+  /** The descriptions that differ, with both texts; null where there was no such file. */
+  files: z.array(z.strictObject({ repository: RepositoryName, path: Path, from: z.string().max(70_000).nullable(), to: z.string().max(70_000).nullable() })).max(100),
+  /** Null: one of the two did not say what it holds. What the project itself asks for stands first. */
+  packages: z
+    .strictObject({
+      changed: ComparedPackages,
+      added: ComparedPackages,
+      removed: ComparedPackages,
+      counts: z.strictObject({ changed: z.number().int(), added: z.number().int(), removed: z.number().int() }),
+    })
+    .nullable(),
+  /** Each repository of the two, with its commits; `url`: the comparison on its Git host, where that is known. */
+  commits: z.array(z.strictObject({ repositoryId: Id, fullName: RepositoryName.nullable(), from: z.string().max(64).nullable(), to: z.string().max(64).nullable(), url: z.url().max(4_096).nullable() })).max(10),
+})
+export type EnvironmentComparison = z.infer<typeof EnvironmentComparison>
+
+const BuildNumber = z.coerce.number().int().min(1).max(2_147_483_647)
 const OrgParams = z.strictObject({ orgId: Id })
 const EnvironmentParams = z.strictObject({ orgId: Id, environmentId: Id })
-const BuildParams = z.strictObject({ orgId: Id, environmentId: Id, number: z.coerce.number().int().min(1).max(2_147_483_647) })
+const BuildParams = z.strictObject({ orgId: Id, environmentId: Id, number: BuildNumber })
 const LogQuery = z.strictObject({
   after: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
   limit: z.coerce.number().int().min(1).max(ENVIRONMENTS_LIMITS.logLines).default(1_000),
 })
+const CompareQuery = z.strictObject({ from: BuildNumber, to: BuildNumber })
 
 const base = { auth: 'session_or_token', scope: 'org' } as const
 const READ = ['workspaces:read'] as const
@@ -298,5 +355,10 @@ export const ENVIRONMENT_ROUTES = {
   }),
   'environments.builds.log': defineRoute({
     id: 'environments.builds.log', method: 'GET', path: `${ONE}/builds/:number/log`, params: BuildParams, query: LogQuery, response: EnvironmentLogAnswer, scopes: WRITE, ...base,
+  }),
+  'environments.pin': defineRoute({ id: 'environments.pin', method: 'PUT', path: `${ONE}/pin`, params: EnvironmentParams, body: PinEnvironmentBody, response: EnvironmentAnswer, scopes: WRITE, ...base }),
+  'environments.unpin': defineRoute({ id: 'environments.unpin', method: 'DELETE', path: `${ONE}/pin`, params: EnvironmentParams, response: EnvironmentAnswer, scopes: WRITE, ...base }),
+  'environments.compare': defineRoute({
+    id: 'environments.compare', method: 'GET', path: `${ONE}/compare`, params: EnvironmentParams, query: CompareQuery, response: EnvironmentComparison, scopes: WRITE, ...base,
   }),
 } as const

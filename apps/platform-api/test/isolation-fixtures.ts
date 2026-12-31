@@ -663,13 +663,13 @@ async function anEnvironment(ctx: TwoOrgContext): Promise<{ id: string; name: st
 }
 
 /** The routes of one environment, or of its build. */
-const environmentCase = (more: { params?: Record<string, unknown>; body?: Record<string, unknown> }) => async (ctx: TwoOrgContext) => {
+const environmentCase = (more: { params?: Record<string, unknown>; body?: Record<string, unknown>; query?: Record<string, string> }) => async (ctx: TwoOrgContext) => {
   const e = await anEnvironment(ctx)
-  const body = more.body ? { body: more.body } : {}
+  const { params, ...rest } = more
   return {
-    input: { params: { orgId: A(ctx), environmentId: e.id, ...more.params }, ...body },
+    input: { params: { orgId: A(ctx), environmentId: e.id, ...params }, ...rest },
     ids: [e.id, e.name, e.line],
-    mixed: { params: { orgId: B(ctx), environmentId: e.id, ...more.params }, ...body },
+    mixed: { params: { orgId: B(ctx), environmentId: e.id, ...params }, ...rest },
   }
 }
 
@@ -6475,6 +6475,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'environments.builds.get': { setup: environmentCase({ params: { number: 1 } }) },
   'environments.builds.stop': { setup: environmentCase({ params: { number: 1 } }) },
   'environments.builds.log': { setup: environmentCase({ params: { number: 1 } }) },
+  'environments.pin': { setup: environmentCase({ body: { number: 1 } }) },
+  'environments.unpin': { setup: environmentCase({}) },
+  'environments.compare': { setup: environmentCase({ query: { from: '1', to: '1' } }) },
   // MCH-9: the organisation's own machines. What a program on one calls names no organisation: its key or its certificate does
   'machines.list': {
     setup: async (ctx) => {

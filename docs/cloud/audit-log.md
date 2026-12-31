@@ -479,6 +479,8 @@ audit rows until retention or OPS-07 removes them.
 | `environment.deleted` | `environment` | `builds` |  | An environment was deleted, with how many builds it had. Workspaces that began with one of them go on. |
 | `environment.build_started` | `environment` | `number`, `cause` |  | A build of an environment was asked for, by a person (`person`), or by Nexgile in the night, after a change on the default branch, or again after an address did not answer. |
 | `environment.build_stopped` | `environment` | `number`, `state` |  | Somebody asked for the end of a build. `state`: what it was doing. |
+| `environment.version_pinned` | `environment` | `number`, `before` |  | Somebody chose the build that new workspaces start from, until the pin is taken out. `before`: the one that was pinned until then. |
+| `environment.version_unpinned` | `environment` | `number` |  | Somebody took the pin out: new workspaces start from the newest good build again. |
 | `environment.build_ended` | `environment` | `number`, `cause`, `state`, `seconds`, `attempts`, `reason`, `bytes` |  | A build of an environment is over: how, after how many seconds and on how many machines, how large its disk is, and for a failed one the code of the reason. |
 | `machine.key_made` | `machine_key` | `machine_id` |  | MCH-9: somebody made a key that pairs one machine, within an hour. The key is not recorded. `machine_id`: the machine that it pairs again. |
 | `machine.key_withdrawn` | `machine_key` | (none) |  | MCH-9: a key that no machine had used was withdrawn. |

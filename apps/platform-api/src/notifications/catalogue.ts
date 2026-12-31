@@ -1875,6 +1875,13 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ ...MachineAndMore, version: Display }),
     defaults: { inApp: true, email: true },
   },
+  // MCH-4: two builds of an environment failed one after the other, to whoever looks after environments. `used`: the version that new workspaces go on starting from.
+  'environment.builds_failing': {
+    category: 'agents',
+    owner: 'MCH-4',
+    payload: z.strictObject({ environmentId: Id, name: Display, number: z.number().int().min(1), used: z.number().int().min(1).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
   // their yes (`asked`), or the one they asked said no (`declined`, with the connection's name: they asked for it by name).
   'handover.passed_on': {

@@ -1,11 +1,15 @@
 /**
  * The log of a build (MCH-3): lines with their number, their step and their time, asked for piece by piece. The secrets of
- * the build are replaced by their names before a line is kept. A step that prints without an end costs nothing: its
+ * the build are replaced by their names before a line is kept, also one that is broken over several lines. A step that prints without an end costs nothing: its
  * beginning is kept, and its end once it is over.
  */
+import type { SecretForm } from '@nexgile/shared/agent/secret-output'
 import { ENVIRONMENT_BUILD_LIMITS as LIMITS, type EnvironmentLogLine } from '@nexgile/shared/protocol'
+import { SplitSecrets } from './split-secrets.ts'
 
 export type Mask = (text: string) => string
+
+const NO_FORMS: readonly SecretForm[] = []
 
 /** What colours and moves the cursor in a terminal, and characters that no page can show. */
 const CONTROL = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
@@ -47,7 +51,7 @@ export class BuildLog {
   private readonly lines: EnvironmentLogLine[] = []
   private seq = 0
 
-  constructor(private readonly o: { mask: () => Mask | null; now?: () => Date; headChars?: number; tailChars?: number }) {}
+  constructor(private readonly o: { mask: () => Mask | null; /** For values that are broken over lines. */ forms?: () => readonly SecretForm[]; now?: () => Date; headChars?: number; tailChars?: number }) {}
 
   /** What the build itself says. */
   say(text: string, step: number | null = null): void {
@@ -66,11 +70,15 @@ export class BuildLog {
     let tailSize = 0
     let last = ''
     let flood: Flood | null = null
+    const split = new SplitSecrets(this.o.forms ?? (() => NO_FORMS))
     /** The end of the output, to read out of it why a step failed. */
     let end = ''
+    // A bar that is drawn again and again in one line: only what stands there in the end
+    const plainOf = (raw: string) => raw.replace(/\r+$/, '').replace(/^.*\r/s, '').replace(CONTROL, '').trimEnd()
     const line = (raw: string) => {
-      // A bar that is drawn again and again in one line: only what stands there in the end
-      const plain = raw.replace(/\r+$/, '').replace(/^.*\r/s, '').replace(CONTROL, '').trimEnd()
+      for (const plain of split.next(plainOf(raw))) keep(plain)
+    }
+    const keep = (plain: string) => {
       // Before it is cut into pieces: a secret can stand at the cut
       const text = this.o.mask()?.(plain) ?? plain
       if (text) last = text
@@ -120,6 +128,8 @@ export class BuildLog {
       const from = lineEnd === -1 || lineEnd > FLOOD_MARGIN * 2 ? FLOOD_MARGIN : lineEnd + 1
       left += lines
       for (let at = joined.indexOf(10); at !== -1 && at < from; at = joined.indexOf(10, at + 1)) left++
+      for (const plain of split.end()) keep(plain)
+      split.skip(new TextDecoder().decode(joined.subarray(0, from)).split('\n').map(plainOf).join('\n'))
       decoder = new TextDecoder()
       for (let at = from; at < joined.length; at += 64 * 1024) feed(decoder.decode(joined.subarray(at, at + 64 * 1024), { stream: true }))
     }
@@ -134,6 +144,7 @@ export class BuildLog {
         feed(decoder.decode())
         if (rest) line(rest)
         rest = ''
+        for (const plain of split.end()) keep(plain)
         if (left > 0) this.push(step, `… ${left} lines are left out here: a step keeps its first ${Math.round(headChars / 1024)} KB and its last ${Math.round(tailChars / 1024)} KB.`)
         for (const one of tail) this.push(step, one)
         tail = []

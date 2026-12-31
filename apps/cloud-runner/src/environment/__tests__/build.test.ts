@@ -100,6 +100,24 @@ const text = (s: EnvironmentBuildStatus) => s.lines.map((l) => l.text).join('\n'
 const yaml = (body: string): Repo => ({ fullName: 'acme-dev/shop', files: { '.nexgile/environment.yaml': body, '.gitignore': 'node_modules\n.env\n', 'package.json': '{"name":"shop"}\n' } })
 
 linux('the build of an environment', () => {
+  test('a text that is tried counts in place of the file of the repository, under both of its names, and nothing of it is written there', async () => {
+    const proposed = 'variables:\n  FROM: the text\nsteps:\n  - echo "step of $FROM"\ncheck: test ! -e .nexgile/environment.yaml\n'
+    for (const files of [{}, { '.nexgile/environment.yml': 'steps: [echo of the repository]\n' }]) {
+      const m = machine([{ fullName: 'acme-dev/shop', files: { ...files, '.devcontainer/devcontainer.json': '{ "containerEnv": { "BESIDE": "yes" } }' } }])
+      const s = await build(m, { proposed })
+      expect([s.error, s.phase]).toEqual([null, 'good'])
+      expect(text(s)).toContain('step of the text')
+      expect(text(s)).not.toContain('of the repository')
+      // What else describes it still counts
+      expect(s.reading!.variables.sort()).toEqual(['BESIDE', 'FROM'])
+      expect(s.reading!.files.find((f) => f.path === '.nexgile/environment.yaml')).toEqual({ repository: 'acme-dev/shop', path: '.nexgile/environment.yaml', proposed: true, text: proposed })
+      expect(s.reading!.files.filter((f) => f.proposed)).toHaveLength(1)
+    }
+    const broken = await build(machine([yaml('steps: [echo mine]\n')]), { proposed: 'steps: 7\n' })
+    expect(broken.error).toMatchObject({ code: 'description', message: expect.stringContaining('.nexgile/environment.yaml') as string })
+    expect(text(broken)).not.toContain('mine')
+  })
+
   test('runs the steps in order with the variables, then the check, and marks the disk', async () => {
     const m = machine([yaml(`name: Shop
 variables:
@@ -170,6 +188,32 @@ check: grep hello node_modules/lib/said
     expect(m.asked()).toBe('install -y libvips42 ffmpeg=7:7.1-1\n')
     expect(readFileSync(join(m.checkouts[0]!.path, 'there'), 'utf8')).toBe(m.asked())
     expect(text(s)).toContain('Step 1: System packages: apt-get install -y libvips42 ffmpeg=7:7.1-1')
+  })
+
+  test('a good build names its packages: those of the lock files that Git keeps, and those of Debian', async () => {
+    const lock = (packages: Record<string, unknown>) => JSON.stringify({ lockfileVersion: 3, packages: { '': { dependencies: { vite: '^6' } }, ...packages } })
+    const m = withPackages({ fullName: 'acme/shop', files: {
+      '.nexgile/environment.yaml': 'packages: [tree]\nsteps:\n  - run: mkdir -p node_modules/x && echo "{}" > node_modules/x/package-lock.json && echo changed > package-lock.json\n',
+      '.gitignore': 'node_modules\n',
+      'package-lock.json': lock({ 'node_modules/vite': { version: '6.0.3' }, 'node_modules/ms': { version: '2.1.3' } }),
+      'api/requirements.txt': 'Django==5.1.1\n',
+      'broken/Cargo.lock': '\0',
+      'broken/package-lock.json': '{',
+    } })
+    m.host.machine!.debianPackages = async () => [{ name: 'tree', version: '2.2-1', isAsked: true }, { name: 'libtree', version: '1', isAsked: false }]
+    const builds = new EnvironmentBuild(m.request, m.host)
+    expect(builds.status().packages).toBeUndefined()
+    await builds.whenEnded()
+    const s = builds.status()
+    expect(s.error).toBeNull()
+    expect(s.packages).toEqual([['PyPI', 'django', '5.1.1', 1], ['Debian', 'tree', '2.2-1', 1], ['npm', 'vite', '6.0.3', 1], ['Debian', 'libtree', '1', 0], ['npm', 'ms', '2.1.3', 0]])
+  })
+
+  test('a list that cannot be made does not cost the build', async () => {
+    const m = withPackages(yaml('packages: [tree]\n'))
+    m.host.machine!.debianPackages = async () => { throw new Error('no list') }
+    const s = await build(m)
+    expect([s.phase, s.packages]).toEqual(['good', []])
   })
 
   test('a package that is not there ends the build with the words of apt', async () => {

@@ -2547,6 +2547,10 @@ from zero and fails when:
 
 - a table with `org_id` lacks RLS enabled and forced, the `org_isolation` policy on `app.org_id`, an index starting
   with `org_id`, `org_id not null`, or one of the four `nexgile_app` grants;
+- `0723_environment_versions.sql` (MCH-4, [environments that are built ahead](environments.md#versions)) adds to `environments` the version that new workspaces keep
+  to (`pinned_number`, `pinned_by`, `pinned_at`), held to a build of the same environment by a key, and to `environment_builds` the names and versions of the
+  packages that a good build holds. Expand only: columns that are empty in every row from before; the checks and the key are validated after they are added.
+  `0724_environment_versions_index.sql` builds the index of who chose a version.
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
 - a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
 - `organizations` loses its policy on `id`.

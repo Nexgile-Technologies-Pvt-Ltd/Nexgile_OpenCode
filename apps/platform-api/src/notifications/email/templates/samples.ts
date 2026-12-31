@@ -88,6 +88,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'git.token_expiring': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: '2026-12-14T23:59:59.999Z' },
   'knowledge.connection_ending': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c2', name: 'Company handbook', system: 'sharepoint', kind: 'ends', on: '2027-01-14T10:00:00.000Z', closesOn: '2027-01-21T10:00:00.000Z' },
   'knowledge.relay_away': { connectionId: '01934f5e-7a1b-7c3d-8e9f-0000000000c3', name: 'Company network', since: '2026-12-23T14:05:00.000Z' },
+  'environment.builds_failing': { environmentId: '01934f5e-7a1b-7c3d-8e9f-0000000000e4', name: 'shop-demo', number: 9, used: 7 },
   'machine.away': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c4', name: 'build-02', since: '2026-12-23T14:05:00.000Z' },
   'machine.disk_full': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c5', name: 'build-01', percent: 88, more: 2 },
   'machine.outdated': { machineId: '01934f5e-7a1b-7c3d-8e9f-0000000000c6', name: 'gpu-01', version: '1.0.0' },
