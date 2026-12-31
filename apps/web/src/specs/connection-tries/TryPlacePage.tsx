@@ -466,7 +466,7 @@ function Switch({ client, one, actions }: { client: SpecsClient; one: Connection
           </ul>
         )}
         {one.organizations > one.on.length && <p className="text-secondary">{t('specs.tries.switch.more', { n: formatNumber(one.on.length) })}</p>}
-        {(own.length > 0 || one.everybody) && <p className="text-secondary">{t(`specs.tries.slow.${FAMILIES[one.place]}`)}</p>}
+        {[...own.map((o) => o.numbers), one.everybody].some((n) => n && n.arrived + n.failed > 0) && <p className="text-secondary" data-switch-slow="">{t(`specs.tries.slow.${FAMILIES[one.place]}`)}</p>}
       </div>
       {(mayOpen || one.state === 'on_for_all') && (
         <div className="flex min-w-0 flex-col items-start gap-2 border-t border-border pt-3" data-switch-all={one.state === 'on_for_all' ? 'on' : 'off'}>

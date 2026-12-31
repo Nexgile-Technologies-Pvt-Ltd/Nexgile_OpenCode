@@ -1,6 +1,7 @@
 /** What the numbers and the states of the cases say (DPH-6), the same in the bar, in the panel and before an approval. */
 import type { TFunction } from 'i18next'
 import { CircleCheck, CircleDashed, CircleHelp, CircleMinus, ListChecks, type LucideIcon } from 'lucide-react'
+import type { ProjectDepth } from '@nexgile/platform-client'
 import { depthState, type PageDepth } from '@nexgile/spec-model/page-depth'
 import { formatList, formatNumber } from '../../format'
 import type { PageBarMark } from '../components/PageBar'
@@ -28,7 +29,9 @@ export function requirementName(anchor: string, t: TFunction): string {
 }
 
 /** All pages of a project in one line: `163 requirements, 1,204 criteria, 42 cases without an answer`. */
-export function projectDepthWords(depth: PageDepth, t: TFunction): string {
+export function projectDepthWords(depth: ProjectDepth, t: TFunction): string {
+  // the requirements of a change are written elsewhere, so this does not say that there are none
+  if (depth.features === 0) return t('specs.project.depth.noFeature')
   const state = depthState(depth)
   if (state === 'empty') return t('specs.project.depth.none')
   return `${countsWords(depth, t)}, ${state === 'open' ? openWords(depth.open, t) : state === 'unchecked' ? t('specs.depth.notChecked') : t('specs.project.depth.complete')}`

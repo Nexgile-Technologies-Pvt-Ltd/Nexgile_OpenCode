@@ -30,12 +30,13 @@ export const FAMILIES = {
 export const nameKey = (place: TryPlace): string => `specs.tries.place.${place}`
 export const systemKey = (place: TryPlace): string => `specs.tries.system.${place}`
 export const costKey = (cost: ConnectionTryCost, isShort = false): string => `specs.tries.${isShort ? 'cost' : 'costs'}.${cost}`
-export const stepKeys = (place: TryPlace, step: string): { title: string; here: string; there: string } => ({
-  title: `specs.tries.step.${FAMILIES[place]}.${step}.title`,
-  here: `specs.tries.step.${FAMILIES[place]}.${step}.here`,
-  // absent where nothing is pressed over there
-  there: `specs.tries.there.${place}.${step}`,
-})
+/** Steps that are another thing at one system than at the others of its kind: Notion tells nobody who may open a page there. */
+export const OWN_STEPS: Partial<Record<TryPlace, readonly string[]>> = { notion: ['choose', 'copy', 'readers', 'same_people'] }
+export function stepKeys(place: TryPlace, step: string): { title: string; here: string; there: string } {
+  const words = `specs.tries.step.${OWN_STEPS[place]?.includes(step) ? place : FAMILIES[place]}.${step}`
+  // `there` is absent where nothing is pressed over there
+  return { title: `${words}.title`, here: `${words}.here`, there: `specs.tries.there.${place}.${step}` }
+}
 
 export type Tone = 'waits' | 'good' | 'quiet'
 export const TONES: Readonly<Record<Tone, string>> = {

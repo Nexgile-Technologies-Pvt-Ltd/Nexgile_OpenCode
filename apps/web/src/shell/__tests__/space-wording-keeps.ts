@@ -608,6 +608,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.tries.begin.whereHint': 'operators',
   'specs.tries.end.text': 'operators',
   'specs.tries.need.other_mailbox': 'operators',
+  'specs.tries.need.other_member': 'operators',
   'specs.tries.problem.forbidden': 'operators',
   'specs.tries.problem.switch_refused': 'operators',
   'specs.tries.problem.tried_elsewhere': 'operators',
