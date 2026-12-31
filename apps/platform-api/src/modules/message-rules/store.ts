@@ -173,6 +173,10 @@ export async function deleteRuleRow(tx: OrgTx, id: string): Promise<void> {
   await tx.named('message_rules.delete')`delete from org_message_rules where org_id = ${tx.orgId} and id = ${id}`
 }
 
+/** The rules that hold only with this set. */
+export const deleteRuleRowsOfSet = (tx: OrgTx, setId: string): Promise<Array<{ id: string; name: string }>> =>
+  tx.named('message_rules.delete_of_set')<{ id: string; name: string }>`delete from org_message_rules where org_id = ${tx.orgId} and set_id = ${setId} returning id::text as id, name::text as name`
+
 export async function setsByName(tx: OrgTx): Promise<Array<{ id: string; name: string }>> {
   return tx.named('message_rules.sets')<{ id: string; name: string }>`select id::text as id, name::text as name from org_rule_sets where org_id = ${tx.orgId} order by lower(name::text), id limit 200`
 }

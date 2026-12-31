@@ -1,11 +1,13 @@
 /**
  * Settings > **Rule sets** (CTL-6, docs/cloud/rule-sets.md), behind `cloud.rule_sets`, for whoever manages sets of rules: what each says that differs from
  * the organisation, who has it, two of them side by side, and what holds for one person at one place. What others do meanwhile shows within half a minute.
+ * With `cloud.message_rules` also what is looked for before a message goes to a model, which can hold with one set alone (CTL-13).
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { Suspense, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, ShieldCheck } from 'lucide-react'
 import type { ReadySet, RuleSet, RuleSetList } from '@nexgile/platform-client'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
@@ -15,16 +17,22 @@ import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
 import { useLoaded } from '../settings/components/use-loaded'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
+import { RULE_ASKED, useMessageRules } from '../settings/pages/message-rules/use-message-rules'
+import { settingsPath } from '../settings/registry'
 import { apart } from '../shell/display'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
+import { navigateShell } from '../shell/router'
 import { CompareDialog } from './CompareDialog'
 import { HereCard } from './HereCard'
-import { matches, readyLeft, READY_WORDS, RULE_SETS_FLAG, ruleSetProblem } from './model'
+import { matches, MESSAGE_RULES_FLAG, readyLeft, READY_WORDS, RULE_SETS_FLAG, ruleSetProblem } from './model'
 import { PlacesDialog } from './PlacesDialog'
 import { CARD, placeChips, SetCard, useWords } from './SetCard'
 import { SetDialog } from './SetDialog'
+
+const MessageRules = lazyCode(() => import('../settings/pages/message-rules/RulesCard').then(({ RulesCard }) => ({ default: RulesCard })))
+const TryMessage = lazyCode(() => import('../settings/pages/message-rules/TryCard').then(({ TryCard }) => ({ default: TryCard })))
 
 const REFRESH_MS = 30_000
 /** Below this many sets a search is no help. */
@@ -63,10 +71,13 @@ function Loaded() {
   const sentence = useRef<HTMLParagraphElement>(null)
   const isAtWords = useRef(false)
   const list = state.status === 'ready' ? state.data : null
+  const messages = useMessageRules(org.orgId, useSetFlag(MESSAGE_RULES_FLAG, org.orgId))
+  const messagesPage = settingsPath(org.slug, 'message-rules')
   const isFull = list !== null && list.items.length >= list.limit
   const shown = list?.items.filter((set) => matches(set, search)) ?? []
   const again = () => {
     refresh()
+    messages.refresh()
     setRound((n) => n + 1)
   }
 
@@ -112,8 +123,20 @@ function Loaded() {
                 <SetCard key={set.id} set={set} says={list.organization} words={words} onEdit={() => setOpen({ kind: 'edit', set })} onPlaces={() => setOpen({ kind: 'places', set })} onCompare={() => setOpen({ kind: 'compare', set })} onDelete={() => setOpen({ kind: 'delete', set })} />
               ))}
               {shown.length > most && <SecondaryButton className="self-start" onClick={() => setMost((n) => n + CARDS)} data-rule-sets-more="">{t('web.settings.ruleSets.moreSets', { count: shown.length - most, number: formatNumber(shown.length - most, { locale: words.locale }) })}</SecondaryButton>}
+              {messages.state.status === 'error' && <LoadFailed error={messages.state.error} onRetry={messages.reload} name="message-rules" />}
+              {messages.list && (
+                <Suspense fallback={<SettingsLoading />}>
+                  <MessageRules
+                    orgId={org.orgId} list={messages.list} onRefresh={messages.refresh} onRule={messages.onRule} onGone={messages.onGone} wholeHref={messagesPage}
+                    onShowHits={({ id }) => navigateShell(`${messagesPage}?${RULE_ASKED}=${id}`, { byLink: true })}
+                  />
+                </Suspense>
+              )}
             </div>
-            <HereCard orgId={org.orgId} words={words} says={list.organization} isPersonal={org.personal} readAgain={round} />
+            <div className="flex min-w-0 flex-col gap-4">
+              <HereCard orgId={org.orgId} words={words} says={list.organization} isPersonal={org.personal} readAgain={round} />
+              {messages.list && <Suspense fallback={null}><TryMessage orgId={org.orgId} sets={messages.list.sets} rulesAre={messages.rulesAre} /></Suspense>}
+            </div>
           </div>
         </div>
       )}
@@ -136,7 +159,7 @@ function Loaded() {
       )}
       {open?.kind === 'places' && <PlacesDialog orgId={org.orgId} set={open.set} words={words} isPersonal={org.personal} onChanged={again} onClose={() => setOpen(null)} />}
       {list && open?.kind === 'compare' && <CompareDialog list={list} set={open.set} words={words} onClose={() => setOpen(null)} />}
-      {open?.kind === 'delete' && <DeleteDialog orgId={org.orgId} set={list?.items.find(({ id }) => id === open.set.id) ?? open.set} places={placeChips(open.set, words).map(({ text }) => text)} onClose={() => setOpen(null)} onReadAgain={refresh} onDone={() => done(t('web.settings.ruleSets.delete.done', { name: apart(open.set.name) }), true)} />}
+      {open?.kind === 'delete' && <DeleteDialog orgId={org.orgId} set={list?.items.find(({ id }) => id === open.set.id) ?? open.set} places={placeChips(open.set, words).map(({ text }) => text)} messageRules={messages.list?.items.flatMap(({ name, set }) => (set?.id === open.set.id ? name : [])) ?? []} onClose={() => setOpen(null)} onReadAgain={refresh} onDone={() => done(t('web.settings.ruleSets.delete.done', { name: apart(open.set.name) }), true)} />}
     </SettingsColumn>
   )
 }
@@ -167,7 +190,7 @@ function Beginning({ ready, onStart }: { ready: readonly ReadySet[]; onStart(fro
   )
 }
 
-function DeleteDialog({ orgId, set, places, onDone, onReadAgain, onClose }: { orgId: string; set: RuleSet; places: readonly string[]; onDone(): void; onReadAgain(): void; onClose(): void }) {
+function DeleteDialog({ orgId, set, places, messageRules, onDone, onReadAgain, onClose }: { orgId: string; set: RuleSet; places: readonly string[]; /** Rules for messages that hold with this set alone. */ messageRules: readonly string[]; onDone(): void; onReadAgain(): void; onClose(): void }) {
   const { t } = useTranslation()
   const isUsed = places.length > 0
   return (
@@ -179,6 +202,12 @@ function DeleteDialog({ orgId, set, places, onDone, onReadAgain, onClose }: { or
         <>
           <p>{t(isUsed ? 'web.settings.ruleSets.delete.used' : 'web.settings.ruleSets.delete.unused')}</p>
           {isUsed && <ul className="list-disc ps-5" data-rule-set-used="">{places.map((place) => <li key={place} className="wrap-anywhere">{place}</li>)}</ul>}
+          {messageRules.length > 0 && (
+            <>
+              <p>{t('web.settings.ruleSets.delete.messageRules', { count: messageRules.length })}</p>
+              <ul className="list-disc ps-5" data-rule-set-messages={messageRules.length}>{messageRules.map((name) => <li key={name} className="wrap-anywhere"><bdi>{name}</bdi></li>)}</ul>
+            </>
+          )}
         </>
       }
       confirmLabel={t('web.settings.ruleSets.delete.confirm')}

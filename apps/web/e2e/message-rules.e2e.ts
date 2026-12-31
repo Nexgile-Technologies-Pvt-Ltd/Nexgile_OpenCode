@@ -6,6 +6,7 @@
  * - A checking service of one's own (a server of this test) gets a signed text and decides; its secret is shown once.
  * - What somebody else changed meanwhile is told, and no answer, a slow one or a sign-in that ends keeps what was typed.
  * - By keyboard alone at 360 px, in light and dark, and with 1,000 entries in the record.
+ * - On the page "Rule sets" the rules and the place to try them stand beside the sets, and a set that is deleted says which rules go with it.
  * - The chat without a workspace: what a rule hides is with no model and not in the browser, the person is asked and answers, and hears why something is refused.
  */
 import { createHmac } from 'node:crypto'
@@ -20,8 +21,10 @@ import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { signInAs, signInEnds } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
 import { percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
+import { makeSet, ruleSetsOn } from './support/rule-sets.ts'
 import { en } from './support/session-checks.ts'
 import { shareWikiModel } from './support/wikis.ts'
 import { literal, systemSql } from './specs/support/chat-turns.ts'
@@ -391,6 +394,90 @@ test('what somebody else changed meanwhile is told, and a failure keeps what was
   await signInAs(page, team.owner.email, settings(team))
   await expect(page.locator('[data-kept-typing] [data-kept-words]').filter({ hasText: 'Project Kestrel' })).toHaveText(typed)
   await expect(row(page, 'Birds')).toHaveCount(0)
+})
+
+test('beside the sets of rules: a rule that holds with one set alone, tried there, with its record on the whole page, and gone with the set', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [])
+  const org = { id: team.orgId, slug: team.orgSlug }
+  const sets = `/o/${team.orgSlug}/settings/rule-sets`
+  const asked: string[] = []
+  page.on('request', (request) => { if (/^\/api\/.*\/message-rules(\/|$)/.test(new URL(request.url()).pathname)) asked.push(request.url()) })
+  await ruleSetsOn(org)
+  const strict = await makeSet(clientOf(team), org, { name: 'Strict', rules: { mode: 'ask' } })
+  // without its own switch nothing of it is there
+  await gotoReady(page, sets, () => expect(page.locator(`[data-rule-set="${strict.id}"]`)).toBeVisible())
+  await expect(page.locator('[data-rule-here="mode"]')).toBeVisible()
+  await expect(card(page)).toHaveCount(0)
+  expect(asked).toEqual([])
+
+  await turnOn(team)
+  await gotoReady(page, sets, () => expect(card(page)).toBeVisible())
+  await adds(page, 'keys')
+  await dialog(page).locator('[data-rule-set]').selectOption(strict.id)
+  await saves(page)
+  await expect(row(page, words('name.keys')).locator('[data-rule-in-set="Strict"]')).toBeVisible()
+  const [rule] = await rulesOf(team)
+  await make(team, 'Everywhere', { kind: 'words', words: ['Heron'] })
+  const text = `the key is ghp_${'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5'}`
+  await tries(page).locator('[data-try-text]').fill(text)
+  await tries(page).locator('[data-try]').click()
+  await expect(tries(page).locator('[data-tried-text]')).toHaveText(text)
+  await tries(page).locator('[data-try-set]').selectOption(strict.id)
+  await tries(page).locator('[data-try]').click()
+  await expect(tries(page).locator('[data-tried-text] [data-hidden="secret"]')).toBeVisible()
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page)
+  }
+
+  // the number of the week leads to the record of this rule, once
+  await found(team, rule!, 3)
+  await gotoReady(page, sets, () => expect(row(page, words('name.keys')).locator('[data-rule-week="3"]')).toBeVisible())
+  await row(page, words('name.keys')).locator('[data-rule-week="3"]').click()
+  await expect(record(page).locator('[data-hits-total="3"]')).toBeVisible()
+  await expect(page.locator('[data-message-record]')).toBeFocused()
+  await expect(record(page).locator('[data-hits-rule]')).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`${settings(team)}$`))
+  await page.goBack()
+  await card(page).locator('[data-rules-whole]').click()
+  await expect(record(page).locator('[data-hits-total="3"]')).toBeVisible()
+  await expect(record(page).locator('[data-hits-rule]')).toHaveCount(0)
+
+  await gotoReady(page, sets, () => expect(row(page, 'Everywhere')).toBeVisible())
+  await page.locator(`[data-rule-set="${strict.id}"] [data-rule-set-delete]`).click()
+  await expect(dialog(page, 'rule-set-delete').locator('[data-rule-set-messages="1"]')).toContainText(words('name.keys'))
+  await dialog(page, 'rule-set-delete').getByRole('button', { name: en('web.settings.ruleSets.delete.confirm') }).click()
+  await expect(row(page, words('name.keys'))).toHaveCount(0)
+  await expect(row(page, 'Everywhere')).toBeVisible()
+  expect((await rulesOf(team)).map(({ name }) => name)).toEqual(['Everywhere'])
+})
+
+test('a personal space has its own words, and the rules hold there too', async ({ browser }) => {
+  const own = await (await browser.newContext()).newPage()
+  await signInAs(own, 'member@acme.test')
+  const client = platformClient(own.request)
+  const { org: space } = await client.call('me.personalSpace.create', {})
+  await setFlag(SWITCH, '--allow-org', space.slug)
+  const { items } = await client.call('messageRules.get', { params: { orgId: space.id } })
+  for (const { id, version } of items) await client.call('messageRules.delete', { params: { orgId: space.id, ruleId: id }, query: { expectedVersion: version } })
+  await gotoReady(own, `/o/${space.slug}/settings/message-rules`, () => expect(card(own)).toBeVisible())
+  const isOfAnOrganisation = /organi[sz]ation|colleague|admin/i
+  expect(await own.locator('main').innerText()).not.toMatch(isOfAnOrganisation)
+  for (const kind of ['service', 'subject', 'files', 'pattern', 'words', 'personal', 'keys'] as const) {
+    await adds(own, kind)
+    expect({ kind, words: await dialog(own).innerText() }).toEqual({ kind, words: expect.not.stringMatching(isOfAnOrganisation) })
+    if (kind !== 'keys') await own.keyboard.press('Escape')
+    if (kind !== 'keys') await expect(dialog(own)).toHaveCount(0)
+  }
+  await saves(own)
+  await expect(row(own, words('name.keys'))).toBeVisible()
+  await tries(own).locator('[data-try-text]').fill(`ghp_${'aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5'}`)
+  await tries(own).locator('[data-try]').click()
+  await expect(tries(own).locator('[data-tried-text] [data-hidden="secret"]')).toBeVisible()
+  expect(await own.locator('main').innerText()).not.toMatch(isOfAnOrganisation)
+  await expectNoSeriousViolations(own)
+  await own.context().close()
 })
 
 test.describe('on a phone', () => {

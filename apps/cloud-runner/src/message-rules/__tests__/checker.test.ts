@@ -1,6 +1,6 @@
 /** CTL-13 (#2393): the thread that looks at texts, seen from the runner: what it asks for, what it gives back, and that nothing goes on when it cannot look. */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { MessageRulesHere } from '../../rules/index.ts'
@@ -144,6 +144,18 @@ describe('what a person let through', () => {
     const forgets = new MessageBook(file)
     forgets.forget('one')
     expect(await ask(gateOf(new MessageBook(file)), 'one', text)).toMatch(/about \[own/)
+  })
+
+  test('is remembered while the runner lives when the disk takes nothing any more, and the log says so without a word of it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nx-book-'))
+    open.push(() => rmSync(dir, { recursive: true, force: true }))
+    writeFileSync(join(dir, 'full'), '')
+    const log: Array<Record<string, unknown>> = []
+    const book = new MessageBook(join(dir, 'full', 'message-rules.json'), (fields) => { log.push(fields) })
+    book.letThrough('one', ['a'])
+    expect([book.isNew('one', id(5), ['b']), book.isNew('one', id(5), ['b']), book.through('one')]).toEqual([1, 0, ['a']])
+    book.stop()
+    expect(log.at(-1)).toEqual({ result: 'not_written', reason: 'Error' })
   })
 })
 

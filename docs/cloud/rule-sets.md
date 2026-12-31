@@ -81,7 +81,7 @@ own that no command of an agent can reach.
 | `GET /api/v1/orgs/:orgId/rule-sets` | all sets with their rules and places, and what the organisation itself says |
 | `POST /api/v1/orgs/:orgId/rule-sets` `{ name, description?, ready?, rules }` | makes one; 409 `name_taken`, 422 `limit_reached` at 200 sets |
 | `PATCH /api/v1/orgs/:orgId/rule-sets/:setId` `{ expectedVersion, name?, description?, rules? }` | changes it; 409 `version_conflict` when somebody else was first |
-| `DELETE /api/v1/orgs/:orgId/rule-sets/:setId?expectedVersion=&evenInUse=` | deletes it; 409 `rule_set_in_use` when it holds somewhere and `evenInUse=true` is missing |
+| `DELETE /api/v1/orgs/:orgId/rule-sets/:setId?expectedVersion=&evenInUse=` | deletes it, and with it the [rules for messages](message-rules.md) that hold only with it; 409 `rule_set_in_use` when it holds somewhere and `evenInUse=true` is missing |
 | `GET /api/v1/orgs/:orgId/rule-sets/:setId/places?q=&offset=` | where it holds, 50 on a page |
 | `POST /api/v1/orgs/:orgId/rule-sets/:setId/places` `{ to: [{ kind, id, workspaceId? }] }` | gives it to a `repository`, `group`, `directory` (a group of the company's directory), `workspace`, `task` (with its workspace), `automation` or `door`; up to 100 at once, all or none |
 | `DELETE /api/v1/orgs/:orgId/rule-sets/:setId/places/:placeId` | takes it away |

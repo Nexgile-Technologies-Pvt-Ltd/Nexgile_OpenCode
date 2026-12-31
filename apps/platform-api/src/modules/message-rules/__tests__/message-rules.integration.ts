@@ -82,12 +82,15 @@ describe('the rules', () => {
   test('one belongs to a set of rules, says so, and goes with it', async () => {
     const set = await makeSet('Strict', {})
     const { rule } = await make({ name: 'Emails', what: EMAIL, setId: set.id })
+    const { rule: everywhere } = await make({ name: 'Keys', what: { kind: 'keys' } })
     expect(rule.set).toEqual({ id: set.id, name: 'Strict' })
     expect((await list()).sets).toEqual([{ id: set.id, name: 'Strict' }])
     expect(shown((await tried({ text: 'a@b.test' })).text)).toBe('a@b.test')
     expect(shown((await tried({ text: 'a@b.test', setId: set.id })).text)).toBe('<email 1>')
     await app.call(ctx.members.A.admin, 'DELETE', `/api/v1/orgs/${A()}/rule-sets/${set.id}?expectedVersion=1`)
-    expect((await list()).items).toEqual([])
+    expect((await list()).items.map(({ id }) => id)).toEqual([everywhere.id])
+    // who reads the audit log sees that this rule holds no more, and why
+    expect((await events()).slice(-1).map(({ action, target_id, details }) => ({ action, target_id, details }))).toEqual([{ action: 'message_rule.deleted', target_id: rule.id, details: { rule: 'Emails' } }])
   })
 
   test('what a newer version wrote is not shown, is not looked for, and nobody writes over it', async () => {
