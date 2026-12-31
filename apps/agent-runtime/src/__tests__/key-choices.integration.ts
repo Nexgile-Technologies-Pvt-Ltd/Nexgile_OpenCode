@@ -19,10 +19,10 @@ const CLERK = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => 
 let t: TestInstallation
 let program: Program
 let admin: TestCaller
-const choices = async (area = 'finance'): Promise<KeyChoices & { clients: boolean }> => {
+const choices = async (area = 'finance'): Promise<KeyChoices & { clients: boolean; memory: unknown }> => {
   const { status, body } = await call(program, admin, 'GET', `/api/v1/areas/${area}/access-keys/choices`)
   expect(status).toBe(200)
-  return body as KeyChoices & { clients: boolean, memory: unknown }
+  return body as KeyChoices & { clients: boolean; memory: unknown }
 }
 const connection = (name: string, kind: string, settings = {}, area = 'finance'): Promise<void> =>
   program.runtime.store.inArea(area, (tx) => putConnection(tx, { name, kind, settings, by: 'test', at: new Date() }))
