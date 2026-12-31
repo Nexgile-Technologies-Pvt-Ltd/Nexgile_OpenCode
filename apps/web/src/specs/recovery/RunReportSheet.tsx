@@ -12,7 +12,7 @@ import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { SideSheet } from '../components/SideSheet'
+import { SheetLink, SideSheet } from '../components/SideSheet'
 import { passTo, type SheetRef } from '../components/sheet-address'
 import { SPECS_AREA, SPECS_FIELD, SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useSendOf } from '../hooks/use-send'
@@ -21,8 +21,8 @@ import { openPointPath } from '../paths'
 import { useProjectMembers } from '../project-people'
 import type { RecoveryProblem } from './model'
 import { usePersonName } from './parts'
-import { answersOf, elsewhereHref, linesOf, moved, nextOpen, pageHref, pageId, pageOfLine, reportProblem, sideHref, type Answer, type RunReportStore } from './run-report'
-import { ChangeState, ELSEWHERE, LineChip, lineSheet, useCostWords, type LinePlace } from './RunReportLines'
+import { answersOf, elsewhereHref, lineOf, linesOf, moved, nextOpen, othersOf, pageHref, pageId, pageOfLine, reportProblem, sideHref, type Answer, type RunReportStore } from './run-report'
+import { ChangeState, ELSEWHERE, LineChip, lineSheet, useCostWords, useStateWords, type LinePlace } from './RunReportLines'
 
 const L = RECOVERY_REPORT_LIMITS
 const K = 'specs.recovery.report'
@@ -76,6 +76,8 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
   const link = pageHref(line, place, report.runId)
   const isHere = line.does === 'decide'
   const why = costWords(line)
+  const main = line.sameAs === null ? null : lineOf(report, line.sameAs)
+  const others = othersOf(report.lines, line)
   return (
     <div className="flex min-w-0 flex-col gap-6 p-5 text-label-sm" data-report-sheet={line.id}>
       <header className="flex min-w-0 flex-col gap-1.5">
@@ -115,11 +117,51 @@ function LineBody({ line, report, place, org, projectId, client, store, isQueued
           <ShellLink href={elsewhereHref(line, place, report.runId)} className={SPECS_LINK}>{t(ELSEWHERE[line.does].to)}</ShellLink>
         </p>
       )}
-      {isHere && line.state !== 'decided' && may('decide') && <Decide {...{ line, report, store, onSaid }} />}
-      {isHere && line.state !== 'decided' && may('ask') && <Ask {...{ line, org, projectId, client, store, onSaid }} />}
+      {main && <AsksTheSame {...{ line, main, store, onSaid }} mayOrder={may('order')} />}
+      {!main && isHere && line.state !== 'decided' && may('decide') && <Decide {...{ line, report, store, onSaid }} />}
+      {others.length > 0 && <Others lines={others} />}
+      {!main && isHere && line.state !== 'decided' && may('ask') && <Ask {...{ line, org, projectId, client, store, onSaid }} />}
       {!may('decide') && line.state !== 'decided' && <p className="text-foreground/70" data-report-reader="">{t(`${K}.reader`)}</p>}
-      {line.state === 'open' && (may('order') ? <Place {...{ line, report, store, why }} /> : why && <Section title={t(`${K}.place.title`)}><p className="wrap-anywhere"><bdi>{why}</bdi></p></Section>)}
+      {!main && line.state === 'open' && (may('order') ? <Place {...{ line, report, store, why }} /> : why && <Section title={t(`${K}.place.title`)}><p className="wrap-anywhere"><bdi>{why}</bdi></p></Section>)}
     </div>
+  )
+}
+
+/** Of a line that another one stands for: that one, where it is decided, and the way out when the agent was wrong. */
+function AsksTheSame({ line, main, store, mayOrder, onSaid }: { line: RecoveryReportLine; main: RecoveryReportLine; store: RunReportStore; mayOrder: boolean; onSaid(words: string): void }) {
+  const { t } = useTranslation()
+  const send = useSendOf(reportProblem, () => void store.read())
+  const takeApart = () =>
+    void send.send(async () => {
+      await store.order({ line: line.id, version: line.version, apart: true })
+      onSaid(t(`${K}.same.isApart`))
+    })
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-border p-3" data-report-same-as={main.id}>
+      <p className="wrap-anywhere">{t(line.does === 'decide' ? `${K}.same.settled` : `${K}.same.asks`)}</p>
+      <SheetLink sheet={lineSheet(main.id)} className={`wrap-anywhere ${SPECS_LINK}`}><span dir="auto">{main.title}</span></SheetLink>
+      {mayOrder && <SecondaryButton disabled={send.busy} onClick={takeApart} data-report-apart="">{t(`${K}.same.apart`)}</SecondaryButton>}
+      <SpecsProblemNotice problem={send.problem} />
+    </div>
+  )
+}
+
+/** The other places in which the same is asked: each opens for what it says, and can be taken out. */
+function Others({ lines }: { lines: readonly RecoveryReportLine[] }) {
+  const { t } = useTranslation()
+  const stateWords = useStateWords()
+  return (
+    <Section title={t(`${K}.same.title`)} data-report-others={String(lines.length)}>
+      <p className="text-foreground/70">{t(lines.some((l) => l.does !== 'decide' && l.state !== 'decided') ? `${K}.same.eachPage` : `${K}.same.once`)}</p>
+      <ul role="list" className="flex min-w-0 flex-col divide-y divide-border">
+        {lines.map((l) => (
+          <li key={l.id} className="flex min-w-0 flex-col gap-0.5 py-2" data-report-other={l.id} data-report-state={l.state}>
+            <SheetLink sheet={lineSheet(l.id)} className={`wrap-anywhere ${SPECS_LINK}`}><span dir="auto">{l.title}</span></SheetLink>
+            {(l.page || l.state !== 'open') && <span className="text-foreground/70 wrap-anywhere">{[l.page && t(`${K}.onPage`, { page: l.page.title }), stateWords(l)].filter(Boolean).join('. ')}</span>}
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 
@@ -134,7 +176,8 @@ function Said({ line, report, place, store, isQueued, notChanged, onSaid }: Pick
   useEffect(() => {
     if (isFocusLost()) heading.current?.focus({ preventScroll: true })
   }, [])
-  const mayTakeBack = report.allowed.includes('decide') && line.does === 'decide' && d?.where !== 'chat'
+  // what a line that asks the same settled is taken back there
+  const mayTakeBack = report.allowed.includes('decide') && line.does === 'decide' && line.sameAs === null && d?.where !== 'chat'
   const back = () =>
     void send.send(async () => {
       await store.decide({ line: line.id, seen: line.seen, choice: 'open' }, createIdempotencyKey())

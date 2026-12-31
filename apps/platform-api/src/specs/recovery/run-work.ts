@@ -310,7 +310,8 @@ export async function workPages(tx: OrgTx, run: RunRow, userId: string): Promise
   const waiting = lines.filter((l) => stateOf(l) !== 'decided')
   const features = new Map(pages.flatMap((p) => (p.kind === 'feature' ? [[`${p.areaId}:${p.name}`, p.id] as const] : [])))
   const all = pages.map((p) => {
-    const about = waiting.filter((l) => isAbout(l, p))
+    // two that ask the same about this page are one
+    const about = waiting.filter((l) => isAbout(l, p) && !(l.main && isAbout(l.main, p)))
     const answer = byId.get(p.messageId)
     const page: RecoveryWrittenPage = {
       id: p.id,

@@ -27,6 +27,7 @@ import { isWaiting, linesOfRun, pointsOf, type LinesFor, type RunLine } from './
 import { pagesOfReport, type ReportPage } from './report-pages.ts'
 import { changesOf, pagesOfLine } from './report-change-view.ts'
 import { minutesOf, peopleOfFiles, readReportLines, readRunReport, runBefore, type ReportLineRow, type RunReportRow } from './report-store.ts'
+import { standing, stateOf, together } from './report-same.ts'
 import { whatModelsDid } from './run-models.ts'
 import { sourcesOfRun } from './source-view.ts'
 import { readAreas, readRepositories, readRun, type AreaRow, type RunRow } from './store.ts'
@@ -52,11 +53,17 @@ export interface ReportLine extends RunLine {
   decided: (Omit<NonNullable<RecoveryReportLine['decision']>, 'by'> & { by: string | null }) | null
   asked: { id: string; at: Date } | null
   isNew: boolean
+  /** The line of the list that asks the same (report-same.ts); null: it stands there itself. */
+  main: ReportLine | null
+  /** The other lines that ask the same as this one of the list. */
+  others: ReportLine[]
+  /** What is decided or asked of it was so of another line that asks the same. */
+  isDerived: boolean
 }
 
 const isDifference = (line: Pick<RunLine, 'kind'>) => line.kind !== 'missing' && line.kind !== 'unclear'
 export const groupOf = (line: Pick<RunLine, 'kind'>): RecoveryReportLine['group'] => (isDifference(line) ? 'differs' : 'nobody')
-export const stateOf = (line: Pick<ReportLine, 'decided' | 'asked'>): RecoveryReportLine['state'] => (line.decided ? 'decided' : line.asked ? 'asked' : 'open')
+export { stateOf } from './report-same.ts'
 
 const WHO: Readonly<Record<RecoveryReportSide['who'], string>> = { file: 'Document', ticket: 'Ticket', code: 'Code', page: 'Page', agent: 'The agent' }
 /** What somebody says of a line, in one sentence: for the agent that weighs it, and for the note of an open point. */
@@ -105,7 +112,7 @@ function sameBefore(line: RunLine, before: readonly RunLine[]): RunLine | undefi
 }
 
 export interface ReportLines {
-  /** Those that wait first, the most costly first, then those that somebody was asked, then those that are decided, the last one first. */
+  /** Those that wait first, the most costly first, then those that somebody was asked, then those that are decided, the last one first. Each with those behind it that ask the same (`standing` leaves these out). */
   lines: ReportLine[]
   closed: number
   before: RunRow | null
@@ -130,7 +137,7 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
     return { line, last, row: rows.get(line.same) ?? (last ? rows.get(last.same) : undefined) }
   })
   const points = new Map((await whole(() => pointsOf(tx, run.projectId, seen.flatMap((s) => s.row?.pointId ?? [])))).map((p) => [p.id, p]))
-  const lines = seen.map(({ line, last, row }): ReportLine => {
+  const each = seen.map(({ line, last, row }) => {
     const own = { ...line, same: row?.same ?? line.same, point: (row?.pointId ? points.get(row.pointId) : undefined) ?? line.point }
     const guess = guessedWeight(toWeigh(line))
     const decided = decisionOf(run, own, row, last)
@@ -144,8 +151,8 @@ export async function reportLines(tx: OrgTx, run: RunRow, userId: string, { only
     }
   })
   const at = (l: ReportLine) => (l.decided ? (l.decided.at ?? '') : '')
-  lines.sort((a, b) => RANK[stateOf(a)] - RANK[stateOf(b)] || (a.decided && b.decided ? at(b).localeCompare(at(a)) : 0) || b.weight.score - a.weight.score)
-  return { lines, closed, before, pages, areas }
+  const list = standing(together(each)).sort((a, b) => RANK[stateOf(a)] - RANK[stateOf(b)] || (a.decided && b.decided ? at(b).localeCompare(at(a)) : 0) || b.weight.score - a.weight.score)
+  return { lines: list.flatMap((l) => [l, ...l.others]), closed, before, pages, areas }
 }
 
 /** What a person saw of a line: another one once somebody decided it, asked about it, or changed its open point. */
@@ -174,6 +181,7 @@ export function lineJson(line: ReportLine, names: Names, more: { mayKnow?: strin
     weighedBy: row?.weighedBy ?? null,
     isMoved: row?.isMoved ?? false,
     isNew: line.isNew,
+    sameAs: line.main?.id ?? null,
     state: stateOf(line),
     asked: asked ? { person: names(asked.id) ?? { id: asked.id, name: null }, at: asked.at.toISOString() } : null,
     decision: decided ? { ...decided, by: names(decided.by) } : null,
@@ -272,7 +280,7 @@ export interface ReportViewer {
 /** How many of each group wait, were asked and are decided. */
 export function countLines(lines: readonly ReportLine[]): RecoveryReport['counts'] {
   const count = (group: RecoveryReportLine['group']) => {
-    const own = lines.filter((l) => groupOf(l) === group).map(stateOf)
+    const own = standing(lines).filter((l) => groupOf(l) === group).map(stateOf)
     const of = (state: RecoveryReportLine['state']) => own.filter((s) => s === state).length
     return { open: of('open'), asked: of('asked'), decided: of('decided') }
   }
@@ -333,9 +341,9 @@ export async function reportJson(db: Db, tx: OrgTx, run: RunRow, viewer: ReportV
     leftOut: await leftOutOf(tx, run, areas),
     counts: countLines(lines),
     lines: shown.map((l) => lineJson(l, people, { mayKnow: knows.get(l.id), pages: pagesOfLine(l, pages), change: changes.get(l.id) })),
-    more: lines.length - shown.length,
+    more: standing(lines.slice(shown.length)).length,
     closed,
-    before: before ? { runId: before.id, endedAt: (before.endedAt ?? before.createdAt).toISOString(), fresh: lines.filter((l) => l.isNew).length } : null,
+    before: before ? { runId: before.id, endedAt: (before.endedAt ?? before.createdAt).toISOString(), fresh: standing(lines).filter((l) => l.isNew).length } : null,
     order: { state: row?.order?.state ?? (lines.length > 0 && lines.every((l) => l.row?.weighedBy) ? 'weighed' : 'guessed'), error: row?.order?.error ?? null },
     testsUsd: criteria > 0 && spent > 0 ? Math.round(spent * TESTS_SHARE * 100) / 100 : null,
     allowed: !viewer.mayEdit ? [] : viewer.mayAsk ? ['decide', 'ask', 'order'] : ['decide', 'order'],
@@ -357,7 +365,7 @@ export interface ReportSummary {
 export async function reportSummary(tx: OrgTx, run: RunRow, userId: string, at: Date): Promise<ReportSummary> {
   const { lines, pages } = await reportLines(tx, run, userId)
   const there = pages.filter((p) => !p.isGone)
-  const waiting = lines.filter((l) => stateOf(l) !== 'decided')
+  const waiting = standing(lines).filter((l) => stateOf(l) !== 'decided')
   return {
     pages: there.length,
     requirements: there.reduce((n, p) => n + p.counts.requirements, 0),

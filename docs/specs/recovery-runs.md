@@ -766,6 +766,19 @@ answer in `@nexgile/spec-model/run-report-order`). It gets the lines and nothing
 answered, and when it cannot, the order is a guess from the kind of the line and its words, and the report says so. A person can move a line and say what it costs;
 that stays, whatever the agent says later.
 
+### Lines that ask the same
+
+Two pages about one thing have a flag each, and the tree named the difference before either was written. When it weighs the lines, the agent also says which of them
+ask the same, so that one answer of one person settles both (`same` in its answer, `same_as` at the line). They stand in the list, in every count, in the messages and in
+the file once (`report-same.ts`): the first is one that still waits, and before the others one that is decided at its own sentence. Under it are the others, with their
+own sources and pages; in the answer of the API each of them follows it with its id in `sameAs`.
+
+- **One decision** counts for those that are decided in the report: they show it, and it is taken back where it was made (409 `report_line_elsewhere`).
+- **A flag of another page** keeps its own answer, because the words of that sentence change with it. The line waits until the last of them is settled.
+- The agent joins only lines that nobody decided. So no question is answered by a decision of which its author never saw the question.
+- **This is something else** takes a line out again (`apart`); the others stay together, and the agent does not join them again.
+- Whoever may not open the file of one of them sees the others without it, and nothing says that there is one more.
+
 ### What a person does with a line
 
 - **Decide**: what is on paper holds, what the code does holds, something else holds (in words, or one of the answers that the agent offered), or it is not worth a
@@ -823,7 +836,7 @@ Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
 | `POST /:runId/report/decisions` (`Idempotency-Key`) | decide `line` (`choice` `paper`, `code`, `other`, `nothing`), or take that back (`open`); `seen` is that of the line, and another one is a 409 `version_conflict` with the line as it is |
 | `POST /:runId/report/questions` (`Idempotency-Key`) | ask people, up to 100 lines at once, all or none |
 | `POST /:runId/report/changes` (202, `Idempotency-Key`) | have the agent write the decision of `line` on a page, one of the line's `pages`: `documentId`, or `pageId` for one that nobody took over yet; `change` of the line says how far it is |
-| `PATCH /:runId/report/order`, `POST …/order` (202) | move a line or say what it costs; have the agent weigh those that nobody weighed yet |
+| `PATCH /:runId/report/order`, `POST …/order` (202) | move a line, say what it costs, or take it out of those that ask the same (`apart`); have the agent weigh those that nobody weighed yet |
 
 An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
 (`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed. A branch has

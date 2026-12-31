@@ -40,6 +40,7 @@ export function line({ n, kind, title, paper, code, ...over }: Made): RecoveryRe
     weighedBy: null,
     isMoved: false,
     isNew: false,
+    sameAs: null,
     state: 'open',
     asked: null,
     decision: null,
@@ -68,7 +69,7 @@ export const LINES: RecoveryReportLine[] = [
 
 const counted = (lines: readonly RecoveryReportLine[]): RecoveryReport['counts'] => {
   const of = (group: RecoveryReportGroup) => {
-    const own = lines.filter((l) => l.group === group)
+    const own = lines.filter((l) => l.group === group && l.sameAs === null)
     return { open: own.filter((l) => l.state === 'open').length, asked: own.filter((l) => l.state === 'asked').length, decided: own.filter((l) => l.state === 'decided').length }
   }
   return { differs: of('differs'), nobody: of('nobody') }
@@ -183,6 +184,9 @@ export class ReportService {
           const said = text ?? one.options.find((o) => o.id === optionId)?.label ?? (choice === 'nothing' ? null : (one.sides.find((s) => s.who === (choice === 'code' ? 'code' : 'file'))?.says ?? one.title))
           this.set(id, { state: 'decided', asked: null, point: 7, change: null, decision: { choice: choice as 'paper', text: said, why: why ?? null, by: ME, at: AT, where: 'here' } })
         }
+        // those that ask the same and are decided nowhere else follow
+        const now = this.now.lines.find((l) => l.id === id)!
+        for (const l of this.now.lines.filter((x) => x.sameAs === id && x.does === 'decide')) this.set(l.id, { state: now.state, asked: now.asked, decision: now.decision })
         return this.now
       }
       case 'specs.recovery.report.ask':
@@ -192,9 +196,16 @@ export class ReportService {
         }
         return this.now
       case 'specs.recovery.report.order': {
-        const { line: id, version, after, costs, reason } = body as { line: string; version: number; after?: string | null; costs?: RecoveryReportLine['costs']; reason?: string | null }
+        const { line: id, version, after, costs, reason, apart } = body as { line: string; version: number; apart?: true; after?: string | null; costs?: RecoveryReportLine['costs']; reason?: string | null }
         const one = this.now.lines.find((l) => l.id === id)!
         if (one.version !== version) throw refusedWith('version_conflict')
+        if (apart) {
+          const rest = this.now.lines.filter((l) => l.id !== id && (l.sameAs === id || l.id === one.sameAs || (one.sameAs !== null && l.sameAs === one.sameAs)))
+          if (rest.length === 0) throw refusedWith('conflict', 'report_line_alone')
+          const main = rest.find((l) => l.sameAs === null) ?? rest[0]!
+          this.put({ lines: this.now.lines.map((l) => (l.id === id ? { ...l, sameAs: null, version: version + 1 } : rest.includes(l) ? { ...l, sameAs: l === main ? null : main.id } : l)) })
+          return this.now
+        }
         const changed = { ...one, version: version + 1, ...(costs ? { costs, weighedBy: 'person' as const } : {}), ...(reason === undefined ? {} : { reason }), ...(after === undefined ? {} : { isMoved: true }) }
         if (after === undefined) this.put({ lines: this.now.lines.map((l) => (l.id === id ? changed : l)) })
         else {

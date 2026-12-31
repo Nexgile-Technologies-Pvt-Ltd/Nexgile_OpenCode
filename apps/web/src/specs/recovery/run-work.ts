@@ -5,6 +5,7 @@
 import type { RecoveryDoing, RecoveryHelper, RecoveryReport, RecoveryReportLine, RecoveryRun, RecoveryWork, RecoveryWorkPages, RecoveryWrittenPage } from '@nexgile/platform-client'
 import { isCheckRun, pagesOf } from './model'
 import type { TodoState, TodoStep } from './product-tree'
+import { standing } from './run-report'
 
 /** Two looks and an answer are less than the two seconds that the page may be behind. */
 export const WORK_REFRESH_MS = 1_250
@@ -211,7 +212,7 @@ export interface Waiting {
   answered: RecoveryReportLine[]
 }
 export function waitingOf(report: Pick<RecoveryReport, 'lines'> | null): Waiting {
-  const lines = report?.lines ?? []
+  const lines = standing(report?.lines ?? [])
   const open = lines.filter((l) => l.state === 'open')
   return { questions: open.filter((l) => l.group === 'nobody'), differs: open.filter((l) => l.group === 'differs'), answered: lines.filter((l) => l.state !== 'open') }
 }

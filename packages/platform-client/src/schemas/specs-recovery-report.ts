@@ -5,7 +5,7 @@
  * GET    /            specs.recovery.report.get      specs.document.read
  * POST   /decisions   specs.recovery.report.decide   specs.document.edit: decides one line, or opens it again
  * POST   /questions   specs.recovery.report.ask      specs.document.edit: asks people of the project about lines
- * PATCH  /order       specs.recovery.report.order    specs.document.edit: gives a line another place, or says what it costs when it is wrong
+ * PATCH  /order       specs.recovery.report.order    specs.document.edit: gives a line another place, says what it costs when it is wrong, or that it asks something of its own
  * POST   /changes     specs.recovery.report.change   specs.document.edit (202): has the agent write a decision on a page, as suggestions
  * POST   /order       specs.recovery.report.weigh    specs.document.edit (202): has the agent weigh the lines that nobody weighed yet
  *
@@ -76,6 +76,8 @@ export const RECOVERY_REPORT_REFUSALS = [
   'report_line_elsewhere',
   /** Not everybody of the project may open the file that says it, so nobody can be asked about it here. */
   'report_line_closed',
+  /** No other line asks the same: there is nothing to take apart. */
+  'report_line_alone',
   /** Every line is weighed, or the agent is weighing them. */
   'report_weighed',
   /** Nobody decided the line, there was nothing to decide, or it is not about that page, or nobody took the page over. */
@@ -144,6 +146,8 @@ export const RecoveryReportLine = z.strictObject({
   isMoved: z.boolean(),
   /** The report of the run before did not have it; false as well in the first one. */
   isNew: z.boolean(),
+  /** The line of the list that asks the same: this one is shown there, and is in no number. Null: it stands in the list. */
+  sameAs: LineId.nullable(),
   state: z.enum(RECOVERY_REPORT_STATES),
   asked: z.strictObject({ person: Person, at: Timestamp }).nullable(),
   decision: z
@@ -316,8 +320,11 @@ export const OrderReportLineBody = z
     after: LineId.nullable().optional(),
     costs: z.array(z.enum(RECOVERY_REPORT_COSTS)).max(RECOVERY_REPORT_COSTS.length).refine((c) => new Set(c).size === c.length, { message: 'names one twice' }).optional(),
     reason: z.string().trim().max(L.reasonChars).nullable().optional(),
+    /** It asks something else than the lines that it stands with: it gets its own place. */
+    apart: z.literal(true).optional(),
   })
-  .refine((b) => b.after !== undefined || b.costs !== undefined || b.reason !== undefined, { message: 'must change something' })
+  .refine((b) => b.after !== undefined || b.costs !== undefined || b.reason !== undefined || b.apart !== undefined, { message: 'must change something' })
+  .refine((b) => b.apart === undefined || (b.after === undefined && b.costs === undefined && b.reason === undefined), { path: ['apart'], message: 'goes with nothing else' })
   .refine((b) => b.after !== b.line, { path: ['after'], message: 'must be another line' })
 export type OrderReportLineBody = z.infer<typeof OrderReportLineBody>
 
