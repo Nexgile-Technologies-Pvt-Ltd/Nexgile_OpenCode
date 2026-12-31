@@ -91,6 +91,9 @@ infra/
 !infra/runner/gitconfig
 !infra/runner/fonts/
 !infra/runner/screen/
+# MCH-5: the changes and settings of the Linux that Docker runs in, and the notices of its programs
+!infra/runner/engine/
+!infra/notices/docker.txt
 # ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
 !infra/runner/security/provider-hosts.json
 # OPS-13: the abuse detector's blocklist (platform-api image)

@@ -564,3 +564,14 @@ jobs:
         run: |
           docker buildx build --load -t nexgile/screen-programs:dev infra/runner/screen-programs
           bun infra/runner/screen-smoke.ts
+
+      # MCH-5: Docker for the commands of a workspace: containers, a Compose project, the ways out, the kills, under the same
+      # AppArmor profile (loaded above).
+      - name: Docker smoke
+        if: matrix.arch == 'amd64'
+        env:
+          RUNNER_IMAGE: ${{ env.IMAGE }}
+          DOCKER_SMOKE_DOCKER_ARGS: --security-opt apparmor=nexgile-runner
+        run: |
+          docker pull postgres:17-alpine
+          bun infra/runner/docker-smoke.ts

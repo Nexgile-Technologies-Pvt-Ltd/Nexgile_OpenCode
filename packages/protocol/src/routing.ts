@@ -335,6 +335,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.screen.INPUT,
   RPC_CHANNELS.screen.STATE_CHANGED,
   RPC_CHANNELS.screen.FRAME,
+  // Docker and the system packages of a cloud workspace (MCH-5): served by the runner only
+  RPC_CHANNELS.containers.STATE,
+  RPC_CHANNELS.containers.SET_ON,
+  RPC_CHANNELS.containers.RESET,
+  RPC_CHANNELS.containers.ADD_PACKAGES,
+  RPC_CHANNELS.containers.REMOVE_PACKAGES,
+  RPC_CHANNELS.containers.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,

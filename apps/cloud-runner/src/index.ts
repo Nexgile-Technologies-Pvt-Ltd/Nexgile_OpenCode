@@ -83,6 +83,7 @@ import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV }
 import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RunnerPreviewResponse, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
+import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
@@ -861,6 +862,8 @@ let personOfCommands: (session: string) => string | null = () => null
 // MCH-7: the workspace's screen for programs that are no web page; none in an image without its programs
 let screen: import('./screen/screen.ts').WorkspaceScreen | null = null
 let offerComputerUse: typeof import('./screen/computer-use-host.ts').offerComputerUse
+// MCH-5: Docker in the workspace, and the system packages that were added to it
+let machine: import('./containers/index.ts').WorkspaceMachine | null = null
 const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
@@ -876,6 +879,8 @@ if (sandboxForced) {
     { SCREEN_SOCKET_DIR, ScreenServer },
     { SCREEN_FEATURE },
     { cgroupLimitMb },
+    { WorkspaceMachine },
+    { RUNNER_DOCKER_FOLDER, dockerDiskFolder, dockerFiles },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
     import('@nexgile/shared/sandbox/command-launcher'),
@@ -889,6 +894,8 @@ if (sandboxForced) {
     import('./screen/server.ts'),
     import('@nexgile/shared/protocol'),
     import('@nexgile/shared/utils/cgroup-memory'),
+    import('./containers/index.ts'),
+    import('./containers/folder.ts'),
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
@@ -908,12 +915,14 @@ if (sandboxForced) {
     toolFolders: toolFolders(cfg.homeDir),
     ...(existsSync(COMMANDS_BASH_ENV) ? { bashEnvFile: COMMANDS_BASH_ENV } : {}),
     ...(ScreenServer.installed() ? { screenSocketDir: SCREEN_SOCKET_DIR } : {}),
+    dockerFolder: dockerFiles(RUNNER_DOCKER_FOLDER).shared,
   }
   if (platformApi && session && !building) {
     const { InnerSystems, innerSystemsFolder } = await import('./inner-systems/index.ts')
     paths.systemsFolder = innerSystemsFolder(cfg)
     innerSystems = new InnerSystems({
       folder: paths.systemsFolder,
+      dockerPorts: dockerFiles(RUNNER_DOCKER_FOLDER).ports,
       api: platformApi,
       token: session.token,
       runtime: bridgeRuntime.path ?? process.execPath,
@@ -942,6 +951,7 @@ if (sandboxForced) {
   setCloudDenyList([
     ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
     { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
+    ...[RUNNER_DOCKER_FOLDER, dockerDiskFolder(cfg.dataDir)].map(path => ({ path, pathClass: 'volume' as const, kind: 'tree' as const })),
     ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
   ])
   // The home folder is the workspace's, not a person's: reading it, or writing where a build keeps its files, asks nothing
@@ -969,6 +979,11 @@ if (sandboxForced) {
     onEnabledFeaturesChanged(offer)
     offer()
   }
+  machine = new WorkspaceMachine({
+    launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot,
+    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc, extraCertificates: process.env.NODE_EXTRA_CA_CERTS,
+    hasPlatform: platformApi !== null, timeScale: cfg.timeScale,
+  })
 }
 
 // RUN-05: repository trust. The reconcile runs before the engine starts, so before anything can start a thread
@@ -1014,7 +1029,7 @@ let chats: InstanceType<typeof SessionManager> | null = null
 let codeHistory: import('@nexgile/server-core/handlers/rpc/code-history').CodeHistorySource | null = null
 if (github && !building) {
   const g = github
-  const { CODE_INDEX_FOLDER, createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
+  const { createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
   const { createCodeIndexReporter } = await import('./code-index-report.ts')
   const reporter = platformApi && session
     ? createCodeIndexReporter({
@@ -1037,14 +1052,11 @@ if (github && !building) {
   codeIndex = index
   serveSessions(index)
   metrics?.gauge('runner_code_index_files', () => index.indexes.fileCount())
-  const { CODE_GRAPH_FOLDER, startRunnerCodeGraphs } = await import('./code-graph.ts')
+  const { startRunnerCodeGraphs } = await import('./code-graph.ts')
   // A chat that works in the workspace root sees each file once: no copy in its searches or in the editor's explorer
   const { hideExplorerEntries } = await import('@nexgile/server-core/services/explorer')
-  const { AGENT_JOB_CHECKOUT_FOLDER } = await import('@nexgile/server-core/services/code-index')
-  const { CODE_RELEASES_FOLDER } = await import('@nexgile/shared/protocol')
-  const ownFolders = [CODE_INDEX_FOLDER, CODE_GRAPH_FOLDER, CODE_RELEASES_FOLDER, AGENT_JOB_CHECKOUT_FOLDER]
-  leaveOutOfSearches(cfg.workspaceRoot, ownFolders)
-  hideExplorerEntries(cfg.workspaceRoot, [...ownFolders, SEARCH_IGNORE_FILE])
+  leaveOutOfSearches(cfg.workspaceRoot, WORKSPACE_OWN_FOLDERS)
+  hideExplorerEntries(cfg.workspaceRoot, [...WORKSPACE_OWN_FOLDERS, SEARCH_IGNORE_FILE])
   const graph = startRunnerCodeGraphs({
     workspaceRoot: cfg.workspaceRoot,
     roots: () => index.roots(),
@@ -1159,7 +1171,7 @@ let browserSessions: SessionManagerT | null = null
 // RUN-17: the browser, thread apps and their port checks reach the workspace's dev servers through their sandboxes'
 // inbound sockets, which the dev-server host lists (`terminals`, made below; nothing asks before the first session)
 let devServerSockets: RunnerTerminalsT | null = null
-const portRouter = createRunnerPortRouter({ inboundSockets: () => devServerSockets?.inboundSockets() ?? [] })
+const portRouter = createRunnerPortRouter({ inboundSockets: () => [...(devServerSockets?.inboundSockets() ?? []), ...(machine?.inboundSockets() ?? [])] })
 const browserHost = await createHeadlessBrowserHost({
   configDir: cfg.configDir,
   runnerMode: cfg.mode,
@@ -1565,6 +1577,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       : null,
     browser: browserHost.manager,
     screen,
+    machine,
     terminals,
     editorServices,
     fileTransfers,
@@ -1757,7 +1770,16 @@ const shutdown = createShutdown({
         activity.stop()
       },
     },
-    { name: 'engine', run: async () => { const instance = await boot.catch(() => null); await instance?.stop() } },
+    {
+      name: 'engine',
+      run: async () => {
+        // MCH-5: Docker writes everything to the disk while the chats end
+        const machineEnds = machine?.shutdown()
+        const instance = await boot.catch(() => null)
+        await instance?.stop()
+        await machineEnds
+      },
+    },
     { name: 'jwks', run: () => verifier.jwks?.stop() },
     {
       name: 'platform',
@@ -1892,6 +1914,7 @@ runnerState.bootstrapDone = true
 await health.refresh()
 metrics?.gauge('runner_ws_clients', () => instance!.wsServer.clientCount)
 observeStartSeconds()
+void machine?.goOn()
 pushStatus = (state) => instance!.wsServer.push(STATUS_CHANGED_PUSH, { to: 'all' }, { diskFull: state.full })
 if (disk.isFull()) pushStatus(disk.state())
 
@@ -1915,6 +1938,7 @@ if (platformApi && session) {
       spending?.onHeartbeat(answer.spend)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
+      machine?.onHeartbeat(answer.containers)
       // MCH-12: something was opened or closed for the workspace, or a relay offers something else
       await innerSystems?.onHeartbeat(answer.systemsVersion)
       // WEB-17: the organisation changed its shared connections or policies

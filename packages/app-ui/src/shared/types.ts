@@ -1486,6 +1486,19 @@ export interface ElectronAPI {
     onFrame(callback: (frame: import('@nexgile/shared/protocol').BrowserPanelFrame) => void): () => void
   }
 
+  /** Docker and the system packages of a cloud workspace (MCH-5). The desktop's main process answers none of these. */
+  containers: {
+    state(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** The switch of this workspace; off ends Docker and its containers */
+    setOn(isOn: boolean): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** Deletes all images, containers and volumes */
+    reset(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** Resolves once they are installed; rejects with what the installation said */
+    addPackages(names: string[]): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    removePackages(names: string[]): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    onStateChanged(callback: (state: import('@nexgile/shared/protocol').WorkspaceMachineState) => void): () => void
+  }
+
   // Cookie import into the built-in browser (issue #74)
   browserCookies: {
     listSources(): Promise<CookieImportSource[]>

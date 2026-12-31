@@ -179,6 +179,33 @@ export function screenCommandEnv(home: string | undefined): Record<string, strin
   };
 }
 
+/**
+ * The folder of Docker in the workspace (MCH-5), set by the cloud runner in an image that has it. A sandboxed command gets
+ * it read-only: the engine's socket and the `docker` program are in it while the workspace has Docker, and `ports/` holds a
+ * file for each open port of a container, on which the sandbox's bridge listens.
+ */
+export const SANDBOX_DOCKER_ENV = 'NEXGILE_SANDBOX_DOCKER';
+/** In that folder. */
+export const DOCKER_SOCKET_NAME = 'docker.sock';
+export const DOCKER_PORTS_FOLDER = 'ports';
+/** In the folder of the ports: `PORT <n>\n`, then the bytes of a connection to that port. */
+export const DOCKER_PORTS_SOCKET = 'ports.sock';
+/** Tells the bridge where the open ports of the workspace's containers are (MCH-5); set inside the sandbox only. */
+export const SANDBOX_DOCKER_PORTS_ENV = 'NEXGILE_SANDBOX_DOCKER_PORTS';
+
+/** What a command needs beside the socket at its usual place (`infra/runner/etc/commands.sh` sets the same). */
+export function dockerCommandEnv(home: string | undefined): Record<string, string> {
+  return {
+    // A sign-in to a registry: `~/.docker` is hidden from commands, and what they write there is gone with the next
+    ...(home ? { DOCKER_CONFIG: `${home}/.local/config/docker` } : {}),
+    // The helper of Testcontainers that removes what a test left behind: where the socket is for a container, and that it
+    // needs no rights of the machine's own (in the names of the libraries for Java, .NET, Go, Python and Node.js)
+    TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: '/var/run/docker.sock',
+    TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED: 'false',
+    TESTCONTAINERS_RYUK_PRIVILEGED: 'false',
+  };
+}
+
 /** Comma-separated hosts the workspace may reach (RUN-09's allow-list, set by PLT-07). */
 export const EGRESS_ALLOWED_DOMAINS_ENV = 'NEXGILE_EGRESS_ALLOWED_DOMAINS';
 /** The fields forced mode fixes; a change to any of them is refused. */

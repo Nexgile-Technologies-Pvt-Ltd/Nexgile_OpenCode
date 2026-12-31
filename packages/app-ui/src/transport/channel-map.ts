@@ -861,6 +861,13 @@ export const CHANNEL_MAP = {
   'screen.input': invoke(RPC_CHANNELS.screen.INPUT),
   'screen.onStateChanged': listener(RPC_CHANNELS.screen.STATE_CHANGED),
   'screen.onFrame': listener(RPC_CHANNELS.screen.FRAME),
+  // Docker and the system packages of a cloud workspace (MCH-5); the desktop answers none
+  'containers.state': invoke(RPC_CHANNELS.containers.STATE),
+  'containers.setOn': invoke(RPC_CHANNELS.containers.SET_ON),
+  'containers.reset': invoke(RPC_CHANNELS.containers.RESET),
+  'containers.addPackages': invoke(RPC_CHANNELS.containers.ADD_PACKAGES),
+  'containers.removePackages': invoke(RPC_CHANNELS.containers.REMOVE_PACKAGES),
+  'containers.onStateChanged': listener(RPC_CHANNELS.containers.STATE_CHANGED),
 
   // Cookie import into the built-in browser
   'browserCookies.listSources': invoke(RPC_CHANNELS.browserCookies.LIST_SOURCES),

@@ -4,7 +4,7 @@
  * The cloud runner sets a launcher at start (`apps/cloud-runner/src/sandbox-launcher.ts`): it wraps each command
  * in bubblewrap through `SessionSandbox` (the runner's own files hidden, the Git credential socket bound in) and in
  * RUN-09's `limit-run`, and builds the command's environment (no `NEXGILE_RUNNER_*` variable; the workspace's
- * secrets for every purpose but `lsp` and `script`). The desktop never sets one, so its spawns are unchanged.
+ * secrets for every purpose but `lsp`, `script` and `engine`, the workspace's Docker). The desktop never sets one, so its spawns are unchanged.
  *
  * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
  * (`server-core/src/threads/worktrees.ts`), terminal shells (RUN-07), skill `!` commands
@@ -14,7 +14,7 @@
  * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 
-export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'script' | 'other'
+export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'script' | 'engine' | 'other'
 
 export interface LaunchRequest {
   /** The program, or with `shell` a command line for `/bin/sh -c`. */

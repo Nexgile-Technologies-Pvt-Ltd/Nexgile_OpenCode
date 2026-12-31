@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1000 channels.
+1006 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 791 | 0 |
+| Served by runner | 797 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1574,6 +1574,21 @@ Works in the cloud:
 | `screen:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50. |
 | `screen:state-changed` | Served by runner | sent to clients | To every client of the runner: the screen started, ended, changed its size, or changed hands. |
 | `screen:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of the screen. |
+
+### containers
+
+6 channels: 6 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `containers:state` | Served by runner | viewer and up | Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added. |
+| `containers:set-on` | Served by runner | editor and up | The switch of this workspace; off ends Docker and its containers. The organisation's own switch stands above it. |
+| `containers:reset` | Served by runner | editor and up | Deletes all images, containers and volumes of the workspace. |
+| `containers:add-packages` | Served by runner | editor and up | Installs system packages for every command of the workspace, as `apt-get install` does there. |
+| `containers:remove-packages` | Served by runner | editor and up | Removes system packages that were added. |
+| `containers:state-changed` | Served by runner | sent to clients | To every client of the runner: Docker started, ended or uses more, or the system packages changed. |
 
 ### browserCookies
 

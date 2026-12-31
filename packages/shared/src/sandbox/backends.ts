@@ -17,6 +17,7 @@ import { spawn } from 'child_process';
 import { realpathSync } from 'fs';
 import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
+import { SANDBOX_DOCKER_PORTS_ENV } from './settings.ts';
 import { SANDBOX_SYSTEMS_BRIDGE_ENV } from './systems.ts';
 
 export type SandboxBackendKind = 'bwrap' | 'sandbox-exec' | 'wsl';
@@ -104,6 +105,8 @@ export interface SandboxPlanInput {
    * (`systems.ts`). Only with `limited` network through the Unix-socket bridge.
    */
   systems?: { overlays: { source: string; target: string }[]; bridge: string };
+  /** MCH-5: the folder with the open ports of the workspace's containers, for the bridge; with the same network only. */
+  dockerPorts?: string;
 }
 
 export interface SandboxPlan {
@@ -230,6 +233,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     ];
     Object.assign(env, runtimeEnv, proxyEnv(`http://127.0.0.1:${SANDBOX_PROXY_PORT}`));
     if (input.systems) args.push('--setenv', SANDBOX_SYSTEMS_BRIDGE_ENV, input.systems.bridge);
+    if (input.dockerPorts) args.push('--setenv', SANDBOX_DOCKER_PORTS_ENV, mapPath(input.dockerPorts));
   }
   // RUN-17: only a dev server's sandbox gets an inbound socket, in a folder no other sandbox binds; the
   // variable is set inside it alone, and unset everywhere else, so an inherited value never makes a bridge listen

@@ -35,6 +35,11 @@
  * What the proxy says about a refused connection (`X-Nexgile-Egress-Note`) is printed on the command's error output,
  * since most programs keep the answer to a `CONNECT` to themselves; PostgreSQL's clients get it as the server's error.
  *
+ * Docker in the workspace (MCH-5): `NEXGILE_SANDBOX_DOCKER_PORTS` names a folder with a file for each open port of a
+ * container. The bridge listens on these ports of the sandbox and passes each connection on through `ports.sock` in that
+ * folder, with the line `PORT <n>\n` and the answer `OK\n` as above. It follows the folder while the command runs. A port
+ * that a program of the command has is left to it, and one below 1024 cannot be listened on.
+ *
  * With a port instead of a socket (`bin/bwrap` in the folder of the systems) the bridge stands in front of the proxy
  * that the Claude CLI's own sandbox has there: it waits for that one, and sends the command to itself instead.
  *
@@ -54,6 +59,9 @@ delete env.NEXGILE_SANDBOX_INBOUND_SOCKET;
 const systemsPath = env.NEXGILE_SANDBOX_SYSTEMS_BRIDGE || '';
 delete env.NEXGILE_SANDBOX_SYSTEMS_BRIDGE;
 delete env.NEXGILE_SANDBOX_SYSTEMS;
+const dockerPorts = env.NEXGILE_SANDBOX_DOCKER_PORTS || '';
+delete env.NEXGILE_SANDBOX_DOCKER_PORTS;
+delete env.NEXGILE_SANDBOX_DOCKER;
 /** The port of the proxy that this one stands in front of; 0: the socket. */
 const frontOf = /^[0-9]+$/.test(socketPath) ? Number(socketPath) : 0;
 const FRONT_WAIT_MS = 10000;
@@ -214,6 +222,57 @@ function startSystems(done) {
   if (systemsPath) setInterval(() => { const next = readSystems(); if (next) listenFor(next.listeners || [], () => {}); }, LOOK_AGAIN_MS).unref();
   listenFor((systems && systems.listeners) || [], done);
 }
+/** A connection of the command to the port of a container. */
+function servePublished(client, target) {
+  client.on('error', () => client.destroy());
+  const out = net.connect({ path: dockerPorts + '/ports.sock', allowHalfOpen: true });
+  let head = Buffer.alloc(0);
+  const gone = () => { out.destroy(); client.destroy(); };
+  const onData = (chunk) => {
+    head = Buffer.concat([head, chunk]);
+    if (head.length < 3) return;
+    out.pause();
+    out.removeListener('data', onData);
+    out.removeListener('error', gone);
+    out.removeListener('end', gone);
+    client.removeListener('close', gone);
+    if (head.toString('latin1', 0, 3) !== 'OK\n' || client.destroyed) { out.on('error', () => {}); gone(); return; }
+    if (head.length > 3) client.write(head.subarray(3));
+    join(client, out);
+  };
+  out.on('error', gone);
+  out.on('end', gone);
+  out.on('data', onData);
+  client.on('close', gone);
+  out.write('PORT ' + target + '\n');
+}
+const published = new Map();
+function readPorts(done) {
+  let names = [];
+  try { names = fs.readdirSync(dockerPorts); } catch (_) {}
+  const wanted = new Set(names.filter((name) => /^[1-9][0-9]{0,4}$/.test(name)).map(Number).filter((n) => n < 65536 && n !== Number(port)));
+  let open = 1;
+  const one = () => { open -= 1; if (open === 0) done(); };
+  for (const [key, old] of published) if (!wanted.has(old.target)) { published.delete(key); old.server.close(); }
+  for (const target of wanted) for (const host of ['127.0.0.1', '::1']) {
+    const key = host + ' ' + target;
+    if (published.has(key)) continue;
+    const at = net.createServer({ allowHalfOpen: true }, (client) => servePublished(client, target));
+    published.set(key, { target, server: at });
+    open += 1;
+    at.once('listening', () => { at.removeAllListeners('error'); at.on('error', () => {}); at.unref(); one(); });
+    at.once('error', () => { published.delete(key); one(); });
+    at.listen(target, host);
+  }
+  one();
+}
+function startPorts(done) {
+  if (!dockerPorts) { done(); return; }
+  const again = () => readPorts(() => {});
+  try { const watcher = fs.watch(dockerPorts, again); watcher.on('error', () => {}); watcher.unref(); } catch (_) {}
+  setInterval(again, LOOK_AGAIN_MS).unref();
+  readPorts(done);
+}
 function connectInside(target, done) {
   const hosts = ['127.0.0.1', '::1'];
   const attempt = (i) => {
@@ -332,7 +391,7 @@ function serve(client) {
 }
 const server = net.createServer(serve);
 server.on('error', (error) => fail('network bridge', error));
-server.listen(Number(port), '127.0.0.1', () => startInbound(() => startSystems(() => {
+server.listen(Number(port), '127.0.0.1', () => startInbound(() => startSystems(() => startPorts(() => {
   const child = spawn(file, args, { stdio: 'inherit', env });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => { try { child.kill(signal); } catch (_) {} });
@@ -347,5 +406,5 @@ server.listen(Number(port), '127.0.0.1', () => startInbound(() => startSystems((
     for (const one of untold) say(one.text);
     process.exit(code !== null ? code : 128 + ((os.constants.signals && os.constants.signals[signal]) || 1));
   });
-})));
+}))));
 `;

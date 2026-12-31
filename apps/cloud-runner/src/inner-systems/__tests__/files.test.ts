@@ -45,11 +45,11 @@ const LIST: RunnerSystems = {
 }
 
 describe('the files for the sandboxes', () => {
-  test('without systems there is nothing but the wrapper, which is bubblewrap itself', () => {
+  test('without systems there is nothing but the wrapper, which is bubblewrap itself, and the bridge for the ports of containers', () => {
     const { systems, files, folder } = setUp()
     systems.write(null)
     systems.write({ ...LIST, open: [], closed: [] })
-    expect([readdirSync(folder), existsSync(files.list)]).toEqual([['bin'], false])
+    expect([readdirSync(folder).sort(), readdirSync(files.shared), existsSync(files.list)]).toEqual([['bin', 'shared'], ['bridge.cjs'], false])
     expect(statSync(folder).mode & 0o777).toBe(process.platform === 'win32' ? 0o666 : 0o700)
   })
 
@@ -97,10 +97,10 @@ describe('the files for the sandboxes', () => {
   })
 
   test('a start of the runner takes away what the one before left', () => {
-    const { systems, folder } = setUp()
+    const { systems, folder, files } = setUp()
     systems.write(LIST)
     systems.prepare()
-    expect(readdirSync(folder)).toEqual(['bin'])
+    expect([readdirSync(folder).sort(), readdirSync(files.shared)]).toEqual([['bin', 'shared'], ['bridge.cjs']])
   })
 
   test('500 names have 500 addresses, the same in every order', () => {

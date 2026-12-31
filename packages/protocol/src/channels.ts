@@ -1153,6 +1153,15 @@ export const RPC_CHANNELS = {
     STATE_CHANGED: 'screen:state-changed',
     FRAME: 'screen:frame',
   },
+  /** Docker and the system packages of a cloud workspace (MCH-5): the runner serves these; the desktop has none */
+  containers: {
+    STATE: 'containers:state',
+    SET_ON: 'containers:set-on',
+    RESET: 'containers:reset',
+    ADD_PACKAGES: 'containers:add-packages',
+    REMOVE_PACKAGES: 'containers:remove-packages',
+    STATE_CHANGED: 'containers:state-changed',
+  },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
     LIST_SOURCES: 'browser-cookies:list-sources',

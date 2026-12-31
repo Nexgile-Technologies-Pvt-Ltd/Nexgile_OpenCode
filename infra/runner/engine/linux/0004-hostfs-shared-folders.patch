@@ -1,0 +1,218 @@
+hostfs: a folder of the workspace as Docker Desktop shows it
+
+- A file of the user that runs the kernel belongs to whoever looks at it, and chown of it does nothing: a database in a
+  container runs as a user of its own and still starts on a folder of the project.
+- Whoever opens a file, looks at it or reads at its end sees what a command of the workspace did to it meanwhile. Before, a
+  file that a container had open stayed as it was.
+
+--- a/fs/hostfs/hostfs_kern.c
++++ b/fs/hostfs/hostfs_kern.c
+@@ -52,6 +52,7 @@
+ static const struct inode_operations hostfs_iops;
+ static const struct inode_operations hostfs_dir_iops;
+ static const struct inode_operations hostfs_link_iops;
++static ssize_t hostfs_read_iter(struct kiocb *iocb, struct iov_iter *to);
+ 
+ #ifndef MODULE
+ static int __init hostfs_args(char *options, int *add)
+@@ -380,7 +381,7 @@
+ 	.llseek		= generic_file_llseek,
+ 	.splice_read	= filemap_splice_read,
+ 	.splice_write	= iter_file_splice_write,
+-	.read_iter	= generic_file_read_iter,
++	.read_iter	= hostfs_read_iter,
+ 	.write_iter	= generic_file_write_iter,
+ 	.mmap_prepare	= generic_file_mmap_prepare,
+ 	.open		= hostfs_open,
+@@ -567,6 +568,75 @@
+ 	       HOSTFS_I(inode)->btime.tv_nsec == st->btime.tv_nsec;
+ }
+ 
++/*
++ * Other programs of the host work with the same files.  Whoever opens a file,
++ * looks at it or reads at its end sees what they did: what is cached of it
++ * goes when its size or time is another one.  While somebody writes to it here,
++ * the size is theirs to change; the next look finds the rest.
++ */
++static int hostfs_refresh(struct inode *inode, const char *name, int fd)
++{
++	struct hostfs_stat st;
++	struct timespec64 mtime;
++	bool is_file = S_ISREG(inode->i_mode), is_changed;
++	int err;
++
++	if (is_file && !inode_trylock(inode))
++		return stat_file(name, &st, fd) || !hostfs_inode_test(inode, &st) ? -ESTALE : 0;
++	err = stat_file(name, &st, fd);
++	if (!err && !hostfs_inode_test(inode, &st))
++		err = -ESTALE;
++	if (!err) {
++		mtime = inode_get_mtime(inode);
++		is_changed = is_file && (i_size_read(inode) != st.size ||
++				mtime.tv_sec != st.mtime.tv_sec || mtime.tv_nsec != st.mtime.tv_nsec);
++		if (is_changed)
++			filemap_write_and_wait(inode->i_mapping);
++		spin_lock(&inode->i_lock);
++		inode->i_mode = (inode->i_mode & S_IFMT) | (st.mode & ~S_IFMT);
++		hostfs_inode_update(inode, &st);
++		spin_unlock(&inode->i_lock);
++		if (is_changed)
++			invalidate_inode_pages2(inode->i_mapping);
++	}
++	if (is_file)
++		inode_unlock(inode);
++	return err;
++}
++
++static int hostfs_d_revalidate(struct inode *dir, const struct qstr *qstr,
++			       struct dentry *dentry, unsigned int flags)
++{
++	struct inode *inode;
++	char *name;
++	int err;
++
++	if (flags & LOOKUP_RCU)
++		return -ECHILD;
++	inode = d_inode(dentry);
++	if (!inode)
++		return 0;
++	name = dentry_name(dentry);
++	if (name == NULL)
++		return -ENOMEM;
++	err = hostfs_refresh(inode, name, -1);
++	__putname(name);
++	return !err;
++}
++
++static const struct dentry_operations hostfs_dops = {
++	.d_revalidate	= hostfs_d_revalidate,
++};
++
++static ssize_t hostfs_read_iter(struct kiocb *iocb, struct iov_iter *to)
++{
++	struct inode *inode = file_inode(iocb->ki_filp);
++
++	if (iocb->ki_pos >= i_size_read(inode))
++		hostfs_refresh(inode, NULL, HOSTFS_I(inode)->fd);
++	return generic_file_read_iter(iocb, to);
++}
++
+ static struct inode *hostfs_iget(struct super_block *sb, char *name)
+ {
+ 	struct inode *inode;
+@@ -774,6 +844,32 @@
+ 	return err;
+ }
+ 
++/*
++ * The host does every operation as the user that runs this kernel.  A file of
++ * that user belongs to whoever looks at it here: no process here can give it
++ * to another user, and the host lets each of them do the same with it.
++ */
++static bool hostfs_is_ours(struct inode *inode)
++{
++	return i_uid_read(inode) == hostfs_user();
++}
++
++static int hostfs_getattr(struct mnt_idmap *idmap, const struct path *path,
++			  struct kstat *stat, u32 request_mask,
++			  unsigned int flags)
++{
++	struct inode *inode = d_inode(path->dentry);
++
++	if (S_ISREG(inode->i_mode) && HOSTFS_I(inode)->fd >= 0)
++		hostfs_refresh(inode, NULL, HOSTFS_I(inode)->fd);
++	generic_fillattr(&nop_mnt_idmap, request_mask, inode, stat);
++	if (hostfs_is_ours(inode)) {
++		stat->uid = current_fsuid();
++		stat->gid = current_fsgid();
++	}
++	return 0;
++}
++
+ static int hostfs_permission(struct mnt_idmap *idmap,
+ 			     struct inode *ino, int desired)
+ {
+@@ -796,7 +892,7 @@
+ 	else
+ 		err = access_file(name, r, w, x);
+ 	__putname(name);
+-	if (!err)
++	if (!err && !hostfs_is_ours(ino))
+ 		err = generic_permission(&nop_mnt_idmap, ino, desired);
+ 	return err;
+ }
+@@ -811,6 +907,10 @@
+ 
+ 	int fd = HOSTFS_I(inode)->fd;
+ 
++	if (hostfs_is_ours(inode)) {
++		attr->ia_valid &= ~(ATTR_UID | ATTR_GID);
++		attr->ia_valid |= ATTR_FORCE;
++	}
+ 	err = setattr_prepare(&nop_mnt_idmap, dentry, attr);
+ 	if (err)
+ 		return err;
+@@ -876,6 +976,7 @@
+ static const struct inode_operations hostfs_iops = {
+ 	.permission	= hostfs_permission,
+ 	.setattr	= hostfs_setattr,
++	.getattr	= hostfs_getattr,
+ };
+ 
+ static const struct inode_operations hostfs_dir_iops = {
+@@ -890,6 +991,7 @@
+ 	.rename		= hostfs_rename2,
+ 	.permission	= hostfs_permission,
+ 	.setattr	= hostfs_setattr,
++	.getattr	= hostfs_getattr,
+ };
+ 
+ static const char *hostfs_get_link(struct dentry *dentry,
+@@ -923,6 +1025,7 @@
+ 
+ static const struct inode_operations hostfs_link_iops = {
+ 	.get_link	= hostfs_get_link,
++	.getattr	= hostfs_getattr,
+ };
+ 
+ static int hostfs_fill_super(struct super_block *sb, struct fs_context *fc)
+@@ -935,7 +1038,8 @@
+ 	sb->s_blocksize_bits = 10;
+ 	sb->s_magic = HOSTFS_SUPER_MAGIC;
+ 	sb->s_op = &hostfs_sbops;
+-	sb->s_d_flags = DCACHE_DONTCACHE;
++	set_default_d_op(sb, &hostfs_dops);
++	sb->s_d_flags |= DCACHE_DONTCACHE;
+ 	sb->s_maxbytes = MAX_LFS_FILESIZE;
+ 	err = super_setup_bdi(sb);
+ 	if (err)
+--- a/fs/hostfs/hostfs_user.c
++++ b/fs/hostfs/hostfs_user.c
+@@ -63,6 +63,16 @@
+ 	return 0;
+ }
+ 
++/* The user of the host that does what this file asks for */
++unsigned int hostfs_user(void)
++{
++	static unsigned int user = -1;
++
++	if (user == (unsigned int) -1)
++		user = geteuid();
++	return user;
++}
++
+ int access_file(char *path, int r, int w, int x)
+ {
+ 	int mode = 0;
+--- a/fs/hostfs/hostfs.h
++++ b/fs/hostfs/hostfs.h
+@@ -38,6 +38,7 @@
+ };
+ 
+ extern int stat_file(const char *path, struct hostfs_stat *p, int fd);
++extern unsigned int hostfs_user(void);
+ extern int access_file(char *path, int r, int w, int x);
+ extern int open_file(char *path, int r, int w, int append);
+ extern void *open_dir(char *path, int *err_out);

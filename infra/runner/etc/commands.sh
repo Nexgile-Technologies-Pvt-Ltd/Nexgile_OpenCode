@@ -34,6 +34,12 @@ export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
 if [ -S /tmp/.X11-unix/X0 ]; then
   export DISPLAY="${DISPLAY:-:0}" ELECTRON_DISABLE_SANDBOX=1 NO_AT_BRIDGE=1 XLOCALEDIR=/usr/share/X11/locale XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.local/config}"
 fi
+# Docker in the workspace (docs/cloud/docker-in-a-workspace.md), while there is one. The same as dockerCommandEnv in
+# sandbox/settings.ts, which commands without a bash get.
+if [ -S /tmp/.nexgile-docker/shared/docker.sock ]; then
+  export DOCKER_CONFIG="${DOCKER_CONFIG:-$HOME/.local/config/docker}"
+  export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED=false TESTCONTAINERS_RYUK_PRIVILEGED=false
+fi
 # Java reads no proxy variable. Most commands come with these options (javaProxyOptions in sandbox/backends.ts); Claude's
 # own sandbox sets the variables only.
 if [ -n "${HTTPS_PROXY:-}" ] && [ "${JAVA_TOOL_OPTIONS#*proxyHost}" = "${JAVA_TOOL_OPTIONS:-}" ]; then
