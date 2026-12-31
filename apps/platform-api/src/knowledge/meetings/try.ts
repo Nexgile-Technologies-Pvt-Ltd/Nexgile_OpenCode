@@ -41,6 +41,8 @@ const REFUSED: Readonly<Record<ArrivingMeetingRefusal, TryWrong>> = {
   gone: 'transcript_gone',
   connection_paused: 'connection_paused',
   not_allowed_there: 'transcripts_not_allowed',
+  closed_there: 'transcript_closed',
+  unreadable: 'transcript_unreadable',
 }
 
 interface Arrived {

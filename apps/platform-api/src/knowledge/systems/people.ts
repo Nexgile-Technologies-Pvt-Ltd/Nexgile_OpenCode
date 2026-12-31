@@ -84,6 +84,8 @@ async function record<V extends Verb>(deps: Pick<ConnectionDeps, 'auditSink'>, t
 
 // ── signing in ───────────────────────────────────────────────────────────────
 
+/** The person said no, or may not say yes: Microsoft has a word of its own for a company whose administrator has to agree first. */
+const NOT_ALLOWED: ReadonlySet<string> = new Set(['access_denied', 'consent_required'])
 const hashOf = (state: string) => new Bun.CryptoHasher('sha256').update(state).digest()
 const STATE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.[\w-]{43}$/
 
@@ -125,7 +127,7 @@ export async function finishSignIn(deps: ConnectionDeps, caller: Omit<Connection
   const ids = { org_id: orgId, connection_id: begun.connectionId, user_id: caller.userId }
   if (begun.userId !== caller.userId) return { result: 'wrong_account', log: { ...ids, reason: 'not_who_began' } }
   const ended = (result: OAuthDoneResult, reason?: string): SignInEnd => ({ result, system: begun.connectionId, log: { ...ids, ...(reason ? { reason } : {}) } })
-  if (query.error) return query.error === 'access_denied' ? ended('denied') : ended('error', 'refused_there')
+  if (query.error) return NOT_ALLOWED.has(query.error) ? ended('denied') : ended('error', 'refused_there')
   const place = await deps.db.withOrg(orgId, (tx) => placeOf(tx, deps, begun.connectionId), { name: 'knowledge.systems.sign_in_place' })
   if (!place) return ended('error', 'no_connection')
   if (isOff(deps, orgId, place.kind) || !deps.signIn) return ended('error', 'turned_off')

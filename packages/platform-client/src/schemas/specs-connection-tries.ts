@@ -60,7 +60,7 @@ export const CONNECTION_TRY_WRONGS = [
   // whoever signs in
   'nobody_signed_in', 'sign_in_ended', 'still_signed_in',
   // meetings
-  'nothing_chosen', 'not_looked_yet', 'no_meeting_yet', 'waits_for_you', 'transcript_not_there', 'no_transcript', 'transcript_gone', 'transcripts_not_allowed', 'nobody_named',
+  'nothing_chosen', 'not_looked_yet', 'no_meeting_yet', 'waits_for_you', 'transcript_not_there', 'no_transcript', 'transcript_gone', 'transcripts_not_allowed', 'transcript_closed', 'transcript_unreadable', 'nobody_named',
   // recordings
   'no_speech_model', 'nothing_uploaded', 'being_written', 'no_speech', 'recording_too_long', 'recording_waited_too_long', 'recording_not_deleted',
   // emails

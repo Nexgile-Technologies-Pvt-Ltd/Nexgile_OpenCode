@@ -111,17 +111,23 @@ export function meetingCommands(meetings: FakeMeetings, need: <T>(value: T | nul
   }
   return {
     meeting: {
-      takes: '{ place: "teams_meetings" | "zoom_meetings" | "google_meet", name, by: email | { name, address }, with?: [email | { name, address }], series?, endedMinutesAgo?, minutes?, lines?: [[speaker, text, second?]], ready? } holds a meeting that ended, answered with its id; { place, id, rename?, lines?, from?, ready?, forget?, isGone?, isCancelled? } changes one: `lines` are another part of its transcript (`from` seconds after its start), `ready` says that all parts are written, `forget` deletes the transcript, `isGone` the meeting',
+      takes: '{ place: "teams_meetings" | "zoom_meetings" | "google_meet", name, by: email | { name, address }, with?: [email | { name, address }], series?, endedMinutesAgo?, minutes?, lines?: [[speaker, text, second?]], ready?, readyInMinutes?, isPrivate?, closedTo?: [email] } holds a meeting that ended, answered with its id; { place, id, rename?, lines?, from?, ready?, readyInMinutes?, startedMinutesAgo?, forget?, isGone?, isCancelled? } changes one: `lines` are another part of its transcript (`from` seconds after its start), `ready` says that all parts are written, `readyInMinutes` that this one is by then (a place needs 2 to 40), `startedMinutesAgo` moves the meeting, `closedTo` are those who may not read what was said, `forget` deletes the transcript, `isGone` the meeting',
       run(i) {
         const at = placeOf(i)
         const made = (): FakeMeeting => {
           const minutes = i.minutes ?? 30
           const others = ((i.with ?? []) as Array<string | FakeMeetingPerson>).map(person)
-          return at.meet({ name: need(i.name, 'name'), by: person(need(i.by, 'by')), with: others, series: i.series, minutes, at: new Date(Date.now() - ((i.endedMinutesAgo ?? 1) + minutes) * 60_000) })
+          return at.meet({ name: need(i.name, 'name'), by: person(need(i.by, 'by')), with: others, series: i.series, minutes, isPrivate: i.isPrivate === true, closedTo: i.closedTo, at: new Date(Date.now() - ((i.endedMinutesAgo ?? 1) + minutes) * 60_000) })
         }
         const meeting = i.id === undefined ? made() : known(at, i.id)
         if (i.rename) meeting.name = i.rename
-        if (i.lines) at.write(meeting, linesOf(i.lines), { from: i.from ?? 0, isReady: i.ready !== false })
+        if (i.startedMinutesAgo !== undefined) {
+          const lasted = meeting.endedAt.getTime() - meeting.startedAt.getTime()
+          meeting.startedAt = new Date(Date.now() - i.startedMinutesAgo * 60_000)
+          meeting.endedAt = new Date(meeting.startedAt.getTime() + lasted)
+        }
+        const readyAt = i.readyInMinutes === undefined ? undefined : new Date(Date.now() + i.readyInMinutes * 60_000)
+        if (i.lines) at.write(meeting, linesOf(i.lines), { from: i.from ?? 0, isReady: i.ready !== false, readyAt })
         else if (i.ready === true) for (const stretch of meeting.stretches) stretch.isReady = true
         if (i.forget) at.forget(meeting)
         if (i.isGone !== undefined) meeting.isGone = i.isGone === true
@@ -130,13 +136,21 @@ export function meetingCommands(meetings: FakeMeetings, need: <T>(value: T | nul
       },
     },
     meetingaccounts: {
-      takes: '{ place, end?: email, signOut?: email, rule?: "GraphAccessToTranscriptsDisabled" | "SpeakerAttributionNotAllowed" | null, hidesPeople? }: the access of a person ends before its time (it can be renewed), a person is signed out there, a rule of the company at Microsoft, and a plan at Zoom that tells nobody who was in a meeting. Answered with who is signed in',
+      takes: '{ place, end?: email, signOut?: email, rule?: "GraphAccessToTranscriptsDisabled" | "SpeakerAttributionNotAllowed" | null, hidesPeople?, countsAfterMinutes?, without?: [email], keepsOut?, off?: ["calendar" | "meet"], mostAMinute? }: the access of a person ends before its time (it can be renewed), a person is signed out there, a rule of the company at Microsoft, a plan at Zoom that tells nobody who was in a meeting and how long it needs to count them, whose accounts have no calendar (at Zoom: no recordings in the cloud), whether a rule there keeps programs out, what is turned off in the app at Google, and how often a person may ask. Answered with who is signed in',
       run(i) {
         const at = placeOf(i)
         if (i.end) at.signIn.endAccess(i.end)
         if (i.signOut) at.signIn.signOut(i.signOut)
         if (i.rule !== undefined) at.rule = i.rule
         if (i.hidesPeople !== undefined) at.hidesPeople = i.hidesPeople === true
+        if (i.countsAfterMinutes !== undefined) at.countsAfterMs = i.countsAfterMinutes * 60_000
+        if (i.keepsOut !== undefined) at.keepsOut = i.keepsOut === true
+        if (i.mostAMinute !== undefined) at.mostAMinute = i.mostAMinute
+        for (const [set, given] of [[at.without, i.without], [at.off, i.off]] as Array<[Set<string>, string[] | undefined]>) {
+          if (!given) continue
+          set.clear()
+          for (const one of given) set.add(one.toLowerCase())
+        }
         // no token is in an answer of this server
         return { people: at.signIn.signedIn() }
       },

@@ -236,6 +236,8 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'api_disabled',
   /** Google: an administrator's rule keeps the account, or programs, out. */
   'policy_blocked',
+  /** Meetings: the person's account there has no calendar, or no recordings in the cloud. */
+  'account_lacks',
   // about the chosen places
   'places_closed',
   'place_invalid',

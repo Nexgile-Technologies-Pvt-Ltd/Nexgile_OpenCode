@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import type { Sound } from '../audio.ts'
+import type { SpeechEngine, Turn } from '../engine.ts'
 import { writeDown, type HeardLine, type Speakers, type Stretch, type WriteDownOptions } from '../write-down.ts'
 import { engine, soundOf, type Said } from './meeting.ts'
 
-async function all(sound: Sound, options: WriteDownOptions = {}): Promise<{ stretches: Stretch[]; speakers: Speakers }> {
-  const run = writeDown(sound, engine, options)
+async function all(sound: Sound, options: WriteDownOptions = {}, ears = engine): Promise<{ stretches: Stretch[]; speakers: Speakers }> {
+  const run = writeDown(sound, ears, options)
   const stretches: Stretch[] = []
   for (;;) {
     const next = await run.next()
@@ -16,6 +17,18 @@ const read = (lines: readonly HeardLine[], speakers: Speakers) => lines.map((l) 
 
 /** Two people take turns of 20 seconds with a pause of one second. */
 const talk = (seconds: number, first = 0): Said[] => Array.from({ length: Math.floor((seconds - first) / 21) }, (_, i) => ({ start: first + i * 21, end: first + i * 21 + 20, who: 2 + (i % 2) * 2 }))
+
+/** Takes whoever answers within half a second for the one before, as the real models do. */
+const hasty: SpeechEngine = {
+  ...engine,
+  turns: (samples) =>
+    engine.turns(samples).reduce<Turn[]>((turns, turn) => {
+      const last = turns.at(-1)
+      if (last && turn.start - last.end <= 0.5) last.end = turn.end
+      else turns.push({ ...turn })
+      return turns
+    }, []),
+}
 
 describe('writing a recording down', () => {
   test('each line has its time, its speaker and its words', async () => {
@@ -60,6 +73,22 @@ describe('writing a recording down', () => {
     expect(alone.stretches.map((s) => s.to)).toEqual([200, 300])
     // the model takes half a minute at once
     expect(Math.max(...alone.stretches[0]!.lines.map((l) => l.end - l.start))).toBeLessThanOrEqual(28)
+  })
+
+  test('two people who answer each other at once stay two, in every stretch', async () => {
+    // three answers without a pause, then one that is
+    const said = talk(400).map((s, i) => ({ ...s, end: s.end + (i % 4 === 3 ? 0 : 0.7) }))
+    const { stretches, speakers } = await all(soundOf(said, 400), { stretchSeconds: 200 }, hasty)
+    expect(stretches.length).toBeGreaterThan(1)
+    expect(read(stretches.flatMap((s) => s.lines), speakers)).toEqual(said.map((s) => `${s.start}-${Math.round(s.end)} Speaker ${s.who / 2}: [${s.who}]`))
+  })
+
+  test('one person whose voice sounds different after a pause stays one', async () => {
+    // a short piece alone sounds like somebody else, as in a room with an echo
+    const echo: SpeechEngine = { ...hasty, voice: (pieces) => (pieces.reduce((sum, piece) => sum + piece.length, 0) < 3 * 16_000 ? Float32Array.from([0, 0, 0, 0, 0, 1, 0.4]) : engine.voice(pieces)) }
+    const said = [0, 20, 40].flatMap((at) => [{ start: at, end: at + 10, who: 2 }, { start: at + 10.3, end: at + 12, who: 2 }, { start: at + 12.3, end: at + 18, who: 2 }])
+    const { stretches, speakers } = await all(soundOf(said, 60), {}, echo)
+    expect(read(stretches[0]!.lines, speakers)).toEqual(['0-18 Speaker 1: [2]', '20-38 Speaker 1: [2]', '40-58 Speaker 1: [2]'])
   })
 
   test('silence has no line, and a word too short to tell its voice goes with the one before', async () => {

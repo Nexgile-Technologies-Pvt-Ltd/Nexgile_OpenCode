@@ -103,21 +103,19 @@ describe('the connection', () => {
 })
 
 describe('what stands in the way', () => {
-  for (const rule of ['GraphAccessToTranscriptsDisabled', 'SpeakerAttributionNotAllowed'] as const) {
-    test(`Teams: ${rule}`, async () => {
-      const { place } = await ready()
-      place.rule = rule
-      held(place, 'Weekly')
-      await pass(12)
-      expect(await recent()).toEqual([['Weekly', 'refused', 'not_allowed_there']])
-      expect(await came()).toEqual([])
-      // the others go on once the company allows it
-      place.rule = null
-      held(place, 'Weekly two')
-      await pass(12)
-      expect(await namesCame()).toEqual(['Meetings/Weekly two'])
-    })
-  }
+  // SWI-3 (#2273): once the company allows it, the one from before comes too; without the names of who spoke: arriving-meetings-failing.integration.ts
+  test('Teams: programs get no transcripts there', async () => {
+    const { place } = await ready()
+    place.rule = 'GraphAccessToTranscriptsDisabled'
+    held(place, 'Weekly')
+    await pass(12)
+    expect(await recent()).toEqual([['Weekly', 'refused', 'not_allowed_there']])
+    expect(await came()).toEqual([])
+    place.rule = null
+    held(place, 'Weekly two')
+    await pass(12)
+    expect((await namesCame()).sort()).toEqual(['Meetings/Weekly', 'Meetings/Weekly two'])
+  })
 
   test('deleted for good here: the same meeting is not copied again', async () => {
     const { place } = await ready()
