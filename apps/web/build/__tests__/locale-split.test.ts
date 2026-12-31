@@ -215,7 +215,9 @@ describe('shellModules', () => {
     const signIns = readFileSync(resolve(src, 'cloud/source-sign-ins/host-source-sign-ins.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/source-sign-ins/")
     // The databases that a chat can ask are a page among the settings (WIS-4)
     const settings = readFileSync(resolve(src, 'settings/pages/index.ts'), 'utf8').replaceAll("import('../../", "import('../")
-    const loads = [...`${routes}${settings}${share}${signIns}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    // … and their panel is loaded by the workspace that opens it
+    const databases = readFileSync(resolve(src, 'cloud/data/host-databases.tsx'), 'utf8').replace("import('./", "import('../cloud/data/")
+    const loads = [...`${routes}${settings}${databases}${share}${signIns}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual([...COWORK_BOUNDARIES])
     const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^cloud\/(?:security|searches|wiki|data)\//.test(name) && !name.includes('__tests__'))
     const wrong = others.filter((name) => {

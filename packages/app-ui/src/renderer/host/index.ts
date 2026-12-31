@@ -13,13 +13,13 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostDatabases, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostSourceSignIns, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import type { HostDictation } from '../dictation/source'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostDatabases, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostSourceSignIns, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -224,6 +224,16 @@ const neverOffered = () => false
 /** SHW-2: whether the apps of this workspace can be shared: a setting about that is hidden elsewhere. */
 export function usePreviewsOffered(): boolean {
   const useIsOffered = previewsOfHost()?.useIsOffered ?? neverOffered
+  return useIsOffered()
+}
+
+/** WIS-4: what stands beside a chat that asks a database; undefined on desktop. The host is set once, before the app mounts. */
+export function databasesOfHost(): HostDatabases | undefined {
+  return peekAppHost()?.databases
+}
+/** WIS-4: whether this person has a database to ask here. */
+export function useDatabasesOffered(): boolean {
+  const useIsOffered = databasesOfHost()?.useIsOffered ?? neverOffered
   return useIsOffered()
 }
 

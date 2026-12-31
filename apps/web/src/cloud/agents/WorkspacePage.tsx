@@ -64,6 +64,7 @@ import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { pullRequestReview } from '../review/PullRequestReview'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
+import { hostDatabases } from '../data/host-databases'
 import { workspacePreviews } from '../previews/ShareApp'
 import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
@@ -397,6 +398,9 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const ofThreads = useMemo(() => threadMachines({ client: platform, orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
   // CTL-7: signing in to its sources with an account of one's own
   const sourceSignIns = useMemo(() => hostSourceSignIns({ client: platform, orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // WIS-4: the databases that its chats ask
+  const mayAsk = memberAllows(org, 'data.ask')
+  const databases = useMemo(() => hostDatabases({ client: platform, orgId: org.orgId, slug: org.slug, workspaceId, mayAsk }), [org.orgId, org.slug, workspaceId, mayAsk])
   // SHW-2: the apps that it shares
   const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
   const openApp = useCallback(() => {
@@ -510,6 +514,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               threadMachines={ofThreads}
               previews={previews}
               sourceSignIns={sourceSignIns}
+              databases={databases}
             />
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}

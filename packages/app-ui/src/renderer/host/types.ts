@@ -259,6 +259,19 @@ export interface HostSourceSignIns {
   OfSource: ComponentType<{ slug: string; name: string; onChanged(): void }>
 }
 
+/**
+ * WIS-4: the databases of the organisation that this person can ask in a chat (docs/cloud/data-connections.md), beside the chat. Only the platform knows which there
+ * are, what is hidden and what was asked, so the host draws it.
+ */
+export interface HostDatabases {
+  /** Whether there is one to ask, read anew. */
+  look(): Promise<boolean>
+  /** The same, as it is known. */
+  useIsOffered(): boolean
+  /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
+  Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -328,6 +341,8 @@ export interface AppHost {
   previews?: HostPreviews
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
   sourceSignIns?: HostSourceSignIns
+  /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
+  databases?: HostDatabases
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

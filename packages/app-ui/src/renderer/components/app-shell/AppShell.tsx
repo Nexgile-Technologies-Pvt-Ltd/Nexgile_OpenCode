@@ -103,7 +103,7 @@ import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpe
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { DetailEmptyState } from "./DetailEmptyState"
-import { peekAppHost, useFeatureOn, useHostCapabilities, useRoleAllows, withoutWorkspaceText } from "@/host"
+import { peekAppHost, useDatabasesOffered, useFeatureOn, useHostCapabilities, useRoleAllows, withoutWorkspaceText } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { useSessionActions } from "@/hooks/useSessionActions"
@@ -126,6 +126,7 @@ import { useWaitingFor } from "@/hooks/useWaitingFor"
 import { useTerminalListSync } from "@/hooks/useTerminalListSync"
 import { useChannelAvailable } from "@/hooks/useChannelAvailable"
 import { useBrowserPaneSync } from "@/hooks/useBrowserPaneSync"
+import { useDatabasePanelOpening } from "@/hooks/useDatabasePanelOpening"
 import { useWorkspaceScreenSync } from "@/hooks/useWorkspaceScreenSync"
 import { ensureSessionMessagesLoadedAtom } from "@/atoms/sessions"
 import { AppShellProvider, WORKSPACE_SETTINGS_CHANGED_EVENT, type AppShellContextType } from "@/context/AppShellContext"
@@ -506,13 +507,17 @@ function AppShellContent({
   const browserAvailable = browserOpenable || browserWatchable
   // OPS-16's switches (the web app's organisation flags): a switched-off panel says so, and its toggle opens nothing
   const terminalSwitchedOff = !useFeatureOn('cloud.terminal')
-  const browserSwitchedOff = !useFeatureOn('cloud.browser_tool')
+  // its panel is also the place of the databases that a chat asks (WIS-4)
+  const databasesOffered = useDatabasesOffered()
+  const browserSwitchedOff = !useFeatureOn('cloud.browser_tool') && !databasesOffered
   // The runner stops the terminals while the switch is off: once it is on, a stopped one starts again when shown
   React.useEffect(() => { if (terminalSwitchedOff) noteTerminalSwitchedOff() }, [terminalSwitchedOff])
   // Desktop: browser state for the composer's status, and the agent's browser opens the session's pane
   useBrowserPaneSync(!isAutoCompact)
   // The web app: the workspace's screen for programs, and the panel of the chat whose agent uses it
   useWorkspaceScreenSync()
+  // The web app: the databases that a chat asks, beside it from its first question
+  useDatabasePanelOpening()
   const [statusBarVisible, setStatusBarVisible] = useAtom(statusBarVisibleAtom)
   const showTitleBarActions = isSessionsNavigation(navState) && navState.viewMode !== "board" && !!navState.details
   // A host's own control at the window's top right (the web's notification bell, WEB-15): in the compact top bar,

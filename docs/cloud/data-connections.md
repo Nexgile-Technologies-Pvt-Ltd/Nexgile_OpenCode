@@ -84,6 +84,16 @@ At first every Owner, Admin and Editor. A connection can be for some people only
 
 Personal and service tokens with the scope `data:read` read the connections and the names in them ([API tokens](api-tokens.md)). No token asks a database.
 
+## In a chat
+
+Ask in your own words. The agent has four tools for it: which databases there are, what is in a table, how much a question would read, and the question itself.
+It hears why a question was refused, and can ask in another way. A long answer comes as a file, and the agent sees the first rows of it. The file lies in the
+workspace of the chat and goes with it.
+
+With the first question the panel **Data** opens beside the chat: which database it is, what may be seen, what is hidden, what one person may take, and every
+question of this chat with what became of it. Open a question to read its statement. Whoever closes the panel is left alone, and finds it again behind the
+button with the globe above the chat, beside the browser.
+
 ## The record
 
 Every question stands in the record of its connection, also one that was refused: who asked, in which chat, the statement, the tables, how many rows it gave,
