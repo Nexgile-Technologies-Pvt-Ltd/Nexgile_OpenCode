@@ -130,7 +130,7 @@ became of it, with a link to its run.
 | Too late | The workspace could not start for a day |
 
 Of the last ten, the content is kept, and an editor can start the task again from one of them (**Start again**). It is a run of its own, in the
-name of whoever pressed it.
+name of whoever pressed it. When they may not start tasks here any more before it began, it is refused, and nobody else takes it over.
 
 ### While the workspace cannot start
 

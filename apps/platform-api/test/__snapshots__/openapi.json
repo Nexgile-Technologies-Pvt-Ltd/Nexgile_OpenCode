@@ -221860,6 +221860,7 @@
                                   "task_off",
                                   "task_gone",
                                   "waited_too_long",
+                                  "rights",
                                   "other"
                                 ]
                               },
@@ -222944,6 +222945,7 @@
                                   "task_off",
                                   "task_gone",
                                   "waited_too_long",
+                                  "rights",
                                   "other"
                                 ]
                               },
@@ -223278,6 +223280,7 @@
                                 "task_off",
                                 "task_gone",
                                 "waited_too_long",
+                                "rights",
                                 "other"
                               ]
                             },
@@ -223630,6 +223633,7 @@
                                 "task_off",
                                 "task_gone",
                                 "waited_too_long",
+                                "rights",
                                 "other"
                               ]
                             },

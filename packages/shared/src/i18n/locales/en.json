@@ -2814,6 +2814,7 @@
   "cloud.taskStarts.problem.waits": "This message waits for its workspace already.",
   "cloud.taskStarts.reason.notReadable": "it could not be read",
   "cloud.taskStarts.reason.other": "the workspace could not start it",
+  "cloud.taskStarts.reason.rights": "who started it again may not start tasks here any more",
   "cloud.taskStarts.reason.signatureMissing": "it had no signature",
   "cloud.taskStarts.reason.signatureOld": "its signature was too old",
   "cloud.taskStarts.reason.signatureWrong": "its signature was wrong",
