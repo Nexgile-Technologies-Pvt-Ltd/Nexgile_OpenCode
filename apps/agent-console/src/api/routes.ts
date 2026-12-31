@@ -1319,6 +1319,10 @@ export interface ApiRoutes {
               message: string
             }>
           } | null
+          areas?: Array<{
+            id: string
+            name: string
+          }>
         }
         title: string | null
         usual: string | null
