@@ -344,8 +344,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `reviews.findings.fix` (POST /api/v1/orgs/:orgId/review/findings/:findingId/fix) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-1 |
 | `reviews.findings.update` (PATCH /api/v1/orgs/:orgId/review/findings/:findingId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
 | `reviews.get` (GET /api/v1/orgs/:orgId/review/pull-request) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
+| `reviews.kinds.update` (PATCH /api/v1/orgs/:orgId/review/repositories/:repositoryId/kinds) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-2 |
+| `reviews.missed.run` (POST /api/v1/orgs/:orgId/review/missed) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-2 |
+| `reviews.numbers.export` (GET /api/v1/orgs/:orgId/review/numbers.csv) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-2 |
+| `reviews.overview` (GET /api/v1/orgs/:orgId/review/overview) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-2 |
 | `reviews.repositories.list` (GET /api/v1/orgs/:orgId/review/repositories) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
 | `reviews.repositories.update` (PUT /api/v1/orgs/:orgId/review/repositories/:repositoryId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-1 |
+| `reviews.rules.add` (POST /api/v1/orgs/:orgId/review/repositories/:repositoryId/rules/lines) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-2 |
+| `reviews.rules.get` (GET /api/v1/orgs/:orgId/review/repositories/:repositoryId/rules) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRQ-2 |
 | `roles.candidates` (GET /api/v1/orgs/:orgId/roles/:roleId/candidates) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.create` (POST /api/v1/orgs/:orgId/roles) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
 | `roles.delete` (DELETE /api/v1/orgs/:orgId/roles/:roleId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-3 |
@@ -3326,7 +3332,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |
 | Drift checks a repository starts (a re-run on GitHub does not count again) | repository | 20 (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`) | 1 h | the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts | SAG-06 |
 | Drift checks | pull request head commit | 1 | — | a second delivery for the same commit adds nothing; a newer commit cancels the older check | SAG-06 |
-| Cost of an automatic review | review | US$2 | — | the check ends neutral and says so; what was found before stays | PRQ-1 |
+| Cost of the automatic reviews of a pull request, all its commits together | pull request | US$2; an Owner or Admin may set US$0.1 to US$100,000 | — | the check ends grey and says so; what was found before stays | PRQ-2 |
+| Cost of the automatic reviews of a repository, where an Owner or Admin set it | repository | none until it is set | a UTC day; a UTC month | the review is left out, the check says until when; after a higher limit it can be made up | PRQ-2 |
+| Characters of a team's rules for the reviews (`REVIEW.md`) | review | 32,000 of one file, 40,000 together | — | the end is not read; the page and the summary say so | PRQ-2 |
+| Months in one file of the numbers of the reviews | request | 13 | — | 400 that names `to` | PRQ-2 |
 | Automatic reviews that work at the same time | organisation | 3 | at once | the others wait as `queued` | PRQ-1 |
 | Characters of a change that a review reads, and of one file | review | 180,000; 60,000 | — | the parts where a mistake costs most are read first; the summary names the files that were not read | PRQ-1 |
 | Findings | review | 25 | — | the agent is asked for the most important ones; the rest is left out | PRQ-1 |

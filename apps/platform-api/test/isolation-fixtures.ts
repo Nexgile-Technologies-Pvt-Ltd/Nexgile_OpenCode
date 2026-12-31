@@ -343,7 +343,12 @@ async function aReview(ctx: TwoOrgContext): Promise<{ repoId: string; fullName: 
   await ctx.world.t.admin`
     insert into pull_request_review_findings (id, org_id, review_id, repository_id, pr_number, path, side, line, said_line, code, anchor, severity, category, certainty, title, reason, failure, status, status_at, created_at)
     values (${findingId}, ${org}, ${reviewId}, ${c.repoId}, 7, 'a-secret/file.ts', 'new', 3, 3, 'a secret line', ${'a'.repeat(16)}, 'must', 'security', 'sure', 'A secret finding', 'r', 'f', 'open', ${at}, ${at})`
-  return { repoId: c.repoId, fullName: c.fullName, findingId, ids: [c.repoId, c.fullName, reviewId, findingId, 'A secret summary', 'A secret finding', 'a-secret/file.ts'] }
+  // PRQ-2: a rule of the team, and a kind of finding that people closed again and again
+  await ctx.world.t.admin`
+    insert into review_rules (org_id, repository_id, branch, commit_sha, files, read_at)
+    values (${org}, ${c.repoId}, 'main', ${'a'.repeat(40)}, (${{ v: [{ path: 'REVIEW.md', state: 'read', text: 'A secret rule', sha: null }] }}::jsonb) -> 'v', ${at})`
+  await ctx.world.t.admin`insert into review_kinds (org_id, repository_id, kind, state, created_at) values (${org}, ${c.repoId}, 'secret kind', 'proposed', ${at})`
+  return { repoId: c.repoId, fullName: c.fullName, findingId, ids: [c.repoId, c.fullName, reviewId, findingId, 'A secret summary', 'A secret finding', 'a-secret/file.ts', 'A secret rule', 'secret kind'] }
 }
 
 function reviewFixture(make: (r: { repoId: string; findingId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
@@ -6392,6 +6397,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // PRQ-1: the automatic review
   'reviews.repositories.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aReview(ctx)).ids }) },
   'reviews.repositories.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId }, body: { isOn: false } })),
+  'reviews.overview': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aReview(ctx)).ids }) },
+  'reviews.numbers.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: '2026-01', to: '2026-12' } }, ids: (await aReview(ctx)).ids }) },
+  'reviews.missed.run': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId } })),
+  'reviews.rules.get': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId } })),
+  'reviews.rules.add': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId }, body: { kind: 'secret kind', line: 'No finding for it.' } })),
+  'reviews.kinds.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId }, body: { kind: 'secret kind', state: 'later' } })),
   'reviews.get': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, query: { repositoryId: r.repoId, number: '7' } })),
   'reviews.again': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId, number: 7 } })),
   'reviews.findings.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), findingId: r.findingId }, body: { status: 'closed' } })),

@@ -320,7 +320,7 @@ in their own network, and a new workspace can run on one. Do not turn it on for 
 
 ### cloud.auto_review
 
-Not a kill switch: the rollout of the automatic review of pull requests (PRQ-1, [the guide](../cloud/automatic-review.md)), off by default. While it is on
+Not a kill switch: the rollout of the automatic review of pull requests with its rules, limits and numbers (PRQ-1, PRQ-2, [the guide](../cloud/automatic-review.md)), off by default. While it is on
 for an organisation, its Owners and Admins choose the repositories in Settings, Git; nothing is reviewed before that.
 
 - **To offer it**: to one organisation, `bun run admin flags set cloud.auto_review --allow-org <slug> …`. The organisation needs an AI connection.

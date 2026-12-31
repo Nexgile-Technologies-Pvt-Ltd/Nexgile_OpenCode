@@ -2406,6 +2406,12 @@ The base tables:
   with the project; what a page was goes with its chat and its document (`forgetTakenPages`). Expand only: new tables.
 - `0668_past_work_again_days.sql` (PAS-3, [the work that is already done](../specs/work-items.md#correct-it-and-take-it-over)) lets the trigger of `0598` take the days of the past from an item
   together with its mark, when somebody works on it again: they said when it was built, and work of today would be overdue by them. A day that a person set stays. Expand only: a function is replaced.
+- `0669_review_rules.sql` (PRQ-2, [rules, limits and numbers of the automatic review](automatic-review.md#settings-of-a-repository)) adds to `review_repositories` which pull
+  requests and files are read, how strict the review is, its language, whether its check may hold a merge back, three limits in US dollars, and a number that goes up
+  with each change; to `pull_request_reviews` the rules that it was given; and to `pull_request_review_findings` the kind of mistake and the rule that it breaks. Three new
+  tables on the tenant convention: `review_workspaces`, which repository a workspace of reviews was for; `review_rules`, the files `REVIEW.md` of a branch as they were read
+  last; and `review_kinds`, the kinds of finding that people closed three times. They go with the repository. Expand only: columns that may be empty, or have a usual value,
+  and new tables. `0670_review_rules_indexes.sql` builds three indexes of the findings while reviews go on.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

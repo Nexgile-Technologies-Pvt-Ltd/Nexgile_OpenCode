@@ -255,6 +255,9 @@ import {
   PREVIEW_MAX_DAYS,
   PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
+  REVIEW_EXPORT_MAX_MONTHS,
+  REVIEW_LIMIT_MAX_USD,
+  REVIEW_LIMIT_MIN_USD,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
@@ -265,6 +268,7 @@ import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts
 import { REVIEW_MAX_FINDINGS } from '../../packages/spec-model/src/agent-jobs-review.ts'
 import { REVIEW_LIMITS } from '../../apps/platform-api/src/review/env.ts'
 import { READING_FILE_MAX_CHARS, READING_MAX_CHARS } from '../../apps/platform-api/src/review/reading.ts'
+import { RULES_LIMITS as REVIEW_RULES_LIMITS } from '../../apps/platform-api/src/review/rules.ts'
 import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { OWNER_LOOK_UP_LIMITS } from '../../apps/platform-api/src/knowledge/owners/look-up.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
@@ -616,6 +620,11 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['reviews.*', 'PRQ-1'],
+  ['reviews.overview', 'PRQ-2'],
+  ['reviews.numbers.*', 'PRQ-2'],
+  ['reviews.missed.*', 'PRQ-2'],
+  ['reviews.rules.*', 'PRQ-2'],
+  ['reviews.kinds.*', 'PRQ-2'],
   ['specs.knowledge.*', 'SAG-02'],
   ['specs.knowledge.completeUpload', 'SRC-1'],
   ['specs.knowledge.personalData.*', 'DSI-6'],
@@ -3091,7 +3100,10 @@ function agentRows(c: PlatformConfig): Limit[] {
     },
     { what: 'Drift checks', key: 'pull request head commit', limit: '1', window: '—', over: 'a second delivery for the same commit adds nothing; a newer commit cancels the older check', owner: 'SAG-06' },
     // PRQ-1's automatic review of pull requests
-    { what: 'Cost of an automatic review', key: 'review', limit: `US$${num(REVIEW_LIMITS.maxCostUsd)}`, window: '—', over: 'the check ends neutral and says so; what was found before stays', owner: 'PRQ-1' },
+    { what: 'Cost of the automatic reviews of a pull request, all its commits together', key: 'pull request', limit: `US$${num(REVIEW_LIMITS.maxCostUsd)}; an Owner or Admin may set US$${REVIEW_LIMIT_MIN_USD} to US$${num(REVIEW_LIMIT_MAX_USD)}`, window: '—', over: 'the check ends grey and says so; what was found before stays', owner: 'PRQ-2' },
+    { what: 'Cost of the automatic reviews of a repository, where an Owner or Admin set it', key: 'repository', limit: 'none until it is set', window: 'a UTC day; a UTC month', over: 'the review is left out, the check says until when; after a higher limit it can be made up', owner: 'PRQ-2' },
+    { what: "Characters of a team's rules for the reviews (`REVIEW.md`)", key: 'review', limit: `${num(REVIEW_RULES_LIMITS.fileChars)} of one file, ${num(REVIEW_RULES_LIMITS.reviewChars)} together`, window: '—', over: 'the end is not read; the page and the summary say so', owner: 'PRQ-2' },
+    { what: 'Months in one file of the numbers of the reviews', key: 'request', limit: num(REVIEW_EXPORT_MAX_MONTHS), window: '—', over: '400 that names `to`', owner: 'PRQ-2' },
     { what: 'Automatic reviews that work at the same time', key: 'organisation', limit: num(REVIEW_LIMITS.atOnce), window: 'at once', over: 'the others wait as `queued`', owner: 'PRQ-1' },
     { what: 'Characters of a change that a review reads, and of one file', key: 'review', limit: `${num(READING_MAX_CHARS)}; ${num(READING_FILE_MAX_CHARS)}`, window: '—', over: 'the parts where a mistake costs most are read first; the summary names the files that were not read', owner: 'PRQ-1' },
     { what: 'Findings', key: 'review', limit: num(REVIEW_MAX_FINDINGS), window: '—', over: 'the agent is asked for the most important ones; the rest is left out', owner: 'PRQ-1' },

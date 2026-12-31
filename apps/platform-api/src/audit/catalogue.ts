@@ -1267,9 +1267,41 @@ export const AUDIT_ACTIONS = {
   // PRQ-1: the automatic review of pull requests. Never what was found, nor the text of the pull request.
   'review.repository_changed': {
     targetType: 'repository',
-    details: z.strictObject({ is_on: z.boolean(), forks: z.boolean(), was_on: z.boolean(), had_forks: z.boolean() }),
-    description: 'An owner or admin switched the automatic review of pull requests on or off for a repository, or said whether it reads pull requests from forks (PRQ-1).',
-    sample: { is_on: true, forks: false, was_on: false, had_forks: false },
+    details: z.strictObject({
+      is_on: z.boolean(), forks: z.boolean(), was_on: z.boolean(), had_forks: z.boolean(),
+      // PRQ-2: which parts of the setting changed; a limit with the one before
+      changed: z.array(Code).optional(),
+      old_limit_pr_usd: z.number().min(0).nullable().optional(), new_limit_pr_usd: z.number().min(0).nullable().optional(),
+      old_limit_day_usd: z.number().min(0).nullable().optional(), new_limit_day_usd: z.number().min(0).nullable().optional(),
+      old_limit_month_usd: z.number().min(0).nullable().optional(), new_limit_month_usd: z.number().min(0).nullable().optional(),
+    }),
+    description: 'An owner or admin changed the automatic review of pull requests for a repository: on or off, forks (PRQ-1), and drafts, branches, accounts, files, severity, language, whether its check holds a merge back, and its limits in US dollars (PRQ-2).',
+    sample: { is_on: true, forks: false, was_on: true, had_forks: false, changed: ['limit_month_usd'], old_limit_month_usd: 20, new_limit_month_usd: 40 },
+  },
+  // PRQ-2: the rules, limits and numbers of the reviews. Never a rule itself, nor the name of a kind of finding.
+  'review.numbers_exported': {
+    targetType: 'organization',
+    details: z.strictObject({ from: z.string().max(7).regex(/^20\d\d-\d\d$/), to: z.string().max(7).regex(/^20\d\d-\d\d$/), rows: Count }),
+    description: 'Somebody took the numbers of the automatic reviews as a file, for these months (PRQ-2).',
+    sample: { from: '2026-01', to: '2026-12', rows: 24 },
+  },
+  'review.made_up': {
+    targetType: 'organization',
+    details: z.strictObject({ repository_id: Uuid.optional(), pull_requests: Count }),
+    description: 'An owner or admin had the reviews made up that a limit had left out (PRQ-2).',
+    sample: { repository_id: '01a2273d-97a2-7000-9e62-918f72541c84', pull_requests: 12 },
+  },
+  'review.rule_added': {
+    targetType: 'repository',
+    details: z.strictObject({ pr_number: Count.optional() }),
+    description: 'A person had a line for the rules of the reviews put into a pull request of the repository (PRQ-2). Without a number, the line stood there already.',
+    sample: { pr_number: 215 },
+  },
+  'review.kind_changed': {
+    targetType: 'repository',
+    details: z.strictObject({ state: z.enum(['later', 'again']) }),
+    description: 'A person put a proposed line for the rules off (later), or wants a kind of finding written again that people had closed as no problem (again; PRQ-2).',
+    sample: { state: 'later' },
   },
   'review.requested': {
     targetType: 'repository',

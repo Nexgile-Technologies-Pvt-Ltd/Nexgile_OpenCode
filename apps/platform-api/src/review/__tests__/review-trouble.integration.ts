@@ -12,7 +12,7 @@ import { agentSpendToday } from '../../specs/agent-jobs/limits.ts'
 import { useBudgets } from '../../modules/usage/budget-gate.ts'
 import { BUDGET_ENDED } from '../../modules/usage/runner-spending.ts'
 import { ask, NoAnswer, noAnswerOf } from '../ask.ts'
-import { forgetOldReviews } from '../retention.ts'
+import { forgetOldReviews, forgetOldRules } from '../retention.ts'
 import { handOnReviews, resetReviewsForTests, reviewsHere, reviewsIdle, runReview } from '../run.ts'
 import { fencedJson, isLook, REPO, ReviewWorld, type Said } from './review-world.ts'
 
@@ -111,9 +111,9 @@ describe('the model', () => {
     world.look = () => ({ ok: false, error: 'cost_limit', reply: undefined, usage: { model: 'deepseek-chat', inputTokens: 90_000, outputTokens: 10, costUsd: 1.4 } })
     const pr = await world.open(change())
     await toTheEnd(pr)
-    expect((await world.rows(pr))[0]).toMatchObject({ status: 'failed', reason: 'cost_limit', costUsd: 1.4, inputTokens: 90_000 })
+    expect((await world.rows(pr))[0]).toMatchObject({ status: 'failed', reason: 'pr_cost_limit', costUsd: 1.4, inputTokens: 90_000 })
     expect(world.requests).toHaveLength(1)
-    expect(world.summaries(pr)[0]).toContain('It reached the cost that one review may have.')
+    expect(world.summaries(pr)[0]).toContain('It reached what the reviews of this pull request may cost.')
   })
 
   test('without an AI connection the check says so, and nothing is asked', async () => {
@@ -469,6 +469,26 @@ describe('the service', () => {
     expect(await forgetOldReviews(world.env, world.now())).toBe(1)
     expect([await world.rows(old), await world.found(old)]).toEqual([[], []])
     expect([(await world.rows(young)).length, (await world.found(young)).length]).toEqual([1, 1])
+  })
+
+  test('the copies of the rules go after 90 days without a review, and a workspace of reviews when it is gone and its last cost is 400 days old (PRQ-2)', async () => {
+    const { admin } = world.w.t
+    const pr = await world.open(change('kept'))
+    await toTheEnd(pr)
+    const { workspaceId } = (await world.rows(pr))[0]!
+    const ago = (days: number) => new Date(world.now() - days * 86_400_000)
+    const left = async () => [(await admin`select 1 from review_rules where org_id = ${world.A}`).length, (await admin`select 1 from review_workspaces where org_id = ${world.A} and workspace_id = ${workspaceId}`).length]
+    expect(await left()).toEqual([1, 1])
+    await admin`update review_rules set read_at = ${ago(89)} where org_id = ${world.A}`
+    await admin`update review_workspaces set created_at = ${ago(500)} where org_id = ${world.A}`
+    // the workspace is there
+    expect([await forgetOldRules(world.env, world.now()), await left()]).toEqual([0, [1, 1]])
+    await admin`update workspaces set state = 'deleted', desired_state = 'deleted' where id = ${workspaceId}`
+    await admin`insert into usage_daily (org_id, day, meter, dimension_key, quantity) values (${world.A}, ${ago(300).toISOString().slice(0, 10)}::date, 'ai.cost_estimate_microusd', ${`workspaceId=${workspaceId}`}, 5)`
+    await admin`update review_rules set read_at = ${ago(91)} where org_id = ${world.A}`
+    expect([await forgetOldRules(world.env, world.now()), await left()]).toEqual([1, [0, 1]])
+    await admin`delete from usage_daily where org_id = ${world.A}`
+    expect([await forgetOldRules(world.env, world.now()), await left()]).toEqual([1, [0, 0]])
   })
 })
 

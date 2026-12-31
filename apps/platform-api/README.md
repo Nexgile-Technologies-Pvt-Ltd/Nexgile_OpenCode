@@ -3228,13 +3228,19 @@ person. What people see: [docs/specs/drift-checks.md](../../docs/specs/drift-che
 
 ## Automatic review of pull requests
 
-`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1, migration `0619_auto_review.sql`, switch `cloud.auto_review`). People and
+`src/review/` reads each pull request by itself and writes beside its lines (PRQ-1 and PRQ-2, migrations `0619_auto_review.sql` and `0669_review_rules.sql`, switch `cloud.auto_review`). People and
 developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/automatic-review.md), with a table of the files.
 
 | Route | Id | Permission |
 |---|---|---|
 | `GET /review/repositories` | `reviews.repositories.list` | `repo.list` |
 | `PUT /review/repositories/:repositoryId` | `reviews.repositories.update` | `git.installation.manage` |
+| `GET /review/overview?month=` | `reviews.overview` | `repo.list`; numbers of the repositories in workspaces that the person may open |
+| `GET /review/numbers.csv?from=&to=&separator=` | `reviews.numbers.export` | `repo.list`, the same |
+| `POST /review/missed` | `reviews.missed.run` | `git.installation.manage` |
+| `GET /review/repositories/:repositoryId/rules` | `reviews.rules.get` | `repo.list` |
+| `POST /review/repositories/:repositoryId/rules/lines` | `reviews.rules.add` | `workspace.create` |
+| `PATCH /review/repositories/:repositoryId/kinds` | `reviews.kinds.update` | `workspace.create` |
 | `GET /review/pull-request?repositoryId=\|repository=&number=` | `reviews.get` | `repo.list` |
 | `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
 | `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
@@ -3243,7 +3249,7 @@ developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/au
   `review.retention` (daily).
 - **Metrics**: `pull_request_reviews_total{status,reason}`, `pull_request_review_seconds`, `pull_request_review_findings_total{severity}`.
 
-Tests: `src/review/__tests__/` (the normal way, the routes, and `review-trouble` with the model, the runner, GitHub, the database and the service itself away).
+Tests: `src/review/__tests__/` (the normal way, the routes, `review-rules` and `review-limits` with what a team sets, `review-team` with the numbers, and `review-trouble` with the model, the runner, GitHub, the database and the service itself away).
 
 ## Comments
 

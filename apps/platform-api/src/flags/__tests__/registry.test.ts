@@ -1000,8 +1000,14 @@ describe('the registry', () => {
       'reviews.findings.fix',
       'reviews.findings.update',
       'reviews.get',
+      'reviews.kinds.update',
+      'reviews.missed.run',
+      'reviews.numbers.export',
+      'reviews.overview',
       'reviews.repositories.list',
       'reviews.repositories.update',
+      'reviews.rules.add',
+      'reviews.rules.get',
       // CTL-3: the organisation's own roles
       'roles.candidates', 'roles.create', 'roles.delete', 'roles.give', 'roles.holders', 'roles.list', 'roles.take', 'roles.update',
       // SCN-1: the page Security

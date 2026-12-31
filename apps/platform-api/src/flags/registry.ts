@@ -396,14 +396,14 @@ export const FLAGS = [
   {
     key: 'cloud.auto_review',
     description:
-      "The automatic review of pull requests (PRQ-1): in the repositories that an Owner or Admin chose, an agent that only reads looks at each new pull request and each new commit, a second one checks what it found, and what holds stands as comments beside the lines, with a summary and a check run. It never approves and never asks for changes. Off by default. Off: no review starts, one that runs is stopped, the routes answer 403 feature_disabled, and Settings and the pull request cards do not mention it. What was written on GitHub, what was found and which repositories were chosen stay.",
+      "The automatic review of pull requests (PRQ-1, PRQ-2): in the repositories that an Owner or Admin chose, an agent that only reads looks at each new pull request and each new commit, a second one checks what it found, and what holds stands as comments beside the lines, with a summary and a check run. It follows the rules in the team's own REVIEW.md, keeps to the limits that an Owner or Admin set, and a page in Settings has its numbers. It never approves and never asks for changes. Off by default. Off: no review starts, one that runs is stopped, the routes answer 403 feature_disabled, and Settings and the pull request cards do not mention it. What was written on GitHub, what was found and which repositories were chosen stay.",
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
     needsAi: true,
-    gates: { routes: ['reviews.repositories.list', 'reviews.repositories.update', 'reviews.get', 'reviews.again', 'reviews.findings.update', 'reviews.findings.fix'] },
+    gates: { routes: ['reviews.repositories.list', 'reviews.repositories.update', 'reviews.overview', 'reviews.numbers.export', 'reviews.missed.run', 'reviews.rules.get', 'reviews.rules.add', 'reviews.kinds.update', 'reviews.get', 'reviews.again', 'reviews.findings.update', 'reviews.findings.fix'] },
     enforcedIn: 'review/pull-request-job.ts (each pull request), review/run.ts (each step of a review), per organisation',
   },
   {

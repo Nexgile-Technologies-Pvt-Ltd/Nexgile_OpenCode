@@ -1157,7 +1157,16 @@
   "restricted_findings": {
     "optional": true
   },
+  "review_kinds": {
+    "optional": true
+  },
   "review_repositories": {
+    "optional": true
+  },
+  "review_rules": {
+    "optional": true
+  },
+  "review_workspaces": {
     "optional": true
   },
   "rule_check_answers": {

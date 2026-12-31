@@ -82,6 +82,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'pull_request_reviews.requested_by',
     'pull_request_review_findings.closed_by',
     'review_repositories.changed_by',
+    'review_kinds.decided_by',
     'drift_difference_findings.user_id',
     'drift_difference_places.by_user_id',
     'drift_differences.asked_by',

@@ -6,7 +6,7 @@ import { checkState, countWords, fenced, fileComment, findingComment, plainText,
 const SHA = '9f3ab21c'.padEnd(40, '0')
 const F: FindingWords = {
   id: '0190a000-0000-7000-8000-000000000001', path: 'src/orders/total.ts', line: 41, severity: 'must', category: 'correctness', certainty: 'sure', title: 'An empty order crashes', reason: '`lines[0]` is missing for an order without lines.',
-  failure: 'total({ lines: [] }) throws.', suggestion: 'const first = lines[0]?.price ?? 0', code: 'const first = lines[0].price',
+  failure: 'total({ lines: [] }) throws.', suggestion: 'const first = lines[0]?.price ?? 0', code: 'const first = lines[0].price', rule: null, rulePath: null,
 }
 const summary = (more: Partial<SummaryInput> = {}): string =>
   summaryComment({ headSha: SHA, says: 'Adds up the orders.', counts: { must: 0, should: 0, note: 0, solved: 0, files: 3, filesRead: 3 } as SummaryInput['counts'], open: [], solved: [], notRead: [], moreFiles: false, missing: null, url: null, ...more })
