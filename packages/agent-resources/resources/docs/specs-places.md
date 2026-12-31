@@ -57,6 +57,7 @@ The tool you opened last stays in the menu too, until you open another one.
 | | **What changed?** | Does the code still do what the rules of each feature say? | `/what-changed` |
 | **Planning** | **Write down what the product does** | Let the agents read the code and the documents and write the whole product down. For Editors and above | `/recovery` |
 | | **Results** | How long the work takes, what comes back, and what the agents cost for each finished item | `/results` |
+| | **Actions in other systems** | What has to happen in other systems, such as Jira. Nothing is written there before a person says yes to exactly these words | `/actions` |
 | | **Releases** | What is in each version, frozen as it was, and the comparison of two of them | `/releases` |
 | | **Demand lists** | What a customer or a contract asks for, line by line | `/demands` |
 | | **Scope** | How important each requirement is, what it takes, and what fits before a date | `/scope` |

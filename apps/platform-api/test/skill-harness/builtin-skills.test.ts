@@ -1616,8 +1616,11 @@ describe('Get started on a product that is partly built, partly new (RPL-4)', ()
     expect(existing.store.workflows.get('get_started')!.state).toEqual({ step: 'knowledge', product: 'existing' })
     const fresh = await runStart()
     expect(fresh.store.workflows.get('get_started')!.state).toEqual(AT_DESIGN)
-    // what the skill says of them has not changed
-    expect(startSkill.markdown).toContain('- **An existing product**: Get started is for a new product. Say that the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box), save `product: existing`, and stop: write nothing.')
+    // what the skill says of them
+    const existingSays = startSkill.markdown.split('\n').find((line) => line.startsWith('- **An existing product**: Get started is for a new product.'))
+    expect(existingSays).toContain('the words **Write down what the product does** (never an address you make up)')
+    expect(existingSays).toContain('the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box).')
+    expect(existingSays).toEndWith('Then save `product: existing`, and stop: write nothing.')
     expect(startSkill.markdown).toContain('- **A new product**: save `product: new` at step `product`, and go on to step 2 in the same answer.')
   })
 })
