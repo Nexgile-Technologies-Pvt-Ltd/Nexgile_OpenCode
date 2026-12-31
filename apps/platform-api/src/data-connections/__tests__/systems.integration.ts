@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { openBigQueryShop, openDatabricksShop, openRedshiftShop, openSnowflakeShop, startWarehouse, type WarehouseShop } from '../../../../../packages/agent-runtime/src/connectors/sql/__tests__/warehouses-world.ts'
-import { type AnyShop, bodyOf, systemTests, type SystemWorld } from './systems-tests.ts'
+import { type AnyShop, bodyOf, goesTheWay, systemTests, type SystemWorld } from './systems-tests.ts'
 
 const TB = 1e12
 interface Sized {
@@ -90,6 +90,16 @@ const opened = async <F extends Sized & { close(): Promise<void> }>(fake: F, sho
       await fake.run(`alter user ${String(user)} set rsa_public_key = '${body}'`)
       return privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
     })
+    test('as an application, with a token of the sign-in service of the company that holds for a second', async () => {
+      const { shop, body } = world()
+      const { user, ...rest } = shop.connections.warehouse!.settings as Record<string, unknown>
+      const secret = `Secret-of-${randomBytes(12).toString('hex')}`
+      await fake.run(`create client chats secret '${secret}' user ${String(user)} seconds 1`)
+      const settings = { ...rest, sign_in: 'oauth', token_url: `${fake.url}/_sign-in/oauth2/token`, client_id: 'chats', scope: `session:role:${String(rest.role)}` }
+      const open = await goesTheWay(world(), { ...bodyOf({ settings, password: secret }, 'x'), name: body().name }, { schema: 'SALES' })
+      await Bun.sleep(1_200)
+      expect(await world().x.ask(open.id, 'select id from orders')).toMatchObject({ state: 'ok', rows: 6 })
+    }, 60_000)
   })
 }
 {
@@ -124,5 +134,22 @@ const opened = async <F extends Sized & { close(): Promise<void> }>(fake: F, sho
       await fake.run(`alter user ${String(user)} password '${next}'`)
       return next
     })
+    test('with a key of AWS, which gives a password for an hour, for a cluster and for a workgroup', async () => {
+      const { x, shop, body } = world()
+      const { user: _, ...rest } = shop.connections.warehouse!.settings as Record<string, unknown>
+      for (const place of [{ cluster: fake.api.cluster }, { workgroup: fake.api.workgroup }]) {
+        const role = `chats_${randomBytes(3).toString('hex')}`
+        await fake.run(`create user "IAMR:${role}" password disable; grant usage on schema sales to "IAMR:${role}"; grant select on sales.orders to "IAMR:${role}"`)
+        const key = { accessKeyId: `AKIA${randomBytes(8).toString('hex').toUpperCase()}`, secretAccessKey: randomBytes(20).toString('hex'), role, mayAsk: true }
+        fake.api.keys.push(key)
+        const settings = { ...rest, sign_in: 'access_key', region: fake.api.region, ...place }
+        const password = JSON.stringify({ access_key_id: key.accessKeyId, secret_access_key: key.secretAccessKey })
+        const open = await goesTheWay(world(), { ...bodyOf({ settings, password }, 'x'), name: body().name }, {
+          // the address of AWS is no field of the page: here it is the made-up one
+          before: (id) => x.w.t.admin`update data_connections set settings = settings || ${{ credentials_url: fake.api.url }}::jsonb where id = ${id}`,
+        })
+        expect(open.account).toBe(`…${key.accessKeyId.slice(-4)}`)
+      }
+    }, 60_000)
   })
 }
