@@ -45,6 +45,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'apps/platform-api/src/modules/settings-api/__tests__/every-setting.test.ts', keeps: 'every setting of an organisation can be kept in code, or says why only a person sets it (apps/platform-api/src/modules/settings-api/kinds/words.ts, docs/cloud/settings-api.md)' },
   { path: 'apps/platform-api/test/limits-policy.test.ts', keeps: 'each route keeps the bound of its kind, or says why not (apps/platform-api/test/limits-exemptions.ts)' },
   { path: 'infra/tests/pentest/__tests__/pentest-docs.test.ts', keeps: 'docs/security/pentest-scope.md names every route without a session' },
+  { path: 'scripts/__tests__/doors-of-cowork.test.ts', keeps: 'docs/security/doors-of-cowork.md names every way into Cowork: routes, channels, ports, domains and the calls that skip safeFetch (LST-5)' },
   { path: 'packages/platform-client/test/bidi-names.test.ts', keeps: 'no route takes a hidden sign that turns text around in a name' },
   { path: 'packages/platform-client/test/internal/runner-control.test.ts', keeps: 'the list of the routes of the runner' },
   { path: 'packages/platform-client/test/browser-safe.test.ts', keeps: 'the size of the platform client in a browser' },
