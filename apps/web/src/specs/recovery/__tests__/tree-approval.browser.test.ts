@@ -763,22 +763,39 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     expect(areas.sent).toEqual(tree.sent)
   }, 60_000)
 
-  const strength = (page: Page, word: 'quick' | 'recommended' | 'strong') => page.locator(`[data-tree-model="${word}"]`)
-  const press = (page: Page, word: 'quick' | 'recommended' | 'strong') => page.locator('label', { has: strength(page, word) }).click()
+  // TIM-2: the one picker of Specs
+  const picker = (page: Page) => page.locator('[data-model-word-choice]')
+  const picked = (page: Page) => picker(page).getAttribute('data-model-word-choice')
+  const press = async (page: Page, word: 'quick' | 'recommended' | 'strong') => {
+    await picker(page).click()
+    await page.locator(`[data-model-word-menu] [data-model-word="${word}"]`).click()
+    await page.locator('[data-model-word-menu]').waitFor({ state: 'detached' })
+  }
 
   test('TIM-3: how strong the models are, and whether a weaker one may go on, is chosen beside the budget and goes with the approval; the cost and the time follow the word', async () => {
     await open('/?words', async (page) => {
       const card = page.locator('[data-tree-card="how"]')
       const numbers = () => Promise.all(['cost', 'time'].map((name) => page.locator(`[data-tree-will="${name}"]`).innerText()))
-      expect(await strength(page, 'recommended').isChecked()).toBe(true)
-      expect(await card.locator('label', { has: strength(page, 'strong') }).getAttribute('title')).toBe('large-model')
+      expect(await picked(page)).toBe('recommended')
+      expect(await page.locator('body').innerText()).not.toContain('large-model')
+      await picker(page).click()
+      // what the whole run costs, and not what one answer does
+      const costs = await page.locator('[data-model-word-cost]').allInnerTexts()
+      expect(costs).toHaveLength(3)
+      expect(new Set(costs).size).toBe(3)
+      await page.locator('[data-model-word-details]').click()
+      await page.locator('[data-model-word-names]').getByText('large-model').waitFor()
+      await page.keyboard.press('Escape')
       const recommended = await numbers()
       await press(page, 'strong')
       await card.getByText('Strong reads more slowly and finds more.').waitFor()
       const strong = await numbers()
       // with the keys
-      await strength(page, 'strong').press('ArrowLeft')
-      await strength(page, 'recommended').press('ArrowLeft')
+      await picker(page).press('Enter')
+      await page.locator('[data-model-word-menu]').waitFor()
+      await page.keyboard.press('End')
+      await page.keyboard.press('ArrowUp')
+      await page.keyboard.press('Enter')
       await card.getByText('Quick is the fastest').waitFor()
       const quick = await numbers()
       const high = (words: string[]) => Number(/\$(\d+)(?!.*\$\d+ to)/.exec(words[0]!.split(' to ')[1]!)![1])
@@ -791,10 +808,10 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
     // one model, and somebody who only reads
     await open('/', async (page) => {
-      expect([await strength(page, 'strong').count(), await page.locator('[data-recovery-weaker]').count()]).toEqual([0, 0])
+      expect([await picker(page).count(), await page.locator('[data-recovery-weaker]').count()]).toEqual([0, 0])
     })
     await open('/?words&as=viewer', async (page) => {
-      expect([await strength(page, 'strong').isDisabled(), await page.locator('[data-recovery-weaker]').count()]).toEqual([true, 0])
+      expect([await picker(page).isDisabled(), await page.locator('[data-recovery-weaker]').count()]).toEqual([true, 0])
     })
   }, 60_000)
 
@@ -844,7 +861,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     }
     expect(await sentBy('/?plan&words', strong)).toMatchObject({ model: 'strong', mayBeWeaker: true })
     expect(await sentBy('/?plan=check&words', strong)).toEqual({ kind: 'check', model: 'strong', mayBeWeaker: true })
-    expect(await sentBy('/?plan=check&words', async (page) => void (await strength(page, 'recommended').waitFor({ state: 'attached' })))).toEqual({ kind: 'check', model: 'recommended', mayBeWeaker: false })
+    expect(await sentBy('/?plan=check&words', async (page) => void (await picker(page).waitFor()))).toEqual({ kind: 'check', model: 'recommended', mayBeWeaker: false })
     expect(await sentBy('/?plan=check')).toEqual({ kind: 'check' })
     // with the switch off nobody is asked, whatever the organisation has
     expect(await sentBy('/?plan=areas&words')).not.toHaveProperty('model')
@@ -870,7 +887,7 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
       await asks.locator('[data-recovery-save]').click()
       await asks.getByText('Somebody chose another word for the models meanwhile').waitFor()
       // what was chosen here stays chosen, and the second press knows of the other word
-      expect([await word(page), await strength(page, 'quick').isChecked()]).toEqual([['strong', 'false'], true])
+      expect([await word(page), await picked(page)]).toEqual([['strong', 'false'], 'quick'])
       await asks.locator('[data-recovery-save]').click()
       await asks.waitFor({ state: 'detached' })
       expect((await sent(page)).at(-1)).toEqual({ word: 'quick', mayBeWeaker: false, was: { word: 'strong', mayBeWeaker: false } })

@@ -27,6 +27,7 @@ import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
 import { registerRequirementFormKind } from './kinds/requirement-form.ts'
 import { agentJobsEnvOf } from './env.ts'
 import { defaultHasNoPrice } from '../../modules/ai-settings/model-words.ts'
+import { chatWordsOn, refuseWord } from '../agent-chat/models.ts'
 import { agentReadiness } from './readiness.ts'
 import { registerStatusProposalResolver } from './status-proposal-handlers.ts'
 import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from './service.ts'
@@ -79,6 +80,9 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
+        // TIM-2: who names no word gets Recommended, as in a chat
+        const wordsOn = chatWordsOn(envOf().flagEnabled, { orgId: params.orgId, userId: actor.userId })
+        refuseWord(wordsOn, body.model)
         const job = await createAgentJobWith(envOf(), orgScope(ctx).tx, {
           projectId: params.projectId,
           kind: body.kind,
@@ -89,6 +93,7 @@ export function agentJobHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_JOB
           ...(body.selection ? { selection: body.selection } : {}),
           ...(body.sources ? { sources: body.sources } : {}),
           ...(body.workItemIds ? { workItemIds: body.workItemIds } : {}),
+          ...(wordsOn ? { model: body.model ?? 'recommended' } : {}),
           requestedBy: actor.userId,
           source: 'person',
           ...(actor.meta ? { meta: actor.meta } : {}),

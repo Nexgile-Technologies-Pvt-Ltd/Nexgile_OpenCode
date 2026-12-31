@@ -1,0 +1,130 @@
+/* TIM-2: the choice between Recommended, Strong and Quick (ModelWordPicker.tsx), its button and its list. In rem, so that it grows with the
+   text size of the browser. */
+
+/* Beside the button that sends a question: nothing but the word, until somebody points at it */
+.model-word-quiet {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: .25rem;
+  padding: .125rem .375rem;
+  border: 1px solid transparent;
+  border-radius: .4375rem;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  text-align: start;
+
+  &:hover, &[aria-expanded=true] { background: var(--fill-hover); color: var(--foreground); }
+  @media (pointer: coarse) { min-height: 2.75rem; padding-inline: .625rem; }
+}
+
+/* In a form it looks like the other fields that are chosen from a list */
+.model-word-field { display: flex; align-items: center; justify-content: space-between; gap: .5rem; text-align: start; }
+
+.model-word-quiet, .model-word-field {
+  cursor: pointer;
+  outline: none;
+
+  &:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+  &:disabled { cursor: default; opacity: .6; }
+  &[data-invalid] { border-color: var(--destructive); }
+  & > svg { width: .875rem; height: .875rem; flex: none; }
+}
+
+.model-word-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.model-word-menu {
+  z-index: var(--z-dropdown);
+  width: 25rem;
+  max-width: calc(100vw - 1.5rem);
+  max-height: min(32rem, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .375rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--elev-2);
+  font-family: var(--font-sans);
+  font-size: var(--fs-label-sm);
+  outline: none;
+}
+
+.model-word-question { padding: .5rem .625rem; font-weight: 600; }
+
+.model-word-entry {
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: .625rem;
+  padding: .375rem .625rem;
+  border-block-start: 1px solid var(--border);
+  color: inherit;
+  cursor: pointer;
+  outline: none;
+
+  &[data-highlighted] { background: var(--accent-tint); }
+  @media (forced-colors: active) { &[data-highlighted] { outline: 2px solid Highlight; outline-offset: -2px; } }
+  @media (pointer: coarse) { min-height: 2.75rem; }
+}
+
+/* A ring, and with what is chosen a dot in it: it is seen without colours too */
+.model-word-dot {
+  display: inline-grid;
+  width: .875rem;
+  height: .875rem;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid var(--text-secondary);
+  border-radius: 50%;
+
+  & > span { width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent-solid); }
+  &:has(> span) { border-color: var(--accent-solid); }
+  @media (forced-colors: active) { & > span { background: Highlight; } }
+}
+
+.model-word-said { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.model-word-cost { flex: none; font-variant-numeric: tabular-nums; }
+.model-word-fold { width: .875rem; height: .875rem; flex: none; }
+
+.model-word-names {
+  & > div:first-child { display: flex; flex-direction: column; gap: .25rem; padding: .125rem .625rem .5rem 2.125rem; overflow-wrap: anywhere; }
+  & .model-word-or { padding-block-start: .375rem; font-weight: 600; }
+}
+.model-word-group { padding: .5rem .625rem .25rem; border-block-start: 1px solid var(--border); color: var(--text-secondary); font-size: var(--fs-caption); font-weight: 600; overflow-wrap: anywhere; }
+.model-word-group + .model-word-entry { border-block-start: 0; }
+
+/* On a phone it is a sheet from below, over a page that is dimmed, as the menu of a page is (components/page-bar.css) */
+@media (max-width: 39.99rem) {
+  [data-radix-popper-content-wrapper]:has(> .model-word-menu) {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    z-index: var(--z-modal) !important;
+    min-width: 0 !important;
+    transform: none !important;
+  }
+
+  .model-word-menu {
+    width: 100%;
+    max-width: none;
+    max-height: min(80dvh, 40rem);
+    padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 0 0 200vmax var(--scrim);
+    font-size: var(--fs-label);
+  }
+
+  .model-word-entry { min-height: 2.75rem; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .model-word-menu[data-state=open] { animation: model-word-sheet .18s ease-out; }
+  }
+}
+
+@keyframes model-word-sheet {
+  from { translate: 0 1.5rem; opacity: 0; }
+}

@@ -23,6 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { AnswerModel, ModelWordChoice } from './model-words.ts'
 import { SUGGESTION_LIMITS } from './specs-suggestions.ts'
 
 /**
@@ -226,6 +227,8 @@ export const CreateAgentJobBody = z.strictObject({
       message: `the passages must be at most ${AGENT_JOB_LIMITS.sourcePassageBytes} bytes in all`,
     })
     .optional(),
+  /** TIM-2: Recommended, Strong or Quick; absent: the model that such jobs always took. */
+  model: ModelWordChoice.optional(),
 })
 export type CreateAgentJobBody = z.input<typeof CreateAgentJobBody>
 
@@ -249,6 +252,9 @@ export const AgentJob = z.strictObject({
   /** Whether the job is limited to a selected passage (Ask agent). False once the job is final: the passage is not kept. */
   hasSelection: z.boolean(),
   model: z.string().max(200).nullable(),
+  /** TIM-2: the word that was chosen for it, and what that word stood for when it began. */
+  modelWord: ModelWordChoice.optional(),
+  answerModel: AnswerModel.optional(),
   inputTokens: z.number().int().min(0).nullable(),
   outputTokens: z.number().int().min(0).nullable(),
   /** US dollars, when the runner reported it. */

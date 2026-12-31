@@ -2,35 +2,43 @@
  * TIM-3: how strong the models of a long run are (docs/specs/recovery-runs.md, "Which model does what"): the choice between Quick,
  * Recommended and Strong with what it costs, what the run waits for while a model is away, and which model did what.
  */
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MODEL_WORDS, type ModelWord, type ProjectModelWords, type RecoveryRun } from '@nexgile/platform-client'
+import type { ModelWord, RecoveryRun } from '@nexgile/platform-client'
 import { modelLines } from '@nexgile/spec-model/run-report-words'
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { mayChooseModel, MODEL_WORD_NAMES, modelWordTip } from '../model-words/model-words'
+import { SPECS_FIELD } from '../components/specs-styles'
+import { mayChooseModel, type PriceByWord } from '../model-words/model-words'
+import { ModelWordButton } from '../model-words/ModelWordPicker'
+import type { ModelWordsHere } from '../model-words/use-model-words'
 import { Boxed, Tick } from './parts'
 import { awayWords, wordHint, type RunModel } from './work-model'
 
-/** In the order of what they cost. */
-const WORDS = [...MODEL_WORDS].sort((a, b) => ['quick', 'recommended', 'strong'].indexOf(a) - ['quick', 'recommended', 'strong'].indexOf(b))
-
-/** The three words beside each other. `onChange` null: the person cannot choose. */
-export function WordSegments({ words, value, busy = false, onChange }: { words: ProjectModelWords; value: ModelWord | null; busy?: boolean; onChange: ((word: ModelWord) => void) | null }) {
+/**
+ * The word for a piece of long work, with the picker that every place has (TIM-2). `prices`: what this work costs by each word, where somebody can
+ * say it. `onChange` null: the person cannot choose.
+ */
+export function WorkWord({ words, value, busy = false, prices = null, hint, labelClass = 'sr-only', onChange }: {
+  words: ModelWordsHere
+  /** Null: a run from before there was a choice. */
+  value: ModelWord | null
+  busy?: boolean
+  prices?: PriceByWord | null
+  /** What stands below it, in place of what the word means. */
+  hint?: ReactNode
+  labelClass?: string
+  onChange: ((word: ModelWord) => void) | null
+}) {
   const { t } = useTranslation()
   const id = useId()
+  const before = value === null ? { label: t('specs.agent.chat.model.default'), hint: t('specs.recovery.models.before') } : undefined
   return (
-    <fieldset className="min-w-0" disabled={onChange === null || busy}>
-      <legend className="sr-only">{t('specs.recovery.tree.how.model')}</legend>
-      <div data-specs-segments="compact" className="inline-flex max-w-full flex-wrap border border-border">
-        {WORDS.map((word) => (
-          <label key={word} title={modelWordTip(word, words, t) || undefined} className={`inline-flex items-center justify-center px-2.5 py-1 text-center text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent pointer-coarse:min-h-11 ${onChange ? 'cursor-pointer' : ''} ${value === word ? 'bg-accent-solid text-on-accent' : 'text-foreground/80 hover:bg-foreground/5'}`}>
-            <input type="radio" name={`${id}-model`} value={word} checked={value === word} onChange={() => onChange?.(word)} className="sr-only" data-tree-model={word} />
-            {t(MODEL_WORD_NAMES[word])}
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <div className="flex min-w-0 flex-col gap-1.5" data-work-word={value ?? ''}>
+      <label id={`${id}-label`} htmlFor={id} className={labelClass}>{t('specs.recovery.tree.how.model')}</label>
+      <ModelWordButton id={id} value={value} words={words} work="build" prices={prices} unset={before} disabled={onChange === null || busy} onChange={(word) => word && onChange?.(word)} labelledBy={`${id}-label`} describedBy={`${id}-hint`} buttonClass={`model-word-field ${SPECS_FIELD}`} />
+      <div id={`${id}-hint`} className="text-label-sm text-foreground/70" aria-live="polite">{hint ?? t(value ? wordHint(value) : 'specs.recovery.models.before')}</div>
+    </div>
   )
 }
 
@@ -51,27 +59,24 @@ export interface WorkModelChoice {
 }
 
 /** The choice in the dialog that plans a run. Nothing while there is nothing to choose. */
-export function WorkModelField({ words, value, busy, onChange }: { words: ProjectModelWords | null; value: WorkModelChoice; busy: boolean; onChange(value: WorkModelChoice): void }) {
-  const { t } = useTranslation()
+export function WorkModelField({ words, value, busy, onChange }: { words: ModelWordsHere | null; value: WorkModelChoice; busy: boolean; onChange(value: WorkModelChoice): void }) {
   if (!mayChooseModel(words)) return null
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-recovery-model-choice={value.word}>
-      <p aria-hidden="true" className="text-label-sm font-medium">{t('specs.recovery.tree.how.model')}</p>
-      <WordSegments words={words} value={value.word} busy={busy} onChange={(word) => onChange({ ...value, word })} />
-      <p className="text-label-sm text-foreground/70" aria-live="polite">{t(wordHint(value.word))}</p>
+      <WorkWord words={words} value={value.word} busy={busy} labelClass="text-label-sm font-medium" onChange={(word) => onChange({ ...value, word })} />
       <WeakerTick value={value.mayBeWeaker} busy={busy} onChange={(mayBeWeaker) => onChange({ ...value, mayBeWeaker })} />
     </div>
   )
 }
 
 /** What stands behind the word in the facts of the run. */
-export function ModelFact({ model, words, onChange }: { model: RunModel; words: ProjectModelWords | null; /** Null for who cannot change it, or not now. */ onChange: (() => void) | null }) {
+export function ModelFact({ model, onChange }: { model: RunModel; /** Null for who cannot change it, or not now. */ onChange: (() => void) | null }) {
   const { t } = useTranslation()
   const { word } = model
   if (word === null) return <>{t('specs.recovery.models.before')}{onChange && <ChangeButton onChange={onChange} />}</>
   return (
     <>
-      <span title={modelWordTip(word, words, t) || undefined} data-recovery-model={word}>{t(wordHint(word))}</span>
+      <span data-recovery-model={word}>{t(wordHint(word))}</span>
       <span className="block" data-recovery-may-be-weaker={model.mayBeWeaker}>{t(model.mayBeWeaker ? 'specs.recovery.models.mayBeWeaker' : 'specs.recovery.models.mayNotBeWeaker')}</span>
       {onChange && <ChangeButton onChange={onChange} />}
     </>

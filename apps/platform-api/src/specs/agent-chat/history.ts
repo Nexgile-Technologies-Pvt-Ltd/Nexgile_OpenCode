@@ -27,7 +27,7 @@ import { ApiError } from '../../http/errors.ts'
 import { sanitizeFileName } from '../../modules/storage/object-store.ts'
 import { summaryAnswer } from './conversation.ts'
 import { referenceJson } from './references.ts'
-import { refuseUnofferedModel } from './models.ts'
+import { refuseUnofferedModel, refuseWord } from './models.ts'
 import { ownChat, readChat, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 export interface ChatHistoryEnv {
@@ -35,6 +35,8 @@ export interface ChatHistoryEnv {
   now: () => number
   /** AGT-7: the kill switch `specs.agent_chat_models` for the organisation and person (absent: on). */
   modelsOn?: boolean
+  /** TIM-2: a chat may have a word in place of a named model (`chatWordsOn`). */
+  wordsOn?: boolean
 }
 
 /** Line breaks and other control characters become one space; bidirectional controls go; at most 200 characters. */
@@ -60,11 +62,22 @@ export async function updateChat(env: ChatHistoryEnv, orgId: string, userId: str
       // AGT-7: a model the project's agent may use (models.ts), while choosing one is on; null is the default
       let modelConnection = chat.modelConnection
       let modelId = chat.modelId
+      let modelWord = chat.modelWord
       if (body.model !== undefined) {
         if (env.modelsOn === false) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_models' } })
         await refuseUnofferedModel(tx, chat.projectId, body.model)
         modelConnection = body.model?.connection ?? null
         modelId = body.model?.model ?? null
+        if (body.model) modelWord = null
+      }
+      // TIM-2: a word takes the place of a named model, and the other way round
+      if (body.modelWord !== undefined) {
+        refuseWord(env.wordsOn === true, body.modelWord)
+        modelWord = body.modelWord
+        if (body.modelWord) {
+          modelConnection = null
+          modelId = null
+        }
       }
       if (body.title !== undefined) {
         title = cleanChatTitle(body.title)
@@ -91,10 +104,10 @@ export async function updateChat(env: ChatHistoryEnv, orgId: string, userId: str
         }
       }
       const goOnAnsweredAt = body.goOnDeclined ? (chat.goOnAnsweredAt ?? at) : chat.goOnAnsweredAt
-      if (title !== chat.title || pinnedAt !== chat.pinnedAt || archivedAt !== chat.archivedAt || modelConnection !== chat.modelConnection || modelId !== chat.modelId || goOnAnsweredAt !== chat.goOnAnsweredAt) {
+      if (title !== chat.title || pinnedAt !== chat.pinnedAt || archivedAt !== chat.archivedAt || modelConnection !== chat.modelConnection || modelId !== chat.modelId || modelWord !== chat.modelWord || goOnAnsweredAt !== chat.goOnAnsweredAt) {
         await tx.named('specs.agent_chat.update')`
           update spec_agent_chats set title = ${title}, pinned_at = ${pinnedAt}, archived_at = ${archivedAt},
-            model_connection = ${modelConnection}, model_id = ${modelId}, continue_offered_at = ${goOnAnsweredAt}
+            model_connection = ${modelConnection}, model_id = ${modelId}, model_word = ${modelWord}, continue_offered_at = ${goOnAnsweredAt}
           where id = ${chat.id} and org_id = ${tx.orgId}`
       }
       const now = await readChat(tx, chat.id)

@@ -139,6 +139,23 @@ const until = async (what: () => unknown, ms = 3_000) => {
   }
 }
 
+describe('the model of the helpers (TIM-2)', () => {
+  const modelsOf = async (extra: Record<string, unknown>) => {
+    const id = ids()
+    const h = play({ calls: [[task('Requirements')]], helper: { Requirements: after(5, 'FOUND') } })
+    await h.send(id, extra)
+    await h.ended(id.messageId)
+    return h.created.map(({ options }) => [options.llmConnection, options.model])
+  }
+
+  it('is the one of the answer, unless the platform names another for them', async () => {
+    const answer = { llmConnection: 'shared-main', model: 'the-strong-one' }
+    expect(await modelsOf(answer)).toEqual([['shared-main', 'the-strong-one'], ['shared-main', 'the-strong-one']])
+    const helpers = { atOnce: 3, token: HELPER_TOKEN, prompt: HELPER_PROMPT, llmConnection: 'shared-main', model: 'the-quick-one' }
+    expect(await modelsOf({ ...answer, helpers })).toEqual([['shared-main', 'the-strong-one'], ['shared-main', 'the-quick-one']])
+  })
+})
+
 describe('the normal way', () => {
   it('runs three helpers at the same time, gives the agent all three, and leaves nothing behind', async () => {
     const id = ids()

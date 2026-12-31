@@ -10,7 +10,7 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ChevronRight, ExternalLink, Pencil, Plus, X, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { MODEL_WORDS, type ModelWord, type ProjectModelWords, type WorkItemDependency, type WorkItemDetail, type WorkItemPhase } from '@nexgile/platform-client'
+import { MODEL_WORDS, type ModelWord, type WorkItemDependency, type WorkItemDetail, type WorkItemPhase } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDay } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -18,6 +18,8 @@ import { apart, nameProps } from '../../shell/display'
 import { askedField, useAskedField } from '../components/asked-field'
 import { TextSave } from '../components/TextSave'
 import { MODEL_WORD_NAMES, mayChooseModel, modelWordTip } from '../model-words/model-words'
+import { ModelWordButton } from '../model-words/ModelWordPicker'
+import type { ModelWordsHere } from '../model-words/use-model-words'
 import { fieldsToAdd, ITEM_FIELDS, shownFields, type ItemField } from './item-fields'
 import { useKept } from './item-memory'
 import { ItemLink } from './ItemLink'
@@ -45,7 +47,7 @@ export interface ItemFieldsProps {
   people: readonly Person[]
   phases: readonly Pick<WorkItemPhase, 'id' | 'name'>[]
   /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice here. */
-  modelWords: ProjectModelWords | null
+  modelWords: ModelWordsHere | null
   me: string
   onChange(change: ItemChange, version?: number): void
   onAddDependency(key: string, done: () => void): void
@@ -307,6 +309,15 @@ export function ItemFields(props: ItemFieldsProps) {
     type: () => choiceRow('type', item.type, t(ITEM_TYPE_KEYS[item.type])),
     model: () => {
       const word = item.model ?? 'recommended'
+      if (modelWords?.of) {
+        return (
+          <Row key="model" field="model" name={name('model')} forId={may('model') ? `${uid}-model` : null}>
+            {may('model')
+              ? <ModelWordButton id={`${uid}-model`} value={word} words={modelWords} work="build" buttonClass="item-value model-word-field" onChange={model => onChange({ model: model ?? 'recommended' })} />
+              : <span className="item-value-text" data-item-field-text="model">{t(MODEL_WORD_NAMES[word])}</span>}
+          </Row>
+        )
+      }
       return (
         <PickField
           key="model"

@@ -6,6 +6,7 @@ import {
   checkSpecAgentChatHelpers,
   checkSpecAgentChatHelperStop,
   cutToWords,
+  isOlderThanHelperModels,
   SPEC_AGENT_HELPER_TOOL_PATTERNS,
   SPEC_AGENT_HELPER_TOOLS,
   specAgentChatHelperOf,
@@ -43,12 +44,23 @@ describe('the request', () => {
       [{ ...helpers, token: 'has a space in it, SECRET' }, 'helpers.token must be a token'],
       [{ ...helpers, prompt: ' ' }, 'helpers.prompt must be 1 to 60,000 characters'],
       [{ ...helpers, prompt: 'x'.repeat(60_001) }, 'helpers.prompt must be 1 to 60,000 characters'],
+      [{ ...helpers, model: 'small' }, 'helpers.llmConnection and helpers.model go together'],
+      [{ ...helpers, llmConnection: 'main' }, 'helpers.llmConnection and helpers.model go together'],
+      [{ ...helpers, llmConnection: 'main', model: '' }, 'helpers.model must be 1 to 200 characters'],
+      [{ ...helpers, llmConnection: 'm'.repeat(201), model: 'small' }, 'helpers.llmConnection must be 1 to 200 characters'],
     ];
     for (const [value, message] of wrong) {
       let said = '';
       try { checkSpecAgentChatHelpers(value); } catch (err) { said = (err as Error).message; }
       expect(said).toBe(message);
     }
+  });
+
+  it('takes a model of their own (TIM-2), which an older runner refuses by its name', () => {
+    const own = { ...helpers, llmConnection: 'main', model: 'small' };
+    expect(checkSpecAgentChatHelpers(own)).toEqual(own);
+    for (const field of ['llmConnection', 'model']) expect(isOlderThanHelperModels(`TypeError: helpers has an unknown field: ${field}`)).toBe(true);
+    for (const other of ['helpers has an unknown field: modelling', 'helpers.model must be 1 to 200 characters', 'agent chat request has an unknown field: helpers']) expect(isOlderThanHelperModels(other)).toBe(false);
   });
 
   it('is known by an older runner\'s refusal, and no other refusal is taken for it', () => {

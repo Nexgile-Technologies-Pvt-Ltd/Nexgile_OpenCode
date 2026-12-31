@@ -45,7 +45,7 @@
  */
 import { asPlatform, asReader, forModel, isDbUnavailable, throughOutage, withoutFiles, withoutPrivateArea, withPrivateArea, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
-import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type AgentChatTask, type RepositoryNotRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type AgentChatTask, type ModelWord, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -79,6 +79,7 @@ import { readSkillFrontMatter, skillRuleActionOfKind } from '@nexgile/spec-model
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { asksToWrite, plansToWrite } from '@nexgile/spec-model/writing-request'
+import { isOlderThanHelperModels } from '@nexgile/shared/specs/agent-helpers'
 import { SPEC_AGENT_BUDGET_ENDED, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_MODEL_AWAY, isOlderThanHelpers, isOlderThanParts, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import { agentChatAskedToWriteLines, agentChatWorkGoesOnLines } from '@nexgile/shared/specs/agent-chat-work'
 import { SPEC_AGENT_HELPER_PROMPT_MAX_CHARS, type SpecAgentChatHelpers, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
@@ -126,7 +127,7 @@ import { recordAnswerUses } from '../skill-uses/record.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, skillWords } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { helpersAtOnce } from './helpers.ts'
-import { choiceOfChat, connectionOfTurn, modelByWord, namedModel, quickModelOf, type NamedModel, type TurnConnection } from './models.ts'
+import { chatWordsOn, choiceOfChat, connectionOfTurn, isOnHosted, modelByWord, modelOfChat, namedModel, quickModelOf, turnModelOf, workOfTurn, type ModelOfChat, type NamedModel, type TurnConnection } from './models.ts'
 import { isWritingTool, readsOfStreaming } from './workflow-caps.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, firstTurnPart, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
 import { TurnSteps, writeProgress } from './steps.ts'
@@ -451,17 +452,26 @@ type Prepared =
     }
 
 /** In a transaction of its own, so that all that is read for the prompt is read for that model (SRC-15). */
-async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<TurnConnection> {
+async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<TurnConnection & { byWord?: ModelOfChat }> {
+  const who = { orgId: turn.orgId, userId: turn.userId }
+  const words = chatWordsOn(env.flagEnabled, who)
   return env.db.withOrg(
     turn.orgId,
-    async (tx): Promise<TurnConnection> => {
+    async (tx) => {
       // LIV-6: a summary is short work that a small model does; without one the default writes it
-      const quick = turn.summary ? await quickModelOf(tx, turn.projectId, env.flagEnabled('specs.model_words', { orgId: turn.orgId, userId: turn.userId })) : null
+      const quick = turn.summary ? await quickModelOf(tx, turn.projectId, env.flagEnabled('specs.model_words', who), { suggests: words }) : null
       // TIM-3: the answer of a long run has the model of its step
       const given = turn.recovery ? await modelOfAnswer(tx, turn.messageId) : null
       const one = given ? namedModel(given) : quick
       if (one) return { named: one, fallback: false, model: await modelOfConnection(tx, one.llmConnection) }
-      const choice = turn.recovery || turn.summary ? null : choiceOfChat(await readChat(tx, turn.chatId))
+      const chat = turn.recovery || turn.summary ? null : await readChat(tx, turn.chatId)
+      const choice = choiceOfChat(chat)
+      if (chat && words) {
+        // TIM-2: a chat without a named model, or whose named one is gone, takes the one behind its word
+        const { llmConnection, fallback } = await turnModelOf(tx, turn.projectId, choice, true)
+        const byWord = llmConnection || (await isOnHosted(tx, turn.projectId, env.hostedModel ?? null)) ? null : await modelOfChatNow(env, tx, turn, fallback ? null : chat.modelWord)
+        if (byWord) return { named: byWord.named, fallback, model: await modelOfConnection(tx, byWord.named.llmConnection), byWord }
+      }
       const bySkill = choice || turn.recovery || turn.summary ? null : await modelOfSkill(env, tx, turn)
       return connectionOfTurn(tx, turn.projectId, choice, {
         modelsOn: env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId }),
@@ -475,12 +485,26 @@ async function connectionOf(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: A
 
 /** CWK-7: the model for the skill that the question was sent with, when the skill says how hard its work is. A chat whose person chose a model keeps that one. */
 async function modelOfSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart): Promise<NamedModel | null> {
+  const word = await wordOfSkill(env, tx, turn)
+  return word ? modelByWord(tx, turn.projectId, { word, work: 'other' }) : null
+}
+
+async function wordOfSkill(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart): Promise<ModelWord | null> {
   const who = { orgId: turn.orgId, userId: turn.userId }
   if (!env.flagEnabled('specs.model_words', who) || !env.flagEnabled('specs.agent_chat_skills', who)) return null
   const skillId = (await readMessage(tx, turn.questionId))?.skillIds[0]
   const skill = skillId ? await readableSkill(tx, turn, skillId) : null
-  const word = skill ? readSkillFrontMatter(skill.markdown).model : undefined
-  return word ? modelByWord(tx, turn.projectId, { word, work: 'other' }) : null
+  return (skill && readSkillFrontMatter(skill.markdown).model) ?? null
+}
+
+/**
+ * TIM-2: the model behind the chat's word, by what this turn does. A skill that says how hard its work is says it where the person left it open,
+ * which Recommended does.
+ */
+async function modelOfChatNow(env: AgentChatEnv, tx: OrgTx, turn: AgentChatTurnStart, chosen: ModelWord | null): Promise<ModelOfChat | null> {
+  const [question, answer] = [await readMessage(tx, turn.questionId), await readMessage(tx, turn.messageId)]
+  const word = chosen && chosen !== 'recommended' ? chosen : ((await wordOfSkill(env, tx, turn)) ?? 'recommended')
+  return modelOfChat(tx, turn, { word, work: workOfTurn(answer?.work?.kind ?? null, question?.text ?? '') })
 }
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */
@@ -556,6 +580,11 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       if (connection.fallback) {
         await tx.named('specs.agent_chat.model_fallback')`
           update spec_agent_chat_messages set model_fallback = true where id = ${turn.messageId} and org_id = ${tx.orgId}`
+      }
+      // TIM-2: what the chat's word stood for; a later part of a longer answer has the model of its own time
+      if (connection.byWord) {
+        await tx.named('specs.agent_chat.answer_model')`
+          update spec_agent_chat_messages set answer_model = ${JSON.stringify(connection.byWord.stored)}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`
       }
       // AGT-9: a message that waits or could not start is not part of the conversation (yet)
       const everything = (await readMessages(tx, chat.id)).filter((m) => m.role === 'agent' || m.status === 'done')
@@ -840,7 +869,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       await noteFiles(tx, { messageId: answer.id }, labels.ofQuestion(question, asked))
       // LIV-3: they read for the person who asks; an automation's run works alone
       const atOnce = chat.automationMessageId === turn.messageId ? 0 : await helpersAtOnce(tx, helpersOn)
-      const helpers = atOnce > 0 ? { atOnce, prompt: buildAgentChatHelperInstructions({ ...base, toolsAvailable: true }, partLines).slice(0, SPEC_AGENT_HELPER_PROMPT_MAX_CHARS) } : null
+      const helpers = atOnce > 0 ? { atOnce, prompt: buildAgentChatHelperInstructions({ ...base, toolsAvailable: true }, partLines).slice(0, SPEC_AGENT_HELPER_PROMPT_MAX_CHARS), ...connection.byWord?.helpers } : null
       const request: Omit<SpecAgentChatRequest, 'mcp' | 'helpers'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
@@ -1509,15 +1538,17 @@ function tellWait(env: AgentChatEnv, turn: AgentChatTurnStart, repositories: num
  * a moment ago, and the message that waited for it starts now), at most `SEND_BUSY_TRIES` times. RPO-7.2: and while it
  * still fetches the repository that the turn reads, or has no memory for one more turn beside those that work, for as long
  * as a first clone may take: `waited` then, and the answer says so meanwhile. LIV-3: a runner older than helpers gets the
- * request without them, and the agent does all the work itself.
+ * request without them, and the agent does all the work itself. TIM-2: one that knows helpers and no model of their own gives them the answer's.
  */
 async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, first: SpecAgentChatRequest, turn: AgentChatTurnStart, self: HeldTurn, again: { repositories: number; request: () => Promise<SpecAgentChatRequest> }): Promise<{ start: SpecAgentChatStart; waited: boolean }> {
   const until = Date.now() + MAX_STARTING_MS
   let request = first
   let withHelpers = true
+  let withTheirModel = true
   let withPart = true
   /** What an older runner does not know is left out. */
-  const known = ({ part, helpers, ...rest }: SpecAgentChatRequest): SpecAgentChatRequest => ({ ...rest, ...(withHelpers && helpers ? { helpers } : {}), ...(withPart && part !== undefined ? { part } : {}) })
+  const helpersKnown = ({ llmConnection, model, ...rest }: SpecAgentChatHelpers): SpecAgentChatHelpers => ({ ...rest, ...(withTheirModel && llmConnection && model ? { llmConnection, model } : {}) })
+  const known = ({ part, helpers, ...rest }: SpecAgentChatRequest): SpecAgentChatRequest => ({ ...rest, ...(withHelpers && helpers ? { helpers: helpersKnown(helpers) } : {}), ...(withPart && part !== undefined ? { part } : {}) })
   let wait: ReturnType<typeof tellWait> | null = null
   let busy = 0
   try {
@@ -1527,6 +1558,11 @@ async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target:
         return { start, waited: wait !== null }
       } catch (err) {
         if (!(err instanceof RunnerCallError) || err.reason !== 'runner_error' || self.stopped) throw err
+        if (withTheirModel && request.helpers?.model && isOlderThanHelperModels(err.message)) {
+          withTheirModel = false
+          request = known(request)
+          continue
+        }
         if (withHelpers && request.helpers && isOlderThanHelpers(err.message)) {
           withHelpers = false
           request = known(request)

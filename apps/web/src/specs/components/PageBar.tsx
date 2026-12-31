@@ -147,7 +147,7 @@ const watchPhone = (tell: () => void) => {
   query.addEventListener('change', tell)
   return () => query.removeEventListener('change', tell)
 }
-const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches, () => false)
+export const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches, () => false)
 
 const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
 

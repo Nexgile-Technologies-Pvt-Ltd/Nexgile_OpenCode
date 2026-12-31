@@ -10,7 +10,7 @@ import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { TextField } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { mayChooseModel } from '../model-words/model-words'
-import { ModelWordSelect } from '../model-words/ModelWordSelect'
+import { ModelWordPicker } from '../model-words/ModelWordPicker'
 import { projectSettingsPath } from '../paths'
 import { ArchivedRepositories } from './ArchivedRepositories'
 import { createWorkspaceHref, workspaceAfterRepository, workspacesFor } from './cloud-run-model'
@@ -82,7 +82,7 @@ export function RunInCloudFields({ orgSlug, projectKey, itemKey, options, values
       />
       {mayChooseModel(modelWords) && (
         <div className="flex flex-col gap-1.5" data-run-field="model">
-          <ModelWordSelect id={`${id}-model`} value={values.model ?? itemModel} words={modelWords} selectClass={field} onChange={model => onChange({ model })} />
+          <ModelWordPicker id={`${id}-model`} value={values.model ?? itemModel} words={modelWords} work="build" selectClass={field} onChange={model => onChange({ model })} />
         </div>
       )}
       <RunWarnings orgSlug={orgSlug} projectKey={projectKey} waitsForOpen={options.waitsForOpen} assumptions={assumptions} oddities={oddities} />

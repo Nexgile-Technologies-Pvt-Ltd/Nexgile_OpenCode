@@ -126,6 +126,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
+import { AnswerModel, ModelWordChoice } from './model-words.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
@@ -1193,6 +1194,8 @@ export const AgentChatMessage = z.strictObject({
    * made it. Absent otherwise (and on questions).
    */
   modelFallback: z.literal(true).optional(),
+  /** TIM-2: how the answer came to its model, when a word stood for it (absent: a named model, the default, or an answer from before the words). */
+  answerModel: AnswerModel.optional(),
   /**
    * BRN-4: the project's repositories this answer did not read, because the organisation lets the agent read only the
    * repositories the person can open on GitHub (with why). Absent when it read every one (and on questions).
@@ -1292,6 +1295,8 @@ export const AgentChat = z.strictObject({
   archivedAt: Timestamp.nullable(),
   /** AGT-7: the model the chat's answers use, or null for the default. */
   model: AgentChatModelChoice.nullable(),
+  /** TIM-2: Recommended, Strong or Quick, as its person chose it: the word is kept, never the model behind it. Null or absent: nobody chose, which works as Recommended. */
+  modelWord: ModelWordChoice.nullable().optional(),
   createdAt: Timestamp,
   /** The last question or answer (renaming, pinning and archiving leave it). */
   updatedAt: Timestamp,
@@ -1355,6 +1360,10 @@ const ChatTitle = z
   .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
   .refine((t) => [...t.trim()].length <= AGENT_CHAT_LIMITS.titleChars, { message: `must be at most ${AGENT_CHAT_LIMITS.titleChars} characters` })
 
+/** TIM-2: a chat has a word or a named model, never both. */
+const oneWayToChoose = (b: { model?: unknown; modelWord?: unknown }): boolean => !b.model || !b.modelWord
+const ONE_WAY_TO_CHOOSE = { message: 'a chat has a word or a named model, not both', path: ['modelWord'] }
+
 /**
  * AGT-5: Rename, Pin and Archive of the chat's menu, one or more at once. Archiving unpins; pinning an archived chat
  * brings it back from the archive. `pinned: true` with `archived: true` is refused (400).
@@ -1366,18 +1375,25 @@ export const UpdateAgentChatBody = z
     archived: z.boolean().optional(),
     /** AGT-7: the model of the chat's next answers (null: the default). */
     model: AgentChatModelChoice.nullable().optional(),
+    /** TIM-2: the word for the next answers, in place of a named model. */
+    modelWord: ModelWordChoice.nullable().optional(),
     /** LIV-6: the person does not want to go on in a new chat: the offer is not made again in this one. */
     goOnDeclined: z.literal(true).optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'names nothing to change' })
   .refine((b) => !(b.pinned === true && b.archived === true), { message: 'a chat cannot be pinned and archived at once', path: ['pinned'] })
+  .refine(oneWayToChoose, ONE_WAY_TO_CHOOSE)
 export type UpdateAgentChatBody = z.infer<typeof UpdateAgentChatBody>
 
-export const CreateAgentChatBody = z.strictObject({
-  context: z.union([AgentChatContext, LegacyAgentChatContext]).optional(),
-  /** AGT-7: the model of the chat's answers (absent or null: the default). */
-  model: AgentChatModelChoice.nullable().optional(),
-})
+export const CreateAgentChatBody = z
+  .strictObject({
+    context: z.union([AgentChatContext, LegacyAgentChatContext]).optional(),
+    /** AGT-7: the model of the chat's answers (absent or null: the default). */
+    model: AgentChatModelChoice.nullable().optional(),
+    /** TIM-2: the word for the chat's answers, in place of a named model. */
+    modelWord: ModelWordChoice.nullable().optional(),
+  })
+  .refine(oneWayToChoose, ONE_WAY_TO_CHOOSE)
 export type CreateAgentChatBody = z.infer<typeof CreateAgentChatBody>
 
 export const SendAgentChatMessageBody = z

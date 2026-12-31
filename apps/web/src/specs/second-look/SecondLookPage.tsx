@@ -36,7 +36,7 @@ import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath } from '../paths'
 import { docCalled } from '../product-docs/project-doc'
-import { WordSegments } from '../recovery/WorkModel'
+import { WorkWord } from '../recovery/WorkModel'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { alsoOf, failedKey, foundAgain, GROUP_WORDS, groupsOf, lookProblem, takesTogether } from './model'
 import { PairRow, type LookPlace, type PairActions } from './PairRow'
@@ -155,7 +155,7 @@ function SecondLookOf({ org, project, feature, client }: { org: CurrentOrg; proj
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   // TIM-3: how strong the model is that reads
-  const words = useModelWords(client, org.orgId, useSetFlag('specs.full_depth', org.orgId) ? project.id : null)
+  const words = useModelWords(client, org.orgId, useSetFlag('specs.full_depth', org.orgId) ? project.id : null, 'agent')
   const [model, setModel] = useState<ModelWord>('recommended')
   const round = useRef(0)
   const box = useRef<HTMLDivElement>(null)
@@ -240,7 +240,7 @@ function SecondLookOf({ org, project, feature, client }: { org: CurrentOrg; proj
           look={look}
           place={{ orgSlug: org.slug, projectId: project.id, projectKey: project.key, href: featurePath(org.slug, project.key, feature.name) }}
           busy={busy}
-          choice={mayChooseModel(words) && <WordSegments words={words} value={model} busy={busy} onChange={setModel} />}
+          choice={mayChooseModel(words) && <WorkWord words={words} value={model} busy={busy} onChange={setModel} />}
           onTake={take}
           onStart={() => void press(() => client.call('specs.secondLook.start', { params, ...(mayChooseModel(words) ? { body: { model } } : {}) }))}
           onStop={() =>

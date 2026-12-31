@@ -3,7 +3,7 @@
  * one of these for a turn whose request has `helpers`, asks it from the agent's tool, and has it look after the time and the
  * money whenever it does so for the turn.
  *
- * - Each helper is a hidden session of its own: fresh memory, the turn's model and folder, Explore mode, no app memory, kept
+ * - Each helper is a hidden session of its own: fresh memory, the turn's folder, its model or the one that `helpers` names (TIM-2), Explore mode, no app memory, kept
  *   apart from every other session. It reads through one source for all helpers of the turn, with their own token, and is
  *   refused every tool that does not read (`setSessionIsHelper`). It is not offered `ask_helpers`, so it has no helpers.
  * - At most `atOnce` work at the same time, over all calls of the turn; the others wait for their turn, as they do while the
@@ -279,6 +279,12 @@ export class AgentHelpers {
     }
   }
 
+  /** The connection and the model of a helper: those that the platform named for helpers, else the answer's. */
+  private theirModel(): { llmConnection?: string; model?: string } {
+    const { llmConnection, model } = this.o.helpers.model ? this.o.helpers : this.o
+    return { ...(llmConnection ? { llmConnection } : {}), ...(model ? { model } : {}) }
+  }
+
   private woken(h: Helper): Promise<void> {
     return new Promise((resolve) => { h.wake = resolve })
   }
@@ -314,8 +320,7 @@ export class AgentHelpers {
           enabledSourceSlugs: [this.slug],
           memoryEnabled: false,
           workingDirectory: this.o.workingDirectory ?? 'none',
-          ...(this.o.llmConnection ? { llmConnection: this.o.llmConnection } : {}),
-          ...(this.o.model ? { model: this.o.model } : {}),
+          ...this.theirModel(),
         },
         { emitCreatedEvent: false },
       )

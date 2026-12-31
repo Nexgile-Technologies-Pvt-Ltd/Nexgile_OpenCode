@@ -21,10 +21,12 @@ import type {
   AgentChatDelivery,
   AgentChatQuestions,
   AgentChatTurnChange,
+  ModelWord,
 } from '@nexgile/platform-client'
 import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type DepthCheck, type KnowledgeRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
+import { answerModelJson } from '../agent-jobs/answer-model.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
 import { countFlags, type WithFlags } from '../flags/stored.ts'
 import type { DraftedFrom } from './drafted-from.ts'
@@ -63,6 +65,8 @@ export interface AgentChatRow {
   /** AGT-7: the chat's model (migration 0131): a shared connection's slug and one of its models; both null: the default. */
   modelConnection: string | null
   modelId: string | null
+  /** TIM-2: Recommended, Strong or Quick; null: nobody chose. A named model beside it counts. */
+  modelWord: ModelWord | null
   /** LIV-6: the chat this one goes on from, and when its person answered the offer to go on in a new one (summary.ts). */
   continuedFrom: string | null
   goOnAnsweredAt: Date | null
@@ -89,6 +93,8 @@ export interface AgentChatMessageRow {
   model: string | null
   /** AGT-7: the chat's model was no longer offered when the turn started; the default answered. */
   modelFallback: boolean
+  /** TIM-2: how the answer came to its model (models.ts `StoredAnswerModel`). */
+  answerModel: unknown
   /** BRN-4: the project's repositories the answer did not read for the person (empty: it read every one). */
   repositoriesNotRead: RepositoryNotRead[]
   /** RPO-5.1: what the answer read of the code (null: the project opens no repository on demand; code-read.ts). */
@@ -215,7 +221,7 @@ export const taskColumn = (tx: OrgTx) =>
  */
 const messageColumns = (tx: OrgTx) =>
   tx.fragment`id, org_id as "orgId", chat_id as "chatId", role, text, status, error_code as "errorCode", seq, citations, proposals,
-    tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", context, refs,
+    tools_unreachable as "toolsUnreachable", tool_calls as "toolCalls", max_cost_usd::text as "maxCostUsd", cost_usd::text as "costUsd", model, model_fallback as "modelFallback", answer_model as "answerModel", context, refs,
     questions, answers, attachments, skill_ids as "skillIds", repositories_not_read as "repositoriesNotRead", code_read as "codeRead", knowledge_read as "knowledgeRead",
     kept_files as "keptFiles", given_files as "givenFiles", agent_model as "agentModel",
     case when cardinality(given_files) > 0 then coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'documentId', f.document_id)) from knowledge_files f
@@ -259,7 +265,7 @@ const chatColumns = (tx: OrgTx) =>
               where m.org_id = c.org_id and m.chat_id = c.id and m.status not in ('queued', 'steering')
               order by m.created_at desc, m.id desc limit 1), false) as "needsInput",
     c.pinned_at as "pinnedAt", c.archived_at as "archivedAt", c.last_read_at as "lastReadAt",
-    c.model_connection as "modelConnection", c.model_id as "modelId", c.continued_from as "continuedFrom", c.continue_offered_at as "goOnAnsweredAt",
+    c.model_connection as "modelConnection", c.model_id as "modelId", c.model_word as "modelWord", c.continued_from as "continuedFrom", c.continue_offered_at as "goOnAnsweredAt",
     exists (select 1 from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id and m.role = 'agent'
               and m.status in ('done', 'failed') and m.finished_at > c.last_read_at) as unread`
 
@@ -481,6 +487,7 @@ export function chatJson(c: AgentChatRow): AgentChat {
     pinnedAt: c.pinnedAt ? iso(c.pinnedAt) : null,
     archivedAt: c.archivedAt ? iso(c.archivedAt) : null,
     model: c.modelConnection !== null && c.modelId !== null ? { connection: c.modelConnection, model: c.modelId } : null,
+    ...(c.modelWord !== null ? { modelWord: c.modelWord } : {}),
     createdAt: iso(c.createdAt),
     updatedAt: iso(c.updatedAt),
   }
@@ -515,6 +522,7 @@ function withPrivate(citations: AgentChatCitation[], files: AgentChatMessageRow[
 
 /** A message for the API; `changes` is what an answer changed (AGT-2.4, `turnChanges`), left out when it is empty. */
 export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChatTurnChange[]): AgentChatMessage {
+  const answerModel = m.role === 'agent' ? answerModelJson(m.answerModel) : null
   return {
     id: m.id,
     chatId: m.chatId,
@@ -537,6 +545,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     costUsd: m.costUsd,
     model: m.model,
     ...(m.role === 'agent' && m.modelFallback ? { modelFallback: true as const } : {}),
+    ...(answerModel ? { answerModel } : {}),
     ...(m.role === 'agent' && m.repositoriesNotRead.length > 0 ? { repositoriesNotRead: m.repositoriesNotRead } : {}),
     ...(m.role === 'agent' && m.codeRead ? { codeRead: m.codeRead } : {}),
     ...(m.role === 'agent' && m.knowledgeRead.length > 0 ? { knowledgeRead: m.knowledgeRead } : {}),

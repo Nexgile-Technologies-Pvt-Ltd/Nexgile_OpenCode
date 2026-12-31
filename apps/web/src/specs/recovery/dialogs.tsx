@@ -21,8 +21,9 @@ import { budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
 import { amountOf, canJoin, isCheckRun, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
 import { PlaceName, Tick, useSend } from './parts'
-import { estimateWords, wordHint, type RunModel } from './work-model'
-import { WeakerTick, WordSegments, WorkModelField, type WorkModelChoice } from './WorkModel'
+import { estimateWords, pricesOfRun, wordHint, type RunModel } from './work-model'
+import type { ModelWordsHere } from '../model-words/use-model-words'
+import { WeakerTick, WorkModelField, WorkWord, type WorkModelChoice } from './WorkModel'
 
 export interface ProjectParams {
   orgId: string
@@ -91,7 +92,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
   // WHL-1: the agent reads the product and makes its tree, which costs something; how much code a helper gets follows the tree
   const treeOn = useSetFlag('specs.full_depth', orgId)
   // TIM-3: how strong the models are
-  const words = useModelWords(client, orgId, treeOn ? projectId : null)
+  const words = useModelWords(client, orgId, treeOn ? projectId : null, 'agent')
   useEffect(() => {
     let open = true
     usesRepositories(client, orgId, projectId).then(
@@ -189,7 +190,7 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
   const [key] = useState(createIdempotencyKey)
   const [budget, setBudget] = useState('')
   const [model, setModel] = useState(RECOMMENDED)
-  const words = useModelWords(client, params.orgId, useSetFlag('specs.full_depth', params.orgId) ? params.projectId : null)
+  const words = useModelWords(client, params.orgId, useSetFlag('specs.full_depth', params.orgId) ? params.projectId : null, 'agent')
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()
   const fault = budget.trim() === '' ? null : amountFault(budget)
@@ -259,7 +260,7 @@ export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }:
 }
 
 /** While the run is planned or paused: another word for what is left. `was` is what the page shows, so a change that somebody made meanwhile is not lost. */
-export function ModelDialog({ client, params, words, run, isUnpriced, onClose, onStale, onSaved }: { client: SpecsClient; params: RunParams; words: ProjectModelWords; run: Pick<RecoveryRun, 'spentUsd'> & { model: RunModel }; isUnpriced: boolean; onClose(): void; onStale(): void; onSaved(run: RecoveryRun): void }) {
+export function ModelDialog({ client, params, words, run, isUnpriced, onClose, onStale, onSaved }: { client: SpecsClient; params: RunParams; words: ModelWordsHere; run: Pick<RecoveryRun, 'spentUsd'> & { model: RunModel }; isUnpriced: boolean; onClose(): void; onStale(): void; onSaved(run: RecoveryRun): void }) {
   const { t } = useTranslation()
   const { model } = run
   const { busy, problem, send } = useSend(onStale)
@@ -279,11 +280,14 @@ export function ModelDialog({ client, params, words, run, isUnpriced, onClose, o
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.models.changeSave')} />}
     >
-      <WordSegments words={words} value={word} busy={busy} onChange={setWord} />
-      <div className="flex min-w-0 flex-col gap-1 text-label-sm text-foreground/80" aria-live="polite">
-        <p>{t(word ? wordHint(word) : 'specs.recovery.models.before')}</p>
-        {costs && <p data-recovery-model-costs={word}>{t(costs.key, costs.values)}</p>}
-      </div>
+      <WorkWord
+        words={words}
+        value={word}
+        busy={busy}
+        prices={isUnpriced ? null : pricesOfRun(model)}
+        hint={<><p>{t(word ? wordHint(word) : 'specs.recovery.models.before')}</p>{costs && <p data-recovery-model-costs={word}>{t(costs.key, costs.values)}</p>}</>}
+        onChange={setWord}
+      />
       <WeakerTick value={mayBeWeaker} busy={busy} onChange={setWeaker} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>

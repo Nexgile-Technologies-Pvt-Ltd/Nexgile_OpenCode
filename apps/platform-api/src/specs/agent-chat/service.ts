@@ -119,7 +119,7 @@ import { lockImport, ticketsAt } from '../../trackers/groups.ts'
 import { createPhase } from '../work-items/views.ts'
 import { agentDayCost, agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
-import { modelOfAutomation, refuseUnofferedModel, turnModelOf, type WordedWork } from './models.ts'
+import { chatWordsOn, modelOfAutomation, refuseUnofferedModel, refuseWord, turnModelOf, wordForWork, type WordedWork } from './models.ts'
 import { resolveCitations } from './citations.ts'
 import { fitText } from '../fit-text.ts'
 import { applyStructure } from './structure.ts'
@@ -411,12 +411,14 @@ export async function startChat(env: AgentChatEnv, tx: OrgTx, actor: ChatActor, 
     if (!env.flagEnabled('specs.agent_chat_models', { orgId: tx.orgId, userId: actor.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_models' } })
     await refuseUnofferedModel(tx, projectId, model)
   }
+  const word = body.modelWord ?? null
+  refuseWord(chatWordsOn(env.flagEnabled, { orgId: tx.orgId, userId: actor.userId }), word)
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
   await tx.named('specs.agent_chat.insert')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at, model_connection, model_id)
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at, model_connection, model_id, model_word)
     values (${id}, ${tx.orgId}, ${projectId}, ${actor.userId}, '', ${JSON.stringify(storedChatContext(context))}::text::jsonb, ${at}, ${at}, ${at},
-      ${model?.connection ?? null}, ${model?.model ?? null})`
+      ${model?.connection ?? null}, ${model?.model ?? null}, ${word})`
   const chat = await readChat(tx, id)
   if (!chat) throw new Error('spec_agent_chats: the insert returned no row')
   return chat
@@ -854,11 +856,13 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const at = new Date(nowMs)
   const title = fitText(oneLine(input.automationName), AGENT_CHAT_LIMITS.titleChars)
   // on Nexgile's own model there is no other
-  const model = input.model && !ready.hostedModel ? await modelOfAutomation(tx, input.projectId, input.model, env.flagEnabled('specs.model_words', { orgId: tx.orgId, userId: input.userId })) : null
+  // TIM-2: with the words in the chat it keeps the word, so that a new model behind it comes by itself
+  const word = input.model && chatWordsOn(env.flagEnabled, { orgId: tx.orgId, userId: input.userId }) ? wordForWork(input.model) : null
+  const model = input.model && !word && !ready.hostedModel ? await modelOfAutomation(tx, input.projectId, input.model, env.flagEnabled('specs.model_words', { orgId: tx.orgId, userId: input.userId })) : null
   await tx.named('specs.agent_chat.insert_automation')`
-    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, model_connection, model_id, created_at, updated_at, last_read_at)
+    insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, automation_id, automation_run_id, automation_message_id, model_connection, model_id, model_word, created_at, updated_at, last_read_at)
     values (${chatId}, ${tx.orgId}, ${input.projectId}, ${input.userId}, ${title}, ${stored}::text::jsonb,
-      ${input.automationId}, ${input.runId}, ${answerId}, ${model?.connection ?? null}, ${model?.model ?? null}, ${at}, ${at}, ${at})`
+      ${input.automationId}, ${input.runId}, ${answerId}, ${model?.connection ?? null}, ${model?.model ?? null}, ${word}, ${at}, ${at}, ${at})`
   await tx.named('specs.agent_chat.insert_question')`
     insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
     values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${fitText(input.text.replace(/\r\n?/g, '\n'), AGENT_CHAT_LIMITS.textChars)}, 'done', ${stored}::text::jsonb, ${at}, ${at})`
@@ -904,9 +908,9 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
   if (chat.streaming) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
   if (!chatRoomDecision(chat.messageCount)) throw new ApiError('chat_full', 'This chat is full. Start a new chat.', { details: { max: AGENT_CHAT_LIMITS.messagesPerChat } })
   const ready = await refuseWhenNotReady(tx, input.projectId, env.hostedModel)
-  if (input.ownModel && chat.modelConnection !== null) {
-    await tx.named('specs.agent_chat.own_model')`update spec_agent_chats set model_connection = null, model_id = null where id = ${chat.id} and org_id = ${tx.orgId}`
-    Object.assign(chat, { modelConnection: null, modelId: null })
+  if (input.ownModel && (chat.modelConnection !== null || chat.modelWord !== null)) {
+    await tx.named('specs.agent_chat.own_model')`update spec_agent_chats set model_connection = null, model_id = null, model_word = null where id = ${chat.id} and org_id = ${tx.orgId}`
+    Object.assign(chat, { modelConnection: null, modelId: null, modelWord: null })
   }
   const hosted = await turnOnHostedModel(env, tx, chat, input.userId, ready.hostedModel)
   const nowMs = env.now()
