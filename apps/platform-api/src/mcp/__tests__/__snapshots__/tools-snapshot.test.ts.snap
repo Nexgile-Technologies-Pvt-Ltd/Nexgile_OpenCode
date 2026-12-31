@@ -27158,7 +27158,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "summary": {
-          "description": "One line on the proposal: what it does and why",
+          "description": "One line: what it does and why, without numbers of requirements or criteria (the app counts them)",
           "maxLength": 300,
           "type": "string",
         },
@@ -27384,6 +27384,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "summary": {
+          "description": "One line on the proposal: what it does and why",
+          "maxLength": 300,
           "type": "string",
         },
       },

@@ -3015,7 +3015,7 @@ const ProposeDocumentInput = z.strictObject({
   states: NamedRuleStates,
   flags: NamedFlags,
   open: OpenPoints.optional(),
-  summary: ProposalSummary.describe('One line on the proposal: what it does and why. Name no numbers of requirements or criteria: the app counts them'),
+  summary: ProposalSummary.describe('One line: what it does and why, without numbers of requirements or criteria (the app counts them)'),
   requestId: RequestId.optional(),
 }).superRefine(readHasEvidence)
 
