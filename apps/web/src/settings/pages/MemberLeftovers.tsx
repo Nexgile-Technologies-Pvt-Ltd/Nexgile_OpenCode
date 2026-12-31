@@ -186,7 +186,7 @@ function Row({
     <li className="flex items-center justify-between gap-3 px-3 py-2">
       <div className="min-w-0">
         <div className="truncate text-label-sm">{primary}</div>
-        <div className="truncate text-label-xs text-muted-foreground">{secondary}</div>
+        <div className="truncate text-caption text-muted-foreground">{secondary}</div>
       </div>
       <button type="button" className="btn-ghost shrink-0" disabled={busy} onClick={onWithdraw}>
         {busy ? busyLabel : withdrawLabel}
