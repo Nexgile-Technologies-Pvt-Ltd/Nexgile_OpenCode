@@ -67,13 +67,13 @@ describe('a file on its way', () => {
     const problem = { reason: 'out_of_space', canRetry: true, words: 'No room.' }
     const markup = draw({ problem })
     expect(markup).toMatch(/role="alert"[^>]*>No room\./)
-    expect(names(markup)).toEqual(['Try walkthrough.mp4 again', 'Take walkthrough.mp4 off the list'])
+    expect(names(markup)).toEqual(['Try again: walkthrough.mp4', 'Take walkthrough.mp4 off the list'])
     expect(names(draw({ problem: { ...problem, canRetry: false } }))).toEqual(['Take walkthrough.mp4 off the list'])
   })
 
   test('without a copy in this browser it asks for the file', () => {
     const markup = draw({ needsFile: true, step: 'waits' })
-    expect(names(markup)).toEqual(['Choose walkthrough.mp4 again', 'Take walkthrough.mp4 off the list'])
+    expect(names(markup)).toEqual(['Choose the file walkthrough.mp4 again', 'Take walkthrough.mp4 off the list'])
     expect(markup).not.toContain('role="progressbar"')
   })
 

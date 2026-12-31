@@ -106,4 +106,18 @@ describe('sendInParts', () => {
     const gone = { size: 3 * PART, slice: () => ({ arrayBuffer: async () => { throw new DOMException('x', 'NotReadableError') } }) } as unknown as Blob
     expect(await send(gone).then(() => null, (error: unknown) => error)).toBeInstanceOf(FileGone)
   })
+
+  test('one that goes away while a part is sent is gone too, and not a line that comes back', async () => {
+    const whole = new Blob([bytesOf(3 * PART)])
+    let isGone = false
+    const read = (blob: Blob): Blob => Object.assign(blob, {
+      arrayBuffer: () => (isGone ? Promise.reject(new DOMException('x', 'NotReadableError')) : new Response(blob).arrayBuffer()),
+      slice: (from?: number, to?: number) => read(Blob.prototype.slice.call(blob, from, to)),
+    })
+    const { send, store, again } = await begun(3 * PART, { fail: ({ id }) => { if (id === 'objects.part' && isGone) throw platformError(0, 'network') } })
+    const sending = send(read(whole), { onProgress: (_sent, _total, { here }) => { isGone ||= here === 1 } })
+    expect(await sending.then(() => null, (error: unknown) => error)).toBeInstanceOf(FileGone)
+    expect(store.sent().length).toBeLessThanOrEqual(2)
+    expect(again).toEqual([])
+  })
 })

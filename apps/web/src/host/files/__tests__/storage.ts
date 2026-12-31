@@ -97,10 +97,13 @@ export function storage({ partBytes = 8 * MiB, checks = false, looks = 1, fail }
       }
       case 'objects.part': {
         const one = found(uploads.get(p.objectId))
-        const bytes = opts.rawBody.bytes as Uint8Array
-        if (sha(bytes) !== input.query.sha256) throw platformError(400, 'checksum_mismatch')
-        one.parts.set(p.part, bytes)
-        return { part: p.part }
+        // The browser reads it while it is sent: the page has no bytes of its own for it
+        return (opts.rawBody.file as Blob).arrayBuffer().then((read) => {
+          const bytes = new Uint8Array(read)
+          if (sha(bytes) !== input.query.sha256) throw platformError(400, 'checksum_mismatch')
+          one.parts.set(p.part, bytes)
+          return { part: p.part }
+        })
       }
       case 'objects.complete': {
         const one = found(uploads.get(p.objectId))
