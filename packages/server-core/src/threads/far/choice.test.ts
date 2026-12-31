@@ -199,6 +199,28 @@ describe('the machine of a finished thread', () => {
     settle = () => ({ ok: true, busy: false })
     await settles(() => ended, ['m1 over', 'm2 over'])
   })
+
+  it('goes soon when another thread waits for a place, unless somebody uses it', async () => {
+    const service = make(true, { overMs: 60_000, roomMs: OVER_MS })
+    const far = farOf(service)
+    const project = service.project('ws', slug)
+    let isUsed = true
+    settle = () => ({ ok: true, works: false, busy: isUsed })
+    const done = finished()
+    far.mayRest('ws', project, done)
+    await Bun.sleep(OVER_MS * 3)
+    expect(ended).toEqual([])
+
+    const waits = add({ sessionId: 's2', machine: { at: new Date().toISOString() } })
+    offer = { isOn: true, max: 3, sizes: [SMALL, MEDIUM], ownSize: 'small', items: [{ id: 'm1', threadId: done, state: 'running' } as SeenMachine, { id: 'm2', threadId: waits, state: 'waiting', line: { place: 1, running: 3, max: 3 } } as SeenMachine] }
+    far.mayRest('ws', project, waits)
+    await (far as unknown as { lookNow(): Promise<void> }).lookNow()
+    expect(thread(waits).machine!.line).toEqual({ place: 1, running: 3, max: 3 })
+    await Bun.sleep(OVER_MS * 3)
+    expect(ended).toEqual([])
+    isUsed = false
+    await settles(() => ended, ['m1 over'])
+  })
 })
 
 describe('Works on, for one thread', () => {

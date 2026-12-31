@@ -38,6 +38,8 @@ const LOOK_EVERY_MS = 10_000
 const WAKE_WITHIN_MS = 25_000
 /** A finished thread's machine goes this long after anybody last did something there. */
 const OVER_AFTER_MS = 10 * 60_000
+/** The same while another thread of the workspace waits in the line for a place. */
+const ROOM_AFTER_MS = 20_000
 /** A resolved thread's machine that had to stay is asked again after this long. */
 const RESOLVED_AGAIN_MS = 30_000
 /** How long it is known whether the platform has machines for threads. */
@@ -87,7 +89,7 @@ export interface FarThreadsHost {
   timing?: Partial<FarTiming>
 }
 
-export interface FarTiming { againMs: readonly number[]; lookMs: number; wakeMs: number; overMs: number; nowMs: number }
+export interface FarTiming { againMs: readonly number[]; lookMs: number; wakeMs: number; overMs: number; roomMs: number; nowMs: number }
 
 /** What this process knows of a thread's machine. All of it is found again after a restart. */
 interface Live {
@@ -150,7 +152,7 @@ export class FarThreads {
 
   constructor(private readonly host: FarThreadsHost) {
     this.arriving = new ArrivingPack(join(host.scratch, 'arriving'))
-    this.timing = { againMs: AGAIN_AFTER_MS, lookMs: LOOK_EVERY_MS, wakeMs: WAKE_WITHIN_MS, overMs: OVER_AFTER_MS, nowMs: NOW_AFTER_MS, ...host.timing }
+    this.timing = { againMs: AGAIN_AFTER_MS, lookMs: LOOK_EVERY_MS, wakeMs: WAKE_WITHIN_MS, overMs: OVER_AFTER_MS, roomMs: ROOM_AFTER_MS, nowMs: NOW_AFTER_MS, ...host.timing }
   }
 
   private now(): number {
@@ -223,6 +225,7 @@ export class FarThreads {
       th.line = line
     })
     if (isAsleep) this.fellAsleep(live)
+    if (line && !machine.line) for (const one of this.live.values()) this.restWhenOver(one)
     if (problem && !machine.problem) {
       const now = this.at(live)
       if (now) this.host.cannotStart(live.workspaceId, now.project, now.thread, seen)
@@ -831,6 +834,11 @@ export class FarThreads {
 
   // ─── The end of a machine ─────────────────────────────────────────────────
 
+  /** How long the machine of a finished thread stays while nobody uses it: shortly, while a thread waits for a place. */
+  private overMs(): number {
+    return this.known().some(({ machine }) => machine.line) ? Math.min(this.timing.roomMs, this.timing.overMs) : this.timing.overMs
+  }
+
   /** A finished thread that nobody uses gives its machine back: the disk stays for some hours, for whoever writes to it again. */
   private restWhenOver(live: Live): void {
     if (live.overTimer) clearTimeout(live.overTimer)
@@ -839,11 +847,11 @@ export class FarThreads {
     if (!at?.thread.machine?.id || !this.isOver(at.thread) || this.hasToWake(live)) return
     // Others may open its app, for which its machine starts: it sleeps until nobody may any more
     const shared = at.thread.machine.asleep && this.isShared(at.thread) ? Math.min(DAY_MS, Date.parse(at.thread.machine.sharedUntil!) - this.now()) : 0
-    const wait = Math.max(at.thread.resolvedAt ? (live.heldAt ?? 0) + Math.min(RESOLVED_AGAIN_MS, this.timing.overMs) - this.now() : Math.max(shared, live.usedAt + this.timing.overMs - this.now()), 0)
+    const wait = Math.max(at.thread.resolvedAt ? (live.heldAt ?? 0) + Math.min(RESOLVED_AGAIN_MS, this.timing.overMs) - this.now() : Math.max(shared, live.usedAt + this.overMs() - this.now()), 0)
     live.overTimer = setTimeout(() => {
       live.overTimer = undefined
       const now = this.at(live)
-      if (!now || !this.isOver(now.thread) || this.hasToWake(live) || !(now.thread.resolvedAt || this.now() - live.usedAt >= this.timing.overMs)) this.restWhenOver(live)
+      if (!now || !this.isOver(now.thread) || this.hasToWake(live) || !(now.thread.resolvedAt || this.now() - live.usedAt >= this.overMs())) this.restWhenOver(live)
       else if (!this.isShared(now.thread)) void this.end(live, 'over')
       else if (now.thread.machine?.asleep) this.restWhenOver(live)
       else void this.end(live, 'stop').then(() => { if (this.at(live)?.thread.machine?.asleep) this.restWhenOver(live) })
