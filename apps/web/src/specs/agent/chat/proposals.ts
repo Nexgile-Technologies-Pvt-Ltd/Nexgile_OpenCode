@@ -155,7 +155,7 @@ export function proposalLine(p: AgentChatProposal, t: T, inDepth = false): strin
       if (isChange(p)) return `${cardSentence(p, t)} ${p.change.why}`
       const what = t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
       // TRC-1: the files its text rests on; RUL-1: the lines of code; RUL-2: what was only concluded
-      return [what, ...(inDepth && p.documentType === 'feature' ? pageNumbers(p.markdown, t) : []), ...(p.sourceCount ? [t('specs.agent.chat.proposal.sources', { count: p.sourceCount })] : []), ...(p.evidenceCount ? [t('specs.agent.chat.proposal.evidence', { count: p.evidenceCount })] : []), ...(p.concludedCount ? [t('specs.agent.chat.proposal.concluded', { count: p.concludedCount })] : [])].join(' · ')
+      return [what, ...(inDepth && p.documentType === 'feature' ? pageNumbers(p.markdown, t) : []), ...(p.sourceCount ? [t('specs.agent.chat.proposal.sources', { count: p.sourceCount })] : []), ...(p.evidenceCount ? [t('specs.agent.chat.proposal.evidence', { count: p.evidenceCount })] : []), ...(p.concludedCount ? [t(p.evidenceCount ? 'specs.agent.chat.proposal.concluded' : 'specs.agent.chat.proposal.concludedUnnamed', { count: p.concludedCount })] : [])].join(' · ')
     }
     case 'rename':
       return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })

@@ -314,9 +314,12 @@ export function isAlike(x: string, y: string): boolean {
 
 const tokensOf = (text: string): Set<string> => new Set(text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu));
 
+/** "(REQ-APR-001, REQ-APR-002)" behind a question of a list: where it belongs, and nothing that it asks. */
+const BELONGS_TO = /\s*\((?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)?[,;\s]*)+\)\s*$/;
+
 /** The same question: the same words, whatever stands between them and in which order. One other word can make it another one: who takes back an approval does not say who takes back a rejection. */
 export function isSameQuestion(x: string, y: string): boolean {
-  const [a, b] = [tokensOf(x), tokensOf(y)];
+  const [a, b] = [x, y].map((text) => tokensOf(text.replace(BELONGS_TO, ''))) as [Set<string>, Set<string>];
   return a.size > 0 && a.size === b.size && a.isSubsetOf(b);
 }
 

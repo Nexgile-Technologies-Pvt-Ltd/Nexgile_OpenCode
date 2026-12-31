@@ -1,7 +1,7 @@
 /** DPH-5: what counts as an answer, what the two agents are asked, and what of their answers counts. */
 import { describe, expect, test } from 'bun:test'
 import { buildDepthFillPrompt, buildDepthFindPrompt, buildDepthLookPrompt, criterionText, parseDepthFill, parseDepthFind, parseDepthLook, type DepthGap, type FirstSaid } from '../depth-check.ts'
-import { isSameFinding, onOneSentence, partWith, wordsIn, type AskedCase, type DepthPage } from '../depth-shown.ts'
+import { isSameFinding, isSameQuestion, onOneSentence, partWith, wordsIn, type AskedCase, type DepthPage } from '../depth-shown.ts'
 
 const CASES: AskedCase[] = ['normal_way', 'wrong_input', 'limits', 'no_right', 'done_twice'].map((id) => ({ id, name: `Name of ${id}`, question: `What about ${id}?`, notNeeded: `Never ${id}.` }))
 const IDS = CASES.map((c) => c.id)
@@ -307,6 +307,11 @@ describe('the writer', () => {
     // one of an earlier check is asked again: its comment stays, with new answers
     const ours = { ...input, page: { ...input.page, questions: input.page.questions.map((q) => ({ ...q, isOurs: true })) } }
     expect(parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: [ask('G1', 'Who may approve on a Sunday?')] })}\n\`\`\``, ours)).toMatchObject([{ gap: 'G1', filled: { do: 'question' } }])
+  })
+  test('the same question, whatever stands behind it in a list; another word is another question', () => {
+    const q = 'Can a rejection be taken back, and by whom?'
+    expect([isSameQuestion(q, `${q} (REQ-APR-002)`), isSameQuestion(`${q} (REQ-APR-001, REQ-APR-002)`, 'can a rejection be taken back and by whom'), isSameQuestion(q, `${q} (AC-APR-002.4; REQ-APR-001)`)]).toEqual([true, true, true])
+    expect([isSameQuestion(q, 'Can an approval be taken back, and by whom?'), isSameQuestion(q, `${q} (within 24 hours)`), isSameQuestion('', '?'), isSameQuestion('(REQ-APR-001)', '(REQ-APR-002)')]).toEqual([false, false, false, false])
   })
   test('something left out or open that the page says or asks is closed by it; what is wrong with a criterion is not', () => {
     const at = { do: 'answered', where: 'R2.1', words: 'ask for a reason' }
