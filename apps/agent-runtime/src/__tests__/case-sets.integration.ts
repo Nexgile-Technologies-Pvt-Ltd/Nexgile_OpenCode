@@ -14,7 +14,7 @@ import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { type LetterOf, letterOf } from './many-letters.ts'
-import { answered, lettersIn, peopleOf, type People, QualityWorld } from './quality-world.ts'
+import { answered, letterFiles, lettersIn, peopleOf, type People, QualityWorld } from './quality-world.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -297,6 +297,38 @@ describe('which runs', () => {
     expect((await ask(people.olga, 'GET', `/case-sets?round=${round}`)).sets.map((one: { id: string }) => one.id)).toEqual([id])
     expect(await refused(people.olga, 'POST', '/case-sets/look', { round: { id: crypto.randomUUID() } })).toEqual([404, undefined])
     expect(await refused(people.olga, 'POST', '/case-sets', { id: crypto.randomUUID(), name: 'x', runs: all, plan: 'reasons' })).toEqual([400, 'plan'])
+  })
+
+  test('its judges of every test look in the tests at what the agent wrote, as they did in real work, and not at the end of the workflow', async () => {
+    // the workflow gives back the number of the letter and not the answer to it
+    const files = letterFiles('Be friendly.', { 'agent-package.yaml': 'format: nexgile.agents/v1\nname: short-letters\nversion: "1.0.0"\ntitle: Short letters\ndescription: Answers letters.\nowner: role:shop-lead\n' })
+    const change = (path: string, from: string, to: string) => files.set(path, new TextEncoder().encode(new TextDecoder().decode(files.get(path)!).replace(from, to)))
+    change('workflows/letter.yaml', 'output: { answer: "${steps.write.output.answer}" }', 'output: { number: "${input.number}" }')
+    change('workflows/letter.yaml', 'id: letter', 'id: short-letter')
+    change('tests/friendly.yaml', 'workflow: letter', 'workflow: short-letter')
+    files.set('workflows/short-letter.yaml', files.get('workflows/letter.yaml')!)
+    files.delete('workflows/letter.yaml')
+    change('judges/polite.yaml', 'of: "${output.answer}"\n', 'for: every_test\n')
+    change('judges/short.yaml', 'of: "${output.answer}"\n', 'for: every_test\n')
+    await lettersIn(program, files)
+    world.says = () => ({ level: 1, reason: 'It is rude.' })
+    const runs = await answered(program, people.olga, [letterOf(1, customer++).letter, letterOf(2, customer++).letter], 'finance', 'short-letter')
+    /** In the order of `runs`: a lot draws the order of the tests. */
+    const judgesOf = async (id: string): Promise<unknown[]> => {
+      const rows = await rowsOf(id)
+      return Promise.all(runs.map(async (one) => (valueOfFile('tests/x.yaml', new TextEncoder().encode((await openOne(id, rows.find(({ run }) => run === one).test)).open.file)) as any).expect.judges ?? null))
+    }
+    const before = await made(runs)
+    // nobody has judged them yet, so nobody knows where the judges look
+    expect(await judgesOf(before.set.id)).toEqual([null, null])
+    await ask(people.olga, 'DELETE', `/case-sets/${before.set.id}?revision=${before.set.revision}`, undefined, 204)
+    const round = (await ask(people.olga, 'POST', '/quality/rounds', { runs: [runs[0]], judges: [{ package: 'short-letters', judge: 'polite' }] }, 201)).id
+    await until('the round is over', async () => (await ask(people.olga, 'GET', `/quality/rounds/${round}`)).round.state === 'done')
+    await t.owner`insert into quality_days (area_id, day, package, agent, version, judged, score_sum) values ('finance', current_date - 3, 'short-letters', 'writer', '1.0.0', 1, 5)`
+    await t.owner`insert into quality_day_scores (area_id, day, package, agent, version, judge, title, judged, score_sum) values ('finance', current_date - 3, 'short-letters', 'writer', '1.0.0', 'judge:short', 'Is short', 1, 5)`
+    // a round says it of the run that it has judged, and the daily sample of every run of the agent
+    const [polite, short] = ['polite', 'short'].map((judge) => ({ judge, of: '${steps.write.output}' }))
+    expect(await judgesOf((await made(runs)).set.id)).toEqual([[polite, short], [short]])
   })
 
   test('the same number twice is one set, also at the same moment, and the number of somebody else is refused', async () => {

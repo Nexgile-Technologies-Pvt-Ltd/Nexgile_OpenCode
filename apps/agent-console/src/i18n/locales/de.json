@@ -5502,6 +5502,7 @@
   "caseTests.part.memory": "Was vorher bekannt war",
   "caseTests.part.others": "Was andere Pakete antworteten",
   "caseTests.part.recorded": "Was die Systeme antworteten",
+  "caseTests.part.said": "Was dazu gesagt wurde, als Notiz für Studio",
   "caseTests.recorded.gave": "Antwort:",
   "caseTests.recorded.refused": "Abgelehnt: {{why}}",
   "caseTests.replace": "Steht noch etwas von einem echten Menschen darin?",
