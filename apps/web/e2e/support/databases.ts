@@ -2,8 +2,9 @@
  * The databases that a chat can ask (WIS-4) on the local stack: the switch is off by default, so a test opens it for its own organisation. The database is a
  * made-up shop in the stack's own PostgreSQL (`apps/platform-api/scripts/dev-data-shop.ts`), which the platform asks as it asks any other.
  */
+import { randomUUID } from 'node:crypto'
 import { expect, type APIRequestContext } from '@playwright/test'
-import type { DataConnection, DataConnectionBody, DataConnectionPatch } from '@nexgile/platform-client'
+import type { DataConnection, DataConnectionBody, DataConnectionPatch, DataPage, DataPageBody } from '@nexgile/platform-client'
 import { platformScript, setFlag } from './admin.ts'
 import type { TestOrg } from './fixtures.ts'
 import { platformClient } from './platform.ts'
@@ -27,6 +28,8 @@ const script = (...args: string[]): Promise<string> => platformScript(['scripts/
 export async function openShop(name: string, { tables = 0 }: { tables?: number } = {}): Promise<Shop> {
   return { name, ...(JSON.parse(await script('make', name, '--tables', String(tables))) as Omit<Shop, 'name'>) }
 }
+/** The company with 12 tables and 40 questions beside the shop (WIS-5). */
+export const companyIn = ({ name }: Shop): Promise<string> => script('company', name)
 export const closeShop = ({ name }: Shop): Promise<string> => script('drop', name)
 /** Something in the shop changes, by whoever owns it. */
 export const inShop = ({ name }: Shop, statement: string): Promise<string> => script('sql', name, statement)
@@ -53,3 +56,18 @@ export async function ask(request: APIRequestContext, org: TestOrg, connectionId
   const { question, answer } = await platformClient(request).call('data.ask', { params: { orgId: org.id, connectionId }, body: { title, statement } })
   return { state: question.state, reason: question.reason, rows: answer?.rows ?? [] }
 }
+
+// ── answers that people keep (WIS-5) ──
+type Look = DataPageBody['look']
+const LOOK: Look = { question: 'How many?', unit: null, period: null, dataUntil: null, why: null, valueColumn: null, labelColumn: null, seriesColumn: null, row: 'last', checkColumn: null, checkedHow: null, because: null }
+/** What an agent would do in a chat: it asks, once more in a second way, and its answer is kept. */
+export async function keep(request: APIRequestContext, org: TestOrg, connectionId: string, { title, statement, second, look = {}, opensWith = 'again' }: { title: string; statement: string; second?: string; look?: Partial<Look>; opensWith?: 'again' | 'kept' }): Promise<DataPage> {
+  const client = platformClient(request)
+  const askOne = async (sql: string) => (await client.call('data.ask', { params: { orgId: org.id, connectionId }, body: { title, statement: sql } })).question.id
+  const [asked, checked] = [await askOne(statement), second === undefined ? null : await askOne(second)]
+  const { page, no } = await client.call('data.keepPage', { params: { orgId: org.id }, body: { id: randomUUID(), title, opensWith, asked, checked, look: { ...LOOK, question: title, because: second === undefined ? 'There is no second table that has it.' : null, ...look }, notes: [] } })
+  if (!page) throw new Error(`it was not kept: ${no?.message}`)
+  return page
+}
+/** So many more pages like the first one. */
+export const keepMore = (connectionId: string, pages: number): Promise<string> => script('pages', connectionId, String(pages))

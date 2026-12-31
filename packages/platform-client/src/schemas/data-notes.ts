@@ -47,7 +47,8 @@ export const DataNote = z.strictObject({
 })
 export type DataNote = z.infer<typeof DataNote>
 
-const Words = z.string().trim().refine(isOneLine, { message: 'must be one line' }).refine(noBidiControls, { message: 'must not contain bidirectional control characters' })
+/** Two spaces in a word are a slip of the finger, and no other word. */
+const Words = z.string().trim().overwrite((text) => text.replace(/[ \t\u00a0]+/g, ' ')).refine(isOneLine, { message: 'must be one line' }).refine(noBidiControls, { message: 'must not contain bidirectional control characters' })
 export const DataNoteText = Words.pipe(z.string().min(1).max(DATA_NOTE_LIMITS.noteChars))
 export const DataNoteTerm = Words.pipe(z.string().min(1).max(DATA_NOTE_LIMITS.termChars))
 const Chosen = Name.refine(noBidiControls, { message: 'must not contain bidirectional control characters' })

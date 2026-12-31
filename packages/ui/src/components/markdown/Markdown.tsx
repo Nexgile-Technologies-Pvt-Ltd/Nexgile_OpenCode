@@ -17,6 +17,7 @@ import { MarkdownMermaidBlock } from './LazyMarkdownMermaidBlock'
 import { isInlineVisualKind } from '@nexgile/shared/artifact-types/inline-visual'
 import { MarkdownInlineVisualBlock } from './MarkdownInlineVisualBlock'
 import { MarkdownDataAnswerBlock } from './MarkdownDataAnswerBlock'
+import { MarkdownDataPageBlock } from './MarkdownDataPageBlock'
 import { MarkdownDatatableBlock } from './MarkdownDatatableBlock'
 import { MarkdownSpreadsheetBlock } from './MarkdownSpreadsheetBlock'
 import { MarkdownHtmlBlock } from './MarkdownHtmlBlock'
@@ -391,6 +392,10 @@ function createComponents(
           if (match?.[1] === 'data-answer') {
             return wrapBlock('data-answer', code, <MarkdownDataAnswerBlock code={code} className="my-2" />, props.node?.position)
           }
+          // A page with such an answer that somebody kept (WIS-5)
+          if (match?.[1] === 'data-page') {
+            return wrapBlock('data-page', code, <MarkdownDataPageBlock code={code} className="my-2" />, props.node?.position)
+          }
           // Spreadsheet code blocks → Excel-style grid
           if (match?.[1] === 'spreadsheet') {
             return wrapBlock('spreadsheet', code, <MarkdownSpreadsheetBlock code={code} className="my-2" />, props.node?.position)
@@ -540,6 +545,10 @@ function createComponents(
         // The card of an answer to a question about data (WIS-5)
         if (match?.[1] === 'data-answer') {
           return wrapBlock('data-answer', code, <MarkdownDataAnswerBlock code={code} className="my-2" />, props.node?.position)
+        }
+        // A page with such an answer that somebody kept (WIS-5)
+        if (match?.[1] === 'data-page') {
+          return wrapBlock('data-page', code, <MarkdownDataPageBlock code={code} className="my-2" />, props.node?.position)
         }
         // Spreadsheet code blocks → Excel-style grid
         if (match?.[1] === 'spreadsheet') {

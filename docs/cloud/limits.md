@@ -145,7 +145,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `data.openPage` (POST /api/v1/orgs/:orgId/data-pages/:pageId/answers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.page` (GET /api/v1/orgs/:orgId/data-pages/:pageId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.pages` (GET /api/v1/orgs/:orgId/data-pages) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
-| `data.places` (GET /api/v1/orgs/:orgId/data-pages/:pageId/places) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.places` (GET /api/v1/orgs/:orgId/data-places) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.question` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions/:questionId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.questions` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `data.sendNow` (POST /api/v1/orgs/:orgId/data-pages/:pageId/schedules/:scheduleId/runs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |

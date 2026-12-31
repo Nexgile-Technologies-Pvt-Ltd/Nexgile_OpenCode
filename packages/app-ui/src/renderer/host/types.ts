@@ -10,6 +10,7 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
+import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import type { ComponentType, ReactNode } from 'react'
 import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
@@ -317,6 +318,13 @@ export interface HostDatabases {
   useIsOffered(): boolean
   /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
   Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
+  /**
+   * WIS-5: what can be done with an answer in a chat, in its card: keep it as a page, ask it by the clock, ask it again. `onKept` makes a creation of the page in this
+   * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
+   */
+  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null }>
+  /** WIS-5: a page that somebody kept, which asks the database with the rights of whoever reads it. */
+  KeptPage: ComponentType<{ pageId: string; title: string }>
 }
 
 /**

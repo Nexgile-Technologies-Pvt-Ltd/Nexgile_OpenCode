@@ -11,6 +11,7 @@
     "./chat": "./src/components/chat/index.ts",
     "./artifacts/registry": "./src/components/artifacts/renderer-registry.ts",
     "./charts": "./src/components/charts/index.ts",
+    "./data-answer": "./src/components/data-answer/index.ts",
     "./figures": "./src/components/figures/index.ts",
     "./artifacts/renderers/design": "./src/components/artifacts/renderers/design.tsx",
     "./artifacts/renderers/sheet": "./src/components/artifacts/renderers/sheet.tsx",

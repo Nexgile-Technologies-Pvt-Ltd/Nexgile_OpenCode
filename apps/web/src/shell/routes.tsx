@@ -66,6 +66,7 @@ export type ShellRouteName =
   | 'searches'
   | 'incidents'
   | 'wiki'
+  | 'dataAnswers'
   | 'pullRequests'
   | 'connectChat'
   | 'orgSettingsHome'
@@ -129,6 +130,7 @@ const SecurityPage = lazy(withCoworkStrings(i18n, () => import('../cloud/securit
 const SearchesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/searches/SearchesPage')))
 const IncidentsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/incidents/IncidentsPage')))
 const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPage')))
+const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/AnswersPage')))
 const ConnectChatPage = lazy(withCoworkStrings(i18n, () => import('../cloud/chat-programs/ConnectChatPage')))
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
@@ -262,6 +264,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'incidents', pattern: '/o/:orgSlug/agents/incidents/*', page: IncidentsPage, signIn: true, area: 'agents', flag: 'cloud.incident_agent', flagOffByDefault: true },
   // WIS-3: the wikis of the repositories, one of them, and one of its pages (docs/cloud/repository-wiki.md)
   { name: 'wiki', pattern: '/o/:orgSlug/agents/wiki/*', page: WikiPage, signIn: true, area: 'agents', flag: 'cloud.repository_wiki', flagOffByDefault: true },
+  // WIS-5: the answers about data that people kept, and one of them (docs/cloud/data-questions.md)
+  { name: 'dataAnswers', pattern: '/o/:orgSlug/agents/data/*', page: AnswersPage, signIn: true, area: 'agents', flag: 'cloud.data_agent', flagOffByDefault: true },
   // PRQ-4: the open pull requests of the connected repositories, and a page to read one of them (docs/cloud/read-pull-requests.md)
   { name: 'pullRequests', pattern: '/o/:orgSlug/agents/pull-requests/*', page: PullRequestsPage, signIn: true, area: 'agents', flag: 'cloud.pull_request_page', flagOffByDefault: true },
   // DOR-4: the link that the bot of a chat program sends into somebody's own chat. Its secret stands behind `#`

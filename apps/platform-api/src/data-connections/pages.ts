@@ -135,7 +135,7 @@ export async function scheduleById(tx: OrgTx, id: string, { lock = false } = {})
   return row ? { ...row } : null
 }
 export async function schedulesOf(tx: OrgTx, pageId: string, personId: string): Promise<ScheduleRow[]> {
-  const rows = await tx.named('data.schedules')<ScheduleRow>`select ${scheduleColumns(tx)} from data_schedules s where s.org_id = ${tx.orgId} and s.page_id = ${pageId} and s.person_id = ${personId} order by s.id`
+  const rows = await tx.named('data.schedules')<ScheduleRow>`select ${scheduleColumns(tx)} from data_schedules s where s.org_id = ${tx.orgId} and s.page_id = ${pageId} and s.person_id = ${personId} order by s.created_at, s.id`
   return rows.map((row) => ({ ...row }))
 }
 export async function countSchedules(tx: OrgTx, pageId: string, personId: string): Promise<{ ofPage: number; ofPerson: number }> {

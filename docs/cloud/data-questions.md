@@ -52,6 +52,23 @@ Each person orders this for themselves, and only they see and change it. The ans
 - A channel or a chat that is not there any more stops the schedule, and the person is told in the app.
 - Whoever switches the feature off stops all of it. A time that was more than 12 hours ago when it is on again is left out and not caught up.
 
+## Where it is in the app
+
+| Where | What |
+|---|---|
+| The card in a chat | **Keep as a page**, **Each Monday at 8** and **Ask again**. After an answer is kept, **Open the page** stands there. |
+| Beside the chat, "Databases" | The database that the chat asks, what was asked before, and the notes on its tables with **Add**. |
+| Cowork, **Kept answers** (`/o/<organisation>/agents/data`) | All pages of the databases that you may ask, the newest answer first, with a search over titles. |
+| The page of an answer (`/o/<organisation>/agents/data/<page>`) | The answer of now, the statement, your schedules, and for whoever kept it **Change** and **Delete**. |
+| The page of a connected database | Its notes, with a search, for whoever may ask it. |
+
+- **One answer is one page of each person.** Whoever presses "Keep as a page" twice, or keeps an answer after they asked it again, has the same page.
+- A page that is kept from a chat also stands among the creations of the workspace. There it holds only which page it is, never a number: whoever opens the creation sees what
+  they may see of the page, and nothing of it when they may not ask the database. The small picture of the creation asks nothing. The desktop app says that the page is
+  opened in the web app.
+- **Ask again** in a chat shows the answer of now in the card of whoever pressed it. The chat of the others is not changed by it.
+- Somebody with view-only access sees the cards of a chat, and has none of the three buttons.
+
 ## Notes on tables and words
 
 A note is one sentence about a table, or about a word that people use:
