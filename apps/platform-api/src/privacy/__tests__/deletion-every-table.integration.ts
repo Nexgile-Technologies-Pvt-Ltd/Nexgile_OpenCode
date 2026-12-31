@@ -102,7 +102,7 @@ beforeAll(async () => {
     runners: { provider: null, machines: null, kick: async () => {}, transferAgentWorkspace: async () => {}, config: config.runners },
     storageDeletion: { deleteForUser: nothing, deleteForOrg: nothing, deleteForWorkspace: nothing },
     keys: { deleteOrgSecrets: async () => 0, deleteWorkspaceSecrets: async () => 0 },
-    git: { signer: { jwt: async () => 'made-up' }, client: { request: async () => ({}) } },
+    git: { signer: { jwt: async () => 'made-up', auth: async () => ({ kind: 'jwt', jwt: 'made-up', again: async () => null }) }, client: { request: async () => ({}) } },
   } as unknown as DeletionDeps
 })
 afterAll(async () => {

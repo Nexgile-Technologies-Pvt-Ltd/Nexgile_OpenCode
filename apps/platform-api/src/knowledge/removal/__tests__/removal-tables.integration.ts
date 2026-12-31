@@ -201,6 +201,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each and who has one open, and how far an organisation lets its people share': `previews preview_passes preview_guest_passes preview_rules`,
   'the copy of a chat that people of a workspace share with others, encrypted, only for as long as they share it, and with whom: what a chat says is in its workspace, where the report names it':
     `shared_chats shared_chat_people shared_chat_entries shared_chat_files shared_chat_words shared_chat_rules`,
+  'the computers whose folders their people let their chats use: the name of each, never a folder or a file of it, and how far an organisation lets that go': `computers computer_rules`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
   'the whole copies of its database by when and how much, never what is in one, each time that one was brought back and why, its versions, and its exports': `studio_hosted_copies studio_hosted_restores studio_hosted_updates studio_hosted_exports`,
