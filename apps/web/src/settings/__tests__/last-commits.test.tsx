@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement, Fragment } from 'react'
-import { AgentCommit, COMMIT_BOT_REASONS } from '@nexgile/platform-client'
+import { AgentCommit, COMMIT_BOT_REASONS, COMMIT_SIGNATURES, SIGNATURE_DOUBTS } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { authorWords, commitColumns } from '../LastCommitsPanel'
 
@@ -24,7 +24,7 @@ const commit = (over: Partial<AgentCommit> = {}): AgentCommit => AgentCommit.par
   chat: { sessionId: 'chat/1', title: 'Voucher makes the total 0.00' },
   ...over,
 })
-const row = (one: AgentCommit) => render(createElement(Fragment, null, commitColumns('acme-dev', NOW, t).map(column => createElement('div', { key: column.key }, column.cell(one)))))
+const row = (one: AgentCommit, isSigning = false) => render(createElement(Fragment, null, commitColumns('acme-dev', NOW, t, isSigning).map(column => createElement('div', { key: column.key }, column.cell(one)))))
 
 describe('a row of the last commits', () => {
   test('has the chat with its link, the commit with its page, and the person', () => {
@@ -65,5 +65,18 @@ describe('a row of the last commits', () => {
     const html = row(commit({ chat: { sessionId: 'c', title: '<img src=x onerror=alert(1)>' }, person: { id: '0199c0de-0000-7000-8000-000000000002', name: '<b>E</b>' } }))
     expect(html).not.toContain('<img')
     expect(html).not.toContain('<b>')
+  })
+
+  test('says how it stands with its signature, and why a server does not call it verified, only while commits are signed (PRQ-7)', () => {
+    const last = (key: string) => en(`web.settings.git.lastCommits.${key}`)
+    expect(commitColumns('acme-dev', NOW, t).map(column => column.key)).toEqual(['chat', 'commit', 'author'])
+    expect(commitColumns('acme-dev', NOW, t, true).map(column => column.header)).toEqual(['Thread', 'Commit', 'Author', 'Signed'])
+    expect(row(commit({ signature: 'verified' }))).not.toContain('data-signed')
+    const said = COMMIT_SIGNATURES.map(signature => /data-signed="([^"]+)">([^<]+)</.exec(row(commit({ signature, doubt: null }), true))!.slice(1))
+    expect(said).toEqual([['signed', 'Signed'], ['verified', 'Verified'], ['unverified', 'Not verified']])
+    // one of before the key, and one that somebody made without it
+    expect(textOf(row(commit({ signature: null }), true))).toContain(last('signature.none'))
+    for (const doubt of SIGNATURE_DOUBTS) expect(row(commit({ signature: 'unverified', doubt }), true)).toContain(`data-commit-doubt="${doubt}"`)
+    expect(row(commit({ signature: 'verified', doubt: null }), true)).not.toContain('data-commit-doubt')
   })
 })

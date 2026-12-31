@@ -5,7 +5,7 @@
  *
  * A choice is saved at once. One that takes something away asks first: with our bot every linked account is unlinked, and with the
  * person beside it our access to them is deleted. Under a choice with a name of people stands how they sign in at the servers that are
- * not GitHub (`GitSignInsPanel.tsx`), and the last commits with the name that each has (`LastCommitsPanel.tsx`).
+ * not GitHub (`GitSignInsPanel.tsx`). The page shows the last commits with the name that each has under it (`LastCommitsPanel.tsx`).
  */
 import { useEffect, useId, useState } from 'react'
 import { ArrowUpRight, UserPen } from 'lucide-react'
@@ -23,7 +23,6 @@ import { SettingsCard } from './components/SettingsCard'
 import { SettingsLoading } from './components/SettingsLoading'
 import { SettingsSwitch } from './components/SettingsSwitch'
 import { GitSignInsPanel } from './GitSignInsPanel'
-import { LastCommitsPanel } from './LastCommitsPanel'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
@@ -51,7 +50,13 @@ const problemOf = (error: unknown): SettingsProblem => {
   return problem
 }
 
-export function CommitNamesPanel({ canEdit, connections }: { canEdit: boolean; /** How many Git connections the page shows. */ connections: number }) {
+export function CommitNamesPanel({ canEdit, connections, onNames }: {
+  canEdit: boolean
+  /** How many Git connections the page shows. */
+  connections: number
+  /** Whether a person's name stands on commits, so that there are commits to show. */
+  onNames(hasNames: boolean): void
+}) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const [commits, setCommits] = useState<Commits | null>(null)
@@ -63,6 +68,7 @@ export function CommitNamesPanel({ canEdit, connections }: { canEdit: boolean; /
   const [round, setRound] = useState(0)
   const params = { orgId: org.orgId }
   const hasNames = commits !== null && commits.identity !== 'bot'
+  useEffect(() => { onNames(hasNames) }, [hasNames, onNames])
 
   useEffect(() => {
     let isCurrent = true
@@ -123,7 +129,6 @@ export function CommitNamesPanel({ canEdit, connections }: { canEdit: boolean; /
       />
       {/* nobody signs in anywhere while everything is our bot's */}
       {canEdit && hasNames && hasRoute('git.signIns.list') && <GitSignInsPanel connections={connections} onPeople={readAgain} />}
-      {canEdit && hasNames && hasRoute('git.commits.list') && <LastCommitsPanel />}
       {asks && (
         <ConfirmDialog
           name="commit-names"

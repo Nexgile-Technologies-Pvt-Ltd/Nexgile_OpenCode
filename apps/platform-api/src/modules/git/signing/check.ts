@@ -6,7 +6,8 @@
  *   is touched, and no pull request is opened.
  * - The branch is `nexgile/signing-check-<seconds>-<random>`. When the service ends in the middle, the next check of the repository
  *   deletes what is left of it after ten minutes.
- * - The answer is kept with the key and shown on the page, until somebody checks again or commits of workspaces say more (jobs.ts).
+ * - What the server says of the key is kept with it and shown on the page, until somebody checks again or commits of workspaces say more
+ *   (jobs.ts). That a branch was refused or nobody answered is told once: it says nothing about the key.
  */
 import { randomBytes } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
@@ -64,7 +65,7 @@ export async function checkSigning(deps: AppDeps, who: Who, ask: { keyId: string
   await db.withOrg(
     orgId,
     async (tx) => {
-      await keepCheck(tx, key, repository.baseUrl, check)
+      if (check.result !== 'refused' && check.result !== 'away') await keepCheck(tx, key, repository.baseUrl, check)
       await deps.auditSink.record(
         {
           action: 'git.signing_checked', orgId, actor: { type: 'user', id: who.userId }, target: { type: 'commit_signing_key', id: key.id }, outcome: 'success',

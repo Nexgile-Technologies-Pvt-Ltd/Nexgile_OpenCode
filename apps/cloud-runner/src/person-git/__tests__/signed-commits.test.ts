@@ -58,6 +58,7 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
   let asked: Array<RunnerSignRequest>
   let refused: SignRefusal[]
   let renewed: number
+  let settingsAsked: number
   let told: RunnerEventEntry[]
   let waitMs: number
   let git: PersonGitSessions
@@ -83,6 +84,7 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
       }
       if (isOld) throw new PlatformApiError(route, 404, 'not_found', 'not found')
       if (route === 'commit-signing') {
+        settingsAsked++
         const servers = !organisation && !own ? [] : [
           { provider: 'github', host: 'github.com', baseUrl: 'https://github.com', repositories: [{ id: SHOP, fullName: 'acme/shop', cloneUrl: 'https://github.com/acme/shop.git' }], person: own ? { name: own.name, email: own.email } : null },
           { provider: 'generic', host: 'git.acme.test', baseUrl: 'https://git.acme.test', repositories: [{ id: BILLING, fullName: 'team/billing', cloneUrl: 'https://git.acme.test/team/billing.git' }], person: null },
@@ -186,7 +188,7 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
     before = []
     asked = []
     refused = []
-    renewed = 0
+    renewed = settingsAsked = 0
     told = []
     waitMs = 60_000
     places = {}
@@ -516,6 +518,26 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
       // and what the runner itself commits, and another session that began before
       expect((await run(await git.ownEnv({}), folder, 'git', 'commit', '-q', '--allow-empty', '-m', 'Own')).code).toBe(0)
       expect((await log(folder))[0]).toEqual(signedBy(next))
+    })
+    test('the first one signs from the next message on, also seconds after the last one', async () => {
+      organisation = null
+      await session('s1')
+      const folder = checkout()
+      await commit('s1', folder)
+      git.turnEnded('s1')
+      organisation = held(SIGNER)
+      clock += 3_000
+      const before = settingsAsked
+      await session('s1')
+      // it asks for the person and for nobody, not once for each file that it writes
+      expect(settingsAsked - before).toBeLessThanOrEqual(2)
+      await commit('s1', folder)
+      expect((await log(folder)).map((one) => one.mark)).toEqual(['G', 'N'])
+      // and with a key an answer holds as long as any other
+      clock += 3_000
+      const asks = settingsAsked
+      await session('s1')
+      expect(settingsAsked).toBe(asks)
     })
     test('it is taken away, or the switch goes off, while a turn runs: then it is as before', async () => {
       await session('s1')

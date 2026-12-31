@@ -83,7 +83,7 @@ export interface FakeGithubHelpers {
    */
   openPullRequestsFrom(repo: string, branch: string): Promise<Array<{ number: number; state: string; head: { ref: string }; base: { ref: string }; user: { login: string } }>>
   /** `GET /repos/:owner/:repo/commits?sha=<branch>`: the commits of a branch, newest first. */
-  commits(repo: string, branch: string): Promise<Array<{ sha: string; commit: { message: string; author: { name: string; email: string }; committer: { name: string; email: string } } }>>
+  commits(repo: string, branch: string): Promise<Array<{ sha: string; commit: { message: string; author: { name: string; email: string }; committer: { name: string; email: string }; verification: { verified: boolean; reason: string } } }>>
   /** `GET /repos/:owner/:repo/pulls/:number/files`: the files a pull request changes. */
   pullRequestFiles(repo: string, number: number): Promise<Array<{ filename: string; status: string; additions: number; deletions: number }>>
   /** The comments beside the lines of a pull request, and the answers under them (PRQ-1). */
