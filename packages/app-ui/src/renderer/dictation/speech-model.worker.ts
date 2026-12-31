@@ -12,7 +12,8 @@ if (onnx?.wasm) onnx.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, self.location.
 
 const model = new SpeechModel()
 const say = (reply: SpeechReply) => self.postMessage(reply)
-const threads = self.crossOriginIsolated ? Math.max(1, Math.min(8, Math.floor(navigator.hardwareConcurrency / 2) || 1)) : 1
+// Only an isolated page has it, and the desktop app's window
+const threads = typeof SharedArrayBuffer === 'function' ? Math.max(1, Math.min(8, Math.floor(navigator.hardwareConcurrency / 2) || 1)) : 1
 
 self.onmessage = async ({ data }: MessageEvent<SpeechCall>) => {
   try {

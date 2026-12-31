@@ -80,7 +80,7 @@ async function madeUpModel(page: Page): Promise<string[]> {
         if (type === 'load') {
           port.postMessage({ id, type: 'progress', loaded: 40, total: 80 })
           const kept = await caches.open('nexgile-dictation-models')
-          await Promise.all(Object.keys(request.addresses).map((sum) => kept.put('/dictation-model/' + sum, new Response('made up'))))
+          await Promise.all(Object.keys(request.addresses).map((sum) => kept.put('https://dictation-model.invalid/' + sum, new Response('made up'))))
           return port.postMessage({ id, type: 'done' })
         }
         const bytes = new Uint8Array(request.samples.buffer, request.samples.byteOffset, request.samples.byteLength)
