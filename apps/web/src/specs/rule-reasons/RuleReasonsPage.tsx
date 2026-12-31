@@ -197,7 +197,7 @@ function Head({ reasons, canCompare, busy, onCompare, onReport }: { reasons: Rul
   const count = reasons.rules.all - reasons.rules.waiting
   return (
     <div className="reasons-head">
-      <p data-reasons-compared={count}>{things === '' ? (reasons.check?.state === 'reading' ? null : t('specs.ruleReasons.comparedNothing')) : t(reasons.wishes.tickets + reasons.wishes.requests + reasons.wishes.changes === 1 ? 'specs.ruleReasons.comparedOne' : 'specs.ruleReasons.compared', { things, count, number: formatNumber(count, { locale }) })}</p>
+      <p data-reasons-compared={count}>{things === '' ? (reasons.check?.state === 'reading' ? null : t('specs.ruleReasons.comparedNothing')) : count === 0 && isAtWork(reasons.check) ? null : t(reasons.wishes.tickets + reasons.wishes.requests + reasons.wishes.changes === 1 ? 'specs.ruleReasons.comparedOne' : 'specs.ruleReasons.compared', { things, count, number: formatNumber(count, { locale }) })}</p>
       <div>
         {canCompare && !isAtWork(reasons.check) && <SecondaryButton className="gap-2" disabled={busy !== null} onClick={onCompare} data-reasons-compare=""><RefreshCw aria-hidden="true" className="size-4 shrink-0" />{t('specs.ruleReasons.compare.again')}</SecondaryButton>}
         <SecondaryButton className="gap-2" disabled={busy !== null} onClick={onReport} data-reasons-report=""><Download aria-hidden="true" className="size-4 shrink-0" />{t(busy === 'report' ? 'specs.ruleReasons.reportBusy' : 'specs.ruleReasons.report')}</SecondaryButton>
@@ -266,7 +266,7 @@ function Around<T, P extends { items: readonly T[]; nextCursor: string | null }>
         <h2 ref={heading} id="reasons-heading" tabIndex={-1} className="text-label-lg font-semibold outline-none">{title}</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isPart && <SecondaryButton onClick={onAll} data-reasons-all="">{t('specs.ruleReasons.show.all')}</SecondaryButton>}
-          <input type="search" className={`${SPECS_FIELD} w-56 max-w-full`} aria-label={searchLabel} placeholder={searchLabel} value={typed} maxLength={200} onChange={(event) => setTyped(event.target.value)} data-reasons-search="" />
+          <input type="search" className={`${SPECS_FIELD} !w-60 max-w-full`} aria-label={searchLabel} placeholder={searchLabel} value={typed} maxLength={200} onChange={(event) => setTyped(event.target.value)} data-reasons-search="" />
         </div>
       </div>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.ruleReasons.loading')} />}

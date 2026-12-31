@@ -44,10 +44,17 @@
   .reasons-columns[data-beside] { grid-template-columns: minmax(0, 1fr) minmax(0, 38%); }
   .reasons-card { position: sticky; top: .75rem; max-height: calc(100dvh - 6rem); overflow-y: auto; }
 }
+/* Just wide enough for both: the words of a rule need the room more than its bar does */
+@container (min-width: 60rem) and (max-width: 71.99rem) {
+  .reasons-columns[data-beside] { grid-template-columns: minmax(0, 1fr) minmax(0, 34%); }
+  .reasons-columns[data-beside] .reasons-fit { width: 4.75rem; }
+  .reasons-columns[data-beside] .reasons-bar { flex-basis: 2.25rem; }
+}
 
 .reasons-table { width: 100%; border-collapse: collapse; text-align: start; font-size: var(--fs-label-sm); }
 .reasons-table :is(th, td) { padding: .4375rem .5rem; text-align: start; vertical-align: middle; }
 .reasons-table th { color: var(--text-secondary); font-weight: 500; }
+.reasons-table .reasons-rule { width: 44%; }
 .reasons-table :is(th, td).reasons-why { min-width: 8.5rem; }
 .reasons-table tr { border-block-end: 1px solid var(--border); }
 .reasons-table tbody tr { scroll-margin-block: 1rem 6rem; }
