@@ -499,6 +499,8 @@ export const scriptLimits: Phrase = (value, say) => {
   const limits = { ...USUAL_SCRIPT_LIMITS, ...fieldsOf(value) }
   return say.t('studio.canvas.scriptLimits', { time: seconds(limits.seconds, say), memory: megabytes(limits.memory_mb, say) })
 }
+/** In which language a judge that is a program of the package is written (EVA-5). */
+export const languageOfJudge: Phrase = (value, say) => scriptLanguage(fieldsOf(value).language, say)
 /** In which a script is written, or how the numbers and dates of a file are. */
 export const languageOf: Phrase = (value, say) => (isScriptLanguage(value) || typeof value !== 'string' ? scriptLanguage(value, say) : formatLanguageName(value))
 /** The columns of a table that a step writes: the heading of each one, and the field when that has another name. */

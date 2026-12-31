@@ -27,6 +27,7 @@ import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } fr
 import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
+import { SCRIPT_LANGUAGES, type ScriptLanguage, type ScriptLimits, USUAL_SCRIPT_LIMITS } from './script-words.ts'
 import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TIME_OR_DURATION_PATTERN, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type Json, type Money } from './values.ts'
 import { SiteSchema } from './web.ts'
 import { type Workbench, WorkbenchSchema } from './workbench.ts'
@@ -125,14 +126,6 @@ export interface FileTable {
 export type DataResult = string | { value: string; schema: DataSchema } | { each: string; fields: Record<string, string>; only?: true } | ({ rows_of: string } & FileTable)
 /** Reshapes what is there: joins lists, groups them, turns dates and numbers into another form. It reads and changes nothing outside. */
 export interface DataStep extends Failing { kind: 'data'; results: Record<string, DataResult> }
-/** The languages of the programs that a package can bring. Each is a part of the package: `scripts/<id>.py` and `scripts/<id>.js`. */
-export const SCRIPT_LANGUAGES = ['python', 'javascript'] as const
-export type ScriptLanguage = (typeof SCRIPT_LANGUAGES)[number]
-/** Whether a part of a package, or what a step says, is one of them. */
-export const isScriptLanguage = (name: unknown): name is ScriptLanguage => (SCRIPT_LANGUAGES as readonly unknown[]).includes(name)
-export interface ScriptLimits { seconds?: number; memory_mb?: number }
-/** What a script may have when its step says nothing. */
-export const USUAL_SCRIPT_LIMITS = { seconds: 10, memory_mb: 256 } as const satisfies Required<ScriptLimits>
 /** A short program of the package, in a sealed box: no network, no secret, no file. It gives a result and changes nothing outside. */
 export interface ScriptStep extends Failing {
   kind: 'script'

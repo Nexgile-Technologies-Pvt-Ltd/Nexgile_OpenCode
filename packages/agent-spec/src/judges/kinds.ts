@@ -43,7 +43,7 @@ const NOT_ONE_CALL: ReadonlySet<JudgeCheck['kind']> = new Set(['tool', 'order', 
 const OF_TALKS: ReadonlySet<JudgeCheck['kind']> = new Set(['tool', 'order', 'failures', 'repeats', 'time'])
 const OF_CALLS: ReadonlySet<JudgeCheck['kind']> = new Set(['failures', 'time'])
 
-type File = Pick<PackageJudge, 'ready' | 'check' | 'sees' | 'real_work'>
+type File = Pick<PackageJudge, 'ready' | 'check' | 'code' | 'sees' | 'real_work'>
 
 /** All that it could look at, whatever its file says. */
 export function ableKinds({ ready, check }: Pick<File, 'ready' | 'check'>): readonly WorkKind[] {

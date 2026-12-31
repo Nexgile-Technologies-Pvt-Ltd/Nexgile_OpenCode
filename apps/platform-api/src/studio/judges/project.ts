@@ -83,13 +83,14 @@ async function pricesOfRoles(tx: OrgTx): Promise<Prices> {
 /** What a judge costs when it looks at the answers of 100 runs: as it was measured, or about, by what the others cost, or by the price of the model that a Runtime has for it. */
 function costOfHundred(looks: ReadonlyMap<string, number>, { judges, last }: Judging, prices: Prices, id: ReadyJudgeId): StudioJudgeProposal['cost'] {
   const { version, judge } = readyOf(id)!
-  if (judge.kind === 'program') return { usd: '0.000000', isAbout: false }
+  // a program costs nothing
+  if (judge.kind !== 'model') return { usd: '0.000000', isAbout: false }
   const measured = looks.get(`${id}:${version}`)
   if (measured !== undefined) return { usd: (measured * 100).toFixed(6), isAbout: false }
   const known = [
     ...READY.flatMap((one) => {
       const [each, other] = [looks.get(`${one.id}:${one.version}`), readyOf(one.id)!.judge]
-      return each === undefined || other.kind === 'program' ? [] : [{ judge: other, each }]
+      return each === undefined || other.kind !== 'model' ? [] : [{ judge: other, each }]
     }),
     ...judges.flatMap(({ name, file }) => {
       const other = file && judgeOf(file)

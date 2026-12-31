@@ -1,8 +1,10 @@
 /**
  * The script of a step in its box (SBX-2). The program is the text of the package itself, with a few lines of ours below it that read the
- * input, call "run" and write down what it gives. So a line in an error is the line of the file, and the record shows what a person has written.
+ * input, call "run" (of a judge: "judge", EVA-5) and write down what it gives. So a line in an error is the line of the file, and the record shows what a person has written.
  */
 import { type DataSchema, fitData, type ScriptLanguage } from '@nexgile/agent-spec/schema'
+import { MARK_FIELDS } from '@nexgile/agent-spec/judges'
+import type { FunctionName } from '@nexgile/agent-spec/scripts'
 import type { BoxFile, Json, JsonObject, Problem } from '../contracts/index.ts'
 import { type CodeAnswer, type FileOut, inBytes, problemOf } from './call.ts'
 
@@ -21,7 +23,7 @@ type Kept = { result: Json } | { problem: string } | { nothing: true }
 const DEEPEST = 64
 
 /** Everything is taken from the language itself: a script may call something of its own `list` or `open`. */
-const PYTHON = `
+const python = (call: string): string => `
 
 def _give_result_of_run():
     import asyncio, builtins as b, datetime, decimal, inspect, io, json, math
@@ -70,7 +72,7 @@ def _give_result_of_run():
 
     with io.open("${INPUT_FILE}", encoding="utf-8") as file:
         given = json.load(file)
-    result = run(given)
+    result = ${call}
     if inspect.isawaitable(result):
         async def wait():
             return await result
@@ -87,7 +89,7 @@ def _give_result_of_run():
 _give_result_of_run()
 `
 
-const JAVASCRIPT = `
+const javascript = (call: string): string => `
 ;export {}
 await (async () => {
   const { readFileSync, writeFileSync } = await import('node:fs')
@@ -109,7 +111,8 @@ await (async () => {
     if (value[Symbol.iterator] || (above !== null && above !== Object.prototype && Object.keys(value).length === 0)) no('type')
     return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([name, item]) => [plain(name, path), plain(item, [...path, name])]))
   }
-  const result = await run(JSON.parse(readFileSync('${INPUT_FILE}', 'utf8')))
+  const given = JSON.parse(readFileSync('${INPUT_FILE}', 'utf8'))
+  const result = await ${call}
   let written
   try {
     written = { result: plain(result, []) }
@@ -121,8 +124,13 @@ await (async () => {
 })()
 `
 
+/** A judge gets what it sees, and its own values by their names. */
+const CALLS: Readonly<Record<FunctionName, Record<ScriptLanguage, string>>> = {
+  run: { python: python('run(given)'), javascript: javascript('run(given)') },
+  judge: { python: python('judge(given["seen"], **given["values"])'), javascript: javascript('judge(given.seen, given.values)') },
+}
 /** What the box runs. */
-export const programOf = (language: ScriptLanguage, text: string): string => text + (text.endsWith('\n') ? '' : '\n') + (language === 'python' ? PYTHON : JAVASCRIPT)
+export const programOf = (language: ScriptLanguage, text: string, name: FunctionName = 'run'): string => text + (text.endsWith('\n') ? '' : '\n') + CALLS[name][language]
 
 export const inputFile = (input: JsonObject): BoxFile => ({ name: INPUT_FILE, bytes: new TextEncoder().encode(JSON.stringify(input)) })
 
@@ -168,16 +176,22 @@ export function takenFrom(files: readonly BoxFile[], output: DataSchema): BoxFil
   return files.map((file) => (file.name === RESULT_FILE ? { name: RESULT_FILE, bytes: new TextEncoder().encode(JSON.stringify(keptOf(file.bytes, output))) } : file))
 }
 
+/** Why a value is no JSON. The name of a field that nobody knows can be a value of the case. */
+function whyRefused({ path, why, kind }: Extract<Written, { refused: unknown }>['refused'], names: ReadonlySet<string>): string {
+  const place = path.map((name) => (typeof name === 'number' || names.has(name) ? String(name) : '…')).join('.')
+  return `: ${place === '' ? 'it' : `"${place}"`} ${WHY[why](kind.replace(/[^\w.]/g, '').slice(0, 40))}.`
+}
+
+/** What a program gave, for whoever reads it in a way of its own. Null: nothing. */
+export function resultIn(bytes: Uint8Array): { result: Json } | { problem: string } | null {
+  const written = writtenIn(bytes)
+  return written !== null && 'refused' in written ? { problem: whyRefused(written.refused, new Set(MARK_FIELDS)) } : written
+}
+
 function keptOf(bytes: Uint8Array, output: DataSchema): Kept {
   const written = writtenIn(bytes)
   if (written === null) return { nothing: true }
-  if ('refused' in written) {
-    const { path, why, kind } = written.refused
-    // the name of a field that the step does not know can be a value of the case
-    const names = namesIn(output)
-    const place = path.map((name) => (typeof name === 'number' || names.has(name) ? String(name) : '…')).join('.')
-    return { problem: `: ${place === '' ? 'it' : `"${place}"`} ${WHY[why](kind.replace(/[^\w.]/g, '').slice(0, 40))}.` }
-  }
+  if ('refused' in written) return { problem: whyRefused(written.refused, namesIn(output)) }
   const fits = fitData(output, written.result)
   if (fits.ok) return { result: fits.value }
   const { path, message } = fits.problems[0]!
@@ -220,7 +234,7 @@ export function errorIn(language: ScriptLanguage, errors: string, text: string):
   const lines = linesOf(text)
   const places = [...errors.matchAll(language === 'python' ? /^ {2}File "(?:[^"\n]*\/program|scripts\/[\w-]+)\.py", line (\d+)/gm : /(?:\/program|\bscripts\/[\w-]+)\.js:(\d+)/g)].map((match) => Number(match[1]))
   const own = places.filter((line) => line > 0 && line <= lines)
-  const kinds = [...errors.matchAll(language === 'python' ? /^((?:[A-Za-z_][\w.]{0,60})?(?:Error|Exception|Exit|Interrupt|Warning|Iteration|Group))(?::|$)/gm : /^(?:Uncaught )?([A-Za-z_$][\w$]{0,60}(?:Error|Exception))(?: \[\w+\])?(?::|$)/gm)].map((match) => match[1]!)
+  const kinds = [...errors.matchAll(language === 'python' ? /^((?:[A-Za-z_][\w.]{0,60})?(?:Error|Exception|Exit|Interrupt|Warning|Iteration|Group|Operation))(?::|$)/gm : /^(?:Uncaught )?([A-Za-z_$][\w$]{0,60}(?:Error|Exception))(?: \[\w+\])?(?::|$)/gm)].map((match) => match[1]!)
   // Python tells the innermost place last, JavaScript first
   return { line: (language === 'python' ? own.at(-1) : own[0]) ?? null, kind: (language === 'python' ? kinds.at(-1) : kinds[0]) ?? null }
 }

@@ -61,6 +61,8 @@ test('what no trial can have is said', async () => {
   }
   const withCode = { ...read(files), python: { sum: {} } } as unknown as Parameters<typeof trialOf>[0]
   expect(trialOf(withCode).obstacles).toEqual(['code'])
+  // a program that only judges holds up nobody: there it says that no box is here
+  expect(trialOf(fixture('bills')).obstacles).toEqual([])
   // a flow of another package, which nobody sent there
   expect(trialOf(fixture('new-offer')).obstacles).toEqual(['other_packages'])
 })

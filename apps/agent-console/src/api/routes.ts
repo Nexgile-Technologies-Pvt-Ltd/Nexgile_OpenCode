@@ -5178,6 +5178,11 @@ export interface ApiRoutes {
               most: number
               goodFrom: number
             } | null
+            values: Record<string, string | number | boolean | Array<string>> | null
+            program: {
+              language: "python" | "javascript"
+              values: Record<string, string | number | boolean | Array<string>>
+            } | null
           }>
           percent: number
           atLeast: number
@@ -5215,6 +5220,11 @@ export interface ApiRoutes {
               least: number
               most: number
               goodFrom: number
+            } | null
+            values: Record<string, string | number | boolean | Array<string>> | null
+            program: {
+              language: "python" | "javascript"
+              values: Record<string, string | number | boolean | Array<string>>
             } | null
           }>
         }>
@@ -5478,6 +5488,11 @@ export interface ApiRoutes {
           about: string | null
           role: string | null
           isMissing: boolean
+          program: {
+            language: "python" | "javascript"
+            values: Record<string, string | number | boolean | Array<string>>
+          } | null
+          hasNoBox: boolean
           costUsd: number | null
           costOf: {
             talk: number | null
@@ -5892,6 +5907,7 @@ export interface ApiRoutes {
             medium?: number
             low?: number
           }
+          values?: Record<string, string | number | boolean | Array<string>>
         }
         id: string
         title: string
@@ -5900,7 +5916,11 @@ export interface ApiRoutes {
         fits: string | null
         role: string | null
         model: string | null
-        problem: "no_judge" | "no_price" | null
+        problem: "no_judge" | "no_price" | "no_box" | null
+        program: {
+          language: "python" | "javascript"
+          values: Record<string, string | number | boolean | Array<string>>
+        } | null
         scale: {
           least: number
           most: number
@@ -5951,6 +5971,7 @@ export interface ApiRoutes {
           medium?: number
           low?: number
         }
+        values?: Record<string, string | number | boolean | Array<string>>
       }>
     }
     answer: {
@@ -6019,6 +6040,7 @@ export interface ApiRoutes {
             medium?: number
             low?: number
           }
+          values?: Record<string, string | number | boolean | Array<string>>
         }
         least: number
         most: number
@@ -6117,6 +6139,7 @@ export interface ApiRoutes {
               medium?: number
               low?: number
             }
+            values?: Record<string, string | number | boolean | Array<string>>
           }
           least: number
           most: number
@@ -6214,6 +6237,7 @@ export interface ApiRoutes {
               medium?: number
               low?: number
             }
+            values?: Record<string, string | number | boolean | Array<string>>
           }
           least: number
           most: number
@@ -6356,6 +6380,7 @@ export interface ApiRoutes {
             medium?: number
             low?: number
           }
+          values?: Record<string, string | number | boolean | Array<string>>
         }
         least: number
         most: number
@@ -6555,6 +6580,7 @@ export interface ApiRoutes {
             medium?: number
             low?: number
           }
+          values?: Record<string, string | number | boolean | Array<string>>
         }
         least: number
         most: number

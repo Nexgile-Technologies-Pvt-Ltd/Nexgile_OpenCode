@@ -1,7 +1,7 @@
 /** The words of the judges (QUA-1): how one counts, what it says, how often it agrees with people, and why something was refused, by the reason and never by its English sentence. */
 import type { TFunction } from 'i18next'
 import { ENOUGH_MARKS, LOOKS_AT, PAGES, percentOf } from '@nexgile/agent-spec/judges'
-import type { JudgeScale } from '@nexgile/agent-spec/schema'
+import type { JudgeScale, JudgeValue } from '@nexgile/agent-spec/schema'
 import type { StudioJudgeAgreement, StudioJudgeCounts, StudioProjectJudge } from '@nexgile/platform-client'
 import { formatList, formatNumber, formatPercent } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
@@ -47,6 +47,9 @@ export function looksWords(t: TFunction, looks: readonly string[], ready?: strin
   // a newer service may know more than this page
   return formatList(LOOKS_AT.filter((one) => looks.includes(one)).map((one) => t(`studio.judges.looksAt.${one}`)))
 }
+
+/** An own value of a program (EVA-5): "0.01", "yes", "poison and toxic". */
+export const valueWords = (t: TFunction, value: JudgeValue): string => (typeof value === 'boolean' ? t(value ? 'studio.changes.value.yes' : 'studio.changes.value.no') : Array.isArray(value) ? formatList(value) : String(value))
 
 export const kindOfScale = (scale: JudgeScale): 'yes_no' | 'percent' | 'points' | 'levels' => (typeof scale === 'string' ? scale : 'points' in scale ? 'points' : 'levels')
 

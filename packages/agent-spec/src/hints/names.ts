@@ -284,6 +284,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     }
     case 'judges':
       if (where === 'model') return models(here)
+      if (where === 'code.script') return things(here, textAt(file, ['code', 'language']) === 'javascript' ? 'javascript' : 'python')
       return where === 'check.tool' || where === 'check.tools.*' ? usable(here) : null
     case 'wishes':
       if (where === 'with.agent') return things(here, 'agents').filter(({ name }) => isFields(at(here.value('agents', name), ['chat'])))

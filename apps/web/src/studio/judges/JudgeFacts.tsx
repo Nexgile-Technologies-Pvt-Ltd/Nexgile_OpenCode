@@ -1,17 +1,19 @@
 /** A judge to read: one that comes with the program, an older version, and any judge for whoever may not change it (QUA-1). */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { judgeOf, judgeText, JUDGE_ROLE, kindsOf, PAGES, READY, READY_KINDS, severityScale, type AnyJudge } from '@nexgile/agent-spec/judges'
+import { judgeOf, judgeText, JUDGE_ROLE, kindsOf, PAGES, READY, READY_KINDS, severityScale, type AnyJudge, type CodeJudge } from '@nexgile/agent-spec/judges'
 import { JudgeSchema, rangeOfScale, type JudgeScale, type Json } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { StudioJudgeInfo } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { Check, X } from 'lucide-react'
 import { formatList, formatNumber } from '../../format'
-import { judgeCheck } from '../changes/values'
+import { written } from '@nexgile/agent-spec/signs'
+import { FOCUS } from '../changes/parts'
+import { judgeCheck, scriptLimits } from '../changes/values'
 import { dollars } from '../runtimes/runtime-words'
 import { severityWords } from './severity-fields'
-import { goodFromWords, kindOfScale, resultWords } from './words'
+import { goodFromWords, kindOfScale, resultWords, valueWords } from './words'
 
 /** What a file of the service says. It was read by the format there, so null is a file of a newer version. */
 export function readFile(file: Record<string, unknown>): ReadJudge | null {
@@ -46,14 +48,34 @@ export function Scale({ scale }: { scale: JudgeScale }) {
   )
 }
 
-/** `saysHowBad`: false where the page says it in a part of its own. */
-export function JudgeFacts({ judge, saysHowBad = true }: { judge: ReadJudge; saysHowBad?: boolean }) {
+/** A program of one's own (EVA-5): the code itself where the page has it, its own values, what it sees and how it counts. */
+function CodeFacts({ judge: { language, values, limits, scale, goodFrom, sees }, code, children }: { judge: CodeJudge; code: string | undefined; children: ReactNode }) {
+  const { t } = useTranslation()
+  const own = Object.entries(values)
+  return (
+    <dl className="flex min-w-0 flex-col gap-3">
+      <Fact name="code" title={t('studio.judges.code.title')}>
+        {t(`studio.form.choice.language_${language}`)} · {t('studio.judges.code.runs', { limits: scriptLimits(limits as unknown as Json, { t, titles: new Map() }) })}
+        {code !== undefined && <pre dir="ltr" tabIndex={0} aria-label={t('studio.judges.code.title')} className={`mt-1 max-h-96 min-w-0 overflow-auto rounded-lg bg-sunken px-3 py-2 font-mono text-label-sm whitespace-pre ${FOCUS}`} data-judge-code={language}>{written(code)}</pre>}
+      </Fact>
+      {own.length > 0 && <Fact name="values" title={t('studio.judges.code.values')}><ul role="list">{own.map(([name, value]) => <li key={name} dir="auto" className="wrap-anywhere">{t('studio.judges.code.value', { name, value: valueWords(t, value) })}</li>)}</ul></Fact>}
+      <Fact name="scale" title={t('studio.judges.form.scale')}><Scale scale={scale} /></Fact>
+      {scale !== 'yes_no' && <Fact name="good-from" title={t('studio.judges.form.goodFrom')}>{goodFromWords(t, { kind: kindOfScale(scale), ...rangeOfScale(scale), goodFrom })}</Fact>}
+      <Fact name="sees" title={t('studio.judges.form.sees')}>{sees.length === 0 ? t('studio.judges.sees.nothing') : formatList(sees.map((one) => t(`studio.judges.sees.${one}`)))}</Fact>
+      {children}
+    </dl>
+  )
+}
+
+/** `saysHowBad`: false where the page says it in a part of its own. `code`: of one that is a program, when the page has it. */
+export function JudgeFacts({ judge, code, saysHowBad = true }: { judge: ReadJudge; code?: string | undefined; saysHowBad?: boolean }) {
   const { t } = useTranslation()
   const bad = saysHowBad && judge.severity && (
     <Fact name="severity" title={t('studio.judges.severity.title')}>{formatList(severityWords(t, judge.severity, { kind: judge.kind === 'program' ? 'program' : kindOfScale(judge.scale), ...severityScale(judge) }))}</Fact>
   )
   const work = <Fact name="real-work" title={t('studio.judges.form.realWork')}>{workWords(t, judge.realWork)}</Fact>
   if (judge.kind === 'program') return <dl className="flex min-w-0 flex-col gap-3"><Fact name="check" title={t('studio.judges.form.program')}>{judgeCheck(judge.check as unknown as Json, { t, titles: new Map() })}</Fact>{bad}{work}</dl>
+  if (judge.kind === 'code') return <CodeFacts judge={judge} code={code}>{bad}{work}</CodeFacts>
   const { question, scale, goodFrom, role, judges, mayBeWriter, sees, examples, bySentences } = judge
   return (
     <dl className="flex min-w-0 flex-col gap-3">

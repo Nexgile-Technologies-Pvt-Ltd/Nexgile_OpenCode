@@ -8,6 +8,7 @@
  */
 import { worstOf } from '@nexgile/agent-spec/judges'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { type CodeDesk, judgesInBox } from '../code/index.ts'
 import { type Clock, type ContentChecks, type Decimal, type JsonObject, type ModelClient, NotNow, type Stops } from '../contracts/index.ts'
 import { CannotTest, type JudgingPrices } from '../evals/index.ts'
 import { dayOf, endOfDay } from '../ledger/window.ts'
@@ -58,6 +59,8 @@ export interface RoundDeskOptions extends WorkOptions {
   releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
   stops: Pick<Stops, 'covering'>
   content: Pick<ContentChecks, 'check' | 'reveal'>
+  /** The boxes, for the judges that are programs. */
+  code: CodeDesk
   models: Pick<ModelClient, 'call' | 'highestCost'>
   /** The number of this program, so that another one does not take what it judges. */
   program: string
@@ -72,8 +75,8 @@ export interface RoundDeskOptions extends WorkOptions {
 export interface JudgeToChoose extends JudgeOfWork {
   /** The model that is asked now. Null: a program judges, or nobody has set one up. */
   model: string | null
-  /** Why nobody can choose it: there is no model for its role, or nobody has set a price for it. */
-  problem: 'no_judge' | 'no_price' | null
+  /** Why nobody can choose it: there is no model for its role, or nobody has set a price for it. Of a program: the area has no sealed box, or nobody has allowed code there. */
+  problem: 'no_judge' | 'no_price' | 'no_box' | null
   /** For all of the work at which it looks. Null: nobody can say it. */
   usd: number | null
   ms: number
@@ -100,7 +103,7 @@ export interface NewRoundAsked {
   chosen: JsonObject
   judges: readonly JudgeOfRound[]
 }
-export type StartedRound = { kind: 'started' | 'was_there'; round: RoundRow } | { kind: 'nothing' } | { kind: 'taken' } | { kind: 'not_this_judge'; judge: string; why: 'does_not_fit' | 'no_judge' | 'no_price' }
+export type StartedRound = { kind: 'started' | 'was_there'; round: RoundRow } | { kind: 'nothing' } | { kind: 'taken' } | { kind: 'not_this_judge'; judge: string; why: 'does_not_fit' | NonNullable<JudgeToChoose['problem']> }
 
 export class RoundDesk {
   private readonly wakes = new Map<string, Set<() => void>>()
@@ -136,12 +139,13 @@ export class RoundDesk {
       judges.some(({ role }) => role !== null) ? this.samplesOf(areaId, works, signal) : [],
     ])
     const costs: CostsToExpect = { known, samples, pricesOf: pricesOf(areaId), modelOf: (role) => modelOf(areaId, role), load: (digest) => releases.load(areaId, digest) }
+    const hasBox = judges.some(({ program }) => program !== null) && (await this.options.code.whyOff(areaId)) === null
     return {
       found: chosen.found, able: chosen.able - (before - after), leftOut, works, agents, money: { limit: moneyOf(areaId), spent },
       judges: await Promise.all(judges.map(async (judge): Promise<JudgeToChoose> => {
         const model = judge.role === null ? null : modelOf(areaId, judge.role)
         const { hasPrice, ...expected } = await expectedOf(judge, costs, signal)
-        return { ...judge, ...expected, model, problem: judge.role === null ? null : model === null ? 'no_judge' : hasPrice ? null : 'no_price' }
+        return { ...judge, ...expected, model, problem: judge.program !== null && !hasBox ? 'no_box' : judge.role === null ? null : model === null ? 'no_judge' : hasPrice ? null : 'no_price' }
       })),
     }
   }
@@ -174,8 +178,8 @@ export class RoundDesk {
       const found = look.judges.find((one) => one.key === key)
       if (!found) return { kind: 'not_this_judge', judge: key, why: 'does_not_fit' }
       if (found.problem) return { kind: 'not_this_judge', judge: key, why: found.problem }
-      const { severity: _, ...judge } = found.judge
-      its.push({ ...found, judge: { ...judge, ...(asked.severity && { severity: asked.severity }) } })
+      const { severity: _, values: __, ...judge } = found.judge
+      its.push({ ...found, judge: { ...judge, ...(asked.severity && { severity: asked.severity }), ...(asked.values && { values: asked.values }) } })
     }
     const usd = its.some((one) => one.usd === null) ? null : its.reduce((sum, one) => sum + one.usd!, 0)
     const round = await store.inArea(areaId, async (tx) => {
@@ -349,7 +353,7 @@ export class RoundDesk {
 
   /** Null: it is judged, or nobody can ever judge it. Else why it has to wait. */
   private async judge(areaId: string, { work, judges, today }: TakenWork, limit: Decimal, signal: AbortSignal): Promise<string | null> {
-    const { store, clock, keys, content, releases, models, modelOf, stops, program, leaseMs = LEASE_MS } = this.options
+    const { store, clock, keys, content, releases, models, modelOf, code, stops, program, leaseMs = LEASE_MS } = this.options
     const { round, runId, caseId, agent, workflow, kind } = work
     const pkg = await releases.load(areaId, work.releaseDigest)
     const nothing = (problem: string): Promise<null> => this.endWork(areaId, { work, judges, today }, [], problem)
@@ -387,7 +391,7 @@ export class RoundDesk {
       })
       const role = how.kind === 'model' ? how.role : null
       const began = performance.now()
-      const found = await judgeWork(own, judge, seen, { areaId, caseId, runId, agent, workflow, kind, models: purse, modelOf: (asked) => modelOf(areaId, asked), content }, signal).catch((error: unknown) => {
+      const found = await judgeWork(own, judge, seen, { areaId, caseId, runId, agent, workflow, kind, models: purse, modelOf: (asked) => modelOf(areaId, asked), content, judgeByProgram: judgesInBox(code, { areaId, runId, caseId, releaseDigest: work.releaseDigest }, { workflowId: workflow, key: `round:${round}:${id}` }) }, signal).catch((error: unknown) => {
         if (error instanceof NoMoneyLeft) return 'no_money' as const
         if (error instanceof PriceUnknown) return 'no_price' as const
         // the file of the judge names something that the work of this agent does not have

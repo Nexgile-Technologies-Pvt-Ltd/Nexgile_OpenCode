@@ -344,6 +344,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // a table from the library
   ['rule.version', PLAIN],
   ...all('judge.good_from judge.judges', { as: v.number }),
+  ['judge.code', { as: v.languageOfJudge }], ['judge.code.language', { as: v.languageOf }], ['judge.code.script', PLAIN], ['judge.code.values', { as: v.any }],
+  ['judge.code.limits', { as: v.scriptLimits }], ['judge.limits.memory_mb', { as: v.megabytes }], ['judge.limits.seconds', { as: v.seconds }],
   // skills
   ...all('skill.allowed_tools skill.compatibility skill.license', PLAIN),
   ['skill.metadata', { as: v.any }],

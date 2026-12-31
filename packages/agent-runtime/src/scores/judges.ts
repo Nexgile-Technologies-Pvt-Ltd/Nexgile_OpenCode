@@ -1,12 +1,13 @@
 /** The judges of a package score an answer while a case runs (FLW-6), with the same question and the same scale as in a test (`../evals`). */
-import { type AnyJudge, judgeOf, needsAnswer, runCheck, sayPlace, textsOfWork } from '@nexgile/agent-spec/judges'
+import { type AnyJudge, type CodeJudge, judgeOf, needsAnswer, runCheck, sayPlace, seenByProgram, type SeenFact, textsOfWork } from '@nexgile/agent-spec/judges'
 import { checkPlace, judgedPlace } from '@nexgile/agent-spec/places'
 import { evaluate } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, modelLabelsOf, rangeOfScale } from '@nexgile/agent-spec/schema'
 import { meanOfJudges, scaleOfJudges, type ScoreScale } from '@nexgile/agent-spec/scores'
 import { shorten } from '../agent-step/data-text.ts'
 import type { ReadThing } from '../agent-step/read-here.ts'
 import { RECORD_OPTIONS } from '../agent-step/steps.ts'
+import { callOfJudge, markOf, runCode } from '../code/index.ts'
 import type { Json, JsonObject, JudgeSaid, ModelMessage } from '../contracts/index.ts'
 import { toldTo } from '../evals/judges.ts'
 import { personalIn } from '../evals/personal.ts'
@@ -85,6 +86,7 @@ async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToS
     const { good, reason } = checked as { good: boolean; reason: string }
     return { judge: judge.id, result: good ? 1 : 0, least: 0, most: 1, reason }
   }
+  if (judge.kind === 'code') return byProgram(pkg, judge, key, { ...made, answer: shown ?? null }, missing ? `There is nothing to look at: ${of ?? 'the answer'} is not there.` : null, asker, services)
   const first = made.messages[0]
   const toRate: ToRate = {
     judge,
@@ -94,7 +96,7 @@ async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToS
     read: judge.sees.includes('sources') ? readIn(made.messages) : null,
     ...(judge.bySentences && { things: made.things }),
     // of the work, only what is known of the case: the calls and the conversation are the same for each of the answers
-    ...(judge.sees.includes('facts') && { seen: textsOfWork(['facts'], { facts: [...(judge.sees.includes('input') ? [] : factsOf(made.input, [])), ...readIn(made.messages).map(({ source, text }) => ({ name: source, text }))] }) }),
+    ...(judge.sees.includes('facts') && { seen: textsOfWork(['facts'], { facts: knownOf(judge, made) }) }),
     known: null,
     writers: made.writers,
     labels: modelLabelsOf([pkg.agents[made.agentId]!]),
@@ -125,6 +127,23 @@ async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToS
   if (rated.kind === 'none') return { kind: 'none', code: rated.code, message: rated.message }
   const { least, most } = scaleOfJudges([judge])
   return { judge: judge.id, result: rated.result, least, most, reason: missing && of !== undefined ? `There is nothing to judge: ${of} is not there.` : `${sayPlace(rated.at ?? null)}${rated.reason}` }
+}
+
+/** What is known of the case: what came in, unless the judge sees that anyway, and what the tools have said. */
+const knownOf = ({ sees }: Pick<Exclude<AnyJudge, { kind: 'program' }>, 'sees'>, { input, messages }: ToScore): SeenFact[] => [...(sees.includes('input') ? [] : factsOf(input, [])), ...readIn(messages).map(({ source, text }) => ({ name: source, text }))]
+
+/** A program of the package looks at the answer in the sealed box (EVA-5). What it was and what became of it stands in the record, as of a script. */
+async function byProgram(pkg: AgentPackage, how: CodeJudge, key: string, made: ToScore, missing: string | null, { scope, workflowId, step, until }: Asker, { ctx, code: desk }: AskServices): Promise<JudgeSaid | None> {
+  const { least, most } = rangeOfScale(how.scale)
+  if (missing !== null) return { judge: how.id, result: least, least, most, reason: missing }
+  if (!desk) return { kind: 'none', code: 'no_box', message: 'There is no box here, and a judge that is a program never runs without one.' }
+  const program = pkg[how.language][how.script]!
+  const seen = seenByProgram(how.sees, { output: made.answer, known: null, input: made.input, instructions: toldTo(pkg, [made.agentId]), sources: readIn(made.messages), work: { facts: knownOf(how, made) } })
+  const asked = { how, program, seen }
+  const answer = await runCode(desk, { ctx, scope, actor: { kind: 'workflow', id: workflowId }, workflowId, agentId: null, step, key, until, ...callOfJudge(asked) })
+  if (answer.kind === 'refused' && answer.code === 'overdue') return { kind: 'none', code: answer.code, message: answer.message }
+  const judged = markOf(answer, asked)
+  return judged.kind === 'none' ? judged : { judge: how.id, result: judged.mark.result, least, most, reason: `${sayPlace(judged.mark.at ?? null)}${judged.mark.reason}` }
 }
 
 /** What the judge looks at: the answer, or the part of it that its file names. */

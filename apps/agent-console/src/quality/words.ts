@@ -22,6 +22,13 @@ export type JudgeOfEntry = NonNullable<AgentScore['setting']>['judges'][number]
 /** Up to which result a finding is how bad, as the settings and a package say it. */
 export type UpTo = NonNullable<JudgeOfEntry['severity']>
 export type ScaleOfJudge = NonNullable<JudgeOfEntry['scale']>
+/** Of a judge that is a program, with their names (EVA-5). */
+export type OwnValues = NonNullable<JudgeOfEntry['values']>
+const MOST_WORDS = 5
+/** `0.01`, `yes`, `poison, toxic and 3 more` */
+export const sayValue = ({ t }: Pick<Texts, 't'>, value: OwnValues[string]): string =>
+  typeof value === 'boolean' ? t(value ? 'quality.values.yes' : 'quality.values.no') : !Array.isArray(value) ? String(value)
+    : value.length <= MOST_WORDS ? value.join(', ') : t('quality.values.more', { some: value.slice(0, MOST_WORDS).join(', '), count: value.length - MOST_WORDS })
 
 /** All judges are brought to this scale. */
 export const [LOWEST, HIGHEST] = [1, 5]
@@ -97,6 +104,11 @@ const PROBLEMS: Readonly<Record<string, TextKey>> = {
   judge_too_long: 'quality.problem.judge_too_long',
   judge_unclear: 'quality.problem.judge_unclear',
   broken: 'quality.problem.broken',
+  no_box: 'quality.problem.no_box',
+  box_away: 'quality.problem.box_away',
+  code_refused: 'quality.problem.code_refused',
+  code_failed: 'quality.problem.code_failed',
+  code_mark: 'quality.problem.code_mark',
 }
 export const problemText = ({ t }: Pick<Texts, 't'>, code: string | null): string => {
   if (code === null) return t('quality.problem.none')

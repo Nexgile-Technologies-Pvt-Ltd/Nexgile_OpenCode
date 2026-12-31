@@ -227,6 +227,9 @@ export const PACKAGE_LIMITS = {
   judgeExamples: 20,
   judgeWords: 100,
   judgePattern: 500,
+  /** A judge that is a program of the package: the values that can be set without changing it, and the seconds that it may have for one answer. Many answers wait for it one after the other. */
+  judgeValues: 20,
+  judgeSeconds: 60,
   /** Rules for texts in the head of a package: those of one list, its subjects, and the characters of a name, a word that is looked for and a pattern. */
   contentRules: 50,
   contentTopics: 20,

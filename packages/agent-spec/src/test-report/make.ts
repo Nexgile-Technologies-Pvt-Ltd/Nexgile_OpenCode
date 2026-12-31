@@ -113,7 +113,7 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
     made_at: madeAt.toISOString(),
     made_by: madeBy,
     program,
-    test_set: { digest: await testSetDigest(set, pkg.judges), cases: set.length, must: set.filter(({ test }) => test.must ?? true).length, locked: locked.length },
+    test_set: { digest: await testSetDigest(set, pkg), cases: set.length, must: set.filter(({ test }) => test.must ?? true).length, locked: locked.length },
     tools: await toolDigests(pkg),
     seeds: { comparison: seed },
     rules,
