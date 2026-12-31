@@ -24,8 +24,8 @@ const ENV_FILE = '--env-file=../../infra/.env.local'
 // pools and two workers' scripts at once the stack's PostgreSQL (100 connections) answered "too many clients"
 const platformEnv = (): NodeJS.ProcessEnv => ({ ...process.env, NEXGILE_REPO_ROOT: REPO_ROOT, DATABASE_POOL_MAX: process.env.DATABASE_POOL_MAX ?? '4' })
 
-export async function platformScript(args: string[]): Promise<string> {
-  const { stdout } = await run('bun', [ENV_FILE, ...args], { cwd: PLATFORM_DIR, env: platformEnv(), timeout: 60_000 })
+export async function platformScript(args: string[], { timeout = 60_000 }: { timeout?: number } = {}): Promise<string> {
+  const { stdout } = await run('bun', [ENV_FILE, ...args], { cwd: PLATFORM_DIR, env: platformEnv(), timeout })
   return stdout
 }
 

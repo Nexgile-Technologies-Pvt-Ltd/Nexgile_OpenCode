@@ -11,6 +11,7 @@ const ICON = `grid size-8 shrink-0 place-items-center rounded-md text-secondary 
 export interface PanelProps {
   /** What it is, above the title. */
   kind: ReactNode
+  /** The page at the side then scrolls so that the heading covers nothing of what the keyboard is on (`Aside` in canvas/WorkflowCanvas.tsx). */
   stickyHeader?: boolean
   title: string
   onClose(): void
@@ -30,7 +31,7 @@ export const Panel = forwardRef<HTMLHeadingElement, PanelProps>(function Panel({
     page.current?.closest('[data-canvas-aside]')?.scrollTo(0, 0)
   }, [])
   return (
-    <section ref={page} aria-labelledby={id} className="flex min-w-0 flex-col gap-4 text-label data-[parts]:gap-3" {...rest}>
+    <section ref={page} aria-labelledby={id} className="flex min-w-0 flex-col gap-4 text-label data-[parts]:gap-3" data-sticky-heading={stickyHeader ? '' : undefined} {...rest}>
       <header className={`flex min-w-0 items-center gap-2 border-b border-border pb-3 ${stickyHeader ? 'min-[50rem]:sticky -top-4 z-10 -mt-4 bg-raised pt-4' : ''}`}>
         {back && <button type="button" onClick={back.go} aria-label={t('studio.edit.back', { title: back.title })} title={t('studio.edit.back', { title: back.title })} className={ICON} data-panel-back=""><ChevronLeft aria-hidden="true" className="size-4 rtl:rotate-180" /></button>}
         <div className="min-w-0 flex-1">

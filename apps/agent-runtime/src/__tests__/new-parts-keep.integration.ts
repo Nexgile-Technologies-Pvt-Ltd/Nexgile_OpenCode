@@ -78,7 +78,9 @@ async function rowsNow(): Promise<Snapshot> {
   const all: Snapshot = new Map()
   for (const { name, keys } of tables) {
     if (OF_THE_MOMENT.test(name)) continue
-    const rows = (await t.owner.unsafe(`select jsonb_build_array(${keys.map((key) => `"${key}"`).join(', ')})::text as key from ${name.split('.').map((one) => `"${one}"`).join('.')} where ${WHAT_STAYS[name] ?? 'true'}`)) as Array<{ key: string }>
+    // the id of a trouble is a number that says nothing to whoever reads that it is gone
+    const said = name === 'public.troubles' ? [...keys, 'code'] : keys
+    const rows = (await t.owner.unsafe(`select jsonb_build_array(${said.map((key) => `"${key}"`).join(', ')})::text as key from ${name.split('.').map((one) => `"${one}"`).join('.')} where ${WHAT_STAYS[name] ?? 'true'}`)) as Array<{ key: string }>
     all.set(name, new Set(rows.map(({ key }) => key)))
   }
   return all
