@@ -3300,9 +3300,10 @@ export class ThreadRunner {
       if (!asked) return thread
       const preview = await asked
       const saved = this.patch(project, thread.id, th => { Object.assign(th, { previewShared: true, ...(preview && { preview }) }) })
+      if (preview) await this.noteShownCommit(project, thread.id)
       this.host.log?.info(`[threads] ${config.slug}: the app of thread ${thread.id} was ${preview ? 'shared' : 'not shared: its people may not'}`)
       this.host.changed(workspaceId, config.id)
-      return saved ?? thread
+      return (preview && this.recordOf(project, thread.id)) || (saved ?? thread)
     } catch (error) {
       this.host.log?.warn(`[threads] ${config.slug}: the app of thread ${thread.id} could not be shared now: ${error instanceof Error ? error.message : String(error)}`)
       return thread
