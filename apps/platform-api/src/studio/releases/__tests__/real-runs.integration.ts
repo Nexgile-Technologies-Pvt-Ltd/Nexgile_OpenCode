@@ -104,10 +104,19 @@ test('a project without a single file of tests can test with its real runs alone
 
 test('runs that nobody has accepted yet, or whose workflow is gone, do not run', async () => {
   const id = await r.approved()
-  await r.addReport(id)
   const call = tests(id)
+  // decided and proposed: no test before somebody else has said yes
+  await withRealRuns(call, [row(2)], 'rows', 'asked')
+  const before = await ordered(id)
+  expect(before.locked).toEqual([])
+  await answer(id, before)
+  expect(await r.missing(id)).toEqual([])
   const set = await take(id, [row(1)])
-  await r.addReport(id, { locked: (await call('admin', 'GET', '/files')).body.tests })
+  expect(await r.missing(id)).toEqual(['tests'])
+  r.m.w.clock.now += 61_000
+  const with1 = await ordered(id)
+  expect(with1.locked).toHaveLength(1)
+  await answer(id, with1)
   expect(await r.missing(id)).toEqual([])
   const again = await call('editor', 'POST', `/sets/${set}/change`, { as: 'rows' })
   expect(refusal(again)).toEqual([409, 'conflict', 'nothing_decided'])

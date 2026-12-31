@@ -1290,7 +1290,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         // A test person signs in through the real sign-in page and is the person of the settings, with the roles of their area
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/api/v1/me`)).status).toBe(401)
         const owner = await signIn(ports, 'owner@acme.test')
-        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'buyer', 'data-team', 'employee', 'finance-lead', 'it-lead', 'purchasing', 'shipping-lead', 'shop-team'] }] } })
+        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'buyer', 'data-team', 'employee', 'finance-lead', 'it-lead', 'operator', 'purchasing', 'shipping-lead', 'shop-team'] }] } })
         expect((await owner('/api/v1/areas/finance')).status).toBe(200)
         // Somebody of the other area: their own area and nothing of this one
         const other = await signIn(ports, 'viewer@globex.test')

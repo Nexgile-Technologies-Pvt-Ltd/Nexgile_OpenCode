@@ -19,7 +19,7 @@ It needs the part `quality` in the [`features`](runtime.md) of the area, a Runti
 - **The same value gets the same made-up one**, in every field, every text and every answer of a system, also in another spelling. So a rule that compares the customer with the payer still does.
 - **Amounts stay**, because the decision hangs on them.
 - **A telephone number** counts here also where nothing says that it is one: `0170 5551234`.
-- **What nobody can find by its form**, such as "the man with the red van", a person has to see. Whoever makes the test marks it, and it is replaced everywhere. When it asks for the second look, the Runtime looks through the whole text once more, and what still has the form of data of a person holds it back.
+- **What nobody can find by its form**, such as "the man with the red van", a person has to see. Whoever makes the test marks it, and it is replaced everywhere. The same holds for names in letters without capitals, such as Arabic, Hebrew, Chinese, Japanese, Korean or Thai ones: [nothing finds them](personal-data.md#what-is-missed), so the page of such a test says that a person has to look for them. Numbers, accounts, addresses of mail and the like are found there too. When it asks for the second look, the Runtime looks through the whole text once more, and what still has the form of data of a person holds it back.
 - **What came from outside** while a step waited for an [event](tests.md#events) stands in `events`, with made-up data as everywhere, and with the time that it took.
 - **A file** comes as its text. One whose text nobody could read has its name alone, and the page says so.
 
@@ -72,7 +72,7 @@ All tests of a set are of one package. Out of a run that goes on, was a test its
 
 **What the set covers.** The page counts the rules, the reads and actions, and the results of the package that a test of the set touches, and names those that none touches.
 
-**Two people** look at it before anything leaves the Runtime, as for a single test. Each of them opens ten of the tests, or all of a smaller set: whoever comes second gets others than the first one, and a test that a [server of the company](company-checks.md) wants a person to see is always among them. What is still of a person is marked and replaced in all tests at once. A test that does not belong there is taken out. The second person sends the set back with a sentence, or agrees.
+**Two people** look at it before anything leaves the Runtime, as for a single test. Each of them opens ten of the tests, or all of a smaller set: whoever comes second gets others than the first one, and a test that a [server of the company](company-checks.md) wants a person to see is always among them. So is each test with [letters in which nothing finds names](#what-is-replaced), also when there are more than ten of these. What is still of a person is marked and replaced in all tests at once. A test that does not belong there is taken out. The second person sends the set back with a sentence, or agrees.
 
 Then each test is looked through once more with the rules of that moment, the record of its run gets it word for word, and the set goes to Studio in parts. An answer that got lost has the same part come again, and Studio takes each test once. Studio is away, or somebody has stopped the area: the set waits for the same reasons as a single test.
 

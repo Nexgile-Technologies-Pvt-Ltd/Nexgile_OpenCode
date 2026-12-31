@@ -495,7 +495,7 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       return-desk-code: { kind: worker }
     roles:
       administrator: { people: [owner@acme.test, admin@acme.test] }
-      operator: { people: [admin@acme.test] }
+      operator: { people: [admin@acme.test, owner@acme.test] }
       builder: { people: [editor@acme.test] }
       approver: { people: [owner@acme.test, admin@acme.test] }
       auditor: { people: [viewer@acme.test] }

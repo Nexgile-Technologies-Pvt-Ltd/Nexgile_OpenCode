@@ -98,7 +98,8 @@ test('somebody goes through the runs with keys, says what would be right, propos
   await expect(page.locator('[data-look-at-ten]')).toBeFocused()
 
   // the keys: right goes on to the next one, wrong opens the form
-  await nameOf(page, 1).focus()
+  await ofRun(page, 1).click({ position: { x: 3, y: 3 } })
+  await expect(nameOf(page, 1)).toBeFocused()
   await page.keyboard.press('j')
   await expect(nameOf(page, 2)).toBeFocused()
   await expect(ofRun(page, 1).locator('[data-mark="right"]')).toHaveText('right')

@@ -310,6 +310,26 @@ describe('what somebody does with a set', () => {
     expect(await refused(omar, 'POST', `/case-sets/${set.id}/replace`, { revision: set.revision, text: 'please' })).toEqual([409, 'changed'])
   })
 
+  test('names in letters without capitals are found by nobody, so both people have to read those tests, and one mark replaces the name in all of them', async () => {
+    const [first, second] = [letterOf(180, customer++).letter, letterOf(181, customer++).letter].map((letter) => `${letter} (ليلى الحسيني)`) as [string, string]
+    const others = await runsOf(Array.from({ length: 22 }, (_, at) => 182 + at))
+    const own = await answered(program, people.olga, [first, second])
+    // they are the last ones: nobody would see them among the first ten, nor among the ten of the second person
+    const { set, look } = await made([...others.map(({ run }) => run), ...own])
+    const rows = await rowsOf(set.id)
+    const tests = rows.filter(({ run }) => own.includes(run)).map(({ test: one }) => one)
+    expect(rows.filter(({ asks }) => asks).map(({ test: one, notes }) => [one, notes])).toEqual(tests.map((one) => [one, ['names_not_found']]))
+    expect(look.tests).toHaveLength(10)
+    expect(look.tests).toEqual(expect.arrayContaining(tests))
+    for (const one of look.tests.filter((id: string) => id !== tests[1])) await openOne(set.id, one)
+    expect(await refused(people.olga, 'POST', `/case-sets/${set.id}/ask`, { revision: set.revision })).toEqual([409, 'look_first'])
+    expect((await openOne(set.id, tests[1])).open).toMatchObject({ asks: [] })
+    const { revision } = await ask(people.olga, 'POST', `/case-sets/${set.id}/replace`, { revision: set.revision, text: 'ليلى الحسيني' })
+    for (const one of tests) expect(JSON.stringify((await openOne(set.id, one)).open)).not.toMatch(/ليلى|الحسيني/)
+    await ask(people.olga, 'POST', `/case-sets/${set.id}/ask`, { revision })
+    expect((await get(set.id, omar)).look.tests).toEqual(expect.arrayContaining(tests))
+  })
+
   test('comes back with a sentence at the test at which it was seen, and the sentence is gone with the next question', async () => {
     const { set } = await made((await runsOf([80, 81])).map(({ run }) => run))
     const revision = await asked(set.id)

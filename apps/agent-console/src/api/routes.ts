@@ -6667,7 +6667,7 @@ export interface ApiRoutes {
             }>
           }
         }
-        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept">
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "names_not_found">
         judges: Array<{
           judge: string
           title: string
@@ -7349,7 +7349,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         version: string | null
         result: string | null
-        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept">
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "names_not_found">
         asks: boolean
         words: "shown" | "hidden" | "others_data"
       }>
@@ -7384,7 +7384,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         version: string | null
         result: string | null
-        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept">
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "names_not_found">
         asks: boolean
         words: "shown" | "hidden" | "others_data"
       }

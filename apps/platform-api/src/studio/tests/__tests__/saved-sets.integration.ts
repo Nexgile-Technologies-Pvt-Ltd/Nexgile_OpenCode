@@ -203,7 +203,11 @@ describe('who takes a file in', () => {
     expect(theirs).toMatchObject({ changed: 0, seen: null, problems: [{ message: 'This case is locked. Only whoever may decide in this project changes it.' }] })
     expect(JSON.stringify(theirs)).not.toContain('order 1 ')
     // their own copy has no locked case, and nobody tells them that one is missing
-    expect(await w.look(project, await w.save(project, set, 'as=lines', w.eddie), set, w.eddie)).toMatchObject({ same: 7, missing: 0 })
+    for (const as of ['as=lines', 'as=csv']) {
+      const own = await w.save(project, set, as, w.eddie)
+      expect([own.includes(idOf(1)), own.includes('of order 1 '), own.includes(idOf(2))]).toEqual([false, false, true])
+      expect(await w.look(project, own, set, w.eddie)).toMatchObject({ same: 7, missing: 0, allProblems: 0 })
+    }
     const locked = await w.save(project, set, 'as=lines')
     const other = await w.project('Elsewhere')
     expect(await w.look(other, locked, undefined, w.eddie)).toMatchObject({ added: 7, allProblems: 1 })
