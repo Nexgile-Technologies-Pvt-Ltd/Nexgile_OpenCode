@@ -179,8 +179,10 @@ With the rollout switch `specs.full_depth` on (BIG-2) a page that the agent wrot
   is made; the page then has your words, and the history says that a person changed them. What you leave out leaves no trace in the project.
   What you changed and did not accept yet stays with this tab, also when you reload it or your sign-in ends.
 - **A flag says where to look.** A page has one when it rests on a contradiction or an assumption that nobody settled, when an agent that read a rule
-  beside its code could not agree with it, when nothing is written under a heading, when a source is gone since or you may not open it, or when a long run
-  found a second page of the same thing. The most important one is on top. Whoever creates the page with a flag has seen it.
+  beside its code could not agree with it, when nothing is written under a heading, when a source is gone since or you may not open it, when a long run
+  found a second page of the same thing, or when the [second agent](checks.md#is-it-complete) left something open: a question that no source answers, a
+  mistake that only a person can settle, cases without an answer, or requirements that it did not get to. The most important one is on top. While the
+  second agent still looks at a page, the list says so. Whoever creates the page with a flag has seen it.
 - **Where.** The page **Take over** (`/specs/<KEY>/take-over`) lists all pages of an answer or a chat, or of a long run: first those with a flag, **Wait for
   you**, then the ones without, and beside them what is in the project already. **Accept** (**Accept with the flag**) takes one over from the list;
   **Decide** and **Read** open it, with the other pages beside it and **Accept this page** always in reach at the foot. After it the next page that

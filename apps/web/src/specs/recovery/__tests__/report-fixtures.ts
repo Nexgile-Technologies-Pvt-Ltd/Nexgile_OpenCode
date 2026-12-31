@@ -120,7 +120,7 @@ export const partReport = (): RecoveryReport =>
     lines: LINES.filter((l) => l.page?.documentId === ORDERS.documentId).map((l) => ({ ...l, sides: l.sides.filter((s) => s.who !== 'code'), mayKnow: null, pages: [], isNew: false })),
   })
 
-export const pageToTake = (n: number, over: Partial<PageToTake> = {}): PageToTake => ({ chatId: treeId(0x700), messageId: treeId(0x710), proposalId: `p${n}`, documentType: 'feature', title: `Page ${n}`, summary: '', under: null, state: 'waits', of: null, created: null, suggestionIds: [], requirements: 4, criteria: 20, sources: 2, code: 3, checking: 0, flag: null, flags: 0, ...over })
+export const pageToTake = (n: number, over: Partial<PageToTake> = {}): PageToTake => ({ chatId: treeId(0x700), messageId: treeId(0x710), proposalId: `p${n}`, documentType: 'feature', title: `Page ${n}`, summary: '', under: null, state: 'waits', of: null, created: null, suggestionIds: [], requirements: 4, criteria: 20, sources: 2, code: 3, checking: 0, isLookedAt: false, flag: null, flags: 0, ...over })
 export const runSummary = (id: string, over: Partial<RecoveryRunSummary> = {}): RecoveryRunSummary => ({ id, kind: 'write', state: 'done', createdAt: AT, startedAt: AT, endedAt: AT, ...over }) as RecoveryRunSummary
 
 let next = 0

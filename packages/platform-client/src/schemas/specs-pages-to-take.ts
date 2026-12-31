@@ -40,8 +40,11 @@ const Count = z.number().int().min(0)
  * Why a page has a flag. `said`: the agent gave it, at a sentence. `point`: it rests on an open point. `rule`: an agent that read a rule
  * beside its code could not agree with it. `sections`: nothing is written under a heading. `sources`: what a place rests on is gone since, or
  * is not the reader's to open. `twice`: the run found another page that says the same.
+ *
+ * What the second agent left open (DPH-5): `asked`: a question that no source answers. `told`: a mistake that only a person can settle.
+ * `cases`: cases of a requirement without an answer. `unlooked`: requirements that it did not get to.
  */
-export const PAGE_FLAG_REASONS = ['said', 'point', 'rule', 'sections', 'sources', 'twice'] as const
+export const PAGE_FLAG_REASONS = ['said', 'point', 'rule', 'sections', 'sources', 'twice', 'asked', 'told', 'cases', 'unlooked'] as const
 export type PageFlagReason = (typeof PAGE_FLAG_REASONS)[number]
 
 export const PageFlag = z.strictObject({
@@ -49,7 +52,7 @@ export const PageFlag = z.strictObject({
   reason: z.enum(PAGE_FLAG_REASONS),
   /** Its place in the text (`AC-RO-001.2`, `#limits`); null for the whole page. */
   anchor: z.string().max(200).nullable(),
-  /** The words of it: what the agent said, the point, the rule, the heading, the name of the source, the other page. */
+  /** The words of it: what the agent said, the point, the rule, the heading, the name of the source, the other page, the question, the requirement with its cases. */
   text: z.string().max(TAKE_OVER_LIMITS.flagChars),
 })
 export type PageFlag = z.infer<typeof PageFlag>
@@ -89,6 +92,8 @@ export const PageToTake = z.strictObject({
   code: Count,
   /** Rules that a run still compares with the code: what it corrects goes into the text until somebody takes it over. */
   checking: Count,
+  /** A second agent looks right now whether it is complete (DPH-5): what it adds goes into the text until somebody takes it over. */
+  isLookedAt: z.boolean(),
   /** The most important one, and how many there are. */
   flag: PageFlag.nullable(),
   flags: Count,

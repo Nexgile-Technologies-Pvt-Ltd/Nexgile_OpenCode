@@ -317,6 +317,18 @@ That happens three times at most.
 - What only a person can settle (a sentence that contradicts its source, a rule that stands twice) is a comment with the words of both.
 - The cases of the requirement are kept in its [list of cases](templates.md). What a person decided there stays, and is never asked again.
 
+**Where you see it.**
+
+- **Under the answer** in the chat, in one line: how many requirements the second agent looks at, with **Stop**; then what it added, how many questions are
+  left with **Show the questions**, what it cost, and **Go on** where it ended early.
+- **Beside a page**, at the top of the Agent panel: "Is it complete?", with a line for each case (answered by 9 of 12 requirements), **Fill the gaps**, and
+  **Show what is open**.
+- **Under the requirement**, in a box: "Open question.", what nobody says, and a button for each answer. **Ask …** asks the person who might know in a comment.
+  **Something else …** opens the comment, for an answer in your own words. When somebody changed the line, the answers go and the question stays. A page with
+  very many flags has them folded, with one press to open all.
+- **In the list of the pages that the agent wrote** ([Take over](ask-the-agent.md#take-over-pages-that-the-agent-wrote)): what the check left open is a flag of
+  its page.
+
 **How long and how much.** It is one agent job on the project's quick model. It has the limits of all agent jobs, and one of its own: 60 % of what the
 writing cost, or US$0.10 for each requirement where that is not known, but at least US$0.30. In a long run it is paid from the budget of the run. The answer says what it
 did and what it cost, and has a **Stop**. What was filled until then stays; the pages are always whole. A check that ended early, for example because the day's

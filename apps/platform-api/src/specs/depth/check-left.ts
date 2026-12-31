@@ -1,0 +1,87 @@
+/**
+ * DPH-5: what the check of an answer left open on its pages, so that each of them has a flag for it until somebody takes it over
+ * (`flagsOf` in agent-chat/pages-to-take.ts). Once a page is a document, the same stands beside its lines (check-place.ts).
+ *
+ * - `asked`: a question that no source answers, whether the check asks it or the page itself does.
+ * - `told`: a mistake that only a person can settle.
+ * - `cases`: the cases of a requirement that nobody answered.
+ * - `unlooked`: the requirements that nobody looked at to the end, because the check stopped before; one flag for the page.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { FindingKind } from '@nexgile/platform-client'
+import type { RequirementCourse } from '@nexgile/spec-model/depth-course'
+import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { casesFor } from '../requirement-cases/list.ts'
+import { FINDING_FLAGS } from './check-place.ts'
+import { questionsOf } from './check-store.ts'
+
+export interface LeftFlag {
+  kind: FindingKind
+  reason: 'asked' | 'told' | 'cases' | 'unlooked'
+  /** The place in the text; null for the whole page. */
+  anchor: string | null
+  text: string
+}
+
+export interface LeftOfPage {
+  /** Somebody looks at it right now: what is found goes into the text until the page is taken over. */
+  isLookedAt: boolean
+  flags: LeftFlag[]
+}
+
+interface Row {
+  messageId: string
+  pageKey: string
+  anchor: string
+  title: string
+  course: RequirementCourse
+}
+
+export const leftKey = (messageId: string, pageKey: string) => `${messageId}:${pageKey}`
+
+/** What the newest check of each of these answers left, by {@link leftKey}. A page of which nothing is left, or that was never looked at, is not in it. */
+export async function leftByChecks(tx: OrgTx, projectId: string, messageIds: readonly string[]): Promise<Map<string, LeftOfPage>> {
+  const out = new Map<string, LeftOfPage>()
+  if (messageIds.length === 0) return out
+  const checks = await tx.named('specs.depth_check.of_answers')<{ id: string; messageId: string; isAtWork: boolean; pages: Array<{ key: string }> }>`
+    select distinct on (message_id) id, message_id as "messageId", ended_at is null as "isAtWork", pages from depth_checks
+    where org_id = ${tx.orgId} and message_id = any(${uuidArray(messageIds)}::uuid[]) order by message_id, created_at desc, id desc`
+  if (checks.length === 0) return out
+  for (const c of checks) if (c.isAtWork) for (const { key } of c.pages) out.set(leftKey(c.messageId, key), { isLookedAt: true, flags: [] })
+  // most requirements have nothing left: those stay in the database
+  const rows = await tx.named('specs.depth_check.left_of_answers')<Row>`
+    select message_id as "messageId", page_key as "pageKey", anchor, title, course from depth_check_requirements
+    where org_id = ${tx.orgId} and check_id = any(${uuidArray(checks.map((c) => c.id))}::uuid[]) and is_done
+      and (jsonb_path_exists(course, '$.cases.* ? (@.is != "answered" && @.is != "not_needed")') or jsonb_path_exists(course, '$.findings[*] ? (@.is == "question" || @.is == "told")'))
+    order by message_id, page_key, position`
+  if (rows.length === 0) return out
+  const names = new Map((await casesFor(tx, projectId)).cases.map((c) => [c.id, c.name]))
+  for (const [key, own] of Map.groupBy(rows, (r) => leftKey(r.messageId, r.pageKey))) {
+    const flags = flagsLeft(own, names)
+    const page = out.get(key) ?? { isLookedAt: false, flags }
+    out.set(key, { ...page, flags })
+  }
+  return out
+}
+
+/** The flags of one page, in the order of its requirements. `names`: the cases that are on; one that was switched off since is asked of nobody. */
+export function flagsLeft(rows: ReadonlyArray<Pick<Row, 'anchor' | 'title' | 'course'>>, names: ReadonlyMap<string, string>): LeftFlag[] {
+  const asked = new Map<string, LeftFlag>()
+  const ask = (text: string, anchor: string) => {
+    if (!asked.has(text)) asked.set(text, { kind: 'missing', reason: 'asked', anchor, text })
+  }
+  for (const q of questionsOf(rows)) if (q.findings.length > 0 || q.cases.some((c) => names.has(c.caseId))) ask(q.question.question, rows[q.row]!.anchor)
+  const told: LeftFlag[] = []
+  const cases: LeftFlag[] = []
+  const unlooked: string[] = []
+  for (const { anchor, title, course } of rows) {
+    const left = Object.entries(course.cases).filter(([id]) => names.has(id))
+    // the page asks it itself, in words of its own
+    for (const [, c] of left) if (c.is === 'question' && !c.question && c.at) ask(c.at.words, anchor)
+    const open = left.flatMap(([id, c]) => (c.is === 'gap' ? [names.get(id)!] : []))
+    if (open.length > 0) cases.push({ kind: 'missing', reason: 'cases', anchor, text: `${title}: ${open.join(', ')}` })
+    if (left.some(([, c]) => c.is === 'look' || c.is === 'not_looked')) unlooked.push(title)
+    for (const f of course.findings) if (f.is === 'told') told.push({ kind: FINDING_FLAGS[f.kind], reason: 'told', anchor: f.where.startsWith('source:') ? anchor : f.where, text: f.why })
+  }
+  return [...told, ...asked.values(), ...cases, ...(unlooked.length > 0 ? [{ kind: 'unclear', reason: 'unlooked', anchor: null, text: unlooked.join(', ') } satisfies LeftFlag] : [])]
+}

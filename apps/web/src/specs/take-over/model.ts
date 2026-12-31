@@ -98,6 +98,10 @@ const REASON_KEYS: Record<Exclude<PageFlagReason, 'said'>, string> = {
   sections: 'specs.takeOver.flag.sections',
   sources: 'specs.takeOver.flag.sources',
   twice: 'specs.takeOver.flag.twice',
+  asked: 'specs.takeOver.flag.asked',
+  told: 'specs.takeOver.flag.told',
+  cases: 'specs.takeOver.flag.cases',
+  unlooked: 'specs.takeOver.flag.unlooked',
 }
 
 export function flagWords(flag: PageFlag, t: T): string {

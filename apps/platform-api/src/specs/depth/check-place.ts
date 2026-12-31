@@ -148,7 +148,7 @@ async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: rea
       for (const [n, f] of r.course.findings.entries()) {
         if (f.is !== 'told' || f.threadId) continue
         const anchor = places.get(f.offer?.where ?? f.where) ?? places.get(f.where) ?? places.get('')
-        if (anchor) f.threadId = await thread(anchor, f.why, { kind: KINDS[f.kind], says: saysOfFinding(f, r, p.check.sources), from: `depth:${r.id}:told:${n}`, line: anchor.quote.exact, offer: places.has(f.offer?.where ?? '') ? offerOf(f) : null, other: placeOf([f.other, f], p.check.sources) })
+        if (anchor) f.threadId = await thread(anchor, f.why, { kind: FINDING_FLAGS[f.kind], says: saysOfFinding(f, r, p.check.sources), from: `depth:${r.id}:told:${n}`, line: anchor.quote.exact, offer: places.has(f.offer?.where ?? '') ? offerOf(f) : null, other: placeOf([f.other, f], p.check.sources) })
       }
     }
   } catch (err) {
@@ -189,7 +189,8 @@ function answersOf(q: AskedQuestion, p: Placing, requirement: string, language: 
   })
 }
 
-const KINDS: Readonly<Record<FindingCourse['kind'], FindingKind>> = { contradicts: 'contradicts', sources_differ: 'contradicts', left_out: 'missing', open: 'missing', twice: 'twice', unclear: 'unclear', not_asked: 'unclear' }
+/** The kind of flag that a finding of the check is. */
+export const FINDING_FLAGS: Readonly<Record<FindingCourse['kind'], FindingKind>> = { contradicts: 'contradicts', sources_differ: 'contradicts', left_out: 'missing', open: 'missing', twice: 'twice', unclear: 'unclear', not_asked: 'unclear' }
 
 const SOURCE = 'source:'
 /** The chat is the person's own: the document does not repeat it. */

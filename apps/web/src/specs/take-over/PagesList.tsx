@@ -58,6 +58,7 @@ function WaitingRow({ page, of, place, mayTake, isChanged, pages, onTake }: RowP
         <p className="text-label-sm wrap-anywhere text-foreground/70" dir="auto" data-page-why="">{whyOf(page, t)}</p>
         {page.state === 'text_waits' && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-text-waits="">{t('specs.takeOver.textWaits')}</p>}
         {page.checking > 0 && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-checking={page.checking}>{t('specs.takeOver.checking', { count: page.checking, n: formatNumber(page.checking) })}</p>}
+        {page.isLookedAt && <p className="text-label-sm wrap-anywhere text-foreground/70" data-page-looked-at="">{t('specs.takeOver.lookedAt')}</p>}
         {isChanged && <p className="text-label-sm font-medium" data-page-changed="">{t('specs.takeOver.changed')}</p>}
       </div>
       <div className="flex min-w-0 flex-wrap gap-x-3 text-label-sm text-foreground/70 empty:hidden @xl:flex-col @xl:items-end @xl:text-end @xl:empty:flex">

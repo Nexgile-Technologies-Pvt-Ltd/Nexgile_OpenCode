@@ -43,8 +43,8 @@ function usePageText(client: SpecsClient, orgId: string, projectId: string, of: 
   const { chatId, messageId, proposalId } = page
   // WHL-3: a page of a run that works for somebody else is read by the run, not by a chat that only they have
   const runId = page.mayRead && 'run' in of ? of.run : null
-  // what a run found out about a rule, a source that is gone, somebody who was faster: the row in the list says so
-  const stands = JSON.stringify([page.state, page.flags, page.flag, page.checking, page.sources, page.code])
+  // what a run found out about a rule, what a second agent added, a source that is gone, somebody who was faster: the row in the list says so
+  const stands = JSON.stringify([page.state, page.flags, page.flag, page.checking, page.isLookedAt, page.criteria, page.sources, page.code])
   useEffect(() => {
     const reading =
       runId !== null
@@ -377,6 +377,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
         </section>
       )}
       {page.checking > 0 && <p className="text-label-sm text-foreground/70" data-page-checking={page.checking}>{t('specs.takeOver.checkingLong', { count: page.checking, n: formatNumber(page.checking) })}</p>}
+      {page.isLookedAt && <p className="text-label-sm text-foreground/70" data-page-looked-at="">{t('specs.takeOver.lookedAtLong')}</p>}
       {text.leftOut.length > 0 && (
         <details className="text-label-sm" data-page-short={text.leftOut.length}>
           <summary className="cursor-pointer">{t('specs.takeOver.shortHere', { count: text.leftOut.length, n: formatNumber(text.leftOut.length) })}</summary>

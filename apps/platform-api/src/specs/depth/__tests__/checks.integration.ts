@@ -10,7 +10,7 @@
  * What the two agents say to each other is in check-course.test.ts. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
+import { AgentJobAnswer, DepthCheck, DepthCheckDetail, DocumentCaseStates, DocumentDepthCheck, PagesToTake, PageToTakeText, ReviewWalk, SpecCommentThreadList } from '@nexgile/platform-client'
 import { casedRequirementsOf } from '@nexgile/spec-model/cased-requirements'
 import { REQUIREMENT_CASE_IDS } from '@nexgile/spec-model/requirement-cases'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
@@ -167,6 +167,8 @@ async function chatOf(a: Answered, who = P.eddie) {
   const message = (messages as Array<{ id: string; proposals: Array<DocumentProposal & { applied?: { created?: { id: string } } }>; depth?: unknown }>).find((m) => m.id === a.messageId)!
   return { depth: message.depth === undefined ? null : DepthCheck.parse(message.depth), cards: message.proposals }
 }
+const pagesOf = async (a: Answered, who = P.eddie) => good(PagesToTake, await w.call(who, 'GET', `${org()}/agent-chats/${a.chatId}/pages`)).items
+const pageText = async (a: Answered, proposalId: string) => good(PageToTakeText, await w.call(P.eddie, 'GET', `${org()}/agent-chats/${a.chatId}/messages/${a.messageId}/pages/${proposalId}`))
 const apply = (a: Answered, proposalId: string, who = P.eddie) => w.call(who, 'POST', `${org()}/agent-chats/${a.chatId}/messages/${a.messageId}/apply`, { proposalId })
 const detail = async (id: string, who = P.eddie) => good(DepthCheckDetail, await w.call(who, 'GET', `${org()}/spec-depth-checks/${id}`))
 const ofDocument = async (id: string, who = P.eddie) => good(DocumentDepthCheck, await w.call(who, 'GET', `${org()}/spec-documents/${id}/depth-check`))
@@ -486,6 +488,58 @@ describe('a document', () => {
     const p = await newProject()
     expect(refused(await start(await newDocument(p.id, '# Requirements Document\n\nNothing yet.')))).toEqual([422, 'invalid_target'])
     expect(refused(await start(Bun.randomUUIDv7()))).toEqual([404, 'not_found'])
+  })
+})
+
+// ── the pages that wait for a person ────────────────────────────────────────
+
+describe('the list of the pages that the agent wrote', () => {
+  test('a page with an open question or a mistake that only a person can settle has a flag for it, and a complete one has none', async () => {
+    const p = await newProject('For limits: take at most 3 vouchers.\n\nThe shop is closed on Sundays.')
+    play({
+      findings: (page) => (page.title.includes('p3') ? [{ requirement: 'R1', kind: 'contradicts', where: 'R1.1', words: 'be open on Sundays', other: page.sources[0]!.key, other_words: 'The shop is closed on Sundays', why: 'The handbook says closed.' }] : []),
+      fill: (gap) => (gap.finding ? null : undefined),
+    })
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', FULL))), card('p3', pageOf(requirement(1, 'Hours', [says('normal_way', 'be open on Sundays'), FULL[1]!, FULL[2]!])))])
+    expect((await pagesOf(a)).map((x) => [x.proposalId, x.isLookedAt, x.flags])).toEqual([['p1', false, 0], ['p2', false, 0], ['p3', false, 0]])
+    await settle()
+    // what to look at first: a contradiction, then a question
+    expect((await pagesOf(a)).map((x) => [x.proposalId, x.isLookedAt, x.flags, x.flag, x.criteria])).toEqual([
+      ['p3', false, 1, { kind: 'contradicts', reason: 'told', anchor: '1.1', text: 'The handbook says closed.' }, 3],
+      ['p1', false, 1, { kind: 'missing', reason: 'asked', anchor: '1', text: 'What happens at Redeem a voucher in the case done_twice?' }, 2],
+      ['p2', false, 0, null, 3],
+    ])
+    const text = await pageText(a, 'p1')
+    expect(text.flags.map((f) => f.reason)).toEqual(['asked'])
+    expect(text.markdown).toContain('at most 3 vouchers')
+    // taken over, the question stands on the page, and the list has no more flag for it
+    await takeOver(a)
+    expect((await pagesOf(a)).find((x) => x.proposalId === 'p1')).toMatchObject({ state: 'taken', flags: 0, flag: null, isLookedAt: false })
+    for (const who of [P.owner, P.victor, P.sam, P.outsider]) expect((await w.call(who, 'GET', `${org()}/agent-chats/${a.chatId}/pages`)).status).toBe(404)
+  })
+
+  test('while it is looked at the list says so; stopped, what nobody got to is a flag of its page until somebody goes on', async () => {
+    const p = await newProject()
+    const a = await answered(p.id, [card('p1', pageOf(VOUCHERS)), card('p2', pageOf(requirement(1, 'Give back', FULL)))])
+    const seen: boolean[][] = []
+    let isStopped = false
+    play({}, async () => {
+      if (isStopped) return
+      isStopped = true
+      seen.push((await pagesOf(a)).map((x) => x.isLookedAt))
+      await press((await checksOf(p.id))[0]!.id, 'stop')
+    })
+    await settle()
+    expect(seen).toEqual([[true, true]])
+    const stopped = await pagesOf(a)
+    expect(stopped.map((x) => [x.proposalId, x.isLookedAt, x.flag])).toEqual([
+      ['p1', false, { kind: 'unclear', reason: 'unlooked', anchor: null, text: 'Redeem a voucher' }],
+      ['p2', false, { kind: 'unclear', reason: 'unlooked', anchor: null, text: 'Give back' }],
+    ])
+    play()
+    good(DepthCheck, await press((await checksOf(p.id))[0]!.id, 'again'))
+    await settle()
+    expect((await pagesOf(a)).map((x) => [x.proposalId, x.flag?.reason ?? null])).toEqual([['p1', 'asked'], ['p2', null]])
   })
 })
 

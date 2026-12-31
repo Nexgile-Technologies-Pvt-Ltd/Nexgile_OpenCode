@@ -30,6 +30,7 @@ import { unwrittenSections } from '@nexgile/spec-model/feature-template'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { allowedSpecsActions, findLiveProject, projectPeople } from '../authz.ts'
+import { leftByChecks, leftKey, type LeftOfPage } from '../depth/check-left.ts'
 import { fitText } from '../fit-text.ts'
 import { flagsOfProposal } from '../flags/stored.ts'
 import { parentsFirst } from '../recovery/service.ts'
@@ -94,6 +95,8 @@ interface Known {
   files: ReadonlyMap<string, string>
   /** What a run found out about the rules of a page, and the page it would keep in place of it; by {@link keyOf}. */
   runs: ReadonlyMap<string, { checking: number; rules: Array<{ anchor: string | null; text: string; isWrong: boolean }>; sameAs: string | null }>
+  /** DPH-5: what the second agent left open; by {@link leftKey}. */
+  checks: ReadonlyMap<string, LeftOfPage>
 }
 
 const keyOf = (messageId: string, proposalId: string) => `${messageId}:${proposalId}`
@@ -113,6 +116,7 @@ function flagsOf(page: Proposed, rests: { sources: readonly SourceOfText[]; lost
       return point ? [{ kind: point.kind === 'contradiction' ? 'contradicts' : 'unclear', reason: 'point', anchor: anchor.id, text: cut(point.title) }] : []
     }),
     ...(of?.rules ?? []).map((r): PageFlag => ({ kind: r.isWrong ? 'differs' : 'unclear', reason: 'rule', anchor: r.anchor, text: cut(r.text) })),
+    ...(known.checks.get(leftKey(page.messageId, page.proposal.id))?.flags ?? []).map((f): PageFlag => ({ ...f, text: cut(f.text) })),
     ...unwrittenSections(page.proposal.markdown).map((heading): PageFlag => ({ kind: 'missing', reason: 'sections', anchor: null, text: cut(heading) })),
     ...rests.lost.map((s): PageFlag => ({ kind: 'missing', reason: 'sources', anchor: s.anchor, text: cut(lostName(s, known.files)) })),
     ...(of?.sameAs ? [{ kind: 'twice', reason: 'twice', anchor: null, text: cut(of.sameAs) } satisfies PageFlag] : []),
@@ -249,6 +253,7 @@ async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string,
     points: await pointsOf(tx, found.flatMap((s) => (s.kind === 'open_point' && s.refId ? [s.refId] : []))),
     files: await fileNames(tx, userId, [...found.flatMap((s) => s.fileId ?? []), ...rests.flatMap((r) => r.lost.flatMap((s) => ('fileId' in s ? [s.fileId] : [])))]),
     runs: await runsOf(tx, [...new Set(looked.map((p) => p.messageId))]),
+    checks: await leftByChecks(tx, projectId, [...new Set(looked.map((p) => p.messageId))]),
   }
   const people = await peopleNamed(tx, pages.flatMap((p) => (p.userId === userId ? [] : [p.userId])))
   const titles = await featureTitles(tx, projectId, pages)
@@ -280,6 +285,7 @@ async function look(env: PagesEnv, tx: OrgTx, userId: string, projectId: string,
         sources: isShown(i) ? (proposal.sourceCount ?? 0) : 0,
         code: isShown(i) ? (proposal.evidenceCount ?? 0) : 0,
         checking: known.runs.get(keyOf(p.messageId, proposal.id))?.checking ?? 0,
+        isLookedAt: known.checks.get(leftKey(p.messageId, proposal.id))?.isLookedAt ?? false,
         flag: flags[0] ?? null,
         flags: flags.length,
       },
