@@ -37,7 +37,15 @@ export interface EnqueueInput {
    * that whoever adds one file is served between the hundred of somebody else, and nobody waits for ever.
    */
   turn?: number
+  /**
+   * Somebody waits for it: the workers hear of it when the transaction commits (`JOBS_SOON_CHANNEL`), instead of finding it at their
+   * next look, up to a second later. For a job that a person's press begins, not for the hundreds of a night.
+   */
+  isSoon?: boolean
 }
+
+/** Notified at the commit of a job with `isSoon`; the payload is its kind. */
+export const JOBS_SOON_CHANNEL = 'jobs_soon'
 
 export interface ClaimedJob {
   id: string
@@ -85,6 +93,7 @@ export function checkEnqueue(input: EnqueueInput): void {
   if (input.maxAttempts !== undefined && (!Number.isInteger(input.maxAttempts) || input.maxAttempts < 1 || input.maxAttempts > 100)) {
     throw new RangeError('maxAttempts must be a whole number from 1 to 100')
   }
+  if (input.isSoon && input.runAt) throw new TypeError(`job "${input.kind}" cannot be for now and for a later time`)
   if (input.dedupeKey !== undefined && (typeof input.dedupeKey !== 'string' || input.dedupeKey.length < 1 || input.dedupeKey.length > 300)) {
     throw new TypeError('dedupeKey must be 1 to 300 characters')
   }
@@ -95,10 +104,13 @@ async function insertJob(tx: Tx, input: EnqueueInput, orgId: string | null): Pro
   const runAt = input.runAt ?? new Date()
   const rows = await tx.named('jobs.enqueue')`
     insert into jobs (id, org_id, kind, payload, run_at, max_attempts, dedupe_key, turn)
-    values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, ${runAt}, ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null}, ${input.turn ?? 0})
+    values (${id}, ${orgId}, ${input.kind}, ${input.payload}::jsonb, least(${runAt}::timestamptz, case when ${input.isSoon === true}::boolean then now() end), ${input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS}, ${input.dedupeKey ?? null}, ${input.turn ?? 0})
     on conflict (dedupe_key) do nothing`
   // No RETURNING: a platform row (null org_id) is not visible to nexgile_app, and RETURNING would need it to be.
-  if (rows.count === 1) return id
+  if (rows.count === 1) {
+    if (input.isSoon) await tx.named('jobs.enqueue')`select pg_notify(${JOBS_SOON_CHANNEL}, ${input.kind})`
+    return id
+  }
   const existing = await tx.named('jobs.enqueue')`select id from jobs where dedupe_key = ${input.dedupeKey ?? null}`
   if (existing.length === 0) throw new Error(`job dedupe key of "${input.kind}" is taken by a job this transaction cannot see`)
   return existing[0]!.id as string

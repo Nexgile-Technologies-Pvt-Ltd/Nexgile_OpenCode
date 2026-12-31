@@ -182,6 +182,7 @@ export function takePendingSteers(this: PiAgent): PendingSteer[] {
 }
 
 export function destroy(this: PiAgent): void {
+  this.isEnded = true;
   this.stopConfigWatcher();
 
   // Unregister session-scoped tool callbacks
@@ -196,6 +197,7 @@ export function destroy(this: PiAgent): void {
 }
 
 export async function disposeForRestart(this: PiAgent): Promise<void> {
+  this.isEnded = true;
   this.stopConfigWatcher();
 
   if (this.config.session?.id) {

@@ -401,6 +401,8 @@ export interface ManagedSession {
   tokenRefreshManager: TokenRefreshManager
   // Metadata for sessions created by automations
   triggeredBy?: { automationName?: string; automationId?: string; event?: string; timestamp?: number; depth?: number; startId?: string }
+  /** The agent is being made: whoever wants it waits (`getOrCreateAgent`). */
+  agentInMaking?: Promise<unknown>
   // Promise that resolves when the agent instance is ready (for title gen to await)
   agentReady?: Promise<void>
   agentReadyResolve?: () => void

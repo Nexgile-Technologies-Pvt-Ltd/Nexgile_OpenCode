@@ -1276,11 +1276,8 @@ export async function deliverAgentMessage(
   return { delivery: outcome }
 }
 
-/**
- * Sets up a turn's agent: fresh tokens for the enabled sources, every source for context, and the
- * enabled sources' servers. Waits for a handoff summary the first turn carries.
- */
-export async function setUpTurnAgent(this: SessionManager, managed: ManagedSession, sendSpan: ReturnType<typeof perf.span>): Promise<AgentInstance> {
+/** Gets or makes a turn's agent, with fresh tokens for the enabled sources, which it also returns. */
+async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSpan: ReturnType<typeof perf.span>): Promise<{ agent: AgentInstance; sources: LoadedSource[] }> {
   const sessionId = managed.id
   const workspaceRootPath = managed.workspace.rootPath
   // Project tools (PRJ-08): a source switched off for the session's project since it was
@@ -1324,6 +1321,35 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   await this.lookForRepositoryWiki(managed)
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
+  return { agent, sources }
+}
+
+/** `ISessionManager.warmAgent`. */
+export async function warmAgent(this: SessionManager, sessionId: string): Promise<void> {
+  const managed = this.sessions.get(sessionId)
+  if (!managed || managed.agent || managed.isProcessing) return
+  const told = (error: unknown) => sessionLog.info(`The agent of session ${sessionId} did not start ahead of its first message: ${error instanceof Error ? error.message : String(error)}`)
+  const span = perf.span('session.warmAgent', { sessionId })
+  try {
+    const { agent } = await agentOfTurn.call(this, managed, span)
+    void agent.startAhead?.().catch(told)
+  } catch (error) {
+    told(error)
+  } finally {
+    span.end()
+  }
+}
+
+/**
+ * Sets up a turn's agent: fresh tokens for the enabled sources, every source for context, and the
+ * enabled sources' servers. Waits for a handoff summary the first turn carries.
+ */
+export async function setUpTurnAgent(this: SessionManager, managed: ManagedSession, sendSpan: ReturnType<typeof perf.span>): Promise<AgentInstance> {
+  const sessionId = managed.id
+  const workspaceRootPath = managed.workspace.rootPath
+  const { agent, sources } = await agentOfTurn.call(this, managed, sendSpan)
+  const enabledSlugs = managed.enabledSourceSlugs ?? []
+  const hasSources = enabledSlugs.length > 0
 
   // Always set all sources for context (even if none are enabled), including built-ins
   const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))

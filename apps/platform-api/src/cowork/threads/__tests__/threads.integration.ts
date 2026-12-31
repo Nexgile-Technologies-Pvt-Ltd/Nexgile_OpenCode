@@ -467,7 +467,9 @@ describe('limits', () => {
     T.config.orgDailyBudgetUsd = 1_000_000
     T.config.personRunsPerHour = 1
     await T.start(T.P.ravi, { workspaceId: T.WS.ravi }).catch(() => null)
-    expect(await refused(T.start(T.P.ravi, { workspaceId: T.WS.ravi }))).toMatchObject({ code: 'rate_limited', details: { retryAfterSeconds: expect.any(Number) } })
+    expect(await refused(T.start(T.P.ravi, { workspaceId: T.WS.ravi }))).toMatchObject({
+      code: 'rate_limited', details: { limitKey: 'cowork_threads.person_hour', limit: 1, retryAfterSeconds: expect.any(Number), resetsAt: expect.any(String) },
+    })
     // an integration of the organisation has limits of its own at its door
     expect((await T.start(T.P.ravi, { workspaceId: T.WS.ravi }, { isService: true, tokenId: Bun.randomUUIDv7() })).created).toBe(true)
   })
