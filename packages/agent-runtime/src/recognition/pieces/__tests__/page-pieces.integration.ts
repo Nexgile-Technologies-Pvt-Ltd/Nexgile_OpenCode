@@ -353,6 +353,24 @@ describe('when it does not go well', () => {
     expect((await rowsOf(file.id)).map(({ tries }) => tries)).toEqual([1, 2, 2, 2, 1])
   })
 
+  test('the only run that waits for the pages is paused in the middle: no other one is sent or paid, and each is open as before', async () => {
+    const file = newFile()
+    let isWanted = true
+    const note = answered([hand(3, 'Note')], '0.01')
+    const { pages, finder, asked } = made({ plan: { atOnce: 1, money: { ofPage: '0.05', aDay: '1', aFile: '1' } }, finder: new Finder(() => { isWanted = false; return note }) })
+    const mayBegin = async (): Promise<boolean> => isWanted
+    const read = await pages.read(owner, file, upTo(4), undefined, { mayBegin })
+    expect([asked.toSorted(), finder.asked, await spent(), await statesOf(file.id)]).toEqual([[1, 2, 3, 4], [1], [{ usd: '0.01', pages: 1 }], ['1 read']])
+    expect(read.map(({ pieces: of }) => of?.state)).toEqual(['read', 'open', 'open', 'open'])
+    // not even the words of a page that nobody has begun
+    expect((await pages.read(owner, file, upTo(6), undefined, { mayBegin })).map(({ page }) => page)).toEqual([1, 2, 3, 4])
+    expect(asked).toHaveLength(4)
+    isWanted = true
+    finder.answer = () => note
+    expect((await pages.read(owner, file, upTo(6), undefined, { mayBegin })).map(({ pieces: of }) => of?.state)).toEqual(Array(6).fill('read'))
+    expect([asked.length, finder.asked]).toEqual([6, upTo(6)])
+  })
+
   test('a program was killed in the middle: a minute later the page is read, and what was set aside counts as spent', async () => {
     const file = newFile()
     await made({ level: 'text' }).pages.read(owner, file, [1])

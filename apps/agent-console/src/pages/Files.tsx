@@ -36,8 +36,8 @@ export function Files({ area, me }: ConsolePageProps) {
     <div className="flex h-full flex-col gap-4">
       <HowLarge area={area} me={me} known={space} refresh={refresh} />
       <LinkPlaces area={area} me={me} known={space} refresh={refresh} />
-      <KindsAndSizes known={space} />
       <HowLong area={area} me={me} known={space} refresh={refresh} />
+      <KindsAndSizes known={space} />
     </div>
   )
   return (

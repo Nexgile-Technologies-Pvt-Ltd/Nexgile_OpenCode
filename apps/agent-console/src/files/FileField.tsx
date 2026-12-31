@@ -210,7 +210,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
         </ul>
       )}
       {links && (canLink ? (
-        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} classOf={files.classOf} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
+        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} isAsked={isLinking} classOf={files.classOf} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
       ) : (
         <Button aria-label={t('sending.choose.of', { choose: t('sending.byLink'), title })} disabled={isOff} className="mt-2" onClick={() => setLinking(true)}>
           {t('sending.byLink')}

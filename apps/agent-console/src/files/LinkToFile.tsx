@@ -1,5 +1,5 @@
 /** The other way to hand in a file: where it lies in a system that the area knows. A large one stays there, and the Runtime reads only the parts of it that somebody needs. */
-import { type SyntheticEvent, useId, useRef, useState } from 'react'
+import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, type Answer, Unreachable } from '../api/client.ts'
 import type { NamedClass } from '../classes/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
@@ -16,6 +16,8 @@ interface LinkToFileProps {
   /** The name of the field. */
   of: string
   isOff: boolean
+  /** The person has pressed its button, which is gone now: the keyboard goes to the first thing that they say. */
+  isAsked: boolean
   /** What the person says of the class of the file, where the area has classes. */
   classOf(): NamedClass['id'] | undefined
   onTaken(file: LinkedFile): void
@@ -26,16 +28,22 @@ const ANSWER_MS = 90_000
 /** From where the person took a file last, by its area. */
 const last = new Map<string, string>()
 
-export function LinkToFile({ area, links, of, isOff, classOf, onTaken }: LinkToFileProps) {
+export function LinkToFile({ area, links, of, isOff, isAsked, classOf, onTaken }: LinkToFileProps) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
+  const first = useRef<HTMLSelectElement>(null)
   const [place, setPlace] = useState(() => links.find((one) => one.place === last.get(area))?.place ?? links[0]!.place)
   const [path, setPath] = useState('')
   const [isAsking, setAsking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
+  useEffect(() => {
+    // its code came over a slow line, and they went on in another field meanwhile
+    if (!isAsked || document.activeElement?.matches('input, textarea, select')) return
+    ;(links.length > 1 ? first.current : field.current)?.focus()
+  }, [])
   const wrong = (text: string): void => {
     setProblem(text)
     voice.say(text)
@@ -73,7 +81,7 @@ export function LinkToFile({ area, links, of, isOff, classOf, onTaken }: LinkToF
       <div className="flex flex-wrap items-end gap-2">
         <label className="block min-w-0 flex-1 basis-40">
           <span className="mb-1 block text-label font-medium">{t('sending.link.place')}</span>
-          <select value={place} disabled={isOff || isAsking} onChange={({ target }) => setPlace(target.value)} className={FIELD}>
+          <select ref={first} value={place} disabled={isOff || isAsking} onChange={({ target }) => setPlace(target.value)} className={FIELD}>
             {links.map((one) => (
               <option key={one.place} value={one.place}>
                 {visible(one.title)}

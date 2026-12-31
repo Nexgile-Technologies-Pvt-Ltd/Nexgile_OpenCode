@@ -5,6 +5,14 @@ import type { Clock } from '../contracts/index.ts'
 export const LEASE_MS = 60_000
 const LOOK_MS = 500
 
+/** What the one who reads several pages of a file wants to hear or to say between two of them. */
+export interface BetweenPages {
+  /** After each page that is done here. */
+  onKept?(): Promise<void>
+  /** Before each page. False: nobody waits for it now. It is not begun, and stays as it is. */
+  mayBegin?(): Promise<boolean>
+}
+
 /**
  * Reads these pages, some of them at the same time. `readOnce` says false when somebody else reads the page now: then it is asked again until that one is
  * done, for it can end too early. The first failure ends the others too, and all of them are over before it is told.

@@ -33,7 +33,7 @@ export function KindsAndSizes({ known }: { known: Shown<Space> }) {
                   <Cell of="most">
                     {[mb(known.data!.sizes.file), pages !== null && t('areaFiles.kinds.pages', { count: pages }), inside !== null && t('areaFiles.kinds.inside', { size: Math.round(inside / 1024 / MB) })].filter(Boolean).join(', ')}
                   </Cell>
-                  <Cell of="memory">{t('areaFiles.kinds.under', { size: mb(memory) })}</Cell>
+                  <Cell of="memory" className="whitespace-nowrap">{t('areaFiles.kinds.under', { size: mb(memory) })}</Cell>
                 </Row>
               ))}
             </Table>

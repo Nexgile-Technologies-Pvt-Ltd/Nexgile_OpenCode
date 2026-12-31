@@ -466,7 +466,7 @@ With five pages or more that nobody has read yet, the run does not hold a worker
 
 1. The step says which pages it needs, and the run waits. It takes no memory meanwhile, and a stop, a new version or a restart of the Runtime does it no harm.
 2. Every copy of the Runtime reads pages of it, eight of one file before the next file has its turn. Each page is kept as soon as it is read, so after a crash only the pages go again that somebody had in hand.
-3. When all are read, the run goes on by itself. A stop of the area holds the reading too. When the run is ended, its other pages are left. When the time of the run is over before all pages are read, the run ends as overdue and says so.
+3. When all are read, the run goes on by itself. A stop holds the reading too, whether it is one of the run, of its workflow, of its version or of the area: a page that is begun comes to its end, no other one is begun for this run, and those that are read stay. When the run is ended, its other pages are left. When the time of the run is over before all pages are read, the run ends as overdue and says so.
 
 Whoever looks sees how far it is: the page of the run says "Reading "plans-hall-2.pdf"", "Page 212 of 640" and that the run waits, with a bar, and so does the answer in a [conversation](conversations.md). The lists of runs say the same in one line. For a program, `waitsFor` of `GET /runs/{run}` has an entry with `about: file` and `pages: { read, of }`, and an answer of a conversation has `reads`. Who may not see the values of the run sees the numbers without the name of the file.
 
