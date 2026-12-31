@@ -233,8 +233,8 @@ export class BesideObjects implements ObjectStore {
     this.kind = own.kind
   }
 
-  async put(path: string, bytes: Uint8Array): Promise<void> {
-    await this.own.put(path, bytes)
+  async put(path: string, bytes: Uint8Array, digest?: string): Promise<void> {
+    await this.own.put(path, bytes, digest)
     this.deleted.delete(path)
   }
 

@@ -1,4 +1,5 @@
 /** Reads the body of a request, no more than was allowed. */
+import { giveBack, joined } from '@nexgile/agent-runtime/bytes'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
 import { HttpError } from './errors.ts'
 
@@ -27,7 +28,7 @@ export async function readBody(request: Request, max: number, places: Places): P
     if (size > max) throw tooLarge()
     chunks.push(chunk)
   }
-  return new Uint8Array(Buffer.concat(chunks, size))
+  return joined(chunks)
 }
 
 function assertType(request: Request, type: string | readonly string[]): void {
@@ -44,7 +45,7 @@ export async function readFile(request: Request, { type, max }: { type: string |
 /** A sender that is slower than this gives its place to somebody else until its next bytes are here. */
 const SLOW_MS = 1000
 
-/** The same, piece by piece. Whoever reads them sees an error when the connection ends before the last one. */
+/** The same, piece by piece. Whoever reads them sees an error when the connection ends before the last one. A piece is there until the next one is asked for. */
 export function readPieces(request: Request, { type, max }: { type: string; max: number }, places: Places): AsyncIterable<Uint8Array> {
   // nothing has no type
   if (request.body) assertType(request, type)
@@ -56,15 +57,15 @@ export function readPieces(request: Request, { type, max }: { type: string; max:
       const reader = request.body?.getReader()
       if (!reader) return
       let end: (() => void) | null = null
-      const giveBack = () => {
+      const leave = () => {
         end?.()
         end = null
       }
-      places.push(giveBack)
+      places.push(leave)
       try {
         for (let size = 0; ; ) {
           if (needsPlace) end ??= await coming.turn()
-          const slow = setTimeout(giveBack, SLOW_MS)
+          const slow = setTimeout(leave, SLOW_MS)
           const piece = await reader.read().catch(() => {
             throw new HttpError('bad_request', 'The connection ended before all bytes were here.', { reason: 'line_broken' })
           }).finally(() => clearTimeout(slow))
@@ -73,9 +74,10 @@ export function readPieces(request: Request, { type, max }: { type: string; max:
           // the length can be missing or wrong
           if (size > max) throw tooLarge()
           yield piece.value
+          giveBack(piece.value)
         }
       } finally {
-        giveBack()
+        leave()
         await reader.cancel().catch(() => {})
       }
     },

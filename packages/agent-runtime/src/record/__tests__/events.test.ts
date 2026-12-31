@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { RUN_EVENTS, type Json, type JsonObject, type RunEvent } from '../../contracts/index.ts'
 import type { RunEventRow, Store } from '../../store/index.ts'
 import { known } from '../../testing/index.ts'
-import { CannotDecrypt, decrypt, encrypt, newCaseKey, readRuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../case-keys.ts'
+import { CannotDecrypt, decrypt, decryptLarge, encrypt, encryptLarge, newCaseKey, readRuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../case-keys.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest, type RunEventFacts } from '../digest.ts'
 import { BadEvent, checkEvent, EVENT_FORMS, joinPersonal, personalFieldsOf, splitPersonal, withoutPersonal } from '../event-schemas.ts'
 import { inTurns, Turns } from '../../clock/index.ts'
@@ -322,5 +322,24 @@ describe('the key of a case', () => {
     expect(new TextDecoder().decode(decrypt(caseKey, 'a', one))).toBe('+49 30 1234567')
     expect(() => decrypt(caseKey, 'b', one)).toThrow(CannotDecrypt)
     expect(() => decrypt(caseKey, 'a', one.subarray(0, 20))).toThrow('not in a form')
+  })
+
+  test('what is encrypted beside the program has the same form: each way opens what the other one made, and neither opens anything else', async () => {
+    const caseKey = newCaseKey()
+    for (const size of [0, 1, 15, 16, 17, 1024 * 1024]) {
+      const clear = new Uint8Array(size).map((_, i) => i % 251)
+      const [here, beside] = [encrypt(caseKey, 'a', clear), await encryptLarge(caseKey, 'a', clear)]
+      expect(beside.length).toBe(here.length)
+      for (const opened of [decrypt(caseKey, 'a', beside), await decryptLarge(caseKey, 'a', here), await decryptLarge(caseKey, 'a', beside)]) expect(Buffer.from(opened).equals(Buffer.from(clear))).toBe(true)
+      expect(Buffer.from(beside).equals(Buffer.from(await encryptLarge(caseKey, 'a', clear)))).toBe(false)
+      const changed = new Uint8Array(beside)
+      changed[changed.length - 1]! ^= 1
+      const cannot = (opening: Promise<unknown>) => expect(opening).rejects.toThrow(CannotDecrypt)
+      await cannot(decryptLarge(caseKey, 'a', changed))
+      await cannot(decryptLarge(caseKey, 'b', beside))
+      await cannot(decryptLarge(newCaseKey(), 'a', beside))
+      await cannot(decryptLarge(caseKey, 'a', beside.subarray(0, 28)))
+      await cannot(decryptLarge(caseKey, 'a', new Uint8Array([2, ...beside.subarray(1, 40)])))
+    }
   })
 })

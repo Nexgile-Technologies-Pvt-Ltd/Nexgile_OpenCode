@@ -307,7 +307,7 @@ The page **Overview** of the area shows in the Console what is on. How a new par
 
 ### The object store
 
-Values that are too big for a row and the files of releases lie in it. The program checks at its start and for `/health/ready` that it can write and read there. Every call goes through the company's proxy, as set in `network`, and carries the MD5 of what it writes, which a bucket with a lock on its objects asks for.
+Values that are too big for a row and the files of releases lie in it. The program checks at its start and for `/health/ready` that it can write and read there. Every call goes through the company's proxy, as set in `network`. A bucket with a lock on its objects asks for the MD5 of what is written: from its first refusal on, every call to it carries that.
 
 ```yaml
 objects:
