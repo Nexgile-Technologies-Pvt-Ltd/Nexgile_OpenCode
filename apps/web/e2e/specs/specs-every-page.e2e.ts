@@ -93,7 +93,9 @@ interface Windows {
   /** The first is the one that axe reads. */
   sizes: readonly Size[]
   /** `widths`: only whether it fits. */
-  look: 'phone' | 'computer' | 'widths' | 'zoomed' | 'writing'
+  look: 'phone' | 'computer' | 'axe' | 'widths' | 'zoomed' | 'writing'
+  /** What axe says of these pages is a test of its own, whose `look` is `axe`. */
+  isAxeElsewhere?: true
   /** For a person who asked the system for less motion. */
   isCalm?: true
 }
@@ -102,7 +104,8 @@ const onComputer = (...widths: number[]): Windows => ({ sizes: widths.map((width
 /** Each is a test of its own: with Safari's engine every new width takes a second or two on GitHub's machines, and there are some 140 pages. */
 const WHOLE = {
   'is made for a thumb on a phone': onPhone(390, 320),
-  'is sound on a computer, on paper and with a contrast theme': onComputer(1280),
+  'is sound on a computer, on paper and with a contrast theme': { ...onComputer(1280), isAxeElsewhere: true },
+  'can be read aloud and has colours to read by, in the light and the dark look': { ...onComputer(1280), look: 'axe' },
   // opened in a wide window: in a narrow one the list of Knowledge lies over its page until somebody closes it
   'fits a window of every width': { ...onComputer(1280, 768, 1024, 1440, 2560), look: 'widths' },
 } as const satisfies Record<string, Windows>
@@ -193,7 +196,7 @@ const tracesOf = (page: Page, names: readonly string[]): Promise<string[]> =>
     return names.filter((name) => all.includes(name.toLowerCase()))
   }, names)
 
-async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look, isCalm }: Windows, { problems, outside }: Found, notTheirs: readonly string[]): Promise<void> {
+async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look, isCalm, isAxeElsewhere }: Windows, { problems, outside }: Found, notTheirs: readonly string[]): Promise<void> {
   const page = await context.newPage()
   const errors: string[] = []
   const refused: string[] = []
@@ -255,6 +258,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
       if (look === 'computer') say(first, 'one name for several', await sameNames(page))
       // Safari has no contrast theme: its engine answers the question of the style sheet in a test, and changes no colour
       if (look === 'computer' && !isSafari) say(first, 'with a contrast theme', await lostInHighContrast(page))
+      if (isAxeElsewhere) return
       for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme })
         await page.waitForFunction((isDark) => document.documentElement.classList.contains('dark') === isDark, colorScheme === 'dark')
