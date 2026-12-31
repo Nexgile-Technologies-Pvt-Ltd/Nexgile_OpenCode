@@ -105,7 +105,7 @@ test('a page is changed by hand, sent to the chat, written into the code, and th
   // Sent: the page is as the code draws it, until the code is changed
   await card.getByRole('button', { name: 'Send to the chat' }).click()
   await expect(card).toHaveCount(0, { timeout: 30_000 })
-  await expect(window.getByText('Both changes are written.')).toBeVisible({ timeout: 90_000 })
+  await expect(window.getByText('Both changes are written.').first()).toBeVisible({ timeout: 90_000 })
   const asked = JSON.stringify(llm.chatRequests.findLast(request => request?.tools?.length > 0)?.messages.findLast((message: { role?: string }) => message.role === 'user'))
   expect(asked).toContain('`font-size: 21px → var(--text-title)` (now `text-title` of the design system')
   expect(asked).toContain('`background-color: #0d9488 → var(--brand)` (now `brand` of the design system')
