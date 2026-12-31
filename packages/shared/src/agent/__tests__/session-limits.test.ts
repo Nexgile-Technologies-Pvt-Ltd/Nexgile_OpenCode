@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getExtraCommandEnv, getSecretCommandEnv, setExtraCommandEnv, setPlainCommandEnv } from '../extra-env.ts'
+import { getExtraCommandEnv, getSecretCommandEnv, ruledOutSecrets, setExtraCommandEnv, setPlainCommandEnv } from '../extra-env.ts'
 import { forChat, setRulesOfSessions } from '../../rule-sets/in-force.ts'
 import { isReadOnlyBashCommandWithConfig } from '../mode-manager.ts'
 import { buildClaudeSubprocessEnv } from '../options.ts'
@@ -40,6 +40,8 @@ describe('the secrets of a session', () => {
     setSessionLimits('s2', { secrets: ['LOGS_KEY'] })
     setRulesOfSessions(() => ({ rules: { secrets: ['DEPLOY_*'] }, saidBy: {} }))
     expect(['s1', 's2', 's3'].map((id) => Object.keys(forChat(id, getSecretCommandEnv)))).toEqual([['DEPLOY_KEY'], [], ['DEPLOY_KEY']])
+    // what a process got already is taken away from the next command, by the rules and by the names
+    expect(['s1', 's2', 's3', null].map((id) => ruledOutSecrets(['DEPLOY_KEY', 'LOGS_KEY'], id))).toEqual([['LOGS_KEY'], ['DEPLOY_KEY', 'LOGS_KEY'], ['LOGS_KEY'], ['LOGS_KEY']])
     // the chat inside another one counts, and the one around it again after that
     expect(forChat('s2', () => [Object.keys(forChat('s1', getSecretCommandEnv)), Object.keys(getSecretCommandEnv())])).toEqual([['DEPLOY_KEY'], []])
   })

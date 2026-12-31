@@ -2591,7 +2591,6 @@ The base tables:
   `incident_alarms`, which items of the feedback belong to one (an item belongs to one incident at a time); `incident_events`, the time line; and `incident_messages`, what the
   channel was told. `cowork_threads` gets `alarm_rules`, what a thread that looks into an alarm may read, and `incident_report`, what it found out. Expand only: new tables, and
   columns that may be empty.
-||||||| parent of c075f5ebdb (AUT-6: alarms become incidents that an agent looks into: grouping, threads, reports, the channel of the team, repair and draft (part of #2353) (dev177))
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
