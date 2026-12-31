@@ -37,11 +37,19 @@ Accepted on 2026-12-30.
 - **Every store has a region,** and the program does not start with one that has none.
 - **The machine goes on while Studio is away.** Only the customer's own key, when it is taken away, and an organisation that is shut stop it.
 
+Added on 2026-12-31, in RDY-7 (#2133), about the copies and new versions:
+
+- **The machine makes the copies itself** (`apps/agent-runtime/src/hosted/copies`): PostgreSQL's own whole copy once a day and its log each minute, and each file of the bucket. A database service with copies of its own would have needed option B, and a copy of the disk alone holds no moment between two copies.
+- **They lie in a second region of the same part of the world, encrypted before they leave the machine.** The key that writes them can delete nothing, so nobody who gets hold of the machine can take the copies away. Only the platform deletes, after 35 days.
+- **A copy counts when it was tried.** Each Runtime is brought back every 30 days in a machine beside it, which is thrown away. Whether that worked stands on the page of the customer.
+- **Nobody goes back alone.** An Owner asks, a second Owner or Admin says yes, both look at it beside the running one, and then it takes its place. The Runtime of before is kept for 7 days.
+- **A new version is tried on a copy of the customer's own Runtime first,** and comes in the hours that the customer chose. One that fails there never answers a request.
+
 ## Consequences
 
 - The sentence "Nexgile does not host them in version 1" of ADR 0033 has a second exception, and this is it.
 - A change of size, a new image or a machine that falls over is a pause of some seconds. Whoever comes meanwhile waits at the door and is not refused.
-- What a customer of Nexgile's own cloud expects from an operator is now ours to do: backups and updates (#2133), a measured promise and help by invitation (#2134). Until backups are there, no real data belongs into one.
+- What a customer of Nexgile's own cloud expects from an operator is now ours to do: backups and updates (#2133), a measured promise and help by invitation (#2134). Before the owner has named the second place of a region, nobody can order one there.
 - It is off. The owner needs places, a contract and a domain first ([Run Runtimes for customers](../agents/hosted-runtime-operators.md)).
 
 ## Issues this unblocks

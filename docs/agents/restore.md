@@ -2,6 +2,8 @@
 
 A backup brings the database back to an older moment. The business systems do not go back with it: a refund that was booked after the backup is still booked, and the Runtime no longer knows. This page says what to keep a copy of, how to bring it back, and why no action leaves the Runtime until an operator has compared the two.
 
+It is about a Runtime of your own. Of [one that Nexgile hosts](hosted-runtime.md#backups-and-restore), Nexgile keeps the copies and brings one back when you ask for it. What an operator does afterwards is the same.
+
 - [What to keep](#what-to-keep)
   - [A copy with pg_dump](#a-copy-with-pg_dump)
 - [Bring it back](#bring-it-back)
