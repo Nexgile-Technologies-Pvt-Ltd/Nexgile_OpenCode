@@ -55,6 +55,7 @@ import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { OWN_MACHINE_ROUTES } from './schemas/own-machines.ts'
 import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
+import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
@@ -420,6 +421,7 @@ export const ROUTES = {
   ...RELAY_ROUTES,
   ...OWN_MACHINE_ROUTES,
   ...NETWORK_ROUTES,
+  ...PERSON_SOURCE_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,
   ...KNOWLEDGE_TREE_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,

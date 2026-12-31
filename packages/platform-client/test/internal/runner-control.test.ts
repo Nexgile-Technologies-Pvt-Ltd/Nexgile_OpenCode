@@ -159,7 +159,7 @@ describe('secrets', () => {
 })
 
 describe('the routes', () => {
-  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, CTL-1's and MCH-12's and AUT-1's, MCH-2's five and SHW-2's), auth runner, scope none, in ROUTES", () => {
+  test("the runner routes under /internal/v1/runner/ (PLT-15's eight, WEB-14's five, WEB-16's, WEB-17's, CIX-5's, SAG-03's two, CWK-1's, CWK-5's four and PRQ-6's three, CTL-1's and MCH-12's and AUT-1's and CTL-7's two, MCH-2's five and SHW-2's), auth runner, scope none, in ROUTES", () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
@@ -192,6 +192,8 @@ describe('the routes', () => {
       'runner.threadMachineCall': 'POST /internal/v1/runner/thread-machines/call',
       'runner.threadHome': 'POST /internal/v1/runner/thread-home',
       'runner.systems': 'GET /internal/v1/runner/systems',
+      'runner.personSources': 'POST /internal/v1/runner/person-sources',
+      'runner.personSourceStates': 'POST /internal/v1/runner/person-sources/states',
       'runner.repositoryWiki': 'POST /internal/v1/runner/repository-wiki',
       'runner.runFilms.begin': 'POST /internal/v1/runner/run-films',
       'runner.runFilms.picture': 'PUT /internal/v1/runner/run-films/:filmId/pictures/:place',

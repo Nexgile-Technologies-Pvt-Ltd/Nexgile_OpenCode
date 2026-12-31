@@ -735,6 +735,18 @@
   "git_person_apps": {
     "optional": true
   },
+  "person_sources": {
+    "optional": true
+  },
+  "person_source_places": {
+    "optional": true
+  },
+  "person_source_sign_ins": {
+    "optional": true
+  },
+  "person_source_tries": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },

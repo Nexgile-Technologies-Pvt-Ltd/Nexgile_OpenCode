@@ -64,6 +64,13 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from org_domains where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  person_sources: {
+    columns: ['id', 'org_id', 'kind', 'address', 'name', 'mode', 'unattended', 'version', 'set_by', 'set_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_person_sources')<Row>`
+      select id, org_id, kind, address, name, mode, unattended, version, set_by, set_at
+      from person_sources where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
   join_requests: {
     columns: ['id', 'org_id', 'user_id', 'email', 'name', 'note', 'created_at', 'expires_at', 'decided_at', 'decided_by', 'accepted', 'role'],
     page: (tx, after, limit) => tx.named('privacy.export_t_join_requests')<Row>`
@@ -856,6 +863,9 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     workspace_line: ['org_id', 'project_id', 'kind', 'state', 'user_id', 'asked_at', 'started_at', 'ended_at'],
     // threads-from-outside.json (DOR-1's part, cowork/threads/privacy.ts): the threads that work for the person
     cowork_threads: ['id', 'org_id', 'workspace_id', 'door', 'from_name', 'from_url', 'title', 'state', 'report', 'branch', 'pr_url', 'created_at', 'ended_at'],
+    // source-sign-ins.json (CTL-7's part, modules/person-sources/privacy.ts): where the person signed in with their own account
+    person_source_sign_ins: ['org_id', 'id', 'source_id', 'user_id', 'account', 'signed_in_at', 'expires_at', 'renews', 'ended_at', 'used_at'],
+    person_sources: ['kind', 'name', 'address'],
     // task-addresses.json (AUT-1's part, cowork/task-starts/privacy.ts): the addresses that the person made for tasks, and what they started again
     cowork_tasks: ['task_id'],
     cowork_task_starts: ['org_id', 'workspace_id', 'task_id', 'kind', 'made_by', 'made_at'],

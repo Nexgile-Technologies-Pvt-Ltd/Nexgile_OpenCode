@@ -116,6 +116,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes`,
   'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
+  'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
   'the last commits of agents, by their hashes, with whose name stands on each and what the chat was called': `agent_commits`,
   'the phones and computers that get messages, and the keys for them': `push_devices push_deliveries push_keys push_settings`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs word_change_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories

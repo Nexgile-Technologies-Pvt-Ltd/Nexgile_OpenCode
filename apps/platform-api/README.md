@@ -4489,6 +4489,27 @@ Rollout flag `cloud.private_network` (off; [kill switches](../../docs/runbooks/k
 `relay_tunnel_open_seconds`, `relay_tunnel_bytes_total`. Tests: `systems.integration.ts`, and `tunnels.integration.ts` with two copies of this
 service in one process.
 
+### Own sign-ins at sources
+
+`src/modules/person-sources/` (CTL-7, #2387; migration `0665_person_sources.sql`; guide
+[docs/cloud/personal-sign-ins.md](../../docs/cloud/personal-sign-ins.md), security
+[docs/security/person-source-sign-ins.md](../../docs/security/person-source-sign-ins.md), ADR 0049) lets each person sign in to a source of a workspace
+with their own account, and makes the calls that go out with it.
+
+- **A runner tells what its workspace has** (`runner.personSources`): each source's address and how one signs in there. It hears what was chosen for them,
+  and which version of that there is with each heartbeat (`personSourcesVersion`).
+- **An Owner or Admin chooses** (`personSources.*`, `service.ts`): `own` or `both` for the address, and how one signs in there is asked and kept then
+  (`ways.ts`). No row is one for all.
+- **A person signs in** (`me.sourceSignIns.*`, `sign-ins.ts`), and comes back over the callback of the workspaces' sources, with a state that begins with
+  `ps.`. One request renews a sign-in while the others wait.
+- **A call** (`call.ts`): `POST /internal/v1/runner/person-sources/call`, which is no route of the table because its answer is the source's. `who.ts` says
+  whose sign-in it is, and `hide.ts` takes what the person is known by out of the answer.
+- **It ends** (`hooks.ts`) when the person leaves or is disabled, and with the organisation.
+
+Rollout flag `cloud.personal_sign_ins` (off; [kill switches](../../docs/runbooks/kill-switches.md#cloudpersonal_sign_ins)). Audit:
+`person_source.mode_changed`, `.signed_in`, `.signed_out`, `.ended`. Metric: `person_source_calls_total`. Tests: `person-sources.integration.ts`, and
+`person-sources-mixed.integration.ts` with 1,000 mixed calls over two copies of this service.
+
 ### Demands
 
 `src/specs/demands/` (SCP-1, #1047 and #1048; SCP-2, #1049; migrations `0201_demands.sql`, `0216_demand_requirements.sql` and

@@ -61,6 +61,8 @@ import {
   AUTOMATION_TRIGGER_TYPES,
   RecommendedEntryId,
   KNOWLEDGE_CONNECTION_KINDS,
+  PERSON_SOURCE_KINDS,
+  PERSON_SOURCE_MODES,
   PREVIEW_AUDIENCES,
   PREVIEW_REACHES,
   PREVIEW_END_REASONS,
@@ -869,6 +871,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ host: Host, port: Count, open_for_was: z.enum(OPEN_FOR), open_for: z.enum(OPEN_FOR), added: z.array(Uuid).max(2 * NETWORK_LIMITS.openings), removed: z.array(Uuid).max(2 * NETWORK_LIMITS.openings) }),
     description: "MCH-12: an Owner or Admin said for whom a system in the company's own network is open, which programs in a workspace reach through a relay: for `nobody`, for `all` workspaces, or for `some`. `added` and `removed`: the ids of the workspaces and repositories that it is open for since, and no more. `open_for_was` is `nobody` too when the relay's file had changed the system, which closed it.",
     sample: { host: 'packages.acme.internal', port: 443, open_for_was: 'nobody', open_for: 'some', added: ['0197f3a2-7c1e-7b3a-9d2f-1a2b3c4d5e6f'], removed: [] },
+  },
+  // CTL-7: never the name of an account, a key or a token
+  'person_source.mode_changed': {
+    targetType: 'person_source',
+    details: z.strictObject({ kind: z.enum(PERSON_SOURCE_KINDS), host: Host, mode_was: z.enum(PERSON_SOURCE_MODES), mode: z.enum(PERSON_SOURCE_MODES), unattended: z.boolean(), new_client: z.boolean(), ended: Count }),
+    description: 'CTL-7: an Owner or Admin chose whose sign-in is used at a source: one for `all`, each person their `own`, or `both`. `unattended`: work that nobody waits for may use the sign-in of its owner. `new_client`: how Nexgile is known at the service was entered again. `ended`: how many people were signed out by it.',
+    sample: { kind: 'mcp', host: 'mcp.notion.example', mode_was: 'all', mode: 'own', unattended: false, new_client: false, ended: 0 },
+  },
+  'person_source.signed_in': {
+    targetType: 'person_source',
+    details: z.strictObject({ kind: z.enum(PERSON_SOURCE_KINDS), renews: z.boolean(), again: z.boolean() }),
+    description: 'CTL-7: a person signed in to a source with their own account. `renews`: it goes on without them. `again`: in the place of a sign-in that was there.',
+    sample: { kind: 'mcp', renews: true, again: false },
+  },
+  'person_source.signed_out': {
+    targetType: 'person_source',
+    details: z.strictObject({ kind: z.enum(PERSON_SOURCE_KINDS), reason: z.enum(['person', 'administrator', 'left', 'disabled', 'org_deleted']), people: Count, user_id: Uuid.optional() }),
+    description: "CTL-7: people's own sign-ins at a source were ended: by the person, by an Owner or Admin, because they left the organisation or were disabled, or with the organisation. `user_id`: whose, when it was one person's; without it everybody's.",
+    sample: { kind: 'mcp', reason: 'person', people: 1, user_id: '0197f3a2-7c1e-7b3a-9d2f-1a2b3c4d5e6f' },
+  },
+  'person_source.ended': {
+    targetType: 'person_source',
+    details: z.strictObject({ kind: z.enum(PERSON_SOURCE_KINDS), user_id: Uuid }),
+    description: "CTL-7: a source does not take a person's own sign-in any more, and they have to sign in again.",
+    sample: { kind: 'mcp', user_id: '0197f3a2-7c1e-7b3a-9d2f-1a2b3c4d5e6f' },
   },
   'org.specs_web_search_changed': {
     targetType: ORG,

@@ -48,6 +48,8 @@ import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerCommitsSink } from './modules/git/person/commits.ts'
 import { registerPersonGitHooks, registerPersonGitJobs } from './modules/git/person/jobs.ts'
+import { registerPersonSourceHooks } from './modules/person-sources/hooks.ts'
+import { registerSourceSignInsExportPart } from './modules/person-sources/privacy.ts'
 import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
 import { registerFlagJobs } from './flags/jobs.ts'
@@ -670,6 +672,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('git.person_accounts.hooks', async () => {
     removePersonGit()
     await deps.personGit.settled()
+  })
+  // CTL-7: and so are the sign-ins that they had at sources with their own account
+  const removePersonSources = once(() => registerPersonSourceHooks(deps.personSources))
+  deps.lifecycle.onShutdown('person_sources.hooks', async () => {
+    removePersonSources()
+    await deps.personSources.told()
   })
   const studioRegistryOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.lib', { orgId })
   // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
@@ -1407,6 +1415,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // AUT-1: the addresses that a person made for tasks
     registerTaskAddressesExportPart()
     registerInnerSystemsExportPart()
+    // CTL-7: where a person signed in with their own account
+    registerSourceSignInsExportPart()
     // MCH-1: the machines of threads that a person started or asked to keep
     registerThreadMachinesExportPart()
     registerTestsExportPart()

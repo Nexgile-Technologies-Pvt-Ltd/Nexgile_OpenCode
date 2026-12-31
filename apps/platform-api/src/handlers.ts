@@ -82,6 +82,7 @@ import { skillsLibraryHandlers } from './skills-library/routes.ts'
 import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
 import { personGitRunnerHandlers } from './modules/git/person/runner-routes.ts'
+import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
@@ -231,6 +232,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillsLibraryRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
     ...personGitRunnerHandlers(deps),
+    ...personSourceHandlers(deps),
     ...taskStartHandlers(deps),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
     ...taskStartRunnerHandlers(deps),

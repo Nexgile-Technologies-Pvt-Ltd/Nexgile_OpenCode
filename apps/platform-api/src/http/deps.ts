@@ -2,7 +2,7 @@
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
 import { createJobQueue, useOwnRolesSwitch, type Db } from '@nexgile/db'
-import { SYSTEM_CALLBACK_PATH } from '@nexgile/platform-client'
+import { SOURCE_CALLBACK_PATH, SYSTEM_CALLBACK_PATH } from '@nexgile/platform-client'
 import type { PlatformConfig } from '../config.ts'
 import { logAuditHook, type AuditHook } from '../audit.ts'
 import { createAuditSink, type AuditSink } from '../audit/sink.ts'
@@ -22,6 +22,9 @@ import { identityProviderFor, type IdentityProvider } from '../modules/identity/
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { PersonGit } from '../modules/git/person/service.ts'
+import { inTheInternet, madeUpAt } from '../modules/person-sources/development.ts'
+import { PersonSources } from '../modules/person-sources/service.ts'
+import { builtInClients } from '../modules/person-sources/ways.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { enqueueTokenSync } from '../modules/git/token-jobs.ts'
 import { enqueueTokenValidation } from '../modules/git/token-validate.ts'
@@ -167,6 +170,8 @@ export interface AppDeps {
   git: GitServices
   /** PRQ-6: people's own accounts at Git servers, for commits in their name (modules/git/person/). */
   personGit: PersonGit
+  /** CTL-7: sources that people sign in to with their own account. */
+  personSources: PersonSources
   /**
    * Workspaces and runners (PLT-07): the runner provider of RUNNER_PROVIDER (none in staging and production until one
    * is set), the reconciler and `ensureRunning`.
@@ -553,6 +558,15 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const personGit =
     overrides.personGit ??
     new PersonGit({ db, git, tokens: gitTokens, publicUrl: config.publicUrl, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
+  const personSources =
+    overrides.personSources ??
+    new PersonSources({
+      db, auditSink, flags, publicUrl: config.publicUrl, callbackPath: SOURCE_CALLBACK_PATH, logger, now,
+      encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
+      decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+      builtIn: builtInClients(config.platformSecrets),
+      rules: config.sourcesFakeUrl ? madeUpAt(config.sourcesFakeUrl) : inTheInternet,
+    })
   const runnerCalls = withBudgets(
     overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
@@ -613,9 +627,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     keys,
     git,
     personGit,
+    personSources,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, personSources: () => personSources, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
     runnerCalls,
     threadMachines: overrides.threadMachines ?? new ThreadMachines({ db, queue: runners.queue, runners, copies: threadCopies, callRunner: runnerCalls.callRunner, auditSink, logger, now }),
     threadCopies,

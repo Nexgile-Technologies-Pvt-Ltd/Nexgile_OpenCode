@@ -34,6 +34,8 @@
  * POST /internal/v1/runner/thread-machines/rest   runner.threadMachineRest   the session token (MCH-2)
  * POST /internal/v1/runner/thread-machines/call   runner.threadMachineCall   the session token (MCH-2)
  * POST /internal/v1/runner/thread-home      runner.threadHome            the session token (MCH-2)
+ * POST /internal/v1/runner/person-sources   runner.personSources         the session token (CTL-7)
+ * POST /internal/v1/runner/person-sources/states  runner.personSourceStates  the session token (CTL-7)
  * POST /internal/v1/runner/run-films                           runner.runFilms.begin     the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/pictures/:place   runner.runFilms.picture   the session token (CWK-5)
  * PUT  /internal/v1/runner/run-films/:filmId/parts/:partNumber runner.runFilms.part      the session token (CWK-5)
@@ -100,6 +102,7 @@ import {
   THREAD_LINE_MAX_BYTES,
   THREAD_MACHINES_ROUTE,
 } from './thread-line.ts'
+import { PERSON_SOURCES_ROUTE, RunnerPersonSources, RunnerPersonSourcesRequest, RunnerPersonSourceStates, RunnerPersonSourceStatesRequest } from './person-sources.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
 import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 
@@ -447,6 +450,27 @@ export const RUNNER_ROUTES = {
     response: RunnerSystems,
     auth: 'runner',
     scope: 'none',
+  }),
+  // CTL-7: the sources that each person signs in to themselves (internal/person-sources.ts, with the calls to them, which are no part of this table).
+  'runner.personSources': defineRoute({
+    id: 'runner.personSources',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_SOURCES_ROUTE}`,
+    body: RunnerPersonSourcesRequest,
+    response: RunnerPersonSources,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.personSourceStates': defineRoute({
+    id: 'runner.personSourceStates',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_SOURCES_ROUTE}/states`,
+    body: RunnerPersonSourceStatesRequest,
+    response: RunnerPersonSourceStates,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
   // CWK-5: the film of how a cloud run's change was tried out (internal/run-films.ts).
   'runner.runFilms.begin': defineRoute({

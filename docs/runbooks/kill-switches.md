@@ -397,6 +397,25 @@ Not a kill switch: the rollout of systems in a customer's network for the comman
 - **What keeps working**: documents, Git servers and Jira through the same relay, and everything that a workspace reaches on the public internet.
 - **Back on**: `--allow-org <slug>` again. What was opened for whom is as it was, and so is the record of who used what.
 
+### cloud.personal_sign_ins
+
+Not a kill switch: the rollout of sources that each person signs in to with their own account (CTL-7, [the guide](../cloud/personal-sign-ins.md),
+[ADR 0049](../adr/0049-calls-with-a-persons-sign-in.md)), off by default. While it is on for an organisation, its Owners and Admins choose on the page of a
+source whether one sign-in is for all, each person has their own, or both. For a person it is on in the organisations where it is on.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.personal_sign_ins --allow-org <slug> …`. Nothing changes until an Owner or Admin
+  chooses for a source. For sources of Google, Microsoft and Slack the deployment needs its own clients (`GOOGLE_OAUTH_CLIENT_ID` and so on), as for the
+  sign-in of a workspace.
+- **When to take it away**: a call went out as somebody else, which must never happen; a token stood where it does not belong; or the calls slow the service
+  down (`person_source_calls_total`, and the log line `person_sources.call` with its duration).
+  `bun run admin flags kill cloud.personal_sign_ins …`, or `--remove-allow-org <slug>` for one organisation. To stop one source, an Owner or Admin signs
+  everybody out on its page.
+- **What people see**: the choice on the page of a source and the list under **Account**, **Connected apps** are gone. Within a minute each source has the
+  one sign-in of its workspace again. Where each person had their own there is none, and somebody signs in for the workspace. An answer that is under way
+  ends within 15 seconds.
+- **What keeps working**: every source with one sign-in for all.
+- **Back on**: `--allow-org <slug>` again. What was chosen and who is signed in is as it was.
+
 ### cloud.push
 
 Not a kill switch: the rollout of messages on phones and computers while the web app is closed (EVR-1, [the guide](../cloud/on-the-phone.md)), off by

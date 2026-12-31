@@ -368,6 +368,19 @@ export const FLAGS = [
     enforcedIn: 'relay/systems/service.ts (requireOn, forRunner), relay/systems/tunnels.ts (each connection when it is opened, and every 20 seconds) and relay/systems/sockets.ts, per organisation',
   },
   {
+    key: 'cloud.personal_sign_ins',
+    description:
+      "Sources that each person signs in to with their own account (CTL-7, docs/cloud/personal-sign-ins.md): while on for an organisation, its Owners and Admins choose for a source whether one sign-in is for all, each person has their own, or both, a person signs in once under Account, Connected apps, and the agent's calls go out as the person whose message or thread they serve. Off by default, because it changes with whose rights an agent reads and writes in other services: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of it, a call with a person's sign-in is refused, one that is under way ends within 15 seconds, and each source has the one sign-in of its workspace, as ever. What was chosen, and who is signed in, stays.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    needsAi: true,
+    gates: { routes: ['personSources.list', 'personSources.update', 'personSources.people', 'personSources.endAll', 'personSources.endOne', 'personSources.ofWorkspace', 'personSources.choose'] },
+    enforcedIn: 'modules/person-sources/service.ts (forRunner, mineOrNull, mine) and modules/person-sources/call.ts (each call, and every 15 seconds while its answer comes), per organisation',
+  },
+  {
     key: 'cloud.own_machines',
     description:
       "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. Nothing on the machine is deleted.",

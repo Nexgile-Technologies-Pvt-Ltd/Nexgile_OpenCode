@@ -185,6 +185,8 @@ export const RunnerHeartbeatResponse = z.object({
   spend: RunnerSpendState.optional(),
   /** MCH-12: of the systems in the company's network (systems.ts); the runner fetches the list again when it differs. Absent: there are none. */
   systemsVersion: z.string().min(1).max(64).optional(),
+  /** CTL-7: another one when something else holds for the sources that people sign in to themselves; absent: nothing does, or it is off. */
+  personSourcesVersion: z.string().min(1).max(64).optional(),
 })
 export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 

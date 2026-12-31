@@ -213,6 +213,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.sessions.list` (GET /api/v1/me/sessions) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revoke` (DELETE /api/v1/me/sessions/:sessionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.sessions.revokeOthers` (POST /api/v1/me/sessions/revoke-others) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `me.sourceSignIns.begin` (POST /api/v1/me/source-sign-ins/:orgId/:sourceId) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `me.sourceSignIns.end` (DELETE /api/v1/me/source-sign-ins/:orgId/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `me.sourceSignIns.list` (GET /api/v1/me/source-sign-ins) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
 | `me.trials.list` (GET /api/v1/me/trials) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `me.trials.longer` (POST /api/v1/me/trials/:trialId/longer) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
 | `me.trials.stop` (POST /api/v1/me/trials/:trialId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HST-1 |
@@ -302,6 +305,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.timeZone.set` (PUT /api/v1/orgs/:orgId/settings/time-zone) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-4 |
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `personSources.choose` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/person-sources/:slug) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `personSources.endAll` (DELETE /api/v1/orgs/:orgId/person-sources/:sourceId/people) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `personSources.endOne` (DELETE /api/v1/orgs/:orgId/person-sources/:sourceId/people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `personSources.list` (GET /api/v1/orgs/:orgId/person-sources) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `personSources.ofWorkspace` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/person-sources/:slug) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `personSources.people` (GET /api/v1/orgs/:orgId/person-sources/:sourceId/people) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `personSources.update` (PATCH /api/v1/orgs/:orgId/person-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `previews.apps` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/apps) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/previews) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
@@ -358,6 +368,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.personGitPull` (POST /internal/v1/runner/person-git/pull) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitPush` (POST /internal/v1/runner/person-git/push) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitRead` (POST /internal/v1/runner/person-git/read) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
+| `runner.personSourceStates` (POST /internal/v1/runner/person-sources/states) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| `runner.personSources` (POST /internal/v1/runner/person-sources) | runner instance | 900 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-7 |
 | `runner.previews.create` (POST /internal/v1/runner/previews) | organisation | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.refresh` (POST /internal/v1/runner/refresh) | runner instance | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
@@ -2571,6 +2583,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.personGitPull` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.personGitPush` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.personGitRead` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
+| A request body of `runner.personSourceStates` | request | 1 MiB | — | 413 `payload_too_large` | CTL-7 |
+| A request body of `runner.personSources` | request | 1 MiB | — | 413 `payload_too_large` | CTL-7 |
 | A request body of `runner.previews.create` | request | 1 MiB | — | 413 `payload_too_large` | SHW-2 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
@@ -3395,6 +3409,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Jiras and spaces to publish to of one relay | relay | 20 | — | the relay does not start with such a file, and says so | SRC-10 |
 | Projects that the file of a relay lists for one Jira | connection | 500 | — | the relay does not start with such a file, and says so; `*` stands for all | SRC-10 |
 | Repositories of one Git server behind a relay | connection | 2,000 | — | the others are left out, and the connection says so | RPO-9 |
+| Sources that each person signs in to with their own account | org | 1,000 | — | 409 `conflict` with `too_many` | CTL-7 |
+| Calls to sources with people's own sign-ins | runner | 1,200 | 1 minute | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| Calls to sources with one person's own sign-ins | person | 600 | 1 minute | 429 `rate_limited` with `Retry-After` | CTL-7 |
+| What one such call sends | call | 32 MiB | — | 413 `payload_too_large` | CTL-7 |
+| What one such call gets back | call | 128 MiB | — | the answer ends there | CTL-7 |
 | Systems of one relay that programs in workspaces reach | relay | 1,000 | — | the relay does not start with such a file, and says so | MCH-12 |
 | Names of one such system | system | 20 | — | the relay does not start with such a file, and says so | MCH-12 |
 | Workspaces, and repositories, that such a system is open for by name | system | 200 | — | 400 `validation_failed`; **All workspaces** has no limit | MCH-12 |

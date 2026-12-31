@@ -137,7 +137,7 @@ export async function finishSignIn(deps: ConnectionDeps, caller: Omit<Connection
   const signal = AbortSignal.timeout(FINISH_MS)
   const who = { ...caller, orgId }
   try {
-    const { scope, ...tokens } = await endSignIn(place.signIn, place.client, { code: query.code, verifier: begun.verifier, redirect: deps.signIn.redirect }, deps.now(), oauthOf(deps), signal)
+    const { scope, idToken: _whose, ...tokens } = await endSignIn(place.signIn, place.client, { code: query.code, verifier: begun.verifier, redirect: deps.signIn.redirect }, deps.now(), oauthOf(deps), signal)
     if (isMeetingKind(place.kind)) {
       // without one of them no meeting would ever come, and nobody would know why
       if (rightsNotGiven(place.kind, scope).length > 0) {

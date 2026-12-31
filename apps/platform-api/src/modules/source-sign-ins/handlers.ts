@@ -33,6 +33,8 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { workspaceRoleFor } from '../runners/access.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
+import { metaOf } from '../person-sources/handlers.ts'
+import { isPersonState } from '../person-sources/sign-ins.ts'
 import { runSourceCallback, SOURCE_OAUTH_SERVICE, type CallbackPorts } from './callback.ts'
 import { createSourceSignInMetrics } from './metrics.ts'
 import { consumeSignIn, insertSignIn, lockWorkspaceSignIns, pendingSignIns, stateHashFromBase64url } from './store.ts'
@@ -105,6 +107,13 @@ export function sourceSignInHandlers(
       async handle(ctx, { query }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         ctx.responseHeaders.set('Referrer-Policy', 'no-referrer')
+        // CTL-7: the sign-in of a person with their own account comes back to the same address, which is registered at the services
+        if (isPersonState(query.state)) {
+          const { result, source, log } = await deps.personSources.finish(ctx.principal.kind === 'user' ? ctx.principal.userId : null, query, metaOf(ctx))
+          metrics.callbacks.inc({ result })
+          ctx.log[result === 'wrong_account' ? 'warn' : 'info']("A person's sign-in at a source came back", { event: 'person_sources.callback', result, ...log })
+          return { location: `${OAUTH_DONE_PATH}?${new URLSearchParams({ kind: 'person-source', result, ...(source ? { source } : {}) })}` }
+        }
         const caller = ctx.principal.kind === 'user' ? { kind: 'user' as const, userId: ctx.principal.userId } : { kind: 'other' as const }
         const request = { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null, requestId: ctx.requestId }
         const outcome = await runSourceCallback(caller, query, request, {

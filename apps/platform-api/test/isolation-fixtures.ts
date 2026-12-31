@@ -5660,6 +5660,29 @@ async function aLook(ctx: TwoOrgContext): Promise<string> {
   return `sending:${token}:${last.getTime()}`
 }
 
+/** CTL-7: a source that A's people sign in to with their own account, in a workspace of A, and A's owner who is signed in there. */
+async function aPersonSource(ctx: TwoOrgContext) {
+  const { admin } = ctx.world.t
+  const ws = await aWorkspace(ctx)
+  const [id, signIn, slug] = [crypto.randomUUID(), crypto.randomUUID(), `a-secret-source-${++n}`]
+  const [name, host, account] = [`A secret source ${n}`, `a-secret-source-${n}.test`, `a-secret-account-${n}@acme.test`]
+  const way = JSON.stringify({ by: 'key', place: { at: 'headers', names: ['X-Key'] } })
+  await admin`insert into person_sources (id, org_id, kind, address, name, mode, way, set_by, set_at) values (${id}, ${A(ctx)}, 'api', ${`https://${host}/api`}, ${name}, 'own', ${way}::text::jsonb, ${ctx.members.A.owner.userId}, now())`
+  await admin`insert into person_source_places (org_id, workspace_id, slug, kind, address, name, way) values (${A(ctx)}, ${ws.id}, ${slug}, 'api', ${`https://${host}/api`}, ${name}, ${way}::text::jsonb)`
+  await admin`
+    insert into person_source_sign_ins (org_id, id, source_id, user_id, account, renews, signed_in_at, ended_at) values (${A(ctx)}, ${signIn}, ${id}, ${ctx.members.A.owner.userId}, ${account}, false, now(), now())`
+  return { id, workspaceId: ws.id, slug, userId: ctx.members.A.owner.userId, ids: [id, signIn, ws.id, ws.name, slug, name, host, account] }
+}
+type PersonSourceRow = Awaited<ReturnType<typeof aPersonSource>>
+/** A route of such a source: `more` is what it takes beside the organisation. */
+const personSource = (more: (s: PersonSourceRow) => { params: Record<string, string>; query?: Record<string, string>; body?: object }): IsolationFixture => ({
+  setup: async (ctx) => {
+    const s = await aPersonSource(ctx)
+    const { params, ...rest } = more(s)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: s.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+  },
+})
+
 const KNOWLEDGE_UPLOAD_BODY = { files: [{ name: 'added-by-b.md', contentType: 'text/markdown', sizeBytes: 5, sha256: createHash('sha256').update('hello').digest('hex') }] }
 
 export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
@@ -5964,6 +5987,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.runFilms.picture': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.runFilms.part': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
   'runner.runFilms.complete': { exempt: "a runner's session token names its workspace and organisation; a film of another workspace or organisation is 404 (handoff-films.integration.ts)" },
+  'runner.personSources': { exempt: "a runner's session token names its workspace and organisation; takes no id of either, and what it tells is kept for that workspace alone (modules/person-sources/__tests__/person-sources.integration.ts)" },
+  'runner.personSourceStates': { exempt: "a runner's session token names its workspace and organisation; a person who does not work in that workspace is nobody, and a source that it does not have is left out (modules/person-sources/__tests__/person-sources.integration.ts)" },
   'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
   'runner.previews.create': { exempt: "a runner's session token names its workspace and organisation; an address is only ever made in that one (previews-sharing.integration.ts)" },
   'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
@@ -6262,6 +6287,18 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     },
   },
   // MCH-12: the names and addresses of the systems in A's network, for whom each is open, and who used it
+  // CTL-7: the sources that each person signs in to with their own account
+  'personSources.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: {} }, ids: (await aPersonSource(ctx)).ids }) },
+  'personSources.update': personSource((s) => ({ params: { sourceId: s.id }, body: { mode: 'both', version: 1 } })),
+  'personSources.people': personSource((s) => ({ params: { sourceId: s.id }, query: {} })),
+  'personSources.endAll': personSource((s) => ({ params: { sourceId: s.id } })),
+  'personSources.endOne': personSource((s) => ({ params: { sourceId: s.id, userId: s.userId } })),
+  'personSources.ofWorkspace': personSource((s) => ({ params: { workspaceId: s.workspaceId, slug: s.slug } })),
+  'personSources.choose': personSource((s) => ({ params: { workspaceId: s.workspaceId, slug: s.slug }, body: { mode: 'both', version: 1 } })),
+  // B's person sees their own alone, and never finds a source of A, whichever organisation they name
+  'me.sourceSignIns.list': { setup: async (ctx) => ({ input: { query: {} }, ids: (await aPersonSource(ctx)).ids, expect: 200 }) },
+  'me.sourceSignIns.begin': personSource((s) => ({ params: { sourceId: s.id }, body: {} })),
+  'me.sourceSignIns.end': personSource((s) => ({ params: { sourceId: s.id } })),
   'network.systems.list': {
     setup: async (ctx) => {
       const s = await aNetworkSystem(ctx)

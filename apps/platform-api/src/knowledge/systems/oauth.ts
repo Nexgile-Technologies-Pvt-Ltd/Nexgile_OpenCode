@@ -47,6 +47,8 @@ interface SignInMetadata {
   code_challenge_methods_supported: string[]
   registration_endpoint?: string
   revocation_endpoint?: string
+  /** Where the place says whose sign-in it is (OpenID Connect). */
+  userinfo_endpoint?: string
   token_endpoint_auth_methods_supported?: string[]
 }
 
@@ -65,8 +67,8 @@ export interface PersonTokens {
   /** Null: the place did not say. */
   expiresAt: Date | null
 }
-/** `scope`: the rights that were given, in the place's words; null: it did not say. */
-export type NewTokens = PersonTokens & { scope: string | null }
+/** `scope`: the rights that were given, in the place's words; null: it did not say. `idToken`: who signed in, where the place says it so. */
+export type NewTokens = PersonTokens & { scope: string | null; idToken: string | null }
 
 /** The place does not know Nexgile (any more): not the person's sign-in is wrong, but the connection. */
 export class ClientRefused extends ConnectionProblem {
@@ -84,14 +86,22 @@ const HELLO = JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', para
 
 /** `localhost` is for the development machine, whose made-up system shows its page there. */
 export interface OAuthRules {
-  rules?: FetchRules
+  /** How a call leaves; a function: for this address. */
+  rules?: FetchRules | ((url: URL) => FetchRules | undefined)
   /** An address of the development machine that a browser may be sent to without HTTPS. */
   development?: string | undefined
+  /** CTL-7, on the development machine only: an address of it that is called without HTTPS too. */
+  isDevelopment?: ((url: URL) => boolean) | undefined
+  /** CTL-7, on the development machine only: the page that stands for the one of a service. */
+  pageOf?: ((service: string) => string | undefined) | undefined
 }
+const rulesOf = ({ rules }: OAuthRules, address: string | URL): FetchRules | undefined => (typeof rules === 'function' ? rules(new URL(address)) : rules)
 
-const guarded =
-  ({ rules }: OAuthRules, signal: AbortSignal) =>
+/** The `fetch` of a sign-in: under the rules for addresses that customers give. */
+export const guarded =
+  (options: OAuthRules, signal: AbortSignal) =>
   async (url: string | URL, init: RequestInit = {}): Promise<Response> => {
+    const rules = rulesOf(options, url)
     const res = await safeFetch(String(url), {
       ...rules,
       method: (init.method ?? 'GET') as 'GET' | 'POST',
@@ -105,15 +115,16 @@ const guarded =
   }
 
 const noSignIn = () => new ConnectionProblem('sign_in_unknown', 'This MCP server does not say where people sign in.')
-const isAddress = (address: unknown, development?: string): address is string => {
+const isAddress = (address: unknown, development?: string, isDevelopment?: (url: URL) => boolean): address is string => {
   if (typeof address !== 'string') return false
   const url = URL.parse(address)
   if (!url || url.username || url.password) return false
-  return url.protocol === 'https:' || (development !== undefined && url.origin === new URL(development).origin)
+  return url.protocol === 'https:' || (development !== undefined && url.origin === new URL(development).origin) || isDevelopment?.(url) === true
 }
 
 /** What the server answers to a call without a token: a refusal may say where to look, and which rights to ask for. */
-async function refusalOf(address: string, { rules }: OAuthRules, signal: AbortSignal): Promise<ReturnType<typeof extractWWWAuthenticateParams>> {
+async function refusalOf(address: string, options: OAuthRules, signal: AbortSignal): Promise<ReturnType<typeof extractWWWAuthenticateParams>> {
+  const rules = rulesOf(options, address)
   const res = await safeFetch(address, {
     ...rules,
     method: 'POST',
@@ -141,13 +152,14 @@ export async function findSignIn(address: string, options: OAuthRules, signal: A
     throw problem.code === 'unreachable' && !signal.aborted ? noSignIn() : problem
   })
   const { authorizationServerUrl: server, authorizationServerMetadata: said, resourceMetadata } = found
-  if (!said || !isAddress(said.authorization_endpoint, options.development) || !isAddress(said.token_endpoint) || !said.response_types_supported.includes('code')) throw noSignIn()
+  if (!said || !isAddress(said.authorization_endpoint, options.development, options.isDevelopment) || !isAddress(said.token_endpoint, undefined, options.isDevelopment) || !said.response_types_supported.includes('code')) throw noSignIn()
   if (!said.code_challenge_methods_supported?.includes('S256')) throw new ConnectionProblem('sign_in_unknown', 'The place where people sign in does not protect a sign-in as MCP asks for (PKCE with S256).')
   // the token is for the server that was entered, and for none that another address speaks of
   const resource = resourceMetadata?.resource
   if (resource && new URL(resource).origin !== new URL(address).origin) throw new ConnectionProblem('sign_in_unknown', 'The place where people sign in belongs to another address than this one.')
   // an identity provider names it too, although OpenID Connect does not
   const revocation = (said as { revocation_endpoint?: unknown }).revocation_endpoint
+  const about = (said as { userinfo_endpoint?: unknown }).userinfo_endpoint
   const scope = refusal.scope ?? resourceMetadata?.scopes_supported?.join(' ')
   return {
     server,
@@ -157,8 +169,9 @@ export async function findSignIn(address: string, options: OAuthRules, signal: A
       token_endpoint: said.token_endpoint,
       response_types_supported: ['code'],
       code_challenge_methods_supported: ['S256'],
-      ...(isAddress(said.registration_endpoint) ? { registration_endpoint: said.registration_endpoint } : {}),
-      ...(isAddress(revocation) ? { revocation_endpoint: revocation } : {}),
+      ...(isAddress(said.registration_endpoint, undefined, options.isDevelopment) ? { registration_endpoint: said.registration_endpoint } : {}),
+      ...(isAddress(revocation, undefined, options.isDevelopment) ? { revocation_endpoint: revocation } : {}),
+      ...(isAddress(about, undefined, options.isDevelopment) ? { userinfo_endpoint: about } : {}),
       ...(said.token_endpoint_auth_methods_supported ? { token_endpoint_auth_methods_supported: said.token_endpoint_auth_methods_supported } : {}),
     },
     ...(scope ? { scope } : {}),
@@ -226,7 +239,7 @@ export async function endSignIn(signIn: SystemSignIn, client: SystemClient, give
       ...(signIn.resource ? { resource: new URL(signIn.resource) } : {}),
       fetchFn: guarded(options, signal),
     })
-    return { ...tokensOf(tokens, null, now), scope: tokens.scope ?? null }
+    return { ...tokensOf(tokens, null, now), scope: tokens.scope ?? null, idToken: tokens.id_token ?? null }
   } catch (err) {
     throw asProblem(err)
   }

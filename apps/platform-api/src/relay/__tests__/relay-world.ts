@@ -5,6 +5,7 @@ import { MemoryRateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionDeps } from '../../knowledge/connections/service.ts'
 import { A, log, openSyncWorld, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import type { Person, WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { createHttpMetrics } from '../../observability/metrics.ts'
 import { RelayService, type RelayDeps } from '../service.ts'
 import { takenHosts } from '../systems/rules.ts'
 import { MadeUpRelay } from './made-up-relay.ts'
@@ -15,6 +16,7 @@ export let relays: RelayService
 export let connections: ConnectionDeps
 let flags: FlagService
 const switches = staticFlagSource()
+let parts: Partial<AppDeps>
 let n = 0
 
 export type Reply = { status: number; text: string; body: any }
@@ -40,8 +42,11 @@ export async function openRelayWorld(slug: string, more: { relay?: Partial<Relay
     ...more.relay,
   })
   connections = { ...w.deps.knowledgeConnections, logger: log.logger, relays }
-  app = await w.app({ deps: { flags, relays, knowledgeConnections: connections, logger: log.logger, rateLimitStore: new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 }), ...more.deps?.() } })
+  parts = { flags, relays, knowledgeConnections: connections, logger: log.logger, rateLimitStore: new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 }), ...more.deps?.() }
+  app = await w.app({ deps: parts })
 }
+/** A second copy of the service, over the same rows. */
+export const besides = async (over: Partial<AppDeps>): Promise<typeof app> => w.app({ deps: { ...parts, metrics: createHttpMetrics(), ...over } })
 
 export async function closeRelayWorld(): Promise<void> {
   flags?.stop()
@@ -51,6 +56,8 @@ export async function closeRelayWorld(): Promise<void> {
 
 /** MCH-12: the switch `cloud.private_network`, for a service that is made of other parts (../systems/__tests__/systems-world.ts). */
 export const isSystemsOn = (orgId: string): boolean => flags.isEnabled('cloud.private_network', { orgId })
+/** The switches of this world, for another service that is made of other parts. */
+export const switchboard = { isEnabled: (...of: Parameters<FlagService['isEnabled']>): boolean => flags.isEnabled(...of) }
 
 const turn = (key: string, enabled: boolean) => switches.rows.set(key, { enabled, percent: 100 })
 export async function flip(key: string, enabled: boolean): Promise<void> {

@@ -84,6 +84,7 @@ import {
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
   KNOWLEDGE_CONNECTION_LIMITS,
   NETWORK_LIMITS,
+  PERSON_SOURCES_LIMITS,
   RELAY_LIMITS,
   KNOWLEDGE_READERS_MAX_PEOPLE,
   KNOWLEDGE_SOURCE_ASK_MAX_CHARS,
@@ -275,7 +276,7 @@ import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wik
 import { AUTOMATIC_A_DAY } from '../../apps/platform-api/src/wiki/jobs.ts'
 import { RUN_LIMITS as WIKI_RUN_LIMITS } from '../../apps/platform-api/src/wiki/run.ts'
 import { OWN_PAGES_MAX, WIKI_FILE_MAX_BYTES } from '../../apps/platform-api/src/wiki/settings-file.ts'
-import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
+import { PERSON_SOURCE_BODY_BYTES, SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { WORKFLOW_STATE_LIMITS } from '@nexgile/platform-client/schemas/specs-workflows'
 import { SPEC_AGENT_NAMED_SOURCES_MAX } from '@nexgile/spec-model'
@@ -346,6 +347,7 @@ import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '.
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { RELAY_REQUESTS_PER_MINUTE, RELAY_TUNNELS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
+import { ANSWER_BYTES as PERSON_SOURCE_ANSWER_BYTES, CALLS_PER_PERSON_MINUTE, CALLS_PER_RUNNER_MINUTE } from '../../apps/platform-api/src/modules/person-sources/call.ts'
 import { SYSTEM_LIMITS as INNER_SYSTEM_LIMITS } from '../../apps/platform-api/src/relay/systems/rules.ts'
 import { LISTED_TAKEN_BACK } from '../../apps/platform-api/src/studio/releases/store.ts'
 import { LOOK_LIMITS } from '../../apps/platform-api/src/studio/skills/repository.ts'
@@ -647,6 +649,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['relay.systems', 'MCH-12'],
   ['relay.*', 'SRC-10'],
   ['network.systems.*', 'MCH-12'],
+  ['personSources.*', 'CTL-7'],
+  ['me.sourceSignIns.*', 'CTL-7'],
+  ['runner.personSources', 'CTL-7'],
+  ['runner.personSourceStates', 'CTL-7'],
   ['git.relays.list', 'RPO-9'],
   ['specs.knowledgeConnections.validity.*', 'TRC-4'],
   ['specs.knowledgeConnections.owner.*', 'TRC-5'],
@@ -2090,6 +2096,11 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Jiras and spaces to publish to of one relay', key: 'relay', limit: num(RELAY_LIMITS.trackers), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'SRC-10' },
     { what: 'Projects that the file of a relay lists for one Jira', key: 'connection', limit: num(RELAY_LIMITS.trackerProjects), window: '—', over: 'the relay does not start with such a file, and says so; `*` stands for all', owner: 'SRC-10' },
     { what: 'Repositories of one Git server behind a relay', key: 'connection', limit: num(RELAY_LIMITS.gitRepositories), window: '—', over: 'the others are left out, and the connection says so', owner: 'RPO-9' },
+    { what: 'Sources that each person signs in to with their own account', key: 'org', limit: num(PERSON_SOURCES_LIMITS.perOrganisation), window: '—', over: '409 `conflict` with `too_many`', owner: 'CTL-7' },
+    { what: "Calls to sources with people's own sign-ins", key: 'runner', limit: num(CALLS_PER_RUNNER_MINUTE), window: '1 minute', over: RATE_LIMITED, owner: 'CTL-7' },
+    { what: "Calls to sources with one person's own sign-ins", key: 'person', limit: num(CALLS_PER_PERSON_MINUTE), window: '1 minute', over: RATE_LIMITED, owner: 'CTL-7' },
+    { what: 'What one such call sends', key: 'call', limit: bytes(PERSON_SOURCE_BODY_BYTES), window: '—', over: '413 `payload_too_large`', owner: 'CTL-7' },
+    { what: 'What one such call gets back', key: 'call', limit: bytes(PERSON_SOURCE_ANSWER_BYTES), window: '—', over: 'the answer ends there', owner: 'CTL-7' },
     { what: 'Systems of one relay that programs in workspaces reach', key: 'relay', limit: num(RELAY_LIMITS.systems), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'MCH-12' },
     { what: 'Names of one such system', key: 'system', limit: num(RELAY_LIMITS.systemNames), window: '—', over: 'the relay does not start with such a file, and says so', owner: 'MCH-12' },
     { what: 'Workspaces, and repositories, that such a system is open for by name', key: 'system', limit: num(NETWORK_LIMITS.openings), window: '—', over: '400 `validation_failed`; **All workspaces** has no limit', owner: 'MCH-12' },
