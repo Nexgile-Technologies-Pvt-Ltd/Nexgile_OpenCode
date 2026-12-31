@@ -396,8 +396,8 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       'id', 'org_id', 'project_id', 'title', 'tests_kind', 'tests_id', 'owner_id', 'reading', 'created_by', 'created_at', 'updated_at',
       'sent_id', 'sent', 'is_whole', 'asked_for', 'asked_by', 'asked_at', 'answered', 'answered_by', 'answered_at', 'answered_cases', 'answered_version',
     ],
-    // how the columns of the file were read, by the names that the business gave them, and what a Runtime said of the set that it sent (EVA-6)
-    exact: ['reading', 'sent'],
+    // how the columns of the file were read, by the names that the business gave them
+    exact: ['reading'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_sets')<Row>`
       select id, org_id, project_id, title, tests_kind, tests_id, owner_id, reading, created_by, created_at, updated_at,
         sent_id, sent, is_whole, asked_for, asked_by, asked_at, answered, answered_by, answered_at, answered_cases, answered_version

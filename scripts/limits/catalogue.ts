@@ -203,6 +203,7 @@ import {
   STUDIO_ASSISTANT_LIMITS,
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
+  STUDIO_TEST_SETS_LIMITS,
   STUDIO_TESTS_LIMITS,
   STUDIO_TRY_FILE_LIMITS, STUDIO_TRY_PIN_LIMITS,
   STUDIO_TRY_LIMITS,
@@ -2272,7 +2273,7 @@ function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
   const g = STUDIO_GIT_LIMITS
-  const t = STUDIO_TESTS_LIMITS
+  const [t, ts] = [STUDIO_TESTS_LIMITS, STUDIO_TEST_SETS_LIMITS]
   const a = STUDIO_ASSISTANT_LIMITS
   const e = STUDIO_RELEASE_LIMITS
   const o = STUDIO_STORE_LIMITS
@@ -2315,6 +2316,9 @@ function studioArea(): LimitArea {
       { what: 'Sets of settled cases', key: 'project', limit: num(t.sets), window: '—', over: reached('studio_test_sets_per_project'), owner: 'EVL-4' },
       { what: 'Settled cases of all sets, and their size together', key: 'project', limit: `${num(t.cases)} and ${bytes(t.storedBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_test_cases_per_project` or `studio_test_cases_bytes`)', owner: 'EVL-4' },
       { what: 'A file of settled cases, and what went into one case', key: 'file', limit: `${bytes(t.fileBytes)} and ${bytes(t.caseBytes)}`, window: '—', over: '413 `payload_too_large` for the file; a larger case is a row that cannot be used', owner: 'EVL-4' },
+      { what: 'A test set as a file, as it stands on a disk and packed for the way, and one real run in a set', key: 'file', limit: `${bytes(ts.fileBytes)}, ${bytes(ts.packedBytes)} and ${bytes(t.runBytes)}`, window: '—', over: '400 `validation_failed` or 413 `payload_too_large` for the file; a larger run is a line that cannot be used', owner: 'EVA-6' },
+      { what: 'Lines of each list in the answer to a look at a saved test set, and problems of a proposed one', key: 'answer', limit: `${num(ts.shown)} and ${num(ts.problems)}`, window: '—', over: 'the answer counts all of them', owner: 'EVA-6' },
+      { what: 'A set of real runs that a Runtime began to send and whose other parts do not come', key: 'set', limit: '1', window: duration(90 * 86_400), over: 'deleted with the next set for the project. The Runtime can send it again', owner: 'EVA-6' },
       { what: 'Cases of the sample that a person looks at, and unusable rows and possible names in the answer', key: 'answer', limit: `${num(t.sample)}, ${num(t.unusable)} and ${num(t.names)}`, window: '—', over: 'the answer counts all of them', owner: 'EVL-4' },
       { what: 'Cases on one page, and cases that one click locks', key: 'request', limit: `${num(t.page)} and ${num(t.locks)}`, window: '—', over: '400 `validation_failed`', owner: 'EVL-4' },
       { what: 'Reading a file, running the cases of the rules, or making the tests of the rules', key: 'request', limit: '25 seconds', window: '—', over: '400 `validation_failed` (`details.reason`: `too_long`); the page is shown without what no test touches', owner: 'EVL-4' },

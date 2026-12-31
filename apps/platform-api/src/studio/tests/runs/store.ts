@@ -1,4 +1,4 @@
-/** Test sets out of real runs in the database (EVA-6; migration 0641_studio_sets_of_runs.sql). Every function runs in the caller's organisation transaction. */
+/** Test sets out of real runs in the database (EVA-6; migration 0643_studio_sets_of_runs.sql). Every function runs in the caller's organisation transaction. */
 import type { SavedCase } from '@nexgile/agent-spec/make-tests'
 import type { OrgTx } from '@nexgile/db'
 import type { StudioSetOfRuns, StudioSetPart, StudioSetTests, StudioTestCase } from '@nexgile/platform-client'
