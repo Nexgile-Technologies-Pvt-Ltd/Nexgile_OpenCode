@@ -805,7 +805,8 @@ worked on counts with its limit, so a run never spends **more than its budget an
 dearest part that the run has read so far counts for it, at least 5 cents and never more than its limit. While no part is read yet, its limit counts.
 
 **With branches** each answer gets its share of what is left when it begins, at most the same 5 US dollars and at most what the branch has left of its own limit. When
-the shares would be smaller than a page of this run costs, fewer branches begin. An answer learns that its money is over only after a step that cost some more, so
+the shares would be smaller than a page of this run costs, fewer branches begin. While others work, or their pages are looked at, a branch doesn't begin with less than half
+as much again as its own pages cost in this run: it would stop in the middle of them and read everything again. An answer learns that its money is over only after a step that cost some more, so
 three percent of the budget and of the day's limit are given to nobody. A run stays below its budget that way, also when six answers end at the same moment.
 When the branches finished so far say that the budget will not reach for all of them, the page says it beside the estimate while the run still works.
 An answer that writes a page of the system's design, or the designs of some features, reads the code and the pages of these features before it writes its first word.

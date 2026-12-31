@@ -341,6 +341,23 @@ describe('the money of six branches (WHL-3)', () => {
     expect(await b.run(ids)).toMatchObject({ state: 'done' })
   })
 
+  test('#2287: while others hold the money a branch does not begin with less than its pages need: none stops in the middle of them, and reads everything again', async () => {
+    const atOnce = (n: number) => b.w.t.admin`insert into org_agent_limits (org_id, jobs_at_once) values (${b.A}, ${n}) on conflict (org_id) do update set jobs_at_once = excluded.jobs_at_once`
+    await atOnce(2)
+    // one of the first two is over long before the other, and what it leaves is not enough for three pages
+    let answers = 0
+    b.agent.script = (t) => writesAll({ minutes: answers++ === 1 ? 4 : 1, costUsd: 0.12, steps: 6 })(t)
+    const ids = await started(families(4, 2), 2)
+    await b.go(ids).finally(() => atOnce(6))
+    const branches = (await b.jobs(ids)).filter((j) => j.page === null)
+    expect(branches.map((j) => [j.error, j.cost, j.max >= 0.36])).toEqual(Array.from({ length: 4 }, () => [null, 0.36, true]))
+    // the third one did not begin as soon as a place was free
+    const firstIsOver = Math.min(...branches.map((j) => j.finishedAt!.getTime()))
+    expect(branches[2]!.startedAt.getTime()).toBeGreaterThan(firstIsOver + MINUTE)
+    expect(b.accepted.filter((p) => p.kind === 'feature')).toHaveLength(12)
+    expect((await b.run(ids)).spentUsd).toBeLessThan(2 * 1.03)
+  })
+
   test('the money of a day ends in the middle: the run goes on by itself on the next day', async () => {
     const features = families(6, 2)
     b.agent.script = writesAll({ minutes: 2, costUsd: 0.2, steps: 4 })
