@@ -19,6 +19,7 @@ import { readReport, START_RULES } from '@nexgile/agent-spec/test-report'
 import { STUDIO_CASE_TEST_LIMITS, STUDIO_TESTS_LIMITS as L, type StudioCaseTest, type StudioPastLooked, type StudioPastSample, type StudioSetTests, type StudioTested, type StudioTestResults, type StudioTests, type StudioTestsMade } from '@nexgile/platform-client'
 import { findInText } from '@nexgile/shared/personal-data'
 import { findingJson } from '../reading/finding.ts'
+import { isJudgeTask, type JudgeResultOf, type JudgeTask, runJudgeTask } from '../judges/tasks.ts'
 import { isModelTask, type ModelResultOf, type ModelTask, runModelTask } from '../pick-model/tasks.ts'
 import { problemOfDecision } from './runs/merge.ts'
 import { isRunsTask, runRunsTask, type RunsResult, type RunsTask, testsOfRuns } from './runs/tasks.ts'
@@ -40,6 +41,7 @@ export interface ReadyCase {
 export type TestsTask =
   | RunsTask
   | ModelTask
+  | JudgeTask
   /** What the page shows of a project's tests. */
   | { task: 'overview'; files: Texts; sets: Array<{ id: string; tests: StudioSetTests; open: ReadyCase[]; locked: ReadyCase[] }>; withLocked: boolean }
   /** What is in a file of settled cases, and with a reading: which cases it gives. `all`: every one of them, to keep them. */
@@ -127,6 +129,8 @@ export type TestsResult<T extends TestsTask> = T extends RunsTask
   ? RunsResult<T>
   : T extends ModelTask
   ? ModelResultOf<T>
+  : T extends JudgeTask
+  ? JudgeResultOf<T>
   : T extends { task: 'overview' }
   ? Overview
   : T extends { task: 'past' }
@@ -159,6 +163,7 @@ export async function runTestsTask<T extends TestsTask>(task: T): Promise<TestsR
 export async function runTestsTask(task: TestsTask): Promise<unknown> {
   if (isRunsTask(task)) return runRunsTask(task, (files) => open(files).pkg)
   if (isModelTask(task)) return runModelTask(task, (files) => open(files).pkg)
+  if (isJudgeTask(task)) return runJudgeTask(task, (files) => open(files).pkg)
   switch (task.task) {
     case 'overview':
       return overview(task)

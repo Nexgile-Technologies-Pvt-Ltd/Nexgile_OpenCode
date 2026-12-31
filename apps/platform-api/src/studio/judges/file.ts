@@ -1,9 +1,9 @@
 /** The file of a judge: what may stand in the library, and how it counts (QUA-1). */
 import { bytesOfDraft, bytesOfWords, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
 import { judgeOf, looksAt, patternProblem, READY, readyJudge, severityScale, uselessIn, type AnyJudge } from '@nexgile/agent-spec/judges'
-import { JudgeSchema, rangeOfScale, type PackageJudge, type ReadyJudgeId } from '@nexgile/agent-spec/schema'
+import { filePath, JudgeSchema, rangeOfScale, type PackageJudge, type ReadyJudgeId } from '@nexgile/agent-spec/schema'
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
-import type { StudioJudgeCounts } from '@nexgile/platform-client'
+import { STUDIO_JUDGE_PROGRAM_LIMITS, type StudioJudgeCode, type StudioJudgeCounts } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 
 export type Fields = Record<string, unknown>
@@ -56,11 +56,22 @@ function* textsIn(value: unknown, path: string): Generator<[path: string, text: 
   else if (value && typeof value === 'object') for (const [key, one] of Object.entries(value)) yield* textsIn(one, `${path}.${key}`)
 }
 
-/** The judge that a person wrote, as a version of the library. Refuses what the format does not take, and what must not go into every project. */
-export function newVersionOf(name: string, version: number, sent: Fields): { judge: PackageJudge; file: string; title: string; about: string; looksAt: string[] } & { counts: StudioJudgeCounts } {
+const noSecret = (text: string, field: string): void => {
+  if (secretsInWords(text).length > 0) throw new ApiError('validation_failed', 'A password or a key stands in this judge. Every project would get it.', { details: { reason: 'secret', field } })
+}
+
+/** The file of the program of a judge in a project. */
+export const scriptOf = ({ language, script }: NonNullable<PackageJudge['code']>): string => filePath(language, script)
+
+/**
+ * The judge that a person wrote, as a version of the library. Refuses what the format does not take, and what must not go into every project. `code`: the program of a judge that is one. Its
+ * file has the name of the judge there, whatever a project calls it.
+ */
+export function newVersionOf(name: string, version: number, sent: Fields, code: StudioJudgeCode | null = null): { judge: PackageJudge; file: string; title: string; about: string; looksAt: string[] } & { counts: StudioJudgeCounts } {
   const { id: _, version: __, for: ___, of: ____, ...said } = sent
   if (said.ready !== undefined) throw wrong('file.ready', 'A judge that comes with the program is in the library already. Write a question of your own, or what a program looks at.')
-  if (said.code !== undefined) throw wrong('file.code', 'The library does not take a judge with a program of its own yet. It stays in its project.')
+  if (said.code !== undefined && code === null) throw wrong('file.code', 'A judge that is a program comes into the library out of a project: "Propose it" there. So somebody else reads its program first.')
+  if (code) said.code = { ...(said.code as Fields), language: code.language, script: name }
   const { data: judge, error } = JudgeSchema.safeParse({ id: name, version, ...said })
   if (error) {
     const details = error.issues.slice(0, 20).map(({ path, message }) => ({ path: ['file', ...path].join('.'), message }))
@@ -69,8 +80,10 @@ export function newVersionOf(name: string, version: number, sent: Fields): { jud
   // the format takes any text here, and only the check of a whole package reads it
   const problem = judge.check?.kind === 'pattern' ? patternProblem(judge.check.pattern) : null
   if (problem) throw wrong('file.check.pattern', `This pattern cannot be read. ${problem}`)
-  for (const [path, text] of textsIn(judge, 'file')) {
-    if (secretsInWords(text).length > 0) throw new ApiError('validation_failed', 'A password or a key stands in this judge. Every project would get it.', { details: { reason: 'secret', field: path } })
+  for (const [path, text] of textsIn(judge, 'file')) noSecret(text, path)
+  if (code) {
+    if (code.text.length > STUDIO_JUDGE_PROGRAM_LIMITS.code) throw wrong('code', `The program is too long: it can have at most ${STUDIO_JUDGE_PROGRAM_LIMITS.code.toLocaleString('en')} characters.`)
+    noSecret(code.text, 'code')
   }
   const read = judgeOf(judge)!
   const scale = severityScale(read)
@@ -79,8 +92,13 @@ export function newVersionOf(name: string, version: number, sent: Fields): { jud
   return { judge, file: writeJudge(name, judge), title: judge.title, about: judge.description ?? '', looksAt: looksAt(read), counts: countsOf(read) }
 }
 
-/** What both files ask, without what belongs to the project and without how bad a finding is. */
+/** What both files ask, without what belongs to the project and without how bad a finding is. Of a program, what the file is called and what is set for it belong to the project too. */
 export function asksTheSame(a: PackageJudge, b: PackageJudge): boolean {
-  const plain = (judge: PackageJudge) => Object.fromEntries(Object.entries(judge).filter(([key]) => key !== 'severity' && !(OF_PROJECT as readonly string[]).includes(key)))
+  const plain = (judge: PackageJudge) => Object.fromEntries(Object.entries(judge).flatMap(([key, value]) => {
+    if (key === 'severity' || (OF_PROJECT as readonly string[]).includes(key)) return []
+    if (key !== 'code') return [[key, value]]
+    const { script: _, values: __, ...code } = judge.code!
+    return [[key, code]]
+  }))
   return Bun.deepEquals(plain(a), plain(b), true)
 }

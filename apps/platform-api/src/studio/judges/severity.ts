@@ -16,7 +16,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { StudioEnv } from '../projects/service.ts'
 import { listRuntimes, LINK_OF_SEVERITY } from '../runtimes/store.ts'
 import { pathOf, readJudge } from './file.ts'
-import { conflict, fromLibrary, getJudge, record, type Writer } from './library.ts'
+import { type Caller, conflict, fromLibrary, getJudge, record } from './library.ts'
 import * as db from './store.ts'
 
 /** What the organisation says of a judge. */
@@ -91,19 +91,19 @@ export const judgeFiles = (files: ReadonlyArray<readonly [path: string, content:
 // ── what the organisation says ───────────────────────────────────────────────
 
 /** For whoever may write the rules of the organisation: the route asks for that right. */
-export async function writeSeverity(env: StudioEnv, tx: OrgTx, by: Writer, id: ReadyJudgeId, { severity, was }: { severity: JudgeSeverity | null; was: JudgeSeverity }): Promise<StudioJudge> {
+export async function writeSeverity(env: StudioEnv, tx: OrgTx, by: Caller, id: ReadyJudgeId, { severity, was }: { severity: JudgeSeverity | null; was: JudgeSeverity }): Promise<StudioJudge> {
   const ready = READY_SEVERITIES[id]
   await db.lockSeverities(tx)
   const now = (await db.severities(tx)).get(id)?.severity ?? ready
   const next = severity ?? ready
   // also a second click
-  if (Bun.deepEquals(next, now)) return getJudge(tx, id)
+  if (Bun.deepEquals(next, now)) return getJudge(tx, by, id)
   if (!Bun.deepEquals(was, now)) throw conflict('newer_severity', 'Somebody changed how bad the findings of this judge are meanwhile.', { now })
-  requireSeverity(next, (await getJudge(tx, id)).file as PackageJudge, 'severity')
+  requireSeverity(next, (await getJudge(tx, by, id)).file as PackageJudge, 'severity')
   if (Bun.deepEquals(next, ready)) await db.forgetSeverity(tx, id)
   else await db.setSeverity(tx, id, next, { userId: by.userId, at: new Date(env.now()) })
   await record(env, tx, by, 'studio.judge.severity_changed', id, { critical: next.critical ?? null, high: next.high ?? null, medium: next.medium ?? null, low: next.low ?? null, isOwn: !Bun.deepEquals(next, ready) })
-  return getJudge(tx, id)
+  return getJudge(tx, by, id)
 }
 
 // ── a release ────────────────────────────────────────────────────────────────
