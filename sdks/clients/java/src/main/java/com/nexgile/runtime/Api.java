@@ -76,6 +76,10 @@ public final class Api {
         quality_rounds.file GET /api/v1/areas/{area}/quality/rounds/{round}/file
         case_tests.list GET /api/v1/areas/{area}/case-tests
         case_tests.get GET /api/v1/areas/{area}/case-tests/{test}
+        case_sets.list GET /api/v1/areas/{area}/case-sets
+        case_sets.get GET /api/v1/areas/{area}/case-sets/{set}
+        case_sets.runs GET /api/v1/areas/{area}/case-sets/{set}/runs
+        case_sets.open POST /api/v1/areas/{area}/case-sets/{set}/tests/{test}/open
         releases.list GET /api/v1/areas/{area}/releases
         releases.install POST /api/v1/areas/{area}/releases
         releases.get GET /api/v1/areas/{area}/releases/{release}

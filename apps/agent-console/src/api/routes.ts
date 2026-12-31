@@ -6008,6 +6008,10 @@ export interface ApiRoutes {
         } | null
         waits: string | null
         sentAt: string | null
+        set: {
+          id: string
+          name: string
+        } | null
       }>
       next: string | null
       counts: {
@@ -6065,6 +6069,10 @@ export interface ApiRoutes {
       } | null
       waits: string | null
       sentAt: string | null
+      set: {
+        id: string
+        name: string
+      } | null
       timeZone: string
       revision: number
       may: Array<"change" | "agree" | "return" | "withdraw">
@@ -6224,6 +6232,10 @@ export interface ApiRoutes {
               }>
             }>
           }
+          said: Array<Array<{
+            text: string
+            kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+          }>>
           replaced: Array<{
             kind: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
             count: number
@@ -6338,6 +6350,879 @@ export interface ApiRoutes {
     params: {
       area: string
       test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** Of how many of these runs a test can be made, why not of the others, and how many each way of drawing them would take. Nothing is made. */
+  'case_sets.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      runs?: Array<string>
+      round?: {
+        id: string
+        low?: boolean
+        reason?: string
+      }
+      package?: string
+    }
+    answer: {
+      caseTests: "on" | "off" | "no_studio"
+      found: number
+      able: number
+      leftOut: {
+        at_work?: number
+        deleted?: number
+        test?: number
+        outside?: number
+        conversation?: number
+        asked?: number
+        canceled?: number
+        held?: number
+        has_test?: number
+        other_package?: number
+        others_data?: number
+        no_release?: number
+      }
+      package: string | null
+      packages: Array<{
+        package: string
+        title: string | null
+        able: number
+      }>
+      plans: {
+        lot: number
+        results: number
+        reasons: number
+        kinds: number
+        marked: number
+        corrected: number
+      }
+      most: number
+      filter: Record<string, string> | null
+      round: {
+        id: string
+        name: string
+      } | null
+    }
+  }
+  /** Makes tests of up to 500 runs in one go, with made-up data in the place of people: the same person has the same made-up name in all of them. It works in the background: ask `case_sets.get` until its state is not `making` any more. Nothing leaves the Runtime. */
+  'case_sets.make': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      runs?: Array<string>
+      round?: {
+        id: string
+        low?: boolean
+        reason?: string
+      }
+      package?: string
+      id: string
+      name: string
+      plan?: "lot" | "results" | "reasons" | "kinds" | "marked" | "corrected"
+      most?: number
+    }
+    answer: {
+      id: string
+      name: string
+      package: string
+      packageTitle: string | null
+      made: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      }
+      state: "making" | "draft" | "asked" | "agreed" | "sent"
+      revision: number
+      problem: string | null
+      nextAt: string | null
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+        most: number
+        round: {
+          id: string
+          name: string
+          low: boolean
+          byReason: boolean
+        } | null
+      }
+      plan: "lot" | "results" | "reasons" | "kinds" | "marked" | "corrected"
+      found: number
+      able: number
+      runs: number
+      leftOut: {
+        at_work?: number
+        deleted?: number
+        test?: number
+        outside?: number
+        conversation?: number
+        asked?: number
+        canceled?: number
+        held?: number
+        has_test?: number
+        other_package?: number
+        others_data?: number
+        no_release?: number
+      }
+      read: number
+      counts: {
+        waits: number
+        made: number
+        double: number
+        cannot: number
+        left_out: number
+      }
+      says: {
+        confirmed: number
+        corrected: number
+        wrong: number
+        taken_back: number
+        open: number
+      }
+      reasons: Record<string, number>
+      moved: number | null
+      replaced: Array<{
+        kind: string
+        values: number
+        places: number
+        made: Array<string>
+      }>
+      asked: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      returned: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      agreed: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      sentAt: string | null
+      there: number
+    }
+  }
+  /** The sets of tests that were made out of runs of this area, the newest first, 50 at a time: all, those with this in their name, those of a state, or those out of a round of judging. */
+  'case_sets.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      state?: "making" | "draft" | "asked" | "agreed" | "sent"
+      round?: string
+      before?: string
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      caseTests: "on" | "off" | "no_studio"
+      sets: Array<{
+        id: string
+        name: string
+        package: string
+        packageTitle: string | null
+        made: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        }
+        state: "making" | "draft" | "asked" | "agreed" | "sent"
+        revision: number
+        problem: string | null
+        nextAt: string | null
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+          most: number
+          round: {
+            id: string
+            name: string
+            low: boolean
+            byReason: boolean
+          } | null
+        }
+        plan: "lot" | "results" | "reasons" | "kinds" | "marked" | "corrected"
+        found: number
+        able: number
+        runs: number
+        leftOut: {
+          at_work?: number
+          deleted?: number
+          test?: number
+          outside?: number
+          conversation?: number
+          asked?: number
+          canceled?: number
+          held?: number
+          has_test?: number
+          other_package?: number
+          others_data?: number
+          no_release?: number
+        }
+        read: number
+        counts: {
+          waits: number
+          made: number
+          double: number
+          cannot: number
+          left_out: number
+        }
+        says: {
+          confirmed: number
+          corrected: number
+          wrong: number
+          taken_back: number
+          open: number
+        }
+        reasons: Record<string, number>
+        moved: number | null
+        replaced: Array<{
+          kind: string
+          values: number
+          places: number
+          made: Array<string>
+        }>
+        asked: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        returned: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        agreed: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        sentAt: string | null
+        there: number
+      }>
+      next: string | null
+    }
+  }
+  /** One set of tests out of runs: how far it is, what was replaced, what of the package its tests touch and what they do not, and what the caller may do with it. Before somebody asks for the second look, or agrees, they look at 10 of its tests. */
+  'case_sets.get': {
+    params: {
+      area: string
+      set: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      set: {
+        id: string
+        name: string
+        package: string
+        packageTitle: string | null
+        made: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        }
+        state: "making" | "draft" | "asked" | "agreed" | "sent"
+        revision: number
+        problem: string | null
+        nextAt: string | null
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+          most: number
+          round: {
+            id: string
+            name: string
+            low: boolean
+            byReason: boolean
+          } | null
+        }
+        plan: "lot" | "results" | "reasons" | "kinds" | "marked" | "corrected"
+        found: number
+        able: number
+        runs: number
+        leftOut: {
+          at_work?: number
+          deleted?: number
+          test?: number
+          outside?: number
+          conversation?: number
+          asked?: number
+          canceled?: number
+          held?: number
+          has_test?: number
+          other_package?: number
+          others_data?: number
+          no_release?: number
+        }
+        read: number
+        counts: {
+          waits: number
+          made: number
+          double: number
+          cannot: number
+          left_out: number
+        }
+        says: {
+          confirmed: number
+          corrected: number
+          wrong: number
+          taken_back: number
+          open: number
+        }
+        reasons: Record<string, number>
+        moved: number | null
+        replaced: Array<{
+          kind: string
+          values: number
+          places: number
+          made: Array<string>
+        }>
+        asked: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        returned: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        agreed: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        sentAt: string | null
+        there: number
+      }
+      timeZone: string
+      may: Array<"rename" | "change" | "agree" | "return" | "withdraw">
+      look: {
+        need: number
+        done: number
+        tests: Array<string>
+        seen: Array<string>
+      }
+      covers: {
+        rules: {
+          all: number
+          touched: number
+          left: Array<{
+            id: string
+            title: string
+          }>
+        }
+        tools: {
+          all: number
+          touched: number
+          left: Array<{
+            id: string
+            title: string
+          }>
+        }
+        results: {
+          all: number
+          touched: number
+          left: Array<{
+            id: string
+            title: string
+          }>
+        }
+      } | null
+      why: {
+        test: string
+        text: string
+      } | null
+    }
+  }
+  /** Gives a set another name, as long as nobody was asked to look at it. `was`: the name that the caller has seen. When somebody else has changed it since, nothing is overwritten. */
+  'case_sets.change': {
+    params: {
+      area: string
+      set: string
+    }
+    query: undefined
+    body: {
+      name: string
+      was: string
+    }
+    answer: {
+      id: string
+      name: string
+      package: string
+      packageTitle: string | null
+      made: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      }
+      state: "making" | "draft" | "asked" | "agreed" | "sent"
+      revision: number
+      problem: string | null
+      nextAt: string | null
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+        most: number
+        round: {
+          id: string
+          name: string
+          low: boolean
+          byReason: boolean
+        } | null
+      }
+      plan: "lot" | "results" | "reasons" | "kinds" | "marked" | "corrected"
+      found: number
+      able: number
+      runs: number
+      leftOut: {
+        at_work?: number
+        deleted?: number
+        test?: number
+        outside?: number
+        conversation?: number
+        asked?: number
+        canceled?: number
+        held?: number
+        has_test?: number
+        other_package?: number
+        others_data?: number
+        no_release?: number
+      }
+      read: number
+      counts: {
+        waits: number
+        made: number
+        double: number
+        cannot: number
+        left_out: number
+      }
+      says: {
+        confirmed: number
+        corrected: number
+        wrong: number
+        taken_back: number
+        open: number
+      }
+      reasons: Record<string, number>
+      moved: number | null
+      replaced: Array<{
+        kind: string
+        values: number
+        places: number
+        made: Array<string>
+      }>
+      asked: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      returned: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      agreed: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      sentAt: string | null
+      there: number
+    }
+  }
+  /** Deletes a set that Studio does not have yet, with its tests. The cases stay as they are. */
+  'case_sets.delete': {
+    params: {
+      area: string
+      set: string
+    }
+    query: {
+      revision: number
+    }
+    body: undefined
+    answer: null
+  }
+  /** The runs of a set in the order in which they were drawn, 50 at a time: which became a test, which is a double of another one, and why no test was made of the others. */
+  'case_sets.runs': {
+    params: {
+      area: string
+      set: string
+    }
+    query: {
+      state?: "waits" | "made" | "double" | "cannot" | "left_out"
+      says?: "confirmed" | "corrected" | "wrong" | "taken_back" | "open"
+      after?: number
+    }
+    body: undefined
+    answer: {
+      runs: Array<{
+        run: string
+        caseKey: string
+        subject: string | null
+        state: "waits" | "made" | "double" | "cannot" | "left_out"
+        reason: string | null
+        test: string | null
+        testState: "draft" | "asked" | "agreed" | "sent" | null
+        sameAs: {
+          run: string
+          caseKey: string
+          subject: string | null
+        } | null
+        says: "confirmed" | "corrected" | "wrong" | "taken_back" | "open" | null
+        workflow: string | null
+        workflowTitle: string | null
+        version: string | null
+        result: string | null
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept">
+        asks: boolean
+        words: "shown" | "hidden" | "others_data"
+      }>
+      next: number | null
+    }
+  }
+  /** One test of a set, with each made-up value marked. That the caller had it before them is written down: whoever asks for the second look, and whoever agrees, has looked at some of them. */
+  'case_sets.open': {
+    params: {
+      area: string
+      set: string
+      test: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      row: {
+        run: string
+        caseKey: string
+        subject: string | null
+        state: "waits" | "made" | "double" | "cannot" | "left_out"
+        reason: string | null
+        test: string | null
+        testState: "draft" | "asked" | "agreed" | "sent" | null
+        sameAs: {
+          run: string
+          caseKey: string
+          subject: string | null
+        } | null
+        says: "confirmed" | "corrected" | "wrong" | "taken_back" | "open" | null
+        workflow: string | null
+        workflowTitle: string | null
+        version: string | null
+        result: string | null
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept">
+        asks: boolean
+        words: "shown" | "hidden" | "others_data"
+      }
+      timeZone: string
+      revision: number
+      may: Array<"rename" | "change" | "agree" | "return" | "withdraw">
+      look: {
+        need: number
+        done: number
+        tests: Array<string>
+        seen: Array<string>
+      }
+      open: {
+        shown: {
+          workflow: {
+            id: string
+            title: string
+          }
+          at: string
+          input: Array<{
+            name: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            plain?: string | number | boolean
+          }>
+          files: Array<{
+            name: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+          }>
+          recorded: Array<{
+            kind: "read" | "action" | "function"
+            id: string
+            title: string
+            after: string | null
+            asked: Array<{
+              name: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              value: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              plain?: string | number | boolean
+            }>
+            gave: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            refused: string | null
+          }>
+          others: Array<{
+            package: string
+            kind: "workflow" | "agent"
+            id: string
+            takes: string | null
+            asked: Array<{
+              name: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              value: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              plain?: string | number | boolean
+            }>
+            gave: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            refused: string | null
+          }>
+          documents: Array<{
+            connection: string
+            title: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          memory: Array<{
+            agent: string
+            title: string
+            about: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          kept: Array<{
+            name: string
+            when: "before" | "after"
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          answers: Array<{
+            step: string
+            title: string
+            by: string | null
+            answer: "yes" | "no" | "none" | null
+            after: string | null
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            reason: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+          }>
+          events: Array<{
+            step: string
+            title: string
+            after: string | null
+            isLate: boolean
+            brings: Array<{
+              name: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              value: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              plain?: string | number | boolean
+            }>
+          }>
+          end: {
+            result: string | null
+            state: string
+            actions: Array<{
+              action: string
+              title: string
+              times: number
+              fields: Array<{
+                name: Array<{
+                  text: string
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                }>
+                value: Array<{
+                  text: string
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                }>
+                plain?: string | number | boolean
+              }>
+            }>
+          }
+          said: Array<Array<{
+            text: string
+            kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+          }>>
+          replaced: Array<{
+            kind: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            count: number
+          }>
+          could: {
+            results: Array<string>
+            actions: Array<{
+              id: string
+              title: string
+            }>
+          }
+        }
+        asks: Array<{
+          check: string
+          reason: string | null
+        }>
+        why: string | null
+        file: string | null
+      } | null
+    }
+  }
+  /** Replaces something that a person has found in a test by made-up data, in every place of every test of the set where it stands. */
+  'case_sets.replace': {
+    params: {
+      area: string
+      set: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      text: string
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** Takes tests out of a set. They are deleted, and their runs can be tests of another set. */
+  'case_sets.leave_out': {
+    params: {
+      area: string
+      set: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      tests: Array<string>
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** Asks for the second look. Whoever asks has looked at 10 of the tests, or at all when there are fewer, and at each that a rule of the area names. */
+  'case_sets.ask': {
+    params: {
+      area: string
+      set: string
+    }
+    query: undefined
+    body: {
+      revision: number
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** Does not agree, and says why: the set is a draft again. `test`: the one at which it was seen. Whoever asked for the second look takes it back with it, and needs no reason. */
+  'case_sets.return': {
+    params: {
+      area: string
+      set: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      why?: string
+      test?: string
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** The second yes, from somebody else than the one who asked, who has looked at 10 of the tests too. Now the set goes to Studio, and the record of each run keeps who gave its test out and every word of it. */
+  'case_sets.agree': {
+    params: {
+      area: string
+      set: string
     }
     query: undefined
     body: {
@@ -26956,6 +27841,19 @@ case_tests.replace POST ~/case-tests/{test}/replace operator
 case_tests.ask POST ~/case-tests/{test}/ask operator
 case_tests.return POST ~/case-tests/{test}/return operator
 case_tests.agree POST ~/case-tests/{test}/agree operator
+case_sets.look POST ~/case-sets/look operator
+case_sets.make POST ~/case-sets operator
+case_sets.list GET ~/case-sets operator,auditor
+case_sets.get GET ~/case-sets/{set} operator,auditor
+case_sets.change PATCH ~/case-sets/{set} operator
+case_sets.delete DELETE ~/case-sets/{set} operator
+case_sets.runs GET ~/case-sets/{set}/runs operator,auditor
+case_sets.open POST ~/case-sets/{set}/tests/{test}/open operator,auditor
+case_sets.replace POST ~/case-sets/{set}/replace operator
+case_sets.leave_out POST ~/case-sets/{set}/leave-out operator
+case_sets.ask POST ~/case-sets/{set}/ask operator
+case_sets.return POST ~/case-sets/{set}/return operator
+case_sets.agree POST ~/case-sets/{set}/agree operator
 releases.list GET ~/releases builder,approver,operator,auditor,administrator
 releases.install POST ~/releases operator application/gzip
 releases.get GET ~/releases/{release} builder,approver,operator,auditor,administrator

@@ -1196,7 +1196,14 @@ export async function putTrustSeal(tx: AdminTx, { change, keyId, seal }: Pick<Tr
 
 /** Those that two people have agreed to and Studio does not have, in all areas. The one that waits longest comes first. */
 export async function listCaseTestsForStudio(tx: AdminTx, at: Date, limit?: number): Promise<Array<{ areaId: string; id: string }>> {
-  return all(await sqlOf(tx)<{ areaId: string; id: string }>`select area_id as "areaId", id::text as id from case_tests where state = 'agreed' and next_at <= ${at} order by next_at, id limit ${pageSize(limit)}`)
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`select area_id as "areaId", id::text as id from case_tests where state = 'agreed' and set_id is null and next_at <= ${at} order by next_at, id limit ${pageSize(limit)}`)
+}
+/** Sets to which two people have agreed, whose tests were all looked at once more, in all areas. The one that waits longest comes first. */
+export async function listCaseSetsForStudio(tx: AdminTx, at: Date, limit?: number): Promise<Array<{ areaId: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`
+    select area_id as "areaId", id::text as id from case_sets s where state = 'agreed' and (next_at is null or next_at <= ${at})
+      and not exists (select 1 from case_set_runs r join case_tests t on t.area_id = r.area_id and t.id = r.test_id where r.area_id = s.area_id and r.set_id = s.id and t.state = 'asked')
+    order by agreed_at, id limit ${pageSize(limit)}`)
 }
 
 export interface DueTalk {

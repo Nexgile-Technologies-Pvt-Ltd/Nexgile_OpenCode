@@ -39,7 +39,7 @@
  * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers`, `StudioLinkAgents`, `StudioLinkNow`, `StudioLinkUse` and `StudioLinkProofDays`: its version, whether it is
  * ready, the ids of its areas, packages and agents, times and counts. No input and no output has a place in them, and its administrator can keep each of
  * the numbers back (`STUDIO_LINK_NUMBERS`). The name of who changed a setting, and of the people who use agents, stands in them where an administrator of the area has said so (`tellsWhoChanged`, `tellsUse`). Two messages hold more: the result of an
- * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase`, a test that two people of the Runtime have looked
+ * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase` and `StudioLinkCaseSet`, tests that two people of the Runtime have looked
  * through. Studio cannot ask for one: there is no order for it. `StudioLinkTestsWanted` names a package, and nothing of a case.
  *
  * **Old and new.** A field that the other side does not know is left out of what it reads and is no error, so a field may be added at any
@@ -117,6 +117,13 @@ export const STUDIO_LINK_LIMITS = {
   resultBytes: 16 * 1024 * 1024,
   /** Characters of a test out of a real case: as many as a file of a package has bytes. */
   caseChars: 1024 * 1024,
+  /** Tests of one set out of real cases, and how many of them come in one message, with how many bytes. A single one can be larger than what a message usually holds. */
+  setTests: 500,
+  setRows: 50,
+  setBytes: 4 * 1024 * 1024,
+  /** Characters of what people wrote beside a case, and of one made-up value in it. */
+  noteChars: 8_000,
+  madeChars: 2_000,
   /** Characters of a sentence that says why an order was not done. */
   messageChars: 2_000,
   /** Answers of one order `judge`, and how often each of them is judged. */
@@ -355,6 +362,40 @@ export type StudioLinkCaseProblem = (typeof STUDIO_LINK_CASE_PROBLEMS)[number]
 /** `problem` null: Studio has it. A word that this program does not know is a problem too. */
 export const StudioLinkCaseTaken = z.object({ problem: Word.nullable() })
 export type StudioLinkCaseTaken = z.infer<typeof StudioLinkCaseTaken>
+
+/** What a person of the Runtime has said about how a case ended. `open`: nothing, so somebody has to look at it. */
+export const STUDIO_LINK_SAYS = ['confirmed', 'corrected', 'wrong', 'taken_back', 'open'] as const
+/**
+ * Many real cases as tests in one go (EVA-6), or a part of them: like `StudioLinkCase`, with made-up values that are the same in all of them, and agreed to by two people. The set comes in parts, one
+ * after the other, and each says what holds for all of it. The same part can come twice: `id` says which set it is, and the one of a row which test. Studio shows nothing of a set before `isLast`.
+ */
+export const StudioLinkCaseSet = z.object({
+  id: Uuid,
+  name: z.string().min(1).max(200),
+  package: Id,
+  /** How many different values of each kind became made-up ones, in how many places, and two of those that stand there now. */
+  replaced: z.array(z.object({ kind: Word, values: z.int().min(0), places: z.int().min(0), made: z.array(z.string().max(100)).max(2) })).max(50),
+  /** By so many days the dates of most cases moved. Null: they stay. */
+  moved: z.int().nullable(),
+  /** So many the whole set has. One whose case was deleted on the way does not come. */
+  tests: z.int().min(1).max(L.setTests),
+  rows: z.array(z.object({
+    id: z.string().regex(/^[0-9a-f]{16}$/),
+    /** The release with which the case ran. */
+    version: PackageVersion,
+    digest: Digest,
+    /** A word that this program does not know means the same as `open`. */
+    says: Word,
+    /** What people wrote beside the case, with made-up values. */
+    note: z.string().max(L.noteChars).nullable(),
+    /** The made-up values that stand in it, so that whoever reads it sees which ones they are. */
+    made: z.array(z.string().max(L.madeChars)).max(2_000),
+    /** A file of `tests/`. */
+    test: z.string().min(1).max(L.caseChars),
+  })).max(L.setRows),
+  isLast: z.boolean(),
+})
+export type StudioLinkCaseSet = z.infer<typeof StudioLinkCaseSet>
 
 /**
  * Somebody of the Runtime wants the tests of a package again, because the models of an area are other ones now (CNX-2). Studio orders them as if

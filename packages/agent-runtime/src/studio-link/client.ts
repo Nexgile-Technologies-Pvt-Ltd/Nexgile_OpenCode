@@ -5,7 +5,7 @@
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkNowTold, StudioLinkPaired, StudioLinkTestsTaken, StudioLinkTold, textKeysOf,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type StudioLinkProofDay, type StudioLinkTestsWanted, type StudioLinkUse, type TextKeys, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type StudioLinkProofDay, type StudioLinkTestsWanted, type StudioLinkUse, type TextKeys, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import { DESIGN_FILE_MOST_BYTES } from '@nexgile/agent-spec/mail-designs'
@@ -202,6 +202,13 @@ export class StudioClient {
   async giveCase(one: StudioLinkCase, signal?: AbortSignal): Promise<string | null> {
     const taken = StudioLinkCaseTaken.safeParse(json(await this.signed('POST', '/cases', { body: JSON.stringify(one), ...(signal && { signal }) })))
     // a page of a proxy that says 200 has not taken it
+    if (!taken.success) throw new StudioAway('not_studio')
+    return taken.data.problem
+  }
+
+  /** Gives a part of a set of such tests. As with one test. */
+  async giveCaseSet(part: StudioLinkCaseSet, signal?: AbortSignal): Promise<string | null> {
+    const taken = StudioLinkCaseTaken.safeParse(json(await this.signed('POST', '/case-sets', { body: JSON.stringify(part), ...(signal && { signal }) })))
     if (!taken.success) throw new StudioAway('not_studio')
     return taken.data.problem
   }

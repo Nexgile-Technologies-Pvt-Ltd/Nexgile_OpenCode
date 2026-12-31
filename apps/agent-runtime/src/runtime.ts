@@ -4,7 +4,7 @@ import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { AlertDesk } from '@nexgile/agent-runtime/alerts'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
-import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
+import type { CaseSetDesk, CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import type { StoredComputers } from '@nexgile/agent-runtime/computers'
@@ -254,6 +254,8 @@ export interface Runtime {
   readonly qualityRounds: RoundDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
+  /** Many of them in one go (EVA-6). */
+  readonly caseSets: CaseSetDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */

@@ -58,6 +58,7 @@ import { outsideRoutes } from './outside.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
 import { programRoutes } from './programs.ts'
+import { caseSetRoutes } from './case-sets.ts'
 import { caseTestRoutes } from './case-tests.ts'
 import { qualityRoutes } from './quality.ts'
 import { qualityRoundRoutes } from './quality-rounds.ts'
@@ -125,6 +126,7 @@ export const ROUTES: readonly Route[] = [
   ...qualityRoutes,
   ...qualityRoundRoutes,
   ...caseTestRoutes,
+  ...caseSetRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...runComputerRoutes,

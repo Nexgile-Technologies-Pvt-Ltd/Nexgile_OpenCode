@@ -3,7 +3,7 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
+import { digestOfDesigns, readOrder, STUDIO_LINK_DAY_NUMBERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_PROOF_DAYS, STUDIO_LINK_PROOFS_MOST, STUDIO_LINK_VERSION, type StudioLinkArea, type StudioLinkAreaNow, StudioLinkAsk, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAnswer, type StudioLinkAreaBudget, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkDayNumber, type StudioLinkNews, type StudioLinkNumber, type StudioLinkOrderKind, type StudioLinkProofDay, type StudioLinkProofs, type StudioLinkRelease, type StudioLinkTestsTaken, type StudioLinkTestsWanted, StudioLinkReleases, type StudioLinkContentRules, type StudioLinkLimitNow, type StudioLinkTakes, type SystemWithFields, takesOrder, type OrderProgress } from '@nexgile/agent-spec/studio-link'
 import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
@@ -37,6 +37,8 @@ export type StudioSaying =
   | { event: 'studio_order_stopped'; order: string }
   | { event: 'studio_case_sent'; test: string }
   | { event: 'studio_case_waits'; test: string; why: string }
+  | { event: 'studio_case_set_sent'; set: string }
+  | { event: 'studio_case_set_waits'; set: string; why: string }
 
 export interface StudioLinkOptions {
   store: Store
@@ -75,6 +77,8 @@ export interface StudioLinkOptions {
   trust?: Pick<StudioTrust, 'onChange'>
   /** Tests out of real cases to which two people have agreed (QUA-3): each is given to Studio through `post`, until Studio has it. Left out: no area gives out any. */
   sendCases?(post: (one: StudioLinkCase) => Promise<string | null>): Promise<{ sent: string[]; waits: Array<{ id: string; problem: string }> }>
+  /** The same for sets of them (EVA-6), part by part. */
+  sendCaseSets?(post: (part: StudioLinkCaseSet) => Promise<string | null>): Promise<{ sent: string[]; waits: Array<{ id: string; problem: string }> }>
   /** The digests of packages that Studio's list calls taken back since this one. It is called before the list is kept, so again after a failure. */
   onTakenBack?(digests: string[]): Promise<void>
   /** Whether the program can work now, and which of its parts cannot. */
@@ -807,23 +811,26 @@ export class StudioLink {
 
   /** Gives Studio what two people have agreed to, one after the other. */
   async giveCases(): Promise<void> {
-    const { sendCases, say } = this.options
-    const link = sendCases && (await this.open())
+    const { sendCases, sendCaseSets, say } = this.options
+    const link = (sendCases ?? sendCaseSets) && (await this.open())
     if (!link || link.row.refused !== null) return
-    const { sent, waits } = await sendCases((one) =>
-      link.client.giveCase(one, this.over.signal).catch((err: unknown) => {
-        // a Studio that is older than this message, or whose switch is off there
-        if (err instanceof StudioRefused) return err.code === 'not_found' ? 'studio_too_old' : err.code
-        throw err
-      }))
+    // a Studio that is older than this message, or whose switch is off there
+    const orWord = (err: unknown): string => {
+      if (err instanceof StudioRefused) return err.code === 'not_found' ? 'studio_too_old' : err.code
+      throw err
+    }
+    const { sent, waits } = (await sendCases?.((one) => link.client.giveCase(one, this.over.signal).catch(orWord))) ?? { sent: [], waits: [] }
     for (const test of sent) say({ event: 'studio_case_sent', test })
     for (const { id, problem } of waits) say({ event: 'studio_case_waits', test: id, why: problem })
+    const sets = await sendCaseSets?.((part) => link.client.giveCaseSet(part, this.over.signal).catch(orWord))
+    for (const set of sets?.sent ?? []) say({ event: 'studio_case_set_sent', set })
+    for (const { id, problem } of sets?.waits ?? []) say({ event: 'studio_case_set_waits', set: id, why: problem })
   }
 
   private async giveAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
-    const { clock, onError, sendCases } = this.options
+    const { clock, onError, sendCases, sendCaseSets } = this.options
     const { signal } = this.over
-    while (sendCases && !signal.aborted) {
+    while ((sendCases ?? sendCaseSets) && !signal.aborted) {
       // whoever takes the work over from a program that is gone does not wait first
       let wait = teller.isTaken ? LOOK_MS : SECOND
       try {

@@ -207,6 +207,13 @@ async function caseTest({ areaId, runId, caseId, releaseDigest }: RunScope, stat
   return id
 }
 
+async function inSet({ areaId, runId }: RunScope, state: 'sent' | 'draft', test: string): Promise<void> {
+  const [set, by, at] = [crypto.randomUUID(), ...(state === 'sent' ? ['sam', w.clock.now()] : [null, null])]
+  await w.sql`insert into case_sets (area_id, id, name, package, made_by, made_at, changed_at, chosen, plan, found, able, runs, state, asked_by, asked_at, agreed_by, agreed_at, sent_at) values (${areaId}, ${set}::uuid, 'Letters of December', 'refunds', 'sam', now(), now(), '{}', 'lot', 1, 1, 1, ${state}, ${by}, ${at}, ${by && 'mia'}, ${at}, ${at})`
+  await w.sql`update case_tests set set_id = ${set}::uuid where area_id = ${areaId} and id = ${test}::uuid`
+  await w.sql`insert into case_set_runs (area_id, set_id, run_id, place, state, test_id, says, workflow, version, result, touched, asks) values (${areaId}, ${set}::uuid, ${runId}, 1, 'made', ${test}::uuid, 'wrong', 'refund', '1.0.0', 'refunded', array['rule:refund-allowed'], true)`
+}
+
 /** A run that is over, with something in every table that holds what a run did. */
 async function fullRun(): Promise<RunScope> {
   const { store } = w.t
@@ -296,8 +303,8 @@ async function fullRun(): Promise<RunScope> {
   await end(scope)
   await judged(scope, `It does not greet ${ADA}`, `${ADA} called again`)
   // a test out of it is in Studio, and somebody makes another one
-  await caseTest(scope, 'sent', { real: ADA })
-  await caseTest(scope, 'draft', { real: ADA })
+  // the one is in a set that Studio has, and the other in one that somebody still looks at (EVA-6)
+  for (const state of ['sent', 'draft'] as const) await inSet(scope, state, await caseTest(scope, state, { real: ADA }))
   const group = crypto.randomUUID()
   await w.sql`insert into wrong_groups (area_id, id, package, name, cause, made_at) values (${scope.areaId}, ${group}, 'refunds', ${`Forgets the day ${group}`}, 'rule', now())`
   await w.sql`insert into wrong_cases (area_id, id, package, kind, run_id, at, group_id) values (${scope.areaId}, ${crypto.randomUUID()}, 'refunds', 'mark', ${scope.runId}, now(), ${group})`
@@ -382,6 +389,7 @@ const TABLES: Record<string, string> = {
   run_marks: 'x.run_id = $run',
   answers_not_right: 'x.run_id = $run',
   case_tests: 'x.run_id = $run',
+  case_set_runs: 'x.run_id = $run',
   wrong_cases: 'x.run_id = $run',
   source_answers: 'x.run_id = $run',
   try_worlds: 'x.case_id = $case',
@@ -418,6 +426,15 @@ const NOT_PERSONAL: Record<string, string> = {
   'case_tests.made_by': 'who did something',
   'case_tests.asked_by': 'who did something',
   'case_tests.returned_by': 'who did something',
+  'case_set_runs.state': 'a word of ours',
+  'case_set_runs.reason': 'a word of ours',
+  'case_set_runs.says': 'a word of ours',
+  'case_set_runs.notes': 'words of ours',
+  'case_set_runs.touched': 'of the package',
+  'case_set_runs.workflow': 'of the package',
+  'case_set_runs.version': 'of the package',
+  'case_set_runs.result': 'of the package',
+  'case_set_runs.same_as': 'the number of another run',
   'case_tests.agreed_by': 'who did something',
   'source_answers.agent': 'of the package',
   'source_answers.field': 'of the package',
@@ -596,6 +613,8 @@ describe('the personal data of a case', () => {
     expect((await w.sql`select 1 from quality_rounds`).length).toBe(2)
     // that a test was given out, by whom and when, is still there, and not what was in it
     expect(rows.case_tests!.map((row) => JSON.parse(row))).toEqual([expect.objectContaining({ state: 'sent', body: null, asked_by: 'sam', agreed_by: 'mia' })])
+    // the test that Studio does not have is out of its set, and the reason says why
+    expect(rows.case_set_runs!.map((row) => JSON.parse(row)).sort((a, b) => (a.state < b.state ? -1 : 1))).toEqual([expect.objectContaining({ state: 'left_out', reason: 'deleted', test_id: null, says: null, touched: [], asks: false }), expect.objectContaining({ state: 'made', reason: null, result: 'refunded' })])
     expect([rows.conversations, rows.conversation_turns, rows.conversation_summaries, rows.conversation_sheets]).toEqual([[], [], [], []])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])

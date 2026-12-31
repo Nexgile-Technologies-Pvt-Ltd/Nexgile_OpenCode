@@ -147,7 +147,7 @@ const JudgeIn = JudgeNamed.extend({
   spread: Spread,
   costUsd: Usd,
 })
-const Chosen = z.object({
+export const Chosen = z.object({
   /** With its times as they were then. Null: somebody named the runs. */
   filter: z.record(z.string(), z.string()).nullable(),
   /** It had words of a search too, which nobody keeps. */
@@ -210,7 +210,7 @@ const RoundBeside = z.object({
 
 const nameOfAgent = ({ package: name, agent }: AgentOfPackage): string => `${name}/${agent}`
 const averageOf = ({ judged, sum: all }: { judged: number; sum: number }): number | null => (judged === 0 ? null : round1(all / judged))
-const noSuchRound = () => new HttpError('not_found', 'There is no such round of judging in this area. Somebody may have deleted it.')
+export const noSuchRound = () => new HttpError('not_found', 'There is no such round of judging in this area. Somebody may have deleted it.')
 const mayStart = (caller: Caller, area: string): boolean => STARTS.roles.some((role) => rolesOf(caller, area).has(role))
 const mayChange = (caller: Caller, area: string, { maker }: RoundRow): boolean => rolesOf(caller, area).has('administrator') || (mayStart(caller, area) && caller.kind !== 'nobody' && maker.kind === caller.kind && maker.id === caller.id)
 
@@ -244,7 +244,7 @@ const shownJudge = (row: RoundJudgeRow): z.input<typeof JudgeIn> => {
 
 type Asked = z.output<z.ZodObject<typeof Which>>
 /** Which runs somebody means, of those that they see, with the times as they are now. */
-async function whichOf(runtime: Runtime, area: string, caller: Caller, { filter, runs, agents, most }: Asked): Promise<{ asked: RunsToChoose; chosen: z.input<typeof Chosen>; kept: Record<string, string> | null }> {
+export async function whichOf(runtime: Runtime, area: string, caller: Caller, { filter, runs, agents, most }: Asked): Promise<{ asked: RunsToChoose; chosen: z.input<typeof Chosen>; kept: Record<string, string> | null }> {
   const chosen = { most, agents: agents ?? null }
   if (runs) return { asked: { finder: runsOf(caller, area), runs, agents, most }, chosen: { ...chosen, filter: null, searched: false, named: runs.length }, kept: null }
   const { finder } = await runtime.store.inArea(area, (tx) => asking(tx, { runtime, caller, area, query: z.object(FINDER).parse(filter) }), 'quality_rounds.asking')
@@ -311,20 +311,20 @@ const RoundReason = z.object({
   runs: z.array(z.object({ run: Id, ...RunNames, /** It answered in a conversation, and nobody has given the case of one a name. */ isAnswer: z.boolean(), /** When it was over. */ endedAt: Time })),
 })
 /** The reasons that are like no other one. */
-const OTHERS = 'others'
+export const OTHERS = 'others'
 interface GroupOfReasons {
   shown: Omit<z.input<typeof RoundReason>, 'runs'>
   /** The lowest first. */
   works: Array<{ runId: string; agent: string; isAnswer: boolean; endedAt: Date }>
 }
 const workOf = ({ runId, agent, kind, endedAt }: Pick<RoundWorkRow, 'runId' | 'agent' | 'kind' | 'endedAt'>): GroupOfReasons['works'][number] => ({ runId, agent, isAnswer: kind === 'answer', endedAt })
-const ANY_WORK = /^[^~]{1,300}~[^~]{1,200}~[^~]{1,100}$/
+export const ANY_WORK = /^[^~]{1,300}~[^~]{1,200}~[^~]{1,100}$/
 
 /**
  * Why marks were low, the most first. What a judge wrote is grouped by its words, for whoever may read them. Of the others, a line says which judge it was and what its result means. `id` names one
  * of the work of the group, so an address with it goes on when others have come into the group.
  */
-async function reasonsFor(runtime: Runtime, area: string, round: string, caller: Caller): Promise<{ groups: GroupOfReasons[]; others: GroupOfReasons['works']; isCut: boolean }> {
+export async function reasonsFor(runtime: Runtime, area: string, round: string, caller: Caller): Promise<{ groups: GroupOfReasons[]; others: GroupOfReasons['works']; isCut: boolean }> {
   const { rows, judges } = await runtime.store.inArea(area, async (tx) => ({ rows: await listRoundWorks(tx, round, { low: true, limit: MOST_REASONS + 1 }), judges: (await listRoundJudges(tx, [round])).get(round) ?? [] }), 'quality_rounds.reasons')
   const { page } = pageOf(rows, MOST_REASONS)
   const works = await openWorks(runtime, area, round, page, caller)

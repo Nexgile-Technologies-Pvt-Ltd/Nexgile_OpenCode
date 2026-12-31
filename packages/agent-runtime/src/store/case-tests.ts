@@ -32,13 +32,15 @@ export interface CaseTestRow {
   /** Why Studio did not take it the last time. */
   problem: string | null
   sentAt: Date | null
+  /** The set to which it belongs. Then it is changed, agreed to and given out with all others of it (`case-sets.ts`). Null: somebody made it alone. */
+  setId: string | null
 }
 /** `body` null: the data of its case is deleted. */
 export type CaseTestWithBody = CaseTestRow & { body: Uint8Array | null }
 
 const columns = (tx: AreaTx) => partOf(tx)`
   t.id::text as id, t.run_id as "runId", t.package, t.version, t.release_digest as "releaseDigest", t.state, t.revision, t.made_by as "madeBy", t.made_at as "madeAt", t.changed_at as "changedAt", t.asked_by as "askedBy", t.asked_at as "askedAt",
-  t.returned_by as "returnedBy", t.returned_at as "returnedAt", t.agreed_by as "agreedBy", t.agreed_at as "agreedAt", t.tried_at as "triedAt", t.problem, t.sent_at as "sentAt"`
+  t.returned_by as "returnedBy", t.returned_at as "returnedAt", t.agreed_by as "agreedBy", t.agreed_at as "agreedAt", t.tried_at as "triedAt", t.problem, t.sent_at as "sentAt", t.set_id::text as "setId"`
 
 /**
  * Keeps a new draft. A run has one test that is not in Studio yet: when there is one already, its number comes back, whoever made it. Null: the
@@ -68,6 +70,8 @@ export async function getCaseTest(tx: AreaTx, id: string): Promise<CaseTestWithB
 export interface CaseTestsAsked {
   states?: readonly CaseTestState[]
   runIds?: readonly string[]
+  /** Not those that belong to a set. */
+  isAlone?: boolean
   /** Part of the key of the case, or of what the run is about. */
   search?: string
   /** The last one of the page before. */
@@ -75,21 +79,23 @@ export interface CaseTestsAsked {
   limit?: number
 }
 /** The newest first, without what stands in them. */
-export async function listCaseTests(tx: AreaTx, { states, runIds, search, before, limit }: CaseTestsAsked = {}): Promise<CaseTestRow[]> {
+export async function listCaseTests(tx: AreaTx, { states, runIds, isAlone, search, before, limit }: CaseTestsAsked = {}): Promise<CaseTestRow[]> {
   const part = partOf(tx)
   return all(
     await sqlOf(tx)<CaseTestRow>`
       select ${columns(tx)} from case_tests t where t.area_id = ${tx.area}
         ${states ? part`and t.state = any(array(select jsonb_array_elements_text(${JSON.stringify(states)}::text::jsonb)))` : part``}
         ${runIds ? part`and t.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))` : part``}
+        ${isAlone ? part`and t.set_id is null` : part``}
         ${search ? part`and (select strpos(c.search_key, lower(${search})) > 0 or strpos(r.search_subject, lower(${search})) > 0 from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = t.run_id)` : part``}
         ${before ? part`and (t.made_at, t.id) < (${before.madeAt}::timestamptz, ${before.id}::uuid)` : part``}
       order by t.made_at desc, t.id desc limit ${pageSize(limit)}`,
   )
 }
 
+/** Those that somebody made alone. */
 export async function countCaseTests(tx: AreaTx): Promise<Record<CaseTestState, number>> {
-  const rows = await sqlOf(tx)<{ state: CaseTestState; count: number }>`select state, count(*)::int as count from case_tests where area_id = ${tx.area} group by state`
+  const rows = await sqlOf(tx)<{ state: CaseTestState; count: number }>`select state, count(*)::int as count from case_tests where area_id = ${tx.area} and set_id is null group by state`
   return { draft: 0, asked: 0, agreed: 0, sent: 0, ...Object.fromEntries(rows.map(({ state, count }) => [state, count])) }
 }
 
@@ -97,36 +103,36 @@ export interface SeenCaseTest {
   id: string
   revision: number
 }
-/** A draft gets another content. */
+/** A draft gets another content. This and the next ones never touch a test that belongs to a set. */
 export async function changeCaseTest(tx: AreaTx, { id, revision }: SeenCaseTest, { body, at }: { body: Uint8Array; at: Date }): Promise<boolean> {
   const rows = await sqlOf(tx)`
-    update case_tests set body = ${body}, revision = revision + 1, changed_at = ${at} where area_id = ${tx.area} and id = ${id}::uuid and state = 'draft' and revision = ${revision} returning 1`
+    update case_tests set body = ${body}, revision = revision + 1, changed_at = ${at} where area_id = ${tx.area} and id = ${id}::uuid and set_id is null and state = 'draft' and revision = ${revision} returning 1`
   return rows.length > 0
 }
 /** Whoever made it is ready, and somebody else has to look. */
 export async function askForCaseTest(tx: AreaTx, { id, revision }: SeenCaseTest, { body, by, at }: { body: Uint8Array; by: string; at: Date }): Promise<boolean> {
   const rows = await sqlOf(tx)`
     update case_tests set state = 'asked', body = ${body}, asked_by = ${by}, asked_at = ${at}, revision = revision + 1, changed_at = ${at}
-    where area_id = ${tx.area} and id = ${id}::uuid and state = 'draft' and revision = ${revision} returning 1`
+    where area_id = ${tx.area} and id = ${id}::uuid and set_id is null and state = 'draft' and revision = ${revision} returning 1`
   return rows.length > 0
 }
 /** Somebody looked and does not agree yet. */
 export async function returnCaseTest(tx: AreaTx, { id, revision }: SeenCaseTest, { body, by, at }: { body: Uint8Array; by: string; at: Date }): Promise<boolean> {
   const rows = await sqlOf(tx)`
     update case_tests set state = 'draft', body = ${body}, asked_by = null, asked_at = null, returned_by = ${by}, returned_at = ${at}, revision = revision + 1, changed_at = ${at}
-    where area_id = ${tx.area} and id = ${id}::uuid and state = 'asked' and revision = ${revision} returning 1`
+    where area_id = ${tx.area} and id = ${id}::uuid and set_id is null and state = 'asked' and revision = ${revision} returning 1`
   return rows.length > 0
 }
 /** The second yes. Nobody gives it to their own. */
 export async function agreeToCaseTest(tx: AreaTx, { id, revision }: SeenCaseTest, { by, at }: { by: string; at: Date }): Promise<boolean> {
   const rows = await sqlOf(tx)`
     update case_tests set state = 'agreed', agreed_by = ${by}, agreed_at = ${at}, next_at = ${at}, revision = revision + 1, changed_at = ${at}
-    where area_id = ${tx.area} and id = ${id}::uuid and state = 'asked' and revision = ${revision} and asked_by <> ${by} returning 1`
+    where area_id = ${tx.area} and id = ${id}::uuid and set_id is null and state = 'asked' and revision = ${revision} and asked_by <> ${by} returning 1`
   return rows.length > 0
 }
 /** Deletes one that is not in Studio, as far as anybody knows. */
 export async function dropCaseTest(tx: AreaTx, { id, revision }: SeenCaseTest): Promise<boolean> {
-  const rows = await sqlOf(tx)`delete from case_tests where area_id = ${tx.area} and id = ${id}::uuid and state <> 'sent' and revision = ${revision} returning 1`
+  const rows = await sqlOf(tx)`delete from case_tests where area_id = ${tx.area} and id = ${id}::uuid and set_id is null and state <> 'sent' and revision = ${revision} returning 1`
   return rows.length > 0
 }
 

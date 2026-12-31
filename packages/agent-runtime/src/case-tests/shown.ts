@@ -45,6 +45,8 @@ export interface ShownCase {
   /** What came from outside while a step waited for it. `isLate`: after its deadline, so it came in vain. */
   events: Array<{ step: string; title: string; after: string | null; isLate: boolean; brings: ShownField[] }>
   end: { result: string | null; state: string; actions: Array<{ action: string; title: string; times: number; fields: ShownField[] }> }
+  /** In a set of tests: what people have written beside the run. */
+  said: ShownText[]
   /** How many different values made-up ones took the place of. */
   replaced: Array<{ kind: ReplacedKind; count: number }>
   /** What could have come out of it: every end of the workflow, and the actions that it can do. */
@@ -91,6 +93,7 @@ export function shownCase(pkg: AgentPackage, { shape, data, state: { pieces } }:
       result: shape.expect.result ?? null, state: shape.expect.state!,
       actions: shape.expect.actions.map(({ action, times }, at) => ({ action, title: pkg.actions[action]?.title ?? action, times, fields: fields(data.expect.actions[at]!.with ?? {}) })),
     },
+    said: (data.said ?? []).map(text),
     replaced: replacedIn(data, pieces),
     could: { results: endsOf(pkg, shape.workflow), actions: actionsOf(pkg, shape.workflow).map((id) => ({ id, title: pkg.actions[id]!.title })) },
     files,
@@ -115,6 +118,9 @@ const stepsOf = (pkg: AgentPackage, workflow: string) => {
   walkSteps(pkg.workflows[workflow]!, (step) => void steps.set(step.id, step as never))
   return steps
 }
+
+/** The result of the step with which a run ended. Null: it did not come to one that has a result. */
+export const resultOfStep = (pkg: AgentPackage, workflow: string, step: string | null): string | null => (step !== null && Object.hasOwn(pkg.workflows, workflow) && stepsOf(pkg, workflow).get(step)?.result) || null
 
 /** The results with which this workflow can end, each once. */
 export const endsOf = (pkg: AgentPackage, workflow: string): string[] => [...new Set([...stepsOf(pkg, workflow).values()].flatMap((step) => (step.kind === 'end' ? [step.result!] : [])))]

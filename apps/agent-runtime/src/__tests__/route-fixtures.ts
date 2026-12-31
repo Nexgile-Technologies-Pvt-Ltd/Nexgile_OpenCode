@@ -9,13 +9,13 @@ import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { inviteOutside, openedBy } from './asked-outside.ts'
-import { caseOut, refundThatWas } from './cases-out.ts'
+import { caseOut, refundThatWas, setOut } from './cases-out.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './handed-in.ts'
@@ -122,6 +122,22 @@ const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (prog
 const ofCase = (state: 'draft' | 'asked', deed: string, more: object = {}) => async (program: Program) => {
   const { path, revision } = await caseOut(program, state)
   return { path: `${path}${deed}`, body: { revision, ...more } }
+}
+const SETS = '/api/v1/areas/finance/case-sets'
+const ofSet = (state: 'draft' | 'asked', deed = '', more?: object) => async (program: Program) => {
+  const { path, revision } = await setOut(program, state)
+  return { path: `${path}${deed}`, ...(more && { body: { revision, ...more } }) }
+}
+/** The caller has looked at its tests before. */
+const lookedAt = (state: 'draft' | 'asked', deed: string) => async (program: Program, _: unknown, caller?: TestCaller) => {
+  const { id, path, revision } = await setOut(program, state)
+  const { store, clock } = program.runtime
+  if (caller?.headers.cookie && id !== 'none') {
+    await store.inArea('finance', async (tx) => {
+      for (const { test } of await listCaseSetRuns(tx, id, { states: ['made'] })) await noteLooked(tx, id, { test: test!, by: caller.id, at: clock.now() })
+    })
+  }
+  return { path: `${path}${deed}`, body: { revision } }
 }
 const ROUNDS = '/api/v1/areas/finance/quality/rounds'
 /** A round of judging that is over, of this caller. */
@@ -592,6 +608,25 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     who: ['operator'], keys: false, status: 204,
     async request(program) {
       const { path, revision } = await caseOut(program)
+      return { path: `${path}?revision=${revision}` }
+    },
+  },
+  'case_sets.look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `${SETS}/look`, body: { runs: [await refundThatWas(program)] } }) },
+  'case_sets.make': { who: ['operator'], keys: false, status: 201, request: async (program) => ({ path: SETS, body: { id: crypto.randomUUID(), name: 'After the new form', runs: [await refundThatWas(program)] } }) },
+  'case_sets.list': { who: ['operator', 'auditor'], status: 200, request: at(SETS) },
+  'case_sets.get': { who: ['operator', 'auditor'], status: 200, request: ofSet('draft') },
+  'case_sets.runs': { who: ['operator', 'auditor'], status: 200, request: ofSet('draft', '/runs?state=made') },
+  'case_sets.open': { who: ['operator', 'auditor'], status: 200, request: async (program) => (({ path, test }) => ({ path: `${path}/tests/${test}/open`, body: {} }))(await setOut(program)) },
+  'case_sets.replace': { who: ['operator'], keys: false, status: 200, request: ofSet('draft', '/replace', { text: 'gate to the yard' }) },
+  'case_sets.leave_out': { who: ['operator'], keys: false, status: 200, request: async (program) => (({ path, revision, test }) => ({ path: `${path}/leave-out`, body: { revision, tests: [test] } }))(await setOut(program)) },
+  'case_sets.ask': { who: ['operator'], keys: false, status: 200, request: lookedAt('draft', '/ask') },
+  'case_sets.return': { who: ['operator'], keys: false, status: 200, request: ofSet('asked', '/return', { why: 'The amount is missing.' }) },
+  'case_sets.agree': { who: ['operator'], keys: false, status: 200, request: lookedAt('asked', '/agree') },
+  'case_sets.change': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: (await setOut(program)).path, body: { name: 'Letters of December', was: 'After the new form' } }) },
+  'case_sets.delete': {
+    who: ['operator'], keys: false, status: 204,
+    async request(program) {
+      const { path, revision } = await setOut(program)
       return { path: `${path}?revision=${revision}` }
     },
   },

@@ -8,7 +8,7 @@ import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improv
 import { readDesignFile } from '@nexgile/agent-spec/mail-designs'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { digestOfDesigns, STUDIO_LINK_LIMITS, StudioLinkUse, type StudioLinkUseDay, type StudioLinkMailDesign, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { digestOfDesigns, STUDIO_LINK_LIMITS, StudioLinkUse, type StudioLinkUseDay, type StudioLinkMailDesign, type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, StudioLinkCaseSet, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkProofDay, type StudioLinkProofDays, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, type StudioLinkShare, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -80,6 +80,8 @@ export class MadeUpStudio {
   saysToTests: StudioLinkTestsTaken | 'older' | 'lost' | null = null
   /** Tests out of real cases, each time that one came. */
   readonly cases: StudioLinkCase[] = []
+  /** Parts of sets of them, each time that one came. */
+  readonly caseSets: StudioLinkCaseSet[] = []
   /** What it says to one: null takes it, a word does not. `older`: it knows no such message. */
   saysToCases: string | null | 'older' = null
   /** So long after it has one, it says so: long enough to kill a program between the two. */
@@ -275,6 +277,11 @@ export class MadeUpStudio {
     }
     if (path === `${LINK}/cases` && this.saysToCases !== 'older') {
       this.cases.push(JSON.parse(body) as StudioLinkCase)
+      await Bun.sleep(this.casesTakeMs())
+      return Response.json({ problem: this.saysToCases })
+    }
+    if (path === `${LINK}/case-sets` && this.saysToCases !== 'older') {
+      this.caseSets.push(StudioLinkCaseSet.parse(JSON.parse(body)))
       await Bun.sleep(this.casesTakeMs())
       return Response.json({ problem: this.saysToCases })
     }
