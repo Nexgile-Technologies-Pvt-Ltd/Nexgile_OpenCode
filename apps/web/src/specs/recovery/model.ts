@@ -219,6 +219,16 @@ export const BRANCH_NOW_KEYS = {
   waiting: { feature: 'specs.recovery.branch.next.page', system_design: 'specs.recovery.branch.next.design', product: 'specs.recovery.branch.next.product' },
 } as const
 
+/** How far the reading before the tree is; once the tree is made, how much of it is compared with what was read (WLK-1). The words of `text` take `count`, `read` and `parts`. */
+export const readProgress = ({ read, parts, compared }: NonNullable<RecoveryRun['reading']>): { done: number; of: number; label: string; text: string } =>
+  compared
+    ? { ...compared, label: 'specs.recovery.readCompareLabel', text: 'specs.recovery.readCompare' }
+    : { done: read, of: parts, label: 'specs.recovery.readProgressLabel', text: 'specs.recovery.readProgress' }
+
+/** Why fewer agents write at the same time than could; null where so few have something left to write that nobody waits for that (WLK-1). */
+export const fewerAtOnce = ({ state, atOnce, areas }: Pick<RecoveryRun, 'state' | 'atOnce' | 'areas'>): keyof typeof FEWER_KEYS | null =>
+  state === 'running' && atOnce?.why && areas.waiting + areas.running > atOnce.now ? atOnce.why : null
+
 /** WHL-3: why fewer branches write at the same time than could. */
 export const FEWER_KEYS = { plan: 'specs.recovery.atOnce.plan', organisation: 'specs.recovery.atOnce.organisation' } as const
 

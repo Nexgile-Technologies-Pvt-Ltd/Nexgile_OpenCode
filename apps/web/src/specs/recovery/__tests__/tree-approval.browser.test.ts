@@ -884,6 +884,28 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('with questions above the tree, the line that changes it opens where the person looks, with the keyboard in it (WLK-1)', async () => {
+    const isSeen = (page: Page) =>
+      page.locator('[data-tree-change-line]').evaluate((line) => {
+        const box = line.getBoundingClientRect()
+        return box.top > -1 && box.bottom < window.innerHeight + 1 && line.contains(document.activeElement)
+      })
+    await open('/?new', async (page) => {
+      await page.setViewportSize({ width: 1000, height: 560 })
+      // the questions fill the window
+      expect(await page.locator('[data-tree-name]').first().evaluate((row) => row.getBoundingClientRect().top > window.innerHeight)).toBe(true)
+      await page.locator('[data-tree-change]').click()
+      await page.locator('[data-tree-change-line]').waitFor()
+      expect(await isSeen(page)).toBe(true)
+    })
+    // where it is in sight anyway, nothing moves
+    await open('/', async (page) => {
+      await page.locator('[data-tree-change]').click()
+      await page.locator('[data-tree-change-line]').waitFor()
+      expect([await isSeen(page), await page.evaluate(() => window.scrollY)]).toEqual([true, 0])
+    })
+  }, 60_000)
+
   test('once it is approved the answers are there to read, with where another one goes; without a question there is no such card (WHL-7)', async () => {
     await open('/?new&approved', async (page) => {
       const card = page.locator('[data-tree-card="questions"]')

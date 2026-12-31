@@ -478,7 +478,12 @@ function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree
   const [key, setKey] = useState(createIdempotencyKey)
   const { busy, problem, send } = useSendOf(treeProblem, () => void store.read())
   const field = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => field.current?.focus({ preventScroll: true }), [])
+  useEffect(() => {
+    field.current?.focus({ preventScroll: true })
+    // WLK-1: the questions about the tree stand above it, so the line opens far below the button that was pressed
+    const line = field.current?.closest('[data-tree-change-line]')
+    if (line && line.getBoundingClientRect().bottom > window.innerHeight) line.scrollIntoView({ block: 'start' })
+  }, [])
   const words = text.trim()
   const isLong = words.length > RECOVERY_TREE_LIMITS.askChars
   const mayAsk = tree.allowed.includes('ask')
@@ -491,7 +496,7 @@ function ChangeLine({ id, tree, store, onAdd }: { id: string; tree: RecoveryTree
     })
   }
   return (
-    <div id={id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-sunken p-3" data-tree-change-line="">
+    <div id={id} className="flex min-w-0 scroll-mt-4 flex-col gap-2 rounded-lg border border-border bg-sunken p-3" data-tree-change-line="">
       <form
         className="flex min-w-0 flex-col gap-1.5"
         onSubmit={(event) => {

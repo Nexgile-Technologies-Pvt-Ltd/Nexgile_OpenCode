@@ -92,6 +92,11 @@ describe('where a run is', () => {
     expect(said({ ...reading, restsUntil })).toBe(en('specs.recovery.now.rests', { time: formatDateTime(restsUntil) }))
     expect(said({ ...reading, noMachine: true })).toBe(en('specs.recovery.now.noMachine'))
     expect(said(reading)).toContain(en('specs.recovery.now.reading'))
+    // WLK-1: with a large tree the comparison takes minutes, and "one agent makes one tree" was said all the time
+    const compared = { step: 'tree' as const, parts: 2, read: 2, compared: { done: 3, of: 9 } }
+    expect(said({ ...reading, reading: compared })).toContain(en('specs.recovery.now.comparingTree'))
+    expect(said({ ...reading, isNew: true, reading: compared })).toContain(en('specs.recovery.now.comparingTreeNew'))
+    expect(said({ ...reading, reading: { step: 'tree', parts: 2, read: 2 } })).toContain(en('specs.recovery.now.makingTree'))
   })
 
   test('a paused run with a tree speaks of helpers, and one without of areas', () => {

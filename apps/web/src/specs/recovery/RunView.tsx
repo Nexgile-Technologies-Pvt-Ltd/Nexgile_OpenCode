@@ -38,7 +38,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, endedWithoutReason, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, moneyOfPause, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, stopWords, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, endedWithoutReason, FEWER_KEYS, fewerAtOnce, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, moneyOfPause, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, readProgress, recoveryProblem, REPOSITORY_ERROR_KEYS, stopWords, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
@@ -169,7 +169,7 @@ export function useStateText(userId: string, hasReport = true) {
     // nobody reads, because the last tries failed or no machine is free: that comes before what is being done
     if (state === 'reading' && run.restsUntil) return t('specs.recovery.now.rests', { time: formatDateTime(run.restsUntil) })
     if (state === 'reading' && run.noMachine) return t('specs.recovery.now.noMachine')
-    if (state === 'reading') return [t(run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
+    if (state === 'reading') return [t(run.reading?.compared ? (isNew ? 'specs.recovery.now.comparingTreeNew' : 'specs.recovery.now.comparingTree') : run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
     if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')
     if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
     if (state === 'paused') return [pauseText(run), ...(pages && pages.running > 0 ? [t('specs.recovery.pages.finishing', { count: pages.running, number: formatNumber(pages.running) })] : []), ...(areas.running > 0 ? [t(run.way === 'tree' ? 'specs.recovery.now.finishingTree' : 'specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
@@ -467,7 +467,8 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const ended = run.areas.done + run.areas.failed
   const say = runWords(t, run.way)
   const progress = say('specs.recovery.progress', { count: total, done: formatNumber(ended), areas: formatNumber(total) })
-  const readProgress = run.reading ? t('specs.recovery.readProgress', { count: run.reading.parts, read: formatNumber(run.reading.read), parts: formatNumber(run.reading.parts) }) : ''
+  const reading = run.reading ? readProgress(run.reading) : null
+  const readText = reading ? t(reading.text, { count: reading.of, read: formatNumber(reading.done), parts: formatNumber(reading.of) }) : ''
   const common = { client, params, run, onClose: () => setOpen(null), onStale: readAgain, onSaved: saved }
   const stopped = endedWithoutReason(run, areas ?? [])
   // the dialog has the area as it is now: after somebody else changed it, the next press sends the new version
@@ -498,7 +499,8 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       {may('stop') && <DangerButton onClick={() => setOpen({ dialog: 'stop' })} disabled={busy} data-recovery-press="stop">{t(stopWords(run).save)}</DangerButton>}
     </>
   )
-  const fewer = run.state === 'running' && run.atOnce?.why && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[run.atOnce.why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>
+  const why = fewerAtOnce(run)
+  const fewer = why && run.atOnce && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>
   // TIM-4: Pause stands above
   const inLine = run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />
   const trouble = (
@@ -634,10 +636,10 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
         {fewer}
         {inLine}
         {trouble}
-        {run.reading && run.reading.parts > 0 && (
+        {reading && reading.of > 0 && (
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-label-sm" data-recovery-read={`${run.reading.read}/${run.reading.parts}`}>{readProgress}</p>
-            <ProgressBar done={run.reading.read} of={run.reading.parts} label={t('specs.recovery.readProgressLabel')} text={readProgress} />
+            <p className="text-label-sm" data-recovery-read={`${reading.done}/${reading.of}`}>{readText}</p>
+            <ProgressBar done={reading.done} of={reading.of} label={t(reading.label)} text={readText} />
           </div>
         )}
         {run.state === 'failed' && run.error === 'no_code' && (

@@ -300,9 +300,11 @@ function mapJson({ state, found, drawn, notRead, hidden, broken, gone }: RunMapH
 
 /** How far the reading is: a part that nobody could read is over as well. */
 export function readingJson(readings: ReadonlyArray<Pick<ReadingRow, 'kind' | 'state'>>): NonNullable<RecoveryRun['reading']> {
+  const ended = (rows: typeof readings): number => rows.filter((r) => r.state === 'done' || r.state === 'failed').length
   const parts = readings.filter((r) => r.kind === 'code' || r.kind === 'documents')
-  const read = parts.filter((r) => r.state === 'done' || r.state === 'failed').length
-  return { step: parts.length > 0 && read === parts.length ? 'tree' : 'parts', parts: parts.length, read }
+  const compared = readings.filter((r) => r.kind === 'compare')
+  const read = ended(parts)
+  return { step: parts.length > 0 && read === parts.length ? 'tree' : 'parts', parts: parts.length, read, ...(compared.length > 0 ? { compared: { done: ended(compared), of: compared.length } } : {}) }
 }
 
 async function shownMerges(tx: OrgTx, runId: string): Promise<RecoveryShownMerge[]> {
