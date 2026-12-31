@@ -204,6 +204,10 @@ export function afterFill(c: RequirementCourse, fill: RequirementFill | null, o:
       }
       case 'nothing':
         return { ...f, is: isTold ? 'told' : 'none', said: filled.why };
+      // the page says it, or asks somebody already
+      case 'answered':
+      case 'asked':
+        return { ...f, is: isTold ? 'told' : 'none', said: `"${cut(filled.words, DEPTH_CHARS.why - 2)}"` };
       default:
         return f;
     }

@@ -208,6 +208,36 @@ describe('an answer with a bracket too many or too few', () => {
   })
 })
 
+describe('what an agent says to people', () => {
+  const named: DepthPage = {
+    ...PAGE,
+    requirements: PAGE.requirements.map((r, i) => ({ ...r, ...(i === 0 ? { name: 'REQ-INV-001' } : {}), criteria: r.criteria.map((c, j) => ({ ...c, ...(i === 0 ? { name: `AC-INV-001.${j + 1}` } : {}) })) })),
+  }
+  const why = (text: string, page = named) => (parseDepthLook(reply([{ requirement: 'R1', cases: { limits: { is: 'not_needed', why: text } } }]), { page, look: LOOK })!.get('R1')!.get('limits') as { why: string }).why
+  test('names the numbers of the page, the title or the words where there is none, and the names of the sources', () => {
+    expect(why('R1 has it: R1.2, and (R1.1).')).toBe('REQ-INV-001 has it: AC-INV-001.2, and (AC-INV-001.1).')
+    expect(why('R2 only asks; R2.1 says so.')).toBe('"Reject" only asks; "WHEN a clerk rejects an invoice THEN THE system SHALL ask for a reason" says so.')
+    expect(why("S1's limit is older than S2, and Q1 asks.")).toBe('brief.md\'s limit is older than "Meeting \'limits\'", and "Who may approve on a Sunday?" asks.')
+  })
+  test('what is no place of this page stays as it is, and so does a sign that the page or a source has itself', () => {
+    expect(why('R9.1, S7 and an S1-compatible store, R1.23, AR1.')).toBe('R9.1, S7 and an S1-compatible store, R1.23, AR1.')
+    const quarters = { ...named, sources: [{ ...PAGE.sources[0]!, text: 'The report of Q1 is late.' }] }
+    expect(why('Only Q1 counts, says S1.', quarters)).toBe('Only Q1 counts, says brief.md.')
+  })
+  test('in a finding, a question, its answers and a criterion as well', () => {
+    const found = findOf([{ requirement: 'R1', kind: 'unclear', where: 'R1.2', words: 'above 5,000 euros', why: 'S1 says it, R1.2 not.' }], named)!
+    expect(found.get('R1')![0]).toMatchObject({ where: 'R1.2', why: 'brief.md says it, AC-INV-001.2 not.' })
+    const gaps: DepthGap[] = ['G1', 'G2'].map((key) => ({ key, requirement: 'R1', what: { caseId: 'limits', source: null, why: '', wrote: [], said: '' } }))
+    const answer = [
+      { gap: 'G1', do: 'question', question: 'Does R1.2 hold for a credit note?', why: 'S1 says nothing.', answers: [{ title: 'Yes, as R1.2', text: 'THE system SHALL do for a credit note what R1.2 says' }, { title: 'No', text: 'THE system SHALL ask nobody for a credit note' }] },
+      { gap: 'G2', do: 'criteria', criteria: [{ text: 'R1.3: THE system SHALL do at 5,000 euros what R1.1 says', from: 'R1.2', words: 'above 5,000 euros' }] },
+    ]
+    const said = parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: answer })}\n\`\`\``, { page: named, gaps, people: [] })!
+    expect(said[0]!.filled).toMatchObject({ question: { question: 'Does AC-INV-001.2 hold for a credit note?', why: 'brief.md says nothing.', answers: [{ title: 'Yes, as AC-INV-001.2', text: 'THE system SHALL do for a credit note what AC-INV-001.2 says' }, { title: 'No' }] } })
+    expect(said[1]!.filled).toMatchObject({ criteria: [{ text: 'THE system SHALL do at 5,000 euros what AC-INV-001.1 says', from: { where: 'R1.2' } }] })
+  })
+})
+
 describe('the writer', () => {
   const gaps: DepthGap[] = [
     { key: 'G1', requirement: 'R1', what: { caseId: 'no_right', source: { where: 'S1', words: 'without the role Approver sees no button' }, why: 'Nothing says it.', wrote: [], said: '' } },
@@ -270,6 +300,28 @@ describe('the writer', () => {
     const asked = { do: 'asked' as const, where: 'Q1', words: 'Who may approve on a Sunday?' }
     expect(fill([{ gap: 'G1', ...there, also: ['G4', 'G3'] }])).toEqual([{ gap: 'G1', with: null, filled: asked }, { gap: 'G4', with: 'G1', filled: asked }])
     expect(fill([{ gap: 'G1', ...there, words: 'Who may pay on a Sunday?' }, { gap: 'G3', ...there }])).toEqual([])
+  })
+  test('a question that the page asks in the same words is that question', () => {
+    const ask = (gap: string, question: string) => ({ gap, do: 'question', question, why: 'Nobody says it.' })
+    expect(fill([ask('G1', 'who may approve, on a Sunday'), ask('G2', 'Who may approve on a holiday?')])).toMatchObject([{ gap: 'G1', filled: { do: 'asked', where: 'Q1', words: 'Who may approve on a Sunday?' } }, { gap: 'G2', filled: { do: 'question' } }])
+    // one of an earlier check is asked again: its comment stays, with new answers
+    const ours = { ...input, page: { ...input.page, questions: input.page.questions.map((q) => ({ ...q, isOurs: true })) } }
+    expect(parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: [ask('G1', 'Who may approve on a Sunday?')] })}\n\`\`\``, ours)).toMatchObject([{ gap: 'G1', filled: { do: 'question' } }])
+  })
+  test('something left out or open that the page says or asks is closed by it; what is wrong with a criterion is not', () => {
+    const at = { do: 'answered', where: 'R2.1', words: 'ask for a reason' }
+    const asks = { do: 'answered', where: 'Q1', words: 'Who may approve on a Sunday?' }
+    const of = (kind: 'open' | 'left_out' | 'unclear' | 'contradicts', said: Record<string, unknown>) =>
+      parseDepthFill(`\`\`\`depth-fill\n${JSON.stringify({ gaps: [{ gap: 'G9', ...said }] })}\n\`\`\``, { page: PAGE, people, gaps: [{ key: 'G9', requirement: 'R1', what: { kind, where: 'S1', words: 'One approval is enough', other: null, why: 'Who?' } }] })!.map((s) => s.filled.do)
+    expect([of('open', at), of('left_out', at), of('open', asks), of('unclear', asks)]).toEqual([['answered'], ['answered'], ['asked'], ['asked']])
+    expect([of('unclear', at), of('contradicts', at), of('contradicts', asks), of('open', { ...at, words: 'made-up words here' })]).toEqual([[], [], [], []])
+    // "not needed" is a word for a case; of a finding it says that nothing has to be done
+    expect(of('open', { do: 'not_needed', why: 'It is about paying.' })).toEqual(['nothing'])
+  })
+  test('of a page that is only a part of its product, what is about another part waits', () => {
+    const prompt = (isPart?: boolean) => buildDepthFillPrompt({ ...input, cases: CASES, language: 'English', ...(isPart === undefined ? {} : { isPart }) })
+    expect(prompt(true)).toContain('about another part of the product')
+    for (const all of [prompt(), prompt(false)]) expect(all).not.toContain('about another part of the product')
   })
   describe('between two readers', () => {
     const between = (key: string, caseId: string, first: FirstSaid): DepthGap => ({ key, requirement: 'R1', what: { caseId, source: null, why: 'It says nothing of a second time.', wrote: [], said: '', first } })

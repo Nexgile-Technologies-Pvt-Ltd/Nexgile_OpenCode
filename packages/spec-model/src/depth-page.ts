@@ -9,7 +9,7 @@ import { cut } from './depth-shown.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { sourceAnchorsOf } from './source-anchors.ts';
 import { titleKeyOf, isPartOfPage } from './written-pieces.ts';
-import { featurePageSectionOf } from './feature-template.ts';
+import { featurePageSectionOf, isOutsideHeading } from './feature-template.ts';
 
 /** How much of the rest of a page the agents read. */
 export const DEPTH_REST_CHARS = 12_000;
@@ -19,7 +19,11 @@ export interface DepthPageParts {
   requirements: CasedRequirement[];
   rest: string;
   questions: string[];
+  /** What the page says that it leaves out ("Not part of this"): another page is about it. */
+  leavesOut: string[];
 }
+
+const LEAVES_OUT_MAX = 12;
 
 const ITEM = /^\s*(?:[-*+]|\d{1,4}[.)])\s+(?:\[[ xX]\]\s+)?(.*\S)\s*$/;
 const OPEN_MARK = /\[open:\s*([^\][\n]+?)\s*\]/gi;
@@ -46,12 +50,21 @@ export function depthPageParts(markdown: string, kind: string): DepthPageParts {
   }
   const questions: string[] = [];
   const rest: string[] = [];
+  const leavesOut: string[] = [];
   let questionsAt: number | null = null;
+  let leavesOutAt: number | null = null;
+  /** The level of the part that a line stands in, while it goes on. */
+  const inPart = (heading: { level: number; title: string }, isPart: (title: string) => boolean, at: number | null) => (isPart(heading.title) ? heading.level : at !== null && heading.level > at ? at : null);
   for (const line of lines) {
     if (taken.has(line.number)) continue;
     const heading = headings.find((h) => h.line === line.number);
-    if (heading) questionsAt = isQuestions(heading.title) ? heading.level : questionsAt !== null && heading.level > questionsAt ? questionsAt : null;
+    if (heading) {
+      questionsAt = inPart(heading, isQuestions, questionsAt);
+      leavesOutAt = inPart(heading, isOutsideHeading, leavesOutAt);
+    }
     const item = questionsAt !== null && !heading ? ITEM.exec(line.text)?.[1] : undefined;
+    const out = leavesOutAt !== null && !heading ? ITEM.exec(line.text)?.[1] : undefined;
+    if (out) leavesOut.push(cut(out, 200));
     if (item) questions.push(item);
     else rest.push(line.text);
     if (!item) for (const m of line.text.matchAll(OPEN_MARK)) questions.push(m[1]!);
@@ -60,5 +73,6 @@ export function depthPageParts(markdown: string, kind: string): DepthPageParts {
     requirements,
     rest: cut(rest.join('\n').replace(/\n{3,}/g, '\n\n').trim(), DEPTH_REST_CHARS),
     questions: [...new Set(questions)].slice(0, QUESTIONS_MAX),
+    leavesOut: leavesOut.slice(0, LEAVES_OUT_MAX),
   };
 }
