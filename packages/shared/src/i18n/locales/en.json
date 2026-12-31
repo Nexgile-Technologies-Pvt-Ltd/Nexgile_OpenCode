@@ -39692,7 +39692,7 @@
   "specs.suggestions.dock.accepted_other": "{{count}} accepted",
   "specs.suggestions.dock.agentFor": "Agent, for {{name}}",
   "specs.suggestions.dock.allDecided": "All changes are decided.",
-  "specs.suggestions.dock.allDecidedHere": "All decided here.",
+  "specs.suggestions.dock.allDecidedHere": "All changes here are decided.",
   "specs.suggestions.dock.answersComment": "Answers a comment.",
   "specs.suggestions.dock.atFirst": "This is the first change.",
   "specs.suggestions.dock.atLast": "This is the last change in this document.",

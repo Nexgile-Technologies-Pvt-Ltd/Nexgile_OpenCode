@@ -61,7 +61,7 @@ import { marksStoreOf, useMarksInDocument, withMarks } from './marks-in-document
 import { suggestionMarksKey } from './marks-view'
 import { clearOpenChanges, goThrough, openChangeOf, setOpenChanges, useGoingTo, wentThrough } from './open-review'
 import { bulkOutcome, idsBulkBody, inDocumentOrder } from './panel-model'
-import { suggestionRecordsFor, type SuggestionRecords } from './records'
+import { isBehind, suggestionRecordsFor, type SuggestionRecords } from './records'
 import { countedAsOne, currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { undoDecision, undoWords } from './undo-decision'
@@ -437,7 +437,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   // the text comes over its own connection: before its marks are there, "nothing waits" would be wrong
   const hasMarks = useRef(false)
   hasMarks.current ||= marks.size > 0
-  const isCounted = editor !== null && isRead && (hasMarks.current || records.list().length === 0)
+  // and a change can stand in the text before the list has it
+  const isCounted = editor !== null && isRead && (hasMarks.current || records.list().length === 0) && !(waiting.length === 0 && isBehind(marks.keys(), records))
   // Who has begun to read keeps the change that is shown when somebody adds one above it, also when they have not gone to one yet.
   // Before that the bar begins with the first, in whichever order the agent writes them.
   const isReading = useIsReading(editor)

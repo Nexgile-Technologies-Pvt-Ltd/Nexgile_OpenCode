@@ -407,7 +407,7 @@ describe('the bar as drawn', () => {
     expect(textOf(html)).toContain('All changes are decided. 8 accepted, 1 rejected')
     for (const name of ['undo', 'approve', 'close']) expect(button(html, name)).not.toBeNull()
     expect(html).not.toContain('data-dock-counter')
-    expect(textOf(bar({ index: -1, total: 0 }))).toContain('All decided here.')
+    expect(textOf(bar({ index: -1, total: 0 }))).toContain('All changes here are decided.')
     expect(button(bar(), 'close')).toBeNull()
     // the filters leave some out
     const some = bar({ index: -1, total: 0, hidden: 2 })
