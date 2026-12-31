@@ -89,6 +89,15 @@ The Agent Runtime holds a small model that finds names of people, postal address
 
 ---
 
+The Agent Runtime holds a second small model of that kind that finds towns, countries, regions, organisations and jobs in texts
+(packages/agent-runtime/src/content-checks/places/model.bin). Nexgile trained it. The file holds numbers and no text. What it learned from:
+
+- WikiNER, "Nemotron-PII" and "nym-pii-multilingual-data", all three named above.
+- Names of towns, regions and countries from GeoNames (https://www.geonames.org), CC-BY 4.0.
+- Names of organisations, regions and occupations from Wikidata (https://www.wikidata.org), CC0.
+
+---
+
 The Agent Runtime holds two small models that find hate, threats, sexual content and signs of self-harm in texts
 (packages/agent-runtime/src/content-checks/harm/model.bin and harm/second/model.bin). Nexgile trained them. The files hold numbers, the second one
 also a list of parts of words, and no text. What they learned from:

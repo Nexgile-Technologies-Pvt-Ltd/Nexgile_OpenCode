@@ -158,7 +158,7 @@ hard to read or say what nobody meant:
 | `owner` | yes | text | Who is responsible for it, such as "role:finance-head" or "person:mia@acme.test". |
 | `content_rules` |  | fields | What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package. |
 | `content_rules.data` |  | list: fields | Personal data, account numbers and keys that the Runtime finds by itself. |
-| `content_rules.data[].kinds` | yes | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number` | Which values: "name", "birth_date", "iban" and others. |
+| `content_rules.data[].kinds` | yes | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | Which values: "name", "birth_date", "iban" and others. |
 | `content_rules.data[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
 | `content_rules.data[].then` | yes | `note`, `hide`, `ask`, `refuse` | "note": it goes on, and the record counts it. "hide": a sign takes its place, and an action still gets the value. "ask": a person decides. "refuse": the text does not go on. |
 | `content_rules.hidden_as` |  | fields | What is left to read of a hidden date or link. |
@@ -1191,7 +1191,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `take_out` |  | `true` | true: takes the document out of the base. |
 | `fields` |  | by name: any value | What is known about the document beside its text, for a search that takes only some documents: { country: "${input.country}" }. |
 | `readers` |  | list: text | Who may find it: ["role:legal"]. Without it, everybody who may search in the base. |
-| `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
+| `hide` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file. |
 | `then` |  | `wait`, `go_on` | "wait": the run waits until the document can be found, also when the owner of the base has to say yes first. "go_on": it goes on at once. "wait" when nothing is written. |
 | `deadline` |  | text | How long it waits at most. After it the step fails, and the document still comes into the base. Without it, the time of the run counts. |
 
@@ -2972,7 +2972,7 @@ Every check has `kind`.
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `only` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number` | What is looked for: "email", "iban". All personal data and all keys when nothing is written, without "date", "time", "age", "link" and "device_number": those are named one by one. |
+| `only` |  | list: `card`, `iban`, `us_ssn`, `email`, `phone`, `secret`, `name`, `address`, `birth_date`, `user_name`, `tax_id`, `national_id`, `health_id`, `passport`, `driving_licence`, `number_plate`, `bank_code`, `ip_address`, `mac_address`, `location`, `link`, `date`, `time`, `age`, `device_number`, `town`, `country`, `region`, `organisation`, `job` | What is looked for: "email", "iban". All personal data and all keys when nothing is written, without "date", "time", "age", "link", "device_number", "town", "country", "region", "organisation" and "job": those are named one by one. |
 
 **`kind: time`**
 

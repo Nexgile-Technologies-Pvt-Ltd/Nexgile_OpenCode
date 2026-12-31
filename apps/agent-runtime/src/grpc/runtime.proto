@@ -811,7 +811,7 @@ message Question {
   string values = 3;
   // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
   // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number.
+  // age, device_number, town, country, region, organisation, job.
   repeated string true_values = 4;
   string title = 5;
   string text = 6;
@@ -1077,7 +1077,7 @@ message Approval {
   string values = 3;
   // One of: card, iban, us_ssn, email, phone, secret, name, address, birth_date, user_name, tax_id, national_id,
   // health_id, passport, driving_licence, number_plate, bank_code, ip_address, mac_address, location, link, date, time,
-  // age, device_number.
+  // age, device_number, town, country, region, organisation, job.
   repeated string true_values = 4;
   string title = 5;
   string action = 6;

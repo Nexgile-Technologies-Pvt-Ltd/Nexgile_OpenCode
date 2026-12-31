@@ -88,11 +88,11 @@ const MOST_SPELLINGS = 999
 const WEEK = 7
 /** While a run is recorded, and when its recording is played (ADK-3): what a model answered then has to say the same day now. Only in development. */
 export const MOVE_OF_RECORDINGS = -WEEK * 26
-/** By how many days those of a new case move: 2 to 104 weeks, back in time. */
+/** By how many days those of a new case move: 3 to 104 weeks, back in time. With 2 weeks, "June 1959" would stay as it is. */
 export function newMove(): number {
   let number = 256
-  while (number >= 206) number = crypto.getRandomValues(new Uint8Array(1))[0]!
-  return -WEEK * (2 + (number % 103))
+  while (number >= 204) number = crypto.getRandomValues(new Uint8Array(1))[0]!
+  return -WEEK * (3 + (number % 102))
 }
 
 /** `2026-05-03` for the words of one whole day. Null: they say none, or can mean two, as `04/05/2026` does. */

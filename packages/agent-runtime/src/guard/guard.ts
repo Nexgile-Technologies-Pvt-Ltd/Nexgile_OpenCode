@@ -6,7 +6,7 @@
  * Nothing of a text is kept here. The values that are hidden go to `values`, and whoever calls this decides where that is.
  */
 import { severerOf, type Severity, severityOfHarm, severityOfRule } from '@nexgile/agent-spec/content-rules'
-import type { ContentAllowed, ContentAnswer, ContentChecks, ContentPlace, Json, PersonalWord } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, type ContentAllowed, type ContentAnswer, type ContentChecks, type ContentPlace, type Json, type PersonalWord } from '../contracts/index.ts'
 import { CheckAway } from '../content-checks/check-away.ts'
 import { createContentChecks } from '../content-checks/checks.ts'
 import { type SaysTopics, tryFit } from '../content-checks/alone/try-fit.ts'
@@ -215,12 +215,13 @@ class Guarding {
     return checked as T
   }
 
-  /** The names and addresses that this talk has hidden so far, by their signs. A single word is no name wherever it stands: `Will`, `Rose`. */
+  /** The names, addresses and whatever else only its meaning gives away that this talk has hidden so far, by their signs. A single word is no name wherever it stands: `Will`, `Rose`. */
   private async names(): Promise<NamesOfTalk> {
     const all = await this.options.values.allOf(this.options.ref)
     return new Map([...all].flatMap(([sign, value]): Array<[string, PersonalWord]> => {
-      const is = signsIn(sign)[0]?.kind
-      return (is === 'name' || is === 'address' || is === 'user_name') && (is === 'user_name' || /\p{L}[\s,]+\S*\p{L}/u.test(value)) ? [[sign, { value, is }]] : []
+      const kind = signsIn(sign)[0]?.kind
+      const is = CONTENT_MEANINGS.find((one) => one === kind)
+      return is !== undefined && (is === 'user_name' || /\p{L}[\s,]+\S*\p{L}/u.test(value)) ? [[sign, { value, is }]] : []
     }))
   }
 

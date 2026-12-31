@@ -261,6 +261,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.sign.notForRole': 'team',
   // Units of an organisation: nobody makes one in a personal space, and its page says so (docs/agents/units.md)
   'studio.unit.about': 'team',
+  'studio.unit.contentKind.organisation': 'otherSpace',
   'studio.unit.intro': 'team',
   'studio.unit.introOfSome': 'team',
   'studio.unit.limits.for.company': 'team',
@@ -841,6 +842,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.lacks.approver': 'team',
   'studio.contentRules.note.nothing': 'team',
   'studio.contentRules.own.makeSecretMore': 'team',
+  // A kind of personal data: the name of a firm that stands in a text
+  'studio.contentRules.signs.organisation': 'otherSpace',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
   // no version of the rules can be approved in a personal space, so no set works there and no report is made

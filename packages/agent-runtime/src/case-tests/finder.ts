@@ -1,11 +1,11 @@
 /**
  * Finds the personal data of a case with the content checks of the Runtime (SHP-3), as strictly as they can: every kind, whatever the area does
  * with it otherwise, because this text leaves the company. Dates move together in `replace.ts`, so they are not looked for here, and nor are
- * times and ages, which a test needs to say the same as the case. Links and numbers of devices count where the area does something with them. The words and patterns of the area count too, and what it wants to read as it is stays.
+ * times and ages, which a test needs to say the same as the case. Links, numbers of devices, towns, countries, regions, organisations and jobs count where the area does something with them. The words and patterns of the area count too, and what it wants to read as it is stays.
  */
 import { createContentChecks, type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MemoryHiddenValues } from '../content-checks/index.ts'
 import { newTag, signsIn } from '../content-checks/signs.ts'
-import { CONTENT_PLACES, CONTENT_SHAPES, type ContentKind, type ContentShape, type Json, USUAL_SHAPES } from '../contracts/index.ts'
+import { CONTENT_PLACES, CONTENT_SHAPES, type ContentKind, type ContentShape, type Json, PLACE_MEANINGS, USUAL_SHAPES } from '../contracts/index.ts'
 
 export interface Found {
   /** With a sign in every place where something stands. */
@@ -17,7 +17,7 @@ export type Finder = (value: Json, signal?: AbortSignal) => Promise<Found>
 
 /** What of the rules of an area counts here too. Without `places` and `hiddenAs`: no kind that an area asks for by its name. */
 export type RulesForTests = Pick<ContentPolicy, 'own' | 'readable'> & Partial<Pick<ContentPolicy, 'places' | 'hiddenAs'>>
-const BY_CHOICE = ['link', 'device_number'] as const satisfies readonly ContentShape[]
+const BY_CHOICE = ['link', 'device_number', ...PLACE_MEANINGS] as const satisfies readonly ContentShape[]
 
 export function strictPolicy({ own, readable, places, hiddenAs = DEFAULT_CONTENT_POLICY.hiddenAs }: RulesForTests): ContentPolicy {
   const chosen = BY_CHOICE.filter((kind) => CONTENT_PLACES.some((place) => (places?.[place][kind] ?? 'let_through') !== 'let_through'))

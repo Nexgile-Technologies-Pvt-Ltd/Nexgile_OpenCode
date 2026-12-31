@@ -5261,7 +5261,12 @@
                   "date",
                   "time",
                   "age",
-                  "device_number"
+                  "device_number",
+                  "town",
+                  "country",
+                  "region",
+                  "organisation",
+                  "job"
                 ]
               },
               "description": "What is hidden before the document is kept: [name, email]. Of a file, its text is then kept, and not the file."

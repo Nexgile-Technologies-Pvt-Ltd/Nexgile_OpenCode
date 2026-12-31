@@ -887,6 +887,56 @@
                                     "ask",
                                     "refuse"
                                   ]
+                                },
+                                "town": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "country": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "region": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "organisation": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "job": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
                                 }
                               },
                               "required": [
@@ -914,7 +964,12 @@
                                 "date",
                                 "time",
                                 "age",
-                                "device_number"
+                                "device_number",
+                                "town",
+                                "country",
+                                "region",
+                                "organisation",
+                                "job"
                               ],
                               "additionalProperties": false
                             },
@@ -1170,6 +1225,56 @@
                                     "ask",
                                     "refuse"
                                   ]
+                                },
+                                "town": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "country": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "region": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "organisation": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "job": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
                                 }
                               },
                               "required": [
@@ -1197,7 +1302,12 @@
                                 "date",
                                 "time",
                                 "age",
-                                "device_number"
+                                "device_number",
+                                "town",
+                                "country",
+                                "region",
+                                "organisation",
+                                "job"
                               ],
                               "additionalProperties": false
                             },
@@ -1453,6 +1563,56 @@
                                     "ask",
                                     "refuse"
                                   ]
+                                },
+                                "town": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "country": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "region": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "organisation": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "job": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
                                 }
                               },
                               "required": [
@@ -1480,7 +1640,12 @@
                                 "date",
                                 "time",
                                 "age",
-                                "device_number"
+                                "device_number",
+                                "town",
+                                "country",
+                                "region",
+                                "organisation",
+                                "job"
                               ],
                               "additionalProperties": false
                             },
@@ -1736,6 +1901,56 @@
                                     "ask",
                                     "refuse"
                                   ]
+                                },
+                                "town": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "country": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "region": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "organisation": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "job": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "note",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
                                 }
                               },
                               "required": [
@@ -1763,7 +1978,12 @@
                                 "date",
                                 "time",
                                 "age",
-                                "device_number"
+                                "device_number",
+                                "town",
+                                "country",
+                                "region",
+                                "organisation",
+                                "job"
                               ],
                               "additionalProperties": false
                             }
@@ -1968,7 +2188,12 @@
                               "date",
                               "time",
                               "age",
-                              "device_number"
+                              "device_number",
+                              "town",
+                              "country",
+                              "region",
+                              "organisation",
+                              "job"
                             ]
                           }
                         },
@@ -2001,7 +2226,12 @@
                               "date",
                               "time",
                               "age",
-                              "device_number"
+                              "device_number",
+                              "town",
+                              "country",
+                              "region",
+                              "organisation",
+                              "job"
                             ]
                           }
                         },
@@ -4070,7 +4300,12 @@
                                           "date",
                                           "time",
                                           "age",
-                                          "device_number"
+                                          "device_number",
+                                          "town",
+                                          "country",
+                                          "region",
+                                          "organisation",
+                                          "job"
                                         ]
                                       }
                                     }
@@ -4146,7 +4381,12 @@
                                               "date",
                                               "time",
                                               "age",
-                                              "device_number"
+                                              "device_number",
+                                              "town",
+                                              "country",
+                                              "region",
+                                              "organisation",
+                                              "job"
                                             ]
                                           }
                                         },
@@ -55267,6 +55507,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -55315,6 +55560,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -55383,6 +55633,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -55433,6 +55688,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -55524,6 +55784,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -55572,6 +55837,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -55637,6 +55907,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -55738,6 +56013,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -55786,6 +56066,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -55851,6 +56136,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -55931,6 +56221,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -55979,6 +56274,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -56049,6 +56349,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -56102,6 +56407,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -56175,6 +56485,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -56272,6 +56587,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -56327,6 +56647,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -56418,6 +56743,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -56466,6 +56796,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -56573,6 +56908,11 @@
                                                           "time",
                                                           "age",
                                                           "device_number",
+                                                          "town",
+                                                          "country",
+                                                          "region",
+                                                          "organisation",
+                                                          "job",
                                                           "own",
                                                           "id",
                                                           "by_hand"
@@ -56621,6 +56961,11 @@
                                                           "time",
                                                           "age",
                                                           "device_number",
+                                                          "town",
+                                                          "country",
+                                                          "region",
+                                                          "organisation",
+                                                          "job",
                                                           "own",
                                                           "id",
                                                           "by_hand"
@@ -56704,6 +57049,11 @@
                                             "time",
                                             "age",
                                             "device_number",
+                                            "town",
+                                            "country",
+                                            "region",
+                                            "organisation",
+                                            "job",
                                             "own",
                                             "id",
                                             "by_hand"
@@ -56750,6 +57100,11 @@
                                           "time",
                                           "age",
                                           "device_number",
+                                          "town",
+                                          "country",
+                                          "region",
+                                          "organisation",
+                                          "job",
                                           "own",
                                           "id",
                                           "by_hand"
@@ -62449,6 +62804,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -62497,6 +62857,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -62565,6 +62930,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -62615,6 +62985,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -62706,6 +63081,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -62754,6 +63134,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -62819,6 +63204,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -62920,6 +63310,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -62968,6 +63363,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -63033,6 +63433,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -63113,6 +63518,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -63161,6 +63571,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -63231,6 +63646,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -63284,6 +63704,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -63357,6 +63782,11 @@
                                                 "time",
                                                 "age",
                                                 "device_number",
+                                                "town",
+                                                "country",
+                                                "region",
+                                                "organisation",
+                                                "job",
                                                 "own",
                                                 "id",
                                                 "by_hand"
@@ -63454,6 +63884,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -63509,6 +63944,11 @@
                                                     "time",
                                                     "age",
                                                     "device_number",
+                                                    "town",
+                                                    "country",
+                                                    "region",
+                                                    "organisation",
+                                                    "job",
                                                     "own",
                                                     "id",
                                                     "by_hand"
@@ -63600,6 +64040,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -63648,6 +64093,11 @@
                                                       "time",
                                                       "age",
                                                       "device_number",
+                                                      "town",
+                                                      "country",
+                                                      "region",
+                                                      "organisation",
+                                                      "job",
                                                       "own",
                                                       "id",
                                                       "by_hand"
@@ -63755,6 +64205,11 @@
                                                           "time",
                                                           "age",
                                                           "device_number",
+                                                          "town",
+                                                          "country",
+                                                          "region",
+                                                          "organisation",
+                                                          "job",
                                                           "own",
                                                           "id",
                                                           "by_hand"
@@ -63803,6 +64258,11 @@
                                                           "time",
                                                           "age",
                                                           "device_number",
+                                                          "town",
+                                                          "country",
+                                                          "region",
+                                                          "organisation",
+                                                          "job",
                                                           "own",
                                                           "id",
                                                           "by_hand"
@@ -63886,6 +64346,11 @@
                                             "time",
                                             "age",
                                             "device_number",
+                                            "town",
+                                            "country",
+                                            "region",
+                                            "organisation",
+                                            "job",
                                             "own",
                                             "id",
                                             "by_hand"
@@ -63932,6 +64397,11 @@
                                           "time",
                                           "age",
                                           "device_number",
+                                          "town",
+                                          "country",
+                                          "region",
+                                          "organisation",
+                                          "job",
                                           "own",
                                           "id",
                                           "by_hand"
@@ -234128,7 +234598,12 @@
                           "date",
                           "time",
                           "age",
-                          "device_number"
+                          "device_number",
+                          "town",
+                          "country",
+                          "region",
+                          "organisation",
+                          "job"
                         ]
                       }
                     },
@@ -238143,7 +238618,12 @@
                               "date",
                               "time",
                               "age",
-                              "device_number"
+                              "device_number",
+                              "town",
+                              "country",
+                              "region",
+                              "organisation",
+                              "job"
                             ]
                           }
                         },
@@ -241464,7 +241944,12 @@
                               "date",
                               "time",
                               "age",
-                              "device_number"
+                              "device_number",
+                              "town",
+                              "country",
+                              "region",
+                              "organisation",
+                              "job"
                             ]
                           }
                         },
@@ -244766,7 +245251,12 @@
                               "date",
                               "time",
                               "age",
-                              "device_number"
+                              "device_number",
+                              "town",
+                              "country",
+                              "region",
+                              "organisation",
+                              "job"
                             ]
                           }
                         },
@@ -249024,7 +249514,12 @@
                           "date",
                           "time",
                           "age",
-                          "device_number"
+                          "device_number",
+                          "town",
+                          "country",
+                          "region",
+                          "organisation",
+                          "job"
                         ]
                       }
                     },
@@ -250409,7 +250904,12 @@
                               "date",
                               "time",
                               "age",
-                              "device_number"
+                              "device_number",
+                              "town",
+                              "country",
+                              "region",
+                              "organisation",
+                              "job"
                             ]
                           }
                         },

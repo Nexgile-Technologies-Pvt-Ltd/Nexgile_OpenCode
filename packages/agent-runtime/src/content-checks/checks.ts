@@ -40,6 +40,7 @@ import {
   type RevealedValue,
   type FitRules,
   type SentencesRule,
+  SHAPES_BY_CHOICE,
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
 import { fieldOfCells, fieldsAt, FieldWords, headsBeside } from './field-words.ts'
@@ -56,6 +57,7 @@ import type { HiddenAs } from '@nexgile/agent-spec/content-rules'
 import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
+import { findByMeaning } from './meaning/by-meaning.ts'
 import { labelOf, wordsOfField } from './meaning/labels.ts'
 import { namesSomebody, respelled } from './meaning/respelled.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
@@ -289,6 +291,11 @@ class Harms {
   }
 }
 
+/**
+ * A service of others says `AGE` and `CITY` whether the area wants to know of such things or not. As long as the area has no rule for one, it is hidden, as
+ * everything that a service finds and nobody here has asked for.
+ */
+const isLeftOut = (kind: ContentShape | 'own', rules: Readonly<Record<ContentShape, ContentRule>>): boolean => kind !== 'own' && (SHAPES_BY_CHOICE as readonly ContentShape[]).includes(kind) && rules[kind] === 'let_through'
 const isMeaning = (kind: ContentShape): kind is PersonalWord['is'] => (CONTENT_MEANINGS as readonly ContentShape[]).includes(kind)
 const pointer = (path: string, part: string | number) => `${path}/${String(part).replaceAll('~', '~0').replaceAll('/', '~1')}`
 
@@ -309,13 +316,13 @@ const allWith = (kinds: readonly ContentShape[], rule: ContentRule): Partial<Rec
 const LETS_ALL_THROUGH = allWith(CONTENT_SHAPES, 'let_through') as Record<ContentShape, ContentRule>
 
 export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true, holdsTopics = () => true }: ContentChecksOptions): ContentChecks {
-  /** Adds the names, addresses and user names to what the texts hold. The process is asked once for all of them. `noNames`: nobody may be named, so each spelling counts, and what only looks like a name does not, unless the area keeps names away from here itself. */
+  /** Adds the names, addresses, towns and whatever else only the meaning says to what the texts hold. The process is asked once for all of them. `noNames`: nobody may be named, so each spelling counts, and what only looks like a name does not, unless the area keeps names away from here itself. */
   async function addMeanings(looked: Iterable<Looked>, asked: Asked, noNames: { from: 'here' | 'nowhere' } | null, signal: AbortSignal | undefined): Promise<void> {
     const all = [...looked].filter((one) => one.toRead !== undefined)
     if (all.length === 0) return
     if (!meanings) throw new Error('Nothing here finds names and addresses, and the area asks for it.')
     const others = noNames ? all.map(({ toRead }) => respelled(toRead!.reading.read)) : []
-    const found = await meanings.find([...all.map(({ toRead }) => toRead!.words + toRead!.reading.read), ...others.map((other) => other ?? '')], signal)
+    const found = await findByMeaning(meanings, all.map(({ toRead }) => toRead!.words + toRead!.reading.read), asked, { others: others.map((other) => other ?? ''), noNames: noNames !== null, signal })
     for (const [i, one] of all.entries()) {
       const { words, reading } = one.toRead!
       const whole = words + reading.read
@@ -570,7 +577,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       }
       for (const { harm, level, text, least } of answer.harms ?? []) harms.addOne(harm, level, pieces[text]?.path ?? '', 1, least)
       // what the area only counts was counted by our own check, if it is one
-      const more = (answer.values ?? []).filter(({ kind }) => !goesThrough(kind) && (kind === 'own' || isHiddenBy(rules[kind])))
+      const more = (answer.values ?? []).map((one) => (isLeftOut(one.kind, rules) ? { ...one, kind: 'own' as const } : one)).filter(({ kind }) => !goesThrough(kind) && (kind === 'own' || isHiddenBy(rules[kind])))
       if (more.length > 0) sees?.({ place, values: [], own: [], servers: more.map(({ kind, text, start, end }) => ({ name: other.name, kind, value: now[text]?.slice(start, end) ?? '' })) })
       if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, isKept, shows, (v) => (v.kind === 'own' ? hidden.add('own', pieces[v.text]!.path, 1, other.name) : found.add(v.kind, pieces[v.text]!.path)))
     }

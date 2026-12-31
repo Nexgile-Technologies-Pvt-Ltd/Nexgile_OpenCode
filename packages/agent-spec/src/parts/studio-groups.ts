@@ -124,7 +124,7 @@ export const STUDIO_GROUPS: Readonly<Record<NewPartsGroup, StudioGroup>> = {
   },
   lib: {
     title: 'Library',
-    does: 'Find every agent with its owner, share skills and texts between projects, begin with ready skills and with ready projects of your industry, and work on several branches of a project.',
+    does: 'Find every agent with its owner and the notes of your organisation, share skills and texts between projects, begin with ready skills and with ready projects of your industry, and work on several branches of a project.',
     parts: ['tours', 'signs'],
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and the real Runtime. The ready projects work with made-up business systems, and repositories were made on made-up Git servers.' },
     off: 'The page Agents has no owners, folders and agents of other platforms any more. Nobody writes or approves a skill, and the store has no ready projects for industries. The branches of a project stay, and nobody makes one or a repository.',

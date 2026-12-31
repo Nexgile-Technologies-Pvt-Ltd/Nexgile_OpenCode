@@ -100,9 +100,10 @@ describe('a case keeps what a day meant', () => {
     expect(day.shown(-7)).toBe('2026-03-29')
     expect(shownOfKept('someday', -7)).toBeNull()
   })
-  test('by how much they move: whole weeks, 2 to 104 of them, back in time', () => {
+  test('by how much they move: whole weeks, 3 to 104 of them, back in time, so that a month alone always is another one', () => {
     const all = Array.from({ length: 500 }, newMove)
-    expect(all.every((days) => days % 7 === 0 && days <= -14 && days >= -728)).toBe(true)
+    expect(all.every((days) => days % 7 === 0 && days <= -21 && days >= -728)).toBe(true)
+    expect(moved('Juni 1959', -21)).toBe('Mai 1959')
     expect(new Set(all).size).toBeGreaterThan(80)
   })
   test('a day that a model has worked out goes back by the same', () => {
