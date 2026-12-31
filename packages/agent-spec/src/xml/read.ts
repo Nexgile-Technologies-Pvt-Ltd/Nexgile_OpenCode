@@ -83,6 +83,8 @@ function plain(text: string, at: number): string {
 export interface ReadXmlOptions {
   /** Each element says what the prefixes stand for in it (`qualifiedName`). */
   keepSpaces?: boolean
+  /** Elements that a file can have. 300,000 when nothing is said. */
+  most?: number
 }
 
 export function readXml(whole: string, options?: ReadXmlOptions): XmlRead {
@@ -94,10 +96,10 @@ export function readXml(whole: string, options?: ReadXmlOptions): XmlRead {
 }
 
 /** The same in pieces, for a text that can have 10 MB: it hands over now and then, so that whoever reads it can let others go on. */
-export function* readingXml(whole: string, { keepSpaces = false }: ReadXmlOptions = {}): Generator<undefined, XmlRead> {
+export function* readingXml(whole: string, { keepSpaces = false, most = MOST_ELEMENTS }: ReadXmlOptions = {}): Generator<undefined, XmlRead> {
   const source = whole.replace(/^\ufeff/, '').replaceAll(/\r\n?/g, '\n')
   try {
-    return { ok: true, root: yield* read(source, keepSpaces) }
+    return { ok: true, root: yield* read(source, keepSpaces, most) }
   } catch (error) {
     if (!(error instanceof NotXml)) throw error
     return { ok: false, why: error.why, line: source.slice(0, error.at).split('\n').length }
@@ -105,13 +107,13 @@ export function* readingXml(whole: string, { keepSpaces = false }: ReadXmlOption
 }
 
 /** Where an element stands that is one too many, or nothing. It is looked for first: until then, all those before it would fill the memory. */
-function tooMany(source: string): number | undefined {
+function tooMany(source: string, most: number): number | undefined {
   let count = 0
   for (let at = source.indexOf('<'); at >= 0; at = source.indexOf('<', at + 1)) {
     const next = source[at + 1]
     if (next === '/' || next === '?') continue
     if (next !== '!') {
-      if (++count > MOST_ELEMENTS) return at
+      if (++count > most) return at
       continue
     }
     // what stands in these two is a text
@@ -122,8 +124,8 @@ function tooMany(source: string): number | undefined {
   return undefined
 }
 
-function* read(source: string, keepSpaces: boolean): Generator<undefined, XmlElement> {
-  const extra = tooMany(source)
+function* read(source: string, keepSpaces: boolean, most: number): Generator<undefined, XmlElement> {
+  const extra = tooMany(source, most)
   if (extra !== undefined) throw new NotXml(extra, 'too_large')
   yield
   for (const { index, 0: sign } of source.matchAll(/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g)) if (sign) throw new NotXml(index)
