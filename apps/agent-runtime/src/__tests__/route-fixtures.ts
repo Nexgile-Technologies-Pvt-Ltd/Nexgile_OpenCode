@@ -1141,7 +1141,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // nobody answers at this address, and the answer says so
   'models.look_at_maker': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/models/look', body: { name: 'made-up', value: NOBODYS_MODELS, keys: { key: 'made-up' } } }) },
   'models.look_again': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/models/connections/${(await shownModel(program)).name}/look` }) },
-  'models.try_model': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/models/try-unsaved', body: { name: 'made-up', value: NOBODYS_MODELS, keys: { key: 'made-up' }, chosen: { model: 'large' } } }) },
+  // an address that answers at once and has no model: one that does not answer is asked three times, with seconds between
+  'models.try_model': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/models/try-unsaved', body: { name: 'made-up', value: { ...NOBODYS_MODELS, address: `${program.url}/v1` }, keys: { key: 'made-up' }, chosen: { model: 'large' } } }) },
   'memory.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory') },
   'memory.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}` }) },
   'memory.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1`, body: { version: 1, text: 'By mail.', reason: 'She called.' } }) },

@@ -182,7 +182,7 @@ export async function aRecoveryRun(sql: Admin, o: WorkFor, of: RecoveryOf = {}):
     values (${run}, ${o.orgId}, ${o.projectId}, ${of.kind ?? 'write'}, ${state}, ${of.pause ?? null}, ${of.error ?? null}, 20, ${o.person}, ${o.person}, ${state === 'planned' ? new Date(at.getTime() - 1_800_000) : at}, ${state === 'planning' ? null : state === 'planned' ? new Date(at.getTime() - 1_800_000) : at}, ${state === 'planned' ? at : null}, ${['planning', 'planned'].includes(state) ? null : at},
       ${['done', 'stopped', 'failed'].includes(state) ? (ended(of) ?? at) : null}, ${at})`
   for (const [n, area] of (of.areas ?? []).entries()) {
-    await sql`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files, state, reason) values (${id()}, ${o.orgId}, ${o.projectId}, ${run}, ${n + 1}, 'shop/shop', ${`src/${SECRET}`}, ${[`src/${SECRET}/index.ts`]}::jsonb, 3, ${area}, ${area === 'left_out' ? SECRET : null})`
+    await sql`insert into recovery_areas (id, org_id, project_id, run_id, position, repository_name, name, paths, files, state, reason) values (${id()}, ${o.orgId}, ${o.projectId}, ${run}, ${n + 1}, 'shop/shop', ${`src/${SECRET}`}, ${[{ path: `src/${SECRET}/index.ts`, files: 3 }]}::jsonb, 3, ${area}, ${area === 'left_out' ? SECRET : null})`
   }
   return run
 }
