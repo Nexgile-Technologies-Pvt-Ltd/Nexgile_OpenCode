@@ -110,13 +110,13 @@ async function api<T>(repo: string, method: string, path: string, body?: unknown
 /** What stands on main now, without what the repository began with. */
 const files: Record<string, Record<string, string>> = {}
 /** Main holds these files and nothing else. */
-async function fill(repo: string, content: Record<string, string>): Promise<string> {
+async function fill(repo: string, content: Record<string, string>, { heads = 'forgotten' }: { heads?: 'forgotten' | 'kept' } = {}): Promise<string> {
   const before = (await api<{ commit: { sha: string } }>(repo, 'GET', '/branches/main')).commit.sha
   const tree = await api<{ sha: string }>(repo, 'POST', '/git/trees', { tree: Object.entries(content).map(([path, text]) => ({ path, mode: '100644', type: 'blob', content: text })) })
   const after = (await api<{ sha: string }>(repo, 'POST', '/git/commits', { message: 'code', tree: tree.sha, parents: [before] })).sha
   await api(repo, 'PATCH', '/git/refs/heads/main', { sha: after })
   files[repo] = { ...content }
-  sharedTrees.clear()
+  if (heads === 'forgotten') sharedTrees.clear()
   return after
 }
 const push = (repo: string, change: Record<string, string>): Promise<string> => fill(repo, { ...files[repo], ...change })
@@ -823,6 +823,21 @@ describe('other products', () => {
     // together with a repository that has some it is one product
     const both = await scene(OWN, APP)
     expect((await get(both, await readAll(both))).state).toBe('planned')
+  })
+
+  test('a run that begins right after a push reads the code of the push, although the head from before it is still kept (WLK-3)', async () => {
+    await fill(OWN, SHOP[WEB])
+    const s = await scene(OWN)
+    const first = await readAll(s)
+    expect((await get(s, first)).state).toBe('planned')
+    expect((await act(s, first, 'stop')).status).toBe(200)
+    // no message of the push has come, and the list of before it is a few seconds old
+    await fill(OWN, { ...SHOP[WEB], 'src/pages/ReviewPage.tsx': 'export const ReviewPage = 1\n' }, { heads: 'kept' })
+    const before = requests.length
+    const id = await readAll(s)
+    expect((await get(s, id)).state).toBe('planned')
+    expect(requests.slice(before).flatMap(paths)).toContain('src/pages/ReviewPage.tsx')
+    expect((await treeOf(id)).count.files).toBe(Object.keys(SHOP[WEB]).length + 1)
   })
 
   test('a push while the readers work changes nothing of what they see', async () => {

@@ -199,6 +199,8 @@
 @container panel-head (width < 21.5rem) {
   .frame-panel .frame-tabs > button[aria-selected=false] {
     padding-inline: .5rem;
+    flex-grow: var(--picture-grow, 0);
+    max-width: var(--picture-most, none);
 
     & > svg { display: block; }
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
@@ -208,6 +210,8 @@
 @container panel-head (width < 33rem) {
   .frame-panel .frame-tabs[data-passing] > button[aria-selected=false] {
     padding-inline: .5rem;
+    flex-grow: var(--picture-grow, 0);
+    max-width: var(--picture-most, none);
 
     & > svg { display: block; }
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
@@ -218,6 +222,8 @@
 @container panel-head (width < 30rem) {
   .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]) {
     padding-inline: .375rem;
+    flex-grow: var(--picture-grow, 0);
+    max-width: var(--picture-most, none);
 
     & > svg { display: block; }
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
@@ -226,10 +232,17 @@
 @container panel-head (width < 24.5rem) {
   .frame-panel .frame-tabs:is([data-marked='3'], [data-marked='4'], [data-marked='5']) > button[aria-selected=false] {
     padding-inline: .5rem;
+    flex-grow: var(--picture-grow, 0);
+    max-width: var(--picture-most, none);
 
     & > svg { display: block; }
     & > .frame-tab-words { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
   }
+}
+
+/* A tab that is a picture gets as wide as a thumb where there is room for it. One with a mark is wide enough. */
+@media (pointer: coarse) {
+  .frame-panel .frame-tabs > button[aria-selected=false]:not(:has(.frame-mark)) { --picture-grow: 1; --picture-most: 2.75rem; justify-content: center; }
 }
 
 /* What is open or new in a tab (SideTabMarks.tsx) */

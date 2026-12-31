@@ -94,6 +94,8 @@ describe('changedInMore: whether a page says more than other values and names', 
     expect(more(PAGE.replace('need a second approval', 'have to be approved twice'))).toBe(true)
     expect(more(PAGE.replace(' within 14 days', ' within 3 weeks, and says why'))).toBe(true)
     expect(more(PAGE.replace(' within 14 days', ''))).toBe(true)
+    // a paragraph that is gone is told by nobody: it has no number
+    expect(more(PAGE, `${PAGE}\nThe service also looks at the invoices of the last month, every night.\n`)).toBe(true)
     expect(more(PAGE.replaceAll('14 days', '3 weeks').replace(rule, `${rule}- **REQ-APR-009** THE SYSTEM SHALL keep who skipped it.\n`))).toBe(true)
     const long = (word: string) => Array.from({ length: 450 }, (_, i) => `- **REQ-X-${100 + i}** THE SYSTEM SHALL ${word} the file of kind k${i}x.`).join('\n')
     expect(more(long('keep'), long('delete'))).toBe(true)
