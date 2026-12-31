@@ -41,6 +41,7 @@ const DOING: Record<string, readonly RouteId[]> = {
     'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start',
     'security.batches.stop', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
   ],
+  'asks something of the code and changes nothing': ['codeIndex.search'],
   'one automation, by who answers for it': ['specs.automations.acceptRunAs', 'specs.automations.updateRecommended', 'specs.automations.changeNotes', 'specs.automations.restoreNotes'],
   'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],
   'ends what is running for people now, or what is left of somebody who went': ['guests.end', 'orgs.members.withdrawAccess', 'personSources.endAll', 'personSources.endOne', 'previews.endMany'],
