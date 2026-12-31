@@ -190,6 +190,24 @@ describe('one that is open', () => {
     expect((await ask(ada, 'PUT', `/${id}`, { ...TERMS, version: (await now()).version, open: true, reason: 'Again' })).status).toBe(200)
   })
 
+  test('it is closed between the first look at it and the message: the message waits for the end of that, and is refused', async () => {
+    const nora = come()
+    const { talk } = await nora.talk('Good morning')
+    const kept = async () => (await t.owner`select count(*)::int as n from conversation_turns`)[0].n as number
+    const before = await kept()
+    let sent: ReturnType<Visitor['send']>[] = []
+    await t.owner.begin(async (tx) => {
+      await tx`update public_agents set state = 'closed' where id = ${id}`
+      // for them it is still open, until this is written
+      sent = [nora.send('And now?', { talk }), come().send('Hello'), nora.ask('POST', '/person', { contact: 'nora@visitor.test', message: 'Please call', key: crypto.randomUUID(), talk })]
+      expect(await Promise.race([...sent, Bun.sleep(500).then(() => 'they wait')])).toBe('they wait')
+    })
+    for (const answer of await Promise.all(sent)) expect([answer.status, answer.body.error.code]).toEqual([404, 'not_found'])
+    expect(await kept()).toBe(before)
+    await t.owner`update public_agents set state = 'open' where id = ${id}`
+    expect((await nora.talk('And now?', talk)).answer).toBe('Good morning.')
+  })
+
   test('a release without it for visitors closes the way in, and the page says why', async () => {
     const closed = await lampsIn(program, { files: withoutPublic() })
     expect(closed).toBeString()

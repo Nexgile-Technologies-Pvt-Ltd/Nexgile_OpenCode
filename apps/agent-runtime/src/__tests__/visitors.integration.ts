@@ -278,7 +278,32 @@ describe('the walls', () => {
     expect((await come().send('Hello')).status).toBe(200)
   })
 
+  test('twelve write at the same moment, and there is room for five: five are let in, whether they come from many networks, from one or are one', async () => {
+    const sendAll = async (visitors: Visitor[], talks: string[] = []) => {
+      const answers = await Promise.all(visitors.map((who, n) => who.ask('POST', '/messages', { text: 'All at once', key: crypto.randomUUID(), talk: talks[n] ?? null })))
+      expect(new Set(answers.map(({ status, body }) => `${status} ${body.kind ?? body.error.reason}`))).toEqual(new Set(['200 taken', '429 limit']))
+      return answers.filter(({ status }) => status === 200).length
+    }
+    const { agents } = (await area('GET', '/public-agents')).body
+    await terms({ forAll: (agents[0].today.counts.messages?.count ?? 0) + 5 })
+    expect(await sendAll(Array.from({ length: 12 }, () => come()))).toBe(5)
+    // whoever was here before is asked for no riddle
+    await terms({})
+    const network = newNetwork()
+    const known = Array.from({ length: 4 }, () => come({ network }))
+    const talks = await Promise.all(known.map(async (who) => (await who.say('First')).talk))
+    await terms({ perNetwork: 9 })
+    expect(await sendAll([...known, ...known, ...known], [...talks, ...talks, ...talks])).toBe(5)
+    await terms({ perVisitor: 5 })
+    const [secret, own] = [newSecret(), newNetwork()]
+    expect(await sendAll(Array.from({ length: 6 }, () => come({ secret, network: own })))).toBe(5)
+    await terms({})
+  })
+
   test('whoever writes seven times in a minute waits', async () => {
+    // a minute of the clock counts
+    const left = 60_000 - (Date.now() % 60_000)
+    if (left < 10_000) await Bun.sleep(left + 10)
     const nora = come()
     const { talk } = await nora.talk('1')
     for (let n = 2; n <= 6; n++) await nora.talk(String(n), talk)
