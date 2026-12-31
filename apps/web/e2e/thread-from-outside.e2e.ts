@@ -266,7 +266,7 @@ test('with the switch off nothing starts and no message goes, and a running thre
     if (done === 1) return bash(body, 'sleep 300')
     return report(body, 'Slept.')
   }))
-  const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model })
+  const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
   await turnDoors(org, true)
   const door = ownersDoor(org)
   const { thread } = await door.start({ key: 'on', task: 'Write a note.', workspaceId: workspace.id })
@@ -279,4 +279,7 @@ test('with the switch off nothing starts and no message goes, and a running thre
   expect((await door.stop(thread.id)).thread.state).toBe('stopped')
   // and nobody of another organisation learns of it
   expect(await doorOf({ orgId: org.id, userId: '00000000-0000-7000-8000-00000000dead', door: 'api' }).readRefused(thread.id)).toMatchObject({ status: 404 })
+  // the page goes on showing what came before the switch went off
+  await openProject(page, org, workspace.id, route)
+  await expect(cardState(page, 'Write a note.')).toHaveAttribute('data-thread-state', 'stopped', { timeout: LONG })
 })

@@ -133,5 +133,6 @@ it ended, and with its workspace. Logs, metrics and the audit log carry ids, doo
 - **A thread ended with `thread_gone`.** Somebody deleted it in the app.
 - Metrics: `cowork_threads_total{door,outcome,error_code}`, `cowork_thread_start_seconds`, `cowork_thread_events_total{result}`.
   Log lines: `cowork_threads.*`, with the thread's id.
-- Jobs: `cowork_threads.work` (start and messages), `.stop`, `.watchdog` (a start that takes too long), `.resync` (reads a thread that
-  said nothing for 10 minutes while it works, or 6 hours while it waits), `.room` (looks for a place).
+- Jobs: `cowork_threads.work` (start and messages), `.stop`, `.watchdog` (a start that takes too long), `.trusted` (the owner
+  trusted a repository), `.resync` (reads a thread that said nothing for 10 minutes while it works, or 6 hours while it waits),
+  `.room` (looks for a place).

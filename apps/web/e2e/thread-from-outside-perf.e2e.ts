@@ -108,9 +108,9 @@ test('30 threads whose runner is killed at a random moment lose nothing and do n
   const listed = (await door.list({ limit: 100 })).threads
   expect(listed).toHaveLength(RUNS)
   const runner = await page.evaluate(async (projectSlug) => {
-    const api = (window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { getProject(workspaceId: string, slug: string): Promise<{ threads: Array<{ outside?: { id: string }; branch?: string; report?: { outcome?: string } }> }> } } }).electronAPI
+    const api = (window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { getProject(workspaceId: string, slug: string): Promise<{ threads: Array<{ outside?: { id: string }; branch?: string; lastReport?: { report?: { outcome?: string } } }> }> } } }).electronAPI
     const [workspace] = await api.getWorkspaces()
-    return (await api.threads.getProject(workspace!.id, projectSlug)).threads.map(one => ({ id: one.outside?.id, branch: one.branch, outcome: one.report?.outcome }))
+    return (await api.threads.getProject(workspace!.id, projectSlug)).threads.map(one => ({ id: one.outside?.id, branch: one.branch, outcome: one.lastReport?.report?.outcome }))
   }, slug)
   const byId = <T extends { id?: string }>(rows: T[]) => rows.sort((a, b) => (a.id! < b.id! ? -1 : 1))
   expect(byId(runner)).toEqual(byId(listed.map(one => ({ id: one.id, branch: one.branch!, outcome: one.state as string }))))
