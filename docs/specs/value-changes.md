@@ -58,7 +58,8 @@ one stands above it. As long as something waits, the bar above the page says
 **a value changed**, for everybody who may suggest or comment; press it to open the list.
 
 What means the same is ticked. What an agent was not sure of is not, and says why. **Look** opens the page of a place, marks the words, and keeps the list
-beside it; the browser's Back leads to where you were. For a day after everything was changed the tab stays, so that you can take it back.
+beside it; the browser's Back leads to where you were. For a week after everything was changed the tab stays, so that you can take it back. Later its
+line under [**What happened**](versions.md) opens the page with the same list.
 
 When the code was read for a rule before its value changed, the home of the project names the page under "Waits for you", too. Beside the page there is no
 second card for it: the list is there.

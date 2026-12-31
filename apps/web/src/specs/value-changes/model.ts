@@ -9,7 +9,7 @@
  */
 import type { TFunction } from 'i18next'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
-import type { ValueChange, ValueChangePlace, ValueChangeSummary } from '@nexgile/platform-client'
+import { VALUE_CHANGE_LIMITS, type ValueChange, type ValueChangePlace, type ValueChangeSummary } from '@nexgile/platform-client'
 import { formatDateTime, formatDay, formatNumber } from '../../format'
 import { drawingsPath, drawingPath, ownDocPath, projectSettingsPath, releasePath, specPartPath, specPath, suggestionHref, testCasePath, testDataSetPath, threadHref, workItemPath } from '../paths'
 
@@ -66,8 +66,8 @@ export const isAsking = (c: Pick<ValueChange, 'state' | 'meaning'>): boolean => 
 export const isBusy = (c: Pick<ValueChange, 'state'>): boolean => c.state === 'changing' || c.state === 'going_back'
 /** Something waits for a person there, or is being written: the page has the tab and the chip. */
 export const isWaiting = (c: Pick<ValueChangeSummary, 'state' | 'counts'>): boolean => isBusy(c) || (c.state === 'open' && c.counts.open + c.counts.code > 0)
-/** For a day after everything was written it can still be taken back from the page, without a chip. */
-export const RECENT_MS = 24 * 3_600_000
+/** For some days after everything was written it can still be taken back from the page, without a chip; later from the line of the project's history. */
+export const RECENT_MS = VALUE_CHANGE_LIMITS.days * 24 * 3_600_000
 export const isRecent = (c: Pick<ValueChangeSummary, 'state' | 'counts' | 'createdAt'>, now: number): boolean =>
   (c.state === 'changed' || c.state === 'flagged') && c.counts.changed + c.counts.suggested + c.counts.flagged > 0 && now - Date.parse(c.createdAt) < RECENT_MS
 /** Something is still coming, so it is read again. */

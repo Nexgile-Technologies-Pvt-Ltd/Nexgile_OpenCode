@@ -1,7 +1,7 @@
 /**
  * SOU-3: a value, a name or a rule changed on this page, and other places of the project still have the old one (docs/specs/value-changes.md).
  *
- * - The panel has a tab of its own, the first one, for as long as something waits, and for a day after everything was written, so that it can be
+ * - The panel has a tab of its own, the first one, for as long as something waits, and for a week after everything was written, so that it can be
  *   taken back. The bar of the page says "a value changed" while something waits.
  * - It opens by itself after this person's own change, and never takes the place of what somebody writes or decides in the panel. After typing
  *   in the text it opens only where the panel is open anyway: nothing pushes the lines aside while somebody writes. Another list that the person
