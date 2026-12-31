@@ -584,6 +584,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // SCN-1: what a finding is about, and the two kinds of files that the list is written into.
   'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
   'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
+  'web.security.batch.by.*': 'apps/web/src/cloud/security/group-words.ts',
   // WIS-4: the databases that a chat can ask: the fields of each kind with their help and their mistakes, how an account signs in, what became of a question, and what a chat gets of a column.
   'web.data.fields.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
   'web.data.hints.*': 'apps/web/src/cloud/data/ConnectDialog.tsx',
