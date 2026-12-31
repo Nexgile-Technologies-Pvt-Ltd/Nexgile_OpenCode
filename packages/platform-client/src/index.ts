@@ -11,6 +11,7 @@
  * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07), and the line for a free one (`WORKSPACE_LINE_ROUTES`, TIM-4), and the machines of threads (`THREAD_MACHINE_ROUTES`, MCH-1);
  * - the automatic review of pull requests (`REVIEW_ROUTES`, PRQ-1);
  * - what starts a task of a Cowork workspace from outside: its address and the messages to it (`TASK_START_ROUTES`, `TASK_START_LIMITS`, AUT-1);
+ * - whether a ticket that is assigned to an agent, or a comment that mentions it, starts work (`TICKET_START_ROUTES`, DOR-7);
  * - the code index of a workspace's repositories (`CODE_INDEX_ROUTES`, `CODE_INDEX_STATES`, SAG-07);
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01);
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
@@ -439,6 +440,7 @@ export * from './schemas/specs-findings.ts'
 export * from './schemas/specs-standards.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/task-starts.ts'
+export * from './schemas/ticket-starts.ts'
 export * from './schemas/workspace-line.ts'
 export * from './schemas/thread-machines.ts'
 export * from './schemas/workspace-place.ts'

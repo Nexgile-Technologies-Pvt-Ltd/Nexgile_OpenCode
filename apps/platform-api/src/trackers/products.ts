@@ -20,9 +20,11 @@ import { adfToMarkdown } from './jira/adf.ts'
 import { cloudClient, dataCenterClient } from './jira/client.ts'
 import { cut } from './jira/fields.ts'
 import { markdownToAdf } from './jira/texts.ts'
+import { jiraTalk } from './jira/talk.ts'
 import { jiraWebhooks } from './jira/webhooks.ts'
 import { jiraWriter, rightsFor } from './jira/writer.ts'
 import type { LevelWords } from './levels/rules.ts'
+import type { TrackerTalk } from './talk.ts'
 import type { TrackerWebhooks } from './webhooks.ts'
 import type { TicketWriter } from './writer.ts'
 
@@ -44,6 +46,8 @@ export interface TrackerProduct {
   writer(session: ConnectionSession, project: Pick<TrackerProjectRef, 'externalId' | 'key'>): TicketWriter
   /** Null: an administrator makes the webhook by hand. */
   webhooks: TrackerWebhooks | null
+  /** DOR-7: an agent can be asked in a ticket and answers there. Null: its labels alone start work. */
+  talk: TrackerTalk | null
   forms: FormsThere
   /** How a spec, its requirements and its tasks stand under each other there (levels/). */
   levels: LevelWords
@@ -61,12 +65,13 @@ const JIRA_FORMS: FormsThere = {
 const JIRA_LEVELS: LevelWords = { epics: ['Epic'], nests: false }
 
 const PRODUCTS: Readonly<Record<TrackerConnectionKind, TrackerProduct>> = {
-  jira_cloud: { client: cloudClient, writer: jiraWriter, webhooks: jiraWebhooks, forms: JIRA_FORMS, levels: JIRA_LEVELS, writerRights: rightsFor },
-  jira_datacenter: { client: dataCenterClient, writer: jiraWriter, webhooks: null, forms: JIRA_FORMS, levels: JIRA_LEVELS, writerRights: rightsFor },
+  jira_cloud: { client: cloudClient, writer: jiraWriter, webhooks: jiraWebhooks, talk: jiraTalk(true), forms: JIRA_FORMS, levels: JIRA_LEVELS, writerRights: rightsFor },
+  jira_datacenter: { client: dataCenterClient, writer: jiraWriter, webhooks: null, talk: jiraTalk(false), forms: JIRA_FORMS, levels: JIRA_LEVELS, writerRights: rightsFor },
   azure_devops: {
     client: azureClient,
     writer: azureWriter,
     webhooks: azureWebhooks,
+    talk: null,
     forms: {
       // its tags are one text, with a semicolon between them
       label: (label) => oneLine(label.replace(/[;,]+/g, ' ')),
@@ -80,6 +85,7 @@ const PRODUCTS: Readonly<Record<TrackerConnectionKind, TrackerProduct>> = {
     client: githubClient,
     writer: githubWriter,
     webhooks: null,
+    talk: null,
     forms: { label: oneLine, thereAndBack: (markdown) => [issueTextHere(issueTextThere(markdown))] },
     levels: { epics: ['Epic', 'Initiative', 'Issue with sub-issues'], nests: true },
     writerRights: () => [GITHUB_WRITER_PERMISSION, GITHUB_WRITER_ROLE],
@@ -88,6 +94,7 @@ const PRODUCTS: Readonly<Record<TrackerConnectionKind, TrackerProduct>> = {
     client: gitlabClient,
     writer: gitlabWriter,
     webhooks: null,
+    talk: null,
     forms: { label: (label) => oneLine(label.replace(/,+/g, ' ')), thereAndBack: (markdown) => [thereAndBack(markdown)], noReasons: true },
     levels: { epics: ['Epic'], nests: false },
     writerRights: () => [GITLAB_WRITER_SCOPE, GITLAB_WRITER_ROLE],

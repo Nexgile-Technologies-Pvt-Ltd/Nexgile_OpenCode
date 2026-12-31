@@ -282,6 +282,19 @@ export const FLAGS = [
       'the route gates above, `isOn` of cowork/task-starts (receive.ts: a message is refused, once its address proved to be one; start.ts: messages that came before wait; runner.ts: no tasks are kept), and apps/cloud-runner/src/task-starts.ts from the heartbeat (the tasks and the runs are not told). `cloud.tasks.start` stops the starts too',
   },
   {
+    key: 'cloud.ticket_agents',
+    description:
+      'An agent in the tickets of a tracker that Specs follows (DOR-7): a ticket that is assigned to the account of the connection, or a comment that mentions it, starts a thread of Cowork, which answers in the ticket. Off: nothing starts from a ticket and no comment is taken; the label starts work as before; agents that work go on, stop with their ticket, and write their report.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['ticketStarts.list', 'ticketStarts.read', 'ticketStarts.update', 'ticketStarts.updateWriting'] },
+    enforcedIn: '`ticketAgentsOn` of automations/ticket-starts (decide.ts: nothing starts and no comment is taken; news.ts: only agents that work hear of their tickets). `cloud.start_outside`, `specs.trackers`, `specs.tracker_sync` and `specs.tracker_sending` stop it too',
+  },
+  {
     key: 'cloud.browser_tool',
     description: "The agent's browser tools and the Browser panel in the runner (RUN-06): every browser call is refused and Chromium closes.",
     owner: OWNER,

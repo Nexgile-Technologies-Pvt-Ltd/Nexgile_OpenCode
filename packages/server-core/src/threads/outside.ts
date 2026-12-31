@@ -191,6 +191,7 @@ export class OutsideThreads {
           ...(request.service ? { service: true } : {}),
           text: cut(request.task.trim(), OUTSIDE_SHOWN_MAX),
           ...(request.permissionMode ? { permissionMode: request.permissionMode } : {}),
+          ...(request.tellPlan ? { tellsPlan: true } : {}),
         },
         budgetUsd,
         ...(readOnly ? { mode: 'chat' as const } : {}),

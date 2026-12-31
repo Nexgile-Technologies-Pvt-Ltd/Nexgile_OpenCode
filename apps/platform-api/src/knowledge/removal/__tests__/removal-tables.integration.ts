@@ -154,6 +154,8 @@ const HOLDS_NONE: Record<string, string> = {
   'searches of the code of a repository: what a program lists of it and agents say about it, and what the team tells them about their code, and no knowledge file': `code_searches code_search_settings code_search_parts`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
+  'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':
+    `ticket_agent_projects ticket_agent_news ticket_agent_runs ticket_agent_comments`,
   'how far the tickets and change requests of a project are compared with its rules, and what that cost':
     `rule_reason_checks rule_reason_repositories rule_reason_rules rule_reason_jobs`,
   'numbers of tests, with their titles': `studio_test_numbers`,

@@ -144,6 +144,11 @@ export interface DoorCaller {
   tokenId?: string
   /** A token of the organisation, not one of a person. */
   isService?: boolean
+  /**
+   * The member whose words a message holds, when `userId` stands for them: somebody who may give the agent work at the door, and does not
+   * work in its workspace. The thread goes on with the rights of `userId`, and the audit log names the one who wrote.
+   */
+  writer?: string
   /** The token, channel or tool, as its people know it, and a page to go back to. */
   fromName?: string
   fromUrl?: string
@@ -297,10 +302,10 @@ async function recordCall(env: CoworkThreadsEnv, tx: OrgTx, caller: DoorCaller, 
     {
       action,
       orgId: tx.orgId,
-      actor: caller.tokenId ? { type: 'api_token', id: caller.tokenId } : { type: 'user', id: caller.userId },
+      actor: caller.tokenId ? { type: 'api_token', id: caller.tokenId } : { type: 'user', id: caller.writer ?? caller.userId },
       target: { type: 'cowork_thread', id: row.id },
       outcome: 'success',
-      details: { ...auditDetails(row), door: caller.door, ...extra },
+      details: { ...auditDetails(row), door: caller.door, ...(caller.writer && caller.writer !== caller.userId ? { inTheNameOf: caller.userId } : {}), ...extra },
       requestId: caller.request?.requestId ?? null,
       ip: caller.request?.ip ?? null,
       userAgent: caller.request?.userAgent ?? null,
@@ -315,7 +320,7 @@ async function recordCall(env: CoworkThreadsEnv, tx: OrgTx, caller: DoorCaller, 
 export type ThreadListener = (tx: OrgTx, change: { before: ThreadRow | null; after: ThreadRow }) => Promise<void>
 const listeners = new Map<string, ThreadListener>()
 
-/** Tells `listener` of each change of a thread that a caller can see, in its transaction. Once for each name; the answer takes it away. */
+/** Tells `listener` of each change of a thread that a caller can see, and when nothing more comes of it, in its transaction. Once for each name; the answer takes it away. */
 export function onThreadChange(name: string, listener: ThreadListener): () => void {
   if (listeners.has(name)) throw new Error(`onThreadChange: ${name} listens already`)
   listeners.set(name, listener)
@@ -348,7 +353,7 @@ export async function changeThread(env: CoworkThreadsEnv, tx: OrgTx, before: Thr
     env.logger.info('A thread from outside ended', { event: 'cowork_threads.ended', thread_id: after.id, org_id: after.orgId, workspace_id: after.workspaceId, door: after.door, state: after.state, error_code: after.errorCode, spent_usd: after.spentUsd })
   }
   if (isAtWork(after) && !isAtWork(before)) await enqueueResync(env, tx, after)
-  if (after.version !== before.version) for (const listener of [...listeners.values()]) await listener(tx, { before, after })
+  if (after.version !== before.version || after.isSettled !== before.isSettled) for (const listener of [...listeners.values()]) await listener(tx, { before, after })
   return after
 }
 
@@ -633,6 +638,30 @@ export async function stopThread(caller: DoorCaller, threadId: string): Promise<
     },
     { name: 'cowork.threads.stop' },
   )
+}
+
+/**
+ * Stops a thread because of what happened at its door, such as a ticket that was taken away from the agent. `by`: the member who did that
+ * there, or the program that told it. The door has checked that it may; the row is locked by the caller.
+ */
+export async function stopAtDoor(tx: OrgTx, row: ThreadRow, by: { userId: string } | { webhook: string }, message: string): Promise<ThreadRow> {
+  const env = threadsEnv()
+  if (hasEnded(row)) return row
+  const userId = 'userId' in by ? by.userId : null
+  const after = await endThread(env, tx, row, { state: 'stopped', code: 'stopped_by_person', message }, { stoppedBy: userId, stopAskedAt: new Date(env.now()) })
+  if (after.runnerThreadId) await enqueueStop(env, tx, row.id)
+  await env.audit.record(
+    {
+      action: 'cowork_thread.stop_requested',
+      orgId: tx.orgId,
+      actor: 'userId' in by ? { type: 'user', id: by.userId } : { type: 'webhook', id: by.webhook },
+      target: { type: 'cowork_thread', id: row.id },
+      outcome: 'success',
+      details: auditDetails(after),
+    },
+    tx,
+  )
+  return after
 }
 
 export async function readThread(caller: DoorCaller, threadId: string): Promise<CoworkThread> {

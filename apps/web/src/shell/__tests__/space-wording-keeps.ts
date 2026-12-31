@@ -266,6 +266,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.approvals.templates.defaultReadOnly': 'team',
   'specs.automations.errors.runAsLeft': 'team',
   'specs.automations.org.adminsOnly': 'team',
+  'specs.automations.tickets.adminsOnly': 'team',
   'specs.codeFolders.note.whoCan': 'team',
   // SGN-2: a personal space has no guests; a guest's own pages name the organisation that shared something with them
   'specs.guests.blocked.off': 'team',

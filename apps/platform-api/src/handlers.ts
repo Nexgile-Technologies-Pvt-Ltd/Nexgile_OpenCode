@@ -89,6 +89,7 @@ import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { taskStartsEnvOf } from './cowork/task-starts/env.ts'
 import { receiveHandler } from './cowork/task-starts/receive.ts'
 import { taskStartHandlers } from './cowork/task-starts/routes.ts'
+import { ticketStartHandlers } from './automations/ticket-starts/routes.ts'
 import { taskStartRunnerHandlers } from './cowork/task-starts/runner.ts'
 import { filmRunnerHandlers } from './handoff/films/routes.ts'
 import { automationNoteHandlers } from './automations/notes-routes.ts'
@@ -245,6 +246,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...personGitRunnerHandlers(deps),
     ...personSourceHandlers(deps),
     ...taskStartHandlers(deps),
+    ...ticketStartHandlers(deps),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
     ...taskStartRunnerHandlers(deps),
     ...wikiRunnerHandlers(deps),

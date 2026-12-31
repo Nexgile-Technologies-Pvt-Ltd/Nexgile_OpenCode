@@ -15,6 +15,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { specsCheckOf } from '../../specs/authz.ts'
 import { actorOf, READS, traceProject } from '../../specs/http.ts'
+import { ticketAgentsOn } from '../../automations/ticket-starts/switch.ts'
 import { commentsOnOf } from '../comments.ts'
 import { TRACKERS_FLAG } from '../read.ts'
 import { TRACKER_SENDING_FLAG } from '../send/send.ts'
@@ -61,7 +62,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
     async handle(ctx: RequestContext, { params, bodyStream }: { params: { hookId: string }; bodyStream?: ReadableStream<Uint8Array> | undefined }) {
       const { hookId } = params
       const result = await receiveWebhook(
-        { db: deps.db, decryptForOrg: deps.knowledgeConnections.decryptForOrg, auditSink: deps.auditSink, now: deps.now, enabled: (orgId) => syncEnabled(deps, orgId), webhooks: deps.metrics.trackerWebhooks },
+        { db: deps.db, decryptForOrg: deps.knowledgeConnections.decryptForOrg, auditSink: deps.auditSink, now: deps.now, enabled: (orgId) => syncEnabled(deps, orgId), agents: (orgId) => ticketAgentsOn(deps, orgId), webhooks: deps.metrics.trackerWebhooks },
         {
           from,
           hookId,

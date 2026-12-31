@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
 
 /** Where a thread came from. */
-export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security'] as const
+export const COWORK_THREAD_DOORS = ['api', 'mcp', 'slack', 'teams', 'comment', 'cli', 'security', 'ticket'] as const
 export type CoworkThreadDoor = (typeof COWORK_THREAD_DOORS)[number]
 
 /**
@@ -66,6 +66,9 @@ export const COWORK_THREAD_LIMITS = {
   /** Threads of an organisation that wait for a place, and messages of a thread that wait for its runner. */
   waitingPerOrg: 100,
   waitingMessages: 20,
+  /** Steps of a plan, and characters of one. */
+  planSteps: 20,
+  planStep: 200,
   sources: 100,
   page: 100,
 } as const
@@ -91,6 +94,11 @@ export const CoworkThreadQuestion = z.strictObject({
   choices: z.array(z.string().max(COWORK_THREAD_LIMITS.choice)).max(COWORK_THREAD_LIMITS.choices),
 })
 export type CoworkThreadQuestion = z.infer<typeof CoworkThreadQuestion>
+
+/** A step of the plan of a thread whose door shows it (DOR-7: a ticket): the agent's own to-do list. */
+export const COWORK_THREAD_PLAN_STATES = ['waits', 'now', 'done'] as const
+export const CoworkThreadPlanStep = z.strictObject({ text: z.string().min(1).max(COWORK_THREAD_LIMITS.planStep), state: z.enum(COWORK_THREAD_PLAN_STATES) })
+export type CoworkThreadPlanStep = z.infer<typeof CoworkThreadPlanStep>
 
 export const CoworkThreadPullRequest = z.strictObject({
   url: z.string().max(2_000),

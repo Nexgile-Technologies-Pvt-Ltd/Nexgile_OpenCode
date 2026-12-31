@@ -31,6 +31,8 @@ export const FLAG_KEYS = [
   'cloud.tasks.start',
   // AUT-1: something from outside starts a task of a Cowork workspace
   'cloud.task_starts',
+  // DOR-7: a ticket that is assigned to the agent, or a comment that mentions it, gives it work
+  'cloud.ticket_agents',
   'cloud.browser_tool',
   'cloud.terminal',
   'cloud.signin',

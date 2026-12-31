@@ -542,6 +542,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.tracker.removed': 'specs.project.activity.trackerRemoved',
   'specs.tracker.mapped': 'specs.project.activity.trackerMapped',
   'specs.tracker.sync_changed': 'specs.project.activity.trackerSync',
+  'specs.tracker.agent_starts_changed': 'specs.project.activity.trackerAgentStarts',
   'specs.tracker.sending_started': 'specs.project.activity.trackerSending',
   'specs.tracker.sending_stopped': 'specs.project.activity.trackerSendingStopped',
   'specs.tracker.ticket_made': 'specs.project.activity.trackerTicketMade',

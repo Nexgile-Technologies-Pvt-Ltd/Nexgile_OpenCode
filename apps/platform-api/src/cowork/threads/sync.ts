@@ -80,6 +80,7 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
     ...(change.branch ? { branch: change.branch } : {}),
     ...(change.pr ? { pullRequest: change.pr } : {}),
     ...(change.report ? { report: text(change.report) } : {}),
+    ...(change.plan ? { plan: change.plan.map((step) => ({ ...step, text: redactSecretsInText(step.text) })) } : {}),
   }
   if (!row.isFollowed) {
     // nobody hears of it any more; one that was to be stopped and works all the same is told again
@@ -103,6 +104,7 @@ export async function applyChange(env: CoworkThreadsEnv, tx: OrgTx, workspaceId:
   const after = await changeThread(env, tx, row, {
     ...known,
     state,
+    isSettled: change.state === 'resolved',
     waitsFor: state === 'queued' ? 'threads' : null,
     pause,
     question: state === 'needs_you' ? { needs: change.question?.needs ?? 'approval', text: text(change.question?.text) ?? 'It waits for a person in the app.', choices: (change.question?.choices ?? []).map(redactSecretsInText) } : null,

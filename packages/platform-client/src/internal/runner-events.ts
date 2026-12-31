@@ -17,7 +17,7 @@ import { z } from 'zod'
 import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
-import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS } from '../schemas/cowork-threads.ts'
+import { COWORK_THREAD_LIMITS, COWORK_THREAD_NEEDS, CoworkThreadPlanStep } from '../schemas/cowork-threads.ts'
 import { COMMIT_NAMES } from '../schemas/git-commits.ts'
 import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
@@ -241,6 +241,8 @@ export const OutsideThreadChangedData = z.strictObject({
     .strictObject({ url: z.url().max(2_000), number: z.int().positive(), state: z.enum(['open', 'draft', 'merged', 'closed']), checks: z.enum(['none', 'pending', 'passing', 'failing']) })
     .optional(),
   branch: z.string().min(1).max(300).optional(),
+  /** DOR-7: the steps of its plan, only of a thread that was started with `tellPlan`. */
+  plan: z.array(CoworkThreadPlanStep).max(COWORK_THREAD_LIMITS.planSteps).optional(),
   spentUsd: z.number().min(0).finite(),
   /** Only once a person approved more than the budget it was started with. */
   budgetUsd: z.number().positive().finite().optional(),

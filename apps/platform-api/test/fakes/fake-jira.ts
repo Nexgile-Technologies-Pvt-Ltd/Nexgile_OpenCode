@@ -75,6 +75,22 @@ export const jiraText = (...paragraphs: string[]): JiraText => ({
   html: paragraphs.map((text) => `<p>${escaped(text)}</p>`).join('\n'),
 })
 
+/** A text that names people: their account in Cloud's document, their sign-in name in Data Center's markup. */
+export const jiraMention = (...parts: Array<string | JiraPerson>): JiraText => ({
+  adf: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : { type: 'mention', attrs: { id: p.accountId, text: `@${p.name}` } })) }] },
+  html: `<p>${parts.map((p) => (typeof p === 'string' ? escaped(p) : `<a class="user-hover" rel="${p.username}">${escaped(p.name)}</a>`)).join('')}</p>`,
+  wiki: parts.map((p) => (typeof p === 'string' ? p : `[~${p.username}]`)).join(''),
+})
+/** A document as the text that Cloud's webhooks give of a comment (Atlassian's page of the webhooks): people are named by their account. */
+function webhookText(node: unknown): string {
+  const n = node as { type?: string; text?: string; attrs?: { id?: string }; content?: unknown[] } | null
+  if (!n || typeof n !== 'object') return ''
+  if (n.type === 'text') return n.text ?? ''
+  if (n.type === 'mention') return `[~accountid:${n.attrs?.id}]`
+  const inside = (n.content ?? []).map(webhookText)
+  return inside.join(n.type === 'doc' ? '\n\n' : '')
+}
+
 export interface JiraFieldDef {
   id: string
   name: string
@@ -143,6 +159,8 @@ export interface AddComment {
   internal?: boolean
   /** Files that came with it. */
   files?: AddFile[]
+  /** The id of the comment that it answers (Cloud). */
+  answers?: string
 }
 export interface AddFile {
   name: string
@@ -158,6 +176,10 @@ interface Limit {
 interface Comment {
   id: string
   by: JiraPerson
+  /** Whoever changed it last. */
+  changedBy: JiraPerson
+  /** The comment that it answers (Cloud). */
+  parent: string | null
   at: number
   changedAt: number
   text: JiraText
@@ -262,6 +284,9 @@ export interface JiraWrite {
   /** The fields of an edit, the status of a move. */
   said: string
   by: string
+  /** Of a comment that was there before: its id, and in Cloud whether whoever watches the ticket was told. */
+  changed?: string
+  tells?: boolean
 }
 /** A ticket as a person sees it. */
 export interface JiraTicketView {
@@ -299,7 +324,8 @@ export interface FakeJira extends SourceFake {
   link(from: string, type: string, to: string): void
   /** Answers the comment's id. */
   comment(key: string, comment: AddComment): string
-  changeComment(key: string, id: string, text: string | JiraText): void
+  /** Without `by` its author does it. */
+  changeComment(key: string, id: string, text: string | JiraText, by?: JiraPerson): void
   removeComment(key: string, id: string): void
   /** Attaches a file; answers its id. */
   attach(key: string, file: AddFile): string
@@ -512,7 +538,8 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
   const shownTo = (limit: Limit | null, who: JiraPerson) => limit === null || who.groups.includes(limit.value)
   /** Data Center says of a note for the team that it is one in its properties only. */
   const commentOf = (t: Ticket, c: Comment, rendered: boolean, properties = false) => ({
-    self: self(`/issue/${t.id}/comment/${c.id}`), id: c.id, author: userOf(c.by), updateAuthor: userOf(c.by), body: cloud ? c.text.adf : wiki(c.text), created: stamp(c.at), updated: stamp(c.changedAt),
+    self: self(`/issue/${t.id}/comment/${c.id}`), id: c.id, author: userOf(c.by), updateAuthor: userOf(c.changedBy), body: cloud ? c.text.adf : wiki(c.text), created: stamp(c.at), updated: stamp(c.changedAt),
+    ...(cloud && c.parent ? { parentId: Number(c.parent) } : {}),
     ...(rendered ? { renderedBody: c.text.html } : {}), ...(c.limit ? { visibility: { ...c.limit, ...(cloud ? { identifier: c.limit.value } : {}) } } : {}), ...(cloud ? { jsdPublic: !c.internal } : {}),
     ...(properties ? { properties: [...(c.internal ? [{ key: 'sd.public.comment', value: { internal: true } }] : []), ...[...c.properties].map(([key, value]) => ({ key, value }))] } : {}),
   })
@@ -713,7 +740,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
 
   const PERMISSIONS: Record<string, { id: string; name: string; writes: boolean }> = {
     BROWSE_PROJECTS: { id: '10', name: 'Browse Projects', writes: false }, CREATE_ISSUES: { id: '11', name: 'Create Issues', writes: true }, EDIT_ISSUES: { id: '12', name: 'Edit Issues', writes: true },
-    TRANSITION_ISSUES: { id: '46', name: 'Transition Issues', writes: true }, DELETE_ISSUES: { id: '16', name: 'Delete Issues', writes: true }, ADD_COMMENTS: { id: '15', name: 'Add Comments', writes: true }, ADMINISTER_PROJECTS: { id: '23', name: 'Administer Projects', writes: true },
+    TRANSITION_ISSUES: { id: '46', name: 'Transition Issues', writes: true }, DELETE_ISSUES: { id: '16', name: 'Delete Issues', writes: true }, ADD_COMMENTS: { id: '15', name: 'Add Comments', writes: true }, EDIT_OWN_COMMENTS: { id: '35', name: 'Edit Own Comments', writes: true }, ADMINISTER_PROJECTS: { id: '23', name: 'Administer Projects', writes: true },
   }
   Object.assign(PERMISSIONS, { ASSIGN_ISSUES: { id: '13', name: 'Assign Issues', writes: true }, SCHEDULE_ISSUES: { id: '28', name: 'Schedule Issues', writes: true } })
   const may = (who: JiraPerson, permission: string) => !PERMISSIONS[permission]!.writes || (who.editor && !who.without.includes(permission))
@@ -1010,7 +1037,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
       if (typeof noted === 'string') return errors(400, noted)
       if (!may(who, 'ADD_COMMENTS')) return errors(403, 'You do not have the permission to comment on this issue.')
       if (text === null || typeof text === 'string') return fieldErrors({ comment: text ?? 'Comment body can not be empty!' })
-      const comment: Comment = { id: String(++lastSmallId), by: who, at: now(), changedAt: now(), text, limit: null, internal: (noted.get('sd.public.comment') as { internal?: boolean } | undefined)?.internal === true, properties: noted }
+      const comment: Comment = { id: String(++lastSmallId), by: who, changedBy: who, parent: null, at: now(), changedAt: now(), text, limit: null, internal: (noted.get('sd.public.comment') as { internal?: boolean } | undefined)?.internal === true, properties: noted }
       noted.delete('sd.public.comment')
       wasBefore(t)
       t.comments.push(comment)
@@ -1030,6 +1057,19 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
       return { status: 200, body: t.files.filter(({ id }) => ids.includes(id)).map(fileOf) }
     }
     const said = /^\/comment\/(\d+)$/.exec(below)
+    // https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/#api-rest-api-3-issue-issueidorkey-comment-id-put: 400 without the permission
+    if (method === 'PUT' && said) {
+      const comment = t.comments.find(({ id }) => id === said[1])
+      if (!comment || !shownTo(comment.limit, who)) return errors(404, `Can not find a comment for the id: ${said[1]}.`)
+      const names = [...request.url.searchParams.keys()]
+      if (names.some((name) => !(cloud ? ['notifyUsers', 'overrideEditableFlag', 'expand'] : ['expand']).includes(name))) return errors(400, 'An unknown parameter.')
+      const text = textIn(bodyOf(request).body)
+      if (!(comment.by === who ? may(who, 'EDIT_OWN_COMMENTS') : who.admin)) return errors(400, 'You do not have the permission to edit this comment.')
+      if (text === null || typeof text === 'string') return fieldErrors({ comment: text ?? 'Comment body can not be empty!' })
+      fake.changeComment(t.key, comment.id, text, who)
+      writes.push({ key: t.key, what: 'comment', said: wiki(text)!, by: who.name, changed: comment.id, ...(cloud ? { tells: request.url.searchParams.get('notifyUsers') !== 'false' } : {}) })
+      return { status: 200, body: commentOf(t, comment, false) }
+    }
     if (method === 'DELETE' && said) {
       const comment = t.comments.find(({ id }) => id === said[1])
       if (!comment || !shownTo(comment.limit, who)) return errors(404, `Can not find a comment for the id: ${said[1]}.`)
@@ -1221,11 +1261,13 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
   }
   /** Not documented: whether a filter of a project finds a ticket that was moved out of it. Here it does not. */
   function tell(webhookEvent: string, t: Ticket, by: JiraPerson, items: Ticket['history'][number]['items'] = [], comment?: Comment): void {
+    // the change has one number, in the history and in the message of every webhook
+    const change = items.length > 0 ? t.history.at(-1)!.id : ''
     for (const h of webhooks) {
       if (!h.enabled || !h.events.includes(webhookEvent) || !(h.project === null || h.project === t.project.key || h.project === t.project.id)) continue
       const body = JSON.stringify({
         timestamp: now(), webhookEvent, issue_event_type_name: webhookEvent.replace('jira:', ''), user: userOf(by), issue: issueOf(t, ['*all'], new Set(), by),
-        ...(items.length > 0 ? { changelog: { id: String(++lastSmallId), items } } : {}), ...(comment ? { comment: commentOf(t, comment, false) } : {}),
+        ...(items.length > 0 ? { changelog: { id: change, items } } : {}), ...(comment ? { comment: { ...commentOf(t, comment, false), ...(cloud ? { body: webhookText(comment.text.adf) } : {}) } } : {}),
       })
       waiting.push({
         url: h.url, body,
@@ -1349,7 +1391,7 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
         t.resolution = resolution
       }
       if (c.text !== undefined) said('description', wiki(textOf(t)), wiki(c.text))
-      if (c.assignee !== undefined) said('assignee', t.assignee?.name ?? null, c.assignee?.name ?? null)
+      if (c.assignee !== undefined) said('assignee', t.assignee?.name ?? null, c.assignee?.name ?? null, [t.assignee, c.assignee].map((p) => (p ? (cloud ? p.accountId : p.key) : null)) as [string | null, string | null])
       if (c.priority !== undefined) said('priority', t.priority, c.priority)
       if (c.due !== undefined) said('duedate', t.due, c.due)
       if (c.labels !== undefined) said('labels', t.labels.join(' '), c.labels.join(' '))
@@ -1379,26 +1421,27 @@ export function createFakeJira(options: FakeJiraOptions = {}): FakeJira {
       wasBefore(t)
       const id = String(++lastSmallId)
       for (const f of c.files ?? []) t.files.push({ by, at, ...f, id: String(++lastSmallId), limit })
-      t.comments.push({ id, by, at, changedAt: at, text: typeof c.text === 'string' ? jiraText(...c.text.split('\n')) : c.text, limit, internal: c.internal ?? false, properties: new Map() })
+      t.comments.push({ id, by, changedBy: by, parent: c.answers ?? null, at, changedAt: at, text: typeof c.text === 'string' ? jiraText(...c.text.split('\n')) : c.text, limit, internal: c.internal ?? false, properties: new Map() })
       t.changedAt = Math.max(t.changedAt, at)
       tell('jira:issue_updated', t, by)
       tell('comment_created', t, by, [], t.comments.at(-1))
       return id
     },
-    changeComment(key, id, text) {
+    changeComment(key, id, text, by) {
       const t = ticketOf(key)
       const c = need(t.comments.find((x) => x.id === id), `comment ${id}`)
       c.text = typeof text === 'string' ? jiraText(...text.split('\n')) : text
+      c.changedBy = by ?? c.by
       c.changedAt = t.changedAt = now()
-      tell('jira:issue_updated', t, c.by)
-      tell('comment_updated', t, c.by)
+      tell('jira:issue_updated', t, c.changedBy)
+      tell('comment_updated', t, c.changedBy, [], c)
     },
     // Not documented: whether the ticket counts as changed then. Here it does not
     removeComment(key, id) {
       const t = ticketOf(key)
       const c = need(t.comments.find((x) => x.id === id), `comment ${id}`)
       t.comments = t.comments.filter((x) => x !== c)
-      tell('comment_deleted', t, c.by)
+      tell('comment_deleted', t, c.by, [], c)
     },
     attach(key, f) {
       const t = ticketOf(key)

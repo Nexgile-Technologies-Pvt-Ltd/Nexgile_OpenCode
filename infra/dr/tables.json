@@ -2370,5 +2370,20 @@
   },
   "environment_build_log": {
     "optional": true
+  },
+  "ticket_agent_comments": {
+    "optional": true
+  },
+  "ticket_agent_news": {
+    "optional": true
+  },
+  "ticket_agent_projects": {
+    "optional": true
+  },
+  "ticket_agent_runs": {
+    "optional": true
+  },
+  "ticket_agent_settings": {
+    "optional": true
   }
 }

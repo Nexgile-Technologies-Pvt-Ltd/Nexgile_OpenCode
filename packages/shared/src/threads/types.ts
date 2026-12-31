@@ -693,6 +693,9 @@ export const threadRecordSchema = z.object({
     waiting: z.array(z.object({ id: nonEmpty, text: z.string() })).optional().catch(undefined),
     /** The permission mode that the door asked for: it narrows what the workstream's threads do anyway. */
     permissionMode: z.enum(['safe', 'ask', 'guarded']).optional().catch(undefined),
+    /** DOR-7: the door shows the steps of its plan, which are its to-do list as it stands (`outsidePlanOf`). */
+    tellsPlan: z.boolean().optional().catch(undefined),
+    plan: z.array(z.object({ text: nonEmpty, state: z.enum(['waits', 'now', 'done']) })).optional().catch(undefined),
   }).optional().catch(undefined),
   /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the

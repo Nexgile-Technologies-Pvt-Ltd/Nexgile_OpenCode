@@ -26,6 +26,7 @@
 import { sqlState, type OrgTx } from '@nexgile/db'
 import type { KnowledgeConnectionProblem, PersonalDataPolicy, TrackerConnectionKind } from '@nexgile/platform-client'
 import { TRACKER_LIMITS } from '@nexgile/platform-client'
+import { noteGone } from '../automations/ticket-starts/news.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import { BusyProblem, ConnectionProblem } from '../knowledge/connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../knowledge/connections/service.ts'
@@ -301,6 +302,7 @@ export function createReadHandler(deps: TrackerReadDeps, options: ReadOptions = 
       lost()
       const gone = await inTx('gone', async (tx) => {
         const n = await markGone(tx, tracker.id, { after, until: next, ids, asked }, ctx.now())
+        if (n > 0) await noteGone(tx, tracker.id, ctx.now())
         await hold(tx, step, { gone: n, counted: ids.length })
         if (next !== null) await moveTo(tx, step, { phase: 'checking', after: next })
         return n

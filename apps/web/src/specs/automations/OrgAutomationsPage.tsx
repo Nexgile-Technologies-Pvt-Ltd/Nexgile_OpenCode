@@ -3,6 +3,8 @@
  * settings page): every member sees whether the organisation's automations run; Owners and Admins pause them (asked
  * once more inline, no browser dialog: new runs are skipped and queued or running ones canceled within a minute) and
  * resume them. While paused, every project's Automations pages show the banner, which links here.
+ *
+ * Below it: which tickets start the agent, for each project of a tracker that Specs follows (DOR-7, TicketStarts.tsx).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CirclePause, CirclePlay, Pause, Play, Zap } from 'lucide-react'
@@ -13,11 +15,14 @@ import type { AutomationsPause } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { pauseWords } from './model'
+import { TICKET_AGENTS_FLAG } from './ticket-starts-model'
+import { TicketStarts } from './TicketStarts'
 
 export interface OrgAutomationsViewProps {
   pause: AutomationsPause
@@ -181,10 +186,13 @@ export function OrgAutomationsPanel({ orgId, client }: { orgId: string; client: 
 export default function OrgAutomationsPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  // both are off by default: nothing of it shows before the platform said that they are on
+  const [hasAgents, canStart] = [useSetFlag(TICKET_AGENTS_FLAG, org.orgId), useSetFlag('cloud.start_outside', org.orgId)]
   return (
     <SettingsColumn>
       <SettingsPageHeading title={t('specs.automations.org.title')}>{t('specs.automations.org.intro')}</SettingsPageHeading>
       <OrgAutomationsPanel key={org.orgId} orgId={org.orgId} client={platform} />
+      {hasAgents && canStart && <TicketStarts key={`tickets:${org.orgId}`} orgId={org.orgId} orgSlug={org.slug} client={platform} />}
     </SettingsColumn>
   )
 }

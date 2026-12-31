@@ -2469,6 +2469,14 @@ The base tables:
   expert who has no account (`expert_name`, and `expert_key` to know them again), `rule_sample_grades` also the file, how sure the expert is and a remark, `rule_checks` who brought
   the verdict, `feature_rules` whose verdict confirmed the rule. The files go with their sample, and one that was not taken over can be deleted with every name in it. `0693`
   builds the indexes on the tables that were there, concurrently. Expand only.
+- `0694_cowork_thread_plan.sql` (DOR-7, [agents in tickets](agents-in-tickets.md)) adds `cowork_threads.plan`: the steps of a thread, as its runner told
+  them last, for the comment of a ticket that changes while the agent works; and `is_settled`, that its runner has put it away because nothing of it is
+  left to look at. Expand only.
+- `0695_ticket_agents.sql` (DOR-7) adds five tables on the tenant convention: `ticket_agent_settings`, what the agent writes into tickets;
+  `ticket_agent_projects`, which tickets of a followed project start it and who may do that; `ticket_agent_news`, what a webhook said of a ticket, by ids,
+  once for each change (`unique (org_id, address, kind, change_id)`); `ticket_agent_runs`, an agent at work on a ticket, one for each ticket at a time
+  (the index `ticket_agent_runs_one_idx`); and `ticket_agent_comments`, its own comments. All of it goes with the project of the tracker, a run also
+  with its thread. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

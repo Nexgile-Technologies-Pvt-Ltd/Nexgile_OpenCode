@@ -57,7 +57,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { builtinSkillsDir } from '@nexgile/shared/skills'
 import { getSessionPath as sessionFolderOf, loadSession as readStoredSession, type StoredSession } from '@nexgile/shared/sessions'
 import { PREVIEW_COMMENTS_KEPT, withPreviewLink } from '@nexgile/shared/threads/previews'
-import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText } from '@nexgile/shared/threads/outside'
+import { isHeldFrom, isOutsideHeld, OUTSIDE_MESSAGES_KEPT, outsideAddedToTask, outsideHeldWords, outsideMessageText, outsidePlanOf } from '@nexgile/shared/threads/outside'
 import { CodedError, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { ONLY_OWNERS_RAISE } from '../handlers/task-limit-rights'
 import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
@@ -3724,6 +3724,7 @@ export class ThreadRunner {
     if (event?.type === 'tool_start' && !event.parentToolUseId) {
       this.countStep(sessionId, live)
       if (this.sentAgain.delete(sessionId)) this.requestAnswered(live)
+      if (event.toolName === 'TodoWrite') this.planWritten(live, event.input)
     }
     // What the request cost is counted while this event is handled, right after its announcement
     if (event?.type === 'usage_update') queueMicrotask(() => this.stopAtBudget(sessionId, event))
@@ -3753,6 +3754,22 @@ export class ThreadRunner {
       return
     }
     this.patch(project, live.threadId, th => { th.retry = undefined })
+    this.host.changed(live.workspaceId, live.projectId)
+  }
+
+  /** DOR-7: the to-do list of a thread whose door shows the steps of its plan goes to that door with the thread's next change. */
+  private planWritten(live: ThreadSession, input: Record<string, unknown> | undefined): void {
+    const plan = outsidePlanOf(input)
+    if (!plan) return
+    let project: LoadedProject
+    try {
+      project = this.resolve(live.workspaceId, live.projectId)
+      const { outside } = this.threadOf(project, live.threadId)
+      if (!outside?.tellsPlan || JSON.stringify(outside.plan ?? []) === JSON.stringify(plan)) return
+    } catch {
+      return
+    }
+    this.patch(project, live.threadId, th => { if (th.outside) th.outside.plan = plan })
     this.host.changed(live.workspaceId, live.projectId)
   }
 

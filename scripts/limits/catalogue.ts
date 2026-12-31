@@ -837,6 +837,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themeVerdicts.*', 'FDB-1'],
   ['specs.themeAnswers.*', 'FDB-2'],
   ['specs.automations.*', 'SAG-04'],
+  ['ticketStarts.*', 'DOR-7'],
   ['specs.templates.*', 'DOC-5'],
   ['specs.terms.*', 'DSI-4'],
   ['specs.pastVersions.*', 'JSY-5'],

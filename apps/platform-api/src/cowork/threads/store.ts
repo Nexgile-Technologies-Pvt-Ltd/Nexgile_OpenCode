@@ -13,6 +13,7 @@ import {
   type CoworkThreadDoor,
   type CoworkThreadError,
   type CoworkThreadPermissionMode,
+  type CoworkThreadPlanStep,
   type CoworkThreadPullRequest,
   type CoworkThreadQuestion,
   type CoworkThreadState,
@@ -56,6 +57,8 @@ export interface ThreadRow {
   pause: WorkItemWaitReason | null
   question: CoworkThreadQuestion | null
   report: string | null
+  /** The agent's plan; only of a thread whose door shows it (`PLAN_DOORS`). */
+  plan: CoworkThreadPlanStep[] | null
   errorCode: CoworkThreadError | null
   errorMessage: string | null
   runnerProjectId: string | null
@@ -69,6 +72,8 @@ export interface ThreadRow {
   workJob: string | null
   workJobAt: Date | null
   isFollowed: boolean
+  /** Its runner has put it away: nothing of it is left to look at, so no pull request comes any more. */
+  isSettled: boolean
   version: number
   lastEventAt: Date | null
   heardAt: Date | null
@@ -89,11 +94,11 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   t.acts_for as "actsFor", u.display_name as "actsForName", t.door, t.door_key as "doorKey", t.is_service as "isService", t.token_id as "tokenId",
   t.from_name as "fromName", t.from_url as "fromUrl", t.title, t.workspace_choice as "workspaceChoice", t.permission_mode as "permissionMode",
   t.open_pull_request as "openPullRequest", t.base_branch as "baseBranch", t.sources, t.budget_usd::float8 as "budgetUsd", t.spent_usd::float8 as "spentUsd",
-  t.state, t.state_at as "stateAt", t.waits_for as "waitsFor", t.pause, t.question, t.report, t.error_code as "errorCode", t.error_message as "errorMessage",
+  t.state, t.state_at as "stateAt", t.waits_for as "waitsFor", t.pause, t.question, t.report, t.plan, t.error_code as "errorCode", t.error_message as "errorMessage",
   t.runner_project_id as "runnerProjectId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId", t.branch,
   case when t.pr_url is null then null else json_build_object('url', t.pr_url, 'number', t.pr_number, 'state', coalesce(t.pr_state, 'open'), 'checks', coalesce(t.pr_checks, 'none')) end as "pullRequest",
   t.stopped_by as "stoppedBy", su.display_name as "stoppedByName", t.stop_asked_at as "stopAskedAt", t.work_job as "workJob", t.work_job_at as "workJobAt",
-  t.is_followed as "isFollowed", t.version, t.last_event_at as "lastEventAt", t.heard_at as "heardAt", t.created_at as "createdAt", t.started_at as "startedAt", t.ended_at as "endedAt", t.updated_at as "updatedAt"`
+  t.is_followed as "isFollowed", t.is_settled as "isSettled", t.version, t.last_event_at as "lastEventAt", t.heard_at as "heardAt", t.created_at as "createdAt", t.started_at as "startedAt", t.ended_at as "endedAt", t.updated_at as "updatedAt"`
 
 const FROM = (tx: OrgTx) => tx.fragment`
   cowork_threads t
@@ -149,14 +154,14 @@ export async function insertThread(tx: OrgTx, t: NewThread, at: Date): Promise<T
 export type ThreadPatch = Partial<
   Pick<
     ThreadRow,
-    | 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'errorCode' | 'errorMessage' | 'runnerProjectId' | 'runnerProjectSlug' | 'runnerThreadId' | 'branch' | 'pullRequest'
-    | 'budgetUsd' | 'spentUsd' | 'stoppedBy' | 'stopAskedAt' | 'workJob' | 'workJobAt' | 'isFollowed' | 'lastEventAt' | 'heardAt' | 'startedAt'
+    | 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'plan' | 'errorCode' | 'errorMessage' | 'runnerProjectId' | 'runnerProjectSlug' | 'runnerThreadId' | 'branch' | 'pullRequest'
+    | 'budgetUsd' | 'spentUsd' | 'stoppedBy' | 'stopAskedAt' | 'workJob' | 'workJobAt' | 'isFollowed' | 'isSettled' | 'lastEventAt' | 'heardAt' | 'startedAt'
   >
 >
 
 /** What a caller sees of a row: two rows with the same words need no new version. */
 const seen = (r: ThreadRow): string =>
-  JSON.stringify([r.state, r.waitsFor, r.pause, r.question, r.report, r.errorCode, r.errorMessage, r.branch, r.pullRequest, r.budgetUsd, r.spentUsd, r.stoppedBy, r.runnerThreadId, r.startedAt])
+  JSON.stringify([r.state, r.waitsFor, r.pause, r.question, r.report, r.plan, r.errorCode, r.errorMessage, r.branch, r.pullRequest, r.budgetUsd, r.spentUsd, r.stoppedBy, r.runnerThreadId, r.startedAt])
 
 /** The change of a locked row. `state` with the same value again keeps its time. */
 export async function saveThread(tx: OrgTx, before: ThreadRow, patch: ThreadPatch, at: Date): Promise<ThreadRow> {
@@ -167,11 +172,11 @@ export async function saveThread(tx: OrgTx, before: ThreadRow, patch: ThreadPatc
   await tx.named('cowork.threads.save')`
     update cowork_threads set
       state = ${next.state}, state_at = ${moved ? at : before.stateAt}, ended_at = ${ended ? (moved || !before.endedAt ? at : before.endedAt) : null},
-      waits_for = ${next.waitsFor}, pause = ${next.pause}, question = ${next.question}::jsonb, report = ${next.report}, error_code = ${next.errorCode}, error_message = ${next.errorMessage},
+      waits_for = ${next.waitsFor}, pause = ${next.pause}, question = ${next.question}::jsonb, report = ${next.report}, plan = ${next.plan}::jsonb, error_code = ${next.errorCode}, error_message = ${next.errorMessage},
       runner_project_id = ${next.runnerProjectId}, runner_project_slug = ${next.runnerProjectSlug}, runner_thread_id = ${next.runnerThreadId}, branch = ${next.branch},
       pr_url = ${next.pullRequest?.url ?? null}, pr_number = ${next.pullRequest?.number ?? null}, pr_state = ${next.pullRequest?.state ?? null}, pr_checks = ${next.pullRequest?.checks ?? null},
       budget_usd = ${next.budgetUsd}, spent_usd = ${next.spentUsd}, stopped_by = ${next.stoppedBy}, stop_asked_at = ${next.stopAskedAt}, work_job = ${next.workJob}, work_job_at = ${next.workJobAt},
-      is_followed = ${next.isFollowed}, last_event_at = ${next.lastEventAt}, heard_at = ${next.heardAt}, started_at = ${next.startedAt}, version = ${version}, updated_at = ${at}
+      is_followed = ${next.isFollowed}, is_settled = ${next.isSettled}, last_event_at = ${next.lastEventAt}, heard_at = ${next.heardAt}, started_at = ${next.startedAt}, version = ${version}, updated_at = ${at}
     where id = ${before.id} and org_id = ${tx.orgId}`
   if (moved) {
     await tx.named('cowork.threads.next_state')`

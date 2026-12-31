@@ -229,6 +229,7 @@ import { SPECS_THEME_VERDICT_ROUTES } from './schemas/specs-theme-verdicts.ts'
 import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
+import { TICKET_START_ROUTES } from './schemas/ticket-starts.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
 import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
@@ -272,6 +273,7 @@ export const ROUTES = {
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
+  ...TICKET_START_ROUTES,
   ...ENVIRONMENT_ROUTES,
   ...CONTAINERS_ROUTES,
   ...THREAD_MACHINE_ROUTES,

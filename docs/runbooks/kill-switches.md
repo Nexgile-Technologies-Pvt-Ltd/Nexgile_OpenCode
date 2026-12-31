@@ -169,6 +169,20 @@ Work in Cowork that starts outside the app: the API, other AI tools, chat progra
   at most.
 - **Back on**: `bun run admin flags set cloud.task_starts --enabled true --allow-org <slug> …`; the same addresses work again.
 
+### cloud.ticket_agents
+
+- **For one organisation**: `set cloud.ticket_agents --enabled true --allow-org <slug>`. It needs `cloud.start_outside` too, and is
+  off as well where `cloud.ai`, `specs.trackers`, `specs.tracker_sync` or `specs.tracker_sending` is.
+- **When to take it away**: agents write into tickets what nobody wants there, tickets start more work than they should, or a tracker
+  is harmed by the comments. For one project it is enough that an owner or admin of the organisation switches **Assigned** and
+  **Mentioned** off ([Agents in tickets](../cloud/agents-in-tickets.md)).
+- **Command**: `bun run admin flags set cloud.ticket_agents --remove-allow-org <slug> …`, or `bun run admin flags kill cloud.ticket_agents …` for all.
+- **What people see**: the page Automations of the organisation has no part "Starts from a ticket". Nothing answers a ticket that is
+  assigned to the agent, and nobody is told so there.
+- **What keeps working**: the label "build-it"; agents that work on a ticket go on, stop when it is closed or taken away, and write
+  their report. To stop those too, stop their threads, or use `cloud.tasks.start`.
+- **Back on**: `bun run admin flags set cloud.ticket_agents --enabled true --allow-org <slug> …`; the settings are as they were.
+
 ### cloud.browser_tool
 
 - **When**: the agent's browser is used for abuse, or Chromium in the runner is crashing or leaking.

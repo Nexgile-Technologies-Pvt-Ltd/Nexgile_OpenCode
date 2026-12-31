@@ -64,6 +64,7 @@ import {
   AUTOMATION_LIMITS,
   AUTOMATION_PAUSED_REASONS,
   AUTOMATION_RUN_STATUSES,
+  AUTOMATION_LABEL_STARTER_ROLES,
   AUTOMATION_SKIP_REASONS,
   AUTOMATION_TRIGGER_TYPES,
   RecommendedEntryId,
@@ -562,6 +563,8 @@ const CoworkThreadDetails = z.strictObject({
   spentUsd: z.number().min(0).max(100_000_000).optional(),
   /** A token of the organisation asked for it, on behalf of the person who made the token. */
   service: z.literal(true).optional(),
+  /** Of a message whose writer does not work in the workspace: the person of the thread, with whose rights it goes on. */
+  inTheNameOf: Uuid.optional(),
   errorCode: Code.optional(),
 })
 /** SPC-06: what a version name event says about it: ids, the version's kind and revision, and the name's length (never the name). */
@@ -5804,6 +5807,13 @@ export const AUDIT_ACTIONS = {
       'JSY-2: a person changed how work items and the tickets of a project of the tracker are kept in step: whether they are (`on`), the fields that the tracker sets and those that are set here and sent, how many names of priorities and how many statuses got a meaning, for how many accounts of Jira it was said who they are, and whether new tickets become work items by themselves.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', on: true, set_by_jira: ['assignee'], set_here: ['status'], priorities: 1, people: 12, statuses: 2, new_tickets: false },
   },
+  'specs.tracker.agent_starts_changed': {
+    targetType: 'tracker_project',
+    details: z.strictObject({ project_id: Uuid, assigned: z.boolean(), mentioned: z.boolean(), roles: z.array(z.enum(AUTOMATION_LABEL_STARTER_ROLES)), people: Count, repository_id: Uuid.nullable() }),
+    description:
+      'DOR-7: an owner or admin changed which tickets of a project of the tracker give an agent work: those that are assigned to it, comments that mention it, for which roles of the project and how many people by name, and the repository in which it works (null: the usual one).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', assigned: true, mentioned: true, roles: ['owner', 'admin', 'editor'], people: 0, repository_id: null },
+  },
   'specs.tracker.sending_started': {
     targetType: 'tracker_project',
     details: z.strictObject({ project_id: Uuid, set_here: TicketFields, new_access: z.boolean(), expires_at: z.iso.datetime().nullable() }),
@@ -7657,6 +7667,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({}),
     description: "An owner or admin pressed Resume: the organisation's automations run again on their next trigger.",
     sample: {},
+  },
+  'automations.ticket_writing_changed': {
+    targetType: ORG,
+    details: z.strictObject({ status: z.boolean(), questions: z.boolean(), report: z.boolean() }),
+    description: 'DOR-7: an owner or admin changed what an agent writes into the ticket that it works on: the comment that changes while it works, its questions, and its report at the end.',
+    sample: { status: true, questions: true, report: true },
   },
   'automations.run_finished': {
     targetType: 'automation_run',
