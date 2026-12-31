@@ -323,3 +323,23 @@ for (const [name, open] of Object.entries(LOOKS)) {
     await fits(page)
   })
 }
+
+test('with 1,000 documents without a day, the page says that none has one, and stands there within a second', async ({ page, context, bench }) => {
+  const id = `r${crypto.randomUUID().slice(0, 8)}`
+  await bench.tell('largeBase', { area: BASE_AREA, id, count: 1000 })
+  await bench.signInAs(context, 'Ada Admin', { [BASE_AREA]: ['administrator'] })
+  const settings = `${bench.address}/api/v1/areas/${BASE_AREA}/knowledge-bases/${id}/settings`
+  const { seen } = await (await page.request.get(settings)).json()
+  expect((await page.request.patch(settings, { headers: { origin: new URL(bench.address).origin }, data: { age: YEAR, seen } })).status()).toBe(200)
+  const times: number[] = []
+  for (let i = 0; i < 20; i++) {
+    const from = Date.now()
+    await page.goto(`${bench.address}/areas/${BASE_AREA}/knowledge-bases/${id}/test`)
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', /^After 400 days half as much/)
+    await expect(main(page).getByText('No document has such a day, so all count alike.')).toBeVisible()
+    times.push(Date.now() - from)
+  }
+  const [p50, p95] = [9, 18].map((at) => times.toSorted((a, b) => a - b)[at]!)
+  console.log(`the test of a search in a base with 1,000 documents: p50 ${p50} ms, p95 ${p95} ms`)
+  expect(p95).toBeLessThan(1000)
+})

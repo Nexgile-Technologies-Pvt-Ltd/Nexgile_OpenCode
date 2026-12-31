@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { serverHasVector } from '@nexgile/db/src/testing.ts'
 import { systemClock } from '../../clock/index.ts'
 import { makeSearchIndexes } from '../../store/vector-indexes.ts'
-import { addShelfModel, addVectors, endSearchWork, partsWithoutVector, takeSearchWork, takeShelf } from '../../store/index.ts'
+import { addShelfModel, addVectors, endSearchWork, hiding, partsWithoutVector, takeSearchWork, takeShelf } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { madeUpMeaning, madeUpModels, madeUpVectorModel, randomFrom } from '../../testing/index.ts'
 import { DocumentSearch, type HowAge, type HowToOrder, putDocument, type SearchQuestion } from '../index.ts'
@@ -27,12 +27,13 @@ interface Written {
   changed?: string
   made?: string
   fields?: Record<string, string[]>
+  class?: 'protected'
 }
 async function shelve(ownerName: string, documents: readonly Written[]): Promise<SearchQuestion['shelf']> {
   await t.store.inArea('finance', async (tx) => {
     const { id } = (await takeShelf(tx, 'release', ownerName, { id: Bun.randomUUIDv7(), at }))!
-    for (const { name, text, changed, made, fields = {} } of documents)
-      await putDocument(tx, id, { name, title: `Page ${name}`, about: { ...(changed && { changedAt: changed }), ...(made && { madeAt: made }) }, parts: [text].flat().map((one) => ({ place: '', text: one })) }, at, { fields })
+    for (const { name, text, changed, made, fields = {}, class: ofClass } of documents)
+      await putDocument(tx, id, { name, title: `Page ${name}`, about: { ...(changed && { changedAt: changed }), ...(made && { madeAt: made }) }, parts: [text].flat().map((one) => ({ place: '', text: one })) }, at, { fields, class: ofClass ?? null })
     await addShelfModel(tx, id, { model: model.name, uses: {} }, at)
     for (;;) {
       const work = await takeSearchWork(tx, model.name, 'a test', at, new Date(at.getTime() + 1000))
@@ -167,6 +168,14 @@ function tests(place: string): void {
     expect(got.parts.map(({ of, alsoIn, aged }) => [of.name, alsoIn.map(({ name }) => name), Number(aged!.weight.toFixed(2))])).toEqual([['b', ['a'], 1], ['c', [], 0.31]])
   })
 
+  test('a newer one with a class that somebody may not see is not there for them, and its day is told by no other one with the same text', async () => {
+    const shelf = await shelve(`classes ${place}`, [...PRICES.slice(0, 1), { ...PRICES[1]!, class: 'protected' }, { name: 'copy', text: PRICES[0]!.text, changed: '2026-12-30T08:00:00.000Z', class: 'protected' }])
+    // a class is looked for in each document before anybody sees it who may not see everything
+    await owner`update search_documents set class_looked = true where area_id = 'finance'`
+    const asked = () => ask(shelf, 'What is the price of a lamp?', { age: AGE })
+    expect(names(await asked())).toContain('new')
+    expect(told(await hiding('finance', ['protected'], asked))).toEqual([['old', '2024-01-10', 0.3]])
+  })
   test('where nine of ten are old and fit better, the new one is found all the same', async () => {
     const old = Array.from({ length: 700 }, (_, i): Written => ({ name: `old ${i}`, text: `The price of a lamp is ${i} euros.`, changed: '2018-01-01T00:00:00.000Z' }))
     const shelf = await shelve(`many ${place}`, [...old, { name: 'new', text: 'A lamp now has the price of 45 euros, in each shop of the company and also for whoever orders it by telephone.', changed: '2026-12-30T00:00:00.000Z' }])
