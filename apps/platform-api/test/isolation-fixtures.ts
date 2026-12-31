@@ -676,6 +676,17 @@ async function aThreadMachine(ctx: TwoOrgContext): Promise<{ wsId: string; name:
   return { wsId: ws.id, name: ws.name, id, threadId }
 }
 
+/** A workspace of organisation A whose Docker ran, with a machine that cannot have it any more. */
+async function aUsedContainers(ctx: TwoOrgContext): Promise<string> {
+  const { id } = await aWorkspace(ctx)
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`insert into workspace_containers (workspace_id, org_id, can, reason, told_at) values (${id}, ${ctx.orgA.id}, false, 'Only this organisation has this reason.', ${now})`
+  await ctx.world.t.admin`
+    insert into workspace_container_days (org_id, workspace_id, day, seconds, memory_bytes, disk_bytes, packages, packages_bytes)
+    values (${ctx.orgA.id}, ${id}, ${now.toISOString().slice(0, 10)}::date, 600, 1000, 2000, 1, 3000)`
+  return id
+}
+
 /** The fixture of a route of one such machine. */
 const threadMachine = (body?: object): IsolationFixture => ({
   setup: async (ctx) => {
@@ -7429,6 +7440,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'push.arrived': { exempt: 'public: only the token of a message, signed for one device, says anything, and the answer says nothing (notifications/push/__tests__/devices.integration.ts)' },
   'orgs.push.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.containers.get': { setup: async (ctx) => { await aUsedContainers(ctx); return { input: { params: { orgId: A(ctx) } }, ids: ['Only this organisation has this reason.'] } } },
+  'orgs.containers.set': { setup: async (ctx) => { await aUsedContainers(ctx); return { input: { params: { orgId: A(ctx) }, body: { isOn: true, memoryMb: 4096, diskGb: 20, version: 0 } }, ids: ['Only this organisation has this reason.'] } } },
   'orgs.push.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { shows: 'waits' } }, ids: [] }) },
   // A message of A's owner by B's members: 404, also under B's organisation with A's message.
   'orgs.pushMessages.answer': {
@@ -7573,6 +7586,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
         insert into runner_instances (id, org_id, workspace_id, image, resource_class, started_at, stopped_at, created_at)
         values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${m.id}, 'fake', 'small', ${new Date(now - 60_000)}, ${new Date(now)}, ${new Date(now - 60_000)})`
       return { input: { params: { orgId: A(ctx) }, query: {} }, ids: [m.id, m.wsId, m.name] }
+    },
+  },
+  'usage.containers': {
+    setup: async (ctx) => {
+      const id = await aUsedContainers(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: {} }, ids: [id] }
     },
   },
   'usage.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: usageDay(ctx, -1), to: usageDay(ctx, 1) } }, ids: [await aUsageRow(ctx)] }) },

@@ -246,6 +246,7 @@ const EXPECTED_CHANNELS: string[] = [
   'codebaseIndex:status',
   'containers:add-packages',
   'containers:remove-packages',
+  'containers:reset-packages',
   'containers:reset',
   'containers:set-on',
   'containers:state',

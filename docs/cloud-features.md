@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1010 channels.
+1011 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 801 | 0 |
+| Served by runner | 802 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1589,7 +1589,7 @@ Works in the cloud:
 
 ### containers
 
-6 channels: 6 work.
+7 channels: 7 work.
 
 Works in the cloud:
 
@@ -1600,6 +1600,7 @@ Works in the cloud:
 | `containers:reset` | Served by runner | editor and up | Deletes all images, containers and volumes of the workspace. |
 | `containers:add-packages` | Served by runner | editor and up | Installs system packages for every command of the workspace, as `apt-get install` does there. |
 | `containers:remove-packages` | Served by runner | editor and up | Removes system packages that were added. |
+| `containers:reset-packages` | Served by runner | editor and up | Takes all system packages that were added away: the system is the image's again. |
 | `containers:state-changed` | Served by runner | sent to clients | To every client of the runner: Docker started, ended or uses more, or the system packages changed. |
 
 ### browserCookies

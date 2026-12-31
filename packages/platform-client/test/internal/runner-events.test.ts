@@ -71,6 +71,8 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   },
   'task_limits.reached': { taskId: 'a1b2c3', kind: 'skipped', why: 'skipped', by: 'hour', count: 47, until: '2026-12-31T15:00:00.000Z' },
   'task_limits.changed': { taskId: 'a1b2c3', change: 'raised', limits: { runUsd: 2, perHour: 12, perDay: 40, monthUsd: 90, atOnce: 2, offAfter: 100, whenFull: 'skip' } },
+  'containers.used': { can: true, seconds: 600, memoryBytes: 734_003_200, diskBytes: 3_328_599_654, packages: 2, packagesBytes: 48_234_496 },
+  'containers.changed': { change: 'packages_added', packages: ['libvips42', 'postgresql-client'], count: 2 },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({

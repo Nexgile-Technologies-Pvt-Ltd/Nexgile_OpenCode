@@ -27,6 +27,7 @@ import { createLocalJWKSet, jwtVerify } from 'jose'
 import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat } from '@nexgile/platform-client/internal'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
+import { changeFlag } from '../src/flags/store.ts'
 import { dbAuthorizer } from '../src/authz/authorize.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
@@ -696,6 +697,32 @@ describe('heartbeats', () => {
     // The protector key id answered is the workspace's current one, and a secret change moves secretsVersion.
     const keyId = res.body.protectorKeyId
     expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.protectorKeyId).toBe(keyId)
+  })
+
+  test('Docker (MCH-5): with the switch on, the register answer and every heartbeat say what the organisation set, and nothing without it', async () => {
+    const before = await running()
+    expect(before.answer.containers).toBeUndefined()
+    const flag = async (rules: { enabled: boolean; allowOrgs?: string[] }) => {
+      await changeFlag(w.t.db, 'cloud.containers', () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'MCH-5 test' })
+      await app.deps.flags.refresh()
+    }
+    try {
+      await flag({ enabled: true, allowOrgs: [A()] })
+      expect((await rc('POST', 'heartbeat', before.session, heartbeatBody())).body.containers).toEqual({ isOn: true, memoryMb: 2048, diskGb: 8 })
+      const set = await app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${A()}/settings/containers`, { isOn: true, memoryMb: 4096, diskGb: 20, version: 0 })
+      expect(set.status).toBe(200)
+      const r = await running()
+      expect(r.answer.containers).toEqual({ isOn: true, memoryMb: 4096, diskGb: 20 })
+      await app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${A()}/settings/containers`, { isOn: false, memoryMb: 4096, diskGb: 20, version: 1 })
+      expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.containers).toEqual({ isOn: false, memoryMb: 4096, diskGb: 20 })
+      const other = await running(B())
+      expect(other.answer.containers).toBeUndefined()
+      expect((await rc('POST', 'heartbeat', other.session, heartbeatBody())).body.containers).toBeUndefined()
+      await flag({ enabled: false })
+      expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.containers).toBeUndefined()
+    } finally {
+      await flag({ enabled: false })
+    }
   })
 
   test('secretsVersion changes when a secret of the workspace changes', async () => {

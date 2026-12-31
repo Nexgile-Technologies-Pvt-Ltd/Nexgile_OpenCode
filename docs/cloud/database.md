@@ -2454,6 +2454,10 @@ The base tables:
   Expand only: a new table.
 - `0686_recovery_run_left_out.sql` (WHL-6, [the start of a run](../specs/recovery-runs.md#the-start)) adds `left_out` to `recovery_runs`: the files and the sources of Knowledge that
   none of its agents reads, because the person who started it said so. Expand only: a column that may be empty.
+- `0687_containers.sql` (MCH-5, [Docker in a workspace](docker-in-a-workspace.md)) adds three tables on the tenant convention: `org_containers`, whether the
+  workspaces of an organisation have Docker and what it may use, with no row while nobody changed the usual; `workspace_containers`, whether the machine of a
+  workspace can have it, as the runner said last; and `workspace_container_days`, for how long Docker ran in a workspace on a day and the most that it took of
+  the memory and the disk, kept for 25 months. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

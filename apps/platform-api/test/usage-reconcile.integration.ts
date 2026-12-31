@@ -96,7 +96,7 @@ describe('usage.reconcile', () => {
 
 describe('retention', () => {
   test('events after 400 days, rollups after 25 months, notices after 13 months go (12,000 each, in batches); newer rows stay', async () => {
-    const { org: o } = await org()
+    const { org: o, owner } = await org()
     const now = new Date(w.clock.now)
     const ago = (ms: number) => new Date(now.getTime() - ms)
     const monthsAgo = (m: number, plusDays = 0) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - m, now.getUTCDate() + plusDays))
@@ -118,14 +118,21 @@ describe('retention', () => {
     await w.t.admin`
       insert into quota_notices (org_id, period_start, limit_key, threshold, sent_at)
       select ${o.id}, date '2020-01-01' + g, 'ai.cost_estimate_microusd.monthly', 80, ${monthsAgo(13, 1)} from generate_series(1, 10) g`
+    const workspace = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+      values (${workspace}, ${o.id}, 'Docker', ${owner.userId}, 'interactive', 'stopped', 'stopped', ${now}, 'fake', ${now})`
+    await w.t.admin`
+      insert into workspace_container_days (org_id, workspace_id, day, seconds, memory_bytes, disk_bytes, packages, packages_bytes)
+      select ${o.id}, ${workspace}, ${dayOf(monthsAgo(25, 1))}::date - g, 60, 0, 0, 0, 0 from generate_series(0, 6001) g`
     const r = await runUsageRetention(w.t.db, now)
-    expect(r).toEqual({ events: 12000, daily: 12000, notices: 12000, spend: 0 })
+    expect(r).toEqual({ events: 12000, daily: 12000, containers: 6000, notices: 12000, spend: 0 })
     const left = await w.t.admin`select
       (select count(*)::int from usage_events where org_id = ${o.id}) as events,
       (select count(*)::int from usage_daily where org_id = ${o.id}) as daily,
       (select count(*)::int from quota_notices where org_id = ${o.id}) as notices`
     expect(left[0]).toEqual({ events: 10, daily: 10, notices: 10 })
-    expect(await runUsageRetention(w.t.db, now)).toEqual({ events: 0, daily: 0, notices: 0, spend: 0 })
+    expect(await runUsageRetention(w.t.db, now)).toEqual({ events: 0, daily: 0, containers: 0, notices: 0, spend: 0 })
   }, 120_000)
 })
 

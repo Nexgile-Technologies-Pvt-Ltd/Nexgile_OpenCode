@@ -919,7 +919,7 @@ if (sandboxForced) {
     { SCREEN_SOCKET_DIR, ScreenServer },
     { SCREEN_FEATURE },
     { cgroupLimitMb },
-    { WorkspaceMachine },
+    { WITHOUT_PLATFORM, WorkspaceMachine },
     { RUNNER_DOCKER_FOLDER, dockerDiskFolder, dockerFiles },
     { systemFolder },
   ] = await Promise.all([
@@ -1026,7 +1026,13 @@ if (sandboxForced) {
   machine = new WorkspaceMachine({
     launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot,
     memoryMb: cgroupLimitMb(), commandNproc: limits.nproc, extraCertificates: process.env.NODE_EXTRA_CA_CERTS,
-    hasPlatform: platformApi !== null, timeScale: cfg.timeScale,
+    offer: session ? session.registration.containers : WITHOUT_PLATFORM, timeScale: cfg.timeScale,
+    tell: session
+      ? (event) => {
+        enqueueRunnerEvents([event])
+        eventsFlusher?.kick()
+      }
+      : null,
   })
   await machine.prepare()
 }

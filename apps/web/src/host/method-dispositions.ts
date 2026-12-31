@@ -208,6 +208,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'containers.reset': RUNNER,
   'containers.addPackages': RUNNER,
   'containers.removePackages': RUNNER,
+  'containers.resetPackages': RUNNER,
   'containers.onStateChanged': RUNNER,
   // browser-settings (15)
   'browserSettings.get': RUNNER,

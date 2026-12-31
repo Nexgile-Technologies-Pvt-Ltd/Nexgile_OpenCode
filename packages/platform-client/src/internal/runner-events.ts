@@ -7,7 +7,8 @@
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
- * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`.
+ * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`; MCH-5
+ * `containers.used` and `containers.changed`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -374,6 +375,36 @@ export const TaskLimitsChangedData = z.strictObject({
   }),
 })
 
+/**
+ * MCH-5: what Docker and the system packages of the workspace used since the last such event: at a start when there is something new, every ten
+ * minutes while Docker runs, and when it ends. `can`: whether this machine can have Docker, and `reason` why not.
+ */
+export const ContainersUsedData = z.strictObject({
+  can: z.boolean(),
+  reason: z.string().min(1).max(500).optional(),
+  /** For how long Docker ran since then. */
+  seconds: z.number().int().min(0).max(31 * 86_400),
+  /** The most memory that Docker with its containers used since then. */
+  memoryBytes: z.number().int().min(0),
+  /** What images, containers and volumes take of the disk. */
+  diskBytes: z.number().int().min(0),
+  packages: z.number().int().min(0).max(100_000),
+  packagesBytes: z.number().int().min(0),
+})
+
+/** The most packages that one event names; `count` counts them all. */
+export const CONTAINERS_CHANGED_NAMES_MAX = 30
+
+/**
+ * MCH-5: a person turned Docker off or on in the workspace, deleted what it keeps, or added or removed system packages in the settings of a
+ * project; the event's `userId` is the person. Audit row `workspace.containers_changed`. What a command does (`apt-get install`) is not in it.
+ */
+export const ContainersChangedData = z.strictObject({
+  change: z.enum(['docker_on', 'docker_off', 'docker_reset', 'packages_added', 'packages_removed', 'packages_reset']),
+  packages: z.array(z.string().min(1).max(200)).max(CONTAINERS_CHANGED_NAMES_MAX).optional(),
+  count: z.number().int().min(1).optional(),
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -406,6 +437,8 @@ export const RUNNER_EVENT_TYPES = {
   'task_start.changed': TaskStartChangedData,
   'task_limits.reached': TaskLimitsReachedData,
   'task_limits.changed': TaskLimitsChangedData,
+  'containers.used': ContainersUsedData,
+  'containers.changed': ContainersChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

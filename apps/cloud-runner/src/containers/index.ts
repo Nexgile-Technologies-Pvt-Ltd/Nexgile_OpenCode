@@ -2,17 +2,17 @@
  * What the runner has of MCH-5: Docker in the workspace (`containers.ts`) and its system packages (`../system/packages.ts`), as
  * `index.ts` puts them together, and the host of the channels `containers` (`@nexgile/server-core/handlers/rpc/containers`).
  */
-import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RunnerContainers } from '@nexgile/platform-client/internal'
 import type { InboundSocket } from '@nexgile/server-core/dev-servers/port-router'
 import type { IContainersHost } from '@nexgile/server-core/handlers'
 import { CONTAINERS_LIMITS, type WorkspaceMachineState } from '@nexgile/shared/protocol'
 import type { CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
-import { logEvent } from '../log.ts'
+import type { RunnerEventEntry } from '../events-outbox.ts'
 import { CONTAINERS_MESSAGES, WorkspaceContainers, type WorkspaceContainersOptions } from './containers.ts'
 import { SystemPackages, systemFolder, type SystemPackagesOptions } from '../system/packages.ts'
 import { dockerDiskFolder, engineInstalled, RUNNER_DOCKER_FOLDER } from './folder.ts'
+import { ContainersUse } from './use.ts'
 
 export interface WorkspaceMachineOptions {
   launch: CommandLauncher
@@ -23,15 +23,18 @@ export interface WorkspaceMachineOptions {
   memoryMb: number | null
   commandNproc: number | null
   extraCertificates: string | undefined
-  /** Without a platform (a development runner) nobody says what is on: it is. */
-  hasPlatform: boolean
+  /** What the platform said when the runner registered: the first command has it already. Undefined: the organisation has no Docker in workspaces. */
+  offer: RunnerContainers | undefined
+  /** To the platform; null without one. */
+  tell: ((event: RunnerEventEntry) => void) | null
   timeScale: number
   /** For the tests. */
   containers?: Partial<WorkspaceContainersOptions>
   packages?: Partial<SystemPackagesOptions>
 }
 
-const WITHOUT_PLATFORM: RunnerContainers = { isOn: true, memoryMb: CONTAINERS_LIMITS.memoryMb.usual, diskGb: CONTAINERS_LIMITS.diskGb.usual }
+/** Without a platform (a development runner) nobody says what is on: it is. */
+export const WITHOUT_PLATFORM: RunnerContainers = { isOn: true, memoryMb: CONTAINERS_LIMITS.memoryMb.usual, diskGb: CONTAINERS_LIMITS.diskGb.usual }
 
 /** Why this machine cannot have Docker; null: it can. */
 export function whyNoContainers(arch: string = process.arch, isInstalled: () => boolean = engineInstalled): string | null {
@@ -42,12 +45,10 @@ export function whyNoContainers(arch: string = process.arch, isInstalled: () => 
 export class WorkspaceMachine implements IContainersHost {
   readonly containers: WorkspaceContainers
   readonly packages: SystemPackages
-  private readonly offerFile: string
-  private readonly offered: RunnerContainers | null
+  private readonly use: ContainersUse | null
   private readonly listeners = new Set<(state: WorkspaceMachineState) => void>()
 
-  constructor(options: WorkspaceMachineOptions) {
-    this.offerFile = join(options.configDir, 'containers-offer.json')
+  constructor(private readonly options: WorkspaceMachineOptions) {
     this.containers = new WorkspaceContainers({
       launch: options.launch,
       unsupported: whyNoContainers(),
@@ -65,39 +66,23 @@ export class WorkspaceMachine implements IContainersHost {
     this.packages = new SystemPackages({ launch: options.launch, folder: systemFolder(options.dataDir), homeDir: options.homeDir, timeScale: options.timeScale, ...options.packages })
     this.containers.onState(() => this.tell())
     this.packages.onState(() => this.tell())
-    this.offered = options.hasPlatform ? this.keptOffer() : WITHOUT_PLATFORM
+    this.use = options.tell && new ContainersUse({ file: join(options.configDir, 'containers-use.json'), state: () => this.state(), whyNot: () => this.containers.whyNot(), tell: options.tell, timeScale: options.timeScale })
   }
 
-  /**
-   * What the last run of this workspace was told: a command that starts before the first heartbeat's answer has `docker` and the
-   * packages. Resolves when it can start.
-   */
+  /** Resolves when the first command can start. */
   async prepare(): Promise<void> {
-    this.containers.setOffer(this.offered)
-    await this.packages.setOn(this.offered !== null)
+    await this.take(this.options.offer)
   }
 
   /** What each heartbeat's answer says; undefined while the organisation has no Docker in workspaces. */
   onHeartbeat(offer: RunnerContainers | undefined): void {
-    const text = JSON.stringify(offer ?? null)
-    if (text !== JSON.stringify(this.keptOffer())) {
-      try {
-        writeFileSync(this.offerFile, `${text}\n`, { mode: 0o600 })
-      } catch (error) {
-        logEvent('containers.offer', { result: 'not_kept', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
-      }
-    }
-    this.containers.setOffer(offer ?? null)
-    // Packages need nothing that an organisation or a workspace could turn off: they are files of the workspace
-    void this.packages.setOn(offer !== undefined)
+    void this.take(offer)
   }
 
-  private keptOffer(): RunnerContainers | null {
-    try {
-      return JSON.parse(readFileSync(this.offerFile, 'utf8')) as RunnerContainers | null
-    } catch {
-      return null
-    }
+  private take(offer: RunnerContainers | undefined): Promise<void> {
+    this.containers.setOffer(offer ?? null)
+    // Packages need nothing that an organisation or a workspace could turn off: they are files of the workspace
+    return this.packages.setOn(offer !== undefined)
   }
 
   /** For the port router: the open ports of containers are reached through one socket, whichever command asks. */
@@ -110,24 +95,33 @@ export class WorkspaceMachine implements IContainersHost {
     return { docker: this.containers.state(), packages: this.packages.state() }
   }
 
-  async setOn(isOn: boolean): Promise<WorkspaceMachineState> {
-    this.containers.setTurnedOn(isOn)
+  async setOn(isOn: boolean, by?: string): Promise<WorkspaceMachineState> {
+    if (this.containers.setTurnedOn(isOn)) this.use?.changed(isOn ? 'docker_on' : 'docker_off', by)
     if (!isOn) await this.containers.stop()
     return this.state()
   }
 
-  async reset(): Promise<WorkspaceMachineState> {
+  async reset(by?: string): Promise<WorkspaceMachineState> {
     await this.containers.reset()
+    this.use?.changed('docker_reset', by)
     return this.state()
   }
 
-  async addPackages(names: readonly string[]): Promise<WorkspaceMachineState> {
+  async addPackages(names: readonly string[], by?: string): Promise<WorkspaceMachineState> {
     this.packages.add(names)
+    this.use?.changed('packages_added', by, names)
     return this.state()
   }
 
-  async removePackages(names: readonly string[]): Promise<WorkspaceMachineState> {
+  async removePackages(names: readonly string[], by?: string): Promise<WorkspaceMachineState> {
     this.packages.remove(names)
+    this.use?.changed('packages_removed', by, names)
+    return this.state()
+  }
+
+  async resetPackages(by?: string): Promise<WorkspaceMachineState> {
+    await this.packages.reset()
+    this.use?.changed('packages_reset', by)
     return this.state()
   }
 
@@ -147,6 +141,7 @@ export class WorkspaceMachine implements IContainersHost {
   }
 
   private tell(): void {
+    this.use?.look()
     const state = this.state()
     for (const listener of this.listeners) listener(state)
   }
@@ -158,5 +153,6 @@ export class WorkspaceMachine implements IContainersHost {
 
   async shutdown(): Promise<void> {
     await Promise.all([this.containers.shutdown(), this.packages.shutdown()])
+    this.use?.shutdown()
   }
 }

@@ -33,6 +33,7 @@ import {
   type GitCredentialsResponse,
   type ProtectorKeyResponse,
   type RunnerEventsResponse,
+  type RunnerContainers,
   type RunnerHeartbeatResponse,
   type RunnerRegisterRequest,
   type RunnerRegisterResponse,
@@ -161,6 +162,8 @@ export interface RunnerControlOptions {
   auditSink: AuditSink
   /** MCH-12: the systems in the company's network that the workspace reaches; none when left out. */
   systems?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string; open: readonly unknown[]; closed: readonly unknown[] } | null> }
+  /** MCH-5: Docker and system packages (containers/index.ts); undefined while the organisation has none. */
+  containers?: (tx: OrgTx) => Promise<RunnerContainers | undefined>
   /** CTL-7: what holds for the sources that people sign in to themselves; nothing does when left out. */
   personSources?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string } | null> }
   /** What runs the runner's workspace (`RunnerServices.providerOf`): the runner's view of the platform's URLs. */
@@ -390,6 +393,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
           },
           tx,
         )
+        const containers = await o.containers?.(tx)
         const platformUrl = (provider?.runnerPlatformUrl ?? `${o.config.internalTls ? 'https' : 'http'}://${o.config.internalHost}:${o.config.internalPort}`).replace(/\/+$/, '')
         return {
           answer: {
@@ -399,6 +403,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
             workspace: ws.info,
             platform: { issuer: o.config.publicUrl, jwksUrl: `${platformUrl}/internal/v1/jwks.json`, audience: `nexgile-runner:${row.workspaceId}` },
             settings: { heartbeatSeconds, idleStopMinutes: ws.idleStopMinutes },
+            ...(containers ? { containers } : {}),
           },
         }
       },
@@ -483,7 +488,8 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const systems = p.ownMachineId ? undefined : await o.systems?.().forRunner(tx, p.homeWorkspaceId)
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
         const personSourcesVersion = (await o.personSources?.().forRunner(tx, p.homeWorkspaceId))?.version
-        return { ws, diskWarning, systemsVersion, personSourcesVersion, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        const containers = await o.containers?.(tx)
+        return { ws, diskWarning, systemsVersion, personSourcesVersion, containers, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -506,6 +512,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       ...(out.spend ? { spend: out.spend } : {}),
       ...(out.systemsVersion !== undefined ? { systemsVersion: out.systemsVersion } : {}),
       ...(out.personSourcesVersion !== undefined ? { personSourcesVersion: out.personSourcesVersion } : {}),
+      ...(out.containers ? { containers: out.containers } : {}),
     }
   }
 

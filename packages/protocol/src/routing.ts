@@ -341,6 +341,7 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.containers.RESET,
   RPC_CHANNELS.containers.ADD_PACKAGES,
   RPC_CHANNELS.containers.REMOVE_PACKAGES,
+  RPC_CHANNELS.containers.RESET_PACKAGES,
   RPC_CHANNELS.containers.STATE_CHANGED,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session

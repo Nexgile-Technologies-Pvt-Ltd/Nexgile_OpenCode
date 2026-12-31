@@ -1498,6 +1498,8 @@ export interface ElectronAPI {
     /** Resolves once they are installed; rejects with what the installation said */
     addPackages(names: string[]): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
     removePackages(names: string[]): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
+    /** The system of the image again, without any package that was added. */
+    resetPackages(): Promise<import('@nexgile/shared/protocol').WorkspaceMachineState>
     onStateChanged(callback: (state: import('@nexgile/shared/protocol').WorkspaceMachineState) => void): () => void
   }
 

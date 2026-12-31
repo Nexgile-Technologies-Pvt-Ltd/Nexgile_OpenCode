@@ -521,6 +521,27 @@ export const TABLE_FILES: Record<string, TableFile> = {
             select org_id, specs_day_usd, recovery_day_usd, request_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at
             from org_agent_limits where org_id = ${tx.orgId}`,
   },
+  // MCH-5 (#2330): Docker in the workspaces: what the organisation set, what each workspace said of its machine, and what it used on a day
+  org_containers: {
+    columns: ['org_id', 'is_on', 'memory_mb', 'disk_gb', 'version', 'updated_by', 'updated_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_org_containers')<Row>`select org_id, is_on, memory_mb, disk_gb, version, updated_by, updated_at from org_containers where org_id = ${tx.orgId}`,
+  },
+  workspace_containers: {
+    columns: ['org_id', 'workspace_id', 'can', 'reason', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_workspace_containers')<Row>`
+      select org_id, workspace_id, can, reason, told_at
+      from workspace_containers where org_id = ${tx.orgId} and (${afterId(after, 'workspace_id')}::uuid is null or workspace_id > ${afterId(after, 'workspace_id')}::uuid)
+      order by workspace_id limit ${limit}`,
+  },
+  workspace_container_days: {
+    columns: ['org_id', 'workspace_id', 'day', 'seconds', 'memory_bytes', 'disk_bytes', 'packages', 'packages_bytes'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_workspace_container_days')<Row>`
+      select org_id, workspace_id, day::text as day, seconds::float8 as seconds, memory_bytes::float8 as memory_bytes, disk_bytes::float8 as disk_bytes, packages, packages_bytes::float8 as packages_bytes
+      from workspace_container_days
+      where org_id = ${tx.orgId} and (${afterId(after, 'workspace_id')}::uuid is null or (workspace_id, day) > (${afterId(after, 'workspace_id')}::uuid, ${afterId(after, 'day')}::date))
+      order by workspace_id, day limit ${limit}`,
+  },
   // SHW-2 (#2340): how far people may share a running app. The addresses themselves live for some days
   preview_rules: {
     columns: ['org_id', 'owners', 'editors', 'days', 'revision', 'updated_by', 'updated_at'],

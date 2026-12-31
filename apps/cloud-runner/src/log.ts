@@ -184,7 +184,7 @@ export type RunnerLogEvent =
   | 'containers.reset'
   | 'containers.socket'
   | 'containers.certificates'
-  | 'containers.offer'
+  | 'containers.use'
   // MCH-5: the system packages of the workspace (system/packages.ts)
   | 'system_packages.start'
   | 'system_packages.changed'

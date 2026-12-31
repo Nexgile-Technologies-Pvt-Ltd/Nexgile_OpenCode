@@ -977,12 +977,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'screen:input': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Mouse, wheel, keys and text from the member who has the screen, in batches of up to 50.' },
   'screen:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: the screen started, ended, changed its size, or changed hands.' },
   'screen:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of the screen.' },
-  // containers (6): Docker and the system packages of the workspace (MCH-5), behind the switch cloud.containers.
+  // containers (7): Docker and the system packages of the workspace (MCH-5), behind the switch cloud.containers.
   'containers:state': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has Docker, whether it runs, what it uses of its limits, and which system packages were added.' },
   'containers:set-on': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The switch of this workspace; off ends Docker and its containers. The organisation\'s own switch stands above it.' },
   'containers:reset': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Deletes all images, containers and volumes of the workspace.' },
   'containers:add-packages': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Installs system packages for every command of the workspace, as `apt-get install` does there.' },
   'containers:remove-packages': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Removes system packages that were added.' },
+  'containers:reset-packages': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Takes all system packages that were added away: the system is the image\'s again.' },
   'containers:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: Docker started, ended or uses more, or the system packages changed.' },
 
   // browserCookies (2): Cookies of browser profiles on the person's computer.

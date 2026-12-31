@@ -1172,6 +1172,7 @@ export const RPC_CHANNELS = {
     RESET: 'containers:reset',
     ADD_PACKAGES: 'containers:add-packages',
     REMOVE_PACKAGES: 'containers:remove-packages',
+    RESET_PACKAGES: 'containers:reset-packages',
     STATE_CHANGED: 'containers:state-changed',
   },
   /** Cookie import into the built-in browser (issue #74) */

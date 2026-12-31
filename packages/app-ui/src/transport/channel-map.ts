@@ -867,6 +867,7 @@ export const CHANNEL_MAP = {
   'containers.reset': invoke(RPC_CHANNELS.containers.RESET),
   'containers.addPackages': invoke(RPC_CHANNELS.containers.ADD_PACKAGES),
   'containers.removePackages': invoke(RPC_CHANNELS.containers.REMOVE_PACKAGES),
+  'containers.resetPackages': invoke(RPC_CHANNELS.containers.RESET_PACKAGES),
   'containers.onStateChanged': listener(RPC_CHANNELS.containers.STATE_CHANGED),
 
   // Cookie import into the built-in browser

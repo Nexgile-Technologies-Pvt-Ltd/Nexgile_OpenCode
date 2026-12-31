@@ -1292,6 +1292,9 @@
   "role_requests": {
     "optional": true
   },
+  "org_containers": {
+    "optional": true
+  },
   "org_directory_groups": {
     "optional": true
   },
@@ -2078,6 +2081,12 @@
     "optional": true
   },
   "thread_machines": {
+    "optional": true
+  },
+  "workspace_container_days": {
+    "optional": true
+  },
+  "workspace_containers": {
     "optional": true
   },
   "workspace_copies": {

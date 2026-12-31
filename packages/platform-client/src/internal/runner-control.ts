@@ -90,6 +90,15 @@ export const WorkspaceInfo = z.object({
 })
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfo>
 
+/** What the organisation lets Docker in its workspaces do (MCH-5). */
+export const RunnerContainers = z.object({
+  isOn: z.boolean(),
+  /** At most, of the workspace's memory and disk. */
+  memoryMb: z.number().int().min(1),
+  diskGb: z.number().int().min(1),
+})
+export type RunnerContainers = z.infer<typeof RunnerContainers>
+
 export const RunnerRegisterResponse = z.object({
   sessionToken: z.string().regex(/^nrs_[A-Za-z0-9_-]{43}$/),
   expiresAt: iso,
@@ -105,6 +114,8 @@ export const RunnerRegisterResponse = z.object({
     heartbeatSeconds: z.number().int().min(5).max(600),
     idleStopMinutes: z.number().int().min(0),
   }),
+  /** MCH-5: as in the heartbeat's answer, so that the first command already has it. */
+  containers: RunnerContainers.optional(),
 })
 export type RunnerRegisterResponse = z.infer<typeof RunnerRegisterResponse>
 
@@ -170,15 +181,6 @@ export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
 /** The flags of features that are not for everybody yet and that begin inside the runner. */
 export const RUNNER_ROLLOUT_FLAGS = ['cloud.desktop_screen', 'cloud.person_commits', 'cloud.thread_machines'] as const
-
-/** What the organisation lets Docker in its workspaces do (MCH-5). */
-export const RunnerContainers = z.object({
-  isOn: z.boolean(),
-  /** At most, of the workspace's memory and disk. */
-  memoryMb: z.number().int().min(1),
-  diskGb: z.number().int().min(1),
-})
-export type RunnerContainers = z.infer<typeof RunnerContainers>
 
 export const RunnerHeartbeatResponse = z.object({
   desiredState: z.enum(['running', 'stopped']),

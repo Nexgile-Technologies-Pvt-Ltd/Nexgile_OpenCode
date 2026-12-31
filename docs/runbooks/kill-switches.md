@@ -3315,6 +3315,22 @@ Off by default until the owner turns it on (`set cloud.weakness_search --enabled
 - **What keeps working**: everything else. The list of findings with everything that searches found, reviews and scanners.
 - **After it is on again**: nobody has to do anything for the nights. A search that stood still goes on when somebody presses **Go on**, at the same place.
 
+### cloud.containers
+
+Not a kill switch but one that is off until the owner opens it (MCH-5, [docker-in-a-workspace.md](../cloud/docker-in-a-workspace.md)): for everybody with
+`set cloud.containers --enabled true --percent 100`, for one organisation with `--enabled true --allow-org <slug>`. It is turned off as a kill switch is.
+
+- **When**: a container got out of its engine or past the workspace's network list (then at once, for everybody), or Docker takes the memory or the disk
+  that the rest of the workspaces need.
+- **Command**: `bun run admin flags set cloud.containers --enabled false …`, or `--deny-org <slug>` for one organisation. An owner or admin turns only
+  Docker off for their organisation under Settings, Workspaces.
+- **What people see**: with the next heartbeat (30 seconds) Docker ends in every workspace with its containers, `docker` is not found any more, and
+  `apt-get install` is refused as before. The settings and their addresses go (403 `feature_disabled`), and so does the card Docker of a project.
+- **What keeps working**: every workspace with its terminals, dev servers and agents. System packages that were added are not seen by commands while it is off.
+- **What stays**: images, containers and volumes, and the system packages, on the disks of the workspaces. They count to the disk.
+- **Back on**: `bun run admin flags set cloud.containers --enabled true …`. The next `docker` command starts Docker with what was there, and the
+  system packages are seen again.
+
 ### cloud.environments
 
 Not a kill switch but one that is off until the owner opens it (MCH-3, [environments.md](../cloud/environments.md)): for everybody with
