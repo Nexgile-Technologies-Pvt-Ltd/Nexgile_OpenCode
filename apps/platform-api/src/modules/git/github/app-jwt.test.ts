@@ -68,6 +68,29 @@ describe('AppJwtSigner', () => {
     expect(payload.iat! * 1000).toBeLessThanOrEqual(now)
   })
 
+  test('a clock of ours that is wrong: another JWT by GitHub\'s time, no third one, and again by our own once it is right', async () => {
+    const github = T0
+    const readable = async (jwt: string) => jwtVerify(jwt, await importSPKI(SPKI, 'RS256'), { currentDate: new Date(github), issuer: CLIENT_ID }).then(({ payload }) => payload.iat! * 1000 <= github, () => false)
+    for (const wrongBy of [10 * 60_000, -15 * 60_000]) {
+      let now = github + wrongBy
+      const signer = new AppJwtSigner(PEM, CLIENT_ID, () => now)
+      const refused = await signer.auth()
+      expect(await readable(refused.jwt)).toBe(false)
+      const second = (await refused.again(github))!
+      expect(await readable(second)).toBe(true)
+      // the next requests use GitHub's time at once, and a refusal that says the same time is about something else
+      const next = await signer.auth()
+      expect(next.jwt).toBe(second)
+      expect(await next.again(github + 20_000)).toBeNull()
+      expect(await next.again(Number.NaN)).toBeNull()
+      now = github
+      const back = await signer.auth()
+      expect(await readable(back.jwt)).toBe(false)
+      expect(await readable((await back.again(github))!)).toBe(true)
+      expect((await jwtVerify((await signer.auth()).jwt, await importSPKI(SPKI, 'RS256'), { currentDate: new Date(github) })).payload.iat).toBe(github / 1000 - 60)
+    }
+  })
+
   test('a key that is not a private key fails at construction, not at the first call', () => {
     expect(() => new AppJwtSigner(SPKI, CLIENT_ID)).toThrow()
     expect(() => new AppJwtSigner('not a key', CLIENT_ID)).toThrow()

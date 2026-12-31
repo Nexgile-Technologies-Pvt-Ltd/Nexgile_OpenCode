@@ -45,6 +45,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'workspace',
   'preview',
   'publication',
+  'computer',
   'shared_chat',
   'cowork_chat',
   'cowork_thread',

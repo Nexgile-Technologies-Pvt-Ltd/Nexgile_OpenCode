@@ -143,6 +143,7 @@ import { createLargeResultGateClient } from './large-result-gate.ts';
 import { addCommandTimeoutNote, appliedCommandTimeout } from '../../shared/src/agent/core/command-timeout.ts';
 import type { PiCredential } from './adapt-credential.ts';
 import { resolveCraftAgentDir } from './agent-dir.ts';
+import { withBoundedOutput } from './bounded-output.ts';
 import { createSandboxedBashOperations } from './sandboxed-bash.ts';
 import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './chat-rules.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
@@ -347,6 +348,8 @@ interface OutboundRuntimeConfigUpdateResult {
   errorMessage?: string;
 }
 interface OutboundSessionIdUpdate { type: 'session_id_update'; sessionId: string }
+/** LST-3: a set of rules kept a command or a fetched page from this host. */
+interface OutboundAddressRefused { type: 'address_refused'; host: string }
 interface OutboundError { type: 'error'; message: string; code?: string; id?: string }
 
 type OutboundMessage =
@@ -366,6 +369,7 @@ type OutboundMessage =
   | OutboundSetAutoCompactionResult
   | OutboundRuntimeConfigUpdateResult
   | OutboundSessionIdUpdate
+  | OutboundAddressRefused
   | PiLargeResultGateRequest
   | OutboundError;
 
@@ -719,6 +723,7 @@ async function createAuthenticatedRuntime(): Promise<{
 
 // Isolated execution for the bash tool (issue #11): one sandbox per session.
 let sessionSandbox: SessionSandbox | null = null;
+const addressRefused = (host: string): void => send({ type: 'address_refused', host });
 function getSessionSandbox(): SessionSandbox {
   if (!initConfig) throw new Error('Cannot create sandbox: init not received');
   sessionSandbox ??= new SessionSandbox({
@@ -729,6 +734,7 @@ function getSessionSandbox(): SessionSandbox {
     // pre-tool-use checks confine them); bash in the sandbox may write in these folders too.
     additionalDirectories: () => initConfig?.additionalDirectories ?? [],
     rulesOf: chatRules,
+    onRuledOut: addressRefused,
     log: debugLog,
   });
   return sessionSandbox;
@@ -782,11 +788,11 @@ async function createMainSession(): Promise<AgentSession> {
   }));
   const webFetchTool = createWebFetchTool(() =>
     initConfig ? getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId) : null,
-    refusedAddress,
+    () => refusedAddress(addressRefused),
   );
   const webTools = [searchTool, webFetchTool];
   // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
-  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(operations), () =>
+  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(withBoundedOutput(operations)), () =>
     initConfig?.workspaceRootPath && initConfig.sessionId
       ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
       : undefined,

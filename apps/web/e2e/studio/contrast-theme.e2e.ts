@@ -9,7 +9,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { judgesPath, makeJudge } from './support/judges.ts'
-import { leaveStudio, openStudio, setGaps } from './support/studio.ts'
+import { leaveStudio, openStudio, othersAreDeleted, setGaps } from './support/studio.ts'
 import { approvers, ROWS, tablesPath } from './support/tables.ts'
 
 test.beforeEach(async ({ page, org, browserName }) => {
@@ -180,7 +180,8 @@ test('with a contrast theme a menu marks one entry, and the picture draws its li
   expect((await page.getByRole('menu').evaluate((element) => (window as InPage).look(element))).border).toBeGreaterThanOrEqual(least.mark)
 })
 
-test('with a contrast theme a switch shows its thumb on both sides, and a choice with a hidden field is filled', async ({ page, org }) => {
+test('with a contrast theme a switch shows its thumb on both sides, and a choice with a hidden field is filled', async ({ page, org, consoleGuard }) => {
+  othersAreDeleted(consoleGuard, org)
   await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark' })
   const least = await openWithTheme(page, '/account/notifications', '[role="switch"]')
   const thumbs = await page.getByRole('switch').evaluateAll((all) => all.map((one) => {

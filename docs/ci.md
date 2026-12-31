@@ -74,7 +74,9 @@ longer, so with several people pushing a cancelling run never finished, and the 
 report had no `main` baseline). GitHub keeps only one
 waiting run per concurrency group and cancels the older one, so not every push to `main` has a
 Cloud CI run of its own; the next one that runs holds its code. A Cloud CI run by hand
-has a group of its own and is never replaced.
+has a group of its own and is never replaced. A run by the clock has a group of its own in
+every workflow that also runs for a push (rule `own-place-for-the-clock` of `scripts/ci/workflow-rules.ts`,
+31 December 2026): in one group the next push had cancelled the run of the night, and nobody saw it.
 
 ## Agents end-to-end (`agents-e2e.yml`)
 
@@ -597,7 +599,8 @@ These checks keep CI covering the repository as it grows. They run in plain
 what it keeps in step): the lists of tables, personal data, audit events, storage classes, kill switches, limits and
 notifications, the OpenAPI and MCP snapshots, the wording rules for strings, the size of the English strings, and the
 rules for scripts and workflows. A new table, route, string or switch turns one of them red although the tests of its
-own module pass. They take about 20 seconds. Run them before every push to `main`.
+own module pass. They run in groups, one after the other, so that a machine of 16 GB has enough memory for them, and
+take two to three minutes. Run them before every push to `main`.
 
 ## Security scans (`security.yml`)
 

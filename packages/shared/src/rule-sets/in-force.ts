@@ -7,6 +7,7 @@
 import type { RuleKind } from '@nexgile/platform-client'
 import type { ManagedSettings } from '../managed-settings/types.ts'
 import { bothLists, type HeldRules, joinRules, SHARING_ORDER, type SharingReach } from './join.ts'
+import { noteRefusedWork } from './refused-work.ts'
 
 export interface RulesInForce {
   rules: HeldRules
@@ -68,11 +69,13 @@ export function saidBy(rules: RulesInForce | null, kind: RuleKind): string {
 /** What holds for work that has no chat yet. */
 export const rulesOfWork = (from: readonly string[]): RulesInForce | null => sourceOfWork?.(from) ?? null
 
-/** Why something from there does not go to so many people, or undefined when it may. */
+/** Why something from there that somebody wants to share now does not go to so many people, or undefined when it may. */
 export function sharingRefusal(from: readonly string[], reach: SharingReach): string | undefined {
   const held = rulesOfWork(from)
   const most = held?.rules.sharing
-  return most === undefined || SHARING_ORDER.indexOf(reach) <= SHARING_ORDER.indexOf(most) ? undefined : `The rules do not let you share this${most === 'nobody' ? '' : ' so far'}${saidBy(held, 'sharing')}.`
+  if (most === undefined || SHARING_ORDER.indexOf(reach) <= SHARING_ORDER.indexOf(most)) return undefined
+  noteRefusedWork({ by: 'rules', what: 'sharing', from })
+  return `The rules do not let you share this${most === 'nobody' ? '' : ' so far'}${saidBy(held, 'sharing')}.`
 }
 
 /** The managed settings with these rules in them, for everything that reads managed settings. The object itself where the rules say nothing of them. */

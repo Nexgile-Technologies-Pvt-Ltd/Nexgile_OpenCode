@@ -1271,6 +1271,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:sendToOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-1: a later message from outside the app for such a thread, from the same service.' },
   'threads:readOutsideThread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-2: the chat of such a thread in pages, or the files that it changed, for whoever follows it outside the app. Only reads, and never wakes a workspace.' },
   'threads:answerOutsideAsk': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DOR-4: the answer to what such a thread asks to approve, which a person pressed in a chat program, from platform-api\'s cowork-chat service acting for them. Only what the chat showed whole; never a merge.' },
+  'threads:outsideWorkstream': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'AUT-8: a workstream that lives in a channel of a chat program: where it lives, what a person writes or presses there, from platform-api\'s cowork-workstreams service acting for them.' },
 
   // pages (20): Pages (posters drawn on the runner's sealed pages, RUN-15).
   'pages:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -1408,6 +1409,15 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'setupImport:setKeys': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'The keys of a source that was taken over go into the credential store; no answer holds one. Paths only inside the workspace\'s folders (runner override).' },
   'setupImport:letRun': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings', 'cowork.terminal'], kind: 'invoke', note: 'The commands inside a command or a skill that was taken over may run, as the owner read them; each still asks as before. Paths only inside the workspace\'s folders (runner override).' },
   'setupImport:collectHome': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app picks up the setup of its computer for a cloud workspace that is open in it; in the web app a person picks the folders.' },
+
+  // localFolders (7): folders of the own computer for chats in the cloud (CLI-7).
+  'localFolders:getState': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
+  'localFolders:getPlaces': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
+  'localFolders:look': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
+  'localFolders:share': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
+  'localFolders:stop': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
+  'localFolders:answer': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
+  'localFolders:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app lets the chats of its person in the cloud use folders of the computer (CLI-7), and asks there. A workspace has the other end: the tools of a chat.' },
 
   // chatToCloud (7): a chat of the desktop app goes on in the cloud (CLI-5).
   'chatToCloud:getOverview': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app sends a chat of its computer into a cloud workspace (CLI-5), with its own cloud sign-in; a chat of the web app is in the cloud already.' },

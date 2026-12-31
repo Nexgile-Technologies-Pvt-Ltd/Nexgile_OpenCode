@@ -1,5 +1,7 @@
 /** CTL-11: forty pull requests that were counted by hand, and the same numbers from the platform. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { countAll } from '../count.ts'
+import { askCount } from '../settings.ts'
 import { DAY, NOW, benefitWorld, type BenefitWorld, type Made, type Member } from './benefit-world.ts'
 
 setDefaultTimeout(60_000)
@@ -215,6 +217,18 @@ describe('worked out again', () => {
     await same()
   })
 
+  test('leaves the days of somebody who went to another group where they were', async () => {
+    const lines = async () => ({ ...(await x.lines('group', QUARTER)), countedAt: null })
+    const before = await lines()
+    const move = (from: string, to: string) => x.w.t.admin`update org_group_members set group_id = ${to} where org_id = ${x.A} and user_id = ${shop[0]!.userId} and group_id = ${from}`
+    await move(g.shop, g.data)
+    await x.count()
+    expect(await lines()).toEqual(before)
+    await move(g.data, g.shop)
+    await x.count()
+    expect(await lines()).toEqual(before)
+  })
+
   test('a run that was missed for three days makes up for them', async () => {
     const day = async (from: number, to: number, isDaily: boolean) => {
       for (let i = from; i <= to; i++) {
@@ -247,5 +261,46 @@ describe('worked out again', () => {
     await day(1, 4, true)
     const daily = [await x.report('from=2026-12&to=2027-01'), await x.lines('month', 'from=2026-12&to=2027-01')]
     expect(daily).toEqual(missed as never)
+  })
+
+  test('what a workspace without a connection tells late is counted on its day, up to 35 days back', async () => {
+    const november = async () => (await x.report('from=2026-11&to=2026-11')).used.days.flatMap((d) => (d.n > 0 ? [`${d.startsOn} ${d.n}`] : []))
+    const december = async () => (await x.report('from=2026-12&to=2026-12')).used.days.find((d) => d.startsOn === '2026-12-13')!.n
+    const before = await november()
+    expect([before.length, await december()]).toEqual([6, 0])
+    // the last count was up to 2 January
+    await x.use(shop[3]!, '2026-12-13', 1, { thread: 's0b00000', work: 'thread' })
+    await x.use(shop[3]!, '2026-11-13', 1, { thread: 's0b00000', work: 'thread' })
+    x.w.clock.now = NOW + 5 * DAY
+    await x.count()
+    expect([await november(), await december()]).toEqual([before, 1])
+    // what is older is worked out again only when somebody asks for it
+    await x.w.t.admin`update benefit_orgs set asked_from = '2026-11-01', asked_at = ${new Date(x.w.clock.now)} where org_id = ${x.A}`
+    await x.count()
+    expect(await november()).toContain('2026-11-13 1')
+  })
+
+  test('somebody who asks for an earlier month while a count is on its way gets it with the next one', async () => {
+    const asked = async () => (await x.w.t.admin<{ from: string | null }[]>`select asked_from::text as from from benefit_orgs where org_id = ${x.A}`)[0]!.from
+    expect(await asked()).toBeNull()
+    await x.w.t.db.withOrg(x.A, (tx) => {
+      const slow = new Proxy(tx, {
+        get(of, key) {
+          const own = Reflect.get(of, key) as unknown
+          if (key !== 'named') return typeof own === 'function' ? own.bind(of) : own
+          return (name: string) => async (words: TemplateStringsArray, ...values: unknown[]) => {
+            if (name === 'benefit.counted') await x.w.t.db.withOrg(x.A, (other) => askCount(other, '2026-10-01', new Date(x.w.clock.now)), { name: 'test.ask' })
+            return (of.named(name) as (words: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>)(words, ...values)
+          }
+        },
+      })
+      return countAll(slow, new Date(x.w.clock.now), [])
+    }, { name: 'test.count' })
+    expect(await asked()).toBe('2026-10-01')
+    // a later month of somebody else takes nothing from it
+    await x.w.t.db.withOrg(x.A, (tx) => askCount(tx, '2026-12-01', new Date(x.w.clock.now)), { name: 'test.ask' })
+    expect(await asked()).toBe('2026-10-01')
+    await x.count()
+    expect(await asked()).toBeNull()
   })
 })

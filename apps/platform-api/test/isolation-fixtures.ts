@@ -112,6 +112,7 @@ import { markDue, storePublishing } from '../src/specs/publishing/store.ts'
 import { insertTarget as insertPublishTarget } from '../src/specs/publishing/target-store.ts'
 import { insertTracker } from '../src/trackers/store.ts'
 import { saveProgram } from '../src/cowork/chat/store.ts'
+import { insertHome } from '../src/cowork/chat/workstreams/store.ts'
 import { createSource as createKnowledgeSource, pushFiles as pushKnowledgeFiles } from '../src/knowledge/sources.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type FeedbackEnv } from '../src/feedback/service.ts'
@@ -768,6 +769,15 @@ const ofVisitor = (body: Record<string, unknown> = {}) => ({
   },
 })
 const WITH_THE_LINK = { exempt: 'public: a page that is for everybody with the link opens for whoever has it; every other name gets one answer (publications.integration.ts)' }
+/** CLI-7: a computer of A's owner whose folders their chats may use. */
+async function aComputer(ctx: TwoOrgContext) {
+  const [computerId, name] = [Bun.randomUUIDv7(), `A secret computer ${++n}`]
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into computers (org_id, id, user_id, device_id, name, system, may_write, may_run, secret_hash, token_id, created_at, shared_at, until)
+    values (${A(ctx)}, ${computerId}, ${ctx.members.A.owner.userId}, ${Bun.randomUUIDv7()}, ${name}, 'macos', true, false, ${randomBytes(32)}, ${Bun.randomUUIDv7()}, ${now}, ${now}, ${new Date(now.getTime() + 86_400_000)})`
+  return { computerId, ids: [computerId, name] }
+}
 /** SHW-4: a chat of a workspace of A that A's owner shared with A's editor, for writing. */
 async function aSharedChat(ctx: TwoOrgContext) {
   const ws = await aWorkspace(ctx)
@@ -4768,6 +4778,26 @@ const chatProgramFixture = (more: (c: Awaited<ReturnType<typeof aChatProgram>>) 
   },
 })
 
+/** A workstream of A that lives in a channel (AUT-8). */
+async function aChatHome(ctx: TwoOrgContext): Promise<{ id: string; roomId: string; workspaceId: string; ids: string[] }> {
+  const [c, w] = [await aChatProgram(ctx), await aWorkspace(ctx)]
+  const [id, at] = [Bun.randomUUIDv7(), new Date(ctx.world.clock.now)]
+  const made = { projectId: `a-secret-workstream-${++n}`, name: `A secret workstream ${n}` }
+  await ctx.world.t.db.withOrg(
+    A(ctx),
+    (tx) => insertHome(tx, { id, programId: c.id, roomId: c.roomId, workspaceId: w.id, ...made, every: 'week', day: 1, at: '09:00', timeZone: 'Europe/London', nextAt: at, wasPrivate: false }, ctx.members.A.owner.userId, at),
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { id, roomId: c.roomId, workspaceId: w.id, ids: [...c.ids, id, w.id, w.name, ...Object.values(made)] }
+}
+const chatHomeFixture = (more: (c: Awaited<ReturnType<typeof aChatHome>>) => Partial<FixtureRequest> = () => ({})): IsolationFixture => ({
+  setup: async (ctx) => {
+    const c = await aChatHome(ctx)
+    const { params, ...rest } = more(c)
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: c.ids, ...(params && { mixed: { params: { orgId: B(ctx), ...params }, ...rest } }) }
+  },
+})
+
 async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; connectionId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
   const [id, connectionId, ticketId, k] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), ++n]
@@ -6904,6 +6934,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.sharedChats.file': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is 404 (shared-chats.integration.ts)" },
   'runner.sharedChats.gone': { exempt: "a runner's session token names its workspace and organisation; a shared chat of another one is not touched (shared-chats.integration.ts)" },
   'runner.sharedChats.taken': { exempt: "a runner's session token names its workspace and organisation; a message for another one is not touched (shared-chats.integration.ts)" },
+  'runner.computers': { exempt: "a runner's session token names its workspace and organisation; a person of another one has no computer there (computers.integration.ts)" },
+  'runner.computerCall': { exempt: "a runner's session token names its workspace and organisation; a computer of another one is not asked (computers.integration.ts)" },
   'runner.previews.create': { exempt: "a runner's session token names its workspace and organisation; an address is only ever made in that one (previews-sharing.integration.ts)" },
   'runner.codeIndex.report': { exempt: "a runner's session token names its workspace and organisation; a repository that workspace does not check out is 404 (runner-control.integration.ts)" },
   // OPS-10: an operator route on the internal listener; a cookie is no operator token (401), and it answers counts only
@@ -7878,6 +7910,21 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'previews.saveRules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { owners: 'org', editors: 'org', days: 7 } }, ids: [] }) },
   'previews.unlock': { exempt: 'public: the password of an address opens it for whoever has it; every other name and password gets one answer (previews-sharing.integration.ts)' },
   // SHW-3: creations of A's workspaces with an address
+  'computers.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aComputer(ctx)).ids }) },
+  'computers.share': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { deviceId: Bun.randomUUIDv7(), name: 'Mac of an intruder', system: 'macos', hours: 1, mayWrite: false, mayRun: false } },
+      ids: [],
+    }),
+  },
+  'computers.stop': {
+    setup: async (ctx) => {
+      const { computerId, ids } = await aComputer(ctx)
+      return { input: { params: { orgId: A(ctx), computerId } }, ids, mixed: { params: { orgId: B(ctx), computerId } } }
+    },
+  },
+  'computers.rules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'computers.saveRules': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { reach: 'commands' } }, ids: [] }) },
   'publications.look': {
     setup: async (ctx) => {
       const p = await aPublication(ctx)
@@ -10246,6 +10293,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'chatPrograms.rooms': chatProgramFixture(),
   'chatPrograms.readRoom': chatProgramFixture((c) => ({ params: { roomId: c.roomId } })),
   'chatPrograms.updateRoom': chatProgramFixture((c) => ({ params: { roomId: c.roomId }, body: { who: 'editors', version: 1 } })),
+  // AUT-8: the workstreams that live in a channel
+  'chatPrograms.homes': chatHomeFixture(),
+  'chatPrograms.workstreams': chatHomeFixture((c) => ({ params: { workspaceId: c.workspaceId } })),
+  'chatPrograms.connectHome': chatHomeFixture((c) => ({ body: { roomId: c.roomId, workspaceId: c.workspaceId, projectId: 'another', every: 'week', day: 1, at: '09:00', timeZone: 'Europe/London' } })),
+  'chatPrograms.updateHome': chatHomeFixture((c) => ({ params: { homeId: c.id }, body: { at: '10:00', version: 1 } })),
+  'chatPrograms.removeHome': chatHomeFixture((c) => ({ params: { homeId: c.id } })),
   'chatPrograms.people': chatProgramFixture(),
   'chatPrograms.unlink': chatProgramFixture((c) => ({ params: { accountId: c.accountId } })),
   'chatPrograms.lookAtLink': { exempt: 'opened by the secret of a link, which only the person in the chat program got, in the body: it is looked for in the organisation of the path only, so that of another one is 404 (cowork/chat/__tests__/links.integration.ts)' },

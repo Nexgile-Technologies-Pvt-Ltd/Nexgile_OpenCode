@@ -72,6 +72,8 @@ test('who sees what: two people see different numbers and no hint of what is lef
   await page.locator('main details[open] input[type=search]').fill('4799')
   await expect(page.locator('main details[open]')).toContainText('Among these facts nothing has such a name.')
 
+  // an area without the part for facts, also where every part is on
+  await bench.asWritten(BASE_AREA)
   const without = await madeBase(bench, { title: 'Without', changes: [[PLANT[0]!]] })
   await bench.signInAs(other, 'Bea Board', { [BASE_AREA]: ['administrator'] })
   for (const place of [WHOLE, '/facts?view=table']) {

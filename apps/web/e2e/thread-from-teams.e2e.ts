@@ -6,16 +6,16 @@
  * it, links their account, answers the question of the thread in their own words, stops it, starts again and gets the pull request. At the end the team takes its
  * consent back, which the page says by the name of the team, and gives it again.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
-import type { Page, TestInfo } from '@playwright/test'
+import { writeFileSync } from 'node:fs'
+import type { Locator, Page, TestInfo } from '@playwright/test'
 import { offeredToolName, toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
 import { setChatPrograms } from './support/chat-programs.ts'
 import { bash, note, plays, report, turnDoors } from './support/door.ts'
-import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { landingPush, threadBranchIn } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
-import { BOT, teams } from './support/teams.ts'
+import { connectTeams, linkTeamsAccount, teams } from './support/teams.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -33,33 +33,15 @@ const keep = async (page: Page | null, name: string): Promise<void> => {
 
 test.afterEach(async ({ org }) => { await deleteWorkspaces(org) })
 
-/** Settings, Chat programs: the bot gets the address from the form, the form what stands on the pages of Microsoft, and Teams the file of the card. */
-async function connect(page: Page, org: TestOrg): Promise<void> {
-  await page.goto(`/o/${org.slug}/settings/chat-programs`)
-  await page.locator('[data-chat-connect]').click()
-  const form = page.getByRole('dialog')
-  await form.locator('[data-choice="kind:teams"]').check()
-  const address = /https?:\/\/\S+\/api\/v1\/webhooks\/chat\/[0-9a-f-]{36}/
-  await expect(form.locator('[data-told="chat-endpoint"]')).toContainText(address)
-  await teams.does('bot', { messaging_endpoint: address.exec(await form.locator('[data-told="chat-endpoint"]').innerText())![0] })
+/** The number of the secret in place of the secret, which stands beside it: said under the field. A wrong one: Microsoft says no. */
+async function wrongSecrets(form: Locator): Promise<void> {
   const secret = form.locator('[data-chat-field="secret"]')
-  await form.locator('[data-chat-field="appId"]').fill(BOT.appId)
-  await form.locator('[data-chat-field="tenant"]').fill(BOT.tenant)
-  // the number of the secret in place of the secret, which stands beside it: said under the field. A wrong one: Microsoft says no
   await secret.fill('0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9')
   await form.locator('[data-chat-connect-now]').click()
   await expect(secret).toHaveAccessibleDescription(/Secret ID/)
   await secret.fill('not-this-one')
   await form.locator('[data-chat-connect-now]').click()
   await expect(form.locator('[data-chat-refused]')).toHaveText(words('word.badProof'))
-  await secret.fill(BOT.secret)
-  await form.locator('[data-chat-connect-now]').click()
-  await expect(form).toHaveCount(0)
-  const card = page.locator('[data-chat-program="teams"]')
-  await expect(card).toHaveAttribute('data-state', 'works')
-  const coming = page.waitForEvent('download')
-  await card.locator('[data-chat-app-file] [data-chat-file]').click()
-  await teams.does('app_file', { base64: readFileSync(await (await coming).path()).toString('base64') })
 }
 
 /** A made-up picture, as somebody takes one of a page. */
@@ -94,7 +76,7 @@ test('a mistake with a picture in a channel: mentioned, asked, answered in own w
   await setChatPrograms(page.request, org, true)
   const { installed } = await createReadyWorkspace(page, org, { fakeGithub, model })
   const repo = installed.repositories[0]!.fullName
-  await connect(page, org)
+  await connectTeams(page, org, wrongSecrets)
 
   // an owner takes the app into the team, and agrees there. The channel gets the repository in the settings
   await teams.does('team', { name: TEAM, owner: 'adam', channels: [CHANNEL] })
@@ -115,12 +97,7 @@ test('a mistake with a picture in a channel: mentioned, asked, answered in own w
   const { id: root } = await teams.does('say', { person: 'mia', in: PLACE, text: 'The basket shows 0.00 after a voucher.', mention: false, files: [{ name: 'basket.png', type: 'image/png', base64: await basket(page) }] })
   await teams.does('say', { person: 'mia', in: PLACE, text: 'fix this', reply_to: root })
   await teams.waitFor(PLACE, root, 'Connect your account first')
-  const offer = await teams.waitFor('mia', null, 'Connect')
-  await page.goto(offer.buttons.find((one) => one.link)!.link!)
-  await page.locator('[data-chat-claim]').click()
-  const number = (await page.locator('main p.font-mono').innerText()).trim()
-  await teams.does('say', { person: 'mia', text: number })
-  await expect(page.locator('[data-chat-linked]')).toBeVisible()
+  await linkTeamsAccount(page, 'mia')
 
   // the mention has waited for the account and goes on by itself, with the words above it and the picture, which lies in the workspace
   const question = await teams.waitFor(PLACE, root, 'What is the lowest total that an order may have?')

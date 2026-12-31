@@ -430,7 +430,7 @@ export class ThreadMachinesWorld {
     return this.olivia.invoke('threads:sendToThread', this.workspace, this.project.id, threadId, text)
   }
 
-  async messages(sessionId: string, page = this.olivia): Promise<Array<{ id: string; role: string; content: string; toolName?: string; toolResult?: string; isQueued?: boolean; author?: { id: string; name: string } }>> {
+  async messages(sessionId: string, page = this.olivia): Promise<Array<{ id: string; role: string; content: string; toolName?: string; toolInput?: unknown; toolResult?: string; isQueued?: boolean; author?: { id: string; name: string } }>> {
     return (await page.invoke<{ messages?: [] } | null>('sessions:getMessages', sessionId))?.messages ?? []
   }
 

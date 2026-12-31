@@ -28,7 +28,7 @@ export async function changeSettings(tx: OrgTx, o: { notifier: Pick<Notifier, 'n
   if (isNews) {
     const members = await tx.named('benefit.everybody')<{ id: string }>`select user_id::text as id from memberships where org_id = ${tx.orgId}`
     const [by] = await tx.named('benefit.by')<{ name: string | null }>`select nullif(btrim(left(display_name, 200)), '') as name from users where id = ${o.userId}`
-    await o.notifier.notify(tx, { type: 'benefit.people_shown', orgId: tx.orgId, recipients: members.map((m) => m.id), payload: { byName: by?.name ?? null }, actorId: o.userId, dedupeKey: `benefit.people_shown:${after.version}` })
+    await o.notifier.notify(tx, { type: 'benefit.people_shown', orgId: tx.orgId, recipients: members.map((m) => m.id), payload: { byName: by?.name ?? null }, actorId: o.userId, dedupeKey: `benefit.people_shown:${tx.orgId}:${after.version}` })
   }
   return { before, after }
 }

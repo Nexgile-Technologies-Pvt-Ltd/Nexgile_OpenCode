@@ -75,7 +75,7 @@ export function relayHandlers(deps: AppDeps): Handlers<typeof RELAY_ROUTES> {
       audit: { none: NOTHING },
       async handle(ctx, { bodyStream }) {
         const me = await signedIn(ctx.headers, 'POST', '/api/v1/relay/work')
-        return relays.work(me, await bodyOf(me, bodyStream, RelayWorkBody), ctx.signal)
+        return relays.work(me, await bodyOf(me, bodyStream, RelayWorkBody), ctx)
       },
     },
 

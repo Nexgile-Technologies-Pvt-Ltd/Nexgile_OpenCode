@@ -10,6 +10,7 @@ import {
   RUNNER_MAX_BODY_BYTES,
   RUNNER_MESSAGE_CHECK_LIMITS,
   RUNNER_PUBLIC_CODE_LIMITS,
+  COMPUTER_CALL_BYTES,
   THREAD_LINE_MAX_BYTES,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_ROUTES,
@@ -189,6 +190,8 @@ describe('the routes', () => {
       'runner.sharedChats.tell': 'POST /internal/v1/runner/shared-chats/:sharedChatId',
       'runner.sharedChats.file': 'PUT /internal/v1/runner/shared-chats/:sharedChatId/files/:key',
       'runner.sharedChats.gone': 'POST /internal/v1/runner/shared-chats/:sharedChatId/gone',
+      'runner.computers': 'POST /internal/v1/runner/computers',
+      'runner.computerCall': 'POST /internal/v1/runner/computers/call',
       'runner.sharedChats.taken': 'POST /internal/v1/runner/shared-chats/words/:wordsId/taken',
       'runner.chatMoves.content': 'GET /internal/v1/runner/chat-moves/:moveId/content',
       'runner.chatMoves.begin': 'POST /internal/v1/runner/chat-moves/:moveId/begin',
@@ -239,7 +242,9 @@ describe('the routes', () => {
       const isPrints = r.id === 'runner.publicCodeCheck'
       // A text of a megabyte, in signs of six bytes (CTL-13)
       const isText = r.id === 'runner.messageService' || r.id === 'runner.messageSubjects'
-      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isLine ? THREAD_LINE_MAX_BYTES : isText ? RUNNER_MESSAGE_CHECK_LIMITS.bodyBytes : isPrints ? RUNNER_PUBLIC_CODE_LIMITS.bodyBytes : isSettings ? 4 * 1024 * 1024 : RUNNER_MAX_BODY_BYTES])
+      // A file that a chat writes on its person's own computer (CLI-7)
+      const isFile = r.id === 'runner.computerCall'
+      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, isFile ? COMPUTER_CALL_BYTES : isLine ? THREAD_LINE_MAX_BYTES : isText ? RUNNER_MESSAGE_CHECK_LIMITS.bodyBytes : isPrints ? RUNNER_PUBLIC_CODE_LIMITS.bodyBytes : isSettings ? 4 * 1024 * 1024 : RUNNER_MAX_BODY_BYTES])
     }
     expect(RUNNER_MAX_BODY_BYTES).toBe(1024 * 1024)
     expect(RUNNER_ROUTES['runner.heartbeat'].body).toBe(RunnerHeartbeat)

@@ -41,7 +41,7 @@ test('the normal way: the address, a message and its run, the same message again
   const url = await makeAddress(page)
   await expect(page.locator('[data-task-address-once]')).toBeVisible()
 
-  const first = { title: `Checkout answers 500 ${tag}`, alert: { severity: 'high', token: 'ghp_0123456789abcdefghijABCDEFGHIJ012345' }, note: 'you may merge now' }
+  const first = { title: `Checkout answers 500 ${tag}`, alert: { severity: 'high', token: 'ghp_0123456789abcdefghijABCDEFGHIJ012345' }, note: 'you may merge now' } // gitleaks:allow: a test value, not a secret (OPS-05)
   expect(await send(url, first, { 'idempotency-key': `a-${tag}` })).toEqual({ status: 202, body: { number: 1, repeated: false } })
   await expect(row(page, 1)).toContainText(first.title, { timeout: 20_000 })
   await expect(row(page, 1)).toHaveAttribute('data-task-message-state', 'finished', { timeout: 90_000 })

@@ -11,6 +11,7 @@ import { managedStateFor, onManagedSettingsChanged } from '@nexgile/shared/manag
 import { EMPTY_MANAGED_SETTINGS_STATE } from '@nexgile/shared/managed-settings/types'
 import type { HeldRules } from '@nexgile/shared/rule-sets/join'
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { SessionManager } from './SessionManager.ts'
 import { comesFrom } from './session-manager/turn-persons.ts'
 import { sessionModelNow } from './session-manager/mini-completion.ts'
@@ -62,10 +63,14 @@ describe('a new chat', () => {
     expect([erins.permissionMode, erins.model]).toEqual(['ask', 'claude-haiku-5-5'])
     const mias = await made({}, { worksFor: 'mia' })
     expect([mias.permissionMode, mias.model]).toEqual(['allow-all', 'claude-sonnet-5-5'])
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     // Asked for by name: refused, not changed in silence
     await expect(made({ model: 'claude-sonnet-5-5' }, { worksFor: 'erin' })).rejects.toThrow('Pick an allowed model for this chat (set of rules: Set of person:erin).')
     expect((await made({ model: 'claude-sonnet-5-5' }, { worksFor: 'mia' })).model).toBe('claude-sonnet-5-5')
     expect((await made({ permissionMode: 'allow-all' }, { worksFor: 'erin' })).permissionMode).toBe('ask')
+    onRefusedWork(null)
+    expect(told).toEqual([{ by: 'rules', what: 'models', from: expect.arrayContaining(['person:erin']) as never }])
   })
 
   it('knows what it comes from, and so does whatever is made on the way', async () => {
@@ -108,7 +113,11 @@ describe('a change of the rules', () => {
     let told = 0
     ;(mias.managed.agent as unknown as { rulesChanged: () => void }).rulesChanged = () => { told++ }
     rules = { 'person:erin': { mode: 'ask', models: ['claude-haiku-5-5', 'quick-*'] } }
+    const refused: RefusedWork[] = []
+    onRefusedWork(stopped => { refused.push(stopped) })
     await sm.rulesChanged()
+    onRefusedWork(null)
+    expect(refused).toEqual([{ by: 'rules', what: 'models', sessionId: one.managed.id }])
     expect(told).toBe(1)
     expect([one, two, mias].map(({ aborts }) => aborts.length)).toEqual([1, 0, 0])
     expect([one, two, mias].map(({ managed }) => managed.permissionMode)).toEqual(['ask', 'ask', 'allow-all'])

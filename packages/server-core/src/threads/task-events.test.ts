@@ -63,8 +63,8 @@ const finish = (threadId: string) => updateThreads(root, project.slug, list => {
   th.lastReport = { at: new Date().toISOString(), report: { outcome: 'finished', summary: 'done', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } }
 })
 
-/** The program with the real service of threads and the real task limits; only the chats of the agent are made up. `kill`: ends it at that place. */
-function app(over: { hold?: () => boolean; beforeRun?: () => Promise<void>; kill?: { at: 'before' | 'after'; armed: boolean } } = {}) {
+/** The program with the real service of threads and the real task limits; only the chats of the agent are made up. `kill`: ends it at that place, and says when it was there. */
+function app(over: { hold?: () => boolean; beforeRun?: () => Promise<void>; kill?: { at: 'before' | 'after'; armed: boolean; there?: boolean } } = {}) {
   stop()
   const loaded = new Map<string, unknown[]>()
   const load = (id: string) => loaded.get(id) ?? loaded.set(id, [...(disk.get(id) ?? [])]).get(id)!
@@ -100,7 +100,11 @@ function app(over: { hold?: () => boolean; beforeRun?: () => Promise<void>; kill
     startScheduledThread: async input => {
       await over.beforeRun?.()
       await alive()
-      const die = (at: 'before' | 'after') => { if (over.kill?.armed && over.kill.at === at) return new Promise<never>(() => {}) }
+      const die = (at: 'before' | 'after') => {
+        if (!over.kill?.armed || over.kill.at !== at) return
+        over.kill.there = true
+        return new Promise<never>(() => {})
+      }
       await die('before')
       const started = service.startScheduledRun(input.workspaceId, input.projectId, { ...input, trigger: input.trigger ?? 'schedule' })
       await die('after')
@@ -295,10 +299,11 @@ describe('a program that is killed', () => {
   for (const way of ['own', 'platform'] as const) {
     it(`before the run of the ${way} way began: the other way starts it`, async () => {
       write()
-      const kill = { at: 'before' as const, armed: true }
+      const kill = { at: 'before' as const, armed: true, there: false }
       const dead = app({ kill })
       void (way === 'own' ? dead.own(opened(1)) : dead.told(start(markOf(opened(1)))))
-      for (let i = 0; i < 200 && heard().length === 0; i++) await new Promise(r => setTimeout(r, 5))
+      // the next program takes the place of its hooks: not before it stopped at its own
+      for (let i = 0; i < 1_000 && !kill.there; i++) await new Promise(r => setTimeout(r, 5))
       expect(heard()).toHaveLength(1)
       const { own, told } = app()
       if (way === 'own') expect(await told(start(markOf(opened(1))))).toMatchObject([{ state: 'started' }])

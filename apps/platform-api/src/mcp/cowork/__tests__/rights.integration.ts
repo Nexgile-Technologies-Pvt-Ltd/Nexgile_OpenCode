@@ -253,7 +253,12 @@ describe('waiting', () => {
       const { answer, text } = await T.use(who, 'get_code_thread', { thread: id, ...args })
       return { answer, text, ms: performance.now() - t0 }
     }
+    const { requestDuration } = T.app.deps.metrics
+    const post = { route: 'mcp.post', method: 'POST' }
+    const before = requestDuration.observed(post).sum
     const over = await timed({ waitSeconds: 1 })
+    // LST-4: no slowness of ours, or it would ring the alarms for slow answers
+    expect(requestDuration.observed(post).sum - before).toBeLessThan(0.8)
     expect(over.answer).toMatchObject({ changed: false, thread: { state: 'working' }, next: expect.stringContaining('Nothing changed in 1 second') })
     expect(over.ms).toBeWithin(900, 4_000)
     const { version } = over.answer.thread!

@@ -1280,6 +1280,14 @@ export interface ElectronAPI {
   goOnWithChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
   stopChatToCloud(id: string): Promise<import('@nexgile/shared/chat-moves/to-cloud').MoveUnderWay | null>
   onChatsToCloudChanged(callback: (overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview) => void): () => void
+  /** CLI-7: folders of this computer that the person's own chats in the cloud may use. The desktop app only */
+  getLocalFolders(): Promise<import('@nexgile/shared/local-folders').LocalFoldersState>
+  getPlacesForLocalFolders(): Promise<import('@nexgile/shared/local-folders').FolderPlaces>
+  lookAtLocalFolder(path: string): Promise<{ real: string } | { why: import('@nexgile/shared/local-folders').ShareFoldersNo }>
+  shareLocalFolders(request: import('@nexgile/shared/local-folders').ShareFoldersRequest): Promise<import('@nexgile/shared/local-folders').ShareFoldersResult>
+  stopLocalFolders(): Promise<void>
+  answerLocalFolders(questionId: string, says: 'yes' | 'no'): Promise<void>
+  onLocalFoldersChanged(callback: (state: import('@nexgile/shared/local-folders').LocalFoldersState) => void): () => void
   /** CLI-8: the list of all work, of this computer and of the cloud workspaces of its cloud account. The desktop app only */
   getAllWork(isOpen: boolean): Promise<import('@nexgile/shared/all-work/change').WorkList>
   findWork(words: string): Promise<import('@nexgile/shared/all-work/cloud').FoundWork>

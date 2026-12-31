@@ -81,6 +81,7 @@ export const SOCKETS: Record<string, string> = {
   'relayTunnelRoute(deps)': MACHINE,
   'runnerTunnelRoute(deps)': MACHINE,
   'deps.ownMachines.doors.route': MACHINE,
+  'deps.computers.lines.route': `${ASKS} when a computer comes and every ten seconds (computers.integration.ts)`,
 }
 
 /** Who asks `decide()` or its sisters without the authorizer of the service, which knows the lists. */

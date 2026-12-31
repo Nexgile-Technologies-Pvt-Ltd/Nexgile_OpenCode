@@ -88,6 +88,8 @@ export const FLAG_KEYS = [
   // SHW-7: suggestions while somebody types in the code editor
   'cloud.code_completion',
   'cloud.handoff',
+  // CLI-7: a folder of a person's own computer, for that person's chats in the cloud
+  'cloud.local_folder',
   // SHW-3: a creation with an address that others open without a workspace
   'cloud.published_creations',
   'cloud.private_network',

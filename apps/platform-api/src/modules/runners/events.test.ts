@@ -91,6 +91,24 @@ describe('what is kept', () => {
     const { report: _report, ...rest } = data
     expect([...stored.values()].map((row) => row.payload)).toEqual([{ threadId: 'thr_1', data: { ...rest, question: { needs: 'question' } } }])
   })
+
+  test('what a workstream tells its channel goes to the sink, and only what it was about stays', async () => {
+    const sinks = new RunnerEventSinks()
+    const heard: RunnerEvent[] = []
+    sinks.add(['workstream.news'], async (e) => void heard.push(e))
+    const { take, stored } = intake({ sinks })
+    const thread = { threadId: 'thr_1', title: 'Secret title', state: 'needs_you', at: '2026-11-29T12:00:00.000Z', since: '2026-11-29T12:00:00.000Z', startedAt: '2026-11-29T11:00:00.000Z', spentUsd: 0.62, report: 'Secret report', question: { needs: 'question', text: 'Secret question?', choices: ['Secret yes'] } }
+    const now = { projectId: 'prj_1', slug: 'faster-builds', name: 'Secret name', isPaused: false, isArchived: false, goal: null, spentUsd: 1, homes: [] }
+    const news = [
+      { kind: 'now', now }, { kind: 'thread', thread }, { kind: 'said', id: 'm1', conversation: 'c1', text: 'Secret answer' }, { kind: 'card', card: { id: 'k1', what: 'choice', text: 'Secret choice?', options: ['Secret one'] } },
+      { kind: 'goal', id: 'g1', what: 'reached', title: 'Secret goal' },
+    ]
+    expect(await take(news.map((one) => event('workstream.news', { projectId: 'prj_1', news: one })))).toEqual({ accepted: 5, rejected: [] })
+    expect(heard.map((e) => (e.data as { news: unknown }).news)).toEqual(news as never)
+    const kept = [...stored.values()].map((row) => (row.payload as { data: { news: unknown } }).data.news)
+    expect(kept).toEqual([{ kind: 'now' }, { kind: 'thread', threadId: 'thr_1', state: 'needs_you' }, { kind: 'said', id: 'm1' }, { kind: 'card', id: 'k1' }, { kind: 'goal', id: 'g1' }])
+    expect(JSON.stringify([...stored.values()])).not.toContain('Secret')
+  })
 })
 
 describe('validation, one event at a time', () => {

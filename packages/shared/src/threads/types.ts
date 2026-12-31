@@ -750,6 +750,8 @@ export const threadRecordSchema = z.object({
     /** Commands that only read, which it may run in the mode `safe` too. */
     readCommands: z.array(nonEmpty).optional().catch(undefined),
   }).optional().catch(undefined),
+  /** AUT-8: the messages that it has from a channel in which its workstream lives, by the platform's ids (the last ones). */
+  channelTaken: z.array(nonEmpty).optional().catch(undefined),
   /**
    * CWK-2: the steps of its cloud run, in the round it is in (`run-steps.ts`); a run without steps has none. They are sent to the
    * platform as `work_item_thread.steps`. One that cannot be read is dropped: the thread goes on, and its run shows the last it heard.
@@ -907,6 +909,10 @@ export const threadsIndexSchema = z.object({
    * started; a board the person deleted is not made again.
    */
   statusBoardId: nonEmpty.optional(),
+  /** AUT-8: the channels of chat programs in which it lives, as the platform said last. */
+  channelHomes: z.array(z.object({ id: nonEmpty, room: nonEmpty })).optional().catch(undefined),
+  /** AUT-8: the last entry of the chat that those channels have heard of. */
+  channelSeen: nonEmpty.optional().catch(undefined),
 })
 export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
 
@@ -1049,6 +1055,13 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     underRules: z.object({ did: z.enum(['hid', 'asks', 'let_through', 'refused']), rules: z.array(z.string()), contact: z.string().optional() }).optional().catch(undefined),
     /** What the person let through in it, as digests, for the coordinator's own chat. */
     letThrough: z.array(nonEmpty).optional().catch(undefined),
+    /**
+     * AUT-8: the person wrote it in a channel in which the workstream lives (`outside-workstream.ts`): the platform's ids of the message, of the channel and
+     * of the conversation that the answer goes to, the channel as people read it, and what stood there before, which asks for nothing.
+     */
+    channel: z.object({ key: nonEmpty, home: nonEmpty, conversation: nonEmpty, room: nonEmpty, before: z.string().optional() }).optional().catch(undefined),
+    /** AUT-8: the coordinator wrote it down in the memory of the workstream. */
+    remembered: z.literal(true).optional().catch(undefined),
   }),
   entry('coordinator_message', {
     text: z.string(),
@@ -1221,8 +1234,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'coordinator_stopped', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end', 'goal',
+      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end', 'goal', 'channel_report',
     ]),
+    /** AUT-8 `channel_report`: what the platform reported in a channel in which the workstream lives (`detail`): its id there, the channel, and when that was. */
+    channel: z.object({ home: nonEmpty, report: nonEmpty, room: nonEmpty, at: isoTime }).optional().catch(undefined),
     /**
      * AUT-7 `goal`: what happened to the workstream's goal (`detail`: the same in words, for an app that is older). `by`: the name of the person who did it;
      * `value`, `target`: with their unit, as people read them.
@@ -1324,6 +1339,8 @@ export interface ProjectThreadsState {
   coordinatorHeard?: number
   /** THR-24: the project is paused (Threads: Pause), since this time. */
   pausedAt?: string
+  /** AUT-8: the channels of chat programs in which it lives (`outside-workstream.ts`), as people read them. */
+  channels?: Array<{ id: string; room: string }>
   /**
    * THR-23: another window of the app runs this project (the first window that opened it): this
    * one shows it read-only, and nothing typed here is sent until that window closes.
@@ -1357,6 +1374,8 @@ export interface ProjectThreadsSettingsInfo {
   machines?: ThreadMachinesOffer
   /** Why **New issues start threads** starts none now, in `gh`'s or the app's words (not translated); absent when it does. */
   issueThreadsProblem?: string
+  /** AUT-8: the channels of chat programs in which it lives, as people read them. */
+  channels?: string[]
 }
 
 /** Pushed on `threads:changed` when a project's chat or threads change. */

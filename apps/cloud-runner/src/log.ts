@@ -69,6 +69,7 @@ export type RunnerLogEvent =
   | 'runner.process_limits'
   | 'runner.sandbox_bridge'
   | 'runner.disk'
+  | 'runner.output_files'
   // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
   | 'runner.file_transfer' | 'runner.file_transfers_settled' | 'runner.file_transfers_settle_failed'
   | 'runner.chat_moved'

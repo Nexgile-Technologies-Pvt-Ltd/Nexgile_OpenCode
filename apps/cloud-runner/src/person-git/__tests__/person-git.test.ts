@@ -563,6 +563,8 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     await session('s1', person(OLIVIA))
     const folder = join(dir, 'git', sessionGitName('s1'))
     expect(readFileSync(join(folder, 'gh/config.yml'), 'utf8')).toContain(`http_unix_socket: ${folder}/github.sock`)
+    // goes to the socket of the session on this machine, never over a network
+    // nosemgrep: react-insecure-request
     expect(await fetch('http://api.github.com/repos/acme/shop/pulls', { unix: join(folder, 'github.sock'), method: 'POST', body: JSON.stringify({ title: 'T', head: 'acme:fix', base: 'main' }) }).then((r) => r.json())).toMatchObject({ number: 7, html_url: 'https://github.com/acme/shop/pull/7' })
     expect(pulls).toEqual([{ title: 'T', body: '', head: 'fix', base: 'main', draft: false, userId: OLIVIA, repositoryId: SHOP }])
   })
@@ -572,6 +574,8 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
     const socket = join(dir, 'git', sessionGitName('s1'), 'github.sock')
     const askedFor: unknown[] = []
     mayMerge = (id, who) => { askedFor.push([id, who]); return 'You may not merge here.' }
+    // goes to the socket of the session on this machine, never over a network
+    // nosemgrep: react-insecure-request
     const merge = () => fetch('http://api.github.com/repos/acme/shop/pulls/7/merge', { unix: socket, method: 'PUT', body: '{}' })
     const refused = await merge()
     expect(refused.ok).toBe(false)

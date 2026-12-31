@@ -103,6 +103,18 @@ describe('corner cases', () => {
     expect([...triggersOf(yaml.load('on:\n  workflow_dispatch:\n  pull_request_target:\n') as never)]).toEqual(['workflow_dispatch', 'pull_request_target'])
   })
 
+  it('wants a place of its own for a run by the clock beside a push, as a map and as a string', () => {
+    const rules = (on: string, concurrency: string) => check(`on: ${on}\npermissions: {}\nconcurrency: ${concurrency}\njobs: {}\n`).map(p => p.rule)
+    const own = "{ group: \"x-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}\" }"
+    expect(rules('{ push: , schedule: [] }', '{ group: "x-${{ github.ref }}" }')).toEqual(['own-place-for-the-clock'])
+    expect(rules('{ push: , schedule: [] }', 'x')).toEqual(['own-place-for-the-clock'])
+    expect(rules('{ push: , schedule: [] }', own)).toEqual([])
+    // one of the two alone, and no group at all: nothing takes the place of anything
+    expect(rules('{ schedule: [] }', 'x')).toEqual([])
+    expect(rules('{ push: }', 'x')).toEqual([])
+    expect(check('on: { push: , schedule: [] }\npermissions: {}\njobs: {}\n')).toEqual([])
+  })
+
   it('finds self-hosted in a label list, a labels map and a matrix value', () => {
     expect(runnerLabelsOf({ 'runs-on': ['self-hosted', 'linux'] })).toEqual(['self-hosted', 'linux'])
     expect(runnerLabelsOf({ 'runs-on': { group: 'signers', labels: ['self-hosted'] } })).toEqual(['self-hosted'])

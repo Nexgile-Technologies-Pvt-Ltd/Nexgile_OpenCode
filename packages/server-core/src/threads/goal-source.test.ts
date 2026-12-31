@@ -4,6 +4,7 @@ import { setPersonRights } from '@nexgile/shared/agent/person-rights'
 import { McpClientPool } from '@nexgile/shared/mcp'
 import type { LoadedProject } from '@nexgile/shared/projects'
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import type { LoadedSource } from '@nexgile/shared/sources'
 import { createApiServer } from '@nexgile/shared/sources/api-tools'
 import { goalSources, type GoalSourcesDeps } from './goal-source'
@@ -33,6 +34,7 @@ function mcp(over: Partial<GoalSourcesDeps> = {}) {
 afterEach(() => {
   setPersonRights(null)
   setRulesOfSessions(null)
+  onRefusedWork(null)
 })
 
 describe('a tool of an MCP server', () => {
@@ -63,6 +65,8 @@ describe('a tool of an MCP server', () => {
 describe('what the person may not use', () => {
   it('is not asked: no right to sources, off for the workstream, left out by the rules, or not there', async () => {
     const { ask, called } = mcp()
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     setPersonRights({ behind: () => [], refusal: ([person], act) => (act === 'sources' && person !== 'ada' ? 'no' : undefined), known: () => true })
     await expect(ask(project(), 'mia')(measure(), signal)).rejects.toThrow('may not use connected sources here')
     await expect(ask(project(), undefined)(measure(), signal)).rejects.toThrow('may not use connected sources here')
@@ -73,6 +77,16 @@ describe('what the person may not use', () => {
     expect(called).toEqual([])
     setRulesOfSessions(null)
     expect(await ask(project(), 'ada')(measure(), signal)).toBe('{"count":12}')
+    // What a rule kept from them, and not what is off or not there
+    expect(told).toEqual([{ by: 'right', what: 'sources', from: ['person:mia'] }, { by: 'right', what: 'sources', from: [] }, { by: 'rules', what: 'sources', from: ['person:ada'] }])
+  })
+
+  it('waits while nobody knows whether they may, and nobody is told of it', async () => {
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
+    setPersonRights({ behind: () => [], refusal: () => 'not known', known: () => false })
+    await expect(mcp().ask(project(), 'mia')(measure(), signal)).rejects.toThrow('may not use connected sources here')
+    expect(told).toEqual([])
   })
 })
 

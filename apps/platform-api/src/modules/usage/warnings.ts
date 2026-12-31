@@ -63,8 +63,8 @@ export async function evaluateLimits(deps: WarningDeps, tx: OrgTx, plan?: PlanSt
         orgId: tx.orgId,
         recipients,
         payload: { limitKey: key, threshold, percent, resetsAt: p.period.end.toISOString(), stopsAt: stopsAt ? stopsAt.toISOString() : null },
-        // Each stop is announced, also a second one of the same month: the row below keeps two instances to one notice
-        dedupeKey: `quota.warning:${key}:${periodStart}:${threshold}${stopsAt ? `:${stopsAt.toISOString()}` : ''}`,
+        // Each stop is announced, also a second one of the same month: the row below keeps two instances to one notice. Whoever manages two organisations is told of both
+        dedupeKey: `quota.warning:${tx.orgId}:${key}:${periodStart}:${threshold}${stopsAt ? `:${stopsAt.toISOString()}` : ''}`,
       })
       out.notices += 1
     }

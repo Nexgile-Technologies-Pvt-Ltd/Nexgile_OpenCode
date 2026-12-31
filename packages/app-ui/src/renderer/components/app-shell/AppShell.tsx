@@ -96,6 +96,7 @@ import { PANEL_HEADER_CORNER_GAP } from "./PanelHeaderRow"
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench, showInsteadOfWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
 import { ToComputerHost } from "@/components/chat-to-computer/ToComputerHost"
+import { LocalFoldersHost } from "@/components/local-folders/LocalFoldersHost"
 import { SendCopyDialogHost, SharedArtifactOpeningHost } from "@/components/artifacts/ArtifactShare"
 import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
 import { SkillMcpReviewHost } from "@/components/mcp/SkillMcpServers"
@@ -3709,6 +3710,8 @@ function AppShellContent({
       <McpInstallHost workspaceId={activeWorkspaceId} />
       {/* A chat of the cloud goes on at this computer (CLI-6): asked in a menu, at a card or by a link */}
       <ToComputerHost />
+      {/* A chat of the cloud wants something on this computer (CLI-7) */}
+      <LocalFoldersHost />
       <ProjectMcpReviewHost workspaceId={activeWorkspaceId} />
       <SkillMcpReviewHost workspaceId={activeWorkspaceId} />
 

@@ -9,7 +9,7 @@
  * https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/apps-upload
  */
 import type { Channel } from '@nexgile/agent-runtime/chat'
-import { placeOfRoom, readCertificate, READS_CHANNEL, TeamsWorkChannel } from '@nexgile/agent-runtime/chat/teams'
+import { placeOfRoom, placeUnder, readCertificate, READS_CHANNEL, TeamsWorkChannel } from '@nexgile/agent-runtime/chat/teams'
 import { type ChatProgramField, COWORK_THREAD_LIMITS } from '@nexgile/platform-client'
 import type { ChatProgramKind, ChatWay, KindDeps, OpenProgram, PreparesFor } from '../kinds.ts'
 import { BOT_NAME, TEAMS_RIGHTS, teamsAppFile } from './app.ts'
@@ -88,6 +88,7 @@ export const TEAMS: ChatProgramKind = {
   rights: TEAMS_RIGHTS,
   // no bot can write in a private channel: https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/channel-and-group-conversations
   placeOf: ({ outsideId, isPrivate }) => (isPrivate && outsideId.includes('/') ? null : placeOfRoom(outsideId)),
+  placeUnder,
   // Teams tells a bot of the signs on its own messages alone
   listens: { hasMarks: false, hasOpenRooms: false, rights: ({ outsideId }) => [`${READS_CHANNEL}@${outsideId.split('/')[0]!}`] },
   // a new secret is made at Microsoft Entra, and an administrator allows the app in the admin center. A team agrees in Teams itself, which has no address for that

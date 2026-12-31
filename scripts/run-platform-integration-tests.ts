@@ -38,7 +38,7 @@ import { databasePassword } from '../packages/db/src/url.ts'
 import { evenPart, readPart } from './ci/even-parts.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/specs', 'scripts/deploy']
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/cowork', 'infra/load/specs', 'scripts/deploy']
 
 export const ROOT = resolve(import.meta.dir, '..')
 
@@ -84,6 +84,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/worker-load.integration.ts': 328,
   'packages/db/test/migrate.integration.ts': 318,
   'apps/agent-runtime/src/__tests__/schedules-killed.integration.ts': 305,
+  'infra/load/cowork/walk.integration.ts': 300,
   'infra/load/agents/agents.integration.ts': 299,
   'apps/platform-api/test/guest-routes.integration.ts': 284,
   'infra/load/specs/walk.integration.ts': 280,

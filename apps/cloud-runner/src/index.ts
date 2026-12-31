@@ -36,7 +36,7 @@ import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
-import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
+import { EXIT_CONFIG, IMAGE_GIT_HELPERS_DIR, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
 import { makeProcessNonDumpable } from './harden-process.ts'
 import { neverApproves } from './agent-approvals.ts'
@@ -54,10 +54,12 @@ import { threadNotifier, threadWaitOverNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
+import { keepOutputFilesSmall } from './output-files.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
 import { workstreamGoals } from './workstream-goals.ts'
 import { createTaskStarts, taskEventNotifier, taskLimitNotifier, taskLimitsSetNotifier, taskRunNotifier } from './task-starts.ts'
 import { outsideThreadNotifier, START_OUTSIDE_FEATURE } from './outside-thread-events.ts'
+import { workstreamNewsNotifier } from './workstream-news.ts'
 import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
@@ -503,6 +505,8 @@ const disk = createDiskWatch({
   },
 })
 disk.start()
+// A runner outside of its image shares `/tmp` with whoever works on that machine: there nothing is taken away
+const stopOutputFiles = cfg.gitHelpersDir === IMAGE_GIT_HELPERS_DIR ? keepOutputFilesSmall(files => logEvent('runner.output_files', { files, effect: 'the oldest long outputs of commands were taken away from /tmp' })) : null
 metrics?.gauge('runner_disk_used_ratio', () => [
   { labels: { mount: '/data' }, value: disk.state().data.usedRatio },
   { labels: { mount: '/tmp' }, value: disk.state().tmp.usedRatio },
@@ -599,6 +603,8 @@ const [
   { WorkspaceRules },
   { createAsks, createMessageRules },
   { setRulesOfSessions },
+  { noteRefusedWork, onRefusedWork },
+  { refusedMerge, tellRefusedWork },
   { setAskAboutTexts, setMessageRules },
   { JwksCache },
   { CloudSignIns },
@@ -670,6 +676,8 @@ const [
   import('./rules/index.ts'),
   import('./message-rules/index.ts'),
   import('@nexgile/shared/rule-sets/in-force'),
+  import('@nexgile/shared/rule-sets/refused-work'),
+  import('./refused-work.ts'),
   import('@nexgile/shared/message-rules'),
   import('./jwks.ts'),
   import('./cloud-sign-in/index.ts'),
@@ -713,14 +721,16 @@ if (rules) {
   setRulesOfSessions(rules.ofSession, rules.ofWork)
   await rules.begin(session?.registration.rulesVersion)
 }
+/** The chat of an agent, which another agent may have started. */
+const chatOf = (agent: string): string | null => {
+  const chats = browserSessions?.sessions
+  return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
+}
 // CTL-13: what is looked for in every text before a model gets it. Only the key proxy sees every request, so without it these rules do not hold, and the platform hears so
 const messageRules = rules ? createMessageRules({
   configDir: cfg.configDir,
   rulesOf: (sessionId, work = []) => rules.messagesOf(sessionId === null || !browserSessions ? null : [...browserSessions.comesFrom(sessionId), ...work]),
-  sessionOf: agent => {
-    const chats = browserSessions?.sessions
-    return chats?.has(agent) ? agent : sideSessionId(agent, chats?.keys() ?? []) ?? null
-  },
+  sessionOf: chatOf,
   typistOf: agent => typistOf(agent) ?? null,
   isBusy: sessionId => browserSessions?.sessions.get(sessionId)?.isProcessing ?? false,
   personOf: sessionId => askersOf(sessionId)[0] ?? null,
@@ -729,13 +739,24 @@ const messageRules = rules ? createMessageRules({
   log: (fields, level) => logEvent('message_rules', fields, level),
 }) : null
 setMessageRules(messageRules?.ofChat ?? null)
+// LST-3: administrators read in the audit log what an agent, a terminal or a schedule here was kept from
+if (platformApi && session) onRefusedWork(tellRefusedWork({
+  areRightsKnown: () => people.known(),
+  chatOf,
+  askersOf,
+  owner: () => people.owner(),
+  peopleAt: sessionId => peopleAtShells(sessionId),
+  emit: events => { enqueueRunnerEvents(events); eventsFlusher?.kick() },
+}))
 // PRQ-6: whose name stands on commits and pull requests here, when the organisation chose the person who works
 const personGit = platformApi && session && github && !building
   ? await startPersonGit({ cfg, github, api: (timeoutMs, retries) => createPlatformApi({ baseUrl: platformApi.baseUrl, retries, timeoutMs, backoffMs: 250 * cfg.timeScale }), token: session.token, emit: (events) => { enqueueRunnerEvents(events); eventsFlusher?.kick() }, mergeRefusal: (id, who) => {
-      if (who !== 'idle' && who.kind === 'person') return people.refusal([who.id], 'merge')
-      const asked = askersOf(id)
+      const isPerson = who !== 'idle' && who.kind === 'person'
+      const asked = isPerson ? [who.id] : askersOf(id)
       // a shell in which several people typed is no session: nobody knows whose command it is
-      return people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
+      const refusal = people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
+      if (refusal) noteRefusedWork(refusedMerge(id, asked))
+      return refusal
     } })
   : null
 /** Who sits at the terminals of a chat now, or has the editor in the browser open. */
@@ -1479,7 +1500,7 @@ const guard = createRunnerGuard(cfg.testHandlers, {
   ...(homeSide ? { route: homeSide.route } : {}),
   ...(guestSide ? { onPush: guestSide.pushed } : {}),
 })
-/** How long the machine of a finished thread stays for somebody who used it. */
+/** How long the machine of a finished thread stays for somebody who used it, unless the workspace says that another thread waits for its place. */
 const THREAD_USED_MS = 10 * 60_000
 /** When somebody last used the thread of this machine: a page of the workspace, or a visitor of its app. */
 let usedAt = 0
@@ -1795,6 +1816,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         },
       }),
       outsideThreadsOff: () => isFeatureDisabled(START_OUTSIDE_FEATURE),
+      // AUT-8: and so does a workstream that lives in a channel
+      workstreamTold: workstreamNewsNotifier({
+        emit: (events) => {
+          enqueueRunnerEvents(events)
+          eventsFlusher?.kick()
+        },
+      }),
       // DOR-3: calls to the platform's own MCP server say which thread makes them
       platformAddress: () => session?.registration.platform.issuer ?? null,
       // CWK-2: and so do the steps of its run
@@ -1907,7 +1935,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
             chats: sessionManager,
             ...threadsBackground.guestThread(),
             rename: (sessionId, title) => sessionManager.renameSession(sessionId, title),
-            isBusy: () => Date.now() - usedAt < THREAD_USED_MS * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
+            isBusy: (withinMs = THREAD_USED_MS) => Date.now() - usedAt < Math.min(withinMs, THREAD_USED_MS) * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
             releaseClient: clientId => { releaseClient(clientId) },
             browsers: () => browserHost.manager.listInstances(),
             describeApp: args => previews.describe(args),
@@ -2244,7 +2272,7 @@ const shutdown = createShutdown({
     },
     // RUN-12: the last spans and metrics, time-capped by the stop limit like every step
     { name: 'telemetry', run: () => operator?.shutdown() },
-    { name: 'disk', run: () => disk.stop() },
+    { name: 'disk', run: () => { disk.stop(); stopOutputFiles?.() } },
     {
       name: 'volume',
       run: () => {

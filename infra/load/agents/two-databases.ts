@@ -20,6 +20,8 @@ export interface TwoDatabasesOptions {
   settings?: readonly string[]
   /** Each has a disk of this size of its own, which `fill` can fill. It lies in the memory of the machine. Without it, it is as large as the disk of the machine. */
   diskMb?: number
+  /** Only the first one, without a standby. */
+  isAlone?: boolean
   log?: (line: string) => void
 }
 
@@ -123,7 +125,7 @@ export class TwoDatabases {
     this.first = await this.run(this.port, [IMAGES.postgres, ...this.settings()])
     await this.answers(this.first, this.port)
     await this.asked(this.port, (sql) => sql`create extension pg_stat_statements`)
-    await this.addStandby()
+    if (!this.options.isAlone) await this.addStandby()
   }
 
   /** A copy of the first one that follows it. From then on nothing is told as written that is not there too. */
@@ -179,6 +181,9 @@ export class TwoDatabases {
     this.asked(this.port, async (sql) => await sql<Statement[]>`
       select regexp_replace(query, '\\s+', ' ', 'g') as what, calls::int as calls, round(total_exec_time)::int as "allMs", round(mean_exec_time::numeric, 2)::float as "eachMs", round(max_exec_time)::int as "mostMs"
       from pg_stat_statements where query not like 'COPY %' order by total_exec_time desc limit ${count}`)
+
+  /** What the first one wrote into its log since then. */
+  log = async (since: Date): Promise<string> => (await docker('logs', '--since', since.toISOString(), this.first.name)).stderr
 
   /** The standby is there again, and asked. */
   ready = (): Promise<void> => this.preparing

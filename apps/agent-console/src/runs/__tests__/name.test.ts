@@ -16,10 +16,12 @@ test('a case of a conversation without a name says that it is one, and not the n
 })
 
 test('a case that has only the long number of its run says that it is a case, with as much of the number as the search needs', () => {
-  const caseKey = '019b75a1-7c2b-7f3a-8d10-5a1f0c9e2b44'
+  const caseKey = '019b75a1-7c2b-7f3a-8d10-5a1f0c9e2b44' // gitleaks:allow: a test value, not a secret (OPS-05)
   const say = (language: 'en' | 'de', subject: string | null = null) => caseInWords(textsOf(language).t, { subject, caseKey }, false)
   expect([say('en'), say('de'), say('en', 'The lamp')]).toEqual(['Case 019b75a1-7c2b', 'Fall 019b75a1-7c2b', 'The lamp'])
   expect(caseInWords(textsOf('en').t, { subject: null, caseKey: `${caseKey}-2` }, false)).toBe(`${caseKey}-2`)
+  // "Case: 019b75a1-7c2b", and not "Case: Case …"
+  expect(caseInWords(textsOf('en').t, { subject: null, caseKey }, false, true)).toBe('019b75a1-7c2b')
 })
 
 test('its workflow has its title, and what was tried alone says so', () => {

@@ -21,12 +21,12 @@ import { type TestReportFile, withDecisions, writeReport } from '@nexgile/agent-
 import type { StudioRelease, StudioSigning } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
-import { atProvider, pressOnProvider, STAGING_DIR } from '../support/people.ts'
+import { signInAgain, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, teamOf, testsOf } from './support/releases.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
+import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, othersAreDeleted, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -413,6 +413,7 @@ test('a second person hears that it waits, opens it from the inbox and approves 
   })
   // a phone, and the switches in the settings of the account
   await page.setViewportSize({ width: 320, height: 700 })
+  othersAreDeleted(consoleGuard, org)
   await page.goto('/account/notifications')
   for (const type of ['waits', 'decided']) await expect(page.getByText(en(`web.notifications.types.studio.release.${type}.title`), { exact: true }).first()).toBeVisible()
   await expectNoSidewaysScroll(page, 'the settings of the notifications')
@@ -713,8 +714,7 @@ test('two people at once, a lost connection, and a new sign-in in the middle', a
   }), { times: 1 })
   await page.locator('[data-approve]').click()
   await expect(page.getByRole('alert').filter({ hasText: en('web.signIn.reauthRequired') })).toBeVisible()
-  await atProvider(page)
-  await pressOnProvider(page, page.getByRole('button', { name: new RegExp(org.owner.email.replace(/[.@]/g, '\\$&')) }))
+  await signInAgain(page, page.getByRole('button', { name: new RegExp(org.owner.email.replace(/[.@]/g, '\\$&')) }))
   await expect(state(page)).toHaveAttribute('data-state', 'asked')
   await expect(words(page, 'review')).toHaveValue('I looked at the rule.')
 

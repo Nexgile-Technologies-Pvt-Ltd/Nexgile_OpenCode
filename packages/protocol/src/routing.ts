@@ -510,6 +510,15 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.chatToCloud.STOP,
   RPC_CHANNELS.chatToCloud.CHANGED,
 
+  // localFolders — folders of this computer for the person's own chats in the cloud (CLI-7)
+  RPC_CHANNELS.localFolders.GET_STATE,
+  RPC_CHANNELS.localFolders.GET_PLACES,
+  RPC_CHANNELS.localFolders.LOOK,
+  RPC_CHANNELS.localFolders.SHARE,
+  RPC_CHANNELS.localFolders.STOP,
+  RPC_CHANNELS.localFolders.ANSWER,
+  RPC_CHANNELS.localFolders.CHANGED,
+
   // allWork — the list of all work: this computer's chats and threads, and this computer's Nexgile Cloud account (CLI-8)
   RPC_CHANNELS.allWork.LIST,
   RPC_CHANNELS.allWork.FIND,
@@ -1130,6 +1139,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.threads.SEND_TO_OUTSIDE_THREAD,
   RPC_CHANNELS.threads.READ_OUTSIDE_THREAD,
   RPC_CHANNELS.threads.ANSWER_OUTSIDE_ASK,
+  RPC_CHANNELS.threads.OUTSIDE_WORKSTREAM,
 
   // pages — workspace pages (mini dashboards)
   RPC_CHANNELS.pages.GET,

@@ -1541,8 +1541,13 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         const { formatProjectMemoryHeading } = await import('@nexgile/shared/memory')
         const project = loadProjectById(managed.workspace.rootPath, managed.projectId)
         if (!project) throw new Error(`Project ${managed.projectId} not found.`)
-        const heading = formatProjectMemoryHeading(new Date(), managed.name || managed.id, input.type)
-        return appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, heading, input.note)
+        // AUT-8: what somebody said in a channel is kept with their name
+        const { getThreadsService, threadsServiceStarted } = await import('../../threads/service')
+        const asked = threadsServiceStarted() ? getThreadsService().coordinatorIfStarted?.channelWords(managed.id) : undefined
+        const heading = formatProjectMemoryHeading(new Date(), `${managed.name || managed.id}${asked ? `, from ${asked.name}` : ''}`, input.type)
+        const kept = appendProjectMemoryEntry(managed.workspace.rootPath, project.config.slug, heading, input.note)
+        asked?.kept()
+        return kept
       },
       // project_library_save (PRJ-05) — a file the session made, copied into its project's
       // Library with the session's name. Only from where the session works or its own folder.

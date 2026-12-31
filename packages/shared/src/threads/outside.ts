@@ -450,13 +450,16 @@ const usd = (n: number, digits: number): number => Math.round(n * 10 ** digits) 
 
 /** A thread from outside as the platform hears it; null for any other thread. */
 export function outsideThreadChange(project: { id: string; slug: string }, thread: Thread, at: Date): OutsideThreadChange | null {
-  if (!thread.outside) return null
+  return thread.outside ? { outsideId: thread.outside.id, ...threadNow(project, thread, at) } : null
+}
+
+/** How any thread of a workstream stands. */
+export function threadNow(project: { id: string; slug: string }, thread: Thread, at: Date): Omit<OutsideThreadChange, 'outsideId'> {
   const state = stateToTell(thread)
   const waits = state === 'working' ? thread.retry : undefined
   const report = (thread.lastReport?.report.summary ?? '').trim()
   const question = questionOf(thread, state)
   return {
-    outsideId: thread.outside.id,
     projectId: project.id,
     projectSlug: project.slug,
     threadId: thread.id,
@@ -468,9 +471,9 @@ export function outsideThreadChange(project: { id: string; slug: string }, threa
     ...(thread.landsOn?.commit ? { landed: { branch: thread.landsOn.branch, commit: thread.landsOn.commit } } : {}),
     ...(state === 'finished' && !thread.pr && !thread.landsOn?.commit && thread.lastReport?.report.appChecks?.some((check) => check.kind === 'no_change') ? { changedNothing: true as const } : {}),
     ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
-    ...(thread.outside.tellsPlan && thread.outside.plan?.length ? { plan: thread.outside.plan } : {}),
-    ...(thread.outside.tellsIncident && thread.outside.incident ? { incident: thread.outside.incident } : {}),
-    ...(thread.outside.tellsMeasured && thread.outside.measured?.length ? { measured: thread.outside.measured } : {}),
+    ...(thread.outside?.tellsPlan && thread.outside.plan?.length ? { plan: thread.outside.plan } : {}),
+    ...(thread.outside?.tellsIncident && thread.outside.incident ? { incident: thread.outside.incident } : {}),
+    ...(thread.outside?.tellsMeasured && thread.outside.measured?.length ? { measured: thread.outside.measured } : {}),
     spentUsd: usd(thread.budget?.spentUsd ?? 0, 4),
     ...(thread.budget?.withoutPrice ? { withoutPrice: true as const } : {}),
     ...(thread.budget && thread.budget.usd > thread.budget.base ? { budgetUsd: usd(thread.budget.usd, 2) } : {}),

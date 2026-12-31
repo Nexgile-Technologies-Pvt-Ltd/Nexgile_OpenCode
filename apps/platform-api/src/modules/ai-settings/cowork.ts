@@ -160,11 +160,11 @@ export async function holdMoney(deps: AskingDeps, about: { orgId: string; userId
   const micro = { most: Math.ceil(cost.most * 1e6), certain: Math.ceil(cost.certain * 1e6) }
   // A model that costs nothing goes on at the end of a budget; one that nobody knows a price for does not
   if (micro.most === 0 && cost.priced) return { purseId: null }
-  for (const until = Date.now() + LONGEST_WAIT_MS; !signal.aborted; ) {
+  for (const until = performance.now() + LONGEST_WAIT_MS; !signal.aborted; ) {
     const opened = await deps.db.withOrg(orgId, tx => deps.usage.budgets.open(tx, { userId, work }, micro), { ...(userId ? { userId } : {}), name: 'cowork.budget' })
     if (opened.state === 'granted') return { purseId: opened.purseId }
     if (opened.state === 'ended') return { end: opened.end }
-    if (Date.now() + opened.retryMs > until) break
+    if (performance.now() + opened.retryMs > until) break
     await Bun.sleep(opened.retryMs)
   }
   return 'busy'

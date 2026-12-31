@@ -29,9 +29,13 @@ async function withClient<T>(url: string, run: (client: pg.Client) => Promise<T>
     await client.end()
   }
 }
+// The names of the database and its two people hold only a-z, 0-9 and _ (see `name` above), and a name cannot be a parameter. Only a PostgreSQL on this machine is asked.
 const drop = () => withClient(adminUrl, async (client) => {
+  // nosemgrep: sql-built-from-strings
   await client.query(`drop database if exists ${name} with (force)`)
+  // nosemgrep: sql-built-from-strings
   await client.query(`drop role if exists ${reader}`)
+  // nosemgrep: sql-built-from-strings
   await client.query(`drop role if exists ${writer}`)
 })
 
@@ -41,12 +45,16 @@ else if (command === 'make') {
   const password = randomBytes(18).toString('base64url')
   await drop()
   await withClient(adminUrl, async (client) => {
+    // nosemgrep: sql-built-from-strings
     await client.query(`create database ${name}`)
+    // nosemgrep: sql-built-from-strings
     await client.query(`create role ${reader} login password '${password}'`)
+    // nosemgrep: sql-built-from-strings
     await client.query(`create role ${writer} login password '${password}'`)
   })
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
+  // nosemgrep: sql-built-from-strings
   await withClient(url.toString(), (client) => client.query(`
     create schema sales; create schema stock; create schema hr;
     create table sales.customers (id int primary key, name text not null, email text, phone text, city text, since date);

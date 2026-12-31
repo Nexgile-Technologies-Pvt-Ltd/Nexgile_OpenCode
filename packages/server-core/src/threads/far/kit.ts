@@ -225,7 +225,7 @@ function placeText(file: string, text: string): void {
 }
 
 /** Sign-ins that no thread needs: the account of the app itself, and what publishes pages. */
-const NOT_FOR_THREADS: ReadonlySet<string> = new Set(['nexgile_account', 'nexgile_cloud', 'page_publish_token', 'messaging_bearer'])
+const NOT_FOR_THREADS: ReadonlySet<string> = new Set(['nexgile_account', 'nexgile_cloud', 'computer_line', 'page_publish_token', 'messaging_bearer'])
 /** A sign-in whose end is not known is asked for again after this long. */
 const RENEW_AFTER_MS = 30 * 60_000
 

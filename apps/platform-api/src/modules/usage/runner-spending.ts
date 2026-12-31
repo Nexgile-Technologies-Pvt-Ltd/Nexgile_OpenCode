@@ -95,6 +95,8 @@ export const SPENDING: SpendingTable = {
   },
   // DOR-4: a yes from a chat program lets the thread go on, which it does with its own budget
   'cowork-chat': { 'workspaces:get': null, 'threads:answerOutsideAsk': 'thread' },
+  // AUT-8: words for the coordinator of a workstream, and a yes to the threads that it suggests
+  'cowork-workstreams': { 'workspaces:get': null, 'threads:outsideWorkstream': 'thread' },
   'cowork-doors': {
     'workspaces:get': null,
     'threads:startOutsideThread': 'thread',
@@ -136,6 +138,10 @@ export function workOfCall(service: string, channel: string): SpendWork | null {
   return channels && Object.hasOwn(channels, channel) ? (channels[channel] ?? null) : null
 }
 
+/** AUT-8: a look at a workstream, where it lives, and a pause cost nothing. */
+const COSTS_NOTHING = new Set(['list', 'lives', 'asks', 'pause'])
+const isFree = (channel: string, [, request]: readonly unknown[]): boolean => channel === 'threads:outsideWorkstream' && COSTS_NOTHING.has((request as { do?: string } | undefined)?.do ?? '')
+
 /** Studio's assistant, the automatic review of pull requests and the searches of repositories use the channels of the agent of Specs. */
 const workOfAgent = (kind: string | undefined): SpendWork => (kind === 'studio_agent' ? 'studio' : kind === 'review_agent' ? 'review' : kind === 'search_agent' ? 'scan' : 'specs')
 
@@ -163,7 +169,7 @@ export function withBudgets(calls: RunnerCalls, o: { db: Db; budgets: Pick<Budge
   return {
     ...calls,
     callRunner: async (target, channel, args, opts) => {
-      const work = workOfCall(opts.service, channel)
+      const work = isFree(channel, args) ? null : workOfCall(opts.service, channel)
       if (work && o.budgets.on(target.orgId)) await mayStart(target.orgId, target.workspaceId, work, opts.actingFor)
       return calls.callRunner(target, channel, args, opts) as Promise<never>
     },

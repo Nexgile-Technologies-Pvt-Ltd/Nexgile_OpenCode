@@ -707,7 +707,8 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
 
 - `/healthz` is liveness: 200 `{ status, version }` as long as the process answers.
 - `/readyz` is readiness: every check registered with `registerReadinessCheck(name, fn)` runs with a 2 s limit; any
-  failure or timeout answers 503 with the check's state (`failed` or `timeout`). `database` runs `select 1` on a
+  failure or timeout answers 503 with the check's state (`failed` or `timeout`). A check with `isSharedByAll` (`object_storage`) keeps an
+  instance out only until it passed once: every instance has the same store, so its failure later is said and answers 200. `database` runs `select 1` on a
   connection of its own, so a busy pool does not make the instance look down.
 - SIGTERM or SIGINT: `/readyz` answers 503 at once (`checks.shutdown: failed`), the listeners stop accepting new
   connections and close idle keep-alive ones (Bun 1.4, as Node), answers on busy connections carry `Connection: close`,

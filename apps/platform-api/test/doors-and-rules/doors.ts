@@ -240,7 +240,8 @@ async function finding(): Promise<OpenDoor> {
       return { through: status < 300, says: told(status, body) }
     },
     async later() {
-      f.w.clock.now += 3_601_000
+      // the hour before still counts in part, so two of them: after one, the test was red in the first ten minutes of each hour
+      f.w.clock.now += 2 * 3_600_000
       // whoever sets a rule on a page needs a sign-in of this hour, and the sign-in of the company is made up here
       await f.w.t.admin`update user_sessions set authenticated_at = ${new Date(f.w.clock.now)} where user_id = ${owner.userId}`
     },

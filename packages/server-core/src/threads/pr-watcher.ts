@@ -68,6 +68,7 @@ import { atomicWriteFileSync } from '@nexgile/shared/utils'
 import { failedLogs } from './failed-checks'
 import type { ThreadGitHub } from './github'
 import { mayNotMergeItself, threadFrom } from './rules'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 
 export const PR_WATCH_FILE = 'pr-watch.json'
 export const PR_WATCH_VERSION = 1
@@ -498,6 +499,7 @@ export class ThreadPrWatcher {
     if (may === 'later') return false
     let method: ThreadMergeMethod
     try {
+      if (may === 'no') noteRefusedWork({ by: 'right', what: 'merge', ...(thread.sessionId && { sessionId: thread.sessionId }), ...(thread.pr?.mergeWhenReadyBy && { from: [`person:${thread.pr.mergeWhenReadyBy}`] }) })
       if (may === 'no') throw new Error('Whoever turned on Merge when ready does not have the right to merge here.')
       // CTL-6: a set of rules that came after somebody turned it on
       const refused = mayNotMergeItself([...threadFrom(thread), ...(thread.pr?.mergeWhenReadyBy ? [`person:${thread.pr.mergeWhenReadyBy}`] : [])])

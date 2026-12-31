@@ -76,7 +76,7 @@ export function sharedChatHandlers(deps: AppDeps): { [K in Handled]: HandlerDef<
       authz: alone, rateLimit: READS, audit: null,
       handle(ctx, { params, query }) {
         fresh(ctx)
-        return entries(deps, params, personOf(ctx), query, ctx.signal)
+        return entries(deps, params, personOf(ctx), query, ctx)
       },
     },
     'sharedChats.file': {

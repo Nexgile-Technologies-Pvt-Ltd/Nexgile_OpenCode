@@ -496,7 +496,11 @@ const fromTheApp = (notes: readonly string[], thread?: Pick<ThreadRecord, 'outsi
 
 /** DOR-1: words from outside are the thread's now: the same ones do not come again. */
 export function takeOutside(thread: ThreadRecord, id: string, waiting?: string): void {
-  if (!thread.outside) return
+  if (!thread.outside) {
+    // AUT-8: one of a workstream that lives in a channel
+    thread.channelTaken = [...(thread.channelTaken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
+    return
+  }
   thread.outside.taken = [...(thread.outside.taken ?? []).filter(known => known !== id), id].slice(-OUTSIDE_MESSAGES_KEPT)
   if (waiting !== undefined) thread.outside.waiting = [...(thread.outside.waiting ?? []), { id, text: waiting }]
 }

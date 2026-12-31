@@ -16,6 +16,7 @@ import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { hostAllowedByRules, rulesOfSession } from '../rule-sets/in-force.ts';
+import { noteRefusedWork } from '../rule-sets/refused-work.ts';
 import type { HeldRules } from '../rule-sets/join.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
@@ -97,6 +98,8 @@ export interface SessionSandboxOptions {
   sessionId: string;
   /** CTL-6: the rules that say which hosts are reached, asked at each connection; false: none, for the runner's own Git. Default: those of the chat `sessionId`. */
   rulesOf?: (() => HeldRules) | false;
+  /** LST-3: told of each host that these rules keep from the command. Default: those of the chat `sessionId` go to whoever listens in this process. */
+  onRuledOut?: (host: string) => void;
   /** The session's folder (writable inside the sandbox). */
   sessionPath?: string;
   /** The workspace folder (readable inside the sandbox even though the config folder is hidden). Leave it out for a session that is kept from the workspace's others. */
@@ -163,6 +166,8 @@ export interface SessionSandboxOptions {
    * the one that all share. Default: the session's.
    */
   gitOf?: () => string | null;
+  /** False: commands get no caches of package managers from the home folder (CLI-7: what else is in `~/.cache` is nobody's business). Default: they do. */
+  hasCaches?: boolean;
   /** Whose sign-in to the organisation's cloud accounts the commands get (MCH-13, `session-identity.ts`). Read on every command; null: none. Default: the session's. */
   identityOf?: () => string | null;
   /**
@@ -507,7 +512,12 @@ export class SessionSandbox {
   private egressAllowed(host: string, port: number): boolean {
     const settings = this.settings();
     // CTL-6: the rules of the chat narrow whatever the settings say
-    if (this.options.rulesOf !== false && !hostAllowedByRules(this.options.rulesOf ? this.options.rulesOf() : rulesOfSession(this.options.sessionId), host, port)) return false;
+    const { rulesOf, sessionId, onRuledOut } = this.options;
+    if (rulesOf !== false && !hostAllowedByRules(rulesOf ? rulesOf() : rulesOfSession(sessionId), host, port)) {
+      if (onRuledOut) onRuledOut(host);
+      else if (!rulesOf) noteRefusedWork({ by: 'rules', what: 'network', sessionId, host });
+      return false;
+    }
     if (!settings.enabled || settings.network === 'open') return true;
     if (settings.network === 'blocked') return false;
     return isHostAllowed(host, settings.allowedDomains) && egressPortAllowed(host, port);
@@ -565,7 +575,7 @@ export class SessionSandbox {
       mkdirSync(this.options.sessionPath, { recursive: true });
       writable.push(resolve(this.options.sessionPath));
     }
-    for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
+    if (this.options.hasCaches !== false) for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];

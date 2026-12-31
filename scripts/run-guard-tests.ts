@@ -4,8 +4,9 @@
  *   bun run test:guards
  *
  * Each row names a list, a document or a rule that a new table, route, string, switch or migration must also satisfy.
- * They take about 20 seconds together. Run them before every push to `main`: the tests of the module you changed do
- * not include them, and a push that misses one is found only by CI, after other people have built on it.
+ * Run them before every push to `main`: the tests of the module you changed do not include them, and a push that
+ * misses one is found only by CI, after other people have built on it. They run in groups, one after the other
+ * (GROUP): together they take two to three minutes, and up to 5 GB of memory.
  * A guard that fails on `main` and is not here belongs in this list.
  */
 
@@ -96,6 +97,17 @@ export function missingGuards(root: string): string[] {
   return GUARD_TESTS.filter(({ path }) => !existsSync(resolve(root, path))).map(({ path }) => path)
 }
 
+/**
+ * So many files share one process. What the tests read stays in the memory of their process until it ends: all of them
+ * in one needed more than 9 GB, and a machine of 16 GB stopped it while something else ran.
+ */
+const GROUP = 15
+
+/** The files of each process, in the order of the list: every one once. */
+export function guardGroups(paths: readonly string[] = GUARD_TESTS.map(({ path }) => path), size = GROUP): string[][] {
+  return Array.from({ length: Math.ceil(paths.length / size) }, (_, at) => paths.slice(at * size, (at + 1) * size))
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dir, '..')
   const missing = missingGuards(root)
@@ -103,7 +115,16 @@ if (import.meta.main) {
     console.error(`test:guards: not found, correct scripts/run-guard-tests.ts: ${missing.join(', ')}`)
     process.exit(1)
   }
-  const run = Bun.spawnSync([process.execPath, 'test', ...GUARD_TESTS.map(({ path }) => `./${path}`)], { cwd: root, stdout: 'inherit', stderr: 'inherit', stdin: 'ignore' })
-  if (run.exitCode !== 0) console.error('\nWhat each guard keeps in step is in scripts/run-guard-tests.ts.')
-  process.exit(run.exitCode ?? 1)
+  const groups = guardGroups()
+  // a red group does not stop the next one, so one run names everything that is red
+  const red = groups.flatMap((paths, at) => {
+    console.log(`\ntest:guards: group ${at + 1} of ${groups.length}`)
+    const { exitCode, signalCode } = Bun.spawnSync([process.execPath, 'test', ...paths.map((path) => `./${path}`)], { cwd: root, stdout: 'inherit', stderr: 'inherit', stdin: 'ignore' })
+    return exitCode === 0 ? [] : [`${at + 1}${signalCode ? ` (ended by ${signalCode}, which is mostly a lack of memory)` : ''}`]
+  })
+  if (red.length > 0) {
+    console.error(`\ntest:guards: red in group ${red.join(', ')} of ${groups.length}. What each guard keeps in step is in scripts/run-guard-tests.ts.`)
+    process.exit(1)
+  }
+  console.log(`\ntest:guards: all ${GUARD_TESTS.length} files are green, in ${groups.length} groups.`)
 }

@@ -18,7 +18,7 @@ const ended = (r: Partial<RequestToRead>, commits: CommitToRead[] = [], known: K
 describe('who made a pull request', () => {
   const made = (over: Partial<RequestToRead>, known: KnownThread | null = null) => madeByOf(request(over), known, BOT)
   test('a thread of ours, by its branch, by what it wrote, or because the platform began it', () => {
-    expect([made({ headRef: 'nexgile/thread-a1b2c3d4/round-price' }), made({}, thread), made({ author: { id: '9', login: 'Nexgile[bot]', name: 'Nexgile[bot]' } })]).toEqual(['agent', 'agent', 'agent'])
+    expect([made({ headRef: 'nexgile/thread-a1b2c3d4/round-price' }), made({ headRef: 'round-price', body: 'Rounds the price.\n\nWritten by Nexgile OpenCode.' }), made({}, thread), made({ author: { id: '9', login: 'Nexgile[bot]', name: 'Nexgile[bot]' } })]).toEqual(Array(4).fill('agent'))
   })
   test('people', () => {
     expect([made({}), made({ author: null }), made({ headRef: 'thread-price' }), made({ headRef: 'feature/nexgile/thread-1' })]).toEqual(['person', 'person', 'person', 'person'])

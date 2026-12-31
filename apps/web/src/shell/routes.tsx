@@ -72,6 +72,7 @@ export type ShellRouteName =
   | 'allWork'
   | 'published'
   | 'sharedChats'
+  | 'ownComputers'
   | 'connectChat'
   | 'orgSettingsHome'
   | 'orgSettings'
@@ -141,6 +142,7 @@ const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/Ans
 const ConnectChatPage = lazy(withCoworkStrings(i18n, () => import('../cloud/chat-programs/ConnectChatPage')))
 const AllWorkPage = lazy(withCoworkStrings(i18n, () => import('../cloud/all-work/AllWorkPage')))
 const PullRequestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/pull-requests/PullRequestsPage')))
+const ComputersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/computers/ComputersPage')))
 const PublishedPagesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedPagesPage')))
 const PublishedCreationPage = lazy(withCoworkStrings(i18n, () => import('../cloud/published/PublishedCreationPage')))
 const SharedChatsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/shared/SharedChatsPage')))
@@ -298,6 +300,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'published', pattern: '/o/:orgSlug/agents/published/*', page: PublishedPagesPage, signIn: true, area: 'agents', flag: 'cloud.published_creations', flagOffByDefault: true },
   // SHW-4: the chats that are shared alone, and one of them for whom it is shared with (docs/cloud/share-a-chat.md)
   { name: 'sharedChats', pattern: '/o/:orgSlug/agents/shared/*', page: SharedChatsPage, signIn: true, area: 'agents', flag: 'cloud.shared_chats', flagOffByDefault: true },
+  // CLI-7: the computers of which a person lets their own chats use folders (docs/desktop/share-a-folder.md)
+  { name: 'ownComputers', pattern: '/o/:orgSlug/agents/computers', page: ComputersPage, signIn: true, area: 'agents', flag: 'cloud.local_folder', flagOffByDefault: true },
   // DOR-4: the link that the bot of a chat program sends into somebody's own chat. Its secret stands behind `#`
   { name: 'connectChat', pattern: '/o/:orgSlug/connect-chat', page: ConnectChatPage, signIn: true, area: 'settings', flag: 'cloud.chat_programs', flagOffByDefault: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07

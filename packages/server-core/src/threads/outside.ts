@@ -47,7 +47,7 @@ import {
 import { getProjectThreadsPath } from '@nexgile/shared/threads/storage'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { MAX_BUDGET_USD, parseBudget } from '@nexgile/shared/threads/waits'
-import { loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
+import { loadProjectById, loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
 import { savePastedFile } from './attached-files'
 import type { ProjectCoordinator } from './coordinator'
 import { ThreadStartRefusal } from './coordinator'
@@ -97,7 +97,7 @@ function once<T>(running: Map<string, Promise<T>>, key: string, run: () => Promi
 const PRESSES_KEPT = 200
 
 /** Whether a part of a command does what no standing approval covers: a merge, a push by force, the end of a branch. Words that sound like it in a call of Git or its hosts count too. */
-const isNeverCovered = (command: string): boolean =>
+export const isNeverCovered = (command: string): boolean =>
   collectShellCommands(command).some(({ argv }) => threadCommandNeverCovered(argv)) || (/\b(?:git|gh|glab|hub|curl|wget)\b/i.test(command) && /merge|force|mirror|delete|prune|\bpull\b/i.test(command))
 
 const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`)
@@ -139,10 +139,11 @@ export class OutsideThreads {
   answer(workspaceId: string, raw: unknown): AnswerOutsideAskResult {
     const read = answerOutsideAskRequest.safeParse(raw)
     if (!read.success) throw new Error('An answer needs the thread, what it asks, and approve, allow_thread or deny.')
-    const { id, askId, answer, key } = read.data
+    const { id, askId, answer, key, project } = read.data
     const press = `${workspaceId} ${id} ${askId}`
     if (key !== undefined && this.pressed.get(press) === key) return { result: 'taken' }
-    const found = this.find(this.deps.root(workspaceId), id)
+    const root = this.deps.root(workspaceId)
+    const found = project === undefined ? this.find(root, id) : this.findInChannel(root, project, id)
     const ask = found && outsideAsks(found.thread.asks ?? [], isNeverCovered).find((one) => one.id === askId)
     if (!ask) return { result: 'over' }
     // whoever says no needs to see less than whoever says yes
@@ -272,6 +273,15 @@ export class OutsideThreads {
       if (thread) return { project, thread }
     }
     return undefined
+  }
+
+  /** AUT-8: a thread of a workstream that lives in a channel. Of any other, nobody outside answers what it asks. */
+  private findInChannel(root: string, projectId: string, threadId: string): Found | undefined {
+    const project = loadProjectById(root, projectId)
+    if (!project) return undefined
+    const { channelHomes, threads } = readThreadsIndex(root, project.config.slug)
+    const thread = channelHomes?.length ? threads.find(th => th.id === threadId) : undefined
+    return thread && { project, thread }
   }
 
   private now({ project, thread }: Found): OutsideThreadChange {

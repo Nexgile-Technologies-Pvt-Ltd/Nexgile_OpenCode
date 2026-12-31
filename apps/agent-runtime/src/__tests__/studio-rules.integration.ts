@@ -5,6 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import type { StudioLinkBudget, StudioLinkLimit, StudioLinkRuleSet, StudioLinkShare } from '@nexgile/agent-spec/studio-link'
@@ -52,7 +53,9 @@ afterEach(() => says([]))
 
 const set = (more: Partial<StudioLinkRuleSet> = {}): StudioLinkRuleSet => ({ unit: null, packages: null, models: null, connections: { only: null, not: [] }, content: [], ...more })
 const europe = (more: Partial<StudioLinkRuleSet> = {}): StudioLinkRuleSet => set({ unit: 'Europe', packages: ['helpdesk'], ...more })
-const month = new Date().toISOString().slice(0, 7)
+/** The month where an area is, as its budgets count it: Finance is in Berlin, Sales in New York. */
+const monthIn = (timeZone: string): string => dayOf(new Date(), timeZone).slice(0, 7)
+const month = monthIn('Europe/Berlin')
 const budget = (monthUsd: string, more: Partial<StudioLinkBudget> = {}): StudioLinkBudget => ({ id: EUROPE, unit: 'Europe', month, monthUsd, elsewhereUsd: '0', packages: ['helpdesk'], ...more })
 /** The units say this now, and the program has read it. */
 async function says(sets: StudioLinkRuleSet[], budgets: StudioLinkBudget[] = [], limits?: StudioLinkLimit[]): Promise<void> {
@@ -154,7 +157,7 @@ test('a limit that Studio divides holds by the share of this Runtime, before eac
 })
 
 test('an area without the part "budgets" holds the budget too, and has no page for it', async () => {
-  await says([], [budget('10', { id: 'company', unit: null, packages: null, elsewhereUsd: '10' })])
+  await says([], [budget('10', { id: 'company', unit: null, packages: null, elsewhereUsd: '10', month: monthIn('America/New_York') })])
   expect(program.runtime.budgets.isOn('sales')).toBe(true)
   const { budgets } = (await program.runtime.budgets.list('sales'))!
   expect(budgets).toMatchObject([{ id: 'studio:company', all: { isFull: true } }])

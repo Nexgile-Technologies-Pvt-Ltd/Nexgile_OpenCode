@@ -4,6 +4,7 @@
  */
 import type { ReactNode } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { type AreaOfMe, type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -51,7 +52,7 @@ function Closed({ area, above }: { area: AreaOfMe; above: ReactNode }) {
   const { t } = useTexts()
   return (
     <Page title={t('connect.add')} of={t('connections.title')} above={above}>
-      <Notice>{t(maySee({ needs: 'connections.save' }, area.roles) ? 'connect.closed.off' : 'connect.closed')}</Notice>
+      <Notice>{maySee({ needs: 'connections.save' }, area.roles) ? <SettingsOff area={area} says="connect.closed.off" /> : t('connect.closed')}</Notice>
     </Page>
   )
 }

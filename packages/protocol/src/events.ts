@@ -98,6 +98,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.cloudSpecs.CHANGED]: [workspaceId: string | null]
   /** CLI-5: a chat of this computer that goes to the cloud came further, stopped or is there */
   [RPC_CHANNELS.chatToCloud.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-cloud').MoveOverview]
+  /** CLI-7: what the cloud may use of this computer, does there, or asks its person */
+  [RPC_CHANNELS.localFolders.CHANGED]: [state: import('@nexgile/shared/local-folders').LocalFoldersState]
   /** CLI-8: what the list of all work has, or how many wait in it, is other than before */
   [RPC_CHANNELS.allWork.CHANGED]: [change: import('@nexgile/shared/all-work/change').WorkChange]
   [RPC_CHANNELS.chatToComputer.CHANGED]: [overview: import('@nexgile/shared/chat-moves/to-computer').ToComputerOverview]

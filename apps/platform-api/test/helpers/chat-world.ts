@@ -12,7 +12,7 @@ import type { OutsideAsk } from '@nexgile/shared/threads/outside-asks'
 import { registerCoworkChatJobs, chatEnvOf } from '../../src/cowork/chat/jobs.ts'
 import type { ChatEnv } from '../../src/cowork/chat/env.ts'
 import type { ChatProgramKind } from '../../src/cowork/chat/kinds.ts'
-import { CHECK_JOB, HEAR_JOB, SEND_JOB } from '../../src/cowork/chat/queue.ts'
+import { CHECK_JOB, HEAR_JOB, LIVES_JOB, SEND_JOB } from '../../src/cowork/chat/queue.ts'
 import { linkAccount, seeAccount } from '../../src/cowork/chat/store.ts'
 import { chatThreadListener } from '../../src/cowork/chat/threads.ts'
 import { registerCoworkThreadJobs } from '../../src/cowork/threads/dispatcher.ts'
@@ -97,6 +97,10 @@ export interface ChatFake {
   program?(name: string, room: Room, said: { text?: string; attachments?: unknown[]; key?: string }): Sends
   /** Somebody comes into a channel, or leaves it: nobody tells the bot. */
   moves?(who: Account, room: Room, isIn: boolean): Promise<void>
+  /** Somebody types the command of the bot, in a channel or where they write to it alone. The made-up Teams has none. */
+  types?(by: Account, room: Room | null, text: string): Promise<Sent>
+  /** A closed channel is open to everybody from now on, or closed again; without it the chat program has no such thing. Nobody tells the bot. */
+  opens?(room: Room, isClosed?: boolean): Promise<void>
   removed(room: Room): Sends
   renamed(room: Room & { isArchived?: boolean }): Sends
   /** The same with a wrong proof, or one of another day. */
@@ -109,6 +113,8 @@ export interface ChatFake {
   shown(at: Spot): Shown[]
   /** What the bot has begun in a channel itself, each with a thread of its own. */
   begun?(room: Room): Shown[]
+  /** The conversation below such a message. */
+  under?(room: Room, shown: Shown): Spot
   /** The next calls end so, once each. */
   fail(...problems: FakeProblem[]): void
   /** Nobody of the bot is in this place any more, or it is there again. */
@@ -263,7 +269,7 @@ export interface ChatWorld<F extends ChatFake = ChatFake> {
   close(): Promise<void>
 }
 
-const OURS = [HEAR_JOB, SEND_JOB, CHECK_JOB, WORK_JOB, STOP_JOB]
+const OURS = [HEAR_JOB, SEND_JOB, CHECK_JOB, LIVES_JOB, WORK_JOB, STOP_JOB]
 const HOUR = 3_600_000
 
 /** `on`: another world whose people and clock it shares. */

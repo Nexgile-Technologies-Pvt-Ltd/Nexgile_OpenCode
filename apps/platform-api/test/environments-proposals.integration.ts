@@ -373,7 +373,7 @@ test('an answer with nothing in it, and one that stops in the middle, are asked 
 test('files whose names begin with a dot say which language and which registry: they are shown, without what signs in there', async () => {
   const r = await repository({
     'package.json': '{}', '.nvmrc': '24\n', '.python-version': '3.11\n', '.tool-versions': 'terraform 1.9.0\n', '.env.example': 'API_KEY=hunter2hunter2\nPORT=3000\n', '.env': 'PORT=4444\n', 'server.key': 'KEYKEYKEY',
-    '.npmrc': '//registry.example.test/:_authToken=abcdefghijklmnop1234567890\n//registry.example.test/:_auth=Zm9vOmJhcg==\n_auth = "Zm9vOmJhcg=="\nengine-strict=true\n', '.yarnrc.yml': 'npmAuthIdent: "user:geheim"\nnodeLinker: node-modules\n',
+    '.npmrc': '//registry.example.test/:_authToken=abcdefghijklmnop1234567890\n//registry.example.test/:_auth=Zm9vOmJhcg==\n_auth = "Zm9vOmJhcg=="\nengine-strict=true\n', '.yarnrc.yml': 'npmAuthIdent: "user:geheim"\nnodeLinker: node-modules\n', // gitleaks:allow: a test value, not a secret (OPS-05)
   })
   await finish(await begin(r.id))
   const { message } = model.asked[0]!

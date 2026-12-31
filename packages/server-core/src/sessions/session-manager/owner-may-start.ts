@@ -5,6 +5,7 @@
  * What the platform hands over for somebody (`trigger: 'start'`) it has asked already, and asks again here; **Run now** is the click of a person, whom the gateway asks.
  */
 import { stillMay } from '@nexgile/shared/agent/person-rights'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 
 /** A workspace that was woken for a task hears who may do what with the answer to its first beat. */
 const WAIT_MS = 45_000
@@ -19,7 +20,10 @@ export async function ownerMayNotStart(waitMs = WAIT_MS): Promise<string | null>
   for (;;) {
     const may = stillMay(undefined, 'threads')
     if (may === 'yes') return null
-    if (may === 'no') return NOT_THEIRS
+    if (may === 'no') {
+      noteRefusedWork({ by: 'right', what: 'threads' })
+      return NOT_THEIRS
+    }
     if (Date.now() >= until) return NOT_KNOWN
     await new Promise(resolve => setTimeout(resolve, Math.min(LOOK_MS, waitMs)))
   }

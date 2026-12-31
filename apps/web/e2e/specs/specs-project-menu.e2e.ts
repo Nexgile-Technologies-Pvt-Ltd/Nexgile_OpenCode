@@ -416,7 +416,12 @@ test('All tools: found by the new and the old name; three pins and no fourth; th
   await expect(active(own)).toHaveAttribute('data-place', 'releases')
 
   // Signed out and in again in this browser: still there. The Owner of the project has none of them
-  await own.request.post('/api/v1/auth/sign-out')
+  // (in a session of its own: the sign-out ends it, and the run's is the one of every other test)
+  await signInAs(own, EDITOR, home(team), { fresh: true })
+  await openShown(own, team, home(team), menu(own))
+  await own.locator('[data-org-switcher]').click()
+  await own.getByRole('menuitem', { name: en('web.signOut.action') }).click()
+  await expect(own).toHaveURL(/\/sign-in/)
   await signInAs(own, EDITOR, home(team))
   await openShown(own, team, home(team), menu(own))
   await pinned(own)

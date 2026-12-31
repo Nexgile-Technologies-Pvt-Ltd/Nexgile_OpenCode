@@ -14,7 +14,7 @@ import { GPU, id, key, list, machine, NOW, withCards } from './machines-fixtures
 
 const words = en as Record<string, string>
 const t = ((k: string, values?: Record<string, unknown>) => i18n.t(k, { lng: 'en', ...values })) as unknown as TFunction
-const KEY = 'NXM-7F2K-9QWD-3MXA-V8TR'
+const KEY = 'NXM-7F2K-9QWD-3MXA-V8TR' // gitleaks:allow: a test value, not a secret (OPS-05)
 const root = join(import.meta.dir, '../../../../..')
 
 describe('the commands', () => {

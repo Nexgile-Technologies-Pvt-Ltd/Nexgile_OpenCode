@@ -91,6 +91,11 @@ web app open the question that brings a chat of the cloud to this computer: into
 its own beside yours, in yours while nothing is open in it, or in a new one ([Back to the
 computer](../cloud/move-a-chat.md#back-to-the-computer)).
 
+## A folder of this computer for the cloud
+
+Your own chats in the cloud can read and change files in folders of this computer, for as long as you allow it, with **Stop** in the bar of the
+system: [Let the cloud use a folder](share-a-folder.md).
+
 ## All work
 
 **All work** in the side bar has the chats and threads of this computer and of all your cloud workspaces in one list: what

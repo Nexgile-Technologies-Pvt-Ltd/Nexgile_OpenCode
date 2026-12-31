@@ -38,6 +38,7 @@
     "./tasks": "./src/tasks/index.ts",
     "./telemetry": "./src/telemetry/index.ts",
     "./threads/far": "./src/threads/far/index.ts",
+    "./local-folders": "./src/local-folders/bridge.ts",
     "./account": "./src/account/index.ts",
     "./account/oidc": "./src/account/oidc.ts",
     "./artifacts/*": "./src/artifacts/*.ts",

@@ -1,5 +1,5 @@
 /** What the forms about a hosted Runtime share (RDY-6): what was typed stays after a new sign-in, and what the service finds stands under its field. */
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioHosted, StudioHostedLook } from '@nexgile/platform-client'
 import { RequestError } from '../../../notifications/RequestError'
@@ -84,12 +84,19 @@ export function useHostedForm<K extends string>({ place, was, check, of, send, w
   const { fields, type, forget } = useUnsentFields<K>(place, was)
   const [problems, setProblems] = useState<FieldProblems<K>>({})
   const { busy, error, run } = useStep(undefined, useCallback<ProblemOf>((_, caught) => words(caught), [words]))
-  const show = (found: FieldProblems<K>): boolean => {
-    setProblems(found)
-    const first = (Object.keys(was) as K[]).find((field) => found[field])
+  /** The field with the first problem. It takes no focus as long as the form is being sent. */
+  const wrong = useRef<K | null>(null)
+  useEffect(() => {
+    if (busy !== null || wrong.current === null) return
+    const first = wrong.current
+    wrong.current = null
     // a group of buttons has no field of its own with this id: its first one takes the focus
-    if (first) requestAnimationFrame(() => (document.getElementById(`${id}-${first}`) ?? document.querySelector<HTMLElement>(`[data-hosted-group="${first}"] input:not(:disabled)`))?.focus())
-    return first !== undefined
+    ;(document.getElementById(`${id}-${first}`) ?? document.querySelector<HTMLElement>(`[data-hosted-group="${first}"] input:not(:disabled)`))?.focus()
+  }, [id, busy, problems])
+  const show = (found: FieldProblems<K>): boolean => {
+    wrong.current = (Object.keys(was) as K[]).find((field) => found[field]) ?? null
+    setProblems(found)
+    return wrong.current !== null
   }
   const submit = () => {
     if (show(check(fields))) return

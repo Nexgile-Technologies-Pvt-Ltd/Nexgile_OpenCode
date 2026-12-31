@@ -16,6 +16,7 @@ import { FIELD, LABEL, useStep } from '../release/parts'
 import { useUnits } from '../units/Belongs'
 import { inUnit } from '../units/UnitFilter'
 import { Refused } from './parts'
+import { LastChange, sharesTitle } from './same-title'
 import { type Sharing, sharingChange } from './sharing'
 import { skillProblem } from './skill-words'
 
@@ -42,6 +43,9 @@ function Projects({ client, unit, chosen, onChange, disabled }: { client: Studio
     const all = value?.projects ?? []
     return (unit && units ? inUnit(units, unit.id, all) : all).filter((project) => !taken.has(project.id) && plain(project.title).includes(plain(words.trim())))
   }, [value, chosen, words, unit, units])
+  const isShared = useMemo(() => sharesTitle(value?.projects ?? []), [value])
+  /** What the list knows of a chosen project, when another one is called the same. */
+  const sameName = (id: string) => value?.projects.find((project) => project.id === id && isShared(project))
   if (error !== null) return <Problem error={error} onRetry={again} />
   if (!value) return <Reading text={t('studio.skills.share.reading')} />
   return (
@@ -50,9 +54,9 @@ function Projects({ client, unit, chosen, onChange, disabled }: { client: Studio
         <p id={`${id}-chosen`} className={LABEL}>{t('studio.skills.share.chosen', { count: chosen.length, number: formatNumber(chosen.length) })}</p>
         {chosen.length > 0 && (
           <ul role="list" aria-labelledby={`${id}-chosen`} className="flex max-h-40 min-w-0 flex-wrap gap-1.5 overflow-y-auto" data-share-chosen={chosen.length}>
-            {chosen.map((project) => (
-              <li key={project.id} className="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-sunken ps-3 pe-1 text-label-sm">
-                <span dir="auto" className="min-w-0 wrap-anywhere">{written(project.title)}</span>
+            {chosen.map((project) => ({ ...project, same: sameName(project.id) })).map(({ same, ...project }) => (
+              <li key={project.id} className="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-2xl border border-border bg-sunken py-0.5 ps-3 pe-1 text-label-sm">
+                <span dir="auto" className="min-w-0 wrap-anywhere">{written(project.title)}{same && <LastChange project={same} />}</span>
                 <button type="button" disabled={disabled} onClick={() => onChange(chosen.filter((one) => one.id !== project.id))} aria-label={t('studio.skills.share.takeOut', { project: written(project.title) })} className={`grid size-6 shrink-0 place-items-center rounded-full hover:bg-fill-hover ${FOCUS}`} data-share-out={project.id}><X aria-hidden="true" className="size-3.5" /></button>
               </li>
             ))}
@@ -65,7 +69,7 @@ function Projects({ client, unit, chosen, onChange, disabled }: { client: Studio
         {left.length === 0 ? <p className="text-label-sm text-secondary" data-share-none="">{t('studio.skills.share.noneLeft')}</p> : (
           <ul role="list" aria-label={t('studio.skills.share.find')} className="flex max-h-48 min-w-0 flex-col overflow-y-auto rounded-md border border-border" data-share-left={left.length}>
             {left.slice(0, MOST).map((project) => (
-              <li key={project.id} className="min-w-0"><button type="button" disabled={disabled || chosen.length >= L.projects} onClick={() => onChange([...chosen, { id: project.id, title: project.title }])} dir="auto" className={`min-h-9 w-full px-3 py-1.5 text-start text-label-sm wrap-anywhere hover:bg-fill-hover focus-visible:ring-inset ${FOCUS}`} data-share-in={project.id}>{written(project.title)}</button></li>
+              <li key={project.id} className="min-w-0"><button type="button" disabled={disabled || chosen.length >= L.projects} onClick={() => onChange([...chosen, { id: project.id, title: project.title }])} dir="auto" className={`min-h-9 w-full px-3 py-1.5 text-start text-label-sm wrap-anywhere hover:bg-fill-hover focus-visible:ring-inset ${FOCUS}`} data-share-in={project.id}>{written(project.title)}{isShared(project) && <LastChange project={project} />}</button></li>
             ))}
             {left.length > MOST && <li className="px-3 py-1.5 text-label-sm text-secondary">{t('studio.asFile.more', { count: left.length - MOST, number: formatNumber(left.length - MOST) })}</li>}
           </ul>

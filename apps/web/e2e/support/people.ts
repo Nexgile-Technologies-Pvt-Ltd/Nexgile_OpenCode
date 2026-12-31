@@ -237,6 +237,17 @@ export async function pressOnProvider(page: Page, button: Locator): Promise<numb
   return pressed
 }
 
+/**
+ * Signs the same person in again, as the page asked because their sign-in was too old: `button` is theirs on the provider's page. A sign-in ends
+ * the session that its browser brings along, and that is the run's cached one: another worker's test, signed in as the same person, was at the
+ * sign-in in its middle. So the browser brings none here.
+ */
+export async function signInAgain(page: Page, button: Locator): Promise<void> {
+  await atProvider(page)
+  await page.context().clearCookies({ name: /nexgile_session$/ })
+  await pressOnProvider(page, button)
+}
+
 /** Signs in someone who is not seeded, through the provider page's email field (PLT-03 step 12). */
 export async function signInNew(page: Page, email: string, returnTo = '/'): Promise<{ id: string; email: string }> {
   if (STAGING_DIR()) throw new Error('signInNew is not available with E2E_STORAGE_STATE_DIR')

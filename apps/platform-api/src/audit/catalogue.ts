@@ -26,6 +26,9 @@ import { TASK_CHECK_ANSWERS, TASK_CHECK_FAILED, TASK_CHECK_KINDS, TASK_CHECK_UNS
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
+  ACTS_THAT_NEED_A_RIGHT,
+  CHAT_HOME_EVERY,
+  RULES_THAT_REFUSE,
   CHAT_ROOM_WHO,
   AUDIT_LOOK_KINDS,
   RULE_CONTROL_STATES,
@@ -81,7 +84,7 @@ import {
   PERSON_SOURCE_MODES,
   CHAT_MOVE_FAILURES,
   PREVIEW_AUDIENCES,
-  PREVIEW_REACHES, PUBLICATION_AUDIENCES, PUBLICATION_REACHES,
+  COMPUTER_ENDS, COMPUTER_REACHES, COMPUTER_SYSTEMS, PREVIEW_REACHES, PUBLICATION_AUDIENCES, PUBLICATION_REACHES,
   PREVIEW_END_REASONS,
   SharedChatCan,
   SharedChatOf,
@@ -600,6 +603,8 @@ const CloudRunDetails = z.strictObject({
 })
 /** DOR-4: which chat program (`slack`), and whose account in it; never its number or name there. */
 const ChatKind = z.string().max(40)
+/** AUT-8: where a workstream lives in a chat program. */
+const ChatHomeWhere = { programId: Uuid, kind: ChatKind, roomId: Uuid, workspaceId: Uuid }
 const ChatAccountDetails = z.strictObject({ programId: Uuid, kind: ChatKind, userId: Uuid })
 /** DOR-1: a thread from outside: its door, where it works, how it stands and what it cost; never its title, task, messages or reports. */
 const CoworkThreadDetails = z.strictObject({
@@ -1832,6 +1837,30 @@ export const AUDIT_ACTIONS = {
     description: 'An administrator changed how far people may publish their creations, for how many days, and whether a page may ask a model. held_back: pages that were for more people and open to fewer from now on (SHW-3).',
     sample: { reach: 'org', days: 90, asks_model: false, held_back: 2 },
   },
+  'computer.shared': {
+    targetType: 'computer',
+    details: z.strictObject({ system: z.enum(COMPUTER_SYSTEMS), writes: z.boolean(), commands: z.boolean(), until: z.iso.datetime() }),
+    description: 'A person let their own chats in the cloud use folders of their computer, until a time (CLI-7). writes: a chat may change files there. commands: a chat may ask for a command, and the person is asked at the computer each time. Which folders they are is known to the computer alone.',
+    sample: { system: 'windows', writes: true, commands: false, until: '2027-01-08T17:00:00.000Z' },
+  },
+  'computer.stopped': {
+    targetType: 'computer',
+    details: z.strictObject({ reason: z.enum(COMPUTER_ENDS) }),
+    description: 'The cloud uses a person\'s computer no more (CLI-7): the person stopped it (person), its time was over (time), the person left or is signed out (left), or the organisation or the operator does not allow it any more (rules).',
+    sample: { reason: 'person' },
+  },
+  'computer.used': {
+    targetType: 'computer',
+    details: z.strictObject({ workspace_id: Uuid, session_id: z.string().max(200), what: z.enum(['read', 'write', 'run']), came: z.enum(['done', 'no', 'not_known']) }),
+    description: 'A chat in the cloud used its person\'s own computer (CLI-7): one entry for each file it wanted to change (write) and each command it asked for (run), and one a day for each chat that looked at files there (read). came: whether it was done, the computer said no, or the line was lost before it said. No name of a file or a command is in it.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', session_id: '270107-quick-otter', what: 'write', came: 'done' },
+  },
+  'computer.rules_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ reach: z.enum(COMPUTER_REACHES), sharing: Count }),
+    description: 'An administrator changed what chats in the cloud may do with folders of people\'s own computers (CLI-7): nothing (off), read, also change (write), or also ask for commands. sharing: the computers that let the cloud use a folder at that moment.',
+    sample: { reach: 'write', sharing: 4 },
+  },
   'preview.created': {
     targetType: 'preview',
     details: z.strictObject({ workspace_id: Uuid, port: z.number().int().min(1024).max(65_535), audience: z.enum(PREVIEW_AUDIENCES), names_visitors: z.boolean(), days: Count }),
@@ -2309,6 +2338,22 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'A person turned a database beside a workspace on or off, changed its version, port, file or variables, or deleted what is in it (`emptied`). What commands write into it is not here.',
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', service: 'postgres', change: 'on', version: '16' },
+  },
+  // LST-3, from runner events (src/cowork/refused-work.ts)
+  'workspace.work_refused': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_event_id: Uuid,
+      runner_instance_id: Uuid,
+      by: z.enum(['right', 'rules']),
+      what: z.enum([...ACTS_THAT_NEED_A_RIGHT, ...RULES_THAT_REFUSE]),
+      host: z.string().max(253).optional(),
+      typed: z.literal(true).optional(),
+      session_id: z.string().max(200).optional(),
+    }),
+    description:
+      'An agent, a terminal (`typed`) or a schedule in a workspace was kept from something, by a right that the person does not have (`by`: `right`) or by a set of rules (`rules`). `what`: the right or the rule; `host`: the address that a rule for the network did not allow. The actor is whoever it worked for. The same thing stands here once an hour for a chat, and at most 20 things of a chat in an hour; what a command or a message said is not here.',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', by: 'rules', what: 'network', host: 'files.example.test', session_id: '261230-calm-river' },
   },
   // AUT-5: the limits of a scheduled task, from runner events (src/cowork/task-starts/limit-notices.ts). `null`: no limit.
   'workspace.task_limits_changed': {
@@ -6063,6 +6108,31 @@ export const AUDIT_ACTIONS = {
     details: ChatAccountDetails,
     description: 'An account in a chat program is linked with nobody any more, by its person or by somebody who looks after the connections.',
     sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', userId: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  // AUT-8: a workstream that lives in a channel (ids and settings; never a name or what somebody wrote).
+  'cowork_chat.workstream_connected': {
+    targetType: 'cowork_chat_home',
+    details: z.strictObject({ ...ChatHomeWhere, every: z.enum(CHAT_HOME_EVERY) }),
+    description: 'Someone let a workstream live in a channel of a chat program: its questions, its results and its summary come there, and what people write there goes to it.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', roomId: '01a2273d-97a2-7000-9e62-918f72541c93', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', every: 'week' },
+  },
+  'cowork_chat.workstream_changed': {
+    targetType: 'cowork_chat_home',
+    details: z.strictObject({ ...ChatHomeWhere, every: z.enum(CHAT_HOME_EVERY), takenOver: z.boolean() }),
+    description: 'Someone changed when the summary of a workstream comes to its channel, or looks after it from now on.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', roomId: '01a2273d-97a2-7000-9e62-918f72541c93', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', every: 'day', takenOver: false },
+  },
+  'cowork_chat.workstream_removed': {
+    targetType: 'cowork_chat_home',
+    details: z.strictObject(ChatHomeWhere),
+    description: 'Someone ended that a workstream lives in a channel. The workstream itself goes on.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', roomId: '01a2273d-97a2-7000-9e62-918f72541c93', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2' },
+  },
+  'cowork_chat.workstream_asked': {
+    targetType: 'cowork_chat_home',
+    details: z.strictObject({ programId: Uuid, kind: ChatKind, workspaceId: Uuid, what: z.enum(['say', 'tell', 'card', 'pause', 'resume', 'approve', 'allow_thread', 'deny']) }),
+    description: 'Someone steered a workstream from its channel: they wrote to its coordinator or to one of its threads, pressed a button of a card, paused it or let it go on, or answered an approval.',
+    sample: { programId: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'slack', workspaceId: '01a2273d-97a2-7000-9e62-918f72541cb2', what: 'say' },
   },
   'cowork_chat.approval_answered': {
     targetType: 'cowork_thread',

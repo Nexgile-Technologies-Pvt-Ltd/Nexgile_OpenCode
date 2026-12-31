@@ -72,6 +72,7 @@ Ways in without a column, because nothing that a company forbids can be had ther
 - [Pictures of a run in a pull request](doors-of-cowork.md#pictures-of-a-run-in-a-pull-request): A picture that the work of somebody left. It starts nothing.
 - [Messages on a phone](doors-of-cowork.md#messages-on-a-phone): A message goes out to the phone. Whoever presses it comes to the page.
 - [Published creations](doors-of-cowork.md#published-creations): A copy of a page for visitors. No workspace and no agent is behind it; who may publish is the kind "sharing" of a set of rules, at the page.
+- [The line of a person's own computer](doors-of-cowork.md#the-line-of-a-persons-own-computer): A computer comes there and waits to be asked. Nobody asks for work through it, and none begins; what a chat may do on it is the setting "own-computers" and the rules of the app there.
 - [Containers in a workspace](doors-of-cowork.md#containers-in-a-workspace): Reached from inside of a workspace only, by whoever came through the page or the terminal.
 - [Databases beside a workspace](doors-of-cowork.md#databases-beside-a-workspace): Reached from inside of a workspace only, by whoever came through the page or the terminal.
 - [Machines of threads](doors-of-cowork.md#machines-of-threads): The runner asks for them, for a thread that a door has let in.
