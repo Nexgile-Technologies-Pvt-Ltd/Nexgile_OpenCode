@@ -1,7 +1,7 @@
 /**
  * Browser fixture of ../writing-board.browser.test.ts, and the page with made-up data to look at: a long run while it works, with a service in memory.
  * `?as=viewer`, `?as=other` (somebody else started it); `?state=paused`; `?branches=60`; `?pages=1000`; `?empty`; `?empty&compares`: it writes none, and only compares what is new; `?first` (nothing came yet);
- * `?long` (names of 200 characters); `?new` (a product that nobody built). `window.service` is the service; `window.other(state)` has the run be in another state.
+ * `?long` (names of 200 characters); `?new` (a product that nobody built); `?view`: the whole page of the run around it (`RunView`). `window.service` is the service; `window.other(state)` has the run be in another state.
  */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -12,12 +12,15 @@ import { SecondaryButton } from '../../../../pages/page-parts'
 import { flagsStore } from '../../../../shell/flags'
 import type { CurrentOrg } from '../../../../shell/OrgRoute'
 import { SideSheetHost } from '../../../components/SideSheet'
+import type { RecoveryQuery } from '../../model'
+import { RunView } from '../../RunView'
 import { WritingBoard } from '../../WritingBoard'
 import { treeId } from '../tree-fixtures'
 import { EDDIE, HELPERS, manyBranches, manyPages, NEW_PAGES, newWork, OLIVIA, pages, PAGES, work, WorkService, writing } from '../work-fixtures'
 
 setupI18n([initReactI18next])
 flagsStore.isOn = () => true
+flagsStore.isSetOn = () => true
 
 const query = new URLSearchParams(window.location.search)
 const isPaused = query.get('state') === 'paused'
@@ -52,13 +55,27 @@ function Board() {
   )
 }
 
+/** The page of the run reads the run itself, over the same line as the board in it. */
+function View() {
+  const [seq, setSeq] = useState(0)
+  const [client] = useState(() => ({
+    call: async (name: string, ...rest: unknown[]) => {
+      if (name !== 'specs.recovery.get' && name !== 'specs.recovery.areas') return (service.client.call as (...all: unknown[]) => Promise<unknown>)(name, ...rest)
+      await service.before(name)
+      return name === 'specs.recovery.get' ? writing() : { items: [], next: null }
+    },
+  }) as unknown as typeof service.client)
+  Object.assign(window, { service, happened: () => setSeq((n) => n + 1) })
+  return <RunView org={org} project={project} client={client} runId={params.runId} userId={EDDIE.id} seq={seq} query={{ show: 'all', repository: null, owner: null } as RecoveryQuery} onQuery={() => {}} onChanged={() => {}} />
+}
+
 createRoot(document.getElementById('root')!).render(
   <main style={{ height: '100vh', overflow: 'auto' }}>
     <div style={{ position: 'relative' }}>
       <SideSheetHost />
       <div style={{ padding: 24 }}>
         <h1 className="sr-only">Writing the specification of the shop</h1>
-        <Board />
+        {query.has('view') ? <View /> : <Board />}
       </div>
     </div>
   </main>,

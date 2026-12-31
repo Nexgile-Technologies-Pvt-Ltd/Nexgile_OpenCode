@@ -30,6 +30,7 @@ import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { FirstWeekSaid, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { isOutOfReach, useComesBack } from '../hooks/use-comes-back'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { askPath, designDocPath, designPath, featuresPath, runReportPath, takeOverPath, unusedCodePath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -377,6 +378,9 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
   const words = useModelWords(client, org.orgId, treeOn ? project.id : null, 'agent')
   const { run, areas, problem, read, show } = useRun(client, params)
   const readAgain = useCallback(() => void read(), [read])
+  // while it is written the page says itself that nobody answers, and since when: one thing is said once
+  const isSaidBelow = treeOn && isBeingWritten(run) && isOutOfReach(problem)
+  useComesBack(isSaidBelow ? problem : null, read)
   const { busy, problem: refused, send } = useSend(readAgain)
   const [open, setOpen] = useState<Open | null>(null)
   /** SWI-1: what came of the automations that were ticked when the run was approved. */
@@ -501,7 +505,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
     <>
       {run.model && <ModelsAway model={run.model} state={run.state} />}
       {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.errorCode} at={stopped.at} />}
-      <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
+      <SpecsProblemNotice problem={refused ?? (isSaidBelow ? null : problem)} onRetry={refused ? undefined : readAgain} />
     </>
   )
   const room = run.room && !isOver(run) && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />

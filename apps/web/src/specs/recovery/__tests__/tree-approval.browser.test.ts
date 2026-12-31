@@ -566,6 +566,20 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('who may approve, but not say what it may cost, waits for the amount: the button says so and looks like it (WLK)', async () => {
+    const seen = (page: Page) => page.locator('[data-tree-approve]').first().evaluate((one) => [one.getAttribute('aria-disabled'), one.classList.contains('opacity-50')])
+    await open('/?as=editor&budget=', async (page) => {
+      expect(await seen(page)).toEqual(['true', true])
+      expect(await page.locator('body').innerText()).toContain('Olivia Owner says first what it may cost.')
+      await page.locator('[data-tree-approve]').first().click({ force: true })
+      expect(await calls(page, 'approve')).toEqual([])
+    })
+    await open('/?as=editor&budget=20', async (page) => {
+      expect(await seen(page)).toEqual([null, false])
+      expect(await page.locator('[data-tree-will-words]').textContent()).toContain('It may cost $20 at most.')
+    })
+  }, 60_000)
+
   test('a question that does not arrive stays in its field', async () => {
     await open('', async (page) => {
       await line(page, 'ask', 'broken')

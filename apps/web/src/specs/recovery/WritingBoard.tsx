@@ -20,6 +20,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SheetLink } from '../components/SideSheet'
 import { useSheet } from '../components/sheet-address'
 import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
+import { isOutOfReach } from '../hooks/use-comes-back'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ownDocPath, takeOverPath } from '../paths'
 import type { RunParams } from './dialogs'
@@ -431,6 +432,8 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
     return new RunWorkStore({ work: () => client.call('specs.recovery.work.get', at), pages: () => client.call('specs.recovery.work.pages', at) }, Date.now, () => void reports.read())
   }, [client, orgId, projectId, runId, reports])
   const { work, pages, goneSince, error } = useSyncExternalStore(store.subscribe, store.get, store.get)
+  // a run that somebody may not read any more is another thing than a server that does not answer
+  const lost = goneSince === null ? null : recoveryProblem(error)
   const readAgain = useCallback(() => void store.read(), [store])
   useEffect(readAgain, [readAgain, seq])
   usePeriodicRefresh(readAgain, run.state === 'running' || run.areas.running > 0 ? WORK_REFRESH_MS : PAUSED_WORK_REFRESH_MS)
@@ -474,7 +477,8 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
         </div>
       </header>
       {notices}
-      {goneSince !== null && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
+      {lost && !isOutOfReach(lost) && <SpecsProblemNotice problem={lost} onRetry={readAgain} />}
+      {goneSince !== null && isOutOfReach(lost) && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
       <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
       <SaidOnceAMinute words={words} />
       {!work ? (

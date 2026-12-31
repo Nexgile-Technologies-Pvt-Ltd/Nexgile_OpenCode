@@ -11,7 +11,7 @@ import { browserPage } from '../../../shell/__tests__/fixtures/browser-page'
 import { HELPERS, minute, PAGES, written, type WorkService } from './work-fixtures'
 
 const fixture = await browserPage(join(import.meta.dir, 'browser/writing-entry.tsx'))
-type InPage = Window & { service: WorkService; other(state: string): void; asked: number; letGo?(): void }
+type InPage = Window & { service: WorkService; other(state: string): void; happened(): void; asked: number; letGo?(): void }
 
 describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
   beforeAll(fixture.start, 120_000)
@@ -30,10 +30,13 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
   const text = async (page: Page, selector: string) => (await page.locator(selector).first().innerText()).replace(/\s+/g, ' ').trim()
   const step = (page: Page, next: Partial<RecoveryWork>, pages?: Partial<RecoveryWorkPages>) => page.evaluate(([a, b]) => (window as unknown as InPage).service.step(a, b ?? undefined), [next, pages ?? null] as const)
   const looks = (page: Page, name = 'get') => page.evaluate((wanted) => (window as unknown as InPage).service.calls.filter((c) => c.name.endsWith(`.${wanted}`)).length, name)
-  const line = (page: Page, how: 'gone' | 'broken' | 'slow' | 'there') => page.evaluate((is) => {
+  const line = (page: Page, how: 'gone' | 'away' | 'refused' | 'broken' | 'slow' | 'there') => page.evaluate((is) => {
     const w = window as unknown as InPage
     w.service.before = () => {
       if (is === 'gone') throw Object.assign(new Error('no line'), { code: 'network', status: 0 })
+      // the server is there, and its database is not
+      if (is === 'away') throw Object.assign(new Error('no'), { code: 'unavailable', status: 503, requestId: '01a2cd24-131e-7186-a959-fd72feb07781' })
+      if (is === 'refused') throw Object.assign(new Error('no'), { code: 'not_found', status: 404 })
       if (is === 'broken') throw Object.assign(new Error('no'), { code: 'internal', status: 500 })
       if (is === 'slow') return new Promise<void>((resolve) => { setTimeout(resolve, 5_000) })
     }
@@ -131,6 +134,31 @@ describe.skipIf(fixture.isMissing)('the page of a run that works', () => {
     await page.locator('[data-work-gone]').getByRole('button').click()
     await page.locator('[data-work-gone]').waitFor({ state: 'detached' })
     expect(await number(page, 'features')).toBe('21 of 23')
+  }), 60_000)
+
+  test('the page of the run and the board in it say once that nobody answers, also when only the database is away, and both catch up', () => open('?view', async (page) => {
+    await page.locator('[data-work-page]').first().waitFor()
+    for (const how of ['gone', 'away'] as const) {
+      await line(page, how)
+      await page.evaluate(() => (window as unknown as InPage).happened())
+      await page.locator('[data-work-gone]').waitFor({ timeout: 10_000 })
+      await page.waitForTimeout(1_500)
+      expect([how, await page.locator('[data-work-gone]').count(), await page.locator('[data-specs-problem]').count()]).toEqual([how, 1, 0])
+      await line(page, 'there')
+      await page.locator('[data-work-gone]').waitFor({ state: 'detached', timeout: 15_000 })
+      expect(await page.locator('[data-specs-problem]').count()).toBe(0)
+    }
+  }), 60_000)
+
+  test('who may not read the run any more is told so, and not that the line is gone', () => open('', async (page) => {
+    await page.locator('[data-work-page]').first().waitFor()
+    await line(page, 'refused')
+    await page.locator('[data-specs-problem]').waitFor({ timeout: 10_000 })
+    expect(await text(page, '[data-specs-problem]')).toContain('This run or area is not there any more.')
+    expect(await page.locator('[data-work-gone]').count()).toBe(0)
+    await line(page, 'there')
+    await page.locator('[data-specs-problem] button').click()
+    await page.locator('[data-specs-problem]').waitFor({ state: 'detached' })
   }), 60_000)
 
   test('the first look fails: one sentence and Try again; a slow one shows that it waits', () => open('?first', async (page) => {

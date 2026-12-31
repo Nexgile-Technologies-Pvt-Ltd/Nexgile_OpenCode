@@ -225,7 +225,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
    * waits: the second press of somebody who presses twice must not land on the button beside it.
    */
   const approveButton = (where: 'above' | 'below') => (
-    <PrimaryButton className="gap-2" aria-disabled={whyNot !== null || approval.busy ? true : undefined} aria-describedby={whyNot !== null ? `${id}-not` : hasPages ? `${id}-pages` : `${id}-will`} onClick={approve} data-tree-approve={where === 'above' ? (picked === null ? 'all' : pages) : undefined} data-tree-approve-below={where === 'below' ? '' : undefined}>
+    <PrimaryButton className={`gap-2 ${whyNot !== null ? 'cursor-not-allowed opacity-50' : ''}`} aria-disabled={whyNot !== null || approval.busy ? true : undefined} aria-describedby={whyNot !== null ? `${id}-not` : hasPages ? `${id}-pages` : `${id}-will`} onClick={approve} data-tree-approve={where === 'above' ? (picked === null ? 'all' : pages) : undefined} data-tree-approve-below={where === 'below' ? '' : undefined}>
       {approval.busy ? <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" /> : <Check aria-hidden="true" className="size-4 shrink-0" />}
       {picked !== null ? t('specs.recovery.tree.approvePart', { count: pages, number: formatNumber(pages) }) : isFree ? t('specs.recovery.tree.built.finish') : writesNothing ? t('specs.recovery.tree.built.compare') : t(isRest ? 'specs.recovery.tree.approveRest' : 'specs.recovery.tree.approve')}
     </PrimaryButton>
@@ -262,7 +262,7 @@ function Asked({ org, project, client, params, tree, features, store, run, userI
         {isOther && <p role="alert" className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-tree-other="">{t('specs.recovery.tree.refused.changed')}</p>}
         <SpecsProblemNotice problem={approval.problem ?? problem} onRetry={approval.problem ? approve : readAgain} sends={approval.problem !== null} />
       </div>
-      {!hasPages && <p id={`${id}-will`} className="text-label-sm text-secondary @3xl:sr-only" data-tree-will-words="">{willWords(plan.estimate, !isUnpriced)}{budget !== null && fault === null && ` ${t('specs.recovery.tree.will.atMost', { budget: money(budget) })}`}</p>}
+      {!hasPages && <p id={`${id}-will`} className="text-label-sm text-secondary @3xl:sr-only" data-tree-will-words="">{willWords(plan.estimate, !isUnpriced)}{budget !== null && fault === null && !isUnpriced && ` ${t('specs.recovery.tree.will.atMost', { budget: money(budget) })}`}</p>}
       <div className="grid min-w-0 items-start gap-3.5 @3xl:grid-cols-[minmax(0,1fr)_18rem] @min-[68rem]:grid-cols-[17rem_minmax(0,1fr)_18rem]">
         <div className="order-last grid min-w-0 gap-3 @xl:grid-cols-2 @3xl:col-span-2 @min-[68rem]:order-none @min-[68rem]:col-span-1 @min-[68rem]:grid-cols-1">
           <WhatWasRead isNew={tree.isNew} read={tree.read} closed={tree.closed} addHref={may('change') ? knowledgePath(org.slug, project.key) : null} />
