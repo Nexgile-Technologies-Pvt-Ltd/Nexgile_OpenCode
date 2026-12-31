@@ -118,15 +118,19 @@ testBefore('a meeting becomes suggestions in the right pages with two presses, a
     }
   })
 
-  await test.step('a small phone and a low window show the button too, and the chat comes behind (#2231)', async () => {
-    for (const [width, height] of [[320, 568], [740, 500], [DESK.width, 620]] as const) {
+  await test.step('a small phone and a low window show the button too; where there is no room for both, the chat waits until the points are taken (#2231)', async () => {
+    for (const [width, height, hasChat] of [[320, 568, false], [740, 500, false], [DESK.width, 620, true]] as const) {
       await page.setViewportSize({ width, height })
       const show = page.locator('[data-meeting-hint-open]')
       await expect(panelOf(page).or(show).filter({ visible: true }).first()).toBeVisible()
       if (!(await panelOf(page).isVisible())) await show.click()
       await expect(suggestButton(page), `at ${width} x ${height}`).toBeInViewport({ ratio: 1 })
-      await page.locator('[data-chat-form]').scrollIntoViewIfNeeded()
-      await expect(page.locator('[data-chat-form]'), `at ${width} x ${height}`).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('[data-chat-form]'), `the chat at ${width} x ${height}`).toBeVisible({ visible: hasChat })
+      // each card can be reached, and the page behind the panel does not become longer
+      await cards(page).last().scrollIntoViewIfNeeded()
+      await expect(cards(page).last()).toBeInViewport()
+      await expect(suggestButton(page), `at ${width} x ${height}, at the last card`).toBeInViewport({ ratio: 1 })
+      expect(await page.locator('main').evaluate((main) => main.scrollHeight - main.clientHeight), `the page at ${width} x ${height}`).toBeLessThanOrEqual(1)
     }
     await page.setViewportSize(DESK)
   })
