@@ -67,7 +67,7 @@ export function useDifference(all: Differences, file: number, isWanted: boolean)
  * Marks files as read or not. The mark stands on the page at once, and goes back when the platform refuses it. What one person presses quickly goes out in
  * its order, so the last press is what stays.
  */
-export function useReadMarks(client: PullRequestClient, { orgId, repositoryId, number }: At, read: Read<PullRequestFilesAnswer>): { answer: PullRequestFilesAnswer | null; mark(files: readonly PullRequestFile[], isRead: boolean): void; error: unknown } {
+export function useReadMarks(client: PullRequestClient, { orgId, repositoryId, number }: At, read: Read<PullRequestFilesAnswer>): { answer: PullRequestFilesAnswer | null; mark(files: readonly PullRequestFile[], isRead: boolean): Promise<boolean>; error: unknown } {
   const [waits, setWaits] = useState<ReadonlyMap<string, { digest: string; isRead: boolean; turn: number }>>(new Map())
   const [error, setError] = useState<unknown>(null)
   const last = useRef<Promise<void>>(Promise.resolve())
@@ -81,26 +81,30 @@ export function useReadMarks(client: PullRequestClient, { orgId, repositoryId, n
   }, [value, waits])
   const head = value?.head
   const mark = useCallback((files: readonly PullRequestFile[], isRead: boolean) => {
-    if (!head || files.length === 0) return
+    if (!head || files.length === 0) return Promise.resolve(false)
     const turn = ++turns.current
     const changed = files.map(({ path, digest }) => ({ path, digest }))
     setError(null)
     setWaits((all) => new Map([...all, ...changed.map(({ path, digest }) => [path, { digest, isRead, turn }] as const)]))
     // a later press of the same file has its own
     const end = () => setWaits((all) => new Map([...all].filter(([, one]) => one.turn !== turn)))
-    last.current = last.current.then(async () => {
+    const kept = last.current.then(async () => {
       try {
         await client.call('pullRequests.readFiles', { params: { orgId, repositoryId, number }, body: { head, files: changed, isRead } })
         const { value: here, isOther: isOld, put: take } = now.current
         const marked = new Map(changed.map(({ path, digest }) => [path, digest]))
         if (here && !isOld && here.head === head) take({ ...here, files: here.files.map((file) => (marked.get(file.path) === file.digest ? { ...file, isRead } : file)) })
         end()
+        return true
       } catch (failed) {
         end()
         setError(failed)
         if (pullRequestRefusal(failed).newHead !== undefined) now.current.again()
+        return false
       }
     })
+    last.current = kept.then(() => undefined)
+    return kept
   }, [client, orgId, repositoryId, number, head])
   return { answer, mark, error }
 }

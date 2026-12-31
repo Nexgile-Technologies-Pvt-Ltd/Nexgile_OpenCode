@@ -165,8 +165,8 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
     // read again, the files are the same ones: only another place, or the same link once more, moves the page
   }, [spotIndex, spot, turn, isThere])
 
-  const now = useRef({ shown, mark })
-  now.current = { shown, mark }
+  const now = useRef({ shown, mark, opened })
+  now.current = { shown, mark, opened }
   const onToggle = useCallback((index: number, isNowOpen: boolean) => {
     const file = now.current.shown?.files[index]
     if (file) setOpened((last) => new Map([...last, [file.path, isNowOpen]]))
@@ -174,8 +174,12 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
   const markAll = useCallback((places: readonly number[], isRead: boolean) => {
     const some = places.flatMap((n) => { const file = now.current.shown?.files[n]; return file && file.isRead !== isRead ? [file] : [] })
     if (some.length === 0) return
-    now.current.mark(some, isRead)
+    const before = now.current.opened
     setOpened((last) => new Map([...last, ...some.map((file) => [file.path, !isRead && file.quiet === null] as const)]))
+    // a mark that was not kept folds nothing
+    void now.current.mark(some, isRead).then((isKept) => {
+      if (!isKept) setOpened((last) => new Map([...[...last].filter(([path]) => !some.some((file) => file.path === path)), ...some.flatMap((file) => { const was = before.get(file.path); return was === undefined ? [] : [[file.path, was] as const] })]))
+    })
   }, [])
   const onRead = useCallback((index: number, isRead: boolean) => {
     markAll([index], isRead)

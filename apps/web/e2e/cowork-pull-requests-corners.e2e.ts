@@ -222,6 +222,8 @@ test('two tabs, Back and Forward, a press twice; answers that take long or fail,
   await expect(page.locator('[data-mark-refused]')).toContainText(words('file.notMarked'))
   await expect(file(page, 'src/checkout.ts').locator('[data-mark-read]')).not.toBeChecked()
   await expect(progress(page)).toContainText(read(1, 6))
+  // nothing was folded for a mark that was not kept
+  await expect(row(page, 'src/checkout.ts', 86)).toBeAttached()
   await context.setOffline(false)
   await file(page, 'src/checkout.ts').locator('[data-mark-read]').click()
   await expect(progress(page)).toContainText(read(2, 6))
