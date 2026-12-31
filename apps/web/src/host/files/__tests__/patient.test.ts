@@ -1,6 +1,6 @@
 /** Asking until there is an answer (SHW-8): what is waited for, how long, and when it is asked again at once. */
-import { describe, expect, test } from 'bun:test'
-import { createPatient, passes } from '../patient'
+import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test'
+import { createPatient, onBackAgain, passes } from '../patient'
 import { platformError } from './storage'
 
 function clock() {
@@ -81,5 +81,39 @@ describe('ask', () => {
     stop.abort(new DOMException('Stopped', 'AbortError'))
     expect(await waiting).toMatchObject({ name: 'AbortError' })
     expect(await failure(patient.ask(async () => 'never'))).toMatchObject({ name: 'AbortError' })
+  })
+})
+
+describe('when it is asked again at once', () => {
+  const hadWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  afterEach(() => {
+    setSystemTime()
+    if (hadWindow) Object.defineProperty(globalThis, 'window', hadWindow)
+    else delete (globalThis as { window?: unknown }).window
+  })
+
+  test('the browser has a network again, or the computer slept: then with the moment it fell asleep; not after it ended', () => {
+    const page = new EventTarget()
+    Object.defineProperty(globalThis, 'window', { value: page, configurable: true })
+    let look = () => {}
+    const ticks = spyOn(globalThis, 'setInterval').mockImplementation(((run: () => void) => { look = run; return 0 }) as never)
+    try {
+      setSystemTime(1_000_000)
+      const told: Array<number | undefined> = []
+      const end = onBackAgain((sleptSince) => told.push(sleptSince))
+      page.dispatchEvent(new Event('online'))
+      expect(told).toEqual([undefined])
+      setSystemTime(1_005_000)
+      look()
+      expect(told, 'nothing happened').toEqual([undefined])
+      setSystemTime(1_065_000)
+      look()
+      expect(told).toEqual([undefined, 1_005_000])
+      end()
+      page.dispatchEvent(new Event('online'))
+      expect(told).toHaveLength(2)
+    } finally {
+      ticks.mockRestore()
+    }
   })
 })
