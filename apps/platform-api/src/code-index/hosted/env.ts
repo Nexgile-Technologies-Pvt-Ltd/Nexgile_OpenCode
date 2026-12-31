@@ -35,7 +35,7 @@ export interface HostedCodeEnv {
   logger: Logger
   audit: AuditSink
   metrics: HostedCodeMetrics
-  objects: Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload' | 'delete' | 'read'>
+  objects: Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload' | 'dropServerUpload' | 'delete' | 'read'>
   keys: Pick<KeyServices, 'encryptForOrg' | 'decryptForOrg'>
   flagOn(orgId: string): boolean
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>

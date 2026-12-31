@@ -336,9 +336,9 @@ export async function claimRow(tx: OrgTx, repositoryId: string, at: Date, ms: nu
 }
 
 /** Notes the parts that are on their way into the storage, so that whoever takes the row from a worker that was killed can drop them. */
-export async function keepUpload(tx: OrgTx, repositoryId: string, claim: string, upload: { uploadId: string; objectId: string } | null, until: Date): Promise<void> {
+export async function keepUpload(tx: OrgTx, repositoryId: string, claim: string, upload: { uploadId: string; objectId: string }, until: Date): Promise<void> {
   const rows = await tx.named('hosted_code.upload_keep')`
-    update hosted_code_indexes set upload_id = ${upload?.uploadId ?? null}, upload_object_id = ${upload?.objectId ?? null}, claimed_until = ${until}
+    update hosted_code_indexes set upload_id = ${upload.uploadId}, upload_object_id = ${upload.objectId}, claimed_until = ${until}
     where org_id = ${tx.orgId} and repository_id = ${repositoryId} and claim = ${claim} returning 1`
   if (rows.length === 0) throw new ClaimLostError('another worker has this index')
 }
@@ -354,6 +354,7 @@ export type HostedChanges = Partial<Omit<HostedRow, 'repositoryId' | 'choice' | 
 /**
  * Stores a step and gives the row back. `dueAt`: a moment, or null for "when something is wanted": at once when a push came meanwhile, but not sooner than
  * `BETWEEN_BUILDS_MS` after the last build. `takesWanted`: this step begins with the newest push. `givesBack`: the build failed, so what it was for is wanted again.
+ * `has`: the commit that is stored now; the push of it, when it came while the machine was at work, has been answered with it.
  */
 export async function saveRow(
   tx: OrgTx,
@@ -361,14 +362,15 @@ export async function saveRow(
   changes: HostedChanges,
   dueAt: Date | null,
   at: Date,
-  more: { takesWanted?: true; givesBack?: true } = {},
+  more: { takesWanted?: true; givesBack?: true; has?: string } = {},
 ): Promise<void> {
   const n = { ...row, ...changes }
+  const isAnswered = tx.fragment`(${more.takesWanted === true} or (${more.has ?? null}::text is not null and h.wanted_commit = ${more.has ?? null}::text))`
   const rows = await tx.named('hosted_code.save')`
     update hosted_code_indexes h set state = ${n.state}, doing = ${n.doing}, step = ${n.step}, ask = ${n.ask}, begun_at = ${n.begunAt}, heard_at = ${n.heardAt}, workspace_id = ${n.workspaceId}, upload_id = ${n.uploadId}, upload_object_id = ${n.uploadObjectId},
       tries = ${n.tries}, error = ${n.error}, graph_error = ${n.graphError}, building_commit = ${n.buildingCommit}, building_at = ${n.buildingAt}, claim = null, claimed_until = null, changed_at = ${at},
-      wanted_commit = case when ${more.takesWanted === true} then null when ${more.givesBack === true} then coalesce(h.wanted_commit, ${row.buildingCommit}) else h.wanted_commit end,
-      wanted_at = case when ${more.takesWanted === true} then null when ${more.givesBack === true} then least(h.wanted_at, ${row.buildingAt}) else h.wanted_at end,
+      wanted_commit = case when ${isAnswered} then null when ${more.givesBack === true} then coalesce(h.wanted_commit, ${row.buildingCommit}) else h.wanted_commit end,
+      wanted_at = case when ${isAnswered} then null when ${more.givesBack === true} then least(h.wanted_at, ${row.buildingAt}) else h.wanted_at end,
       due_at = case when ${dueAt !== null} then ${dueAt}::timestamptz when h.wanted_at is not null then greatest(${at}::timestamptz, ${betweenBuilds(tx)}) end
     where h.org_id = ${tx.orgId} and h.repository_id = ${row.repositoryId} and h.claim = ${claim} returning 1`
   if (rows.length === 0) throw new ClaimLostError('another worker has this index')

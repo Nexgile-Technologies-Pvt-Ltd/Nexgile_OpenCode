@@ -61,5 +61,5 @@ async function takeAway(env: Pick<HostedCodeEnv, 'machines' | 'objects'>, tx: Or
 
 export async function afterSettling(env: Pick<HostedCodeEnv, 'machines' | 'objects'>, orgId: string, { kick, uploads }: Pick<Settled, 'kick' | 'uploads'>): Promise<void> {
   for (const id of new Set(kick)) await env.machines?.kick(orgId, id)
-  for (const upload of uploads) await env.objects.abortServerUpload({ orgId, class: 'code_index', ...upload }).catch(() => {})
+  for (const upload of uploads) await env.objects.dropServerUpload({ orgId, class: 'code_index', ...upload }).catch(() => {})
 }

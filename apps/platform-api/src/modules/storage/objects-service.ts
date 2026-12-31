@@ -179,6 +179,11 @@ export interface ObjectsService {
   finishServerUploads<T>(as: Pick<FinishServerUploadInput, 'orgId' | 'files' | 'userId' | 'isServiceToken' | 'lock'>, uploads: ReadonlyArray<Omit<FinishServerUploadInput, 'files' | 'userId' | 'isServiceToken' | 'lock'>>, onInsert: (tx: OrgTx, rows: ObjectRow[]) => Promise<T>): Promise<T>
   /** Drops the parts of an unfinished server upload; one already gone is fine. */
   abortServerUpload(ref: ServerUploadRef): Promise<void>
+  /**
+   * `abortServerUpload` for the upload of a program that was stopped: it may have joined the parts a moment before the row came to be, and then the object goes
+   * too. Only where that program can add no row any more, because the caller has what the row depends on (a claim, a lock).
+   */
+  dropServerUpload(ref: ServerUploadRef): Promise<void>
   /** The bytes of a `ready` object (the version that was checked), or `range` of them, for server-side processing. */
   read(orgId: string, objectId: string, opts?: { range?: ByteRange }): Promise<ReadableStream<Uint8Array>>
   /** A row of the transaction's organisation, or null. */
@@ -797,6 +802,12 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     async abortServerUpload(ref) {
       const spec = specOf(ref.class)
       await store.abortMultipart(spec.bucket, serverKey(ref), ref.uploadId)
+    },
+
+    async dropServerUpload(ref) {
+      await service.abortServerUpload(ref)
+      if (await db.withOrg(ref.orgId, (tx) => selectObject(tx, { id: ref.objectId, orgId: ref.orgId }), { name: 'storage.left_joined' })) return
+      await store.deleteObject(specOf(ref.class).bucket, serverKey(ref))
     },
 
     async read(orgId, objectId, opts = {}) {

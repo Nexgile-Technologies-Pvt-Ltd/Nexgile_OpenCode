@@ -267,17 +267,25 @@ async function toSleep(held: Held): Promise<void> {
 
 async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAnswer, { state: 'ready' }>): Promise<Again> {
   const { env, orgId, row, claim } = held
-  await inOrg(held, (tx, at) => keepUpload(tx, row.repositoryId, claim, null, later(at, CLAIM_MS)))
-  // What a worker that was killed left on its way
-  if (row.uploadId && row.uploadObjectId) await env.objects.abortServerUpload({ orgId, class: 'code_index', objectId: row.uploadObjectId, uploadId: row.uploadId }).catch(() => {})
-  const upload = await env.objects.beginServerUpload({ orgId, class: 'code_index', contentType: CODE_INDEX_CONTENT_TYPE })
+  /** What is on its way into the storage, as the row notes it: whoever takes the row from a worker that was killed drops it. */
+  let left: ServerUploadRef | null = row.uploadId && row.uploadObjectId ? { orgId, class: 'code_index', objectId: row.uploadObjectId, uploadId: row.uploadId } : null
+  /** Its parts, and what was joined of them a moment before the row. Nobody else can store it: the claim is here. */
+  const drop = async () => {
+    if (left) await env.objects.dropServerUpload(left)
+    left = null
+  }
+  const noted = () => ({ uploadId: left?.uploadId ?? null, uploadObjectId: left?.objectId ?? null })
   try {
+    await inOrg(held, (tx, at) => keepClaim(tx, row.repositoryId, claim, later(at, CLAIM_MS)))
+    await drop()
+    const upload = await env.objects.beginServerUpload({ orgId, class: 'code_index', contentType: CODE_INDEX_CONTENT_TYPE })
+    left = upload
     await inOrg(held, (tx, at) => keepUpload(tx, row.repositoryId, claim, upload, later(at, CLAIM_MS)))
     const sent = await send(held, kind, answer, upload)
     if (!sent) {
       // The machine was started again, or made another file meanwhile: it is asked anew, with a number of its own
-      await env.objects.abortServerUpload(upload).catch(() => {})
-      return rest(held, { step: 'writing', ask: crypto.randomUUID(), uploadId: null, uploadObjectId: null }, SOON_MS)
+      await drop()
+      return rest(held, { step: 'writing', ask: crypto.randomUUID(), ...noted() }, SOON_MS)
     }
     await env.objects.finishServerUpload(
       { ...upload, ...sent, sizeBytes: sealedSize(answer.bytes), fileName: `code-${kind}`, contentType: CODE_INDEX_CONTENT_TYPE, createdBy: null, ownerRef: `repository:${row.repositoryId}` },
@@ -289,7 +297,7 @@ async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAns
         })
         if (before) await env.objects.delete(tx, orgId, before)
         const uploadGone = { uploadId: null, uploadObjectId: null }
-        if (kind === 'index') await saveRow(tx, held, { ...uploadGone, doing: 'graph', step: 'writing', ask: crypto.randomUUID(), buildingCommit: answer.commit, heardAt: at, error: null, tries: 0 }, at, at)
+        if (kind === 'index') await saveRow(tx, held, { ...uploadGone, doing: 'graph', step: 'writing', ask: crypto.randomUUID(), buildingCommit: answer.commit, heardAt: at, error: null, tries: 0 }, at, at, { has: answer.commit })
         else {
           await saveRow(tx, held, { ...uploadGone, ...DONE, graphError: null }, null, at)
           await callNext(tx, at)
@@ -297,16 +305,15 @@ async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAns
       },
     )
   } catch (error) {
-    if (error instanceof ClaimLostError) {
-      await env.objects.abortServerUpload(upload).catch(() => {})
-      throw error
-    }
-    await env.objects.abortServerUpload(upload).catch(() => {})
-    if (error instanceof RunnerCallError) return unanswered({ ...held, row: { ...row, uploadId: null, uploadObjectId: null } }, error)
-    if (error instanceof ApiError && error.code === 'payload_too_large') return ended({ ...held, row: { ...row, uploadId: null, uploadObjectId: null } }, kind, 'not_stored')
+    // Where it cannot be dropped now, the row goes on noting it
+    await drop().catch(() => {})
+    if (error instanceof ClaimLostError) throw error
+    const after = { ...held, row: { ...row, ...noted() } }
+    if (error instanceof RunnerCallError) return unanswered(after, error)
+    if (error instanceof ApiError && error.code === 'payload_too_large') return ended(after, kind, 'not_stored')
     // The storage is away for a moment, or for longer: the machine keeps the file for half an hour
     env.logger.warn('A file of the code index could not be stored', { event: 'hosted_code.not_stored', org_id: orgId, repository_id: row.repositoryId, kind, error_message: error instanceof Error ? error.message.slice(0, 300) : 'error' })
-    return rest({ ...held, row: { ...row, uploadId: null, uploadObjectId: null } }, { step: 'storing', heardAt: new Date(env.now()) }, PLACE_MS)
+    return rest(after, { step: 'storing', heardAt: new Date(env.now()) }, PLACE_MS)
   }
   const now = env.now()
   env.metrics.builds.inc({ kind, result: 'ok' })
