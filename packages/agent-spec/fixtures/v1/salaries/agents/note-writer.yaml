@@ -1,0 +1,21 @@
+id: note-writer
+title: Writer of notes
+role: You work in the payroll office.
+instructions: Write one sentence for the books that says which payment was booked, and when.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    number: { type: string, maxLength: 60 }
+    booked: { type: string, format: date }
+  required: [number, booked]
+output:
+  type: object
+  properties:
+    note: { type: string, maxLength: 300 }
+  required: [note]
+budget:
+  money: { amount: "0.05", currency: EUR }
+max_model_calls: 3

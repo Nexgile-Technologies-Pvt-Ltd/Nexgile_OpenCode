@@ -1,0 +1,44 @@
+id: take-accounts
+title: Take new account numbers
+time_zone: Europe/Berlin
+case: { key: "${run.id}", keep: 30d }
+triggers:
+  - { id: from-the-portal, kind: api }
+deadline: 1d
+input:
+  type: object
+  properties:
+    changes:
+      type: array
+      title: Who has a new account
+      minItems: 1
+      maxItems: 1000
+      items:
+        type: object
+        properties:
+          number: { type: string, title: Personnel number, maxLength: 40 }
+          iban: { type: string, title: The encrypted account number, maxLength: 2000 }
+          signature: { type: string, title: The signature of the portal, maxLength: 200 }
+        required: [number, iban, signature]
+  required: [changes]
+steps:
+  - id: is-right
+    title: Has the portal signed each one?
+    kind: protect
+    do: check
+    way: ed25519
+    key: portal-signature
+    value: ${input.changes}
+    fields: [number, iban]
+  - { id: refused, title: Some are not from the portal, kind: end, when: "len(${steps.is-right.output.wrong}) > 0", result: refused, state: failed, message: One of the signatures is not right. }
+  - id: open
+    title: Open the account numbers
+    kind: protect
+    do: decrypt
+    way: rsa-oaep-256
+    key: new-accounts
+    value: ${input.changes}
+    fields: [iban]
+  - { id: taken, title: The new accounts are there, kind: end, result: taken }
+output:
+  accounts: ${steps.open.output.value}
