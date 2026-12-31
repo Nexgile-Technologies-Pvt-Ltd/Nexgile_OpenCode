@@ -189,7 +189,7 @@ describe.skipIf(fixture.isMissing)('a drawing in its frame', () => {
     const line = '<li style="font-size:24px">The customer fills a basket, signs in at the checkout and pays by card.</li>'
     const slides = [
       '<section data-slide style="min-height:50vh"><h1>Short</h1></section>',
-      `<section data-slide style="height:100vh;overflow:hidden"><h1>Narrow</h1><ul style="max-width:20ch">${line.repeat(9)}</ul></section>`,
+      `<section data-slide style="height:100vh;overflow:hidden"><h1>Narrow</h1><ul style="max-width:20ch">${line.repeat(16)}</ul></section>`,
       '<section data-slide><h1>Wide</h1><div style="width:900px;height:40px">A table</div></section>',
     ]
     const sizes = (inside: FrameLocator) =>
@@ -212,13 +212,19 @@ describe.skipIf(fixture.isMissing)('a drawing in its frame', () => {
       await page.locator('iframe').evaluate((frame) => { (frame as HTMLElement).style.cssText = 'width:1280px;height:720px;border:0' })
       await settled(page)
       expect(await sizes(inside)).toEqual([{ ...whole, isSmaller: false }])
+      // text in a narrow column gets the whole width first, and is as large as it was written
+      const column = () => inside.locator('section[data-ng-now] ul').evaluate((list) => Math.round((list.getBoundingClientRect().width / list.parentElement!.getBoundingClientRect().width) * 10) / 10)
       await wish(page, { slide: 2 })
       await settled(page)
-      expect(await sizes(inside)).toEqual([{ ...whole, isSmaller: true }])
+      expect([await sizes(inside), await column()]).toEqual([[{ ...whole, isSmaller: false }], 1])
       // and smaller again when the window gets lower
-      await page.locator('iframe').evaluate((frame) => { (frame as HTMLElement).style.height = '400px' })
+      await page.locator('iframe').evaluate((frame) => { (frame as HTMLElement).style.height = '260px' })
       await settled(page)
       expect(await sizes(inside)).toEqual([{ ...whole, isSmaller: true }])
+      // with room for the column it stays as it was written
+      await page.locator('iframe').evaluate((frame) => { (frame as HTMLElement).style.height = '5000px' })
+      await settled(page)
+      expect([await sizes(inside), (await column()) < 0.5]).toEqual([[{ ...whole, isSmaller: false }], true])
     }, { kind: 'slides' })
     await open(`<!doctype html><title>x</title>${slides.join('')}`, async (_page, inside) => {
       expect(await inside.locator('section').evaluateAll((all) => all.map((slide) => slide.hasAttribute('data-ng-smaller')))).toEqual([false, true, true])
