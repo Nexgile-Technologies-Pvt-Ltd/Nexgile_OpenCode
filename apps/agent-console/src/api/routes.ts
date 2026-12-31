@@ -82,7 +82,7 @@ export interface ApiRoutes {
           studio?: boolean
           help?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         isCheck?: true
       }>
       version: string
@@ -568,7 +568,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -18201,8 +18201,13 @@ export interface ApiRoutes {
       area: string
     }
     query: {
+      from?: string
+      days?: number
+      to?: string
       search?: string
       name?: string
+      person?: string
+      result?: "new" | "back" | "file" | "refused" | "outdated"
       before?: number
       limit?: number
     }
@@ -18362,6 +18367,632 @@ export interface ApiRoutes {
       state: "refused" | "withdrawn"
     }
   }
+  /** The numbers of the changes of a time, with the filters of the list, and the same for as many days before: how many were done and refused, by whom, by day, by what became of them, and by setting. */
+  'changes.overview': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      days?: number
+      to?: string
+      search?: string
+      name?: string
+      person?: string
+      result?: "new" | "back" | "file" | "refused" | "outdated"
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      from: string
+      to: string
+      today: string
+      person: {
+        id: string
+        name: string | null
+      } | null
+      sums: {
+        all: number
+        refused: number
+        outdated: number
+        people: number
+        settings: number
+      }
+      before: {
+        from: string
+        to: string
+        sums: {
+          all: number
+          refused: number
+          outdated: number
+          people: number
+          settings: number
+        }
+      } | null
+      step: "day" | "week" | "month"
+      times: Array<{
+        from: string
+        to: string
+        all: number
+        notDone: number
+      }>
+      results: Array<{
+        result: "new" | "back" | "file" | "refused" | "outdated"
+        count: number
+      }>
+      names: Array<{
+        name: string
+        count: number
+      }>
+      otherNames: {
+        names: number
+        count: number
+      }
+    }
+  }
+  /** What somebody wanted to change and was not done, the newest decision first: another administrator refused it, or the setting was changed before anybody had decided. */
+  'changes.not_done': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      days?: number
+      to?: string
+      search?: string
+      name?: string
+      person?: string
+      result?: "new" | "back" | "file" | "refused" | "outdated"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      proposals: Array<{
+        id: string
+        name: string
+        result: "refused" | "outdated"
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        reason: string
+        decidedBy: {
+          id: string
+          name: string | null
+        } | null
+        decidedAt: string
+        decidedReason: string | null
+      }>
+      next: string | null
+    }
+  }
+  /** What is unusual in the record of the area in a time, each with why, and who has seen it. It says what is unusual, and never that somebody did wrong. Of a time that is longer than 92 days, only its last ones are looked through. */
+  'changes.looks': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: string
+      days?: number
+      to?: string
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      from: string
+      to: string
+      looks: Array<{
+        id: string
+        at: string
+        seen: {
+          by: {
+            kind: "person" | "access_key"
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string
+        } | null
+        kind: "requests"
+        who: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        }
+        day: string
+        count: number
+        usual: number
+      } | {
+        id: string
+        at: string
+        seen: {
+          by: {
+            kind: "person" | "access_key"
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string
+        } | null
+        kind: "refused"
+        who: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        }
+        day: string
+        count: number
+      } | {
+        id: string
+        at: string
+        seen: {
+          by: {
+            kind: "person" | "access_key"
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string
+        } | null
+        kind: "key"
+        who: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        }
+        last: string
+        days: number
+      } | {
+        id: string
+        at: string
+        seen: {
+          by: {
+            kind: "person" | "access_key"
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string
+        } | null
+        kind: "right"
+        right: "role" | "key" | "setting" | "help"
+        what: string | null
+        to: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        count: number
+      } | {
+        id: string
+        at: string
+        seen: {
+          by: {
+            kind: "person" | "access_key"
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string
+        } | null
+        kind: "saved"
+        who: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        }
+        day: string
+        count: number
+      } | {
+        id: string
+        at: string
+        seen: {
+          by: {
+            kind: "person" | "access_key"
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string
+        } | null
+        kind: "night"
+        who: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        }
+        day: string
+        until: string
+        count: number
+      } | {
+        id: string
+        at: string
+        seen: {
+          by: {
+            kind: "person" | "access_key"
+            id: string
+            name: string | null
+          } | null
+          at: string
+          note: string
+        } | null
+        kind: "sending"
+        of: "webhook" | "report" | "receiver"
+        name: string | null
+        until: string | null
+      }>
+      more: number
+    }
+  }
+  /** Says that a person has seen one of them, and what they found. The first one counts. It stands in the record of the area. */
+  'changes.see': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      id: string
+      note: string
+    }
+    answer: {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "requests"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      day: string
+      count: number
+      usual: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "refused"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      day: string
+      count: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "key"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      last: string
+      days: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "right"
+      right: "role" | "key" | "setting" | "help"
+      what: string | null
+      to: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      } | null
+      by: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      } | null
+      count: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "saved"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      day: string
+      count: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "night"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      day: string
+      until: string
+      count: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "sending"
+      of: "webhook" | "report" | "receiver"
+      name: string | null
+      until: string | null
+    }
+  }
+  /** Takes back that one of them was seen. Whoever wrote the note does it, or an administrator. The note stays in the record of the area. */
+  'changes.unsee': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      id: string
+    }
+    answer: {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "requests"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      day: string
+      count: number
+      usual: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "refused"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      day: string
+      count: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "key"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      last: string
+      days: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "right"
+      right: "role" | "key" | "setting" | "help"
+      what: string | null
+      to: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      } | null
+      by: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      } | null
+      count: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "saved"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      day: string
+      count: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "night"
+      who: {
+        kind: "person" | "access_key"
+        id: string
+        name: string | null
+      }
+      day: string
+      until: string
+      count: number
+    } | {
+      id: string
+      at: string
+      seen: {
+        by: {
+          kind: "person" | "access_key"
+          id: string
+          name: string | null
+        } | null
+        at: string
+        note: string
+      } | null
+      kind: "sending"
+      of: "webhook" | "report" | "receiver"
+      name: string | null
+      until: string | null
+    }
+  }
+  /** Whether the record of what people changed in the area is as it was written: each event of it, its signed lists, and the seal of each change of a setting. An answer holds for ten minutes. */
+  'changes.seal': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      checkedAt: string
+      events: number
+      notListed: number
+      signed: {
+        number: number
+        at: string
+      } | null
+      changes: number
+      broken: {
+        what: "event" | "list" | "change"
+        number: number
+        why: string
+        at: string | null
+      } | null
+      isNewer: boolean
+    }
+  }
+  /** The same, read anew now. */
+  'changes.check_seal': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      checkedAt: string
+      events: number
+      notListed: number
+      signed: {
+        number: number
+        at: string
+      } | null
+      changes: number
+      broken: {
+        what: "event" | "list" | "change"
+        number: number
+        why: string
+        at: string | null
+      } | null
+      isNewer: boolean
+    }
+  }
   /** The parts that an administrator turns on and off in this area: whether each one is on, who says so, what it needs and whether that is there. */
   'new_parts.list': {
     params: {
@@ -18372,11 +19003,11 @@ export interface ApiRoutes {
     answer: {
       timeZone: string
       parts: Array<{
-        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        name: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         state: "on" | "off" | "waits"
         from: "file" | "page" | "start" | "nobody"
         fixed: "in_file" | "locked" | null
-        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        lacks: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
         needs: Array<{
           kind: "model" | "box" | "browser_box" | "computer_box" | "workbench_box" | "studio" | "mail" | "office"
           must: boolean
@@ -18400,7 +19031,7 @@ export interface ApiRoutes {
           reason: string
         } | null
       }>
-      began: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      began: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
       isForTests: boolean
       waiting: Array<{
         id: string
@@ -18424,7 +19055,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       parts: Array<{
-        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
         on: boolean
         replaces: number | null
       }>
@@ -18446,7 +19077,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
-      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part?: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
       before?: number
       limit?: number
     }
@@ -18474,7 +19105,7 @@ export interface ApiRoutes {
   'new_parts.stops': {
     params: {
       area: string
-      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part: "a2a" | "alerts" | "answer_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
     }
     query: undefined
     body: undefined
@@ -30121,6 +30752,13 @@ settings.list ~/settings au
 .proposals ~/settings/proposals au
 .approve +~/settings/proposals/{proposal}/approve a
 .refuse +~/settings/proposals/{proposal}/refuse a
+changes.overview ~/changes/overview au
+.not_done ~/changes/not-done au
+.looks ~/changes/looks au
+.see +~/changes/looks/seen au
+.unsee +~/changes/looks/unseen au
+.seal ~/changes/seal au
+.check_seal +~/changes/seal au
 new_parts.list ~/new-parts au
 .turn +~/new-parts a
 .changes ~/new-parts/changes au

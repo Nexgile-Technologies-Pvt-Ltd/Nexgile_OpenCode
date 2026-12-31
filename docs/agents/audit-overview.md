@@ -4,7 +4,9 @@ The audit log of an organisation is a long list. Before you read it line by line
 
 It says what is unusual. It never says that somebody did something wrong: that is for people to decide.
 
-It is there with the switch [**Large organisations**](new-parts.md) (`studio.gaps.org`), for everybody who [may read the log](../cloud/audit-log.md#who-can-read-it): owners, admins and auditors. Nobody else sees a number of it. 
+It is there with the switch [**Large organisations**](new-parts.md) (`studio.gaps.org`), for everybody who [may read the log](../cloud/audit-log.md#who-can-read-it): owners, admins and auditors. Nobody else sees a number of it.
+
+The settings of an area in a Runtime have the same above their list of changes: [In the Runtime](#in-the-runtime).
 
 ## Read it
 
@@ -56,6 +58,33 @@ Every event is chained to the one before it. Whoever changes or takes out a line
 **Save as PDF** makes a file of the time and the filters that you see: the numbers, the charts, what is worth a look with its notes, and the seal. On its first page stands who made it and when. That it was made stands in the log, like an export.
 
 A program gets the same with an API token with `audit:read`: `GET /api/v1/orgs/<organisation>/audit-events/overview/file?from=…&to=…` ([the API](../cloud/rest-api.md)).
+
+## In the Runtime
+
+In the Console of a Runtime, the page [**Changes**](console.md#changes) shows what administrators have changed in an area. With the part `changes_overview` of the area ([New parts](new-parts.md)) the same stands above its list, for administrators and auditors of the area:
+
+- **The time**: the last 7, 30, 90 or 365 days, the whole time, or from day to day. A link that asks for something alone, such as for all changes of one connection, means the whole time.
+- **The numbers**: changes, how many of them were made, how many were refused by another administrator or overtaken (somebody else changed the setting before a second administrator had decided), and how many people and settings there were. **The charts**: by day, by what became of them, by setting. Press a part, and the list shows only its changes. What was not made has a list of its own: press **refused** or **overtaken**.
+- **Worth a look** is about the whole record of the area, and not about the settings alone:
+
+| What it says | When it comes |
+| --- | --- |
+| **Many refused requests of one person or key** | 10 or more on one day, and more than three times as many as on the worst day of the 4 weeks before. Only their number is kept, never what was asked for |
+| **Many refused changes** | Other administrators refused 3 or more changes of one person on one day |
+| **An access key was used again** | It did nothing for 60 days or more, and then something |
+| **A right was widened** | Somebody got a role by hand, or the role administrator in any way; a new access key; a setting that allows more than before; somebody of Nexgile may look into the area. More than five of one kind by one person on one day are one line |
+| **Runs were taken out as a file** | By somebody who had taken out none in the 4 weeks before |
+| **Changes in the night** | Between 23:00 and 5:00 in the time zone of the area, by somebody who did so on fewer than 3 nights of the 4 weeks before. Not in the first week of an area |
+| **What goes out by itself stands still** | A webhook is switched off, a report was not sent, or a system that takes the record, the traces or the numbers has taken nothing for 15 minutes |
+
+- **The seal** reads every event of the record of the area, its [signed lists](record.md#who-can-change-it) and the seal of each change, for the page and again when you press **Prove it now**. It names the first line that is not right.
+- **Save as PDF** opens a page for paper with everything in words. Your browser prints it, or saves it as a PDF.
+
+**There is no line about a new country here**: the Runtime keeps no internet addresses of people, so it cannot know one.
+
+**Seen** works as above. Who has seen what, and who took it back, are events of the record of the area (`look.seen`, `look.unseen`), and stand nowhere else.
+
+A program gets the numbers, the lines and the seal with an [access key](runtime.md#access-keys) that may read the area as an auditor: `GET /api/v1/areas/<area>/changes/overview`, `…/changes/looks` and `…/changes/seal` ([all routes](area-settings.md#over-the-api)).
 
 ## For whoever runs the platform
 

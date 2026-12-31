@@ -236,6 +236,10 @@ public final class Api {
         settings.changes GET /api/v1/areas/{area}/settings/changes
         settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
         settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        changes.overview GET /api/v1/areas/{area}/changes/overview
+        changes.not_done GET /api/v1/areas/{area}/changes/not-done
+        changes.looks GET /api/v1/areas/{area}/changes/looks
+        changes.seal GET /api/v1/areas/{area}/changes/seal
         new_parts.list GET /api/v1/areas/{area}/new-parts
         new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
         new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
@@ -363,7 +367,7 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
-     * @param features a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
+     * @param features a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
      * @param isCheck can be null
      */
     public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, Object isCheck) {

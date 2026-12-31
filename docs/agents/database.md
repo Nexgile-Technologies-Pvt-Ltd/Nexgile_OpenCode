@@ -78,6 +78,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `model_states` | The [models that do not answer now](models.md#models-in-their-order): why, since when, how often in a row, and when somebody may ask again. No word of a case | Program | Until the model answers again |
 | `model_tests` | The last [test of each model](models.md#the-test-of-a-model) that may step in, with its values: whether it was good, what each question brought, the time, the version, what it does not take, the cost | Program, administrators | 90 days after the last test |
 | `area_setting_proposals` | Changes that wait for a second administrator, and what became of each | Administrators | Always |
+| `refused_requests` | How many requests of each person and each access key on a day were for something they may not do, in an area with the part [`changes_overview`](audit-overview.md#in-the-runtime). Never what was asked for | Program | 400 days |
 | `releases` | Installed packages: version, digest, who signed it, state, and when it was active the last time | Operators, the watched folder | Until an operator deletes one that no run used |
 | `package_uses` | Which release of another package each active release uses now, and what it asks for (`^3.2`). See [other packages](other-packages.md) | Program, in the transaction that changes a release | Until a release of the area is activated or retired: then it is written anew |
 | `active_releases` | Which release new runs take | Operators | One row for each package |

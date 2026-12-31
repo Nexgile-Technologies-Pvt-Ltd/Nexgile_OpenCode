@@ -8,16 +8,15 @@ import { getArea, getSetting, listSettingChanges, listSettingProposals, type Set
 import { z } from 'zod'
 import { SETTINGS_OF_THE_FILE } from '../area-settings/names.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
-import { Id, reason, Search, Time } from '../http/fields.ts'
+import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { DAYS, given, SettingName, spanOfDays, WHICH } from './change-fields.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const PAGE = 200
 /** Any JSON. */
 const Value = z.unknown()
-/** `content`, `models.main`. */
-const SettingName = z.string().min(1).max(200).regex(/^[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9._-]+)?$/, 'is not the name of a setting such as content or models.main')
 const Number_ = z.int().min(1).max(2_147_483_647)
 
 const Change = z.object({
@@ -172,16 +171,15 @@ export const areaSettingRoutes = [
     who: READS,
     summary: 'Every change of a setting, the newest first: who made it, when and why. None is ever deleted.',
     query: z.object({
-      /** A part of the name of a setting, of a reason, or of the name or the address of a person. */
-      search: Search.optional(),
-      name: SettingName.optional(),
+      ...DAYS,
+      ...WHICH,
       /** `next` of the page before. */
       before: z.coerce.number().pipe(Number_).optional(),
       limit: z.coerce.number().int().min(1).max(PAGE).default(50),
     }),
     answer: z.object({ timeZone: z.string(), changes: z.array(Change), next: z.number().nullable() }),
-    async handle({ runtime, area, query: { limit, ...query } }) {
-      const rows = await runtime.store.inArea(area, (tx) => listSettingChanges(tx, { ...query, limit: limit + 1 }), 'settings.changes')
+    async handle({ runtime, area, query: { from, to, days, before, limit, ...which } }) {
+      const rows = await runtime.store.inArea(area, async (tx) => listSettingChanges(tx, { ...given({ ...which, before }), ...(await spanOfDays(tx, { from, to, days }, runtime.clock.now())), limit: limit + 1 }), 'settings.changes')
       const page = rows.slice(0, limit)
       const names = await namesIn(runtime, area, peopleIn(page))
       return { timeZone: await zoneOf(runtime, area), changes: page.map((row) => shown(names, row)), next: rows.length > limit ? page.at(-1)!.number : null }

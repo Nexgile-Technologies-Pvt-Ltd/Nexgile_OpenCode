@@ -233,6 +233,10 @@ internal static class Api
         settings.changes GET /api/v1/areas/{area}/settings/changes
         settings.get_change GET /api/v1/areas/{area}/settings/changes/{number}
         settings.proposals GET /api/v1/areas/{area}/settings/proposals
+        changes.overview GET /api/v1/areas/{area}/changes/overview
+        changes.not_done GET /api/v1/areas/{area}/changes/not-done
+        changes.looks GET /api/v1/areas/{area}/changes/looks
+        changes.seal GET /api/v1/areas/{area}/changes/seal
         new_parts.list GET /api/v1/areas/{area}/new-parts
         new_parts.changes GET /api/v1/areas/{area}/new-parts/changes
         new_parts.stops GET /api/v1/areas/{area}/new-parts/{part}/stops
@@ -344,7 +348,7 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
+    /// <summary>a2a, alerts, answer_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
 }

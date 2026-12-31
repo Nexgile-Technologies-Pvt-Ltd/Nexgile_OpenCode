@@ -8,6 +8,7 @@ import { alertRoutes } from './alerts.ts'
 import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
+import { changesOverviewRoutes } from './changes-overview.ts'
 import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
 import { calculationRoutes } from './calculations.ts'
@@ -175,6 +176,7 @@ export const ROUTES: readonly Route[] = [
   ...boxRoutes,
   ...calculationRoutes,
   ...areaSettingRoutes,
+  ...changesOverviewRoutes,
   ...newPartRoutes,
   ...modelRoutes,
   ...modelConnectionRoutes,

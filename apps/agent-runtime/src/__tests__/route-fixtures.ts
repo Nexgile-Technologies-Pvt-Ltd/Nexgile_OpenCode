@@ -701,6 +701,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'evidence.exceptions': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/exceptions') },
   'evidence.changes': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/changes?group=roles') },
   'evidence.files': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/evidence/files') },
+  'changes.overview': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/overview?days=30') },
+  'changes.not_done': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/not-done') },
+  'changes.looks': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/looks?days=30') },
+  // there is nothing with this name: changes-overview.integration.ts has those that are there
+  'changes.see': { who: ['administrator', 'auditor'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/changes/looks/seen', body: { id: 'night:person:nobody:1', note: 'It was the update' } }) },
+  'changes.unsee': { who: ['administrator', 'auditor'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/changes/looks/unseen', body: { id: 'night:person:nobody:1' } }) },
+  'changes.seal': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/changes/seal') },
+  'changes.check_seal': { who: ['administrator', 'auditor'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/changes/seal', body: {} }) },
   'organization_rules.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/organization-rules') },
   // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
   'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },

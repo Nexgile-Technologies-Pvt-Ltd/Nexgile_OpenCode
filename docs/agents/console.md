@@ -578,6 +578,8 @@ The page **Changes** (`areas/<area>/changes`) is there when the area has the par
 
 An administrator changes a setting with a reason and goes back to any older value, which makes a new change. When another administrator has to agree, the change stands on top of the page until somebody agrees, refuses it or takes it back. Whoever is slower than another administrator reads that change first and keeps what they have written. A setting that the settings file fixes has no button.
 
+With the part `changes_overview` too, the page begins with the [overview](audit-overview.md#in-the-runtime): the changes of a time in numbers and charts, what is worth a look in the record of the area, and whether that record is whole. `changes?days=90&name=<setting>&result=refused` leads to the same numbers and the same list for everybody, and `changes/print` is the overview for paper.
+
 ## Evidence
 
 The page **Evidence** (`areas/<area>/evidence`) is there when the area has the part [`organization_rules`](runtime.md#new-parts-of-an-area), for administrators and auditors. It shows for a time of up to 400 days how often each kind of thing that proves
