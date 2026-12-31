@@ -36,11 +36,13 @@ interface DesignContext {
   documentId: string
   base: string
   specs: Array<Pick<FinishedSpec, 'title' | 'finishedOn'>>
+  /** DPH-7: proposed from the requirements of a feature of which nothing is built. */
+  isPlanned: boolean
 }
 
-const askedOf = (job: AgentJobRow): { specIds: string[]; isFirst: boolean } => {
-  const { specIds, isFirst } = (job.result ?? {}) as { specIds?: unknown; isFirst?: unknown }
-  return { specIds: Array.isArray(specIds) ? specIds.filter((id) => typeof id === 'string') : [], isFirst: isFirst === true }
+const askedOf = (job: AgentJobRow): { specIds: string[]; isFirst: boolean; isPlanned: boolean } => {
+  const { specIds, isFirst, isPlanned } = (job.result ?? {}) as { specIds?: unknown; isFirst?: unknown; isPlanned?: unknown }
+  return { specIds: Array.isArray(specIds) ? specIds.filter((id) => typeof id === 'string') : [], isFirst: isFirst === true, isPlanned: isPlanned === true }
 }
 
 const fileOf = (design: Pick<DesignDocument, 'name' | 'exportPath'>): string => design.exportPath ?? `${DEFAULT_STEERING_ROOT}/design-${design.name}.md`
@@ -99,7 +101,7 @@ async function rejectedOf(tx: OrgTx, documentId: string, specIds: readonly strin
 const withFrontMatterOf = (base: string, reply: string): string => `${frontMatterOfMarkdown(base) ? base.slice(0, base.length - bodyOfMarkdown(base).length) : ''}${bodyOfMarkdown(reply).replace(/^\s+/, '')}`
 
 /** The suggestions that say what is, each with where it is from; those that tell of the change are left out. Pure. */
-export function plannedOf(base: string, reply: string, specs: DesignContext['specs']): SuggestionPlan {
+export function plannedOf(base: string, reply: string, specs: DesignContext['specs'], isPlanned = false): SuggestionPlan {
   const parsed = explainSpecAgentDocumentReply(reply)
   if (!parsed.ok) throw new Error('the answer holds no document')
   const plan = planSuggestions({ base, reply: withFrontMatterOf(base, parsed.markdown), kind: 'system_design' })
@@ -108,7 +110,7 @@ export function plannedOf(base: string, reply: string, specs: DesignContext['spe
     const before = plan.baseKeys.slice(planned.hunk.baseFrom, planned.hunk.baseTo).join('\n\n')
     const already = new Set(tellsOfChange(before))
     if (tellsOfChange(planned.markdown).some((phrase) => !already.has(phrase))) return []
-    return [{ ...planned, note: designNote(planned.markdown || before, reasons, specs) }]
+    return [{ ...planned, note: designNote(planned.markdown || before, reasons, specs, isPlanned) }]
   })
   return { ...plan, suggestions, skipped: plan.skipped + plan.suggestions.length - suggestions.length }
 }
@@ -127,47 +129,49 @@ export const designUpdateKind: AgentJobKind = {
     if (design.markdown.length > AGENT_JOB_LIMITS.replyChars) {
       throw new ApiError('document_too_large', `This document is longer than ${AGENT_JOB_LIMITS.replyChars} characters: the agent cannot return it whole.`, { details: { max: AGENT_JOB_LIMITS.replyChars } })
     }
-    const { specIds, isFirst } = input.designUpdate
+    const { specIds, isFirst, isPlanned } = input.designUpdate
     return {
       specId: null,
       documentId: design.id,
       target: null,
       baseVersions: [{ documentId: design.id, revision: design.revision }],
-      result: { kind: DESIGN_UPDATE_KIND, specIds, isFirst, counts: { specs: specIds.length } },
+      result: { kind: DESIGN_UPDATE_KIND, specIds, isFirst, ...(isPlanned ? { isPlanned } : {}), counts: { specs: specIds.length } },
     }
   },
 
   async buildRequest(tx, job, ctx) {
     const design = job.documentId ? await readDesign(tx, job.documentId) : null
     if (!design) throw new AgentJobTargetGone('document_deleted')
-    const { specIds, isFirst } = askedOf(job)
+    const { specIds, isFirst, isPlanned } = askedOf(job)
     const specs = await readSpecs(tx, design.projectId, specIds)
     const repositories = isFirst && ctx.repositoryAvailable ? readingSplit(await connectedRepositories(tx, design.projectId)).main.map((r) => r.fullName) : []
     if (specs.length === 0 && !isFirst) throw new AgentJobTargetGone('spec_deleted')
-    if (specs.length === 0 && repositories.length === 0) throw new AgentJobTargetGone('no_repository', 'no_repository')
+    if (specs.length === 0 && repositories.length === 0 && !isPlanned) throw new AgentJobTargetGone('no_repository', 'no_repository')
     const [feature] = design.featureId
       ? await tx.named('specs.feature_designs.feature_text')<{ title: string; markdown: string }>`select title, markdown from spec_documents where org_id = ${tx.orgId} and id = ${design.featureId}`
       : []
+    if (isPlanned && !feature) throw new AgentJobTargetGone('document_deleted')
     const prompt = buildFeatureDesignPrompt({
       design: { file: posix.basename(fileOf(design)), title: design.title, scope: design.scope, markdown: design.markdown },
       feature: feature ?? null,
       specs,
       isFirst,
+      isPlanned,
       parts: design.scope === 'feature' ? await partsFor(tx, design) : [],
       repositories,
       rejected: await rejectedOf(tx, design.id, specIds),
       // DSI-4: the team's words
       ...(ctx.terms ? { terms: await ctx.terms({ texts: [design.markdown, ...(feature ? [feature.markdown] : []), ...specs.flatMap((s) => [s.title, ...s.documents.map((d) => d.markdown)])] }) } : {}),
     })
-    const context: DesignContext = { documentId: design.id, base: design.markdown, specs: specs.map(({ title, finishedOn }) => ({ title, finishedOn })) }
+    const context: DesignContext = { documentId: design.id, base: design.markdown, specs: specs.map(({ title, finishedOn }) => ({ title, finishedOn })), isPlanned }
     return { prompt, context, ...(repositories.length === 0 ? { noFiles: true } : {}) }
   },
 
   async onResult(env, job, result, raw) {
-    const { documentId, base, specs } = raw as DesignContext
+    const { documentId, base, specs, isPlanned } = raw as DesignContext
     const parsed = explainSpecAgentDocumentReply(result.reply)
     if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
-    const plan = plannedOf(base, result.reply, specs)
+    const plan = plannedOf(base, result.reply, specs, isPlanned)
     // first: a block that carries a pending suggestion takes no other one, so the older words would win
     if (job.requestedBy) await withdrawEarlier(env, job, documentId)
     if (plan.suggestions.length === 0) return { suggestionCount: 0, skippedCount: plan.skipped }

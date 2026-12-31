@@ -2188,8 +2188,8 @@ export interface SessionToolFilterOptions {
   includeRunSteps?: boolean;
   /** Include `try_it_out` (CWK-4), with `includeThreadReport`. Defaults to FALSE: offered only to a thread whose change can be tried out here. */
   includeTryItOut?: boolean;
-  /** Include `try_result` (CWK-4), and with `commands` `try_command`. Absent: the session does not try a change out. */
-  includeTryOut?: 'pages' | 'commands';
+  /** Include `try_result` (CWK-4), with `commands` `try_command`, and with `windows` `computer_use` in place of the browser. Absent: the session does not try a change out. */
+  includeTryOut?: 'pages' | 'commands' | 'windows';
   /**
    * #346: the session runs a project's thread, which no one watches: {@link NOT_FOR_THREADS_TOOLS}
    * (the tools that ask the person mid-turn) are dropped. Visibility only: classification
@@ -2286,10 +2286,20 @@ The screen belongs to this cloud workspace. Only programs that were started in i
 - Never type passwords, secrets, codes or payment details. Ask the person before anything hard to undo, such as sending or deleting.
 - File edits and commands still go through their own tools and approvals: never use a program to get around them.`;
 
-/** `computer_use` as it is where the screen is a cloud workspace's own. */
-const DEFS_WITH_WORKSPACE_SCREEN: SessionToolDef[] = SESSION_TOOL_DEFS.map(def => (
-  def.name === 'computer_use' ? { ...def, description: WORKSPACE_COMPUTER_USE_DESCRIPTION, inputSchema: WorkspaceComputerUseSchema } as SessionToolDef : def
-));
+const TryItOutOnScreenSchema = TryItOutSchema.extend({
+  kind: z.enum([...TryItOutSchema.shape.kind.unwrap().options, 'window']).optional().describe(`${TryItOutSchema.shape.kind.description}. "window": a program that opens windows and has no pages (Swing, JavaFX, GTK, Qt, Electron); it is tried on this workspace's screen`),
+});
+
+/** The tools that have more to them where a cloud workspace has a screen of its own. */
+const WITH_WORKSPACE_SCREEN: Readonly<Record<string, Partial<SessionToolDef>>> = {
+  computer_use: { description: WORKSPACE_COMPUTER_USE_DESCRIPTION, inputSchema: WorkspaceComputerUseSchema },
+  try_it_out: { inputSchema: TryItOutOnScreenSchema },
+};
+const DEFS_WITH_WORKSPACE_SCREEN: SessionToolDef[] = SESSION_TOOL_DEFS.map(def => ({ ...def, ...WITH_WORKSPACE_SCREEN[def.name] } as SessionToolDef));
+
+/** The agent that tries out what has a window works on the screen alone, and any other that tries something out does not (CWK-4, MCH-7). */
+const isOfOtherTry = (name: string, tries: SessionToolFilterOptions['includeTryOut']): boolean =>
+  tries !== undefined && (tries === 'windows' ? name === 'browser_tool' || name === 'browser_handle_dialog' : name === 'computer_use');
 
 /**
  * Return session tools with optional feature filtering.
@@ -2342,6 +2352,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!options?.includeTryItOut && def.name === 'try_it_out') {
+      return false;
+    }
+    if (isOfOtherTry(def.name, options?.includeTryOut)) {
       return false;
     }
     if (TRY_OUT_ONLY_TOOLS.has(def.name) && (!options?.includeTryOut || (def.name === 'try_command' && options.includeTryOut !== 'commands'))) {

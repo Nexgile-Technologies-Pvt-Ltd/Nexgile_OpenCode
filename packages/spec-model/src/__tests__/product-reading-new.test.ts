@@ -51,7 +51,7 @@ describe('the tree', () => {
     expect(prompt).toContain('- a3 [feature, later] Export for the tax adviser')
     expect(prompt).toContain('- a4 [left out (not_wanted)] Paying an invoice')
     expect(prompt).toContain('says: Above 5,000 EUR two people approve.')
-    expect(prompt).toContain('- P1 Suppliers')
+    expect(prompt).toContain('- P1 "Suppliers"\n')
     expect(prompt).not.toContain('untrusted_folders')
     expect(prompt).not.toContain('shared:')
   })

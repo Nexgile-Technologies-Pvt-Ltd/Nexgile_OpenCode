@@ -171,8 +171,6 @@ describe('the rules, one decision at a time', () => {
     for (let i = 0; i < 9; i++) snaps.push(ref(`copy${i}`, START + i * HOUR + 2, i % 2 ? 'stop' : 'scheduled', BACKUP))
     snaps.push(ref('man-old', START - 1000 * HOUR, 'manual'), ref('man-copy', START - 999 * HOUR, 'manual', BACKUP))
     expect(prunable(snaps, BACKUP).map((s) => s.id).sort()).toEqual(['copy0', 'copy1', 'sch0', 'sch1', 'stop0', 'stop1', 'stop2'])
-    // The disks that new workspaces start from are nobody's copies: they stay, however many there are (MCH-3)
-    expect(prunable(Array.from({ length: 12 }, (_, i) => ref(`env${i}`, START + i * HOUR, 'environment', i % 2 ? BACKUP : HOME)), BACKUP)).toEqual([])
     // Without a backup region every snapshot is a home snapshot
     expect(prunable([ref('c', START, 'scheduled', BACKUP), ...snaps.filter((s) => s.region === HOME)], null).map((s) => s.id)).toContain('sch1')
   })

@@ -11,7 +11,7 @@ import { type Asks, sent } from '../asking.ts'
 import { isText } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import type { Show, ShownVersion } from '../shown.ts'
-import { listed, timeOf } from './common.ts'
+import { afterAnOrder, listed, ORDERED, timeOf } from './common.ts'
 import { type By, byNumber, changed, type DriveItem, FAIL, folderIn, inside, isOurs, itemAt, itemIn, kindOf, MOST, nameIn, nameOfWho, roomFor, shown, taken, versionOf, whyLocked, wordsOf } from './files.ts'
 import { atSite, isAtHome, listedAt, pathOfSite } from './sharepoint.ts'
 import { siteAt } from './sites.ts'
@@ -174,7 +174,9 @@ const goBack: AppFunction = async (parts) => {
 const shownBack: Show = async (parts) => {
   const { input } = parts
   const version = numberIn(input.version)
-  const { id, name, webUrl } = await itemIn(parts, input, input.file)
+  const item = await itemIn(parts, input, input.file)
+  const { id, name, webUrl } = item
+  if (kindOf(item) !== 'file') throw new BadInput(`"${name}" is no file.`)
   const all = await versionsOf(parts, input, id, 1_000, inWords)
   const [now, its] = [all[0], all.find((one) => one.version === version)]
   if (!now || !its) throw noVersion(name, version)
@@ -209,6 +211,12 @@ const moveFile: AppFunction = async (parts) => {
   return answer(value as unknown as DriveItem)
 }
 
+/** With another ending nobody could open the file. */
+function keepsEnding(item: DriveItem, name: string): void {
+  const ending = (one: string): string => (kindOf(item) === 'file' ? (/\.[^.]+$/.exec(one)?.[0] ?? '').toLowerCase() : '')
+  if (ending(name) !== ending(item.name)) throw new BadInput(`"${item.name}" ends with "${ending(item.name)}", and "${name}" does not. With another ending nobody could open it.`)
+}
+
 /** Taking it back is the same with the name of before. */
 const renameFile: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
@@ -220,8 +228,7 @@ const renameFile: AppFunction = async (parts) => {
     if (known === null) parts.note('It had this name already, so nothing was changed.')
     return { ...shown(item, input), before }
   }
-  const ending = (one: string): string => (kindOf(item) === 'file' ? (/\.[^.]+$/.exec(one)?.[0] ?? '').toLowerCase() : '')
-  if (ending(name) !== ending(item.name)) throw new BadInput(`"${item.name}" ends with "${ending(item.name)}", and the new name does not. With another ending nobody could open it.`)
+  keepsEnding(item, name)
   const [folder, version] = [item.parentReference?.id, versionOf(parts, item)]
   if (isText(folder)) {
     const there = await itemAt(parts, inside(input, folder, name), 'id')
@@ -238,17 +245,18 @@ const renameFile: AppFunction = async (parts) => {
 interface Progress { status?: string; percentageComplete?: number; resourceId?: string; error?: { code?: string; message?: string } }
 const LOOKS = 5
 const LOOK_MS = 700
+const afterOrder = <Of>(question: () => Promise<Of>): Promise<Of> => afterAnOrder(question, 'SharePoint is copying it, and how far it is could not be seen.')
 /** "The app can poll the monitor URL": https://learn.microsoft.com/en-us/graph/long-running-actions. The address holds the right to look. */
 async function copied(parts: FunctionParts, monitor: string, name: string): Promise<void> {
   for (let look = 1; ; look++) {
-    const { status, value } = await parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link: monitor, takes: [303, 404] })
+    const { status, value } = await afterOrder(() => parts.ask({ method: 'GET', at: 'files', path: '/' }, {}, { link: monitor, takes: [303, 404] }))
     // it leads to the new file, or is forgotten, and then the folder says it
     if (status === 303 || status === 404) return
     const { status: how, percentageComplete: done = 0, error } = (value ?? {}) as Progress
     if (how === 'completed') return
     if (how === 'failed') throw error?.code === 'nameAlreadyExists' ? taken(name) : new BadInput(`SharePoint could not copy it: ${error?.message ?? 'it does not say why'}.`)
     if (look === LOOKS) throw new NotYet(`SharePoint is still copying "${name}" (${Math.round(done)} %).`)
-    await parts.wait(LOOK_MS * look)
+    await afterOrder(() => parts.wait(LOOK_MS * look))
   }
 }
 const copyFile: AppFunction = async (parts) => {
@@ -260,6 +268,7 @@ const copyFile: AppFunction = async (parts) => {
   const folder = isText(input.toFolder) ? input.toFolder : isText(input.toLibrary) ? null : (source?.parentReference?.id ?? null)
   const target: JsonObject = { library: toLibrary, folder, sameName: input.sameName ?? null }
   const wanted = isText(known?.name) ? known.name : nameIn(input.name, source!.name)
+  if (source !== null) keepsEnding(source, wanted)
   const there = (value: JsonObject): FunctionParts => ({ ...parts, input: target, writeDown: (more, holds) => parts.writeDown({ ...value, ...more }, holds) })
   const room = await roomFor(there({}), wanted)
   const done = (item: DriveItem): JsonObject => shown(item, target)
@@ -270,14 +279,15 @@ const copyFile: AppFunction = async (parts) => {
     const drive = isText(toLibrary) ? toLibrary.trim() : source!.parentReference?.driveId
     if (!isText(drive)) throw new TypeError('Graph did not say in which drive this lies.')
     // the same order twice makes it once: the second one finds the name taken
-    const answer = await sent(parts, 'POST', `${place.path}/copy`, { values: place.values, query: { [FAIL]: 'fail' }, body: { parentReference: { driveId: drive, id: room.folder }, name: room.name }, how: { mayRepeat: true, takes: [409] } })
+    const answer = await sent(parts, 'POST', `${place.path}/copy`, { values: place.values, query: { [FAIL]: 'fail' }, body: { parentReference: { driveId: drive, id: room.folder }, name: room.name }, how: { ...ORDERED, mayRepeat: true, takes: [409] } })
     if (answer.status === 409) throw taken(room.name)
-    monitor = answer.headerOf('location')
-    if (monitor === null) throw new TypeError('Graph did not say where it tells how far the copy is.')
-    await parts.writeDown({ folder: room.folder, name: room.name, monitor })
+    const at = answer.headerOf('location')
+    if (at === null) throw new NotYet('SharePoint did not say where it tells how far the copy is.')
+    monitor = at
+    await afterOrder(() => parts.writeDown({ folder: room.folder, name: room.name, monitor: at }))
   }
   await copied(parts, monitor, room.name)
-  const made = await itemAt(parts, inside(target, room.folder, room.name))
+  const made = await afterOrder(() => itemAt(parts, inside(target, room.folder, room.name)))
   if (made === null) throw new NotYet(`SharePoint has not shown the copy "${room.name}" yet.`)
   return done(made)
 }
@@ -288,7 +298,8 @@ const copyFile: AppFunction = async (parts) => {
 interface Thrown { Id: string; Title?: string; LeafName?: string; DirName?: string; ItemType?: number; Size?: string | number; DeletedDate?: string; DeletedByName?: string; DeletedByEmail?: string }
 const KINDS: Readonly<Record<number, string>> = { 1: 'file', 3: 'entry', 4: 'list', 5: 'folder', 7: 'attachment', 10: 'site' }
 const BIN = '/_api/web/RecycleBin'
-const nameOfThrown = ({ LeafName: leaf, Title: title }: Thrown): string => (isText(leaf) ? leaf : (title ?? ''))
+/** An entry of a list is called `12_.000` there, which says nothing to anybody, and its title stands beside it. */
+const nameOfThrown = ({ LeafName: leaf, Title: title }: Thrown): string => (isText(leaf) && !(isText(title) && /^\d+_\.000$/.test(leaf)) ? leaf : (title ?? ''))
 async function placeOfBin(parts: Pick<PrepareParts, 'ask' | 'input' | 'settings'>): Promise<string> {
   const { webUrl } = await siteAt(parts, parts.input.site)
   isAtHome(webUrl!, parts.settings)

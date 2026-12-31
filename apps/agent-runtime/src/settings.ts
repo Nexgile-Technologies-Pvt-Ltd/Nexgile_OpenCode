@@ -973,7 +973,7 @@ function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[],
 function checkMemory({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, memory } of areas) {
     if (features.includes('memory')) continue
-    const said = [...(Object.keys(memory.people).length > 0 ? ['people'] : []), ...(isUsualFor('owners', memory) ? [] : ['owners']), ...(memory.kinds.length > 0 ? ['kinds'] : []), ...(isUsualFor('programs', memory) ? [] : ['programs'])]
+    const said = [...(Object.keys(memory.people).length > 0 ? ['people'] : []), ...(isUsualFor('owners', memory) ? [] : ['owners']), ...(isUsualFor('kinds', memory) && isUsualFor('ofKind', memory) ? [] : ['kinds']), ...(['usualKinds', 'weight', 'programs'] as const).filter((name) => !isUsualFor(name, memory))]
     for (const name of said) problem(['areas', id, 'memory', name], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
   }
 }

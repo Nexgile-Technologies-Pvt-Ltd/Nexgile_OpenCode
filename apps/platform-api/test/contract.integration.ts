@@ -129,6 +129,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'mcp.post': 'MCP over streamable HTTP, which the typed client does not speak: src/mcp/__tests__/route.test.ts (the SDK Client)',
   // AUT-1: the switch cloud.task_starts is off here, and a task comes from a runner
   ...Object.fromEntries(['tasks.list', 'tasks.read', 'tasks.address.make', 'tasks.address.update', 'tasks.address.remove', 'tasks.messages.list', 'tasks.messages.read', 'tasks.messages.again', 'starts.receive', 'runner.tasks'].map((id) => [id, 'src/cowork/task-starts/__tests__ (every answer parsed with its schema)'])),
+  // MCH-1: cloud.thread_machines is off by default
+  ...Object.fromEntries(
+    (['list', 'start', 'get', 'update', 'stop', 'end', 'load'] as const).map((of) => [`threadMachines.${of}`, 'the switch cloud.thread_machines is off here: src/modules/runners/threads/__tests__/threads.integration.ts (every answer parsed with its schema)']),
+  ),
   // TIM-4: specs.full_depth is off by default
   'workspaces.line': 'the switch specs.full_depth is off here: src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
   'workspaces.line.ask': 'src/modules/runners/line/__tests__/who.integration.ts (every answer parsed with its schema)',
@@ -1066,6 +1070,12 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     const today = new Date().toISOString().slice(0, 10)
     return o.c.call('usage.daily', { params: { orgId: o.orgId }, query: { meter: 'runner.seconds', from: today, to: today } })
+  },
+  'usage.threads': async () => {
+    const o = await shared()
+    const out = await o.c.call('usage.threads', { params: { orgId: o.orgId }, query: { period: 'previous' } })
+    expect(out).toMatchObject({ items: [], more: 0, total: { threads: 0, seconds: 0 } })
+    return out
   },
   // PLT-16: billing is off in this process (PLATFORM_BILLING_PROVIDER=none): the reads answer with enabled false.
   'billing.get': async () => {

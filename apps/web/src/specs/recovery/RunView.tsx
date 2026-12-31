@@ -37,14 +37,16 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
 import { CreateAreaDialog } from './CreateArea'
 import { AreaDialog, BudgetDialog, ModelDialog, StepDialog, type RunParams, type RunStep } from './dialogs'
-import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, FEWER_KEYS, isCheckingRules, isBeforePlan, isCheckRun, isComparing, isDrawingMap, isOver, isTimeOfPages, isWritingPages, kept, lastStopped, leftOutWords, mapLines, pagesOf, PAUSE_KEYS, recoveryProblem, REPOSITORY_ERROR_KEYS, timeWords, tookWords, usd, wasDiscarded, withoutPrice, wroteNothing, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, usePersonName, useRunName, useSend } from './parts'
 import { asksForTree } from './product-tree'
 import { RulesChecked } from './RulesChecked'
 import { withReport } from './run-report'
+import { isBeingWritten } from './run-work'
 import { RunSources } from './SourcesRead'
 import { TreeApproval } from './TreeApproval'
 import { ModelFact, ModelsAway, ModelsDid } from './WorkModel'
+import { WritingBoard } from './WritingBoard'
 
 /** How often a run is read again while the agent works, and otherwise. */
 export const WORKING_REFRESH_MS = 5_000
@@ -159,7 +161,7 @@ export function useStateText(userId: string) {
     if (isWritingPages(run) && pages!.running > 0) return [t('specs.recovery.now.areasOver'), t('specs.recovery.pages.writing', { count: pages!.running, number: formatNumber(pages!.running) }), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
     if (isCheckingRules(run)) return [t('specs.recovery.now.areasOver'), t('specs.recovery.now.checking', { count: run.rules!.open, number: formatNumber(run.rules!.open) })].join(' ')
     if (state === 'running') return isComparing(run) && !run.noMachine ? t(run.readsRest ? 'specs.recovery.now.readsRest' : 'specs.recovery.now.comparing') : [areas.running > 0 ? t('specs.recovery.now.running', { count: areas.running, areas: formatNumber(areas.running) }) : t(run.noMachine ? 'specs.recovery.now.noMachine' : isWritingPages(run) ? 'specs.recovery.pages.next' : 'specs.recovery.now.next'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')
-    if (state === 'done') return t('specs.recovery.now.done')
+    if (state === 'done') return t(wroteNothing(run) ? 'specs.recovery.now.doneNothing' : 'specs.recovery.now.done')
     if (state === 'stopped') return t(wasDiscarded(run) ? 'specs.recovery.now.discarded' : 'specs.recovery.now.stopped')
     return t(REPOSITORY_ERROR_KEYS[run.error ?? 'internal'])
   }
@@ -186,6 +188,8 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
         <Fact label={t('specs.recovery.facts.estimate')} data-recovery-estimate={estimate.basis}>
           {t('specs.recovery.facts.range', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
           <span className="block">{isCheck ? t(estimate.basis === 'measured' ? 'specs.recovery.check.measured' : 'specs.recovery.check.assumed') : estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
+          {/* WHL-3: why fewer are worked on than may be, before the run pauses */}
+          {!isCheck && worked && !over && estimate.basis === 'measured' && run.budgetUsd !== null && estimate.lowUsd > run.budgetUsd && <span className="block" data-recovery-short="">{t('specs.recovery.facts.short', { budget: usd(run.budgetUsd) })}</span>}
         </Fact>
       )}
       {model && <Fact label={t('specs.recovery.models.label')} data-recovery-how="">{model}</Fact>}
@@ -330,11 +334,13 @@ export function Merges({ merges, featuresHref }: { merges: RecoveryRun['merges']
 }
 
 /** WHL-2: the tree that somebody approved, read once it is opened. */
-function ApprovedTree(props: Pick<Parameters<typeof TreeApproval>[0], 'org' | 'project' | 'client' | 'params' | 'run' | 'userId' | 'seq'>) {
+function ApprovedTree(props: Pick<Parameters<typeof TreeApproval>[0], 'org' | 'project' | 'client' | 'params' | 'userId' | 'seq'> & { run: RecoveryRun }) {
   const { t } = useTranslation()
-  const [isOpen, setOpen] = useState(false)
+  // where nothing was written, the tree is all that the run found
+  const isAll = wroteNothing(props.run)
+  const [isOpen, setOpen] = useState(isAll)
   return (
-    <details className="min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)} data-recovery-tree="">
+    <details open={isAll} className="min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)} data-recovery-tree="">
       <summary className="cursor-pointer py-2.5 text-label font-medium">{t('specs.recovery.tree.show')}</summary>
       {isOpen && <TreeApproval {...props} isReading />}
     </details>
@@ -445,69 +451,58 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
       {open?.dialog === 'stop' && <StepDialog {...common} step="stop" />}
     </>
   )
-  return (
+  const buttons = (
     <>
-      {firstWeek?.of === runId && <FirstWeekSaid answers={firstWeek.answers} orgSlug={org.slug} projectKey={project.key} />}
-      {approval}
-      <section aria-labelledby="recovery-run-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5`} data-recovery-run={run.id} data-recovery-run-state={run.state}>
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 ref={heading} id="recovery-run-title" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">{runName(run)}</h2>
-            <RunBadge run={run} />
-          </div>
-          <div className="flex min-w-0 flex-wrap gap-2">
-            {treeOn && withReport([run]).length > 0 && <ShellLink href={runReportPath(org.slug, project.key, runId)} className={PRIMARY_BUTTON_CLASS} data-recovery-report="">{t('specs.recovery.report.open')}</ShellLink>}
-            {mayStart && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
-            {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
-            {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
-            {may('pause') && <SecondaryButton onClick={() => press('specs.recovery.pause')} disabled={busy} data-recovery-press="pause">{t('specs.recovery.pauseButton')}</SecondaryButton>}
-            {may('stop') && <DangerButton onClick={() => setOpen({ dialog: 'stop' })} disabled={busy} data-recovery-press="stop">{t(run.startedAt === null ? 'specs.recovery.stop.discard' : 'specs.recovery.stop.save')}</DangerButton>}
-          </div>
+      {treeOn && withReport([run]).length > 0 && <ShellLink href={runReportPath(org.slug, project.key, runId)} className={PRIMARY_BUTTON_CLASS} data-recovery-report="">{t('specs.recovery.report.open')}</ShellLink>}
+      {mayStart && <PrimaryButton onClick={() => setOpen({ dialog: 'start' })} disabled={busy} data-recovery-press="start">{t('specs.recovery.start.save')}</PrimaryButton>}
+      {may('continue') && <PrimaryButton onClick={() => (run.startedBy?.id === userId ? press('specs.recovery.continue') : setOpen({ dialog: 'continue' }))} disabled={busy} data-recovery-press="continue">{t('specs.recovery.continue.save')}</PrimaryButton>}
+      {may('budget') && run.state !== 'planning' && <SecondaryButton onClick={() => setOpen({ dialog: 'budget' })} disabled={busy} data-recovery-press="budget">{t(run.budgetUsd === null ? 'specs.recovery.budget.button' : 'specs.recovery.budget.change')}</SecondaryButton>}
+      {may('pause') && <SecondaryButton onClick={() => press('specs.recovery.pause')} disabled={busy} data-recovery-press="pause">{t('specs.recovery.pauseButton')}</SecondaryButton>}
+      {may('stop') && <DangerButton onClick={() => setOpen({ dialog: 'stop' })} disabled={busy} data-recovery-press="stop">{t(run.startedAt === null ? 'specs.recovery.stop.discard' : 'specs.recovery.stop.save')}</DangerButton>}
+    </>
+  )
+  const fewer = run.state === 'running' && run.atOnce?.why && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[run.atOnce.why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>
+  // TIM-4: Pause stands above
+  const inLine = run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />
+  const trouble = (
+    <>
+      {run.model && <ModelsAway model={run.model} state={run.state} />}
+      {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
+      <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
+    </>
+  )
+  const room = run.room && !isOver(run) && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />
+  const facts = (
+    <>
+      {run.state !== 'planning' && total > 0 && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) }), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
+          <ProgressBar done={ended} of={total} label={t('specs.recovery.progressLabel')} text={progress} />
         </div>
-        {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
-        <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
-        {run.state === 'running' && run.atOnce?.why && <p className="max-w-3xl text-label-sm text-foreground/80 wrap-anywhere" data-recovery-at-once={`${run.atOnce.now}/${run.atOnce.most}`}>{t(FEWER_KEYS[run.atOnce.why], { count: run.atOnce.now, number: formatNumber(run.atOnce.now), most: formatNumber(run.atOnce.most) })}</p>}
-        {/* TIM-4: Pause stands above */}
-        {run.state === 'running' && <ProjectWorkInLine client={client} projectId={projectId} work={{ type: 'recovery', projectId, runId, messageId: runId }} often="seldom" canStop={false} />}
-        {run.model && <ModelsAway model={run.model} state={run.state} />}
-        {stopped && <JobTrouble client={client} projectId={projectId} errorCode={stopped.lastError} at={stopped.startedAt} />}
-        <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : readAgain} />
-        {run.reading && run.reading.parts > 0 && (
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-label-sm" data-recovery-read={`${run.reading.read}/${run.reading.parts}`}>{readProgress}</p>
-            <ProgressBar done={run.reading.read} of={run.reading.parts} label={t('specs.recovery.readProgressLabel')} text={readProgress} />
-          </div>
-        )}
-        {run.state === 'failed' && run.error === 'no_code' && (
-          <p className="text-label-sm" data-recovery-no-code=""><ShellLink href={askPath(org.slug, project.key)} className="underline underline-offset-2 hover:text-accent">{t('specs.recovery.noCode.ask')}</ShellLink></p>
-        )}
-        {run.room && !isOver(run) && <NoRoom room={run.room} featuresHref={featuresPath(org.slug, project.key)} />}
-        {run.state !== 'planning' && total > 0 && (
-          <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-label-sm" data-recovery-progress={`${ended}/${total}`}>{[progress, t('specs.recovery.progressFiles', { count: run.files, done: formatNumber(run.filesDone), files: formatNumber(run.files) }), ...(run.areas.failed > 0 ? [t('specs.recovery.progressFailed', { count: run.areas.failed, areas: formatNumber(run.areas.failed) })] : [])].join(' ')}</p>
-            <ProgressBar done={ended} of={total} label={t('specs.recovery.progressLabel')} text={progress} />
-          </div>
-        )}
-        {pages && design.total > 0 && !isBeforePlan(run) && <PagesProgress pages={pages} isStarted={run.startedAt !== null} />}
-        {run.map && run.map.gone.length > 0 && <GonePages pages={run.map.gone} href={(name) => designDocPath(org.slug, project.key, name)} />}
-        {run.state !== 'planning' && (run.state !== 'failed' || run.spentUsd > 0) && (
-          <RunFacts
-            run={run}
-            isUnpriced={isUnpriced}
-            areas={areas}
-            model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} words={words} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
-            mapHref={designPath(org.slug, project.key)}
-            pagesHref={treeOn ? takeOverPath(org.slug, project.key, { run: runId }) : null}
-            onReview={() => {
-              onQuery({ show: 'review' })
-              list.current?.focus({ preventScroll: true })
-              list.current?.scrollIntoView({ block: 'start' })
-            }}
-          />
-        )}
-        {run.model && <ModelsDid did={run.model.did} />}
-        {run.state !== 'planning' && !isCheck && <LeftOut tree={run.way === 'tree'} repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
-      </section>
+      )}
+      {pages && design.total > 0 && !isBeforePlan(run) && <PagesProgress pages={pages} isStarted={run.startedAt !== null} />}
+      {run.map && run.map.gone.length > 0 && <GonePages pages={run.map.gone} href={(name) => designDocPath(org.slug, project.key, name)} />}
+      {run.state !== 'planning' && (run.state !== 'failed' || run.spentUsd > 0) && (
+        <RunFacts
+          run={run}
+          isUnpriced={isUnpriced}
+          areas={areas}
+          model={run.model && (run.model.word !== null || changesModel) && (mayChooseModel(words) || run.model.did.length > 0) ? <ModelFact model={run.model} words={words} onChange={changesModel ? () => setOpen({ dialog: 'model' }) : null} /> : null}
+          mapHref={designPath(org.slug, project.key)}
+          pagesHref={treeOn ? takeOverPath(org.slug, project.key, { run: runId }) : null}
+          onReview={() => {
+            onQuery({ show: 'review' })
+            list.current?.focus({ preventScroll: true })
+            list.current?.scrollIntoView({ block: 'start' })
+          }}
+        />
+      )}
+      {run.model && <ModelsDid did={run.model.did} />}
+      {run.state !== 'planning' && !isCheck && <LeftOut tree={run.way === 'tree'} repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
+    </>
+  )
+  const rest = (
+    <>
       {rules && !wasDiscarded(run) && (
         <RulesChecked client={client} params={params} run={{ state: run.state, rules }} place={{ orgSlug: org.slug, projectKey: project.key }} seq={seq} shown={query.rules} onShow={(shown) => onQuery({ rules: shown })} onDecided={readAgain} />
       )}
@@ -524,6 +519,10 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
           )}
         </div>
       )}
+    </>
+  )
+  const dialogs = (
+    <>
       {open?.dialog === 'budget' && <BudgetDialog {...common} />}
       {open?.dialog === 'model' && run.model && mayChooseModel(words) && <ModelDialog {...common} run={{ spentUsd: run.spentUsd, model: run.model }} words={words} isUnpriced={isUnpriced} />}
       {(open?.dialog === 'start' || open?.dialog === 'continue' || open?.dialog === 'stop') && <StepDialog {...common} step={open.dialog} onFirstWeek={(answers) => setFirstWeek({ of: runId, answers })} />}
@@ -543,6 +542,64 @@ export function RunView({ org, project, client, runId, userId, seq, query, isSta
           }}
         />
       )}
+    </>
+  )
+  // WHL-4: while it writes the page shows who writes what; everything else about the run stands below, folded
+  const notices = (
+    <>
+      {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
+      {(run.state === 'paused' || run.noMachine) && <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>}
+      {fewer}
+      {inLine}
+      {trouble}
+      {room}
+    </>
+  )
+  if (treeOn && isBeingWritten(run)) return (
+    <>
+      {firstWeek?.of === runId && <FirstWeekSaid answers={firstWeek.answers} orgSlug={org.slug} projectKey={project.key} />}
+      {approval}
+      <h2 ref={heading} tabIndex={-1} className="sr-only" data-recovery-run={run.id} data-recovery-run-state={run.state}>{runName(run)}</h2>
+      <WritingBoard {...{ org, project, client, params, run, userId, seq, buttons }} isUnpriced={isUnpriced} notices={notices} onReadRun={readAgain}>
+        {facts}
+        {rest}
+      </WritingBoard>
+      {dialogs}
+    </>
+  )
+  return (
+    <>
+      {firstWeek?.of === runId && <FirstWeekSaid answers={firstWeek.answers} orgSlug={org.slug} projectKey={project.key} />}
+      {approval}
+      <section aria-labelledby="recovery-run-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5`} data-recovery-run={run.id} data-recovery-run-state={run.state}>
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 ref={heading} id="recovery-run-title" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">{runName(run)}</h2>
+            <RunBadge run={run} />
+          </div>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            {buttons}
+          </div>
+        </div>
+        {!run.enabled && <Boxed data-recovery-off="">{t('specs.recovery.off')}</Boxed>}
+        <p role="status" className="max-w-3xl text-label wrap-anywhere" data-recovery-now="">{stateText(run)}</p>
+        {fewer}
+        {inLine}
+        {trouble}
+        {run.reading && run.reading.parts > 0 && (
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="text-label-sm" data-recovery-read={`${run.reading.read}/${run.reading.parts}`}>{readProgress}</p>
+            <ProgressBar done={run.reading.read} of={run.reading.parts} label={t('specs.recovery.readProgressLabel')} text={readProgress} />
+          </div>
+        )}
+        {run.state === 'failed' && run.error === 'no_code' && (
+          <p className="text-label-sm" data-recovery-no-code=""><ShellLink href={askPath(org.slug, project.key)} className="underline underline-offset-2 hover:text-accent">{t('specs.recovery.noCode.ask')}</ShellLink></p>
+        )}
+        {room}
+        {facts}
+      </section>
+      {rest}
+      {dialogs}
     </>
   )
 }

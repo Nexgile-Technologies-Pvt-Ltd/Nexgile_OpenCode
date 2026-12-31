@@ -81,8 +81,8 @@ const KINDS: Readonly<Record<WorkspaceWorkKind, string>> = {
   reading: 'cloud.line.kind.reading',
   pull_request: 'cloud.line.kind.pullRequest',
 }
-/** What a newer platform names and this page has no words for is work of an agent. */
-export const kindWords = (kind: WorkspaceWorkKind, t: Translate): string => t(KINDS[kind] ?? 'cloud.line.kind.other')
+/** What a newer platform names and this page has no words for is work of an agent. A thread that wants a machine of its own asks as a workspace in Cowork does. */
+export const kindWords = (kind: WorkspaceWorkKind, t: Translate, work: WorkspaceWorkRef | null = null): string => t(work?.type === 'thread_machine' ? 'cloud.line.kind.thread' : (KINDS[kind] ?? 'cloud.line.kind.other'))
 
 /** How long something runs already. */
 export function sinceWords(since: string, now: number, t: Translate, locale: string): string {
@@ -100,6 +100,7 @@ export function workPlace(work: Pick<WorkspaceWork, 'project' | 'person' | 'mine
 export function workspaceWords(workspace: Pick<BusyWorkspace, 'of' | 'state' | 'name' | 'project'>, t: Translate): string {
   if (workspace.of === 'person') return workspace.name ?? t('cloud.line.busy.somebodys')
   if (workspace.of === 'build') return t('cloud.line.busy.build')
+  if (workspace.of === 'thread') return workspace.name ? t('cloud.line.busy.threadIn', { name: apart(workspace.name) }) : t('cloud.line.busy.thread')
   if (workspace.state !== 'works') return t(workspace.of === 'studio' ? 'cloud.line.busy.studioAgent' : 'cloud.line.busy.agent')
   return t(workspace.of === 'studio' ? 'cloud.line.busy.studioWorks' : 'cloud.line.busy.agentWorks')
 }

@@ -230,11 +230,11 @@ describe('the channels of the history of lines (DBR-3.2) and of what was merged 
   })
 })
 
-describe('the channels that hold a workspace for the copy of its volume (MCH-1)', () => {
+describe('the channels of a thread\'s machine (MCH-1)', () => {
   test('they are remote-eligible, and the cloud table serves them on the runner to platform services only', () => {
-    const { HOLD, RELEASE } = RPC_CHANNELS.machine
-    expect([HOLD, RELEASE]).toEqual(['machine:hold', 'machine:release'])
-    for (const channel of [HOLD, RELEASE]) {
+    const { HOLD, RELEASE, LOAD } = RPC_CHANNELS.machine
+    expect([HOLD, RELEASE, LOAD]).toEqual(['machine:hold', 'machine:release', 'machine:load'])
+    for (const channel of [HOLD, RELEASE, LOAD]) {
       expect(isRemoteEligible(channel)).toBe(true)
       expect(isLocalOnly(channel)).toBe(false)
       expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })

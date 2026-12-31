@@ -1,6 +1,6 @@
 /**
  * Browser fixture of ../tree-approval.browser.test.ts, and the page with the made-up tree to look at: the run view with a service in memory.
- * `?plan`: the dialog that plans a run, `?plan=areas` with `specs.full_depth` off, `?plan=check` the one of a check, `?plan=new` the one of a product without code, `?plan=nothing` of one of which nobody wrote anything; `?words`: a strong and a quick model to choose from; `?model`: the dialog that changes the word of a run; `?new`: of a product without code; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
+ * `?plan`: the dialog that plans a run, `?plan=areas` with `specs.full_depth` off, `?plan=check` the one of a check, `?plan=new` the one of a product without code, `?plan=nothing` of one of which nobody wrote anything; `?words`: a strong and a quick model to choose from; `?model`: the dialog that changes the word of a run; `?new`: of a product without code; `?paged`: of one whose first pages were there before its code, `?paged=all` of one with a page of each feature, `?paged=designs` with four pages of the system's design to write; `?features=400`: a tree of that size; `?as=viewer|editor`; `?rest`: a part is written; `?budget=2`. `window.service` is the service.
  */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,7 +14,7 @@ import { SideSheetHost } from '../../../components/SideSheet'
 import { CheckDialog, ModelDialog, PlanDialog } from '../../dialogs'
 import { NewProductDialog } from '../../NewProductDialog'
 import { TreeApproval } from '../../TreeApproval'
-import { bigTree, newTree, tree, treeId, treeRun, TreeService, TWO_MODELS } from '../tree-fixtures'
+import { bigTree, newTree, plannedTree, tree, treeId, treeRun, TreeService, TWO_MODELS } from '../tree-fixtures'
 
 setupI18n([initReactI18next])
 flagsStore.isOn = () => true
@@ -25,11 +25,11 @@ const size = Number(query.get('features') ?? 0)
 const as = query.get('as')
 const budget = query.get('budget')
 const first = {
-  ...(size > 0 ? bigTree(size) : query.has('new') ? newTree() : tree()),
+  ...(size > 0 ? bigTree(size) : query.has('new') ? newTree() : query.has('paged') ? plannedTree(query.get('paged') !== '') : tree()),
   ...(budget === null ? {} : { budgetUsd: budget === '' ? null : Number(budget) }),
   ...(as === 'viewer' ? { allowed: [], approvers: ['Eddie Editor', 'Olivia Owner'] } : as === 'editor' ? { allowed: ['change', 'ask', 'approve'] as never, approvers: ['Olivia Owner'] } : {}),
 }
-const service = new TreeService(first, treeRun(query.has('rest') ? { state: 'paused', pause: 'part' } : {}))
+const service = new TreeService(first, treeRun({ ...(query.has('rest') ? { state: 'paused', pause: 'part' } : {}), ...(query.get('paged') === 'designs' ? { pages: { waiting: 4, running: 0, done: 0, failed: 0, left_out: 0 } } : {}) }))
 if (query.has('words')) service.words = TWO_MODELS
 const org = { orgId: treeId(0xa1), slug: 'acme-dev' } as CurrentOrg
 const project = { id: treeId(0xa2), key: 'SHOP', name: 'Outdoor shop' } as SpecProjectDetail

@@ -107,8 +107,8 @@ A page is made from headings, texts, lists, tables, pictures and links:
 | `list-thrown-away`, `bring-back-file` | What lies in the bin of a site, and back to its place with it | |
 
 - **A file that somebody else has checked out** is not changed by any action, and the step names who has it.
-- **A library that asks for a check-out:** an action that changes a file there checks it out, changes it and checks it in by itself. When something goes wrong in between, it takes the check-out back.
-- **Keep the ending.** `rename-file` never changes `.pdf` into something else.
+- **A library that asks for a check-out:** a change of a file there says that it has to be checked out first, and changes nothing. The way is `check-out-file`, the change, then `check-in-file`. A new file is checked in by itself, so that others see it. When a column has to be filled in first, a note says which.
+- **The ending stays.** Neither `rename-file` nor `copy-file` makes something else of `.pdf`.
 - **A large copy** takes SharePoint some minutes. The step waits for it, goes on by itself when it takes longer, and never orders a second one.
 - **Names** with `#`, `%`, spaces, umlauts and quotes work in every action. A name that SharePoint does not take is refused before anything is sent.
 - **Held for legal reasons.** SharePoint refuses to change or delete such a file. The step says that it is locked, and nothing is changed.
@@ -155,6 +155,25 @@ triggers:
 - What the account of the connection has made itself starts nothing, or a workflow that puts files there would start itself again. `own: true` takes these too.
 - Several changes within the quiet minutes start one run.
 - More than 20,000 files in one folder are too many to watch it: leave `folder` out, and the whole library is watched.
+
+## What has no way back, and why
+
+Every other change of a site, a page, a list, a file, a right or a mail is taken back with one press on the page of its run. These are not:
+
+| Action | Why not |
+| --- | --- |
+| `send-mail`, `answer-mail`, `answer-all`, `forward-mail` | A mail that went out is with the people who got it. A person sees the whole mail and every address first, when the package or the area asks for a yes |
+| `delete-draft` | It lies among the deleted mails, where a person finds it. Make a new one with `draft-mail` |
+| `check-in-file` | The new version stays. `go-back-to-version` makes a new one from the version before |
+| `undo-check-out` | What was changed since the check-out is thrown away, and SharePoint keeps none of it. A person is asked first |
+| `replace-file` | The version from before is still there: `list-versions`, then `go-back-to-version` |
+| `delete-file` | It lies in the bin: `bring-back-file` for a site, a person for their own OneDrive |
+| `unshare-file` | A link that ended never opens again. `share-file` makes a new one |
+| `delete-list-column` | It works only for a column in which nothing stands. Make it again with `add-list-column` |
+| `delete-site-below` | Only an administrator of the site above gets it out of the bin, for 93 days. A person is asked first |
+| `change-list-item` | It takes only the fields that it is given. Read the entry before with `read-list-item`, and change it once more with those values |
+| `delete-list-item` | The entry lies in the bin of the site: `list-thrown-away`, then `bring-back-file` |
+| `bring-back-file`, `put-page-back`, `put-list-back`, `put-list-column-back`, `put-rights-back` | They are the way back themselves. Do the change once more |
 
 ## Once, and never twice
 

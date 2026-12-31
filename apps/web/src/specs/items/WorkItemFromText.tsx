@@ -21,8 +21,8 @@ interface Place {
   client: SpecsClient
 }
 
-/** `documentId`: the document on the screen, whose text it is. */
-export function WorkItemFromText({ spec, documentId, ...place }: Place & { spec: ItemFeature; documentId: string | null }) {
+/** `documentId`: the document on the screen, whose text it is. `spec` null: it is the page of a feature, which the item is about (DPH-7). */
+export function WorkItemFromText({ spec, documentId, ...place }: Place & { spec: ItemFeature | null; documentId: string | null }) {
   const asked = useTextForItem()
   const open = useSheet()
   const isItemOpen = open?.kind === 'item'
@@ -38,7 +38,7 @@ export function WorkItemFromText({ spec, documentId, ...place }: Place & { spec:
   )
 }
 
-function FormOfText({ org, project, client, spec, asked }: Place & { spec: ItemFeature; asked: TextForItem }) {
+function FormOfText({ org, project, client, spec, asked }: Place & { spec: ItemFeature | null; asked: TextForItem }) {
   const { assignees } = useProjectPeople(client, org.orgId, project)
   // the dialog gives the focus back to the element, unless the item that was made has it by then
   useLayoutEffect(() => () => queueMicrotask(() => {
@@ -49,9 +49,9 @@ function FormOfText({ org, project, client, spec, asked }: Place & { spec: ItemF
       org={org}
       project={project}
       client={client}
-      features={[spec]}
+      features={spec ? [spec] : []}
       assignees={assignees}
-      first={{ ...itemFromText(asked.text), specId: spec.id }}
+      first={{ ...itemFromText(asked.text), ...(spec ? { specId: spec.id } : { specId: '', documentId: asked.documentId }) }}
       onCreated={(item) => openSheet(itemSheet(item.key), { from: asked.editor?.isDestroyed === false ? asked.editor.view.dom : null })}
       onClose={() => askForWorkItem(null)}
     />

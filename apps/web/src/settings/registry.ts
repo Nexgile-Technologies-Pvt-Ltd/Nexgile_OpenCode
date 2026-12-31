@@ -15,7 +15,7 @@
  * (`members`), is not listed there.
  */
 import type { ComponentType } from 'react'
-import { memberAllows, ORG_ROLES, personalSpaceAllows, standingOf, type MemberStanding, type OrgRole, type StudioGapsGroup } from '@nexgile/platform-client'
+import { memberAllows, ORG_ROLES, personalSpaceAllows, standingOf, type FlagKey, type MemberStanding, type OrgRole, type StudioGapsGroup } from '@nexgile/platform-client'
 
 /** The groups of the navigation, in its order, with the key of each name. */
 export const SETTINGS_GROUPS = {
@@ -50,6 +50,8 @@ export interface OrgSettingsPageDef {
   ofStudio?: boolean
   /** With `ofStudio`: it came with this group of new parts, and shows only where its switch `studio.gaps.<group>` is on. */
   gap?: StudioGapsGroup
+  /** A page of a feature that is off by default: not in the navigation while it is off for the person, and its address says so (`FlagGate`). */
+  flag?: FlagKey
   load: () => Promise<{ default: ComponentType }>
 }
 
@@ -59,6 +61,7 @@ export const KNOWN_PAGE_ORDER: Readonly<Record<string, number>> = {
   data: 15,
   members: 20,
   workspaces: 30,
+  environments: 33,
   git: 40,
   secrets: 45,
   ai: 50,

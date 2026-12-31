@@ -25,7 +25,7 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.task_starts (#2299, off until its test walk) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
+  test('every flag a kill switch but the rollout flags, which expire and default off: cloud.beta_allowlist (step 4) and cloud.auto_review (PRQ-1, off until the test walk of its epic) and cloud.start_outside (DOR-1, off until the owner opens its doors) and cloud.task_starts (#2299, off until its test walk) and cloud.push (EVR-1, off until it was tried on real phones) and cloud.thread_machines (MCH-1, off until the owner turns it on) and cloud.git_relay (RPO-9, off until its steps outside are done) and cloud.private_network (MCH-12, off until the owner opens it) and cloud.person_budgets (CTL-1, off until #2293 is done) and cloud.person_commits (PRQ-6, on for one organisation at a time) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_relay (SRC-10, off until its steps outside are done) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models) and specs.knowledge_mail (SRC-13, off until the mail service was tried with real mail servers) and specs.knowledge_threads (SRC-13, off until a real Slack workspace was tried) and specs.arriving_meetings (KNW-6, off until real accounts of the three places were tried) and specs.full_depth (#2219, off until its last task) and cloud.findings (SCN-1, off until the owner turns it on) and cloud.previews (SHW-1, off until its domain is there) and studio.enabled (STU-1, off until the owner opens Studio) and the studio.gaps.* of plan #1959 (each off until the test walk of its epic) and cloud.desktop_screen (MCH-7, off until the owner turns it on) and cloud.own_machines (MCH-9, off until its steps outside are done)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       // SCN-1: the list of security findings, off until the owner turns it on
@@ -50,6 +50,8 @@ describe('the registry', () => {
       ['cloud.push', false, '2027-06-28'],
       // WIS-3: the wiki of a repository, off until the owner turns it on
       ['cloud.repository_wiki', false, '2027-06-27'],
+      // MCH-1: threads on machines of their own, off until the owner turns it on
+      ['cloud.thread_machines', false, '2027-06-20'],
       ['specs.knowledge_mail', false, '2027-06-20'],
       ['specs.knowledge_threads', false, '2027-06-20'],
       ['specs.arriving_meetings', false, '2027-06-25'],
@@ -812,6 +814,7 @@ describe('the registry', () => {
       // DPH-3: changing the list of cases and what was said about one (reading them is not behind it)
       ...Object.fromEntries(['requirementCases.put', 'requirementCases.reset', 'orgRequirementCases.put', 'orgRequirementCases.reset', 'caseStates.put'].map((id) => [`specs.${id}`, 'specs.full_depth'])),
       // EAS-1: how complete each feature is (the list of them is there without)
+      'specs.features.next': 'specs.full_depth',
       'specs.features.numbers': 'specs.full_depth',
       // BIG-2: the pages that an agent wrote and that wait for a person
       ...Object.fromEntries(['ofChat', 'ofRun', 'get', 'getOfRun'].map((id) => [`specs.pagesToTake.${id}`, 'specs.full_depth'])),
@@ -954,6 +957,8 @@ describe('the registry', () => {
       'skills.library.workspaceInstall',
       // AUT-1: the tasks of a workspace, what starts them from outside and what came in. Not starts.receive: it has no organisation before its address is read
       'tasks.address.make', 'tasks.address.remove', 'tasks.address.update', 'tasks.list', 'tasks.messages.again', 'tasks.messages.list', 'tasks.messages.read', 'tasks.read',
+      // MCH-1: a machine of its own for a thread; what stops, keeps and deletes one is not behind it
+      'threadMachines.start',
       // WIS-3: the wiki of a repository
       'wiki.delete',
       'wiki.get',

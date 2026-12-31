@@ -15691,6 +15691,21 @@ export interface ApiRoutes {
           name: string | null
         } | null
         kind: string | null
+        kindBy: "writer" | "rule" | "model" | "person" | null
+        weight: {
+          today: number
+          worth: number
+          age: number
+          importance: "low" | "usual" | "high"
+          fades: "never" | "year" | "quarter" | "month"
+          by: "person" | "kind" | "area"
+          since: string
+          isRead: boolean
+          set: {
+            importance: "low" | "usual" | "high" | null
+            fades: "never" | "year" | "quarter" | "month" | null
+          }
+        } | null
         program: {
           name: string | null
           source: string
@@ -15706,6 +15721,29 @@ export interface ApiRoutes {
         agent: string
       }>
       timeZone: string
+    }
+  }
+  /** How many entries of each kind there are, of all agents and programs, or of those that are asked for. Without the kinds that the roles of whoever asks do not see. */
+  'memory.kinds': {
+    params: {
+      area: string
+    }
+    query: {
+      from?: "programs" | "agents"
+      source?: string
+      package?: string
+      agent?: string
+    }
+    body: undefined
+    answer: {
+      all: number
+      kinds: Array<{
+        kind: string
+        entries: number
+        isOwn: boolean
+        isGone: boolean
+      }>
+      none: number
     }
   }
   /** The entries that say what somebody asks, in the same words or in others, the best one first, 50 at the most. Without those of tries. */
@@ -15744,6 +15782,21 @@ export interface ApiRoutes {
           name: string | null
         } | null
         kind: string | null
+        kindBy: "writer" | "rule" | "model" | "person" | null
+        weight: {
+          today: number
+          worth: number
+          age: number
+          importance: "low" | "usual" | "high"
+          fades: "never" | "year" | "quarter" | "month"
+          by: "person" | "kind" | "area"
+          since: string
+          isRead: boolean
+          set: {
+            importance: "low" | "usual" | "high" | null
+            fades: "never" | "year" | "quarter" | "month" | null
+          }
+        } | null
         program: {
           name: string | null
           source: string
@@ -15817,8 +15870,25 @@ export interface ApiRoutes {
             at: string
           } | null
         }>
+        kindBy: "writer" | "rule" | "model" | "person" | null
+        weight: {
+          today: number
+          worth: number
+          age: number
+          importance: "low" | "usual" | "high"
+          fades: "never" | "year" | "quarter" | "month"
+          by: "person" | "kind" | "area"
+          since: string
+          isRead: boolean
+          set: {
+            importance: "low" | "usual" | "high" | null
+            fades: "never" | "year" | "quarter" | "month" | null
+          }
+        } | null
         isHeld: boolean
       }>
+      without: number
+      kinds: Array<string>
       hold: {
         reason: string
         by: {
@@ -15848,6 +15918,27 @@ export interface ApiRoutes {
       version: number
       text: string
       reason: string
+    }
+    answer: null
+  }
+  /** Says what an entry is, how important it is, and how fast it fades. What is left out stays, and null means: as the settings of the area say. Its text stays as it is. Refused (`conflict`): `changed`, when the entry is another one by now, or somebody has said something else than what stands in `seen`. */
+  'memory.set_entry': {
+    params: {
+      area: string
+      memory: string
+      number: string
+    }
+    query: undefined
+    body: {
+      version: number
+      seen: {
+        kind: string | null
+        importance: "low" | "usual" | "high" | null
+        fades: "never" | "year" | "quarter" | "month" | null
+      }
+      kind?: string | null
+      importance?: "low" | "usual" | "high" | null
+      fades?: "never" | "year" | "quarter" | "month" | null
     }
     answer: null
   }
@@ -15978,6 +16069,21 @@ export interface ApiRoutes {
           name: string | null
         } | null
         kind: string | null
+        kindBy: "writer" | "rule" | "model" | "person" | null
+        weight: {
+          today: number
+          worth: number
+          age: number
+          importance: "low" | "usual" | "high"
+          fades: "never" | "year" | "quarter" | "month"
+          by: "person" | "kind" | "area"
+          since: string
+          isRead: boolean
+          set: {
+            importance: "low" | "usual" | "high" | null
+            fades: "never" | "year" | "quarter" | "month" | null
+          }
+        } | null
         program: {
           name: string | null
           source: string
@@ -16064,6 +16170,21 @@ export interface ApiRoutes {
           name: string | null
         } | null
         kind: string | null
+        kindBy: "writer" | "rule" | "model" | "person" | null
+        weight: {
+          today: number
+          worth: number
+          age: number
+          importance: "low" | "usual" | "high"
+          fades: "never" | "year" | "quarter" | "month"
+          by: "person" | "kind" | "area"
+          since: string
+          isRead: boolean
+          set: {
+            importance: "low" | "usual" | "high" | null
+            fades: "never" | "year" | "quarter" | "month" | null
+          }
+        } | null
         program: {
           name: string | null
           source: string
@@ -16099,6 +16220,7 @@ export interface ApiRoutes {
         run: string | null
         case: string | null
         kind: string
+        entryKind: string | null
         text: string
         sentence: string | null
         place: string
@@ -16161,6 +16283,21 @@ export interface ApiRoutes {
           name: string | null
         } | null
         kind: string | null
+        kindBy: "writer" | "rule" | "model" | "person" | null
+        weight: {
+          today: number
+          worth: number
+          age: number
+          importance: "low" | "usual" | "high"
+          fades: "never" | "year" | "quarter" | "month"
+          by: "person" | "kind" | "area"
+          since: string
+          isRead: boolean
+          set: {
+            importance: "low" | "usual" | "high" | null
+            fades: "never" | "year" | "quarter" | "month" | null
+          }
+        } | null
         program: {
           name: string | null
           source: string
@@ -16196,6 +16333,7 @@ export interface ApiRoutes {
         run: string | null
         case: string | null
         kind: string
+        entryKind: string | null
         text: string
         sentence: string | null
         place: string
@@ -16477,6 +16615,7 @@ export interface ApiRoutes {
         run: string | null
         case: string | null
         kind: string
+        entryKind: string | null
         text: string
         sentence: string | null
         place: string
@@ -28842,9 +28981,11 @@ knowledge_bases.take_page_again POST ~/knowledge-bases/{base}/sources/{source}/t
 knowledge_bases.source_readings GET ~/knowledge-bases/{base}/sources/{source}/readings *
 memory.list GET ~/memory operator,auditor
 memory.entries GET ~/memory-list operator,auditor
+memory.kinds GET ~/memory-kinds operator,auditor
 memory.find GET ~/memory-found operator,auditor
 memory.get GET ~/memory/{memory} operator,auditor
 memory.correct PUT ~/memory/{memory}/entries/{number} operator
+memory.set_entry PUT ~/memory/{memory}/entries/{number}/kind operator
 memory.delete_entry POST ~/memory/{memory}/entries/{number}/delete operator
 memory.delete POST ~/memory/{memory}/delete operator
 memory.delete_subject POST ~/memory/{memory}/delete-subject operator

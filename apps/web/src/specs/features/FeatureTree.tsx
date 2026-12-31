@@ -204,7 +204,10 @@ export function FeatureTree(props: FeatureTreeProps) {
   useEffect(() => {
     if (!wantFocus.current || shownKey === null) return
     wantFocus.current = false
-    drawnRow(Math.max(0, focusAt))?.focus()
+    const row = drawnRow(Math.max(0, focusAt))
+    row?.focus()
+    // a row that had the focus already is not brought into sight by it: what can be done with it may lie over it
+    row?.scrollIntoView?.({ block: 'nearest' })
   })
   // the rail shows its page's row
   const scrolled = useRef(false)
@@ -400,6 +403,10 @@ export function FeatureTree(props: FeatureTreeProps) {
         <span
           aria-hidden="true"
           className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md text-foreground/70 ${isFeature && row.hasChildren ? 'cursor-pointer transition-colors hover:bg-accent-tint hover:text-accent' : ''}`}
+          // the row takes the focus with the click: before it, the bar of a chosen feature comes under the finger and takes the click
+          onMouseDown={(event) => {
+            if (isFeature && row.hasChildren) event.preventDefault()
+          }}
           onClick={(event) => {
             if (!isFeature || !row.hasChildren) return
             event.stopPropagation()

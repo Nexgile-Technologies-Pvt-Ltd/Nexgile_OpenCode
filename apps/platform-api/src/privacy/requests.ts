@@ -145,10 +145,10 @@ async function insertRequest(tx: Tx, input: NewRequest): Promise<{ request: Dele
   return { request: open, created: false }
 }
 
-/** The workspaces of the transaction's organisation (one, or all) with their volumes, for `targets`. */
+/** The workspaces of the transaction's organisation (one with the machines of its threads, or all) with their volumes, for `targets`. */
 export async function workspaceTargets(tx: OrgTx, workspaceId?: string): Promise<DeletionTargets> {
   const rows = await tx.named('privacy.workspace_targets')<{ id: string; volume_ref: string | null }>`
-    select id, volume_ref from workspaces where org_id = ${tx.orgId} and (${workspaceId ?? null}::uuid is null or id = ${workspaceId ?? null}::uuid) order by id`
+    select id, volume_ref from workspaces where org_id = ${tx.orgId} and (${workspaceId ?? null}::uuid is null or ${workspaceId ?? null}::uuid in (id, thread_of)) order by id`
   return { workspaces: rows.map((r) => ({ orgId: tx.orgId, workspaceId: r.id, volumeRef: r.volume_ref })) }
 }
 

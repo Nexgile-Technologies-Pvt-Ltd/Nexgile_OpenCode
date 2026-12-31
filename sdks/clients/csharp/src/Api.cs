@@ -199,6 +199,7 @@ internal static class Api
         knowledge_bases.source_readings GET /api/v1/areas/{area}/knowledge-bases/{base}/sources/{source}/readings
         memory.list GET /api/v1/areas/{area}/memory
         memory.entries GET /api/v1/areas/{area}/memory-list
+        memory.kinds GET /api/v1/areas/{area}/memory-kinds
         memory.find GET /api/v1/areas/{area}/memory-found
         memory.get GET /api/v1/areas/{area}/memory/{memory}
         memory.growth GET /api/v1/areas/{area}/memory-growth

@@ -68,6 +68,11 @@ export interface RunnerPrincipal {
   runnerInstanceId: string
   orgId: string
   workspaceId: string
+  /**
+   * The workspace whose repositories, secrets, AI settings, Skills and events are this runner's: `workspaceId` itself, or for the machine
+   * of a thread (MCH-1) the workspace that the thread belongs to.
+   */
+  homeWorkspaceId: string
   /** The `runner_credentials` row (never the token). */
   credentialId: string
   credential: 'bootstrap' | 'session'

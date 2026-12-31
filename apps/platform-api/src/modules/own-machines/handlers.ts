@@ -130,8 +130,8 @@ export function ownMachineHandlers(deps: AppDeps): Handlers<typeof OWN_MACHINE_R
       authz: { public: 'the program itself, a public file whose checksum stands in the signed release' },
       rateLimit: PROGRAMS,
       audit: null,
-      async handle(ctx, { params }) {
-        const file = await machines.releases.program(params.name)
+      async handle(ctx, { params, query }) {
+        const file = await machines.releases.program(params.name, query.from)
         if (!file) throw new ApiError('not_found', 'This installation serves no such program.')
         ctx.responseHeaders.set('Content-Length', String(file.bytes))
         ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${params.name}"`)

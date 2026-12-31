@@ -29,7 +29,8 @@ export function taskStartRunnerHandlers(deps: AppDeps): { 'runner.tasks': Handle
       audit: { none: 'the names of the tasks as the workspace has them: people change them in the workspace, which keeps its own history' },
       async handle(ctx, { body }): Promise<RunnerTasksResponse> {
         const p = runnerPrincipal(ctx)
-        if (!isOn(env, p.orgId)) return { open: [] }
+        // the machine of a thread (MCH-1) has no scheduled tasks: they are the workspace's
+        if (!isOn(env, p.orgId) || p.homeWorkspaceId !== p.workspaceId) return { open: [] }
         const now = new Date(env.now())
         // the same id twice cannot be written in one statement: the first one counts
         const tasks = [...new Map([...body.tasks].reverse().map((t) => [t.id, t])).values()].reverse()

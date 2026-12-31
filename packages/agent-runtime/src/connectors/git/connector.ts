@@ -139,10 +139,14 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
       const { host, api, repository, input } = withHost(at)
       const ready = await allowed(call, at)
       const into = intoOf(at, ready.branch, ready.branches.refs)
-      await push(at, ready)
       const { branch, commit } = ready
       const asOpen = (one: PullRequest, isNew: boolean): Json => ({ number: one.number, address: one.address, commit, is_new: isNew })
-      const before = await openOf(at, branch)
+      const all = (await host.pullRequests(api, repository, { branch, state: 'all', most: 20 })).filter((one) => one.branch === branch)
+      // a call that goes again after a break: people may have merged or closed what the first one opened, and may have deleted the branch
+      const over = all.find((one) => one.state !== 'open' && isCommit(one.commit, commit))
+      if (over) return asOpen(over, false)
+      await push(at, ready)
+      const before = all.find((one) => one.state === 'open')
       if (before) return asOpen(before, false)
       try {
         return asOpen(await orSeen(() => host.open(api, repository, { branch, into, title: input.must('title'), text: input.must('text').slice(0, host.longestText) }), () => openOf(at, branch)), true)

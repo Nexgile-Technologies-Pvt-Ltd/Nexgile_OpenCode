@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
 import { build, type Rollup } from 'vite'
 import { namedAs } from '../../../../scripts/build/keys-in-code'
-import { APP_BOUNDARIES, localeSplitChunk, SECURITY_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, SECURITY_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -93,6 +93,14 @@ describe('splitMessages', () => {
     expect(Object.keys(parts.shell)).toEqual(['web.title', 'web.titles.security'])
     expect(Object.keys(parts.security)).toEqual(['common.save', 'web.security.a', 'web.security.kept'])
     expect(Object.keys(parts.app)).toEqual(['common.save', 'web.security.kept'])
+  })
+
+  test('the settings and the account have a set of their own; the app keeps of it only what it names', () => {
+    const messages = { 'common.save': 'Save', 'web.account.a': 'A', 'web.settings.a': 'A', 'web.settings.kept': 'Kept', 'web.settings.shell': 'Shell', 'web.settings.unnamed': 'By nobody' }
+    const parts = splitMessages(messages, ["t('web.settings.shell')"], [], ["t('web.settings.kept')"], [], [], ["t('common.save'); t('web.account.a'); t('web.settings.a'); t('web.settings.kept'); t('web.settings.shell')"])
+    expect(Object.keys(parts.shell)).toEqual(['web.settings.shell'])
+    expect(Object.keys(parts.settings)).toEqual(['common.save', 'web.account.a', 'web.settings.a', 'web.settings.kept'])
+    expect(Object.keys(parts.app)).toEqual(['common.save', 'web.settings.kept', 'web.settings.unnamed'])
   })
 
   test('a text of Studio that no module names is said, so that no page shows its key', () => {
@@ -189,6 +197,15 @@ describe('shellModules', () => {
     expect([...settings.matchAll(/import\('\.\.\/\.\.\/studio\//g)]).toHaveLength(loads.length)
   })
 
+  test('the settings and the account are loaded with their strings, and every page among the settings that no other area has is a boundary', () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const loaded = (code: string, from: string, wrapped: RegExp) => [...code.matchAll(wrapped)].map(match => `/apps/web/src/${relative(src, resolve(src, from, match[1]!)).replaceAll('\\', '/')}.tsx`)
+    const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
+    const pages = readFileSync(resolve(src, 'settings/pages/index.ts'), 'utf8')
+    expect([...loaded(routes, 'shell', /withSettingsStrings\(i18n, \(\) => import\('([^']+)'\)\)/g), ...loaded(pages, 'settings/pages', /load: \(\) => import\('([^']+)'\)/g)].sort())
+      .toEqual([...SETTINGS_BOUNDARIES].sort())
+  })
+
   test('the page Security is loaded with its strings, and no other page of the shell loads a module of it or names a text of it', () => {
     const src = resolve(import.meta.dir, '../../src')
     const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
@@ -213,7 +230,7 @@ describe('webLocaleSplit in a real build', () => {
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], securityBoundaries: ['/locale-split/security.js'] })],
+      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], securityBoundaries: ['/locale-split/security.js'], settingsBoundaries: ['/locale-split/settings.js'] })],
       build: {
         write: false,
         minify: false,
@@ -231,10 +248,11 @@ describe('webLocaleSplit in a real build', () => {
   test('the shell\'s chunk holds the keys the shell and its lazy page name; the app\'s chunk the rest; the entry loads only the shell\'s', async () => {
     const output = await run()
     const chunks = output.output.filter((item): item is Rollup.OutputChunk => item.type === 'chunk')
-    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio|security)-/.test(chunk.fileName))
+    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio|security|settings)-/.test(chunk.fileName))
     const specs = chunks.find(chunk => chunk.fileName.includes('locale-en-specs'))
     const studio = chunks.find(chunk => chunk.fileName.includes('locale-en-studio'))
     const security = chunks.find(chunk => chunk.fileName.includes('locale-en-security'))
+    const settings = chunks.find(chunk => chunk.fileName.includes('locale-en-settings'))
     const app = chunks.find(chunk => chunk.fileName.includes('locale-en-app'))
     expect(shell).toBeDefined()
     expect(app).toBeDefined()
@@ -243,9 +261,10 @@ describe('webLocaleSplit in a real build', () => {
     expect(Object.keys(messagesOf(app!))).toEqual(['app.only', 'app.files_one', 'app.files_other', 'specs.both'])
     expect(Object.keys(messagesOf(studio!))).toEqual(['studio.area'])
     expect(Object.keys(messagesOf(security!))).toEqual(['web.security.area'])
+    expect(Object.keys(messagesOf(settings!))).toEqual(['web.settings.area'])
     const entry = chunks.find(chunk => chunk.isEntry)!
     expect(entry.imports).toContain(shell!.fileName)
-    for (const later of [specs!, studio!, security!, app!]) {
+    for (const later of [specs!, studio!, security!, settings!, app!]) {
       expect(entry.imports).not.toContain(later.fileName)
       expect(entry.dynamicImports).toContain(later.fileName)
     }

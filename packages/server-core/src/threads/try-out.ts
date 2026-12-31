@@ -12,6 +12,8 @@
  *   application needs outside count only as the branch had them that the work started from, not as the work itself lists them.
  * - Passwords of test accounts (`seed`, `generate` in `.nexgile/browser.json`) are made for each try. The application gets them as variables of
  *   their fill names, the browser types them by name, and no text that is kept holds one.
+ * - A program that opens windows (`kind: "window"`, MCH-7) is tried on the workspace's own screen, which is filmed in the browser's place: that
+ *   agent has `computer_use` for the windows that opened since the start, and no browser.
  * - How the application starts may be known to the thread's agent only. What worked is then proposed once per project as
  *   `.nexgile/start.json`, a file of the change that a person agrees to with the pull request.
  */
@@ -25,20 +27,20 @@ import { browserProjectApprovalState, readBrowserProjectFile } from '@nexgile/sh
 import { BROWSER_PROJECT_FILE_NAME, fillName, parseBrowserProjectFile, parseSecretRef, type BrowserEnvironment, type ParsedBrowserProjectFile } from '@nexgile/shared/config/browser-project-file'
 import { listFillNames, redactFilledValues } from '@nexgile/shared/config/browser-test-accounts'
 import { runStepOf, type ThreadRunSteps } from '@nexgile/shared/threads/run-steps'
-import { threadAppOwner } from '@nexgile/shared/threads/apps'
+import { threadAppOwner, type ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import {
-  countTry, findStart, lastLine, notStartedWhy, readStartFile, saidStartFile, startFileText, startHints, tryFindingsMessage, trySummary, TryTally, withMadePasswords,
+  countTry, findStart, lastLine, notStartedWhy, readStartFile, saidStartFile, startFileText, startHints, tryFindingsMessage, trySummary, TryTally, usedAs, withMadePasswords,
   START_FILE, START_FILE_MAX_BYTES, TRY_OUT_LIMITS,
   type AppStart, type FoundStart, type SaidStart, type StartFile, type StartHint, type TryFilm, type TryOut, type TryOutKind,
 } from '@nexgile/shared/threads/try-out'
-import { filmSteps } from '@nexgile/shared/threads/try-film'
+import { filmSteps, screenFilmSteps } from '@nexgile/shared/threads/try-film'
 import { tryOutMessage, tryOutReminder } from '@nexgile/shared/threads/try-out-prompt'
 import type { ThreadRecord, ThreadSetup } from '@nexgile/shared/threads/types'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { isNonSecretRef } from '../browser/typed-secrets'
 import { setTryOutBrowsing } from '../browser/try-out-sessions'
 import type { IBrowserPaneManager } from '../handlers/browser-pane-manager-interface'
-import type { SessionActivityEvent, TryOutChildInput, TryOutChildResult } from '../handlers/session-manager-interface'
+import type { SessionActivityEvent, TryOutChildInput, TryOutChildResult, TryOutScreen } from '../handlers/session-manager-interface'
 import type { ThreadApps } from './apps'
 import { branchChanges, changedBetween, mattersToRun, type RunStepsKeeper } from './run-steps'
 import { runTryCommand, triedCommandText, tryCommandsHere } from './try-command'
@@ -67,6 +69,8 @@ export interface TryOutsHost {
   apps: ThreadApps
   steps: Pick<RunStepsKeeper, 'tryBegins' | 'tried'>
   browser(): TryOutBrowser | null | undefined
+  /** The workspace's own screen, for what opens windows; undefined where there is none. */
+  screen?(): TryOutScreen | undefined
   /** Runs the agent that tries (`ISessionManager.tryOutInChild`); absent where there is none. */
   tester?(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult>
   /** The events of a chat (`ISessionManager.onSessionActivity`). */
@@ -95,6 +99,15 @@ interface Ran {
   notes: string[]
 }
 
+/** What is tried: pages or requests at `origin`, or a program with a window; neither for what is used with commands. */
+interface Running {
+  origin?: string
+  program?: { screen: TryOutScreen; app: string; title: string; before: ReadonlySet<string> }
+}
+
+/** A film as it is made, with what was done in it. */
+type MadeFilm = Pick<TryFilm, 'width' | 'height' | 'video' | 'steps'> & { marks: ReadonlyArray<{ second?: number; picture: string }> }
+
 /** How often it is looked at whether the run may still spend. */
 const BUDGET_LOOK_MS = 5_000
 const BUDGET_USED = 'the budget of the run was used up'
@@ -104,6 +117,10 @@ const FIRST_PAGE_MS = 90_000
 const PHONE_WIDTH = 480
 /** Putting the film together takes a few seconds; the browser host itself ends it after three minutes. */
 const FILM_MS = 200_000
+const WINDOW_LOOK_MS = 500
+const NO_SCREEN = 'it is a program with a window, and there is no screen for it here'
+/** Actions of `computer_use` that neither do anything in the program nor look at it. */
+const NOT_USE_ON_SCREEN = new Set(['list_apps', 'cursor_position', 'start_film', 'stop_film'])
 /** Commands of the browser that neither do anything in the application nor look at it. */
 const NOT_USE = new Set(['help', '--help', 'window-resize', 'device', 'windows', 'focus', 'release', 'hide', 'close', 'start-video', 'stop-video', 'video-chapter', 'start-tracing', 'stop-tracing', 'emulate-media'])
 
@@ -248,7 +265,7 @@ export class TryOuts {
       const { start } = await this.facts(threadId, thread, place)
       if (!start.ok || start.start.from === 'repository') {
         this.host.change(threadId, steps => { steps.askedHow = true; return true })
-        return ASK_HOW
+        return askHow(this.host.screen?.() !== undefined)
       }
     }
     if (await this.host.steps.tryBegins(threadId, 'app')) return undefined
@@ -283,7 +300,7 @@ export class TryOuts {
         const facts = await this.facts(threadId, thread, place)
         // in a turn of the building agent the turn itself ends at the budget, and the person is asked
         if (facts.ownPassword) notes.push(`The start command set the password of a test account itself. The app makes one up for each try and gives it to the application as ${[...facts.made.keys()].join(', ')}, so it was left out. Do not set it, also not in ${START_FILE}.`)
-        if (overBudget()) tryOut = this.notTried(facts.start.ok ? facts.start.start.kind : 'web', BUDGET_USED)
+        if (overBudget()) tryOut = this.notTried(facts.start.ok ? usedAs(facts.start.start.kind) : 'web', BUDGET_USED)
         else if (facts.start.ok) ({ tryOut, words } = await this.start(threadId, thread, place, facts, facts.start.start, abort.signal, notes, used.signal))
         else tryOut = this.notStarted(facts.start.error)
         if (abort.signal.aborted) throw new Stopped()
@@ -333,8 +350,15 @@ export class TryOuts {
           return lost(this.notStarted(notStartedWhy({ command: start.setup, running: setup.state === 'timed_out', output: setup.output ?? '', waitSeconds: start.waitSeconds }), 'command'))
         }
       }
-      return this.test(threadId, thread, place, facts, start, undefined, signal, used)
+      return this.test(threadId, thread, place, facts, start, {}, signal, used)
     }
+    const kind = usedAs(start.kind)
+    const screen = start.kind === 'window' ? this.host.screen?.() : undefined
+    if (start.kind === 'window') {
+      const why = screen ? await screen.unavailable() : NO_SCREEN
+      if (why) return lost(this.notTried(kind, why.replace(/\.$/, '')))
+    }
+    const before = new Set((await screen?.windows())?.map(window => window.id))
     const { apps } = this.host
     const appId = tryAppId(threadId)
     try {
@@ -347,7 +371,19 @@ export class TryOuts {
           cwd: facts.cwd, env: variables, by: 'thread', restart: true,
         })
       } catch (error) {
-        return lost(this.notStarted(error instanceof Error ? error.message : String(error), start.kind))
+        return lost(this.notStarted(error instanceof Error ? error.message : String(error), kind))
+      }
+      if (screen) {
+        const { window, status } = await this.openedWindow(appId, screen, before, start.waitSeconds * 1000, signal)
+        if (signal.aborted) throw new Stopped()
+        if (!window) {
+          notes.push(`The end of what it wrote:\n${status?.output || '(nothing)'}`)
+          return lost(this.notStarted(notStartedWhy({ command: start.command ?? '', kind: 'window', running: status?.running === true, exitCode: status?.exitCode ?? null, output: status?.output ?? '', waitSeconds: start.waitSeconds }), kind))
+        }
+        this.host.log?.info(`[threads] thread ${threadId}: its program opened a window`)
+        const tested = await this.test(threadId, thread, place, facts, start, { program: { screen, app: window.app, title: window.title, before } }, signal, used)
+        await this.noteEnd(appId, notes)
+        return tested
       }
       const { page, error, status } = await apps.waitForPage(appId, {
         path: start.ready ?? start.path, strict: start.ready !== undefined, ms: start.waitSeconds * 1000, stopped: () => signal.aborted,
@@ -357,24 +393,40 @@ export class TryOuts {
       if (!page) {
         notes.push(`The end of what it wrote:\n${status?.output || '(nothing)'}`)
         const why = notStartedWhy({ command: start.command ?? '', running: status?.running === true, exitCode: status?.exitCode ?? null, output: status?.output ?? '', waitSeconds: start.waitSeconds })
-        return lost(this.notStarted(error !== undefined && status?.running ? `\`${cut(start.command ?? '', 80)}\` answers ${start.ready ?? start.path} with an error (${error})${status.output ? ` (${lastLine(status.output)})` : ''}` : why, start.kind))
+        return lost(this.notStarted(error !== undefined && status?.running ? `\`${cut(start.command ?? '', 80)}\` answers ${start.ready ?? start.path} with an error (${error})${status.output ? ` (${lastLine(status.output)})` : ''}` : why, kind))
       }
       this.host.log?.info(`[threads] thread ${threadId}: its application answers at ${page.origin}`)
-      const tested = await this.test(threadId, thread, place, facts, start, page.origin, signal, used)
-      const now = await apps.status(appId)
-      if (now && !now.running) {
-        const said = lastLine(now.output)
-        notes.push(`The application ended${now.exitCode !== null ? ` with exit code ${now.exitCode}` : ''} while it was tried out${said ? `: ${said}` : '.'}`)
-      }
+      const tested = await this.test(threadId, thread, place, facts, start, { origin: page.origin }, signal, used)
+      await this.noteEnd(appId, notes)
       return tested
     } finally {
       await apps.stop(appId).catch((error: unknown) => this.host.log?.warn(`[threads] the application of ${threadId} was not stopped: ${error instanceof Error ? error.message : String(error)}`))
     }
   }
 
-  /** Lets the agent that knows nothing of the change use it. `origin`: where it answers; none for what has no server. */
-  private async test(threadId: string, thread: ThreadRecord, place: TryOutPlace, facts: ProjectFacts, start: AppStart, origin: string | undefined, signal: AbortSignal, used: AbortSignal): Promise<{ tryOut: TryOut; words: string }> {
+  /** Waits until the program shows a window that was not there before; without one, how the program stands. */
+  private async openedWindow(appId: string, screen: TryOutScreen, before: ReadonlySet<string>, ms: number, signal: AbortSignal): Promise<{ window?: { app: string; title: string }; status?: ThreadAppStatus }> {
+    const until = Date.now() + ms
+    for (;;) {
+      const window = (await screen.windows()).find(({ id }) => !before.has(id))
+      if (window) return { window }
+      const status = await this.host.apps.status(appId)
+      if (!status?.running || signal.aborted || Date.now() >= until) return { ...(status ? { status } : {}) }
+      await new Promise(resolve => setTimeout(resolve, WINDOW_LOOK_MS))
+    }
+  }
+
+  private async noteEnd(appId: string, notes: string[]): Promise<void> {
+    const now = await this.host.apps.status(appId)
+    if (!now || now.running) return
+    const said = lastLine(now.output)
+    notes.push(`The application ended${now.exitCode !== null ? ` with exit code ${now.exitCode}` : ''} while it was tried out${said ? `: ${said}` : '.'}`)
+  }
+
+  /** Lets the agent that knows nothing of the change use it. */
+  private async test(threadId: string, thread: ThreadRecord, place: TryOutPlace, facts: ProjectFacts, start: AppStart, { origin, program }: Running, signal: AbortSignal, used: AbortSignal): Promise<{ tryOut: TryOut; words: string }> {
     const browser = this.host.browser()
+    const kind = usedAs(start.kind)
     const record = thread.runSteps!
     const lines = record.lines?.length ? record.lines : [thread.title]
     const tally = new TryTally(lines, start.kind)
@@ -387,7 +439,10 @@ export class TryOuts {
     let stopListening = () => {}
     let reminded = false
     const clean = async (text: string) => redactSecretsInText(redactFilledValues(sessionId && origin ? await browser!.redactBrowserSecretsAsync(sessionId, text).catch(() => '') : text, byValue))
-    if (origin && !browser) return { tryOut: this.notTried(start.kind, 'there is no browser here'), words: '' }
+    if (origin && !browser) return { tryOut: this.notTried(kind, 'there is no browser here'), words: '' }
+    const filmed = async (work: Promise<void>) => within(work, BROWSER_STEP_MS, 'The film')
+      .then(() => { isFilmed = true })
+      .catch((error: unknown) => this.host.log?.warn(`[threads] thread ${threadId}: trying it out is not filmed: ${error instanceof Error ? error.message : String(error)}`))
 
     let result: TryOutChildResult
     try {
@@ -404,6 +459,7 @@ export class TryOuts {
               return { ok: true, message: redactFilledValues(triedCommandText(ran), byValue) }
             },
           } : {}),
+          ...(program ? { onScreen: true as const } : {}),
           unfinished: () => {
             const missing = reminded ? undefined : tally.missing()
             reminded = true
@@ -419,33 +475,35 @@ export class TryOuts {
             })
             const page = await within(browser!.createForSessionAsync(id), BROWSER_STEP_MS, 'Opening the browser')
             await within(browser!.navigate(page, address!), FIRST_PAGE_MS, 'Its first page')
-            if (start.kind === 'web' && browser!.startFilm) {
-              await within(browser!.startFilm(id), BROWSER_STEP_MS, 'The film')
-                .then(() => { isFilmed = true })
-                .catch((error: unknown) => this.host.log?.warn(`[threads] thread ${threadId}: trying it out is not filmed: ${error instanceof Error ? error.message : String(error)}`))
-            }
+            if (start.kind === 'web' && browser!.startFilm) await filmed(browser!.startFilm(id))
+            stopListening = this.follow(id, tally)
+          } else if (program) {
+            program.screen.lend(id, thread.sessionId!, program.before)
+            await filmed(program.screen.startFilm(id))
             stopListening = this.follow(id, tally)
           }
-          return tryOutMessage({ title: thread.title, lines, kind: start.kind, accounts: facts.accounts, sites: facts.sites, ...(record.askedFor ? { askedFor: record.askedFor } : {}), ...(address ? { address } : {}), ...(record.lookAt ? { lookAt: record.lookAt } : {}) })
+          return tryOutMessage({ title: thread.title, lines, kind: start.kind, accounts: program ? [] : facts.accounts, sites: facts.sites, ...(program ? { window: program } : {}), ...(record.askedFor ? { askedFor: record.askedFor } : {}), ...(address ? { address } : {}), ...(record.lookAt ? { lookAt: record.lookAt } : {}) })
         },
         closed: async id => {
           stopListening()
-          if (!origin) return
           try {
-            if (isFilmed && !signal.aborted) film = await this.keepFilm(threadId, record, id, browser!, tally, clean)
+            if (isFilmed && !signal.aborted) film = await this.keepFilm(threadId, record, tally, clean, to => (program ? filmOfScreen(program.screen, id, to) : filmOfBrowser(browser!, id, to)))
           } finally {
-            browser!.destroyForSession(id)
-            setTryOutBrowsing(id, undefined)
+            program?.screen.takeBack(id)
+            if (origin) {
+              browser!.destroyForSession(id)
+              setTryOutBrowsing(id, undefined)
+            }
           }
         },
       })
     } catch (error) {
       if (signal.aborted) throw new Stopped()
-      return { tryOut: this.notTried(start.kind, `it could not be opened (${error instanceof Error ? error.message : String(error)})`, { ...(refused.size ? { refused: [...refused] } : {}) }), words: '' }
+      return { tryOut: this.notTried(kind, `it could not be opened (${error instanceof Error ? error.message : String(error)})`, { ...(refused.size ? { refused: [...refused] } : {}) }), words: '' }
     }
     if (signal.aborted || (result.ended === 'stopped' && !used.aborted)) throw new Stopped()
 
-    const app = origin ? await this.host.apps.settled(tryAppId(threadId), origin) : undefined
+    const app = origin ? await this.host.apps.settled(tryAppId(threadId), origin) : program ? await this.host.apps.status(tryAppId(threadId)) : undefined
     const open = result.ended === 'stopped' ? 'The budget of the run was used up before this was tried.' : result.ended === 'timeout'
       ? `The ${TRY_OUT_LIMITS.minutes} minutes for it were over before this was tried.`
       : app && !app.running ? 'The application ended before this was tried.'
@@ -458,15 +516,15 @@ export class TryOuts {
         : app && !app.running ? 'the application ended before anything was tried'
           : result.ended === 'failed' ? `the agent that tries it out could not work (${cut(oneLine(await clean(result.text)) || 'no reason was given', 160)})`
             : 'the agent that tries it out said nothing about any line'
-      return { tryOut: this.notTried(start.kind, why, { ...more, lines: found.lines }), words: '' }
+      return { tryOut: this.notTried(kind, why, { ...more, lines: found.lines }), words: '' }
     }
     return {
-      tryOut: this.result('tried', start.kind, { ...found, ...more, ...(film ? { film } : {}) }),
+      tryOut: this.result('tried', kind, { ...found, ...more, ...(film ? { film } : {}) }),
       words: result.ended === 'completed' ? await clean(result.text) : '',
     }
   }
 
-  /** What the agent does in its browser: each thing done there is one that a result can rest on. */
+  /** What the agent does in its browser or on the screen: each thing done there is one that a result can rest on. */
   private follow(sessionId: string, tally: TryTally): () => void {
     const calls = new Map<string, { at: number; input: Record<string, unknown> }>()
     let phone = false
@@ -481,7 +539,12 @@ export class TryOuts {
       const call = calls.get(event.toolUseId)
       calls.delete(event.toolUseId)
       const name = event.toolName ? (parseMcpToolName(event.toolName)?.tool ?? event.toolName) : ''
-      if (event.isError || !/^(?:browser_tool|browser_handle_dialog)$/.test(name)) return
+      if (event.isError) return
+      if (name === 'computer_use') {
+        if (!NOT_USE_ON_SCREEN.has(String({ ...call?.input, ...event.input }.action))) tally.acted(call?.at ?? Date.now())
+        return
+      }
+      if (!/^(?:browser_tool|browser_handle_dialog)$/.test(name)) return
       let used = name !== 'browser_tool'
       for (const command of browserCommands({ ...call?.input, ...event.input }.command)) {
         const word = command.split(/\s/, 1)[0]!.toLowerCase()
@@ -496,12 +559,12 @@ export class TryOuts {
   }
 
   /** Ends the film and puts it where it stays, in place of those of the thread's earlier tries; each result gets its second of it. */
-  private async keepFilm(threadId: string, record: ThreadRunSteps, sessionId: string, browser: TryOutBrowser, tally: TryTally, clean: (text: string) => Promise<string>): Promise<TryFilm | undefined> {
+  private async keepFilm(threadId: string, record: ThreadRunSteps, tally: TryTally, clean: (text: string) => Promise<string>, make: (to: FilmTo) => Promise<MadeFilm | null>): Promise<TryFilm | undefined> {
     try {
       const folder = this.host.films(threadId)
       rmSync(folder, { recursive: true, force: true })
       const about = tally.about()
-      const film = await within(browser.finishFilm!(sessionId, { folder, name: `${record.round}-${(record.tries ?? 0) + 1}`, marks: about }), FILM_MS, 'The film')
+      const film = await within(make({ folder, name: `${record.round}-${(record.tries ?? 0) + 1}`, marks: about.map(({ from, until }) => ({ from, until })) }), FILM_MS, 'The film')
       if (!film) return undefined
       const pictures = about.flatMap(({ found }, i) => {
         const mark = film.marks[i]
@@ -511,8 +574,8 @@ export class TryOuts {
       })
       // a page may show a password or a key as the name of one of its buttons
       const words = new Map<string, string>()
-      for (const { what } of filmSteps(film.steps)) if (what && !words.has(what)) words.set(what, oneLine(await clean(what)))
-      const steps = filmSteps(film.steps).map(({ what, ...step }) => ({ ...step, ...(what && words.get(what) ? { what: words.get(what)! } : {}) }))
+      for (const { what } of film.steps) if (what && !words.has(what)) words.set(what, oneLine(await clean(what)))
+      const steps = film.steps.map(({ what, ...step }) => ({ ...step, ...(what && words.get(what) ? { what: words.get(what)! } : {}) }))
       return { width: film.width, height: film.height, ...(film.video ? { video: film.video } : {}), pictures, steps }
     } catch (error) {
       this.host.log?.warn(`[threads] thread ${threadId}: the film of the try was not kept: ${error instanceof Error ? error.message : String(error)}`)
@@ -589,6 +652,18 @@ export class TryOuts {
   }
 }
 
+interface FilmTo { folder: string; name: string; marks: Array<{ from: number; until: number }> }
+
+async function filmOfBrowser(browser: TryOutBrowser, sessionId: string, to: FilmTo): Promise<MadeFilm | null> {
+  const film = await browser.finishFilm!(sessionId, to)
+  return film && { ...film, steps: filmSteps(film.steps) }
+}
+
+async function filmOfScreen(screen: TryOutScreen, sessionId: string, { folder, ...about }: FilmTo): Promise<MadeFilm | null> {
+  const film = await screen.finishFilm(sessionId, folder, about)
+  return film && { width: film.width, height: film.height, ...(film.video ? { video: film.video } : {}), marks: film.marks ?? [], steps: screenFilmSteps(film.steps) }
+}
+
 /** What the repository's files say about its start: its local environment first, then what programs' own files say. */
 function hintsOf(workDir: string, root: string, local: BrowserEnvironment | undefined): StartHint[] {
   const own: StartHint[] = local?.start ? [{ command: local.seed ? `{ ${local.seed}\n} && ${local.start}` : local.start, file: `.nexgile/${BROWSER_PROJECT_FILE_NAME}` }] : []
@@ -613,9 +688,9 @@ function overLimit(record: ThreadRunSteps): string | undefined {
   return undefined
 }
 
-const ASK_HOW = [
+const askHow = (hasScreen: boolean): string => [
   'Before your run ends, your change is tried out in the running application by an agent that does not know it, and you have not called try_it_out yet.',
-  'Call it now, with how the README says the application starts (start, and setup when it needs data or a database). For something without pages say kind "api" or "command". When it cannot be started here, call it all the same with what comes closest: its answer says why it did not start, and people read that.',
+  `Call it now, with how the README says the application starts (start, and setup when it needs data or a database). For something without pages say kind "api" or "command"${hasScreen ? ', for a program that opens windows "window"' : ''}. When it cannot be started here, call it all the same with what comes closest: its answer says why it did not start, and people read that.`,
   'Then end with your report again.',
 ].join('\n')
 

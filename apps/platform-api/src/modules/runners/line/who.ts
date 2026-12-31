@@ -103,8 +103,11 @@ async function whatOf(tx: OrgTx, subjects: readonly string[]): Promise<Map<strin
   )
   await read(
     'workspace',
-    (ids) => tx.named('runners.line_what_workspaces')<{ id: string; title: string | null }>`select id, left(name, ${TITLE}) as title from workspaces where org_id = ${tx.orgId} and id = any(${ids}::uuid[])`,
-    (r) => ({ type: 'workspace', workspaceId: r.id }),
+    (ids) => tx.named('runners.line_what_workspaces')<{ id: string; title: string | null; homeId: string }>`
+      select w.id, left(home.name, ${TITLE}) as title, home.id as "homeId"
+      from workspaces w join workspaces home on home.org_id = w.org_id and home.id = coalesce(w.thread_of, w.id)
+      where w.org_id = ${tx.orgId} and w.id = any(${ids}::uuid[])`,
+    (r) => (r.homeId === r.id ? { type: 'workspace', workspaceId: r.id } : { type: 'thread_machine', workspaceId: r.homeId, machineId: r.id }),
   )
   return out
 }
@@ -154,7 +157,7 @@ export async function whoIsBusy(env: { db: Db; line: Pick<Line, 'look'> }, orgId
           look,
           mine,
           what: await whatOf(tx, [...shown, ...own].map((r) => r.subject)),
-          open: await openTo(tx, look.machines.filter((w) => w.kind === 'interactive').map((w) => w.id), viewer),
+          open: await openTo(tx, look.machines.filter((w) => w.kind === 'interactive' || w.kind === 'thread').map((w) => w.homeId), viewer),
           names: viewer.isGuest ? new Map() : await namesOf(tx, [...look.work.flatMap((w) => (w.userId ? [w.userId] : [])), ...look.machines.map((w) => w.ownerUserId)]),
         }
       },
@@ -188,16 +191,17 @@ export async function whoIsBusy(env: { db: Db; line: Pick<Line, 'look'> }, orgId
       const isAgent = isAgentWorkspace(w.kind)
       const all = look.work.filter((x) => x.workspaceId === w.id)
       const rows = all.filter(isWork)
-      const isOwn = (w.kind === 'interactive' && w.ownerUserId === viewer.userId) || all.some((x) => x.userId === viewer.userId)
+      const isOwn = ((w.kind === 'interactive' || w.kind === 'thread') && w.ownerUserId === viewer.userId) || all.some((x) => x.userId === viewer.userId)
       const state = w.isDraining ? 'stops' : isAgent && rows.length === 0 && w.state === 'running' ? 'rests' : 'works'
       const since = state === 'works' && rows[0] ? rows[0].startedAt : w.stateChangedAt
       return {
         workspaceId: w.id,
-        of: w.kind === 'environment_build' ? 'build' : w.kind === 'studio_agent' ? 'studio' : isAgent ? 'agent' : 'person',
+        of: w.kind === 'environment_build' ? 'build' : w.kind === 'studio_agent' ? 'studio' : isAgent ? 'agent' : w.kind === 'thread' ? 'thread' : 'person',
         state,
         since: since.toISOString(),
-        name: open.has(w.id) ? w.name.slice(0, TITLE) : null,
-        owner: open.has(w.id) ? person(w.ownerUserId) : null,
+        name: open.has(w.homeId) ? w.name.slice(0, TITLE) : null,
+        owner: open.has(w.homeId) ? person(w.ownerUserId) : null,
+        ...(w.kind === 'thread' && open.has(w.homeId) ? { threadOf: w.homeId } : {}),
         project: project(w.projectId),
         mine: isOwn,
         work: rows.map(work).sort((a, b) => Number(b.mine) - Number(a.mine)).slice(0, L.work),

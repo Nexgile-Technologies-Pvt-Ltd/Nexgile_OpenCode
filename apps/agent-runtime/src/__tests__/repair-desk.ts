@@ -25,6 +25,8 @@ export function filesOfPackage(name: string, ...changes: ReadonlyArray<readonly 
 
 export class RepairDesk extends DeliveryDesk {
   readonly git: FakeGitHost
+  /** The GitLab of the company, with repositories of its own. */
+  readonly lab: FakeGitHost
   /** As the Runtime of a company asks for a box: over the port of the service. */
   readonly service: ReturnType<typeof overService>
   /** What the box itself has asked of the server, and with what. */
@@ -33,10 +35,11 @@ export class RepairDesk extends DeliveryDesk {
   constructor({ repositories = DEV_REPOSITORIES, now }: { repositories?: readonly TestRepository[]; now?: () => Date } = {}) {
     super()
     this.git = startFakeGitHost({ repositories, ...(now && { now }) })
+    this.lab = startFakeGitHost({ repositories: [], server: 'gitlab', ...(now && { now }) })
     this.benches = ownBenches({
       fetch: (url, init) => {
         this.byBox.push({ path: new URL(url).pathname, authorization: new Headers(init?.headers).get('authorization') })
-        return url.startsWith(this.git.url) ? fetch(url, init as RequestInit) : Promise.resolve(new Response('nothing', { status: 404 }))
+        return url.startsWith(this.git.url) || url.startsWith(this.lab.url) ? fetch(url, init as RequestInit) : Promise.resolve(new Response('nothing', { status: 404 }))
       },
       sites: { inside: [], ports: [443], resolve: async () => ['203.0.113.7'] },
     })
@@ -47,12 +50,21 @@ export class RepairDesk extends DeliveryDesk {
   settingsWith = (git = '', { features = ['sealed_box', 'workbench', 'connections'] }: { features?: string[] } = {}) => (text: string): string =>
     this.settings({ features, connection: '{ sites: [files.example.test], programs: true, packages: { npm: { address: "https://npm.example.test" } } }' })(text)
       .replace('      ledgerly: {', `      code: { kind: git, settings: { server: github, url: "${this.git.url}", repositories: ["acme/*"], branches: agent/${git} }, secret: { env: GIT_TOKEN } }\n      ledgerly: {`)
+      // the same server once more, under a name that no package knows
+      .replace('      ledgerly: {', `      forge: { kind: git, settings: { server: github, url: "${this.git.url}", repositories: ["acme/*"], branches: agent/ }, secret: { env: GIT_TOKEN } }\n      ledgerly: {`)
+      .replace('      ledgerly: {', `      lab: { kind: git, settings: { server: gitlab, url: "${this.lab.url}", repositories: ["acme/*"], branches: agent/ }, secret: { env: GIT_TOKEN } }\n      ledgerly: {`)
+      .replace(/^ {4}features: \[.*workbench.*\]$/m, '$&\n    content: { places: { to_system: { phone: refuse }, from_outside: { email: hide } } }')
       .replace('      data-team: {', '      shop-team: { groups: [shop-team] }\n      shop-head: { groups: [shop-heads] }\n      data-team: {')
+
+  /** The same for a program of its own process, with the service of the boxes at this address. */
+  override settingsOfProcess = (text: string, boxes = ''): string =>
+    `${this.settingsWith()(text).replace('https://sign-in.example.com', `${this.world.origin}/issuer`).replace('https://studio.example.com', 'http://127.0.0.1:1')}${boxes}`
 
   readonly env = { GIT_TOKEN: DEV_GIT_TOKEN }
 
   override async stop(): Promise<void> {
     await this.git.stop()
+    await this.lab.stop()
     await this.service.stop()
     await super.stop()
   }

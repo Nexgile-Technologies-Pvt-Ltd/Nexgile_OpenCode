@@ -37,7 +37,8 @@ export interface PlacedFeature {
   places: PlacedPath[]
   files: number
   sources: NamedSource[]
-  differs: Array<{ kind: TreeDiffersKind; short: string; text: string; a: string | null; b: string | null }>
+  /** `notBuilt`: a document asks for it, and nothing found in the code does it. */
+  differs: Array<{ kind: TreeDiffersKind; short: string; text: string; a: string | null; b: string | null; notBuilt?: true }>
   page: string | null
   /** WHL-7: of a product without code. */
   later?: true
@@ -238,7 +239,7 @@ export function placeFiles(answer: TreeAnswer, found: readonly FoundThing[], rep
       places: [...places[i]!, ...largest(alsoRead(i, f.alsoReads))],
       files: counts[i]!,
       sources: [...sources.values()],
-      differs: f.differs.map((d) => ({ ...d, a: nameOf(d.a), b: nameOf(d.b) })),
+      differs: f.differs.map((d) => ({ ...d, a: nameOf(d.a), b: nameOf(d.b), ...(d.kind === 'differs' && d.b === null ? { notBuilt: true as const } : {}) })),
       page: f.page,
       ...(f.later ? { later: true as const } : {}),
       ...(f.idea === undefined ? {} : { idea: f.idea }),

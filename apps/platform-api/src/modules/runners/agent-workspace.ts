@@ -28,7 +28,7 @@
  * another key). `retireAccessWorkspaces` deletes them when the setting is turned off.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
+import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, isAgentWorkspace, PROJECT_REPOSITORIES_MAX, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName, type WorkspaceKind } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { AuditSink } from '../../audit/sink.ts'
 import { hasAccount } from '../identity/has-account.ts'
@@ -163,7 +163,7 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
   return ws
 }
 
-type NewAgentWorkspace = Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'kind' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
+type NewAgentWorkspace = { kind: Exclude<WorkspaceKind, 'interactive'> } & Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
 
 /** The row of a new agent workspace, which starts at once when there is room. The caller holds the organisation's limit lock. */
 export async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: number): Promise<string> {

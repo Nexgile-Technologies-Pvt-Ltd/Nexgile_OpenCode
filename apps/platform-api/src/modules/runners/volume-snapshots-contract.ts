@@ -28,9 +28,10 @@ export interface SnapshotHarness {
   /**
    * False for an implementation that cannot copy a snapshot to another region (OPS-11 M2's Kubernetes binding: a
    * cluster's VolumeSnapshots stay in its region): the suite then
-   * checks that a copy is refused as `invalid` and leaves no snapshot behind. Default true.
+   * checks that a copy is refused as `invalid` and leaves no snapshot behind. Default true. `'never'`: there is no other
+   * place at all (MCH-9: a machine of a customer), so every copy is refused, also of a snapshot that nobody knows.
    */
-  crossRegionCopy?: boolean
+  crossRegionCopy?: boolean | 'never'
   cleanup?(): Promise<void>
 }
 
@@ -188,11 +189,11 @@ export function runSnapshotContract(name: string, make: () => Promise<SnapshotHa
         const { ref, workspace } = await volume(h)
         await h.writeFile(ref, 'workspace/copied.txt', new TextEncoder().encode('across'))
         const s = await snapshot(h, ref, workspace, 'scheduled')
-        if (h.crossRegionCopy === false) {
+        if (h.crossRegionCopy === false || h.crossRegionCopy === 'never') {
           await rejectsWith(h.snapshots.copySnapshotToRegion(s.id, h.otherRegion), 'invalid')
           expect((await h.snapshots.listSnapshots(ref)).map((x) => x.id)).toEqual([s.id])
           await rejectsWith(h.snapshots.copySnapshotToRegion(s.id, 'Not A Region'), 'invalid')
-          await rejectsWith(h.snapshots.copySnapshotToRegion(`snap-unknown-${Bun.randomUUIDv7()}`, h.otherRegion), 'not_found')
+          await rejectsWith(h.snapshots.copySnapshotToRegion(`snap-unknown-${Bun.randomUUIDv7()}`, h.otherRegion), h.crossRegionCopy === false ? 'not_found' : 'invalid')
           return
         }
         const copy = await h.snapshots.copySnapshotToRegion(s.id, h.otherRegion)
@@ -212,17 +213,17 @@ export function runSnapshotContract(name: string, make: () => Promise<SnapshotHa
     )
 
     test(
-      'the disk of a build (MCH-3): its reason is kept, it outlives its volume, and the size of the new volume can be said',
+      'a snapshot of a volume that is gone: its reason is kept, and the size of the new volume can be said',
       async () => {
         const h = await ready()
         if (!h) return
         const { ref, workspace } = await volume(h)
         await h.writeFile(ref, 'workspace/built.txt', new TextEncoder().encode('built'))
-        const s = await snapshot(h, ref, workspace, 'environment')
-        expect(s.reason).toBe('environment')
+        const s = await snapshot(h, ref, workspace, 'manual')
+        expect(s.reason).toBe('manual')
         await h.deleteVolume(ref)
         volumes.delete(ref)
-        expect((await h.snapshots.listSnapshots(ref)).map((x) => [x.id, x.reason])).toEqual([[s.id, 'environment']])
+        expect((await h.snapshots.listSnapshots(ref)).map((x) => [x.id, x.reason])).toEqual([[s.id, 'manual']])
         const target = ids()
         for (const sizeGiB of [0, -1, 1.5, Number.NaN]) await rejectsWith(h.snapshots.restoreVolume(s, { workspaceId: target.workspaceId, sizeGiB }), 'invalid')
         const restored = await h.snapshots.restoreVolume(s, { workspaceId: target.workspaceId, sizeGiB: h.restoreSizeGiB ?? 20 })

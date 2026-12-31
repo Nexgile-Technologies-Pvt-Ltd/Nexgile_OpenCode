@@ -197,6 +197,34 @@ than one feature, "All features in one go" is its first answer. The agent names 
   ([sources](sources.md#what-a-source-is)). One that nobody asks for and the page still needs is marked as **concluded**, with the reason. A page
   with a criterion that has neither is refused, and the agent writes it again.
 
+### When the code comes later
+
+A product that was planned here has pages before a line of it is built. Connect the repository when there is code, and plan a run as for any
+other product: **the tree that you agreed on stays**, and the first comparison of code and documents says what is built.
+
+- **Each page keeps its place.** A feature page of the project is in the tree once, with its name, its letters, its order and the page that it is under,
+  also when the code calls it something else. What the code does and no page describes is a new feature, below the page that it belongs to or at the top.
+- **What a page asks for is held against the code**: its requirements with their criteria, as the sentences of a document are in step 5 above.
+  Where the code does something else, the feature says both sides. Where nothing in the code does it, the difference is marked as missing.
+  A page of which a rule names lines of code is left out of this comparison: it follows its code already, after each push.
+- **The tree says what is built.** Each feature with a page shows one of three words, and the line above the tree counts them:
+
+  | | |
+  | --- | --- |
+  | Built | code of it was found, and nothing that the page asks for was missing |
+  | Partly built | code of it was found, and something that the page, or one below it, asks for was not |
+  | Not built yet | no code of it was found |
+
+- **Nobody writes a page again.** Only the features without one become work, and only these are counted in what it will be and cost. The page of a feature
+  opens from what stands beside the tree.
+- **When every feature has a page** there is nothing to write: the button says **Finish the run**, asks for no amount and no model, and costs nothing. The run
+  is done with the press, and its page shows the tree with what is built. Where the pages of the system's design are still to be written, the
+  page says how many, and the approval is the usual one.
+
+A deleted or retired page is not in the tree. One that goes while the run reads leaves its feature there, which then has no page and is written.
+Of many pages, or of long ones, the first criteria of each requirement are held against the code: 5,000 characters of a page, less of
+each where there are more than 80 pages, and never less than 1,200.
+
 ### Branches
 
 The work is cut along the approved tree. **A branch** is one family of features: a large one is divided, and small ones go together, at most six features
@@ -531,6 +559,7 @@ worked on counts with its limit, so a run never spends **more than its budget an
 **With branches** each answer gets its share of what is left when it begins, at most the same 5 US dollars and at most what the branch has left of its own limit. When
 the shares would be smaller than a page of this run costs, fewer branches begin. An answer learns that its money is over only after a step that cost some more, so
 three percent of the budget and of the day's limit are given to nobody. A run stays below its budget that way, also when six answers end at the same moment.
+When the branches finished so far say that the budget will not reach for all of them, the page says it beside the estimate while the run still works.
 
 A model whose price Nexgile does not know is reported as 0 US dollars. The budget and the limits then hold nothing back, only the time
 and the tries of an area do. That is so for a model on a server of your own, until an owner or admin
@@ -605,6 +634,24 @@ nobody has to: the run goes on without an answer. An answer goes where it is nee
 - **The page waits and nobody took it over:** the agent writes the decision into its text (`report_change` with `pageId`, `waiting-page.ts`). Taking the decision back
   puts the words of before there, as long as nobody changed them since.
 - **Somebody took the page over:** the agent suggests the change there, as after the end.
+
+**What the page shows** (`WritingBoard.tsx`, `run-work.ts` of `apps/web`), in this order, while the run writes or is paused:
+
+- **The numbers:** features with a page of all, requirements, acceptance criteria and how many of them are for errors and limits, rules checked with the code, rules
+  that differ, and the cost of the budget.
+- **The helpers at work,** at most six cards: what each writes, what it does at this moment, how far it is and for how long. The others are counted. **Stop** ends one of them
+  (`specs.recovery.updateArea` with `stopped`): what it wrote stays, the others go on, and **Try again** puts it into the line again. A page of the design, and a part of
+  the code without a tree, are not stopped alone; one that spent its own limit needs another limit, in the list below.
+- **What is ready,** a page as soon as it is finished, with its requirements, criteria, flags and questions; the page of its design stands in the row of its feature.
+  **Read** opens it. The page of features that needs somebody first is first.
+- **What is left to do** and, at the side, **What waits for you:** questions and differences that can be decided already. The run does not wait for an answer.
+- **Everything else of the run** is folded at the end: its areas, its settings, its messages.
+
+It reads the first of the two routes every 1.25 seconds while the tab is seen (every ten seconds while the run is paused) and the second one only when `mark` is new,
+so it is at most two seconds behind. A screen reader is told what changed once a minute. After two reads that failed the page says since when it shows old numbers.
+
+**On the home of the project and in the menu** the same stands small (`run-writing.ts`): "Agents at work" says how many features have their page, with a bar, and how
+many helpers are at work; beside Requirements in the menu a mark turns while a run writes. Whoever has a part of the project only, or is a guest, has no such mark.
 
 ### Look through what an area proposed
 

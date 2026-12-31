@@ -10,7 +10,7 @@
  * - no AI connection, a limit, an answer that is none: nothing half written, and the list says why;
  * - who may do what: roles, a part of the project only, another organisation.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DesignMap, FeatureDesignList, ProjectDocumentSummary, Spec, SpecTree, WrittenFeatureDesigns, type FeatureDesign } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
@@ -20,6 +20,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/he
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
+import { changeFlag } from '../../../flags/store.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
@@ -30,6 +31,7 @@ import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../../agent-jobs/service.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
 import { FEATURE_FINISH_SUBSCRIBER, FEATURE_UPDATE_JOB, registerFeatureUpdateJobs, startFeatureUpdates, type FeatureUpdatesEnv } from '../../feature-updates.ts'
+import { FULL_DEPTH_FLAG } from '../../full-depth.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { createWorkItem } from '../../work-items/service.ts'
 import { readJob } from '../../agent-jobs/store.ts'
@@ -726,5 +728,80 @@ describe('a feature has one design', () => {
     expect(await jobsOf(design.id)).toMatchObject([{ status: 'succeeded', result: { isFirst: true } }])
     expect((await jobsOf(design.id))[0]!.result.specIds).toHaveLength(2)
     expect(await designs(projectId)).toMatchObject([{ state: 'suggested' }])
+  })
+})
+
+// ── one page for each feature (DPH-7) ───────────────────────────────────────
+
+describe('a feature of which nothing is built is designed from its requirements', () => {
+  const PAGE = '# Saved basket\n\n## Requirements\n\n### REQ-SVB-001: Keep the basket\n\n**User Story:** As a buyer, I want my basket back, so that I do not begin again.\n\n#### Acceptance Criteria\n\n1. **AC-SVB-001.1** WHEN a buyer comes back THE SYSTEM SHALL show the basket.\n'
+  const HOW = '# Saved basket\n\n## How it works\n\nOne row holds the basket of a buyer (SVB-001).\n'
+  const flip = async (on: boolean) => {
+    await changeFlag(w.t.db, FULL_DEPTH_FLAG, () => ({ enabled: true, allowOrgs: on ? [A] : [] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'DPH-7 test' })
+    await w.deps.flags.refresh()
+  }
+  afterEach(() => flip(false))
+
+  test('its page is enough: a proposal, each sentence a suggestion that says so, and nothing written by itself', async () => {
+    await flip(true)
+    const projectId = await aProject()
+    const [feature, bare] = [await aFeature(projectId), await aFeature(projectId, 'gift-wrap', 'Gift wrap')]
+    await write(feature.id, PAGE)
+    script = () => ({ reply: answer(HOW, { words: 'One row holds the basket', why: 'SVB-001 asks for one basket of each buyer' }) })
+    const seen = requests.length
+    const res = await ask(projectId, [feature.id, bare.id])
+    expect([res.status, res.body.items]).toMatchObject([202, [{ featureId: feature.id, reason: null }, { featureId: bare.id, documentId: null, jobId: null, reason: 'no_requirements' }]])
+    expect(await designs(projectId)).toMatchObject([{ featureId: bare.id, design: null, state: 'none' }, { featureId: feature.id, state: 'running' }].toSorted((a, b) => (a.featureId === bare.id ? -1 : 1) - (b.featureId === bare.id ? -1 : 1)))
+    // pressed again meanwhile: the same work
+    expect((await ask(projectId, [feature.id])).body.items[0].jobId).toBe(res.body.items[0].jobId)
+    await answered()
+    const designId = res.body.items[0].documentId as string
+    expect(await jobsOf(designId)).toMatchObject([{ kind: 'design_update', source: 'person', status: 'succeeded', result: { isFirst: true, isPlanned: true, specIds: [] } }])
+    const prompt = requests.slice(seen).at(-1)!.prompt
+    expect(prompt).toContain('Nothing of this feature is built yet. Propose how it is built')
+    expect(prompt).toContain('AC-SVB-001.1')
+    const made = await suggestionsOf(designId)
+    expect(made.length).toBeGreaterThan(0)
+    expect(made.map((s) => s.source)).toEqual(made.map(() => 'agent'))
+    expect(made.find((s) => s.after.includes('One row'))!.note).toBe('From the requirements of the feature. SVB-001 asks for one basket of each buyer.')
+    expect(await textOf(designId)).not.toContain('One row')
+    expect((await designs(projectId, P.viewer, `?featureId=${feature.id}`))[0]).toMatchObject({ state: 'suggested' })
+    for (const s of made) await decide(s.id, 'accept')
+    expect(await textOf(designId)).toContain('One row holds the basket')
+    // it is written: there is nothing to propose again
+    w.clock.now += 60_000
+    expect((await ask(projectId, [feature.id])).body.items).toMatchObject([{ jobId: null, reason: 'up_to_date' }])
+  })
+
+  test('not of a feature that is approved, not without the switch, not for somebody who only reads', async () => {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId)
+    await write(feature.id, PAGE)
+    const refusal = async (who: Person = P.editor) => {
+      const res = await ask(projectId, [feature.id], who)
+      return [res.status, res.body.error?.details?.reason ?? res.body.error?.code]
+    }
+    expect(await refusal()).toEqual([409, 'nothing_to_write_from'])
+    await flip(true)
+    expect(await refusal(P.viewer)).toEqual([403, 'forbidden'])
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${feature.id}`
+    expect(await refusal()).toEqual([409, 'nothing_to_write_from'])
+    await w.t.admin`update spec_documents set lock = 'none', markdown = '# Saved basket' where id = ${feature.id}`
+    expect(await refusal()).toEqual([409, 'no_requirements'])
+    // nothing was left behind
+    expect(await designs(projectId)).toMatchObject([{ design: null, state: 'none' }])
+  })
+
+  test('the feature is deleted while the job waits: the job says so and writes nothing', async () => {
+    await flip(true)
+    const projectId = await aProject()
+    const feature = await aFeature(projectId)
+    await write(feature.id, PAGE)
+    script = () => ({ reply: answer(HOW) })
+    const { documentId } = (await ask(projectId, [feature.id])).body.items[0]
+    expect((await w.call(P.owner, 'DELETE', `${org()}/documents/${feature.id}`)).status).toBeLessThan(300)
+    await answered()
+    expect(await jobsOf(documentId)).toMatchObject([{ status: expect.not.stringMatching('succeeded') }])
+    expect(await suggestionsOf(documentId)).toEqual([])
   })
 })

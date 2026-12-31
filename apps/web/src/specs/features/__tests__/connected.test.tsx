@@ -175,6 +175,15 @@ describe('the graph', () => {
     expect(svg).toContain('Checkout')
   })
 
+  test('DPH-7: a work item that was made from the page hangs on the feature itself', () => {
+    const own = { id: id(3000), key: 'NEX-99', title: 'Take a card', status: 'backlog' as const, statusName: null, specId: null }
+    const c = checkout({ workItems: [...checkout().workItems.slice(0, 1), own], counts: { ...checkout().counts, workItems: 2 } })
+    const src = connectedGraph(c, t, status)
+    expect(src).toContain('  F --> W1')
+    expect(src).not.toContain('undefined')
+    expect(list(c)).toContain('data-connected-item="NEX-99"')
+  })
+
   test('each group shows at most twelve items, then how many more', () => {
     const workItems = Array.from({ length: 30 }, (_, i) => ({ id: id(2000 + i), key: `NEX-${i + 1}`, title: `W${i}`, status: 'backlog' as const, statusName: null, specId: id(10) }))
     const src = connectedGraph(checkout({ workItems, counts: { ...checkout().counts, workItems: 520 } }), t, status)

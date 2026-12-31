@@ -1347,19 +1347,30 @@ export const agentChatFeatureTemplateLines = (lines: readonly string[]): string[
 /** Drafts that the prompt names; the agent finds the others with `list_spec_documents`. */
 const DRAFTS_NAMED = 40;
 
+/** DPH-7: the features of an older project whose requirements stand in a spec of the same name. A person joins the two; until then nothing is written twice. */
+function pairedLines(paired: ReadonlyArray<{ title: string; spec: string }>): string[] {
+  if (paired.length === 0) return [];
+  const named = paired.slice(0, DRAFTS_NAMED).map((p) => `"${oneLine(p.title)}" (spec ${p.spec})`).join(', ');
+  const more = paired.length > DRAFTS_NAMED ? `, and ${paired.length - DRAFTS_NAMED} more` : '';
+  return [`- These features have a second page from before, a spec of the same name that holds their requirements. Until a person joins the two on the page Specs of the project, write in that spec, and not in the page of the feature: ${named}${more}.`];
+}
+
 /**
  * DPH-7: that a feature has one page, while `specs.full_depth` is on. They go before what a skill says, so that a project's own copy of an
- * older skill writes no second page either. `drafts`: the features of which nothing is built yet, of `features` in all.
+ * older skill writes no second page either. `drafts`: the features of which nothing is built yet, of `features` in all; `paired`: those with a
+ * second page from before.
  */
-export function agentChatOnePageLines(input: { features: number; drafts: ReadonlyArray<{ id: string; title: string }>; testCases: boolean }): string[] {
-  const { features, drafts, testCases } = input;
+export function agentChatOnePageLines(input: { features: number; drafts: ReadonlyArray<{ id: string; title: string }>; paired?: ReadonlyArray<{ title: string; spec: string }>; testCases: boolean }): string[] {
+  const { features, drafts, paired = [], testCases } = input;
   const named = drafts.slice(0, DRAFTS_NAMED).map((d) => `"${oneLine(d.title)}" (${d.id})`).join(', ');
   const more = drafts.length > DRAFTS_NAMED ? `, and ${drafts.length - DRAFTS_NAMED} more` : '';
   const which =
     drafts.length === 0
       ? features === 0
         ? 'The project has no feature yet, so what you write down of one is a new page.'
-        : 'Every feature of the project is built or approved.'
+        : paired.length > 0
+          ? 'Every other feature of the project is built or approved.'
+          : 'Every feature of the project is built or approved.'
       : `Nothing is built yet of ${drafts.length === features && features > 1 ? `any of the ${features} features` : drafts.length === 1 ? 'this feature' : 'these features'}, so what should be otherwise about ${drafts.length === 1 ? 'it' : 'them'} goes straight into the page as a suggestion (suggest_spec_change with its id): ${named}${more}.`;
   return [
     '## One page for each feature',
@@ -1367,6 +1378,7 @@ export function agentChatOnePageLines(input: { features: number; drafts: Readonl
     'The page of a feature (a `feature` document) says what it does. A change (a spec) says what will be different. This goes before what a skill says about where to write.',
     '',
     '- Write everything a feature does on its page: each requirement with its user story and its criteria. Propose no spec for a feature of which nothing is built: it would have the same name and say the same a second time.',
+    ...pairedLines(paired),
     `- ${which}`,
     `- What comes next for a feature comes from its page. Its design: propose_document with type "system_design", scope "module" and the feature's name with -design after it as its name (checkout-design). Its work items: propose_work_items with the id of the feature as \`source\` and, in the \`criteria\` of each item, the ids that the page shows (REQ-ORD-002, AC-ORD-002.1).${testCases ? ' Its tests: propose_test_cases with `feature`.' : ''}`,
     '- What will be different about something that is built or approved is a change: propose a spec whose title says the difference ("Pay later in the basket"), never the title of the feature. Name that feature in `parent`: the change stands below its page.',

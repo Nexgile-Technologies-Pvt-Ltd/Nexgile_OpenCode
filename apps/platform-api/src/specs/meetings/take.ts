@@ -24,7 +24,7 @@ import { sameAnchorWords } from '@nexgile/spec-model/source-anchors'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
-import { nearlySame, namedSpecs } from '../agent-chat/new-change.ts'
+import { namedPages, nearlySame } from '../agent-chat/new-change.ts'
 import { projectPeople } from '../approvals.ts'
 import type { SpecsProjectRef } from '../authz.ts'
 import { createThread, type CommentActor } from '../comments.ts'
@@ -180,7 +180,7 @@ async function itemFor({ env, asked: { actor, projectId }, jobId }: Press, tx: O
 /** The place of a point that needs a new page: the page, just made with nothing but its title, or the one that has this name by now. */
 async function pageFor({ env, asked: { actor, orgId, projectId } }: Press, tx: OrgTx, point: PointRow): Promise<Partial<PointRow>> {
   const title = point.title!
-  const there = (await pageNamed(tx, projectId, title)) ?? (await pageNamed(tx, projectId, nearlySame(await namedSpecs(tx, projectId), title)?.title ?? title))
+  const there = (await pageNamed(tx, projectId, title)) ?? (await pageNamed(tx, projectId, nearlySame(await namedPages(tx, projectId, false), title)?.title ?? title))
   if (there) return { kind: 'add', documentId: there.documentId, title: null, folder: [] }
   const { language } = await projectWritingStandard(tx, projectId)
   // as in the dialog of a new spec: the project's one repository is the one that it is for

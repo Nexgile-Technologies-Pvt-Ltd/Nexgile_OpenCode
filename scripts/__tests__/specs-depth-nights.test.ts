@@ -313,7 +313,7 @@ describe('the gate of a release', () => {
 })
 
 describe('two runs beside each other', () => {
-  const page = (id: string, name: string, markdown: string, path: string[] = []) => ({ id, name, kind: 'feature', path, markdown, sources: [], starter: false })
+  const page = (id: string, name: string, markdown: string, path: string[] = []) => ({ id, name, kind: 'feature', path, markdown, sources: [], leftOut: [], starter: false })
   const LONG = 'The customer sends a parcel back within thirty days and gets the money for every part of it.'
 
   test('a page is the same page by its place, by its name, or by what it says', () => {

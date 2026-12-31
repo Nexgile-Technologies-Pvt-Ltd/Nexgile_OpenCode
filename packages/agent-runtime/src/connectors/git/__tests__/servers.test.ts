@@ -83,6 +83,21 @@ describe.each(WITH_REQUESTS)('%s', (server) => {
     expect(done<Row>(await world.write(OPEN, world.opening(commit)))).toMatchObject({ number: '215', is_new: false })
     expect([world.shop.pulls.length, world.shop.pushes.length, new Set(good.map((one) => one.number)).size]).toEqual([1, 1, 1])
   })
+
+  test('the same call after a person has merged or closed the pull request opens no second one, and brings no deleted branch back', async () => {
+    for (const state of ['merged', 'closed'] as const) {
+      const world = worldOf(server)
+      const commit = world.bench.commit('agent/lamp', { 'src/price.js': 'export const price = 1.19\n' })
+      done(await world.write(OPEN, world.opening(commit)))
+      world.shop.pulls[0]!.state = state
+      world.shop.git.refs.delete('refs/heads/agent/lamp')
+      expect(done<Row>(await world.write(OPEN, world.opening(commit)))).toMatchObject({ number: '215', is_new: false })
+      expect([world.shop.pulls.length, world.shop.pushes.length, world.shop.tipOf('agent/lamp')]).toEqual([1, 1, null])
+      // the next commit on this branch is another thing, and gets another one
+      const next = world.bench.commit('agent/lamp', { 'src/price.js': 'export const price = 1.2\n' })
+      expect(done<Row>(await world.write(OPEN, world.opening(next)))).toMatchObject({ number: '216', is_new: true })
+    }
+  })
 })
 
 test('a server that only keeps repositories: branches and pushes to new ones, and nothing more', async () => {

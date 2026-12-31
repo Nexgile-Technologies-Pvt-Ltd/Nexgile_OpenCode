@@ -40,7 +40,7 @@ import {
   type WorkspaceInfo,
   type WorkspaceSecretsResponse,
 } from '@nexgile/platform-client/internal'
-import { isAgentWorkspace, type WorkspaceKind } from '@nexgile/platform-client'
+import { isAgentWorkspace, type MachineKind } from '@nexgile/platform-client'
 import { isBitbucketFullName } from '@nexgile/shared/threads/bitbucket'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeAreasOfWorkspace } from '../../specs/design-docs/code-areas.ts'
@@ -220,23 +220,27 @@ export function repositoriesVersion(repositories: WorkspaceInfo['repositories'],
   return `rv_${createHash('sha256').update(JSON.stringify(reading.length > 0 ? { repositories, reading } : repositories)).digest('base64url').slice(0, 22)}`
 }
 
-/** The workspace as its runner sees it, or null when there is none. */
+/**
+ * The workspace as its runner sees it, or null when there is none. The machine of a thread (MCH-1) has the name, the repositories and
+ * the code areas of the workspace that the thread belongs to, and an id of its own.
+ */
 export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: RunnerProvider | null, config: Pick<PlatformConfig, 'specsAgent'>, now: Date): Promise<WorkspaceRecord | null> {
-  const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: WorkspaceKind; idle_stop_minutes: number }>`
-    select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
+  const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: MachineKind; idle_stop_minutes: number; home_id: string }>`
+    select id, org_id, name, kind, idle_stop_minutes, coalesce(thread_of, id) as home_id from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
   const w = rows[0]
   if (!w) return null
+  const homeId = w.home_id
   const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean; behind_relay: string | null }>`
     select r.id, r.provider, r.full_name, r.default_branch, r.clone_url, wr.reading,
       case when c.relay_source is not null then c.installation_id::text || substr(r.clone_url, length(c.base_url) + 1) end as behind_relay
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
     left join git_token_credentials c on c.org_id = r.org_id and c.installation_id = r.installation_id
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and ${inWorkspace(tx)}
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${homeId} and r.removed_at is null and ${inWorkspace(tx)}
     order by wr.position, r.id`
-  const codeFolders = await codeFoldersOfWorkspace(tx, workspaceId)
-  const codeAreas = await codeAreasOfWorkspace(tx, workspaceId, now)
-  const codePages = await codePagesOfWorkspace(tx, workspaceId)
+  const codeFolders = await codeFoldersOfWorkspace(tx, homeId)
+  const codeAreas = await codeAreasOfWorkspace(tx, homeId, now)
+  const codePages = await codePagesOfWorkspace(tx, homeId)
   const reachable = (url: string) => (provider ? provider.reachableFromRunner(url) : url)
   // DBR-1.2, RPO-17: an import is read from this service, at the address where runners reach it; to a runner it is a
   // generic server's repository
@@ -274,7 +278,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       orgId: w.org_id,
       name: w.name,
       // To a runner, Studio's assistant (STU-3) and the automatic review (PRQ-1) are platform agents like the project's: a workspace that nobody opens.
-      kind: isAgentWorkspace(w.kind) ? 'specs_agent' : w.kind,
+      kind: isAgentWorkspace(w.kind) ? 'specs_agent' : w.kind === 'thread' ? 'interactive' : w.kind,
       repositories,
       // absent without one, so that the version of every other workspace stays as it was
       ...(readingRepositories.length > 0 ? { readingRepositories } : {}),
@@ -342,7 +346,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       // MCH-9: a runner on a customer's machine is heard only through that machine's connection, and nobody else is heard through it. A token that came
       // out of a machine opens nothing elsewhere, and a machine opens nothing with a token of another one.
       if (row.ownMachineId !== machineOfRequest(request)) return refuse(route.id, 'token_invalid', null, { requestId, clientIp, userAgent: request.headers.get('user-agent'), log })
-      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: row.runnerInstanceId, orgId: row.orgId, workspaceId: row.workspaceId, credentialId: row.id, credential: want, ownMachineId: row.ownMachineId }
+      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: row.runnerInstanceId, orgId: row.orgId, workspaceId: row.workspaceId, homeWorkspaceId: row.homeWorkspaceId, credentialId: row.id, credential: want, ownMachineId: row.ownMachineId }
       return principal
     },
   }
@@ -454,7 +458,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
     const at = new Date(o.now())
     const provider = providerOf(p)
-    const featuresNow = featuresFor(p.orgId, p.workspaceId, meta.log)
+    const featuresNow = featuresFor(p.orgId, p.homeWorkspaceId, meta.log)
     const out = await o.db.withOrg(
       p.orgId,
       async (tx) => {
@@ -465,7 +469,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         if (ws.agent && !heartbeatActive(body)) await lookAtLine(tx, at)
         const record = await workspaceRecord(tx, p.workspaceId, provider, o.config, new Date(o.now()))
         await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
-        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.workspaceId)
+        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.homeWorkspaceId)
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
         // ACC-5: a Specs agent workspace learns that Nexgile's own model came, went or changed (a new version)
         if (ws.specsAgent && o.hostedModel) await syncHostedDelivery(tx, o.hostedModel, at)
@@ -473,7 +477,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const aiVersion = await aiSettingsVersion(tx)
         const spend = (await o.budgets?.stateFor(tx)) ?? null
         // MCH-12: the same for what the workspace reaches in the company's network; nothing is said where nothing is offered
-        const systems = await o.systems?.().forRunner(tx, p.workspaceId)
+        const systems = await o.systems?.().forRunner(tx, p.homeWorkspaceId)
         const systemsVersion = systems && systems.open.length + systems.closed.length > 0 ? systems.version : undefined
         return { ws, diskWarning, systemsVersion, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
       },

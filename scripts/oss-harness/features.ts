@@ -53,7 +53,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'cloud/workspaces-and-runners', 'cloud/working-in-a-workspace', 'cloud/browser-and-terminal', 'cloud/screen', 'cloud/previews', 'cloud/files-in-the-browser',
       'cloud/features-in-the-browser', 'cloud/inner-systems', 'cloud/scheduled-tasks', 'cloud/start-a-task', 'cloud/threads-from-outside', 'cloud/sources', 'cloud/ai-connections', 'cloud/organisation-ai', 'cloud/secrets-and-keys', 'cloud/own-machines', 'cloud/environments',
     ],
-    routes: ['workspaces', 'environments', 'machines', 'tasks', 'starts', 'runner', 'network', 'previews', 'fileTransfers', 'ai', 'sourceSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
+    routes: ['workspaces', 'threadMachines', 'environments', 'machines', 'tasks', 'starts', 'runner', 'network', 'previews', 'fileTransfers', 'ai', 'sourceSignIns', 'secrets', 'objects', 'storage', 'specs.agentModels', 'specs.modelWords'],
     channels: [
       'server', 'sessions', 'session', 'tasks', 'workspaces', 'window', 'file', 'fs', 'system', 'output', 'shell', 'LLM_Connection', 'chatgpt', 'copilot',
       'pi', 'drafts', 'input', 'sources', 'oauth', 'workspace', 'workspaceSettings', 'permissions', 'trust', 'sandbox', 'terminal', 'browser-pane',

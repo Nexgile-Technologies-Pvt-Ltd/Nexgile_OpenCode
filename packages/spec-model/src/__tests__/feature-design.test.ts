@@ -49,6 +49,24 @@ describe('the prompt', () => {
     expect(prompt).not.toContain('<untrusted_spec ');
   });
 
+  test('DPH-7: of a feature of which nothing is built it is proposed from the requirements, each of them met and none decided for people', () => {
+    const planned = { isFirst: true, isPlanned: true, specs: [] };
+    const prompt = buildFeatureDesignPrompt(input(planned));
+    expect(prompt).toContain('how the feature "Saved basket" works inside: what it is made of');
+    expect(prompt).toContain('Nothing of this feature is built yet. Propose how it is built');
+    expect(prompt).toContain('**Meet every requirement.**');
+    expect(prompt).toContain('What only people can decide');
+    expect(prompt).toContain('No code is there yet.');
+    expect(prompt).toContain('**Write what is, not what changes.**');
+    for (const other of ['Invent nothing', 'works inside today', '## Code', '"spec":', '"code":', 'from the code and from']) expect(prompt).not.toContain(other);
+    const beside = buildFeatureDesignPrompt(input({ ...planned, repositories: ['acme/shop'] }));
+    expect(beside).toContain('make this feature the same way');
+    expect(beside).toContain('Look there only for what this feature will use or stand beside');
+    expect(beside).toContain('"code":');
+    // and every other job reads the words that it read before
+    expect(buildFeatureDesignPrompt(input({ isFirst: true, isPlanned: false }))).toBe(buildFeatureDesignPrompt(input({ isFirst: true })));
+  });
+
   test('several specs at once: the later one holds; what people rejected does not come again', () => {
     const second = { title: 'Baskets for guests', finishedOn: '2026-12-22', documents: [designOf('Guests keep it for a day.')] };
     const prompt = buildFeatureDesignPrompt(input({ specs: [...input().specs, second], rejected: ['The basket is kept for a year.'] }));
@@ -131,6 +149,11 @@ describe('where a suggestion comes from', () => {
       'From the design of "Basket survives a restart" (finished 2026-12-20) and "Baskets for guests". From the code: src/basket.ts.',
     );
     expect(designNote(text, [reason({ spec: null, code: 'src/basket.ts' })], SPECS)).toBe('From the code: src/basket.ts.');
+  });
+
+  test('DPH-7: what was proposed from the requirements says so, with why and with the file that shows the way', () => {
+    expect(designNote('One table of baskets.', [], [], true)).toBe('From the requirements of the feature.');
+    expect(designNote('One table of baskets.', [reason({ words: 'table of baskets', spec: null, code: 'src/db.ts', why: 'SVB-001 asks for one place' })], [], true)).toBe('From the code: src/db.ts. From the requirements of the feature. SVB-001 asks for one place.');
   });
 
   test('no suggestion is without a source: without a word of the agent all specs that it read are named', () => {

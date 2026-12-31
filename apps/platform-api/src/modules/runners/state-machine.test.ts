@@ -5,12 +5,13 @@ import { AGENT_REST_AFTER_FAILURE_MS, assertTransition, canTransition, countsAsR
 
 const ALLOWED: Record<WorkspaceState, WorkspaceState[]> = {
   pending: ['provisioning', 'stopped', 'failed', 'deleting'],
-  provisioning: ['starting', 'failed', 'deleting'],
+  // To stopped, and from failed to pending: only the machine of a thread whose disk is not made yet (MCH-1)
+  provisioning: ['starting', 'stopped', 'failed', 'deleting'],
   starting: ['running', 'stopping', 'failed', 'deleting'],
   running: ['stopping', 'starting', 'failed', 'deleting'],
   stopping: ['stopped', 'deleting'],
   stopped: ['pending', 'starting', 'deleting'],
-  failed: ['starting', 'stopped', 'deleting'],
+  failed: ['pending', 'starting', 'stopped', 'deleting'],
   deleting: ['deleted'],
   deleted: [],
 }
@@ -77,12 +78,23 @@ describe('nextStep: what the reconciler does with a state and a desired state', 
   }
 
   test('every combination has a step, and every transition step is allowed', () => {
-    for (const state of WORKSPACE_STATES) {
-      for (const desired of WORKSPACE_DESIRED_STATES) {
-        const step = nextStep(state, desired)
-        if (step.kind === 'transition') expect([state, desired, canTransition(state, step.to)]).toEqual([state, desired, true])
+    for (const needsDisk of [false, true]) {
+      for (const state of WORKSPACE_STATES) {
+        for (const desired of WORKSPACE_DESIRED_STATES) {
+          const step = nextStep(state, desired, needsDisk)
+          if (step.kind === 'transition') expect([state, desired, canTransition(state, step.to)]).toEqual([state, desired, true])
+        }
       }
     }
+  })
+
+  test("a thread's machine without a disk begins at the beginning, and leaves the wait for its disk when it is not wanted any more; nothing else is different", () => {
+    const others: string[] = []
+    for (const state of WORKSPACE_STATES) for (const desired of WORKSPACE_DESIRED_STATES) if (!Bun.deepEquals(nextStep(state, desired, true), nextStep(state, desired))) others.push(`${state} ${desired}`)
+    expect(others.sort()).toEqual(['failed running', 'provisioning stopped', 'stopped running'])
+    expect(nextStep('stopped', 'running', true)).toEqual({ kind: 'transition', to: 'pending' })
+    expect(nextStep('failed', 'running', true)).toEqual({ kind: 'transition', to: 'pending' })
+    expect(nextStep('provisioning', 'stopped', true)).toEqual({ kind: 'transition', to: 'stopped' })
   })
 })
 

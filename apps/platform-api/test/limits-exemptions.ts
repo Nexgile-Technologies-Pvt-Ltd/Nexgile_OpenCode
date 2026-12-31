@@ -5,7 +5,7 @@
  */
 
 /** The kinds of route OPS-13 step 2 bounds. */
-export type PolicyBound = 'public' | 'sign_in' | 'accounts' | 'invitations' | 'state_changing' | 'exports' | 'workspace_create' | 'start_or_wake' | 'webhook'
+export type PolicyBound = 'public' | 'sign_in' | 'accounts' | 'invitations' | 'state_changing' | 'exports' | 'workspace_create' | 'start_or_wake' | 'thread_machine_start' | 'webhook'
 
 export interface LimitExemption {
   route: string

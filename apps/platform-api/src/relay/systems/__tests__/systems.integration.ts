@@ -7,7 +7,7 @@ import { NETWORK_LIMITS, type RelaySystem } from '@nexgile/platform-client'
 import { Authority } from '../../../../../relay/src/systems/authority.ts'
 import { watchRelays } from '../../jobs.ts'
 import { addUse } from '../store.ts'
-import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, tell, w, workspace } from './systems-world.ts'
+import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, machineOfThread, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, tell, w, workspace } from './systems-world.ts'
 
 beforeAll(() => openSystemsWorld('systems'))
 afterAll(closeSystemsWorld)
@@ -243,6 +243,17 @@ describe("a workspace's runner", () => {
     await w.t.admin`update workspace_repositories set reading = false where workspace_id = ${mine.id}`
     await w.t.admin`update repositories set removed_at = now() where id = ${mine.repositoryIds[1]!}`
     expect(await names(mine.session)).toEqual([])
+  })
+
+  test('hears on the machine of a thread what its workspace hears', async () => {
+    const mine = await workspace()
+    const machine = await machineOfThread(mine.id)
+    await offering(PACKAGES, DATABASE)
+    await open('Package server', { openFor: 'some', repositoryIds: [mine.repositoryIds[0]!] })
+    const heard = await systemsOf(machine.session)
+    expect(heard).toEqual(await systemsOf(mine.session))
+    expect([heard.open.length, heard.closed.length]).toEqual([1, 1])
+    expect((await beat(machine.session)).systemsVersion).toBe(heard.version)
   })
 
   test('hears of a change with its next heartbeat, and of none where nothing is offered', async () => {

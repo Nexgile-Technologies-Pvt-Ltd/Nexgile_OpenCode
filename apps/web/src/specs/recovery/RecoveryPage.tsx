@@ -27,6 +27,7 @@ import { Boxed, RunBadge, useRunName } from './parts'
 import { NewProductDialog } from './NewProductDialog'
 import { asksForTree } from './product-tree'
 import { rulesChecked } from './rules-model'
+import { isBeingWritten } from './run-work'
 import { RunView } from './RunView'
 
 export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(id: string): string }) {
@@ -120,13 +121,15 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const isNew = shown ? runs.find((r) => r.id === shown)?.isNew === true : product !== null || (data === null && query.plan === 'new')
   // WHL-2: a page that asks one question begins with it
   const asksTree = treeOn && runs.some((r) => r.id === shown && asksForTree(r))
+  // WHL-4: while it writes the page is about that
+  const isWriting = treeOn && !asksTree && runs.some((r) => r.id === shown && isBeingWritten(r))
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current={isNew ? 'specs' : 'design'} title={t(isNew ? 'specs.recovery.newProduct.page' : 'specs.menu.tool.recovery')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current={isNew ? 'specs' : 'design'} title={isWriting ? t('specs.recovery.work.title', { project: project.name }) : t(isNew ? 'specs.recovery.newProduct.page' : 'specs.menu.tool.recovery')}>
       <nav aria-label={t('specs.parity.backLabel')}>
         <ShellLink href={isNew ? requirementsPath(org.slug, project.key) : designTextPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t(isNew ? 'specs.recovery.newProduct.back' : 'specs.recovery.back')}</ShellLink>
       </nav>
-      {!asksTree && <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
+      {!asksTree && !isWriting && <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <p className="max-w-3xl min-w-0 flex-1 basis-72 text-label-sm text-muted-foreground">{t(isNew ? 'specs.recovery.newProduct.intro' : treeOn ? 'specs.recovery.introTree' : 'specs.recovery.intro')}</p>
         {mayPlan && (
           <div className="flex min-w-0 flex-wrap gap-2">

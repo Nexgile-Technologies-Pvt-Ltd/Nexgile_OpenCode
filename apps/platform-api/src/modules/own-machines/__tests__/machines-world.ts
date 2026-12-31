@@ -242,10 +242,10 @@ export async function machinesWorld(tag: string, world_: WorldOptions = {}): Pro
         const key = options.key ?? (await world.key()).key
         const own = newKey()
         const ask = () => pairWith(way, { key, publicKey: own.publicKey, name: options.name ?? 'build-01', machine: self })
-        // ten a minute from one address
+        // ten a minute from one address, and the minute before counts in part
         const paired = await ask().catch((err: unknown) => {
           if (!(err instanceof Refused) || err.status !== 429) throw err
-          w.clock.now += 61_000
+          w.clock.now += 121_000
           return ask()
         })
         identity = { machineId: paired.machineId, server: way.server, name: paired.name, organisation: paired.organisation, certificate: { ...paired.certificate, privateKey: own.privateKey }, before: null, next: null }

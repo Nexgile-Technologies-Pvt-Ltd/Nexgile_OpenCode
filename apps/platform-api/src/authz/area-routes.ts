@@ -53,6 +53,8 @@ const ROUTES = [
   'specs.features.tree',
   // EAS-1: the numbers of the features that they see
   'specs.features.numbers',
+  // DPH-7: what comes next for a feature of theirs
+  'specs.features.next',
   'specs.features.ofSpec',
   'specs.features.changes',
   'specs.featureDesigns.list',

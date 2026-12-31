@@ -125,6 +125,9 @@ fetched or pushed holds up no other one. `${steps.repair.output.repositories}` l
 The Runtime puts a copy of each repository into a folder of its own, such as `/work/shop`, before the agent begins. It is a short copy, only with the last
 commit, so a large repository is there soon. The workbench asks a door of the Runtime for it. That door knows the key, and the workbench does not.
 
+On a machine with four processors, a repository with 500 MB in its newest commit was ready after less than a minute, and one with 200,000 files after two
+and a half minutes. It lies there twice, packed and unpacked, so `disk_mb` of the workbench has to be a little more than twice its size.
+
 - **More of the history** comes with `git fetch --deepen 50`, and another branch with `git fetch origin name`.
 - **Large files (Git LFS)** are there by their names. `git lfs pull --include="photos/*"` fetches the ones that are needed. A push with a changed one is refused.
 - **Repositories inside a repository (submodules)** are not fetched, and the agent hears that they are missing. Name such a one in `repositories` when it is needed.
@@ -142,7 +145,10 @@ Beside the shell the agent has six tools. It can use Git in the shell as well, b
 | `answer_review` | Answers a comment, by the action `{ git: answer_review }` |
 
 A tool that belongs to an action is there only when the agent has the action. After a restart of the Runtime, or when an answer of the server gets lost, the
-Runtime looks at the server first, so nothing is pushed or opened twice.
+Runtime looks at the server first, so nothing is pushed or opened twice. It goes on about a minute later, when the first call can no longer arrive.
+
+One run has one pull request in each repository. When people merge or close it while the agent still works, the agent hears that, and nothing more goes out
+from this run. When the main branch has changed the same lines meanwhile, `read_checks` says so, and the agent can put both together and push that.
 
 ## Who says yes, and what they see
 
@@ -204,6 +210,7 @@ and once more before anything leaves:
 - a key, a password, or what else stands in `hide`, in a new line, in the name of a file or in a message
 - more than 200 commits, 3,000 changed files or 50 MB at a time
 - a branch for which nobody has said yes
+- more commits for a pull request that people have merged or closed
 
 ## Examples
 

@@ -61,9 +61,10 @@ import { askToStop, makingRoom, stopOldNetwork, stopRestingAgent } from './resti
 import { fullDepthOn } from '../../specs/full-depth.ts'
 import { getWorkspace, lockOrgLimits, lockWorkspace, markWorkspaceActive, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
+import { threadMachine } from './threads/store.ts'
 
 export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'gitlab_event' | 'azure_devops_event' | 'bitbucket_event' | 'platform_call'
-export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended' | 'abuse'
+export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended' | 'abuse' | 'thread_over'
 /** Who asked a workspace to run, for its `workspace.started` row. */
 export type StartActor = { type: AuditActorType; id: string | null }
 /** A running runner as `ensureRunning` answers it. */
@@ -448,6 +449,13 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     if (ws.desiredState === 'deleted' || ws.state === 'deleting' || ws.state === 'deleted') throw new WorkspaceUnavailableError('deleted')
     // OPS-13: nothing of what an operator suspended starts (403; the gateway closes 4102 `workspace_suspended`).
     if (ws.suspendedAt) throw new ApiError('workspace_suspended')
+    if (ws.threadOf) {
+      const parent = await getWorkspace(tx, ws.threadOf)
+      if (!parent || parent.desiredState === 'deleted' || parent.state === 'deleted') throw new WorkspaceUnavailableError('deleted')
+      if (parent.suspendedAt) throw new ApiError('workspace_suspended')
+      // Its thread is over: only a person who goes on with the thread starts it again, no event and no page that is still open.
+      if (reason !== 'api_start' && (await threadMachine(tx, ws.id))?.overAt) throw new WorkspaceUnavailableError('deleted')
+    }
     if (ws.state === 'failed' && !mayStartAfterFailure(ws, reason, now())) throw new WorkspaceUnavailableError('failed')
     if (ws.desiredState === 'running' && ws.state !== 'failed') {
       // MCH-9: it runs on, but nobody reaches it, and whoever waits for it would wait for nothing

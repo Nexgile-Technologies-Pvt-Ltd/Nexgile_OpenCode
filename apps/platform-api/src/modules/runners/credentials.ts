@@ -52,6 +52,8 @@ export interface CredentialRow {
   id: string
   orgId: string
   workspaceId: string
+  /** `RunnerPrincipal.homeWorkspaceId`. */
+  homeWorkspaceId: string
   runnerInstanceId: string
   kind: CredentialKind
   expiresAt: Date
@@ -81,6 +83,7 @@ interface RawCredential {
   id: string
   org_id: string
   workspace_id: string
+  home_workspace_id: string
   runner_instance_id: string
   kind: CredentialKind
   expires_at: Date
@@ -95,6 +98,7 @@ function credentialOf(r: RawCredential): CredentialRow {
     id: r.id,
     orgId: r.org_id,
     workspaceId: r.workspace_id,
+    homeWorkspaceId: r.home_workspace_id,
     runnerInstanceId: r.runner_instance_id,
     kind: r.kind,
     expiresAt: new Date(r.expires_at),
@@ -111,7 +115,7 @@ export async function findCredential(db: Db, token: string): Promise<CredentialR
   const rows = await db.system(
     'runner.auth',
     (tx: Tx) => tx.named('runners.credential_find')<RawCredential>`
-      select c.id, c.org_id, c.workspace_id, c.runner_instance_id, c.kind, c.expires_at, c.used_at, c.revoked_at, i.stopped_at, w.own_machine_id
+      select c.id, c.org_id, c.workspace_id, coalesce(w.thread_of, w.id) as home_workspace_id, c.runner_instance_id, c.kind, c.expires_at, c.used_at, c.revoked_at, i.stopped_at, w.own_machine_id
       from runner_credentials c join runner_instances i on i.org_id = c.org_id and i.id = c.runner_instance_id
       join workspaces w on w.org_id = c.org_id and w.id = c.workspace_id
       where c.token_hash = ${Buffer.from(hash)}`,
@@ -123,7 +127,7 @@ export async function findCredential(db: Db, token: string): Promise<CredentialR
 /** The credential `id` of the transaction's organisation, locked until the transaction ends (register, refresh). */
 export async function lockCredential(tx: OrgTx, id: string): Promise<CredentialRow | null> {
   const rows = await tx.named('runners.credential_lock')<RawCredential>`
-    select c.id, c.org_id, c.workspace_id, c.runner_instance_id, c.kind, c.expires_at, c.used_at, c.revoked_at, i.stopped_at, w.own_machine_id
+    select c.id, c.org_id, c.workspace_id, coalesce(w.thread_of, w.id) as home_workspace_id, c.runner_instance_id, c.kind, c.expires_at, c.used_at, c.revoked_at, i.stopped_at, w.own_machine_id
     from runner_credentials c join runner_instances i on i.org_id = c.org_id and i.id = c.runner_instance_id
     join workspaces w on w.org_id = c.org_id and w.id = c.workspace_id
     where c.org_id = ${tx.orgId} and c.id = ${id}

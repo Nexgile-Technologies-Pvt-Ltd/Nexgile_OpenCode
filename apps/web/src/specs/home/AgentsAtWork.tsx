@@ -11,7 +11,7 @@ import { nameProps } from '../../shell/display'
 import { useKeptRoom } from '../components/kept-room'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
-import { belowWords, idleWords, knownWork, partsText, retryHref, sideWords, workHref, workParts, WORK_KIND_KEYS, type WorkPart } from './agents-at-work'
+import { belowWords, idleWords, knownWork, partsText, retryHref, sideWords, workHref, workParts, WORK_KIND_KEYS, writtenShare, type WorkPart } from './agents-at-work'
 import type { HomePlace } from './home-model'
 import type { AgentsAtWorkState } from './use-agents-at-work'
 
@@ -95,6 +95,7 @@ function Line({ work, place, now, locale }: { work: AgentWork; place: HomePlace;
   const href = workHref(work, place)
   const below = belowWords(work, t, locale)
   const again = retryHref(work, place)
+  const share = writtenShare(work)
   // "Built SHOP-1" leaves out what SHOP-1 is, which the name of the link still says
   const whole = work.kind === 'cloud_run' && work.item ? `${work.item.key} ${work.item.title}` : undefined
   return (
@@ -136,6 +137,8 @@ function Line({ work, place, now, locale }: { work: AgentWork; place: HomePlace;
             )}
           </p>
         )}
+        {/* the words of the line say it already */}
+        {share !== null && <span aria-hidden="true" className="mt-1 block h-1.5 basis-full overflow-hidden rounded-full bg-foreground/10" data-work-share={share}><span className="block h-full rounded-full bg-accent-solid" style={{ width: `${share}%` }} /></span>}
       </div>
     </li>
   )

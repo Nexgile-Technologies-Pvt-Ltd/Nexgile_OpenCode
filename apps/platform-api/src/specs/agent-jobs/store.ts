@@ -187,7 +187,8 @@ export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
     startedAt: iso(r.startedAt),
     finishedAt: iso(r.finishedAt),
     baseCommit: r.baseCommit,
-    ...(opts.withResult ? { result: reportJson(r.result) as never } : {}),
+    // what a draft left to people is a few words, and the page's own panel shows it with its newest job (DPH-4)
+    ...(opts.withResult || r.result?.kind === 'draft_depth' ? { result: reportJson(r.result) as never } : {}),
     sources: jobSourceViews(r.sources),
     ...(r.textWaits ? { textWaits: true as const } : {}),
   }

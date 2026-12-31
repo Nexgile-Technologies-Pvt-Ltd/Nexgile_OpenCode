@@ -158,6 +158,17 @@ describe('saving', () => {
     expect(Object.keys(requests[0]!.body as object).sort()).toEqual(['kind', 'value'])
   })
 
+  test('"Also for builds" (MCH-3) is sent only where it was asked, and never of a workspace\'s secret', async () => {
+    const { deps, requests } = harness(() => ({ status: 201, body: { secret: meta() } }))
+    await saveSecret(deps, input({ forBuilds: true }))
+    await saveSecret(deps, input({ mode: 'replace', forBuilds: false }))
+    await saveSecret(deps, input({}))
+    await saveSecret(deps, input({ scope: WORKSPACE, forBuilds: true }))
+    expect(requests.map(r => (r.body as { forBuilds?: boolean }).forBuilds)).toEqual([true, false, undefined, undefined])
+    expect(run(initialSecretForm(meta({ forBuilds: true })), { type: 'forBuilds', on: false }).forBuilds).toBe(false)
+    expect([initialSecretForm(meta({ forBuilds: true })).forBuilds, initialSecretForm().forBuilds]).toEqual([true, false])
+  })
+
   test('Replace: PUT without If-None-Match, keeping the row\'s kind; a cleared expiry is sent as null', async () => {
     const { deps, requests } = harness(() => ({ status: 200, body: { secret: meta({ name: 'npm.token', kind: 'git_token' }) } }))
     await saveSecret(deps, input({ mode: 'replace', name: 'npm.token', kind: 'git_token' }))

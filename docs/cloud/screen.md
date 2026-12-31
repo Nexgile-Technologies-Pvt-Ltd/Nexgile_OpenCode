@@ -61,6 +61,12 @@ questions (`packages/shared/src/computer-use/`), on this screen instead of a per
   moves, and a picture for each step (`film.ts`, with the browser's film recorder of `packages/browser-host`). They are
   files of the chat, in `screen-films/`, and stand under the answer with the steps in words. What a person does in between
   is not in the film. A film that still runs when the turn ends is not kept.
+- **In a thread's report.** A cloud run whose `.nexgile/start.json` (or whose agent) says `"kind": "window"` starts the
+  program apart from the agent that built it, waits for its window, and lets another agent try each "Done when" line on the
+  screen ([run-in-cloud.md](../specs/run-in-cloud.md)). That agent has `computer_use` and no browser, may use the programs
+  whose windows opened since the start and no others, and is asked nothing: `tryOutScreen` in
+  `packages/server-core/src/sessions/session-manager/computer-use.ts`. Its film and the picture of each line go into the run's
+  report, as those of a web page do.
 
 ## How the picture comes
 

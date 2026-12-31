@@ -496,6 +496,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_trial_passes.user_id',
     'studio_trial_releases.asked_by',
     'studio_test_reports.added_by',
+    'studio_test_sets.answered_by',
+    'studio_test_sets.asked_by',
     'studio_test_sets.created_by',
     'studio_versions.created_by',
     'test_bug_cases.linked_by',
@@ -611,7 +613,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_unlock_asks.user_id',
     'workspace_access.user_id',
   ],
-  [RUNNING]: ['agent_jobs.requested_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id', 'cowork_threads.acts_for'],
+  [RUNNING]: ['agent_jobs.requested_by', 'thread_machines.started_by', 'thread_machines.kept_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'depth_checks.requested_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'code_sorts.started_by', 'past_work.started_by', 'word_changes.started_by', 'value_change_looks.changed_by', 'old_systems.auto_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'spec_agent_chat_helpers.stopped_by', 'program_given_files.user_id', 'rule_sample_people.user_id', 'workspace_line.user_id', 'cowork_threads.acts_for'],
   'In whose name an address of a task works (AUT-1): when they may not start tasks there any more its messages wait, and the owner of the workspace makes a new address, which is theirs then.':
     ['cowork_task_starts.made_by'],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [

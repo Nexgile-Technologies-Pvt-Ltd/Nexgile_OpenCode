@@ -28,6 +28,7 @@ import { SECRET_WRITES_PER_ORG_HOUR, SECRET_WRITES_PER_USER_MINUTE } from '../mo
 import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/invitation-counts.ts'
 import { WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/create.ts'
 import { START_STOPS_PER_WORKSPACE_HOUR } from '../modules/runners/handlers.ts'
+import { THREAD_STARTS_PER_WORKSPACE_HOUR } from '../modules/runners/threads/handlers.ts'
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
 import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
@@ -80,6 +81,7 @@ export type CountedAction =
   | 'webhook_deliveries'
   | 'workspace_creates'
   | 'starts_and_stops'
+  | 'thread_machine_starts'
   | 'billing_sessions'
   | 'git_connection_creates'
   | 'git_token_rotations'
@@ -322,6 +324,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 3600,
     over: RATE_LIMITED,
   })),
+  { route: 'threadMachines.start', action: 'thread_machine_starts', what: 'starts of the machines of its threads', key: 'workspace', limit: THREAD_STARTS_PER_WORKSPACE_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(
     [
       'sso.domains.create',

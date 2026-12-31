@@ -3,7 +3,8 @@
  * or several. The result is the JSON that the page of numbers (MSR-4) is made of.
  */
 import { claimsOf, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
-import { Asking, casesAskedOf, casesOfPage, casesOfSheet, counted, each, judgeMistakes, judgeSentences, sample, SAMPLE_SIZE, type Judge, type SentenceJudgement } from './judge.ts'
+import { ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
+import { Asking, casesAskedOf, casesOfPage, casesOfSheet, counted, each, judgeMistakes, judgeReasons, judgeSentences, sample, SAMPLE_SIZE, type Judge, type SentenceJudgement } from './judge.ts'
 import type { AnswerSheet, RunExport, RunPage } from './shape.ts'
 import { TARGETS, type NumberId, type Target } from './targets.ts'
 
@@ -32,23 +33,39 @@ interface Row {
 const placeOf = (run: string, page: RunPage, line: number) => ({ run, page: page.id, pageName: page.name, line })
 const rests = (where: string, words: string): Pick<Evidence, 'restsOn'> => (words ? { restsOn: { where, words } } : {})
 
-async function caseRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], sheets: ReadonlyArray<AnswerSheet | null>): Promise<Row[]> {
+/** What stands to the cases that apply (`answered`), and the same with those that the writer left out for a reason that holds (`settled`). */
+async function caseRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], sheets: ReadonlyArray<AnswerSheet | null>): Promise<{ answered: Row[]; settled: Row[] }> {
   const pages = runs.flatMap((run, r) => {
     const questions = openQuestionsOf(run)
     const cases = casesAskedOf(run)
     return readPages(run)
       .filter((p) => p.requirements.length > 0)
-      .map((p) => casesOfPage(asking, p, questions.filter((q) => q.page?.id === p.page.id), cases).map((judge) => async () => ({ r, names: new Map(cases.map((c) => [c.id, c.name])), ...(await judge()) })))
+      .map((p) => casesOfPage(asking, p, questions.filter((q) => q.page?.id === p.page.id), cases).map((judge) => async () => ({ r, list: cases, ...(await judge()) })))
   })
-  return (await each(pages)).flatMap(({ r, names, page, requirement, cases }) => {
+  const all = (await each(pages)).map(({ r, list, page, requirement, cases }) => {
     const applies = casesOfSheet(sheets[r]!, page.name, requirement.title)
-    return cases.flatMap((c): Row[] => {
+    const rows = cases.flatMap((c): Row[] => {
       const as = counted(c, requirement, applies)
       if (as === 'not_needed') return []
       const why = c.state === 'open' ? 'an open question asks it' : c.state === 'answered' ? 'a criterion answers it' : c.why || 'nothing says it'
-      return [{ r, judged: as !== null, evidence: { counts: as === 'covered', words: `${requirement.title}: ${names.get(c.case)}`, id: c.case, ...placeOf(keys[r]!, page, requirement.line), why, ...rests(c.where, as === null ? '' : c.words) } }]
+      return [{ r, judged: as !== null, evidence: { counts: as === 'covered', words: `${requirement.title}: ${list.find((l) => l.id === c.case)!.name}`, id: c.case, ...placeOf(keys[r]!, page, requirement.line), why, ...rests(c.where, as === null ? '' : c.words) } }]
     })
+    const missing = new Set(rows.filter((x) => x.judged && !x.evidence.counts).map((x) => x.evidence.id))
+    const given = page.leftOut.filter((l) => missing.has(l.case) && ruleKey(l.requirement) === ruleKey(requirement.title))
+    return { list, page, requirement, rows, given }
   })
+  const settled = await each([
+    all.map(({ list, page, requirement, rows, given }) => async () => {
+      const said = await judgeReasons(asking, { page, requirement }, given, list)
+      return rows.map((x): Row => {
+        const reason = x.judged && !x.evidence.counts ? said.get(x.evidence.id!) : undefined
+        if (!reason) return x
+        const why = reason.holds === null ? reason.why : reason.holds ? 'left out, and the reason holds' : `left out, and the reason does not hold${reason.why ? `: ${reason.why}` : ''}`
+        return { ...x, judged: reason.holds !== null, evidence: { ...x.evidence, counts: reason.holds === true, why, ...rests('the reason', given.find((g) => g.case === x.evidence.id)!.why) } }
+      })
+    }),
+  ])
+  return { answered: all.flatMap((x) => x.rows), settled: settled.flat() }
 }
 
 /** The planted mistakes, and the traps among them on their own. */
@@ -105,11 +122,11 @@ export async function countRuns(all: readonly RunExport[], options: CountOptions
       { targets, ...(why === undefined ? {} : { why }) },
     )
   }
-  const result = (judged: Record<'casesAnswered' | 'mistakesFound' | 'unsupported' | 'wrongStatements', DepthNumber>, judge: Counted['judge']): Counted => ({ format: 1, commit, at, runs: rules.runs, numbers: { ...rules.numbers, ...judged }, orders: rules.orders, judge })
+  const result = (judged: Record<'casesAnswered' | 'casesSettled' | 'mistakesFound' | 'unsupported' | 'wrongStatements', DepthNumber>, judge: Counted['judge']): Counted => ({ format: 1, commit, at, runs: rules.runs, numbers: { ...rules.numbers, ...judged }, orders: rules.orders, judge })
 
   if (!options.judge) {
     const why = 'no second model was asked'
-    return result({ casesAnswered: without('casesAnswered', why), mistakesFound: without('mistakesFound', why), unsupported: without('unsupported', why), wrongStatements: without('wrongStatements', why) }, null)
+    return result({ casesAnswered: without('casesAnswered', why), casesSettled: without('casesSettled', why), mistakesFound: without('mistakesFound', why), unsupported: without('unsupported', why), wrongStatements: without('wrongStatements', why) }, null)
   }
 
   const asking = new Asking(options.judge, options.budgetUsd)
@@ -120,7 +137,8 @@ export async function countRuns(all: readonly RunExport[], options: CountOptions
   const wrong = [...traps, ...contradicted]
   return result(
     {
-      casesAnswered: number('casesAnswered', cases),
+      casesAnswered: number('casesAnswered', cases.answered),
+      casesSettled: number('casesSettled', cases.settled),
       mistakesFound: sheets.some((s) => s !== null) ? number('mistakesFound', mistakes) : without('mistakesFound', 'there is no answer sheet for this run'),
       unsupported: number('unsupported', unsupported),
       wrongStatements: number('wrongStatements', wrong, 'count'),
@@ -130,7 +148,7 @@ export async function countRuns(all: readonly RunExport[], options: CountOptions
       usd: asking.usd,
       requests: asking.requests,
       seconds: (performance.now() - started) / 1000,
-      notJudged: [...cases, ...mistakes, ...traps, ...unsupported].filter((x) => !x.judged).length,
+      notJudged: [...cases.settled, ...mistakes, ...traps, ...unsupported].filter((x) => !x.judged).length,
     },
   )
 }

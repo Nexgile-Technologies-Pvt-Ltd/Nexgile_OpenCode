@@ -295,7 +295,7 @@ When an agent has written requirements, a second agent looks whether something i
 It is behind the switch `specs.full_depth`. While that is off nothing is looked at, and a check that is at work ends.
 
 **When.** By itself after an answer of the agent that made a new page with requirements, after each area of a long run, and after everything else that an
-agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together. A person can
+agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together, also when somebody accepts it at once. A person can
 have a page looked at with **Fill the gaps** under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
 
 **What.** Two readers go over the page, beside each other:
@@ -312,7 +312,8 @@ That happens three times at most.
 
 - On a card of the chat the new criteria stand in the text of the page. In a document they are suggestions; nothing that a person wrote is changed.
 - What no source answers is an **open question** under its requirement, with up to three ready answers and who might know. An answer writes its criterion
-  as a suggestion. Nobody is told of a question until a person asks somebody.
+  as a suggestion. Nobody is told of a question until a person asks somebody. The questions that stand open in the document already, such as those of
+  [a draft](agent-jobs.md#a-person-always-decides), are read first and not asked again.
 - When the two agents do not agree, the question says what each of them thinks.
 - What only a person can settle (a sentence that contradicts its source, a rule that stands twice) is a comment with the words of both.
 - The cases of the requirement are kept in its [list of cases](templates.md). What a person decided there stays, and is never asked again.

@@ -9,7 +9,7 @@
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType, type RaisedFlags } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { contentsPath, designDocPath, featurePath, knowledgeFilePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath, workItemPath } from '../../paths'
-import { cardSentence, isChange } from '../../new-change/change-card'
+import { cardSentence, isChange, isThere } from '../../new-change/change-card'
 import type { ChatPlace } from './answer'
 import { countsLine, structureCounts } from './structure'
 import { formatList } from '../../../format'
@@ -191,7 +191,7 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
     case 'work_items':
       return t('specs.agent.chat.proposal.create')
     case 'document':
-      if (isChange(p)) return t(p.change.existing ? 'specs.newChange.card.agreeThere' : 'specs.newChange.card.agree')
+      if (isChange(p)) return t(isThere(p) ? 'specs.newChange.card.agreeThere' : 'specs.newChange.card.agree')
       return t('specs.agent.chat.proposal.createDocument')
     case 'rename':
       return t('specs.agent.chat.proposal.renameButton')
@@ -249,7 +249,7 @@ function doneLine(p: AgentChatProposal, applied: AgentChatApplied, t: T): string
       return duplicates.length > 0 ? `${created} ${t('specs.agent.chat.proposal.duplicates', { count: duplicates.length, keys: duplicates.map((d) => d.key).join(', ') })}` : created
     }
     case 'document':
-      if (isChange(p) && p.change.existing) return t('specs.newChange.made.there', { name: p.title })
+      if (isChange(p) && isThere(p)) return t('specs.newChange.made.there', { name: p.title })
       return [t(applied.textChanged ? 'specs.agent.chat.proposal.pageCreatedOwn' : applied.withText ? 'specs.agent.chat.proposal.pageCreated' : 'specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : '', raisedLine(applied.flags, t)].filter(Boolean).join(' ')
     case 'rename':
       return t('specs.agent.chat.proposal.renamed', { title: p.title })

@@ -248,6 +248,15 @@ export function useSetFlag(key: FlagKey, orgId: string | null, store: FlagsStore
   return store.isSetOn(scope, key)
 }
 
+/** `useSetFlag` for somebody who asks for many flags: what it answers changes when an answer does. */
+export function useSetFlags(orgId: string | null, store: FlagsStore = flagsStore): (key: FlagKey) => boolean {
+  const scope: FlagScope = orgId ?? 'me'
+  const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(scope), [store, scope])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's version says when its answers changed
+  return useCallback((key: FlagKey) => store.isSetOn(scope, key), [store, scope, version])
+}
+
 /** `isPlaceOn` and `isPlaceOff` for the kind of any connection, kept fresh as `useSetFlag` keeps it. What is not opened by itself is on. */
 export function useOpenSystems(orgId: string, store: FlagsStore = flagsStore): { isOn(kind: string): boolean; isOff(kind: string): boolean } {
   const version = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)

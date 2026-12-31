@@ -104,6 +104,7 @@ import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
 import { SPECS_CONTROL_ROUTES } from './schemas/specs-controls.ts'
 import { SPECS_DEMAND_ROUTES } from './schemas/specs-demands.ts'
 import { SPECS_TOPIC_ROUTES } from './schemas/specs-topics.ts'
+import { SPECS_ONE_PAGE_ROUTES } from './schemas/specs-one-page.ts'
 import { SPECS_REQUIREMENT_CASE_ROUTES } from './schemas/specs-requirement-cases.ts'
 import { SPECS_DEPTH_ROUTES } from './schemas/specs-depth.ts'
 import { SPECS_PAGE_DEPTH_ROUTES } from './schemas/specs-page-depth.ts'
@@ -212,6 +213,7 @@ import { SPECS_THEME_ANSWER_ROUTES } from './schemas/specs-theme-answers.ts'
 import { SSO_ROUTES } from './schemas/sso.ts'
 import { TASK_START_ROUTES } from './schemas/task-starts.ts'
 import { WORKSPACE_LINE_ROUTES } from './schemas/workspace-line.ts'
+import { THREAD_MACHINE_ROUTES } from './schemas/thread-machines.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 import { ENVIRONMENT_ROUTES } from './schemas/environments.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
@@ -247,6 +249,7 @@ export const ROUTES = {
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,
   ...ENVIRONMENT_ROUTES,
+  ...THREAD_MACHINE_ROUTES,
   ...CODE_INDEX_ROUTES,
   ...CODE_REPOSITORIES_ROUTES,
   ...SPECS_ROUTES,
@@ -311,6 +314,7 @@ export const ROUTES = {
   ...SPECS_DEMAND_ROUTES,
   ...SPECS_CONTROL_ROUTES,
   ...SPECS_TOPIC_ROUTES,
+  ...SPECS_ONE_PAGE_ROUTES,
   ...SPECS_REQUIREMENT_CASE_ROUTES,
   ...SPECS_PAGE_DEPTH_ROUTES,
   ...SPECS_DEPTH_ROUTES,

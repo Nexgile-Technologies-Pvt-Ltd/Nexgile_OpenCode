@@ -40,7 +40,7 @@ import { branchesNow } from './branch-work.ts'
 import { wordsCount } from './step-models.ts'
 import { dayLimitOf, isModelBack, type RecoveryWorkEnv } from './work.ts'
 import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
-import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, setModel, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import { areaDocuments, areaPage, areasJson, continueRun, createRun, endRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, setModel, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
 import { askLines, decideLine, orderLine } from './report-decide.ts'
 import { changePage } from './report-change.ts'
 import { weighEnv, weighNow } from './report-weigh.ts'
@@ -228,7 +228,7 @@ export function recoveryHandlers(deps: AppDeps): Handlers<R> {
       ...edit,
       handle: async (ctx, { params, body }) => {
         const may = await viewer(ctx, params.projectId)
-        return change(ctx, params.projectId, (tx, sctx, actor) => approveTree(tx, sctx, actor, may, { ready: ready(ctx, params.projectId), cut: cutTree }, params.projectId, params.runId, body))
+        return change(ctx, params.projectId, (tx, sctx, actor) => approveTree(tx, sctx, actor, may, { ready: ready(ctx, params.projectId), cut: cutTree, finish: (itsTx, row, at) => endRun(deps.db, itsTx, sctx, actor, row, 'done', at) }, params.projectId, params.runId, body))
       },
     },
     'specs.recovery.work.get': {

@@ -32,7 +32,7 @@ const WAITING_BYTES = 32 * 1024 * 1024
 /** As much may wait on its way to a runner before the next message is taken. */
 const TO_RUNNER_BYTES = 4 * 1024 * 1024
 
-class Refusal extends Error {
+export class Refusal extends Error {
   constructor(
     readonly code: CallFailure,
     message: string,

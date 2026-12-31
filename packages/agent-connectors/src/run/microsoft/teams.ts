@@ -11,7 +11,7 @@ import { addressesIn, type Asks, instant, isAddress, isSameJson, sent } from '..
 import { isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import type { Show, ShownBefore, ShowParts } from '../shown.ts'
-import { listed, timeOf } from './common.ts'
+import { afterAnOrder, listed, ORDERED, timeOf } from './common.ts'
 import { calledAs, peopleWith, type User } from './people.ts'
 import { type Channel, channelIn, chatIn, isChat, numberOf, oneASecond, teamIn } from './talk-places.ts'
 import { chatWith, memberOf } from './talk-write.ts'
@@ -106,17 +106,8 @@ const listMembers: AppFunction = async (parts) => {
 /** So long a call waits for Teams. After that it says that it is still at it, and is asked again later. */
 const WAITS = [500, 1_000, 2_000, 4_000, 6_000, 8_000]
 interface Operation { status?: string; error?: { code?: string; message?: string } | null }
-/** Teams has taken an order and done nothing of it yet. */
-const ORDERED = { hasDone: () => false } as const
 const NOT_SEEN = 'Teams is at it, and how far it is could not be seen.'
-/** An order is on its way, so whatever goes wrong with a question about it, nobody knows how it ends. */
-async function afterOrder<Of>(question: () => Promise<Of>): Promise<Of> {
-  try {
-    return await question()
-  } catch {
-    throw new NotYet(NOT_SEEN)
-  }
-}
+const afterOrder = <Of>(question: () => Promise<Of>): Promise<Of> => afterAnOrder(question, NOT_SEEN)
 /** Comes back when Teams has done what it was asked for. `location`: where Graph says how far it is. `forget`: writes down that this order has come to nothing, so that the next try gives a new one. */
 async function finished(parts: FunctionParts, location: string, what: string, forget: JsonObject): Promise<void> {
   const [team, operation] = OPERATION.exec(location)!.slice(1).filter((one) => one !== undefined) as [string, string]

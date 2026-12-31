@@ -119,7 +119,7 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
           const m = /^Bearer runner-session:([0-9a-f-]{36}):([0-9a-f-]{36})$/.exec(request.headers.get('authorization') ?? '')
           if (!m) throw new ApiError('unauthenticated', 'The runner credential was refused.', { details: { reason: 'token_invalid' } })
           const [, orgId, workspaceId] = m as unknown as [string, string, string]
-          return { kind: 'runner', runnerInstanceId: instances.get(workspaceId)!, orgId, workspaceId, credentialId: `c-${workspaceId}`, credential: 'session' } satisfies RunnerPrincipal
+          return { kind: 'runner', runnerInstanceId: instances.get(workspaceId)!, orgId, workspaceId, homeWorkspaceId: workspaceId, credentialId: `c-${workspaceId}`, credential: 'session' } satisfies RunnerPrincipal
         },
       }
     },

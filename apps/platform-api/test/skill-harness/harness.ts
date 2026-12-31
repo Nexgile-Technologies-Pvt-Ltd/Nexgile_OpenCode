@@ -1302,7 +1302,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     // DPH-7: of a fixture nothing is built that no spec was finished for, so each live feature is a draft (turns.ts)
     const features = docs().filter((d) => d.kind === 'feature' && !d.retired)
     const onePageLines = switches.fullDepth && switches.tools && switches.writes ? agentChatOnePageLines({ features: features.length, drafts: features.map((d) => ({ id: d.id, title: d.title })), testCases: switches.testCases }) : []
-    const taskLines = person.newChange ? changeLines(fixture.skills.find((s) => s.skillSource === 'builtin/get-started')?.markdown ?? null, { agreed: person.newChange === 'draft', canAsk: switches.tools && switches.questions }) : []
+    const taskLines = person.newChange ? changeLines(fixture.skills.find((s) => s.skillSource === 'builtin/get-started')?.markdown ?? null, { agreed: person.newChange === 'draft', canAsk: switches.tools && switches.questions, onePage: switches.fullDepth === true }) : []
     const prompts = area?.prompts ?? agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
@@ -1570,17 +1570,27 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   /** HLP-2: the one card of a new change (propose.ts `changeProposal`): it writes nothing, so it needs no writing rules. */
   function proposeChange(turn: SkillTurn, input: Record<string, unknown>): unknown {
     const { existing } = input.change as NonNullable<SpecsMcpToolInput<'propose_document'>['change']>
-    if (input.type !== 'spec') throw new Refusal('invalid_input', 'type: a new change is a spec.')
+    if (input.type !== 'spec' && !(input.type === 'feature' && switches.fullDepth)) throw new Refusal('invalid_input', 'type: a new change is a spec.')
     if (String(input.markdown).trim()) throw new Refusal('invalid_input', 'markdown: leave it empty. The person agrees to the card first, and you write the draft after that.')
+    // DPH-7: the features of a fixture are drafts, and each has one page
+    const features = switches.fullDepth ? docs().flatMap((d) => (d.kind === 'feature' && !d.spec ? [{ id: d.id, slug: d.name ?? '', title: d.title }] : [])) : []
+    const isFeature = input.type === 'feature'
     const specs = docs().flatMap((d) => (d.spec ? [{ id: d.spec.id, slug: d.spec.slug, title: d.spec.title }] : []))
+    const drafted = features.find((f) => f.slug === input.parent)
+    if (!isFeature && drafted && input.specType !== 'bugfix') throw new Refusal('invalid_input', `parent: "${drafted.title}" is a feature. Nothing of it is built yet, so offer its page: type "feature" and change.existing "${drafted.slug}".`)
+    if (existing !== undefined && isFeature) {
+      if (!may('document.suggest')) throw new Refusal('forbidden', "The person's role in this project does not allow them to suggest changes.")
+      if (!features.some((f) => f.slug === existing || f.id === existing)) throw new Refusal('not_found', `change.existing: this project has no feature "${existing}".`)
+      return propose(turn, 'propose_document', input, 'document')
+    }
     if (existing !== undefined) {
       if (!may('document.suggest')) throw new Refusal('forbidden', "The person's role in this project does not allow them to suggest changes.")
       if (!specs.some((s) => s.slug === existing)) throw new Refusal('not_found', `change.existing: this project has no spec "${existing}".`)
       return propose(turn, 'propose_document', input, 'document')
     }
     if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
-    const same = nearlySame(specs, String(input.title))
-    if (same) throw new Refusal('invalid_input', `title: the project has the spec "${same.title}" (${same.slug}) already.`)
+    const same = nearlySame([...specs, ...features], String(input.title))
+    if (same) throw new Refusal('invalid_input', `title: the project has the ${features.includes(same) ? 'feature' : 'spec'} "${same.title}" (${same.slug}) already.`)
     return propose(turn, 'propose_document', input, 'document')
   }
 

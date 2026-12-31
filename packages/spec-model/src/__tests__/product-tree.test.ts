@@ -1,7 +1,7 @@
 /** WHL-2: the tree of a product: its order and codes, each change with what it refuses, what no change may ever break, and the estimate. */
 import { describe, expect, test } from 'bun:test'
 import { ID_PREFIX_REGEX } from '../requirement-ids.ts'
-import { ASSUMED_TREE_RATES, branchOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, partsOf, requirementsOf, TREE_MODEL_FACTORS, treeCount, treeEstimate, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
+import { ASSUMED_TREE_RATES, branchOf, builtOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, isToWrite, partsOf, requirementsOf, TREE_MODEL_FACTORS, treeCount, treeEstimate, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
 
 let ids = 0
 const newId = () => `f${String(++ids).padStart(4, '0')}`
@@ -306,6 +306,45 @@ describe('the first release and what comes later', () => {
   })
 })
 
+describe('WHL-7: what is built of the pages of the project', () => {
+  const lacks = { kind: 'differs' as const, short: 'no download', text: 'The page asks for a download.', notBuilt: true as const }
+  const paged = (...names: string[]) => (tree: ProductFeature[]) => tree.map((f) => (names.includes(f.name) ? { ...f, documentId: f.id } : f))
+  const states = (tree: ProductFeature[]) => {
+    const built = builtOf(tree)
+    return Object.fromEntries(tree.flatMap((f) => (built.has(f.id) ? [[f.name, built.get(f.id)]] : [])))
+  }
+  const PLAN = [
+    { name: 'Invoices', files: 0, parts: [{ name: 'Approving', files: 4 }, { name: 'Paying', files: 0 }] },
+    { name: 'Suppliers', files: 0, parts: [{ name: 'Their addresses', files: 2 }] },
+    { name: 'Reminders', files: 0 },
+    { name: 'Reports', files: 7, differences: [lacks] },
+    { name: 'Search', files: 3, differences: [{ kind: 'differs' as const, short: 'two values', text: 'The page says 10, the code 20.' }] },
+    { name: 'Only in the code', files: 9 },
+  ]
+  test('a page with code, one without, and one of which something was not found; what has no page is not in it', () => {
+    expect(states(paged('Invoices', 'Approving', 'Paying', 'Suppliers', 'Their addresses', 'Reminders', 'Reports', 'Search')(shop(PLAN)))).toEqual({
+      // one of its parts is not built
+      Invoices: 'partly',
+      Approving: 'built',
+      Paying: 'not_built',
+      // a heading whose parts are all built
+      Suppliers: 'built',
+      'Their addresses': 'built',
+      Reminders: 'not_built',
+      Reports: 'partly',
+      // it does something else, and it does it
+      Search: 'built',
+    })
+  })
+  test('parts without a page say that something of the page above is there; a part that is left out says nothing', () => {
+    expect(states(paged('Suppliers')(shop(PLAN)))).toEqual({ Suppliers: 'built' })
+    const tree = paged('Invoices', 'Approving', 'Paying')(shop(PLAN))
+    expect(states(make(tree, { do: 'leave_out', ...of(tree, 'Paying') }))).toEqual({ Invoices: 'built', Approving: 'built' })
+    expect(states(make(tree, { do: 'leave_out', ...of(tree, 'Approving') }))).toEqual({ Invoices: 'not_built', Paying: 'not_built' })
+    expect(states(shop(PLAN))).toEqual({})
+  })
+})
+
 describe('every file counts once', () => {
   const beside = { leftOut: [{ files: 100 }, { files: 7 }], shared: [{ files: 40 }] }
   test('in a feature, in a part that several use, or left out, whoever left it out', () => {
@@ -357,6 +396,16 @@ describe('what it will be', () => {
     expect(treeEstimate(out, o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
     expect(treeEstimate(tree.map((f) => ({ ...f, approvedAt: '2027-01-01T00:00:00.000Z' })), o).pages).toBe(0)
     expect(treeEstimate(tree, { ...o, model: 'quick' }).highUsd).toBeLessThan(treeEstimate(tree, { ...o, model: 'recommended' }).highUsd)
+  })
+  test('WHL-7: nobody writes a page that the project has: it is not counted and costs nothing', () => {
+    const tree = shop()
+    const paged = tree.map((f) => (f.name === 'Returns' ? { ...f, documentId: 'd1' } : f))
+    const [all, less] = [treeEstimate(tree, o), treeEstimate(paged, o)]
+    expect(less.pages).toBe(all.pages - 1)
+    expect(less.requirements).toBe(all.requirements - requirementsOf(named(tree, 'Returns')))
+    expect(less.highUsd).toBeLessThan(all.highUsd)
+    expect(treeEstimate(tree.map((f) => ({ ...f, documentId: f.id })), o)).toEqual({ pages: 0, requirements: 0, criteria: 0, designs: 0, minutes: 0, lowUsd: 0, highUsd: 0 })
+    expect(paged.filter(isToWrite)).toHaveLength(tree.length - 1)
   })
   test('which families a budget holds', () => {
     const tree = shop()

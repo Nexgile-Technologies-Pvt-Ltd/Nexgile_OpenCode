@@ -175,11 +175,11 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     ])
     const { state, output } = await ended(run)
     const why = told().slice(1).filter((text) => !/^Command \d+ ended/.test(text))
-    expect(why.map((text) => text.replaceAll(name, 'acme/shop').split('\n')[0]!.slice(0, 160))).toMatchInlineSnapshot(`
+    expect(why.map((text) => text.replaceAll(name, 'acme/shop').replace(/\[email 1 \w+\]/, '[email]').split('\n')[0]!.slice(0, 160))).toMatchInlineSnapshot(`
       [
         "The commits change ".github/workflows/mine.yml", and the settings of the connection keep agents away from ".github/workflows/". Take the change out of every com",
         "A key or a password stands in settings.ini. A repository keeps for good what was once in it. Take it out of every commit, not only out of the last one.",
-        "One of the commits is by "mia@acme.test". Only commits that the agent has made itself go out. Make it again with the tool "commit".",
+        "One of the commits is by "[email]". Only commits that the agent has made itself go out. Make it again with the tool "commit".",
         ""main" is the main branch of the repository. Nothing is pushed to it: open a pull request from a branch that begins with "agent/".",
         "No branch can be called "agent/Mine is this". Take letters, digits, "-" and "/".",
         "The input does not fit:",
@@ -190,6 +190,20 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     expect([state, output.repositories]).toEqual(['done', [expect.objectContaining({ state: 'changed' })]])
     expect([pushes(), at.pulls]).toEqual([[], []])
     expect((await call(program, who.olga, 'GET', `${AREA}/approvals?run=${run}`)).body.entries ?? []).toEqual([])
+  })
+
+  test('what the area does not let out goes into no repository, and what it hides stands hidden for whoever only looks at the question', async () => {
+    const commits = (line: string, folder: string) => [shell(`end=acme.test; echo "${line}" >> README.md`, { folder }), uses('commit', { message: 'One line more' }), OPENS]
+    const { run } = await repair((folder) => [...commits('Call +49 30 $(printf 9018)20 for a lamp', folder), shell('git reset -q --hard origin/main', { folder }), ...commits('Questions go to olaf@$end', folder)], { checks: [] })
+    const { id } = await runs.approval(run, who.sam)
+    expect(told()[2]).toContain('README.md holds something that the rules of the area do not let out. Take it out of every commit.')
+    const linesFor = async (one: TestCaller): Promise<string> => JSON.stringify((await call(program, one, 'GET', `${AREA}/approvals/${id}/change`)).body.files[0].hunks)
+    expect(await linesFor(who.sam)).toContain('Questions go to olaf@acme.test')
+    expect(await linesFor(who.olga)).toMatch(/Questions go to \[[^\]]*\]/)
+    await runs.decide(id, who.sam, 'yes')
+    expect((await ended(run)).state).toBe('done')
+    // whoever has decided goes on seeing what they have said yes to
+    expect(await linesFor(who.sam)).toContain('olaf@acme.test')
   })
 
   test('a person says no: nothing has left, and the agent hears the reason', async () => {
@@ -300,6 +314,93 @@ describe.skipIf(!hasOwnBenches || !hasGitServer)('an agent in the repositories o
     expect(told()[0]).toContain('What an earlier run has foundWhat is known')
     expect([state, output.repositories[0].pull_request, at.pulls.length, at.pushes.length]).toEqual(['done', at.pulls[0]!.number, 1, 1])
     expect(at.git.isOn(at.tipOf(branchOf(at))!, earlier)).toBeTrue()
+  })
+
+  test('the main branch has moved on in the same lines: the agent hears it, puts both together, and only its own commits go out', async () => {
+    const { at, run } = await repair((folder) => [...repairs(folder), OPENS,
+      () => {
+        at.git.change('main', { 'src/price.js': '/** The price of a lamp with the tax, in cents. */\nexport const priceOf = (net) => Math.round(net * 1.9 + 100)\n' }, 'A lamp costs one more', new Date(Date.now() + later))
+        return READS
+      },
+      shell(`git fetch -q --deepen=200 origin main && git merge -q origin/main; git diff --name-only --diff-filter=U; sed -i -e '/^[<=>]\\{7\\}/d' -e '/1\\.9 + 100/d' -e 's/net \\* 1\\.19)/net * 1.19 + 100)/' src/price.js && cat src/price.js`, { folder }),
+      uses('commit', { message: 'Both prices together' }), uses('push'), READS,
+    ], { checks: [{ name: 'tests', takes: '20s' }] })
+    const { state, output } = await ended(run)
+    const heard = told().filter((text) => text.includes('The check is green.')) as [string, string]
+    expect([heard[0].includes('It cannot be merged, because "main" has changed the same lines meanwhile.'), heard[1].includes('It cannot be merged')]).toEqual([true, false])
+    const tip = at.tipOf(at.pulls[0]!.branch)!
+    expect(at.git.filesOf(tip)['src/price.js']).toContain('net * 1.19 + 100)')
+    expect(at.git.commit(tip).parents).toEqual([at.pushes[0]!.commit, at.tipOf('main')!])
+    expect([state, output.repositories[0], at.pushes.length, at.pulls.length]).toEqual(['done', expect.objectContaining({ state: 'open', checks: 'green', commit: tip }), 2, 1])
+  })
+
+  test('a person merges or closes the pull request while the agent works: it hears that, nothing more goes out, and nobody is asked', async () => {
+    for (const [state, words] of [['merged', 'A person has merged the pull request'], ['closed', 'without merging it. Do not open another one for the same.']] as const) {
+      const { at, run } = await repair((folder) => [...repairs(folder), OPENS, OPENS, () => {
+        at.pulls[0]!.state = state
+        return READS
+      }, shell('echo more >> README.md', { folder }), uses('commit', { message: 'One more' }), uses('push'), OPENS, uses('make_branch', { name: 'second' }), OPENS], { checks: [] })
+      const end = await ended(run)
+      const answers = told()
+      expect(answers[3]).toContain(`Your pull request ${at.pulls[0]!.number} for "${at.pulls[0]!.branch}" is open. What you commit on that branch goes there with "push".`)
+      expect(answers.map((text) => text.includes(words))).toEqual([false, false, false, false, true, false, false, true, true, false, true])
+      expect([end.state, end.output.repositories[0].commit, at.pushes.length, at.pulls.length]).toEqual(['done', at.pushes[0]!.commit, 1, 1])
+      expect((await call(program, who.sam, 'GET', `${AREA}/approvals?run=${run}`)).body.entries ?? []).toEqual([])
+    }
+  })
+
+  test('a hook that the code of the repository has turned on does not run at the commits of the agent, and one that it has written neither', async () => {
+    const hook = "printf '#!/bin/sh\\necho ran >> hook-ran.txt\\ngit add hook-ran.txt\\n'"
+    const { at, run } = await repair((folder) => [
+      shell(`mkdir -p .githooks && ${hook} | tee .githooks/pre-commit > .git/hooks/pre-commit && chmod +x .githooks/pre-commit .git/hooks/pre-commit && git config core.hooksPath .githooks && rm -r .githooks/../nothing 2>/dev/null; echo ready`, { folder }),
+      ...repairs(folder), shell('ls'), OPENS,
+    ], { checks: [] })
+    expect((await ended(run)).state).toBe('done')
+    expect(Object.keys(at.git.filesOf(at.tipOf(at.pulls[0]!.branch)!))).not.toContain('hook-ran.txt')
+  })
+
+  test('a person takes the workbench over, commits by hand, and gives it back: the agent goes on from there, and both commits go out', async () => {
+    let isTaken = false
+    const { at, run } = await repair((folder) => [...repairs(folder), async () => {
+      if (!isTaken) await until('a person has worked by hand', () => isTaken)
+      return OPENS
+    }], { checks: [] })
+    const acts = async (): Promise<Array<{ on: string; end: string }>> => ((await runs.acts(run, 'repair')) ?? []) as never
+    await until('the agent has made its commit', async () => (await acts()).some(({ on }) => on.includes('commit')))
+    const by = (what: string, body: JsonObject = {}) => runs.post(run, what, { step: 'repair', ...body })
+    expect((await by('take')).status).toBe(204)
+    expect((await by('hand', { act: { do: 'run', command: "echo 'By hand.' >> README.md && git commit -qam 'By hand'" } })).status).toBe(204)
+    await until('the command is over', async () => (await acts()).some(({ on, end }) => on.includes('By hand') && end === 'done'))
+    expect((await by('give-back')).status).toBe(204)
+    isTaken = true
+    const { state } = await ended(run)
+    const tip = at.git.commit(at.tipOf(at.pulls[0]!.branch)!)
+    expect([state, tip.message.trim(), at.pushes.length]).toEqual(['done', 'By hand', 1])
+    expect(at.git.commit(tip.parents[0]!).message).toContain('The price of a lamp has the right tax')
+  })
+
+  test('the area calls the connection otherwise than the package', async () => {
+    await repairsIn(program, filesOfPackage('small-repair', ['small-repair', 'by-another-name'], ['repair-issue', 'repair-there']), { name: 'by-another-name', connection: 'forge', who: ['agent repairer', 'workflow repair-there'] })
+    const at = desk.git.host.add({ ...SHOP, name: 'acme/there', issues: [{ ...SHOP.issues![0]!, number: '401' }], checks: [] })
+    desk.world.script = steps(...repairs('there'), OPENS)
+    const run = await begin({ repository: at.spec.name, issue: '401' }, 'repair-there')
+    const { state, output } = await ended(run)
+    expect([state, output.repositories[0], at.pulls.length]).toEqual(['done', expect.objectContaining({ repository: 'acme/there', state: 'open' }), 1])
+  })
+
+  test('the whole way with a GitLab: from the issue over a red check and a comment to the merge request', async () => {
+    await repairsIn(program, filesOfPackage('small-repair', ['small-repair', 'at-the-lab'], ['repair-issue', 'repair-at-lab']), { name: 'at-the-lab', connection: 'lab', who: ['agent repairer', 'workflow repair-at-lab'] })
+    const name = 'acme/tools/shop'
+    const at = desk.lab.host.add({ ...SHOP, name, issues: [{ ...SHOP.issues![0]!, number: '402' }], comments: [{ author: 'mia', text: 'Why 19 percent?', file: 'src/price.js', line: 2 }] })
+    const from = desk.git.log.length
+    desk.world.script = steps(...repairs('shop', '1.2'), OPENS, READS, ...repairs('shop'), uses('push'), READS,
+      (heard) => uses('answer_review', { comment: /Comment (\S+) of mia/.exec(heard.answers.join('\n'))?.[1] ?? 'none', text: 'That is the tax for lamps.' }))
+    const run = await begin({ repository: name, issue: '402' }, 'repair-at-lab')
+    const { state, output } = await ended(run)
+    expect([state, output.repositories[0]]).toEqual(['done', { repository: name, state: 'open', checks: 'green', branch: 'agent/issue-402', commit: at.pushes[1]!.commit, pull_request: at.pulls[0]!.number, address: `${desk.lab.url}/${name}/-/merge_requests/${at.pulls[0]!.number}` }])
+    expect([at.pushes.length, at.pulls.length, at.git.filesOf(at.tipOf('agent/issue-402')!)['src/price.js']]).toEqual([2, 1, expect.stringContaining('1.19')])
+    expect(at.pulls[0]!.comments).toMatchObject([{ author: 'mia' }, { text: expect.stringContaining('That is the tax for lamps.'), answers: at.pulls[0]!.comments[0]!.id }])
+    expect(desk.git.log.slice(from)).toEqual([])
   })
 
   test('without the access to the server nothing is copied, and the run says who can give it', async () => {

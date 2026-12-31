@@ -5,7 +5,7 @@ import { CHANGE_SENTENCES, PAGES_OF_THE_SHOP } from '../../../../../../packages/
 import { matchSpecsRoute, startChangePath } from '../../paths'
 import { seesNewChange } from '../../permissions'
 import { ALLOWED, en } from '../../__tests__/fixtures'
-import { agreedOf, cardSentence, valuesOf, type ChangeProposal } from '../change-card'
+import { agreedOf, cardSentence, isThere, valuesOf, type ChangeProposal } from '../change-card'
 import { handOverChange, takeHandedOver } from '../hand-over'
 import { asQuestion, begunChange, CHANGE_TEXT_MAX, changeViewOf, keepWords, ownPage, pageThere, readKept, saidLast, startOfForm, stateKey } from '../new-change'
 
@@ -113,6 +113,29 @@ describe('the card', () => {
   test('keeps design first when only the name changes', () => {
     const designFirst = card({ flow: 'design-first' })
     expect(agreedOf(designFirst, { ...valuesOf(designFirst), title: 'Baskets' })).toMatchObject({ flow: 'design-first' })
+  })
+})
+
+describe('the card of a feature, where each has one page (DPH-7)', () => {
+  const feature = (change: Partial<ChangeProposal> = {}) => card({ documentType: 'feature', name: 'saved-basket', specType: null, flow: null, folder: undefined as never, ...change })
+  const there = feature({ change: { why: 'x', template: null, existing: null, page: { documentId: ID(5), name: 'saved-basket' } } })
+  const says = (one: ChangeProposal, change = {}) => cardSentence(one, en, { ...valuesOf(one, ['Basket']), ...change })
+  test('says that a page is made for it, or that it has one', () => {
+    expect(says(feature())).toBe('I would make a page for a new feature: Saved basket.')
+    expect(says(feature(), { title: 'Baskets' })).toBe('I would make a page for a new feature: Baskets.')
+    expect(says(there)).toBe('The feature has a page already: Saved basket. Nothing of it is built yet, so I would write this into that page.')
+    expect([isThere(feature()), isThere(there), isThere(card())]).toEqual([false, true, false])
+  })
+  test('only its name goes back, never a folder', () => {
+    expect(agreedOf(feature(), valuesOf(feature(), ['Basket']))).toBeUndefined()
+    const changed = agreedOf(feature(), { ...valuesOf(feature(), ['Basket']), title: 'Baskets' })
+    expect(changed).toEqual({ title: 'Baskets', specType: 'feature', flow: null, folder: null, template: null })
+    expect(ApplyAgentChatProposalBody.safeParse({ proposalId: 'p1', change: changed }).success).toBe(true)
+  })
+  test('a change of a feature stands under that feature, wherever the person began', () => {
+    const change = card({ folder: undefined as never, feature: { id: ID(6), name: 'checkout', title: 'Checkout' } })
+    expect(cardSentence(change, en, valuesOf(change, ['Basket']))).toBe('I would make a new page of requirements: Saved basket.')
+    expect(agreedOf(change, valuesOf(change, ['Basket']))).toBeUndefined()
   })
 })
 

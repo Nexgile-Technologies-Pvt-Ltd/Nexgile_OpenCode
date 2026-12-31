@@ -24,6 +24,7 @@ export interface HostedCopiesOptions {
 
 export class HostedVolumeCopies implements VolumeCopies {
   readonly neededUntil = 'started'
+  readonly copiesBlocks = true
 
   constructor(private readonly o: HostedCopiesOptions) {}
 

@@ -10,7 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { MODEL_WORDS, type AiModelDetails, type LongWorkStep, type ModelBehindWord, type ModelWord, type RecoveryEstimate, type RecoveryTree, type RecoveryTreeFactors } from '@nexgile/platform-client'
 import { orgConnectionTakesModelDetails } from '@nexgile/shared/config/org-ai-connections'
-import { ASSUMED_TREE_RATES, requirementsOf, TREE_MODEL_FACTORS } from '@nexgile/spec-model/product-tree'
+import { ASSUMED_TREE_RATES, isToWrite, requirementsOf, TREE_MODEL_FACTORS } from '@nexgile/spec-model/product-tree'
 import { chatModelsOf } from '../../modules/ai-settings/cowork-models.ts'
 import { chosenWords, isSame, offerOf } from '../../modules/ai-settings/model-words.ts'
 import { agentWorkspaceOf } from '../agent-jobs/readiness.ts'
@@ -252,6 +252,6 @@ export async function treeRunEstimate(tx: OrgTx, run: RunRow, open: number, at: 
   const { rates, branches } = await ratesOfRun(tx, run, at, costs)
   const going = branches.filter((b) => b.state === 'waiting' || b.state === 'running')
   const asks = going.length === 0 && (run.state === 'planned' || run.pause === 'part')
-  const left = asks ? (await readFeatures(tx, run.id)).filter((f) => f.state === 'in' && f.approvedAt === null).map((f) => ({ requirements: requirementsOf(f), usd: 0 })) : going
+  const left = asks ? (await readFeatures(tx, run.id)).filter(isToWrite).map((f) => ({ requirements: requirementsOf(f), usd: 0 })) : going
   return (word) => runEstimate(rates, { spentUsd: run.spentUsd, word, left, open, branches: branches.length - going.length })
 }

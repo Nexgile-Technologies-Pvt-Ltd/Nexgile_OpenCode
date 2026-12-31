@@ -548,6 +548,91 @@ describe('waiting for the platform', () => {
   })
 })
 
+describe('the second agent that looks whether a page is complete (DPH-5)', () => {
+  const MORE = '\n2. IF no order fits THEN THE system SHALL ask an accountant.'
+  const looks = (result: RunResult) => exportOf(result, 'page').requests.filter((r) => r.id.startsWith('check:'))
+
+  test('is waited for before the page is taken over, and what it cost and took is a request of its own', async () => {
+    it.answers.push({ ...PAGE, look: { adds: MORE, usd: 0.05, seconds: 70 } })
+    const result = await run(['page'])
+    expect(exportOf(result, 'page').pages.map((p) => p.markdown)).toEqual([REQUIREMENTS + MORE])
+    expect(looks(result)).toMatchObject([{ what: 'Look whether 1 requirements are complete', ended: 'written', why: null, code: null, usd: 0.05, seconds: 70 }])
+    expect(it.calls.lastIndexOf('specs.depthCheck.get')).toBeLessThan(it.calls.indexOf('specs.agentChats.apply'))
+    expect(countByRules([exportOf(result, 'page')]).numbers).toMatchObject({ criteria: { value: 2 }, requestsWithoutResult: { value: 0 }, cost: { value: 0.25 } })
+  })
+
+  test('finds nothing: the page is as it was, and that is no request without a result', async () => {
+    it.answers.push({ ...PAGE, look: { usd: 0.02 } })
+    const result = await run(['page'])
+    expect(looks(result)).toMatchObject([{ ended: 'answered', usd: 0.02 }])
+    expect(countByRules([exportOf(result, 'page')]).numbers.requestsWithoutResult.value).toBe(0)
+  })
+
+  test.each([
+    ['cost_limit', 'stopped', wordsOf('specs.depthCheck.ended.cost_limit')],
+    ['not_answered', 'failed', wordsOf('specs.depthCheck.ended.not_answered')],
+  ] as const)('ends early with %s: the page is taken over all the same, and the run says why', async (reason, ended, why) => {
+    it.answers.push({ ...PAGE, look: { ends: 'failed', reason, notLooked: 4 } })
+    const result = await run(['page'])
+    expect(result.run.parts.page!.state).toBe('finished')
+    expect(looks(result)).toMatchObject([{ ended, code: reason, why }])
+    expect(exportOf(result, 'page').pages.map((p) => p.markdown)).toEqual([REQUIREMENTS])
+  })
+
+  test('is stopped when the money is gone, and the part says so', async () => {
+    it.before = (id) => {
+      if (id === 'specs.depthCheck.get') it.usd += 1
+    }
+    it.answers.push({ ...PAGE, look: { looks: 50 } })
+    const result = await run(['page'], { budgetUsd: 2 })
+    expect(count('specs.depthCheck.stop')).toBe(1)
+    expect(result.run.parts.page).toMatchObject({ state: 'stopped', why: 'The budget of $2.00 is used up' })
+    expect(looks(result)).toMatchObject([{ ended: 'stopped', code: 'canceled' }])
+  })
+
+  test('looks at what a meeting changed before it is accepted, once', async () => {
+    it.answers.push(...GET_STARTED)
+    it.meeting = { stops: 0, points: [{ id: 'm1', text: '1. WHEN an invoice is above 5,000 THEN THE system SHALL ask two people.', ticked: true, page: 'Matching' }] }
+    await run(['new'])
+    it.pages.find((p) => p.title === 'Matching')!.look = { adds: MORE, usd: 0.03 }
+    const result = await run(['change'])
+    const { pages, requests } = exportOf(result, 'change')
+    expect(pages.find((p) => p.name === 'Matching')!.markdown).toContain(MORE.trim())
+    expect(requests.filter((r) => r.id.startsWith('check:'))).toMatchObject([{ ended: 'written', usd: 0.03 }])
+  })
+
+  test('with the switch off nobody looks, and nobody waits for it', async () => {
+    it.answers.push(PAGE)
+    await run(['page'], { switches: [] })
+    expect(it.calls.filter((c) => c.startsWith('specs.depthCheck.'))).toEqual([])
+    expect(it.now - Date.parse('2026-12-30T12:00:00Z')).toBeLessThan(30_000)
+  })
+
+  test('what it asks is a question of its page, a difference stays a comment, and what is not needed has its reason', async () => {
+    it.page({
+      title: 'Matching', kind: 'requirements', spec: 'spec-1', markdown: REQUIREMENTS,
+      threads: [
+        { id: 't-1', kind: 'missing', body: 'Who may match by hand?', quote: null, byAgent: true, asks: { says: 'No source says it.', answers: ['Accountants', 'Everybody'] } },
+        { id: 't-2', kind: 'missing', body: 'How long is it kept?', quote: null, byAgent: true, asks: { says: '', answers: [] } },
+        { id: 't-3', kind: 'missing', body: 'The handbook names a second step.', quote: null, byAgent: true, asks: { says: 'handbook.md', answers: [] } },
+        { id: 't-4', kind: 'contradicts', body: 'Is it 5,000 or 1,000?', quote: null, byAgent: true, asks: { says: 'brief.md: 1,000', answers: ['5,000', '1,000'] } },
+        { id: 't-5', kind: 'missing', body: 'Is this right?', quote: null, byAgent: false },
+      ],
+      cases: [{ title: 'Match', cases: [
+        { caseId: 'empty', state: 'not_needed', reason: 'An invoice always names something.' },
+        { caseId: 'limits', state: 'answered', reason: null },
+        { caseId: 'done_twice', state: 'not_needed', reason: 'It was so before the text changed.', isOutdated: true },
+      ] }],
+    })
+    it.answers.push({ pages: [{ title: 'Limits', kind: 'design', markdown: '# Limits' }] })
+    const { questions, comments, pages } = exportOf(await run(['page']), 'page')
+    const page = pages.find((p) => p.name === 'Matching')!
+    expect(questions).toEqual([{ id: 't-1', page: page.id, text: 'Who may match by hand?\nNo source says it.\nAccountants\nEverybody' }, { id: 't-2', page: page.id, text: 'How long is it kept?' }])
+    expect(comments.map((c) => c.id)).toEqual(['t-3', 't-4', 't-5'])
+    expect(page.leftOut).toEqual([{ requirement: 'Match', case: 'empty', why: 'An invoice always names something.' }])
+  })
+})
+
 describe('the export', () => {
   test('of a project equals the fixed file', async () => {
     it.boxes = [{ id: 'web', name: 'Web app', kind: 'app', parent: null, line: 'What people see', state: 'described' }, { id: 'api', name: 'API', kind: 'service', parent: null, line: null, state: 'described' }]
@@ -580,7 +665,7 @@ describe('the export', () => {
   })
 
   const EMPTY = { format: 1, commit: 'abc1234', at: '', product: 'invoice', part: 'page', model: '', switches: [], questions: [], comments: [], requests: [], errors: [], material: [], seconds: 0, usd: 0 } satisfies Omit<RunExport, 'pages'>
-  const pageOf = (id: string, name: string, markdown: string) => ({ id, name, kind: 'feature', path: [], markdown, sources: [], starter: false })
+  const pageOf = (id: string, name: string, markdown: string) => ({ id, name, kind: 'feature', path: [], markdown, sources: [], leftOut: [], starter: false })
 
   test('a page with 200 criteria and a page without any come back as they were, also under the same name', () => {
     const many = `### Requirement 1: All\n\n${Array.from({ length: 200 }, (_, i) => `${i + 1}. WHEN case ${i + 1} happens THEN THE system SHALL say ${i + 1}.`).join('\n')}`

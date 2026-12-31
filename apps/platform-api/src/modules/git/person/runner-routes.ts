@@ -7,7 +7,7 @@
  * POST /internal/v1/runner/person-git/pull   runner.personGitPull   120 an hour per runner instance
  *
  * The workspace and the organisation come from the runner's credential, never from the request. The person whom it names counts only
- * while they are in the workspace (workspace.ts). No answer and no log line holds what a person allowed at a Git server.
+ * while they are in the workspace (workspace.ts); the machine of a thread (MCH-1) is the workspace's. No answer and no log line holds what a person allowed at a Git server.
  *
  * A no has `details.reason`: `not_here` (404), `account_needed` with `details.needs` (409), `host_refused` (409) or `host_away` (503).
  * Its message is for the person who reads the thread.
@@ -37,7 +37,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
   const workerOf = (ctx: RequestContext, userId: string): Worker => {
     const p = runnerPrincipal(ctx)
     ctx.responseHeaders.set('Cache-Control', 'no-store')
-    return { orgId: p.orgId, workspaceId: p.workspaceId, userId: userId.toLowerCase() }
+    return { orgId: p.orgId, workspaceId: p.homeWorkspaceId, userId: userId.toLowerCase() }
   }
   const placeOf = async (who: Worker, repositoryId: string): Promise<PersonRepository> => {
     const repository = await db.withOrg(who.orgId, (tx) => repositoryFor(people, tx, who, repositoryId.toLowerCase(), deps.now()), { userId: who.userId, name: 'git.person.runner_place' })
@@ -61,7 +61,7 @@ export function personGitRunnerHandlers(deps: AppDeps): {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const userId = body.userId?.toLowerCase() ?? null
         const reachable = (url: string) => deps.runners.provider?.reachableFromRunner(url) ?? url
-        return db.withOrg(p.orgId, (tx) => personGitOf({ config: deps.config, people, now: deps.now(), reachable }, tx, p.workspaceId, userId), { ...(userId ? { userId } : {}), name: 'git.person.runner' })
+        return db.withOrg(p.orgId, (tx) => personGitOf({ config: deps.config, people, now: deps.now(), reachable }, tx, p.homeWorkspaceId, userId), { ...(userId ? { userId } : {}), name: 'git.person.runner' })
       },
     },
     'runner.personGitPush': {

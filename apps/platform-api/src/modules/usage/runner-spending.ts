@@ -94,6 +94,7 @@ export const SPENDING: SpendingTable = {
   'thread-machines': {
     'machine:hold': null,
     'machine:release': null,
+    'machine:load': null,
   },
   // The build runs the commands of the environment, and no agent
   environments: {

@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_WORK_KINDS, AGENT_WORK_STATES, type AgentsAtWork, type AgentWork, type AgentWorkKind, type ProjectBegin, type ProjectOpened, type ProjectOpenedDocument, type ProjectOpenedWorkItem } from '@nexgile/platform-client'
 import { AgentsAtWorkView, type AgentsAtWorkProps } from '../home/AgentsAtWork'
-import { belowWords, idleWords, knownWork, nextTimeWords, partsText, recordingTime, retryHref, sideWords, waitWords, workHref, workParts, WORK_KIND_KEYS } from '../home/agents-at-work'
+import { belowWords, idleWords, knownWork, nextTimeWords, partsText, recordingTime, retryHref, sideWords, waitWords, workHref, workParts, writtenShare, WORK_KIND_KEYS } from '../home/agents-at-work'
 import { beginEntries, type BeginOf } from '../home/begin'
 import { GoOnView, type GoOnViewProps } from '../home/GoOn'
 import { GO_ON_SHOWN, goOnEntries } from '../home/opened'
@@ -70,6 +70,20 @@ describe('the words of a line', () => {
     expect(steps(WORK.cloud_run, ['starting', 'plan', 'build', 'check', 'tests', 'try', 'pull_request'])).toEqual(['starting', 'reading', 'building', 'a second agent checks', 'testing', 'trying it out', 'opening the pull request'])
     expect(steps(WORK.chat_answer, ['read', 'search', 'code', 'write', 'ask', 'other'])).toEqual(['reading', 'searching', 'reading the code', 'writing', 'asking', '18 min'])
     expect(steps(WORK.recovery_run, ['planning', 'working'])).toEqual(['planning', '18 min'])
+  })
+
+  test('WHL-4: a run that writes, in features and helpers; its bar only while it goes on and the end is known', () => {
+    const run = (writing: { written: number; all: number | null; helpers: number }, over: Partial<Of<'recovery_run'>> = {}) => ({ ...WORK.recovery_run, writing, ...over })
+    const now = run({ written: 14, all: 23, helpers: 6 })
+    expect([said(now), side(now), below(now), writtenShare(now)]).toEqual(['Writing the specification of the product', '14 of 23 features, 18 min', '6 helpers are at work. What is written can be read already.', 61])
+    const first = run({ written: 0, all: 1, helpers: 1 })
+    expect([side(first), below(first), writtenShare(first)]).toEqual(['0 of 1 feature, 18 min', '1 helper is at work.', 0])
+    const open = run({ written: 1204, all: null, helpers: 0 })
+    expect([side(open), below(open), writtenShare(open)]).toEqual(['1,204 features, 18 min', null, null])
+    const stands = run({ written: 14, all: 23, helpers: 0 }, { state: 'needs_you', waitsFor: 'person' })
+    expect([below(stands), writtenShare(stands)]).toEqual([null, 61])
+    const failed = run({ written: 14, all: 23, helpers: 0 }, { state: 'failed', errorCode: 'internal' })
+    expect([side(failed), writtenShare(failed), writtenShare(WORK.recovery_run), writtenShare(WORK.chat_answer)]).toEqual(['failed 18 minutes ago', null, null, null])
   })
 
   test('what a cloud run waits for', () => {

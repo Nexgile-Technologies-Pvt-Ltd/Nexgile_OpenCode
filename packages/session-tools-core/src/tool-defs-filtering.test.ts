@@ -182,7 +182,10 @@ describe('session tool filtering helpers', () => {
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
       // ask_helpers only to an answer of the Specs agent that may have helpers (includeHelpers, LIV-3).
-      expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeTryItOut: true, includeTryOut: 'commands', includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
+      const everything = { includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeRepositoryWiki: true, includeLargeFiles: true, includeThreadReport: true, includeRunSteps: true, includeTryItOut: true, includeAttemptCompletion: true, includeTeamTools: true, includeHelpers: true };
+      expect(names(everything)).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name)));
+      // The agent that tries out what has no window does not get the screen (MCH-7)
+      expect(names({ ...everything, includeTryOut: 'commands' })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && name !== 'computer_use'));
       expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'read_repository_wiki' && name !== 'fetch_large_file' && !THREAD_ONLY_TOOLS.has(name) && !TRY_OUT_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name) && name !== 'ask_helpers'));
       expect([...TEAM_TOOLS]).toEqual(['team_message', 'team_tasks']);
       expect(names({ profile: 'coding', includeTeamTools: true })).toEqual(expect.arrayContaining(['team_message', 'team_tasks']));
@@ -205,6 +208,17 @@ describe('session tool filtering helpers', () => {
       expect(names({ includeThreadReport: true, includeTryItOut: true }).filter(name => TRY_OUT_ONLY_TOOLS.has(name))).toEqual([]);
       expect(names({ includeTryOut: 'pages' }).filter(name => name.startsWith('try_'))).toEqual(['try_result']);
       expect(names({ profile: 'coding', includeTryOut: 'commands' }).filter(name => name.startsWith('try_'))).toEqual(['try_result', 'try_command']);
+      // What has a window is tried on the workspace's screen, and nothing else is (MCH-7)
+      const on = (includeTryOut?: 'pages' | 'commands' | 'windows') => names({ includeComputerUse: 'workspace', includeTryOut }).filter(name => /^(?:try_|computer_use|browser_tool|browser_handle)/.test(name));
+      expect(on().sort()).toEqual(['browser_handle_dialog', 'browser_tool', 'computer_use']);
+      expect(on('windows').sort()).toEqual(['computer_use', 'try_result']);
+      expect(on('pages')).not.toContain('computer_use');
+      expect(on('commands')).not.toContain('computer_use');
+      const kinds = (includeComputerUse: boolean | 'workspace') => {
+        const { inputSchema } = getSessionToolDefs({ includeTryItOut: true, includeThreadReport: true, includeComputerUse }).find(d => d.name === 'try_it_out')!;
+        return ['command', 'window'].filter(kind => inputSchema.safeParse({ kind }).success);
+      };
+      expect([kinds('workspace'), kinds(true), kinds(false)]).toEqual([['command', 'window'], ['command'], ['command']]);
       expect(['try_it_out', 'try_result', 'try_command'].map(name => SESSION_TOOL_DEFS.find(d => d.name === name)?.safeMode)).toEqual(['block', 'allow', 'allow']);
       // #346: no one watches a thread, so it is not offered the tools that ask the person mid-turn
       // (it asks with a blocked report and its question); classification (forThread unset) keeps them.

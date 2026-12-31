@@ -70,6 +70,7 @@ export type RunnerLogEvent =
   | 'egress.relay'
   | 'egress.list'
   | 'egress.list_away'
+  | 'egress.company_proxy_refused'
   | 'egress.stopping'
   | 'github.token_refresh'
   | 'github.token_refused'

@@ -19,7 +19,7 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTakenBack, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatNewChange, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTakenBack, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
@@ -67,7 +67,7 @@ import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { criteriaNow, draftedKeys, rewordedSince } from './drafted-from.ts'
-import { isAboutNewChange, openChange } from './new-change.ts'
+import { isAboutNewChange, openChange, openFeature } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
 import type { ItemBefore } from './take-back.ts'
 import { readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
@@ -123,6 +123,9 @@ export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, '
 const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean =>
   a.kind === 'document' && b.kind === 'document' && a.documentType === b.documentType && a.documentType !== 'spec' && (a.name ?? a.title) === (b.name ?? b.title)
 
+/** The page that is there and that a card of a new change offers. */
+const pageOfChange = (change: AgentChatNewChange): string | null => change.existing?.specId ?? change.page?.documentId ?? null
+
 /**
  * HLP-2: the answer to a new change has one card for it: the one that comes later is the corrected one. Any other answer may
  * propose several pages, such as one for each part of the files that a person brought: there only one of nearly the same name, or
@@ -130,7 +133,7 @@ const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boole
  */
 const isSameChange = (a: NewAgentChatProposal, b: NewAgentChatProposal, oneCard: boolean): boolean =>
   a.kind === 'document' && b.kind === 'document' && a.change !== undefined && b.change !== undefined &&
-  (oneCard || (a.change.existing || b.change.existing ? a.change.existing?.specId === b.change.existing?.specId : isNearlySameName(a.title, b.title)))
+  (oneCard || (pageOfChange(a.change) !== null || pageOfChange(b.change) !== null ? pageOfChange(a.change) === pageOfChange(b.change) : isNearlySameName(a.title, b.title)))
 
 /** Whether a streaming answer is the one to a new change, or to what the agent asked about it. */
 async function isAnswerToNewChange(tx: OrgTx, answer: Pick<AgentChatMessageRow, 'id' | 'chatId'>): Promise<boolean> {
@@ -391,6 +394,8 @@ export interface ProposalServices {
   summariesEnabled?: (ctx: { orgId: string; userId: string }) => boolean
   /** HLP-2: a template that is not the usual one can be turned off for an organisation. */
   templateOn?: (ctx: { orgId: string; userId: string }, template: SpecStarterTemplate) => boolean
+  /** DPH-7: the rollout switch `specs.full_depth`: a feature has one page. */
+  fullDepth?: (ctx: { orgId: string; userId: string }) => boolean
   knowledge?: {
     objects: ObjectsService
     context: KnowledgeContext
@@ -457,11 +462,17 @@ export async function createProposedDocument(
   s: ProposalServices,
   person: SpecsChangeActor,
   projectId: string,
-  proposal: DocumentProposal,
+  given: DocumentProposal,
   answer: readonly AgentChatProposal[] = [],
   page?: TakenPage,
 ): Promise<NonNullable<AgentChatApplied['created']>> {
-  if (proposal.change) return openChange(tx, s, person, projectId, { ...proposal, change: proposal.change })
+  let proposal = given
+  if (proposal.change && proposal.documentType !== 'feature') return openChange(tx, s, person, projectId, { ...proposal, change: proposal.change })
+  if (proposal.change) {
+    const { there, ...made } = await openFeature(tx, s, person, projectId, { ...proposal, change: proposal.change })
+    if (there) return there
+    proposal = { ...proposal, ...made }
+  }
   if (proposal.documentType === 'spec') {
     await s.checkSpecs(tx, person, 'spec.create', { projectId })
     // DOC-7: made since from a structure that planned it, or by somebody: a second one would be beside it under `<name>-2`
@@ -473,13 +484,8 @@ export async function createProposedDocument(
     const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type, ...(proposal.flow ? { flow: proposal.flow } : {}), ...markdown, ...(page ? { written: { ...page, kind } } : {}) })
     const doc = documents.find((d) => d.kind === kind) ?? documents[0]
     if (!doc) throw new Error('createSpec made no document')
-    if (proposal.feature) {
-      // DPH-7: the feature that the agent named: the spec stands under it as a change of it
-      const [changed] = await tx.named('specs.agent_chat.spec_changes')<{ id: string }>`
-        select id from spec_documents
-        where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and id = ${proposal.feature.id} and deleted_at is null and retired_at is null`
-      if (changed) await setSpecFeatures(tx, s.specs, person, spec.id, [changed.id])
-    } else if (type === 'feature') {
+    if (proposal.feature) await changesFeature(tx, s, person, spec.id, proposal.feature.id)
+    else if (type === 'feature') {
       // the feature of the same name is what this spec changes: without the link its document was never brought up to date
       // when the spec is finished, though the document says so ("the requirements come from its spec")
       const named = await tx.named('specs.agent_chat.spec_feature')<{ id: string; isTitled: boolean }>`
@@ -534,6 +540,13 @@ export async function createProposedDocument(
   }
   if (proposal.folder) await inFolder(tx, s, person, projectId, proposal.folder, { kind: 'document', id: doc.id })
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+/** DPH-7: the feature that the agent named: the spec stands under it as a change of it, unless the feature is gone by now. */
+export async function changesFeature(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, specId: string, featureId: string): Promise<void> {
+  const [changed] = await tx.named('specs.agent_chat.spec_changes')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and id = ${featureId}::uuid and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null`
+  if (changed) await setSpecFeatures(tx, s.specs, person, specId, [changed.id])
 }
 
 type ProposedDesign = Pick<DocumentProposal, 'documentType' | 'scope' | 'name' | 'title'>

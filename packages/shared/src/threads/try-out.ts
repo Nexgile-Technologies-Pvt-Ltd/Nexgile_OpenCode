@@ -48,9 +48,13 @@ export const TRY_OUT_LIMITS = {
   steps: 200,
 } as const
 
-/** `web`: pages in a browser. `api`: it answers requests and shows no pages. `command`: a library, a command line, a job. */
+/** `web`: used by hand, its pages in a browser or its windows on the screen. `api`: it answers requests and shows no pages. `command`: a library, a command line, a job. */
 export const TRY_OUT_KINDS = ['web', 'api', 'command'] as const
 export type TryOutKind = (typeof TRY_OUT_KINDS)[number]
+/** What is started. `window`: a program that opens windows and has no pages, on the screen of a cloud workspace (MCH-7). */
+export const START_KINDS = [...TRY_OUT_KINDS, 'window'] as const
+export type StartKind = (typeof START_KINDS)[number]
+export const usedAs = (kind: StartKind): TryOutKind => (kind === 'window' ? 'web' : kind)
 
 // ─── How the application starts ──────────────────────────────────────────────
 
@@ -63,7 +67,7 @@ export const startFileSchema = z.strictObject({
   start: z.string().trim().min(1).max(2000).optional(),
   /** Runs before `start`, in the same shell: made-up data, a database. */
   setup: z.string().trim().min(1).max(2000).optional(),
-  kind: z.enum(TRY_OUT_KINDS).optional(),
+  kind: z.enum(START_KINDS).optional(),
   /** The port it listens on, whatever `PORT` says. */
   port: z.int().min(1).max(65535).optional(),
   /** Where a user begins. */
@@ -83,7 +87,7 @@ export interface AppStart {
   command?: string
   /** For a library or a command line: what runs once before it is tried, such as its build. */
   setup?: string
-  kind: TryOutKind
+  kind: StartKind
   port?: number
   path: string
   ready?: string
@@ -301,11 +305,12 @@ export function lastLine(output: string, max = 160): string {
 }
 
 /** Why an application did not start, as the step and the pull request say it after "The application could not be started: ". */
-export function notStartedWhy(input: { command: string; exitCode?: number | null; running: boolean; output: string; waitSeconds: number }): string {
+export function notStartedWhy(input: { command: string; kind?: StartKind; exitCode?: number | null; running: boolean; output: string; waitSeconds: number }): string {
   const command = cut(input.command, 80)
   const said = lastLine(input.output)
-  if (!input.running) return `\`${command}\` ended${typeof input.exitCode === 'number' ? ` with exit code ${input.exitCode}` : ''} before it answered${said ? ` (${said})` : ''}`
-  return `\`${command}\` did not answer within ${inWords(input.waitSeconds)}${said ? ` (${said})` : ''}`
+  const [came, waited] = input.kind === 'window' ? ['opened a window', 'open a window'] : ['answered', 'answer']
+  if (!input.running) return `\`${command}\` ended${typeof input.exitCode === 'number' ? ` with exit code ${input.exitCode}` : ''} before it ${came}${said ? ` (${said})` : ''}`
+  return `\`${command}\` did not ${waited} within ${inWords(input.waitSeconds)}${said ? ` (${said})` : ''}`
 }
 
 const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : text)
@@ -399,7 +404,7 @@ export class TryTally {
   private phone = false
 
   /** `kind`: what is not seen in a browser has no phone. */
-  constructor(lines: readonly string[], readonly kind: TryOutKind) {
+  constructor(lines: readonly string[], readonly kind: StartKind) {
     this.lines = lines.slice(0, TRY_OUT_LIMITS.lines).map(line => cut(oneLine(line), TRY_OUT_LIMITS.lineChars))
   }
 

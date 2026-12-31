@@ -93,7 +93,7 @@ export class OwnMemory {
       const older = Map.groupBy(await listOlderVersions(tx, rows.filter(({ version }) => version > 1).map(({ id, number }) => ({ memory: id, number }))), ({ memory, number }) => `${memory} ${number}`)
       return {
         values,
-        entries: rows.map((row) => ({ ...shownListed(row), older: (older.get(`${row.id} ${row.number}`) ?? []).map(({ version, text, person: by, at, caseKey, keyName, source, saidAt }) => ({ version, text, person: by, at, caseKey, keyName, source, saidAt })) })),
+        entries: rows.map((row) => ({ ...shownListed(row, this.options.rulesOf?.(areaId) ?? null, now), older: (older.get(`${row.id} ${row.number}`) ?? []).map(({ version, text, person: by, at, caseKey, keyName, source, saidAt }) => ({ version, text, person: by, at, caseKey, keyName, source, saidAt })) })),
         count: counts.reduce((sum, one) => sum + one.entries, 0),
         held: counts.reduce((sum, one) => sum + one.held, 0),
         agents: new Set(memories.filter((one) => filled.has(one.id) && one.package !== '').map((one) => `${one.package}/${one.agent}`)).size,
@@ -105,7 +105,7 @@ export class OwnMemory {
   /** What a model has found about them and nobody has answered yet, the newest first. It is no part of the memory, and it is about them all the same. */
   async waiting(areaId: string, person: OwnPerson): Promise<ShownProposal[]> {
     const memories = await this.memoriesOf(areaId, person)
-    return memories.length === 0 ? [] : (await this.proposals.list(areaId, { package: null, agent: null, memories }, { after: null, limit: MOST_PROPOSALS })).proposals
+    return memories.length === 0 ? [] : (await this.proposals.list(areaId, { package: null, agent: null, memories }, { after: null, limit: MOST_PROPOSALS }, 'self')).proposals
   }
 
   /** Says no to one of these. Whether something is remembered about them, others of the area say. */
@@ -146,11 +146,11 @@ export class OwnMemory {
     // the sign of a hidden value belongs to one case: here it is no order to an agent, and it is not remembered all the same
     if (signsIn(text).length > 0) return 'hidden'
     const wrong = await this.wrongIn(areaId, text)
-    return wrong ?? this.options.desk.correct(areaId, memory, { number, version }, { text, reason: null }, actor)
+    return wrong ?? this.options.desk.correct(areaId, memory, { number, version }, { text, reason: null }, actor, 'self')
   }
 
   async delete(areaId: string, person: OwnPerson, { memory, number, version }: MemoryEntryKey & { version: number }, actor: AreaActor & { id: string }): Promise<MemoryDeed> {
-    return (await this.isTheirs(areaId, person, memory)) ? this.options.desk.delete(areaId, memory, { number, version }, null, actor) : 'gone'
+    return (await this.isTheirs(areaId, person, memory)) ? this.options.desk.delete(areaId, memory, { number, version }, null, actor, 'self') : 'gone'
   }
 
   /** Deletes everything that is kept about them. Null: there is nothing. */

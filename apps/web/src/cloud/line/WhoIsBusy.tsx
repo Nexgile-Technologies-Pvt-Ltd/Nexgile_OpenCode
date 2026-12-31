@@ -78,14 +78,14 @@ function RowProblem({ acts, at }: { acts: Acts; at: string }) {
 
 function Mine({ entry, line, acts, locale }: { entry: WaitingWork; line: WorkspaceLine; acts: Acts; locale: string }) {
   const { t } = useTranslation()
-  const name = entry.title ?? kindWords(entry.kind, t)
+  const name = entry.title ?? kindWords(entry.kind, t, entry.work)
   const label = t('cloud.line.row.waits', { place: formatNumber(entry.place, { locale }) })
   return (
     <li className={ROW} data-line-mine={entry.id}>
       <Hourglass aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1.5">
         <div className="min-w-0 flex-1 basis-48">
-          <p className="wrap-anywhere"><span className="font-medium">{kindWords(entry.kind, t)}</span>{entry.title && <>{': '}<span {...nameProps(entry.title, 300)} /></>}</p>
+          <p className="wrap-anywhere"><span className="font-medium">{kindWords(entry.kind, t, entry.work)}</span>{entry.title && <>{': '}<span {...nameProps(entry.title, 300)} /></>}</p>
           <p className="wrap-anywhere text-foreground/70">{[label, ...(entry.project ? [apart(entry.project.name)] : [])].join(' · ')}</p>
           <p className="wrap-anywhere text-foreground/70">{startWords(waitsOf(line, entry), t, locale)}</p>
         </div>
@@ -121,10 +121,11 @@ function Work({ work, acts, now, locale }: { work: WorkspaceWork; acts: Acts; no
 
 function Busy({ workspace, acts, now, locale }: { workspace: BusyWorkspace; acts: Acts; now: number; locale: string }) {
   const { t } = useTranslation()
-  const Icon = workspace.state !== 'works' ? Moon : workspace.of === 'person' ? UserRound : Bot
-  const isPersons = workspace.of === 'person'
+  const isPersons = workspace.of === 'person' || workspace.of === 'thread'
+  const Icon = workspace.state !== 'works' ? Moon : isPersons ? UserRound : Bot
   const own = isPersons && workspace.mine && !workspace.work.some((w) => w.work)
   const words = workspaceWords(workspace, t)
+  const stops: WorkspaceWorkRef | null = workspace.of !== 'thread' ? { type: 'workspace', workspaceId: workspace.workspaceId } : workspace.threadOf ? { type: 'thread_machine', workspaceId: workspace.threadOf, machineId: workspace.workspaceId } : null
   const below = [
     ...(workspace.project && workspace.work.length === 0 ? [apart(workspace.project.name)] : []),
     ...(isPersons ? (own ? [t('cloud.line.you')] : workspace.owner?.displayName ? [apart(workspace.owner.displayName)] : []) : []),
@@ -138,14 +139,14 @@ function Busy({ workspace, acts, now, locale }: { workspace: BusyWorkspace; acts
         <div className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
           {hasHead && (
             <div className="min-w-0">
-              <p className="wrap-anywhere"><span className="font-medium" {...(isPersons && workspace.name ? nameProps(workspace.name, 300) : { children: words })} /></p>
+              <p className="wrap-anywhere"><span className="font-medium" {...(workspace.of === 'person' && workspace.name ? nameProps(workspace.name, 300) : { children: words })} /></p>
               <p className="wrap-anywhere text-foreground/70">{below.join(' · ')}</p>
             </div>
           )}
           {workspace.work.length > 0 && <ul className="flex min-w-0 flex-col gap-2">{workspace.work.map((w) => <Work key={w.id} work={w} acts={acts} now={now} locale={locale} />)}</ul>}
         </div>
-        {own && workspace.state === 'works' && (
-          <SecondaryButton className={SMALL} disabled={acts.under !== null || acts.done[workspace.workspaceId] === 'stopped'} aria-label={t('cloud.line.stopOf', { name: words })} onClick={() => acts.stop(workspace.workspaceId, { type: 'workspace', workspaceId: workspace.workspaceId })} data-line-stop="">
+        {own && stops && workspace.state === 'works' && (
+          <SecondaryButton className={SMALL} disabled={acts.under !== null || acts.done[workspace.workspaceId] === 'stopped'} aria-label={t('cloud.line.stopOf', { name: words })} onClick={() => acts.stop(workspace.workspaceId, stops)} data-line-stop="">
             {acts.done[workspace.workspaceId] === 'stopped' ? t('cloud.line.stopping') : t('cloud.line.stop')}
           </SecondaryButton>
         )}

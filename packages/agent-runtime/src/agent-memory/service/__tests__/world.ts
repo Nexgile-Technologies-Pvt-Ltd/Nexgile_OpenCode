@@ -8,7 +8,7 @@ import type { RecordWorld } from '../../../record/__tests__/db.ts'
 import { QuestionVectors } from '../../../search/index.ts'
 import { addSetting, getNewestSetting, holdSettings } from '../../../store/index.ts'
 import { MADE_UP_CLOUD_MEMORIES, madeUpMem0, madeUpVectorModel } from '../../../testing/index.ts'
-import { type AgentMemoryOptions, beginService, leaveService, MemoryCarrier, MemoryDesk, MemoryReader, type MemoryRules, MemorySearch, MemoryServiceDesk, type MemoryServiceName, MemoryServices, ProgramMemories, ServiceIdentities, ServiceProblem, settingOfService, StoredAgentMemory, takeServiceSettingAway, USUAL_OWNERS } from '../../index.ts'
+import { type AgentMemoryOptions, beginService, leaveService, MemoryCarrier, MemoryDesk, MemoryReader, type MemoryRules, MemorySearch, MemoryServiceDesk, type MemoryServiceName, MemoryServices, ProgramMemories, ServiceIdentities, ServiceProblem, settingOfService, StoredAgentMemory, takeServiceSettingAway, USUAL_KINDS, USUAL_OWNERS } from '../../index.ts'
 
 export interface ServiceWorldOptions {
   /** Which made-up service stands beside the database. */
@@ -25,7 +25,7 @@ export interface ServiceWorldOptions {
   clock?: Clock
 }
 
-const RULES: MemoryRules = { owners: USUAL_OWNERS, people: {}, kinds: [], programs: { ask: false, longestMs: 365 * 86_400_000 } }
+const RULES: MemoryRules = { owners: USUAL_OWNERS, people: {}, ...USUAL_KINDS, programs: { ask: false, longestMs: 365 * 86_400_000 } }
 
 const CLOUD_OF_HOST: ReadonlyArray<readonly [names: RegExp, kind: MemoryServiceName]> = [[/\.amazonaws\.com$/, 'agentcore'], [/\.googleapis\.com$/, 'vertex'], [/(\.azure\.com|\.microsoftonline\.com)$/, 'azurefoundry']]
 

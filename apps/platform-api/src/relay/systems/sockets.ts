@@ -68,8 +68,9 @@ export function runnerTunnelRoute(deps: AppDeps): WebSocketRoute<{ state: State;
         requireProgram(req)
         const principal = await deps.runnerControl.authenticator.authenticate({ request: req, route, requestId, clientIp, log: deps.logger.child({ request_id: requestId, route: route.id }) })
         if (principal.kind !== 'runner' || principal.credential !== 'session') throw new ApiError('unauthenticated')
-        const { orgId, workspaceId, runnerInstanceId } = principal
-        return { data: { state: { events: null, early: [], isClosed: false }, runner: { orgId, workspaceId, runnerInstanceId } } }
+        // a thread's machine (MCH-1) reaches what its workspace reaches, within the limits of that workspace
+        const { orgId, homeWorkspaceId, runnerInstanceId } = principal
+        return { data: { state: { events: null, early: [], isClosed: false }, runner: { orgId, workspaceId: homeWorkspaceId, runnerInstanceId } } }
       } catch (err) {
         return refusedWith(err, requestId)
       }

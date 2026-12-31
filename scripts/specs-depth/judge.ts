@@ -321,6 +321,35 @@ export function counted(j: CaseJudgement, requirement: ReadRequirement, sheet: R
   return applies ? 'missing' : 'not_needed'
 }
 
+// ── cases that the writer left out with a reason ───────────────────────────
+
+/** Whether each reason holds, by its case; null: not judged. */
+export type ReasonJudgements = ReadonlyMap<string, { holds: boolean | null; why: string }>
+
+const REASONS_ASK = `The writer of a specification says that a requirement needs no criterion for some cases, and gives a reason for each. Say for each one whether the reason holds.
+
+- "holds": true when the case cannot come up for this requirement, whatever it is built like, and the reason says why.
+- "holds": false when the case can come up. It does not hold either when the reason only says that nobody wrote about the case, that it is rare or not important, or when it says what the system does then: that belongs into a criterion.
+
+Answer: {"reasons":[{"case":"...","holds":true,"why":"..."}, ...one for each case...]}`
+
+/**
+ * Whether what the writer gives as the reason for leaving a case out holds (DPH-5). It is asked only about cases that count as missing: the list
+ * of cases stays as long as the sheet or the rule of the product makes it, and this is counted as a number of its own.
+ */
+export async function judgeReasons(asking: Asking, { page, requirement }: Pick<RequirementCases, 'page' | 'requirement'>, given: ReadonlyArray<{ case: string; why: string }>, list: readonly AskedCase[]): Promise<ReasonJudgements> {
+  const asked = given.flatMap((g) => list.filter((c) => c.id === g.case).map((of) => ({ of, why: judged(g.why) }))).filter((g) => g.why)
+  if (asked.length === 0) return new Map()
+  const text = requirementText({ requirement, labels: requirement.criteria.map((_, i) => `1.${i + 1}`) }, 1)
+  const question: Question = {
+    system: SYSTEM,
+    text: `${REASONS_ASK}\n\nThe cases:\n${caseLines(asked.map((a) => a.of))}\n\n${tag('page', { name: page.name }, text)}`,
+    ask: tag('reasons', {}, asked.map((a) => `${a.of.id}: ${a.why}`).join('\n')),
+  }
+  const votes = await Promise.all(Array.from({ length: VOTES }, async () => new Map(rowsOf(await asking.ask(question), 'reasons').flatMap((r) => (typeof r.holds === 'boolean' ? [[string(r.case), { holds: r.holds, why: string(r.why) }] as const] : [])))))
+  return new Map(asked.map(({ of }) => [of.id, mostOf(votes.map((v) => v.get(of.id)), (v) => String(v.holds)) ?? { holds: null, why: `not judged: ${asking.stopped ?? NO_ANSWER}` }]))
+}
+
 // ── planted mistakes ───────────────────────────────────────────────────────
 
 export interface MistakeJudgement {

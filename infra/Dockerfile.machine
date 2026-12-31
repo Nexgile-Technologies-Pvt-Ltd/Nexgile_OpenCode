@@ -1,0 +1,140 @@
+# syntax=docker/dockerfile:1.7
+# The image of nexgile-machine (MCH-9, apps/own-machine), which a customer runs on a machine of its own, so that workspaces of its
+# organisation run there. It starts them through the Docker of the machine, whose socket it gets, and only calls out. The guide for
+# administrators is docs/cloud/own-machines.md.
+#
+#   docker build -f infra/Dockerfile.machine -t nexgile/machine:dev .
+#   install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-machine
+#   docker run -d --name nexgile-machine --restart unless-stopped --network host \
+#     --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/docker.sock:/var/run/docker.sock \
+#     -v /var/lib/nexgile-machine:/var/lib/nexgile-machine -v /etc/nexgile-machine:/etc/nexgile-machine:ro nexgile/machine:dev
+#
+# Build from the repository root. As infra/Dockerfile.relay: the workspace manifests and the lockfile first, the program's own
+# production dependencies, then the packed program, the same that runs without a container, so it takes the same updates.
+#
+# Behind a TLS-inspecting proxy, pass its CA as a build secret (never baked into a layer):
+#   docker build --secret id=extra_ca,src=/path/to/ca.pem -f infra/Dockerfile.machine .
+#
+# Release rules (OPS-03, infra/tests/machine-image.test.ts until it joins infra/images.json): every stage names its image by
+# tag and digest, the image runs as a numeric non-root uid, has a HEALTHCHECK, and carries the OCI source, revision and
+# licenses labels; CI passes GIT_SHA and VERSION.
+
+FROM docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker
+
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS deps
+WORKDIR /app
+
+# Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
+COPY package.json bun.lock bunfig.toml ./
+# The dependency patches bun.lock names (patchedDependencies): bun install refuses to run without them
+COPY patches/ patches/
+COPY apps/agent-console/package.json apps/agent-console/
+COPY apps/agent-runtime/package.json apps/agent-runtime/
+COPY apps/cli/package.json apps/cli/
+COPY apps/cloud-runner/package.json apps/cloud-runner/
+COPY apps/electron/package.json apps/electron/
+COPY apps/own-machine/package.json apps/own-machine/
+COPY apps/platform-api/package.json apps/platform-api/
+COPY apps/relay/package.json apps/relay/
+COPY apps/web/package.json apps/web/
+COPY packages/adk/package.json packages/adk/
+COPY packages/agent-connectors/package.json packages/agent-connectors/
+COPY packages/agent-picture/package.json packages/agent-picture/
+COPY packages/agent-ontology/package.json packages/agent-ontology/
+COPY packages/agent-resources/package.json packages/agent-resources/
+COPY packages/agent-runtime/package.json packages/agent-runtime/
+COPY packages/agent-spec/package.json packages/agent-spec/
+COPY packages/app-ui/package.json packages/app-ui/
+COPY packages/browser-host/package.json packages/browser-host/
+COPY packages/code-graph/package.json packages/code-graph/
+COPY packages/core/package.json packages/core/
+COPY packages/curry/package.json packages/curry/
+COPY packages/db/package.json packages/db/
+COPY packages/diagram-source/package.json packages/diagram-source/
+COPY packages/feedback-button/package.json packages/feedback-button/
+COPY packages/document-systems/package.json packages/document-systems/
+COPY packages/file-readers/package.json packages/file-readers/
+COPY packages/pi-agent-server/package.json packages/pi-agent-server/
+COPY packages/platform-client/package.json packages/platform-client/
+COPY packages/protocol/package.json packages/protocol/
+COPY packages/redaction/package.json packages/redaction/
+COPY packages/server/package.json packages/server/
+COPY packages/server-core/package.json packages/server-core/
+COPY packages/session-mcp-server/package.json packages/session-mcp-server/
+COPY packages/session-tools-core/package.json packages/session-tools-core/
+COPY packages/shared/package.json packages/shared/
+COPY packages/sheet-cells/package.json packages/sheet-cells/
+COPY packages/spec-editor/package.json packages/spec-editor/
+COPY packages/spec-model/package.json packages/spec-model/
+COPY packages/text-recognition/package.json packages/text-recognition/
+COPY packages/text-vectors/package.json packages/text-vectors/
+COPY packages/tunnel/package.json packages/tunnel/
+COPY packages/ui/package.json packages/ui/
+
+# Production dependencies of the program only: no devDependencies, no optional native packages, no lifecycle scripts.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/own-machine'
+
+# OPS-14: the notices of what is in the bundle.
+FROM deps AS notices
+COPY LICENSE NOTICE TRADEMARK.md /app/
+COPY scripts/licenses/collect.ts scripts/licenses/python-kit.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
+COPY scripts/licenses/texts/ /app/scripts/licenses/texts/
+WORKDIR /
+RUN bun /app/scripts/licenses/collect.ts --entry apps/own-machine --check --out /licenses
+
+# The packed program, with the runtime in it (as apps/own-machine/scripts/build.ts). Run from /, so the root bunfig.toml's preload does
+# not apply. How a runner is started and confined is shared with platform-api; apps/own-machine/test/bundle.test.ts names each file that goes in.
+FROM deps AS build
+COPY apps/own-machine/src apps/own-machine/src
+COPY apps/own-machine/linux apps/own-machine/linux
+COPY apps/platform-api/src/modules/own-machines/wire apps/platform-api/src/modules/own-machines/wire
+COPY apps/platform-api/src/modules/runners apps/platform-api/src/modules/runners
+COPY apps/platform-api/src/signed-link apps/platform-api/src/signed-link
+COPY apps/cloud-runner/src apps/cloud-runner/src
+COPY infra/runner/security infra/runner/security
+COPY packages/platform-client/src packages/platform-client/src
+COPY packages/redaction/src packages/redaction/src
+COPY packages/shared/src packages/shared/src
+WORKDIR /
+RUN bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --minify-syntax /app/apps/own-machine/src/main.ts --outfile /out/nexgile-machine
+
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4
+# Debian's security and point-release updates, as in Dockerfile.api
+RUN set -eu; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=build /out/nexgile-machine /usr/local/bin/nexgile-machine
+RUN set -eu; \
+    mkdir -p /etc/nexgile-machine; \
+    install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-machine
+# OPS-14: the notices in /usr/share/doc/nexgile, then the Debian packages appended to the list (after the last step that
+# installs one: the upgrade above)
+COPY --from=notices /licenses/ /usr/share/doc/nexgile/
+RUN --mount=type=bind,source=infra/notices/debian-packages.sh,target=/tmp/debian-packages.sh \
+    sh /tmp/debian-packages.sh /usr/share/doc/nexgile/THIRD_PARTY_LICENSES.txt
+
+# By number. The guide names it: this user has to own the state folder, and gets the group of Docker's socket.
+USER 10001:10001
+WORKDIR /var/lib/nexgile-machine
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+  CMD ["nexgile-machine", "health"]
+
+ENTRYPOINT []
+CMD ["nexgile-machine", "run"]
+
+# Last, so a new commit only rebuilds these metadata layers.
+ARG GIT_SHA=dev
+ARG VERSION=0.0.0-dev
+LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="Nexgile Technologies Pvt Ltd" \
+      org.opencontainers.image.title="Nexgile Machine" \
+      org.opencontainers.image.url="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.description="Nexgile's program for a machine of a customer: workspaces of its organisation run there, and it only calls out"

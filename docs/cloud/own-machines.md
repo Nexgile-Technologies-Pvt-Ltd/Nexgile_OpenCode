@@ -5,9 +5,202 @@ Some code may not leave the network of a company, and some builds need a machine
 everywhere until the steps that need a real machine and a real key for releases are done
 ([#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294)).
 
-> **In building (MCH-9, [#2334](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2334)).** What stands below is
-> there and tested. The program that runs the workspaces on a real machine, its updates and the page follow, and with them the parts of this
-> guide about sizing, the network and removal.
+> **State.** Tried with real containers of the runner image on one Linux machine, behind a made-up company proxy with a certificate of its own, and with a key for
+> releases made for the tests. What needs a machine of a customer, a small virtual machine for each workspace, a graphics card, or our real key for releases was not
+> tried yet: its steps stand on [#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294). The page for machines is
+> [#2335](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2335); until it is there, a key is made over the API.
+
+1. [What stays on the machine, and what passes through us](#what-stays-on-the-machine-and-what-passes-through-us)
+2. [What the machine needs](#what-the-machine-needs)
+3. [Set it up](#set-it-up)
+4. [The settings](#the-settings)
+5. [The network](#the-network)
+6. [Through a proxy, with certificates of your own](#through-a-proxy-with-certificates-of-your-own)
+7. [How safe it is](#how-safe-it-is)
+8. [The connection](#the-connection)
+9. [Workspaces on a machine](#workspaces-on-a-machine)
+10. [Who may do what](#who-may-do-what)
+11. [New versions](#new-versions)
+12. [When something is wrong](#when-something-is-wrong)
+13. [Take everything off](#take-everything-off)
+14. [What is different from a workspace in our cloud](#what-is-different-from-a-workspace-in-our-cloud)
+15. [Releasing a version](#releasing-a-version) (for Nexgile)
+
+## What stays on the machine, and what passes through us
+
+**Stays on the machine:** the checkouts of your repositories, everything that is built there, the chats with the agent as files of the workspace, the index of the code,
+the keys for AI that were entered in the workspace (encrypted), and the snapshots of its disk. None of it is copied to us or into our backups.
+
+**Goes from the machine to others, without us:** what the agent asks an AI model goes from the machine to the provider that your organisation chose, and Git goes to your
+Git server. Both use the ways out that [the network](#the-network) allows.
+
+**Passes through our platform, and is not kept there:** what is on the screen of somebody who works in the workspace. That is the chat, the files and changes that are
+opened, the terminal, a preview, the screen of the agent. It goes through the machine's connection, encrypted on the way, because the browser speaks with us and not with
+the machine. A file that somebody uploads or downloads lies in our storage until it was fetched.
+
+**Is kept on our platform,** as for every workspace: its name, its settings and who may use it; its repositories by name; the state of the runner; the titles of threads
+that need somebody, are finished or failed, and their summaries for the overview; pull requests and what their checks said; the times and amounts for the bill and the
+limits; how far the index of the code is, with the names of folders and of files that it leaves out; the secrets that your organisation stored with us; and the audit log.
+[data-inventory.md](../privacy/data-inventory.md) names every table.
+
+**Is kept of the machine itself:** the name you gave it, its operating system, processors, memory, disk and graphics cards, its labels, its version, and how busy it is now.
+Never an address, a user or the name of a network. The address from which the program calls stands in the audit log, as for every sign-in.
+
+## What the machine needs
+
+- **Linux** on x86-64 or ARM64, 64 bit, with a kernel that allows user namespaces without root: every current Debian, Ubuntu, Fedora, RHEL 9 or SUSE does. Windows and macOS are
+  [#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336).
+- **Docker Engine 24 or later**, as the system's service. Docker without root (`rootless`) and Docker with other numbers for users (`userns-remap`) do not work: the disks of
+  workspaces cannot be mounted there. The program says so.
+- **Nothing else.** The program brings its own runtime.
+
+| Size of a workspace | Processors | Memory | Disk |
+| --- | --- | --- | --- |
+| small | 1 | 2 GB | 10 GB |
+| medium | 2 | 4 GB | 20 GB |
+| large | 4 | 8 GB | 40 GB |
+
+How many run at once follows from the memory: the platform keeps 1 GB for the system and never gives out more memory than there is, and gives each processor out twice,
+because most workspaces wait most of the time. A machine with 16 processors and 64 GB runs 15 medium ones. Workspaces that sleep need only their disk.
+
+**The disk.** Count for each workspace what the table says, for the image of the workspaces 20 GB (it is there twice for a moment when a new one comes), and for snapshots as much
+again as the disks hold. Put Docker's folder (`/var/lib/docker`) and `/var/lib/nexgile-machine` on one disk that nothing else uses, and which is not the system's: Docker on a machine
+cannot stop one workspace from filling it. A machine whose disk is 95 % full, or has not room for the size that was asked for, gets no new workspace.
+
+## Set it up
+
+An Owner or Admin makes a key: it works once, for an hour, and looks like `NXM-7F2K-9QWD-3MXA-V8TR`.
+
+### As a service of Linux
+
+```sh
+curl -fsSLO https://app.nexgileaidynamics.com/api/v1/machines/programs/nexgile-machine-linux-x64
+chmod +x nexgile-machine-linux-x64
+sudo ./nexgile-machine-linux-x64 pair NXM-…
+```
+
+`pair` looks at the machine, exchanges the key for a certificate, writes `/etc/nexgile-machine/settings.json`, copies the program to `/usr/local/bin/nexgile-machine`, and
+starts it as a service of systemd that comes back after each start of the machine. It answers what it found:
+
+```text
+✓ 32 processors, 128 GB, 2 TB, 1 graphics card
+✓ Paired with Acme Dev as "build-01", through proxy.acme.test:3128
+✓ Connected outwards through proxy.acme.test:3128
+Waiting for work.
+```
+
+`--server https://nexgile.example.test` names another installation, `--name` how the machine is called, `--label` what it is good for (more than once), and `--no-service` only pairs,
+for a machine that starts its services in another way: what has to run is `nexgile-machine run`, as root.
+
+### As a container
+
+The program can run in a container beside the ones that it makes. Write the settings first ([below](#the-settings), at least `{"server": "https://…"}`), then:
+
+```sh
+install -d -m 700 -o 10001 -g 10001 /var/lib/nexgile-machine
+docker run -d --name nexgile-machine --restart unless-stopped --network host \
+  --group-add "$(stat -c %g /var/run/docker.sock)" -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /var/lib/nexgile-machine:/var/lib/nexgile-machine -v /etc/nexgile-machine:/etc/nexgile-machine:ro nexgile/machine:1.0.0
+docker exec nexgile-machine nexgile-machine pair NXM-…
+docker restart nexgile-machine
+```
+
+The state folder has the same path inside and outside, because Docker is told of files in it. `--network host` is how the program reaches the workspaces on this machine's own
+address (127.0.0.1); it opens no port. On a machine with AppArmor (Debian, Ubuntu, SUSE) the container cannot load the profile of the workspaces, so do it once, and after each
+start of the machine: `sudo bash /var/lib/nexgile-machine/security/load-apparmor.sh`. The service does it by itself.
+
+## The settings
+
+`/etc/nexgile-machine/settings.json`, which only the machine's administrator writes. We cannot change it, and it never opens more than your organisation allows. After a
+change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everything but `server` may be left out.
+
+```json
+{
+  "server": "https://app.nexgileaidynamics.com",
+  "name": "build-01",
+  "labels": ["data-centre", "java"],
+  "proxy": "http://proxy.acme.test:3128",
+  "noProxy": ".acme.test,10.0.0.0/8",
+  "certificates": "/etc/nexgile-machine/acme-ca.pem",
+  "isolation": "container",
+  "network": { "only": ["github.com", "*.acme.test", "api.anthropic.com"], "reach": ["10.20.0.0/16"] },
+  "updates": { "automatic": true, "from": "02:00", "to": "05:00" }
+}
+```
+
+| Setting | What it says |
+| --- | --- |
+| `server` | Nexgile, as people open it. |
+| `name` | For the first pairing. Afterwards the page says how the machine is called. |
+| `labels` | Words by which your organisation tells machines apart: letters, digits, `.`, `-`, `_`. |
+| `proxy`, `noProxy` | The company's proxy, and what is reached without it. Without them `HTTPS_PROXY` and `NO_PROXY` of the service's environment count (`/etc/nexgile-machine/environment`). |
+| `certificates` | A PEM file with certificates of your own, for the program and for everything in the workspaces. |
+| `isolation`, `runtime` | `container`, or `microvm` with the runtime of Docker that makes small virtual machines ([below](#how-safe-it-is)). |
+| `network.only` | Of the hosts that your organisation allows, workspaces here reach these only: `host`, `*.domain`, `host:port`. |
+| `network.reach` | The parts of your own network in which an allowed host may stand. Without it none is reached. |
+| `updates` | Whether new versions come by themselves, and in which hours by this machine's clock. `releaseKeys`: more keys whose releases count. |
+| `image` | An image of your own for the workspaces, made from ours, that Docker on this machine has. |
+
+`nexgile-machine check` looks at the file, at Docker, at the disk, at the sandbox of a workspace and at the way to Nexgile, and says what is wrong in words.
+
+## The network
+
+**From the machine outwards.** HTTPS to the address of Nexgile, and what the workspaces need: your Git server, the AI provider, package registries. **Nothing inwards:** the program
+listens on no port, and the ports of the workspaces are published on 127.0.0.1 only, with TLS and a token that our platform signs for each connection.
+
+**From a workspace.** Each one has a network of its own without a way out. Its only door is a gateway beside it, which knows two lists:
+
+1. the hosts that your organisation allows under **Settings, Network access**, as for every workspace, and
+2. this machine's `network.only`, which can only take away.
+
+A host must be on both. Then its address is looked at: an address of your own network counts only when it lies in `network.reach`. So a Git server at `git.acme.test`
+(10.20.4.7) needs `git.acme.test` on the organisation's list, and `10.20.0.0/16` or `10.20.4.7/32` here. Whatever the lists say, a workspace never reaches this machine itself, its
+Docker, another workspace on it, or the address with a cloud's credentials (169.254.169.254).
+
+A service on this machine that workspaces should reach has to be reached by the machine's address in your network, on both lists, like every other host.
+
+**Docker's own networks.** Each running workspace needs one. Docker has room for about thirty with its settings as they come; for more, or when Docker's addresses (172.17.0.0 and up) are in
+use in your company, name others in `/etc/docker/daemon.json` before the first workspace:
+
+```json
+{ "default-address-pools": [{ "base": "10.200.0.0/16", "size": 26 }] }
+```
+
+## Through a proxy, with certificates of your own
+
+The program goes to Nexgile through the proxy that its settings name, also one that asks for a name and a password (`http://name:password@proxy…`). Workspaces go through the same
+one: their gateway holds the lists first and then passes the connection on, and hosts in `noProxy` are reached directly. The proxy has to be one that is called with `http://`; what goes through it is encrypted
+from end to end.
+
+When the proxy opens the connections and shows a certificate of the company, name the file with the company's certificates in `certificates`. The program trusts them, and
+so does everything in the workspaces: Git, `curl`, Node.js, Python, the package managers and the browser of the agent.
+
+The proxy must let WebSockets through to Nexgile's address, and leave a connection open as long as something goes over it: the program says something every five seconds.
+
+The image of the workspaces comes over the same way. When a release names an image in a registry instead, it is Docker that fetches it, with
+[Docker's own settings for a proxy](https://docs.docker.com/engine/daemon/proxy/).
+
+## How safe it is
+
+**Between a workspace and the machine.** A workspace runs in a container with the same profile as our own ([runner-hosting.md](runner-hosting.md)): no root, no right of the kernel,
+a file system that is only read, a filter for system calls, the profile of AppArmor where the machine has it, limits for processes, memory and processors; and inside of it each
+command of the agent in a sandbox once more. Before the machine takes work, the program starts a container from the image with exactly these limits and looks whether the sandbox
+works. A machine where it does not gets no work, and `status` says why.
+
+**A small virtual machine for each workspace.** With `"isolation": "microvm"` Docker starts each one with another runtime, [Kata Containers](https://katacontainers.io/) by default
+(`"runtime": "io.containerd.kata.v2"`), which needs a processor that can do it (`/dev/kvm`). The program looks whether the workspace really has a kernel of its own, and never falls
+back to a plain container.
+
+**Trusted people only.** Whoever works in a workspace runs programs of their own on your machine. The page can say that a machine is for people whom an Admin names. We recommend it
+for a machine that reaches parts of your network that matter.
+
+**Between us and the machine.** Neither believes the other. The program does only what stands in a short list of work: make, start, stop and delete workspaces and their disks and
+snapshots, pass on a connection to one of them. It touches no container and no disk that it did not make itself. How a workspace is confined and what it reaches is the
+machine's to say. A program comes only with a signature ([New versions](#new-versions)). So somebody who broke into our platform could start workspaces on your machine, in their
+closed network, and could read what is in the workspaces; no more than that.
+
+**The program runs as root,** as everything that may use Docker is root in all but name. It keeps its key in `/var/lib/nexgile-machine`, which only root reads. A copy of that folder on
+another machine is refused while the first one is connected, and the page says that there is a copy.
 
 ## The connection
 
@@ -50,7 +243,65 @@ Owners and Admins see the machines, pair them, pause them and remove them. Every
 the organisation, and whether it can be reached. A machine can be for **trusted people only**: then only the people that an Admin names, and
 the Owners and Admins, have workspaces on it.
 
-## Through a proxy
+## New versions
 
-The program uses the proxy that its settings or the machine's environment name (`HTTPS_PROXY`), also one that asks for a name and a password,
-and trusts the certificates of the company when its settings name a file with them.
+A new version of the program and of the image for the workspaces comes together. The program looks once an hour, and takes it in the hours that `updates` names, by its own clock; at
+once when we do not support the old one any more; or when somebody types `nexgile-machine update`.
+
+- **Signed.** Each release has a signature that the program checks with a key it was built with. A file that was changed on the way, a signature by somebody else and an older
+  version are refused, and a refusal is on the page and in the audit log.
+- **Tried first.** The image is fetched and tried, and the new program asked for its version, while everything goes on.
+- **Workspaces go on.** Only the program starts again. Terminals and chats are without a connection for a second or two and come back by themselves. A workspace gets the new image at its next start.
+- **It goes back by itself.** A new version that does not start, or finds no connection within five minutes, makes way for the one before. The page and the audit log say so. The same version is
+  tried on three nights at most.
+
+With `"automatic": false` nothing is taken by itself. A machine whose version we do not support any more gets no new workspace until somebody types `nexgile-machine update`.
+
+## When something is wrong
+
+`nexgile-machine status` says what it does now, `nexgile-machine check` what is wrong with the machine, and `journalctl -u nexgile-machine` what happened, one line of JSON each, without
+keys, tokens or anything that a workspace wrote.
+
+| What | What happens, and what to do |
+| --- | --- |
+| The machine sleeps, or its network is away | Workspaces go on. It is connected again within seconds of the network being back, also from another address. |
+| Its clock is wrong | More than a minute off it gets no new workspace, because tokens end by the clock. `status` says by how much. Set up the time service of the system. |
+| Its disk is full | It gets no new workspace. Delete workspaces that nobody needs, or give Docker's folder a larger disk. |
+| It was cloned | The copy is refused. Take `/var/lib/nexgile-machine` off the copy and pair it with a key of its own. |
+| Its certificate ended, after 30 days away | Make a key for this machine again. It keeps its name and its workspaces. |
+| It is gone for good | Remove it on the page. Its workspaces say so and can be deleted. What was pushed is on your Git server. |
+| `Docker here has no image`, `The sandbox … does not start` | The words after it say why. Until it is right the machine gets no work. |
+
+## Take everything off
+
+```sh
+sudo systemctl disable --now nexgile-machine
+sudo nexgile-machine remove
+sudo rm -rf /etc/nexgile-machine /etc/systemd/system/nexgile-machine.service /usr/local/bin/nexgile-machine
+```
+
+`remove` asks once, and then takes away the workspaces with their disks, the snapshots, the networks, the images and `/var/lib/nexgile-machine`. It touches nothing else of Docker. **What was not pushed is
+lost.** Remove the machine on the page as well: from then on its certificate is refused. A machine that is removed there first stops its workspaces by itself as soon as it hears of it, and keeps their
+disks until somebody types `remove`.
+
+## What is different from a workspace in our cloud
+
+- A thread gets no machine of its own, and no other workspace starts from a copy of the disk: they work in the one workspace.
+- The disk has no limit of its own; the table above is what the platform counts with.
+- Snapshots lie on the machine, and a disk that breaks takes them along. Nothing is copied to another region.
+- We see no figures and no logs of its runner beyond its state.
+- A person's own workspace of Cowork and the workspaces of agents of a project run in our cloud.
+- Systems inside your network that the relay names ([inner-systems.md](inner-systems.md)) are reached as from every workspace, through the relay. From a machine that stands in the same network the
+  direct way of `network.reach` is shorter.
+
+## Releasing a version
+
+For Nexgile. `docs/cloud/own-machines.md` says how; who does it and when is the owner's decision.
+
+1. **A key, once.** `bun apps/own-machine/scripts/release.ts key <file>` on a computer that is not connected writes the private key and prints the public one. The private key stays off every server and out
+   of this repository. The public one goes into `RELEASE_KEYS` (`apps/platform-api/src/modules/own-machines/wire/release.ts`) before the first program is given to anybody.
+2. **The version.** Raise it in `apps/own-machine/package.json`. It only ever goes up: machines refuse an older one.
+3. **Build and sign.** `bun apps/own-machine/scripts/build.ts`, then `bun apps/own-machine/scripts/release.ts sign --key <file> --x64 <image> --arm64 <image>`. An image is `registry/name@sha256:…`, or
+   one of this computer's Docker, which then goes into the release as a file of about 1.5 GB.
+4. **Serve it.** Put the folder `dist/machine` where platform-api finds it (`OWN_MACHINES_DIR`), `release.json` and `release.json.sig` last. It is seen within a minute.
+5. **Protocols.** What the two sides say to each other has a number (`MACHINE_PROTOCOL`, `PROTOCOLS`). Raise `min` only when every machine had weeks to update.

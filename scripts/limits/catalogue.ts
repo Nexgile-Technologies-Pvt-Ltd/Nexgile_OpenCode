@@ -203,6 +203,7 @@ import {
   STUDIO_ASSISTANT_LIMITS,
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
+  STUDIO_TEST_SETS_LIMITS,
   STUDIO_TESTS_LIMITS,
   STUDIO_TRY_FILE_LIMITS, STUDIO_TRY_PIN_LIMITS,
   STUDIO_TRY_LIMITS,
@@ -239,6 +240,7 @@ import {
   ROOM_LIMITS,
   TRACKER_SYNC_LIMITS,
   URGENT_FIX_LIMITS,
+  THREAD_MACHINES_MAX,
   WORKSPACE_REPOSITORIES_MAX,
   CODE_IMPORT_LIMITS,
   CODE_UPLOAD_LIMITS,
@@ -490,6 +492,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['starts.*', 'AUT-1'],
   ['tasks.*', 'AUT-1'],
   ['runner.tasks', 'AUT-1'],
+  ['threadMachines.*', 'MCH-1'],
   ['workspaces.line.ask', 'TIM-4'],
   ['specs.projects.workspaceLine', 'TIM-4'],
   ['specs.*', 'SPC-01'],
@@ -1169,6 +1172,7 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       },
       { what: 'Asking the people of a busy workspace to stop it ([who is busy](workspaces-and-runners.md#who-is-busy))', key: 'person and workspace', limit: num(WORKSPACE_LINE_LIMITS.asksPerHour), window: '1 hour', over: '429 `rate_limited` with `Retry-After`', owner: 'TIM-4' },
       ...planRows,
+      { what: 'Machines of its threads ([a machine for a thread](workspaces-and-runners.md#a-machine-for-a-thread)), those that wait to be deleted included', key: 'workspace', limit: num(THREAD_MACHINES_MAX), window: 'at once', over: 'the one that is over for the longest time is deleted for a new one; when none is over, 409 `conflict` (`too_many_thread_machines`)', owner: 'MCH-1' },
       { what: 'Repositories of one workspace', key: 'workspace', limit: num(WORKSPACE_REPOSITORIES_MAX), window: '—', over: '400 `validation_failed`', owner: 'PLT-07' },
       { what: 'Hosts on the egress allow list', key: 'organisation', limit: num(EGRESS_MAX_HOSTS), window: '—', over: '400 `validation_failed`', owner: 'RUN-09' },
       { what: 'The value of one secret', key: 'secret', limit: bytes(SECRET_VALUE_MAX_BYTES), window: '—', over: '400 `validation_failed`', owner: 'PLT-09' },
@@ -2269,7 +2273,7 @@ function studioArea(): LimitArea {
   const s = STUDIO_PROJECT_LIMITS
   const m = STUDIO_MAP_LIMITS
   const g = STUDIO_GIT_LIMITS
-  const t = STUDIO_TESTS_LIMITS
+  const [t, ts] = [STUDIO_TESTS_LIMITS, STUDIO_TEST_SETS_LIMITS]
   const a = STUDIO_ASSISTANT_LIMITS
   const e = STUDIO_RELEASE_LIMITS
   const o = STUDIO_STORE_LIMITS
@@ -2312,6 +2316,9 @@ function studioArea(): LimitArea {
       { what: 'Sets of settled cases', key: 'project', limit: num(t.sets), window: '—', over: reached('studio_test_sets_per_project'), owner: 'EVL-4' },
       { what: 'Settled cases of all sets, and their size together', key: 'project', limit: `${num(t.cases)} and ${bytes(t.storedBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_test_cases_per_project` or `studio_test_cases_bytes`)', owner: 'EVL-4' },
       { what: 'A file of settled cases, and what went into one case', key: 'file', limit: `${bytes(t.fileBytes)} and ${bytes(t.caseBytes)}`, window: '—', over: '413 `payload_too_large` for the file; a larger case is a row that cannot be used', owner: 'EVL-4' },
+      { what: 'A test set as a file, as it stands on a disk and packed for the way, and one real run in a set', key: 'file', limit: `${bytes(ts.fileBytes)}, ${bytes(ts.packedBytes)} and ${bytes(t.runBytes)}`, window: '—', over: '400 `validation_failed` or 413 `payload_too_large` for the file; a larger run is a line that cannot be used', owner: 'EVA-6' },
+      { what: 'Lines of each list in the answer to a look at a saved test set, and problems of a proposed one', key: 'answer', limit: `${num(ts.shown)} and ${num(ts.problems)}`, window: '—', over: 'the answer counts all of them', owner: 'EVA-6' },
+      { what: 'A set of real runs that a Runtime began to send and whose other parts do not come', key: 'set', limit: '1', window: duration(90 * 86_400), over: 'deleted with the next set for the project. The Runtime can send it again', owner: 'EVA-6' },
       { what: 'Cases of the sample that a person looks at, and unusable rows and possible names in the answer', key: 'answer', limit: `${num(t.sample)}, ${num(t.unusable)} and ${num(t.names)}`, window: '—', over: 'the answer counts all of them', owner: 'EVL-4' },
       { what: 'Cases on one page, and cases that one click locks', key: 'request', limit: `${num(t.page)} and ${num(t.locks)}`, window: '—', over: '400 `validation_failed`', owner: 'EVL-4' },
       { what: 'Reading a file, running the cases of the rules, or making the tests of the rules', key: 'request', limit: '25 seconds', window: '—', over: '400 `validation_failed` (`details.reason`: `too_long`); the page is shown without what no test touches', owner: 'EVL-4' },

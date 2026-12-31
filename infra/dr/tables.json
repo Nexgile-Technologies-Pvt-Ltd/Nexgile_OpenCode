@@ -1951,6 +1951,12 @@
   "workspace_access": {
     "optional": true
   },
+  "thread_machines": {
+    "optional": true
+  },
+  "workspace_copies": {
+    "optional": true
+  },
   "workspace_events": {
     "optional": true
   },

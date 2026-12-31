@@ -49,12 +49,13 @@ function whoOf(ctx: RequestContext, userId: string): RequestedBy {
 /**
  * Brings back the workspaces an organisation's deletion deleted (`desired_reason = 'org_deleted'`): those whose runner
  * is gone (`deleted`) become `stopped` again with their volume, which PLT-07's `runner.volume_delete` then keeps; the
- * others only want to be stopped. Each one gets a `workspace_events` row (`org_restored`).
+ * others only want to be stopped. Each one gets a `workspace_events` row (`org_restored`). The machines of threads (MCH-1) are gone with
+ * their disks by then, or on their way.
  */
 async function restoreWorkspaces(tx: OrgTx, userId: string, at: Date): Promise<number> {
   const before = await tx.named('privacy.restore_workspaces_list')<{ id: string; state: string }>`
     select id, state from workspaces
-    where org_id = ${tx.orgId} and desired_state = 'deleted' and desired_reason = 'org_deleted' and state <> 'deleting'
+    where org_id = ${tx.orgId} and desired_state = 'deleted' and desired_reason = 'org_deleted' and state <> 'deleting' and kind <> 'thread'
     order by id for update`
   for (const r of before) {
     const gone = r.state === 'deleted'

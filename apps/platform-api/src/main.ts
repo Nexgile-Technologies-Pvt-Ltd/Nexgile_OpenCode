@@ -236,6 +236,7 @@ import { registerCoworkThreadsExportPart } from './cowork/threads/privacy.ts'
 import { configureCoworkThreads } from './cowork/threads/service.ts'
 import { registerTaskAddressesExportPart } from './cowork/task-starts/privacy.ts'
 import { registerWorkspaceLineExportPart } from './modules/runners/line/privacy.ts'
+import { registerThreadMachinesExportPart } from './modules/runners/threads/privacy.ts'
 import { registerTestsExportPart } from './testing/privacy.ts'
 import { registerQuestionAnswersExportPart } from './specs/question-sets/export.ts'
 import { registerPlanWordsExportPart } from './specs/plan-words-export.ts'
@@ -956,7 +957,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // QAL-1: a default branch that is another one now, and a repository that can be read again
     registerReadAgain(registry, () => pushLookDeps(deps), repositoryIsBack)
     registerGitOrgHooks(deps.git)
-    registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
+    registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics, threads: { machines: deps.threadMachines, copies: deps.threadCopies } })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start
     const abuseMetrics = createAbuseMetrics(metrics.registry)
     if (config.abuse.source) {
@@ -1379,6 +1380,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // AUT-1: the addresses that a person made for tasks
     registerTaskAddressesExportPart()
     registerInnerSystemsExportPart()
+    // MCH-1: the machines of threads that a person started or asked to keep
+    registerThreadMachinesExportPart()
     registerTestsExportPart()
     // SCN-1: the list of findings, and what a person said about them
     registerSecurityExportParts(deps.git)

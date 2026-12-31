@@ -40,6 +40,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
+import { threadMachinesOfHost } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
@@ -217,8 +218,11 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   // What it waits on (asks, budget, folders, Resume) and its "Done when", in view above its chat (a
   // long list scrolls on its own). Once it started they go to its chat (`transcriptTop`): at the top
   // of its chat's column while its browser is beside it, so the browser takes the pane's whole height.
+  const Machine = threadMachinesOfHost()
   const waits = (
     <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
+      {/* MCH-1: the machine that it has for itself, in a cloud workspace. */}
+      {Machine && <Machine.Card threadId={thread.id} />}
       {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
       <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
       {/* THR-05: its setup runs, or failed: Retry setup and Start anyway. */}
@@ -436,6 +440,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
           )}
         </>
       )}
+      {Machine && <Machine.End threadId={thread.id} />}
     </section>
   )
 }

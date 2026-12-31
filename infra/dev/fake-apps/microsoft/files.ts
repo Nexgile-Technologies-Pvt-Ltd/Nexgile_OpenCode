@@ -53,6 +53,8 @@ export interface Item {
   /** Somebody has checked it out, and this is how it was before. */
   out: { by: By; bytes: Uint8Array; modified: string; modifiedBy: By } | null
   label: Label | null
+  /** The size that it says, for a file that nobody wants to have on his disk. */
+  seems?: number
 }
 export interface Drive {
   id: string
@@ -293,7 +295,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   const siteOfDrive = (drive: Drive) => (drive.site ? `/sites/${drive.site.key}` : `/personal/${drive.owner!.mail.replace(/[@.]/g, '_')}`)
   const webUrl = (i: Item) => `https://${i.drive.site ? FILE_HOSTS[1] : FILE_HOSTS[0]}${place_(i.drive)}${pathOf(i)}`
   const etag = (i: Item) => `"{${uuidOf(i.id).toUpperCase()}},${i.version}"`
-  const sizeOf = (i: Item): number => (i.bytes ? i.bytes.byteLength : inFolder(i).reduce((sum, inner) => sum + sizeOf(inner), 0))
+  const sizeOf = (i: Item): number => (i.bytes ? (i.seems ?? i.bytes.byteLength) : inFolder(i).reduce((sum, inner) => sum + sizeOf(inner), 0))
   const hosted = (i: Item) => () => (i.gone || !i.bytes ? null : { name: i.name, type: i.type, bytes: i.bytes })
   function shown(i: Item, short = false): Record<string, unknown> {
     if (i.gone) return { id: i.id, name: i.name, deleted: { state: 'deleted' }, parentReference: { driveId: i.drive.id, driveType: i.drive.site ? 'documentLibrary' : 'business' }, ...(i.bytes ? { file: {} } : { folder: {} }) }
@@ -830,9 +832,9 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     ],
     commands: {
       file: {
-        takes: '`{ in: "mia" \\| "Finance" \\| "Finance/Contracts", path: "Invoices/4711.pdf", text? or base64?, by?: "adam", virus? }`, or `{ in, path, to: "Paid" }` a person puts a file into a OneDrive or a site, changes it, or moves it into another folder, which says nothing about a change of the file',
+        takes: '`{ in: "mia" \\| "Finance" \\| "Finance/Contracts", path: "Invoices/4711.pdf", text? or base64?, by?: "adam", virus?, seems?: 2147483648 }`, or `{ in, path, to: "Paid" }` a person puts a file into a OneDrive or a site, changes it, or moves it into another folder, which says nothing about a change of the file. `seems`: the size that it says, for a very large one',
         run(input) {
-          onlyFields(input, 'in', 'path', 'text', 'base64', 'by', 'virus', 'to')
+          onlyFields(input, 'in', 'path', 'text', 'base64', 'by', 'virus', 'to', 'seems')
           if (typeof input.to === 'string') {
             const i = itemNamed(input)
             i.parent = input.to === '' ? i.drive.root : itemNamed({ in: input.in, path: input.to })
@@ -841,6 +843,10 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
           }
           const { item: made, ...where } = put(input, typeof input.base64 === 'string' ? Buffer.from(input.base64, 'base64') : Buffer.from(textIn(input, 'text', '')))
           made.virus = input.virus === true
+          if (typeof input.seems === 'number') {
+            made.seems = input.seems
+            made.versions.at(-1)!.size = input.seems
+          }
           return where
         },
       },
@@ -870,9 +876,9 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         },
       },
       library: {
-        takes: '`{ in: "Finance/Contracts", wants_check_out?, keeps_drafts?, needs?: "Cost center" \\| null, new?: true }` the settings of a library: a file is changed only after a check-out, new versions are drafts, a column without which nothing is checked in; `new` makes the library',
+        takes: '`{ in: "Finance/Contracts", wants_check_out?, keeps_drafts?, needs?: "Cost center" \\| null, new?: true, holds?: 100000 }` the settings of a library: a file is changed only after a check-out, new versions are drafts, a column without which nothing is checked in; `new` makes the library, and `holds` puts so many small files into its folder "Archive"',
         run(input) {
-          onlyFields(input, 'in', 'wants_check_out', 'keeps_drafts', 'needs', 'new')
+          onlyFields(input, 'in', 'wants_check_out', 'keeps_drafts', 'needs', 'new', 'holds')
           if (input.new === true) {
             const [asked, name] = textIn(input, 'in').split('/')
             const found = sites.find(s => s.name === asked)
@@ -883,6 +889,12 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
           if (typeof input.wants_check_out === 'boolean') rules.wantsCheckOut = input.wants_check_out
           if (typeof input.keeps_drafts === 'boolean') rules.keepsDrafts = input.keeps_drafts
           if (input.needs !== undefined) rules.needs = input.needs === null ? null : textIn(input, 'needs')
+          if (typeof input.holds === 'number') {
+            const { root } = driveNamed(input)
+            const by = { person: personOf('olivia') }
+            const archive = named(root, 'Archive') ?? add(root, 'Archive', null, by)
+            for (let at = 1; at <= input.holds; at++) add(archive, `Report ${String(at).padStart(6, '0')}.txt`, Buffer.from('A report'), by)
+          }
           return { id, ...rules }
         },
       },

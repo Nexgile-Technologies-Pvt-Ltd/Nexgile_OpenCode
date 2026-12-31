@@ -6,7 +6,7 @@
  * sends it. What the page cannot know is only the id of a new feature: until the answer comes it has one of the page's own.
  */
 import { RECOVERY_LIMITS, RECOVERY_TREE_LIMITS, type RecoveryFeature, type RecoveryFeatureChange, type RecoveryNoFeatureReason, type RecoveryRun, type RecoveryTree, type RecoveryTreeChange, type RecoveryTreeLeftOut, type RecoveryTreeQuestion, type RecoveryTreeRead, type RecoveryTreeRefusal, type RecoveryTreeSource, type RecoveryUnreadKind } from '@nexgile/platform-client'
-import { branchOf, changeTree, chosenBranches, familiesWithin, partsOf, treeEstimate, type ProductTreeContext, type ProductTreeEstimate, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
+import { branchOf, builtOf, changeTree, chosenBranches, familiesWithin, partsOf, treeEstimate, type BuiltState, type ProductTreeContext, type ProductTreeEstimate, type ProductTreeRefusal } from '@nexgile/spec-model/product-tree'
 import { formatDay, formatDollars, formatMonth, formatNumber } from '../../format'
 import { reasonOf } from '../../shell/errors'
 import { budgetOffered } from '../old-specs/model'
@@ -198,6 +198,22 @@ export interface FoundDifference {
   text: string
 }
 export const differencesOf = (features: readonly RecoveryFeature[]): FoundDifference[] => features.filter((f) => f.state === 'in').flatMap((feature) => feature.differences.map(({ text }) => ({ feature, text })))
+
+// ---- a product that was planned before its code ----
+
+export const BUILT_KEYS = {
+  built: { word: 'specs.recovery.tree.built.yes', why: 'specs.recovery.tree.built.yesWhy' },
+  partly: { word: 'specs.recovery.tree.built.partly', why: 'specs.recovery.tree.built.partlyWhy' },
+  not_built: { word: 'specs.recovery.tree.built.no', why: 'specs.recovery.tree.built.noWhy' },
+} as const satisfies Record<BuiltState, { word: string; why: string }>
+
+/** How many features have a page of the project already, and how far the code is with them; null: none has one. */
+export function builtCount(built: ReadonlyMap<string, BuiltState>): Record<BuiltState | 'all', number> | null {
+  if (built.size === 0) return null
+  const of = (state: BuiltState) => [...built.values()].filter((s) => s === state).length
+  return { all: built.size, built: of('built'), partly: of('partly'), not_built: of('not_built') }
+}
+export { builtOf, type BuiltState }
 
 // ---- moving ----
 

@@ -19,7 +19,7 @@ const INSTANCE = '0193a000-0000-7000-8000-000000000004'
 const EDITOR = '0193a000-0000-7000-8000-0000000000e1'
 const OUTSIDER = '0193a000-0000-7000-8000-0000000000e2'
 
-const principal = (workspaceId = WS): RunnerPrincipal => ({ kind: 'runner', runnerInstanceId: INSTANCE, orgId: ORG, workspaceId, credentialId: 'c1', credential: 'session' })
+const principal = (workspaceId = WS): RunnerPrincipal => ({ kind: 'runner', runnerInstanceId: INSTANCE, orgId: ORG, workspaceId, homeWorkspaceId: workspaceId, credentialId: 'c1', credential: 'session' })
 
 /** A database of one organisation: `runner_events` by (workspace, id), and the access rows `workspaceRoleFor` reads. */
 function fakeDb(access: Record<string, 'owner' | 'editor' | 'viewer'> = { [EDITOR]: 'editor' }) {

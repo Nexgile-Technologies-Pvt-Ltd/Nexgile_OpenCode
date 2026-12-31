@@ -150,7 +150,7 @@ try {
   const wall0 = Date.now() + 500
   await Promise.all(
     lanes.map(async (lane, li) => {
-      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: instances[li]!, orgId: A, workspaceId: workspaces[li]!, credentialId: 'bench', credential: 'session' }
+      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: instances[li]!, orgId: A, workspaceId: workspaces[li]!, homeWorkspaceId: workspaces[li]!, credentialId: 'bench', credential: 'session' }
       for (const e of lane) {
         const due = t0 + e.i * stepMs
         const wait = due - performance.now()

@@ -17,6 +17,7 @@ import {
   pendingComputerUseAsks,
   requestComputerUsePermission,
   resolveComputerUsePermission,
+  tryOutScreen,
   type ComputerUseClaim,
   type PendingComputerUsePrompt,
 } from './session-manager/computer-use'
@@ -29,6 +30,7 @@ function fakeManager() {
   const self = {
     pendingComputerUsePrompts: new Map<string, PendingComputerUsePrompt>(),
     computerUseClaim: null as ComputerUseClaim | null,
+    screenTries: new Map<string, ReadonlySet<string>>(),
     sessions: new Map<string, { isProcessing: boolean }>(),
     sendEvent: (event: unknown, workspaceId?: string) => { events.push({ event, workspaceId }) },
     notifySessionActivity: (sessionId: string) => { activity.push(sessionId) },
@@ -271,6 +273,46 @@ describe('the screen of a cloud workspace (MCH-7)', () => {
     } finally {
       unregisterSessionScopedToolCallbacks('screen-chat')
     }
+  })
+
+  it('the agent that tries a program out uses that one and no other, without asking, and its film outlives its turn', async () => {
+    const calls: string[][] = []
+    let windows = [{ id: '1', app: 'Notes', title: 'Mine' }, { id: '2', app: 'Till', title: 'Till' }, { id: '3', app: 'Till', title: '', popup: true }]
+    const host = {
+      place: 'workspace', unavailableReason: async () => null, listWindows: async () => windows, screenBounds: async () => ({ x: 0, y: 0, width: 100, height: 100 }),
+      claim: async () => ({ changedHands: false }), startFilm: async (id: string) => { calls.push(['film', id]) },
+      finishFilm: async (id: string, folder: string, about: { name: string }) => { calls.push(['cut', id, folder, about.name]); return null },
+      release: (id: string) => { calls.push(['release', id]) },
+      captureWindow: async () => ({ png: Buffer.from('x'), width: 1, height: 1, bounds: { x: 0, y: 0, width: 1, height: 1 } }),
+    } as unknown as ComputerUseHost
+    const { self, events } = fakeManager()
+    expect(tryOutScreen.call(self)).toBeUndefined()
+    Object.assign(self, { computerUseHost: host, computerUseControllers: new Map(), requestComputerUsePermission })
+    const screen = tryOutScreen.call(self)!
+    expect(await screen.unavailable()).toBeNull()
+    expect((await screen.windows()).map(({ id }) => id)).toEqual(['1', '2'])
+    const tester = { id: 'tester', workspace: { id: 'w1', rootPath: '/w' }, isProcessing: true, permissionMode: 'safe' } as unknown as ManagedSession
+    screen.lend('tester', 'builder', new Set(['1']))
+    registerComputerUseFns.call(self, tester)
+    try {
+      const { execute } = getSessionScopedToolCallbacks('tester')!.computerUseFns!
+      windows = windows.map(window => ({ ...window, bounds: { x: 0, y: 0, width: 10, height: 10 } }))
+      expect((await execute({ action: 'screenshot', app: 'Till' })).text).toContain('Screenshot of Till')
+      await expect(execute({ action: 'screenshot', app: 'Notes' })).rejects.toThrow('"Notes" is not the program that you try out')
+      await expect(execute({ action: 'screenshot' })).rejects.toThrow('Other programs are open on this screen')
+      await expect(execute({ action: 'start_film' })).rejects.toThrow('recorded already')
+      await expect(execute({ action: 'stop_film' })).rejects.toThrow('recorded already')
+      expect(events).toEqual([])
+      await screen.startFilm('tester')
+      await screen.finishFilm('tester', '/films', { name: '1-1', marks: [] })
+      screen.takeBack('tester')
+      expect(calls).toEqual([['release', 'builder'], ['film', 'tester'], ['cut', 'tester', '/films', '1-1'], ['release', 'tester']])
+    } finally {
+      unregisterSessionScopedToolCallbacks('tester')
+    }
+    // On a person's own computer nothing is tried this way
+    setComputerUsePlace('computer')
+    expect(tryOutScreen.call(self)).toBeUndefined()
   })
 
   it('/computer-use says why there is no screen, not something about a person’s computer', async () => {

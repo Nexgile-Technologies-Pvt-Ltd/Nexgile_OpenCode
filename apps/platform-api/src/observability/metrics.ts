@@ -306,6 +306,10 @@ export interface HttpMetrics {
   lineOldestWait: Gauge
   /** How long each request waited until it had its workspace, by kind of work. */
   lineWaited: Histogram
+  /** Copies of a workspace's disk for its threads (MCH-1), by outcome: `ready`, `retried` or `failed`. */
+  threadCopies: Counter
+  /** How long a workspace stood still for each of them. */
+  threadCopyHeld: Histogram
   /** Runner provider calls that threw, by method (PLT-07). */
   runnerProviderErrors: Counter
   /** `register` calls by outcome: `ok` or the refusal reason (PLT-15). */
@@ -637,6 +641,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     lineWaiting: registry.gauge('runners_line_waiting', 'Requests of every organisation that wait in line for a workspace.'),
     lineOldestWait: registry.gauge('runners_line_oldest_wait_seconds', 'How long the oldest request has waited in line for a workspace; 0 while nobody waits.'),
     lineWaited: registry.histogram('runners_line_wait_seconds', 'How long a request waited until it had its workspace, by kind of work.', ['kind'], [1, 5, 15, 60, 120, 300, 600, 900, 1800, 3600]),
+    threadCopies: registry.counter('runner_thread_copies_total', "Copies of a workspace's disk for the machines of its threads, by outcome (ready, retried or failed).", ['outcome']),
+    threadCopyHeld: registry.histogram('runner_thread_copy_hold_seconds', "How long a workspace's programs stood still while its disk was copied.", [], [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10]),
     runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
     runnerRegister: registry.counter('runner_register_total', 'Runner register calls, by outcome (ok or the refusal reason).', ['outcome']),
     runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),

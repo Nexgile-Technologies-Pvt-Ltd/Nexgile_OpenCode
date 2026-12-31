@@ -70,6 +70,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 import { AgentsAtWork, AgentsAtWorkQuery } from './specs-agents-at-work.ts'
+import { RecoveryWriting } from './specs-recovery-work.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
 import { WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -632,6 +633,8 @@ export const ProjectMenuCounts = z.strictObject({
   work: z.number().int().min(0),
   /** Feedback with the status New; null for somebody with a part of the project, and for a guest, who have none. */
   feedback: z.number().int().min(0).nullable(),
+  /** WHL-4: a long run writes the specification of the project now. */
+  writing: RecoveryWriting.optional(),
 })
 export type ProjectMenuCounts = z.infer<typeof ProjectMenuCounts>
 
@@ -651,7 +654,12 @@ export type ProjectFirstStep = (typeof PROJECT_FIRST_STEPS)[number]
 /** The names of the people who may connect code that somebody without that right reads. */
 export const FIRST_STEPS_CONNECTORS = 3
 
-const FirstStepsSpec = z.strictObject({ slug: z.string().max(200), title: z.string().max(200) })
+const FirstStepsSpec = z.strictObject({
+  slug: z.string().max(200),
+  title: z.string().max(200),
+  /** DPH-7: it is the page of a feature, and `slug` its name. */
+  isFeature: z.literal(true).optional(),
+})
 export const ProjectFirstSteps = z.strictObject({
   /** The six in their order; none for somebody who may not write in the whole project, and could do none of them. */
   steps: z.array(z.strictObject({ step: z.enum(PROJECT_FIRST_STEPS), done: z.boolean() })).max(PROJECT_FIRST_STEPS.length),

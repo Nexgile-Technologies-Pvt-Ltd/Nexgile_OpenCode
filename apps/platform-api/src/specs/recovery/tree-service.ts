@@ -121,9 +121,9 @@ async function questionsJson(tx: OrgTx, questions: readonly TreeQuestionRow[]): 
   })
 }
 
-/** WHL-7: a page that asks for a feature, with the name that its address is made of. */
+/** WHL-7: a page that asks for a feature, and the page that the project has of it, with the name that its address is made of. */
 async function withPageNames(tx: OrgTx, features: readonly RecoveryFeature[]): Promise<RecoveryFeature[]> {
-  const ids = [...new Set(features.flatMap((f) => f.sources.flatMap((s) => s.documentId ?? [])))]
+  const ids = [...new Set(features.flatMap((f) => [f.documentId, ...f.sources.map((s) => s.documentId)].flatMap((id) => id ?? [])))]
   if (ids.length === 0) return [...features]
   const pages = await tx.named('specs.recovery.tree_page_names')<{ id: string; name: string | null }>`select id, name from spec_documents where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) and deleted_at is null`
   const names = new Map(pages.map((p) => [p.id, p.name]))
@@ -131,7 +131,10 @@ async function withPageNames(tx: OrgTx, features: readonly RecoveryFeature[]): P
     const name = s.documentId === undefined ? null : names.get(s.documentId)
     return name ? { ...s, documentName: name } : s
   }
-  return features.map((f) => (f.sources.some((s) => s.documentId !== undefined) ? { ...f, sources: f.sources.map(named) } : f))
+  return features.map((f): RecoveryFeature => {
+    const own = f.documentId === null ? null : names.get(f.documentId)
+    return { ...f, ...(own ? { documentName: own } : {}), ...(f.sources.some((s) => s.documentId !== undefined) ? { sources: f.sources.map(named) } : {}) }
+  })
 }
 
 export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: Date): Promise<RecoveryTree> {
@@ -153,7 +156,7 @@ export async function treeJson(tx: OrgTx, run: RunRow, viewer: TreeViewer, at: D
   }
   return {
     version: run.treeVersion,
-    features: run.isNew ? await withPageNames(tx, features) : features,
+    features: await withPageNames(tx, features),
     read: beside.read,
     leftOut: beside.leftOut,
     shared: beside.shared,
@@ -313,11 +316,19 @@ export async function undoTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
 
 // ---- the approval ----
 
+export interface ApproveSteps {
+  /** Refuses while the project's agent has no AI connection. */
+  ready: () => Promise<unknown>
+  cut: CutTree
+  /** Ends a run that has nothing to write. */
+  finish: (tx: OrgTx, run: RunRow, at: Date) => Promise<RunRow>
+}
+
 /**
  * One press, and the run works on it: the features are approved, their branches become its areas (`cut`), and it runs as the person who
- * pressed. `ready` refuses while the project's agent has no AI connection. Whatever is refused, nothing of it is stored.
+ * pressed. Whatever is refused, nothing of it is stored.
  */
-export async function approveTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, viewer: TreeViewer, o: { ready: () => Promise<unknown>; cut: CutTree }, projectId: string, runId: string, body: ApproveRecoveryTreeBody): Promise<RunRow> {
+export async function approveTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, viewer: TreeViewer, o: ApproveSteps, projectId: string, runId: string, body: ApproveRecoveryTreeBody): Promise<RunRow> {
   const { run, features } = await openTree(tx, projectId, runId)
   if (body.budgetUsd !== undefined && !viewer.maySetBudget) throw new ApiError('forbidden', 'Only an owner or admin of the project says what a run may cost.')
   if (run.treeVersion !== body.version) throw new ApiError('version_conflict', undefined, { details: { version: run.treeVersion } })
@@ -332,13 +343,21 @@ export async function approveTree(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
     throw refused('tree_nothing', 'Every feature is left out, so there is nothing to write.')
   }
   if ((await readNewestAsk(tx, run.id))?.state === 'working') throw refused('tree_asked', 'The agent is changing the tree. Approve it once it is done.')
+  // WHL-7: a product whose pages were all there before its code: nobody writes one again, so the approval costs nothing and ends the run, which nobody had to start
+  const isLast = features.every((f) => f.state !== 'in' || f.approvedAt !== null || open.includes(f)) && open.every((f) => f.documentId !== null)
+  if (isLast && run.startedAt === null && run.pagesToWrite === 0) {
+    const at = new Date(ctx.now())
+    await approveFeatures(tx, run.id, open.map((f) => f.id), at)
+    await said(tx, ctx, actor, run, 'tree_approved', { areas: 0, features: open.length })
+    return o.finish(tx, run, at)
+  }
   const next: RunRow = { ...run, budgetUsd: body.budgetUsd ?? run.budgetUsd, modelWord: body.model ?? run.modelWord, mayBeWeaker: body.mayBeWeaker ?? run.mayBeWeaker }
   if (body.budgetUsd !== undefined) budgetIsEnough(run, body.budgetUsd)
   hasBudget(next)
   const at = new Date(ctx.now())
   await approveFeatures(tx, run.id, open.map((f) => f.id), at)
   await o.cut(tx, next, open.map((f) => ({ ...f, approvedAt: at.toISOString() })), at)
-  const areas = await areasToWorkOn(tx, next)
+  const areas = await areasToWorkOn(tx, next, { isLast })
   await o.ready()
   Object.assign(next, { state: 'running', pause: null, failures: 0, startedBy: actor.userId, startedAt: run.startedAt ?? at } satisfies Partial<RunRow>)
   await writeRun(tx, next, at)

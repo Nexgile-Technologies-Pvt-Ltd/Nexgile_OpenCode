@@ -325,10 +325,10 @@ async function readState(db: Db, ids: string[], now: number): Promise<Pick<Evalu
   await db.system(
     'abuse.detect',
     async (tx) => {
-      const rows = await tx.named('abuse.workspaces')<{ id: string; org_id: string; state: WorkspaceState; desired_state: string; skip: boolean }>`
-        select w.id, w.org_id, w.state, w.desired_state,
-          (w.desired_state = 'deleted' or w.state = 'deleted' or w.suspended_at is not null or o.suspended_at is not null or o.deleted_at is not null) as skip
-        from workspaces w join organizations o on o.id = w.org_id
+      const rows = await tx.named('abuse.workspaces')<{ id: string; org_id: string; state: WorkspaceState; desired_state: string; home: string; skip: boolean }>`
+        select w.id, w.org_id, w.state, w.desired_state, coalesce(w.thread_of, w.id) as home,
+          (w.desired_state = 'deleted' or w.state = 'deleted' or w.suspended_at is not null or p.suspended_at is not null or o.suspended_at is not null or o.deleted_at is not null) as skip
+        from workspaces w join organizations o on o.id = w.org_id left join workspaces p on p.id = w.thread_of
         where w.id = any(${idList}::uuid[])`
       for (const r of rows) workspaces.set(r.id, { orgId: r.org_id, state: r.state, desiredState: r.desired_state, skip: r.skip })
       const beats = await tx.named('abuse.heartbeats')<{ workspace_id: string; at: Date; busy_reasons: string[] }>`
@@ -343,8 +343,9 @@ async function readState(db: Db, ids: string[], now: number): Promise<Pick<Evalu
         activity.set(b.workspace_id, a)
       }
       const turns = await tx.named('abuse.agent_turns')<{ workspace_id: string; at: Date; duration_ms: string | null }>`
-        select workspace_id, at, payload->'data'->>'durationMs' as duration_ms from runner_events
-        where workspace_id = any(${idList}::uuid[]) and type = any(${`{${AGENT_TURN_EVENTS.join(',')}}`}::text[]) and at >= ${since}`
+        select coalesce(i.workspace_id, e.workspace_id) as workspace_id, e.at, e.payload->'data'->>'durationMs' as duration_ms
+        from runner_events e left join runner_instances i on i.org_id = e.org_id and i.id = e.runner_instance_id
+        where e.workspace_id = any(${uuidArray(new Set(rows.map((r) => r.home)))}::uuid[]) and e.type = any(${`{${AGENT_TURN_EVENTS.join(',')}}`}::text[]) and e.at >= ${since}`
       for (const t of turns) {
         const end = new Date(t.at).getTime()
         const duration = t.duration_ms !== null && /^\d{1,12}$/.test(t.duration_ms) ? Number(t.duration_ms) : 0
@@ -374,8 +375,10 @@ async function act(deps: AbuseDetectorDeps, queue: JobQueue, f: Finding, signalI
   return deps.db.withOrg(
     f.orgId,
     async (tx: OrgTx) => {
-      await lockWorkspace(tx, f.workspaceId)
-      const ws = await getWorkspace(tx, f.workspaceId, { forUpdate: true })
+      // MCH-1: what the machine of a thread does is done by its workspace, which is suspended with all its machines
+      const home = f.action === 'suspend' ? ((await getWorkspace(tx, f.workspaceId))?.threadOf ?? f.workspaceId) : f.workspaceId
+      await lockWorkspace(tx, home)
+      const ws = await getWorkspace(tx, home, { forUpdate: true })
       // Suspended, deleted or gone since the cycle read it: an operator or another worker got there first
       if (!ws || ws.suspendedAt !== null || ws.desiredState === 'deleted' || ws.state === 'deleted') return false
       let details = f.details

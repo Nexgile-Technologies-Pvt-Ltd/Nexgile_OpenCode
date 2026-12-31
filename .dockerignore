@@ -102,6 +102,9 @@ infra/
 # ADR 0015: what a runner's or a gateway's Fly Machine runs first; platform-api gives it to each Machine it makes
 # (platform-api image)
 !infra/runner/security/fly-init.sh
+# MCH-9: a machine of a customer loads the runner's profile itself (infra/Dockerfile.machine)
+!infra/runner/security/apparmor-runner
+!infra/runner/security/load-apparmor.sh
 # OPS-14: the Debian package listing both images append to their THIRD_PARTY_LICENSES.txt
 !infra/notices/debian-packages.sh
 # OPS-06: the daily dump job, the drill's check and the files they import, which the backup image bundles, and the

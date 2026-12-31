@@ -207,7 +207,7 @@ services:
   # RUN-01's fake platform with RUN-03's GitHub answers; its folder holds the ids run.sh chose and the runner's credential
   fake-platform:
     <<: *suite
-    command: ["apps/cloud-runner/scripts/dev-platform.ts", "serve", "--dir", "/fake-platform", "--host", "0.0.0.0", "--public-url", "http://fake-platform:4190", "--port", "4190", "--github", "http://fake-github:4110", "--github-key", "/fake-github/fake-github/app-key.pem", "--mount-root", "/data/workspace"]
+    command: ["apps/cloud-runner/scripts/dev-platform.ts", "serve", "--dir", "/fake-platform", "--host", "0.0.0.0", "--public-url", "http://fake-platform:4190", "--port", "4190", "--github", "http://fake-github:4110", "--github-key", "/fake-github/fake-github/app-key.pem", "--mount-root", "/data/workspace", "--features", "cloud.desktop_screen"]
     networks:
       runners: {}
     volumes:

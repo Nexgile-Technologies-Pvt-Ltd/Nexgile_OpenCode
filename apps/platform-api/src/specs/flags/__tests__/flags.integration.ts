@@ -85,6 +85,19 @@ describe('what a proposal takes', () => {
     expect(JSON.stringify(chat.body)).not.toContain('The handbook allows it')
   })
 
+  test('words that are named in the answer that changes them are those of the flag (WHL-3)', async () => {
+    const { projectId, fileId } = await shop()
+    const turn = await s.turn(projectId)
+    const answer = await s.propose(turn, 'Cancel an order', pageOf(cancelRule), [flagOf(fileId, { quote: undefined, answers: [keep, { ...take, quote: '1 minute' }] })])
+    expect([code(answer), said(answer)]).toEqual([null, expect.stringContaining('Its flag stands at its line')])
+    const { documentId } = await s.create(turn, 'p1')
+    const [thread] = flagged(await s.threads(documentId))
+    expect(thread!.anchor).toMatchObject({ quote: { exact: '1 minute' } })
+    // they have to stand there, wherever they are named
+    const wrong = await s.propose(await s.turn(projectId), 'Cancel an order twice', pageOf(cancelRule), [flagOf(fileId, { quote: undefined, answers: [keep, { ...take, quote: '2 minutes' }] })])
+    expect([code(wrong), said(wrong)]).toEqual(['source_refused', expect.stringContaining('quote is not in REQ-ORD-')])
+  })
+
   test('what does not hold refuses the page and names each; nothing is kept', async () => {
     const { projectId, fileId } = await shop()
     const turn = await s.turn(projectId)
@@ -115,7 +128,8 @@ describe('what a proposal takes', () => {
       [{ answers: [keep] }, 'at least 2'],
       [{ other: undefined }, 'contradicts is about two places'],
       [{ recommended: 2 }, 'is not one of answers'],
-      [{ quote: undefined }, 'changes words: give them as quote'],
+      [{ quote: undefined }, 'changes words: name them in quote, beside answers and not in one of them'],
+      [{ answers: [keep, { ...take, quote: 'other words' }] }, 'names other words than quote'],
       [{ answers: [keep, { ...take, side: 'there' }] }, 'there needs other with a documentId'],
       [{ kind: 'wrong' }, 'kind'],
     ] as const) {

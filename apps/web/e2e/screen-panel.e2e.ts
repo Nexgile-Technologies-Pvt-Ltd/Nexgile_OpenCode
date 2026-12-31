@@ -384,7 +384,7 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
       // The viewer sees who drives and has no button for it; a call by hand is refused
       await expect(panel(victor.page).locator('[data-screen-driver="member"]')).toBeVisible()
       for (const key of ['cloud.screen.takeOver', 'cloud.screen.giveBack', 'cloud.screen.copyText', 'cloud.screen.pasteText', 'cloud.screen.more']) await expect(button(victor.page, key)).toHaveCount(0)
-      for (const [channel, args] of [['screen:takeover', ['take-over']], ['screen:input', [[{ kind: 'text', text: 'zz' }]]], ['screen:copy', []], ['screen:stop', []], ['screen:start', []], ['screen:setSize', [{ width: 1280, height: 800 }]]] as const) {
+      for (const [channel, args] of [['screen:takeover', ['take-over']], ['screen:input', [[{ kind: 'text', text: 'zz' }]]], ['screen:copy', []], ['screen:stop', []], ['screen:start', []], ['screen:set-size', [{ width: 1280, height: 800 }]]] as const) {
         expect((await runnerCall(victor.page, target, channel, [...args])).kind, channel).toBe('error')
       }
       await expectNoSeriousViolations(victor.page, { include: '[data-screen-panel]' })

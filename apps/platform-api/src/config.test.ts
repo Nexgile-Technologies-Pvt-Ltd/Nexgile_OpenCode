@@ -592,6 +592,7 @@ describe('runner settings (PLT-07)', () => {
       maxRunningRunners: 100,
       maxTurnMinutes: 240,
       volumeRetentionDays: 7,
+      hourPrices: null,
       otlpEndpoint: null,
       tlsCaFile: null,
       dialProxy: null,
@@ -767,6 +768,13 @@ describe('runner settings (PLT-07)', () => {
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
     }
+  })
+
+  test('RUNNER_HOUR_PRICES_USD (MCH-1): a price for every size, or none at all', () => {
+    expect(loadConfig({ RUNNER_HOUR_PRICES_USD: ' small:0.02, medium:0.04 ,large:0 ' }).runners.hourPrices).toEqual({ small: 0.02, medium: 0.04, large: 0 })
+    expect(loadConfig({ RUNNER_HOUR_PRICES_USD: '' }).runners.hourPrices).toBeNull()
+    for (const value of ['small:0.02', 'small:0.02,medium:0.04', 'small:0.02,medium:0.04,large:-1', 'small:0.02,medium:0.04,large:x', 'small:0.02,medium:0.04,large:', 'small:0.02,medium:0.04,large:1e9', 'small:0.02,medium:0.04,huge:1', 'small:0.02,medium:0.04,large:0.08,huge:1', 'small:0.02,small:0.03,medium:0.04,large:0.08', '0.02'])
+      expect([value, problems({ RUNNER_HOUR_PRICES_USD: value }).join('\n')]).toEqual([value, expect.stringContaining('RUNNER_HOUR_PRICES_USD')])
   })
 
   test('PLATFORM_MAX_RUNNING_RUNNERS (OPS-13): 10 in development and test, required in staging and production', () => {

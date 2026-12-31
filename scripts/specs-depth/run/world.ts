@@ -29,6 +29,8 @@ export interface World {
   orgId: string
   /** Who works */
   userId: string
+  /** What is on for its organisation that not every customer has yet */
+  switches: readonly string[]
   money: Money
   part: PartState
   /** Keeps `part`, so that a run that is killed now goes on from here */

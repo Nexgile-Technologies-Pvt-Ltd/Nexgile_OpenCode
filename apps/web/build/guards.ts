@@ -75,6 +75,8 @@ export interface BundleReport {
   studioLocales: BundleSizes
   /** The strings of Cowork's page Security, which load with that page and with no other (SCN-1). */
   securityLocales: BundleSizes
+  /** The strings of the settings and the account, which load with those pages and with no other. */
+  settingsLocales: BundleSizes
 }
 
 function sizesOf(bundle: Rolldown.OutputBundle, fileNames: Iterable<string>): BundleSizes {
@@ -97,6 +99,7 @@ const isLocaleChunk = (fileName: string) => /(?:^|\/)locale-[a-z-]+-[\w-]+\.js$/
 const isSpecsLocale = (fileName: string) => /(?:^|\/)locale-en-specs-/.test(fileName)
 const isStudioLocale = (fileName: string) => /(?:^|\/)locale-en-studio-/.test(fileName)
 const isSecurityLocale = (fileName: string) => /(?:^|\/)locale-en-security-/.test(fileName)
+const isSettingsLocale = (fileName: string) => /(?:^|\/)locale-en-settings-/.test(fileName)
 
 /** A chunk and everything it imports statically, as file names (locale chunks left out). */
 function staticClosure(bundle: Rolldown.OutputBundle, start: Rolldown.OutputChunk): Set<string> {
@@ -142,10 +145,11 @@ export function bundleReport(bundle: Rolldown.OutputBundle, appModule = '/packag
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
     locales: sizesOf(bundle, localeChunks.filter(name => startLocales.has(name))),
-    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isSecurityLocale(name))),
+    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isSecurityLocale(name) && !isSettingsLocale(name))),
     specsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSpecsLocale(name))),
     studioLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isStudioLocale(name))),
     securityLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSecurityLocale(name))),
+    settingsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSettingsLocale(name))),
   }
 }
 

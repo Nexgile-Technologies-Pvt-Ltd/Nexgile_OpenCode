@@ -14,7 +14,7 @@
  * - The copy: when BACKUP_REGION is set and the newest snapshot in the home region is newer than the newest copy, and
  *   that copy is 24 h old (or there is none), the newest snapshot is copied. A copy keeps its source's `takenAt`, so a
  *   volume that did not change gets no copy.
- * - Pruning counts per volume and reason, after this cycle's snapshot and copy; `manual` and `environment` snapshots are never pruned.
+ * - Pruning counts per volume and reason, after this cycle's snapshot and copy; `manual` snapshots are never pruned.
  * - Deleted and deleting workspaces get nothing (OPS-07's deletion removes their snapshots), nor do the machines of
  *   builds (MCH-3, whose one copy the build itself makes) and workspaces without a volume or in a passing state (starting, stopping, provisioning, pending, failed).
  * - Every provider call is tried up to 4 times (1 s, 2 s and 4 s apart) unless the error is final (`invalid`,
@@ -106,14 +106,14 @@ export function copyDue(snapshots: readonly SnapshotRef[], at: Date, backupRegio
   return Date.parse(newest.takenAt) > copiedAt && at.getTime() - copiedAt >= COPY_EVERY_MS ? newest : null
 }
 
-/** Snapshots past what is kept: stop beyond 3, scheduled beyond 4 (home region), copies beyond 7; never manual ones, nor those that new workspaces start from. */
+/** Snapshots past what is kept: stop beyond 3, scheduled beyond 4 (home region), copies beyond 7; never manual ones. */
 export function prunable(snapshots: readonly SnapshotRef[], backupRegion: string | null): SnapshotRef[] {
   const sorted = [...snapshots].sort(newestFirst)
   const home = sorted.filter((s) => isHome(s, backupRegion))
   return [
     ...home.filter((s) => s.reason === 'stop').slice(KEEP.stop),
     ...home.filter((s) => s.reason === 'scheduled').slice(KEEP.scheduled),
-    ...sorted.filter((s) => !isHome(s, backupRegion) && s.reason !== 'manual' && s.reason !== 'environment').slice(KEEP.copies),
+    ...sorted.filter((s) => !isHome(s, backupRegion) && s.reason !== 'manual').slice(KEEP.copies),
   ]
 }
 
@@ -134,7 +134,8 @@ export function copyOverdue(snapshots: readonly SnapshotRef[], at: Date, backupR
 
 /**
  * Every workspace that may hold a volume worth a snapshot (ids, state, volume ref, last change). The disk of one on a customer's machine (MCH-9) is in the
- * customer's own backups, never in ours: its code does not leave the machine.
+ * customer's own backups, never in ours: its code does not leave the machine. The disk of a thread's machine (MCH-1) is a copy that goes some hours after
+ * its thread is over: what it is for is on the thread's branch.
  */
 export async function snapshotWorkspaces(db: Db): Promise<SnapshotWorkspace[]> {
   return db.system(
@@ -142,7 +143,7 @@ export async function snapshotWorkspaces(db: Db): Promise<SnapshotWorkspace[]> {
     async (tx: Tx) => {
       const rows = await tx.named('backups.snapshot_workspaces')<{ org_id: string; id: string; state: string; volume_ref: string | null; state_changed_at: Date }>`
         select org_id, id, state, volume_ref, state_changed_at from workspaces
-        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null and own_machine_id is null and kind <> 'environment_build'
+        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null and own_machine_id is null and kind not in ('environment_build', 'thread')
         order by id`
       return rows.map((r) => ({ orgId: r.org_id, id: r.id, state: r.state, volumeRef: r.volume_ref, stateChangedAt: new Date(r.state_changed_at) }))
     },

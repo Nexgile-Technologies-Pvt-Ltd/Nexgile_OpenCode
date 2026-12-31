@@ -18,12 +18,12 @@ import { SPECS_LINK } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { KnowledgePreview, previewOffered } from '../knowledge/KnowledgePreview'
-import { knowledgeFilePath, projectDocPath } from '../paths'
+import { featurePath, knowledgeFilePath, projectDocPath } from '../paths'
 import { codeHost } from '../sources/model'
 import type { RunParams } from './dialogs'
 import type { RecoveryProblem } from './model'
 import { PlaceName } from './parts'
-import { sourceTitle, treeProblem } from './product-tree'
+import { BUILT_KEYS, sourceTitle, treeProblem, type BuiltState } from './product-tree'
 
 export const FEATURE_SHEET = 'feature'
 export const featureSheet = (id: string): SheetRef => ({ kind: FEATURE_SHEET, id })
@@ -45,6 +45,8 @@ export interface FeatureSheetProps {
   isReading: boolean
   /** WHL-7: the product has no code. */
   isNew: boolean
+  /** How far the code is with the page that the project has of it; null: it has none, or nobody compared them. */
+  built: BuiltState | null
   /** The features that it is under, the first one first. */
   above: readonly RecoveryFeature[]
   before: SheetRef | null
@@ -57,7 +59,7 @@ export interface FeatureSheetProps {
   onRename: (() => void) | null
 }
 
-export function FeatureSheet({ sheet, feature: f, isReading, isNew, above, before, after, org, projectKey, client, params, onRename }: FeatureSheetProps) {
+export function FeatureSheet({ sheet, feature: f, isReading, isNew, built, above, before, after, org, projectKey, client, params, onRename }: FeatureSheetProps) {
   const { t } = useTranslation()
   if (!f) return <SideSheet sheet={sheet} title="" is={isReading ? 'loading' : 'missing'} />
   return (
@@ -70,12 +72,18 @@ export function FeatureSheet({ sheet, feature: f, isReading, isNew, above, befor
           {f.later && <p className="flex min-w-0 items-start gap-2 rounded-md bg-sunken px-3 py-2" data-tree-sheet-later=""><CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" /><span className="min-w-0 wrap-anywhere"><b className="font-medium">{t('specs.recovery.tree.new.later')}:</b> {t('specs.recovery.tree.new.laterWhy')}</span></p>}
           {onRename && <SecondaryButton className="w-fit gap-2" onClick={onRename} data-tree-sheet-rename=""><Pencil aria-hidden="true" className="size-4" />{t('specs.recovery.tree.act.rename')}</SecondaryButton>}
         </header>
+        {f.documentName && (
+          <Section title={t('specs.recovery.tree.built.page')}>
+            {built && <p className="wrap-anywhere" data-tree-sheet-built={built}><b className="font-medium">{t(BUILT_KEYS[built].word)}.</b> {t(BUILT_KEYS[built].why)}</p>}
+            <ShellLink href={featurePath(org.slug, projectKey, f.documentName)} className={`${OPENER} ${SPECS_LINK}`} data-tree-page={f.documentName}><NotebookText aria-hidden="true" className="size-4 shrink-0 text-secondary" /><span className="min-w-0 flex-1 wrap-anywhere">{t('specs.recovery.tree.built.open')}</span></ShellLink>
+          </Section>
+        )}
         {f.differences.length > 0 && (
           <Section title={t('specs.recovery.tree.sheet.differs')}>
             <ul className="flex min-w-0 flex-col gap-2">
               {f.differences.map((d, i) => (
                 <li key={i} className="flex min-w-0 flex-col items-start gap-1.5 rounded-lg border border-border bg-sunken p-3" data-tree-difference={d.kind}>
-                  <KindChip kind={KINDS[d.kind]} />
+                  <KindChip kind={d.notBuilt ? 'missing' : KINDS[d.kind]} />
                   <p dir="auto" className="max-w-full whitespace-pre-line wrap-anywhere">{d.text}</p>
                 </li>
               ))}

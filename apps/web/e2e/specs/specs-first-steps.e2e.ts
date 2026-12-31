@@ -682,7 +682,8 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   // the line goes with the first press on another place, and the text stays under the pointer: at the end of the page as well,
   // where a page that got shorter moved down by a line, and the second press of a double click marked another word (QAL-1)
   const size = page.viewportSize()!
-  await page.setViewportSize({ width: 1280, height: 420 })
+  // low enough to scroll, and high enough for the place that is pressed: a press on one out of sight scrolls by itself
+  await page.setViewportSize({ width: 1280, height: 480 })
   const scrolled = await atCaret.evaluate((line) => {
     let box = line.parentElement!
     while (box.scrollHeight <= box.clientHeight + 40 || !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement!
@@ -692,6 +693,7 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   expect(scrolled).toBeGreaterThan(20)
   // a place where nothing was found
   const heading = editorContent(page).getByText('Acceptance Criteria', { exact: true }).last()
+  await expect(heading).toBeInViewport({ ratio: 1 })
   const before = (await heading.boundingBox())!
   await heading.dblclick({ position: { x: 20, y: before.height / 2 } })
   await expect(atCaret).toHaveText('')

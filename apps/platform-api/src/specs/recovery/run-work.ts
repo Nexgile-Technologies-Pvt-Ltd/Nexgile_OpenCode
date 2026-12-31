@@ -28,6 +28,7 @@ const shorter = (name: string): string => (Array.from(name).length <= L.nameChar
 
 interface HelperRow {
   id: string
+  version: number
   position: number
   name: string
   state: RecoveryAreaState
@@ -44,7 +45,7 @@ interface HelperRow {
 /** Those that can have a card, and how many there are in each state. */
 async function helperRows(tx: OrgTx, runId: string): Promise<{ rows: HelperRow[]; counts: Record<'waiting' | 'running' | 'done' | 'failed', number> }> {
   const rows = await tx.named('specs.recovery.work_helpers')<HelperRow & { of: number }>`
-    select id, position, name, state, files, page, tries, last_error as error, started_at as "startedAt", finished_at as "endedAt", case when branch is not null then branch -> 'features' end as features, of
+    select id, version, position, name, state, files, page, tries, last_error as error, started_at as "startedAt", finished_at as "endedAt", case when branch is not null then branch -> 'features' end as features, of
     from (
       select a.*, count(*) over (partition by state)::int as of,
         row_number() over (partition by state order by case when state in ('done', 'failed') then finished_at end desc nulls last, case when state in ('done', 'failed') then -position else position end) as n
@@ -183,6 +184,7 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
     helpers.push({
       id: r.id,
       areaId: r.id,
+      version: r.version,
       kind: r.page ?? 'features',
       name: shorter(r.name),
       state: r.state,
@@ -197,7 +199,7 @@ export async function workJson(tx: OrgTx, run: RunRow, userId: string, at: Date)
     })
   }
   const other = (id: string, kind: RecoveryHelper['kind'], startedAt: Date, doing: RecoveryHelper['doing']): RecoveryHelper =>
-    ({ id, areaId: null, kind, name: null, state: 'running', doing, startedAt: startedAt.toISOString(), endedAt: null, pages: 0, wanted: null, done: 0, failed: 0, error: null })
+    ({ id, areaId: null, version: null, kind, name: null, state: 'running', doing, startedAt: startedAt.toISOString(), endedAt: null, pages: 0, wanted: null, done: 0, failed: 0, error: null })
   for (const w of working) {
     const { job } = w
     if (job.kind !== 'area') helpers.push(other(job.id, OTHER_KINDS[job.kind], job.startedAt, await doingOf(tx, run, userId, w, undefined, names, at)))

@@ -86,6 +86,9 @@ export const RUN_STATE_KEYS = {
 /** A plan that somebody discarded: the run ended before it started, and nothing was read or proposed. */
 export const wasDiscarded = (run: Pick<RecoveryRun, 'state' | 'startedAt'>): boolean => run.state === 'stopped' && run.startedAt === null
 
+/** WHL-7: every feature of its tree had a page already, so it ended with the approval. */
+export const wroteNothing = (run: Pick<RecoveryRun, 'state' | 'startedAt'>): boolean => run.state === 'done' && run.startedAt === null
+
 /** OLD-3: it writes nothing, and checks rules that are there. */
 export const isCheckRun = (run: Pick<RecoveryRun, 'kind'>): boolean => run.kind === 'check'
 

@@ -266,7 +266,7 @@ export const AgentJob = z.strictObject({
   finishedAt: Timestamp.nullable(),
   /** SAG-08: the commit a check read (40 or 64 hexadecimal digits). */
   baseCommit: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).nullable().optional(),
-  /** SAG-08: a check's report, on `specs.agentJobs.get` only (null before there is one, and 90 days after the job ended). */
+  /** SAG-08: a check's report, on `specs.agentJobs.get` only, and what a draft in full depth left to people, everywhere (null before there is one, and 90 days after the job ended). */
   result: z.lazy(() => AgentJobReport).nullable().optional(),
   /** TRC-9: its texts rest on a restricted file and wait for you, who started it (`specs.heldTexts.list` with the job). */
   textWaits: z.literal(true).optional(),
@@ -731,7 +731,17 @@ export const DepthCheckJobReport = z.object({
 })
 export type DepthCheckJobReport = z.infer<typeof DepthCheckJobReport>
 
-export const AgentJobReport = z.union([DepthCheckJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
+/** What a report of Draft says of the requirements that its page does not have. */
+export const DRAFT_REPORT_TITLES = { max: 60, chars: 200 } as const
+/** DPH-4: what a Draft or a Refine in full depth left to people: the open questions that stand at their requirements, and those of its plan that it did not write. */
+export const DraftJobReport = z.object({
+  kind: z.literal('draft_depth'),
+  questions: z.number().int().min(0),
+  missing: z.array(z.string().max(DRAFT_REPORT_TITLES.chars)).max(DRAFT_REPORT_TITLES.max),
+})
+export type DraftJobReport = z.infer<typeof DraftJobReport>
+
+export const AgentJobReport = z.union([DraftJobReport, DepthCheckJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

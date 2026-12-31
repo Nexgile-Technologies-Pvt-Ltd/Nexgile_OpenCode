@@ -379,8 +379,8 @@ export async function onProcessingStopped(
     const turnStartFinalMessageId = managed.turnStartFinalMessageId
     managed.turnStartFinalMessageId = undefined
 
-    // The next chat that waits for the workspace's screen gets it (MCH-7)
-    this.computerUseHost?.release?.(sessionId)
+    // The next chat that waits for the workspace's screen gets it (MCH-7); the film of a try is ended first
+    if (!this.screenTries.has(sessionId)) this.computerUseHost?.release?.(sessionId)
 
     // Clear agent control overlay between turns. The session keeps browser
     // ownership (boundSessionId) — only the visual overlay is removed.

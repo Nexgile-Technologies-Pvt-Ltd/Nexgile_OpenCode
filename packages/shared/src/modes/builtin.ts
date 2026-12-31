@@ -303,12 +303,13 @@ export const OPENCODE_MODES: readonly ModeConfig[] = [
   {
     // Only the app starts a chat in it (server-core `threads/try-out.ts`): it knows the application's address and what has to be
     // true, never the change. No file, no search, no command of its own: it could read there what it is meant to find out.
+    // Of the group `command` its list of tools leaves `computer_use` alone, for a program with a window (MCH-7).
     slug: TRY_OUT_MODE_SLUG,
     name: 'Tries it out',
     roleDefinition: 'You are Nexgile Code, trying a change out in the running application as a person who uses it.',
     whenToUse: 'Used only by a cloud run, which starts a chat in this mode to try the change out in the running application. Never switch to this mode or delegate to it.',
     description: 'Try a change out in the running application',
-    groups: ['mcp'],
+    groups: ['mcp', 'command'],
     tools: [...TRY_OUT_TOOLS],
     disallowedTools: [...TRY_OUT_DISALLOWED_TOOLS],
     maxTurns: 120,

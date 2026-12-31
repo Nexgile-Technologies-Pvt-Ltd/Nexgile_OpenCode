@@ -1530,6 +1530,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     foldersEnabled: (ctx) => env.flagEnabled(FOLDERS_FLAG, ctx),
     summariesEnabled: (ctx) => env.flagEnabled(SUMMARIES_FLAG, ctx),
     templateOn: (ctx, template) => env.flagEnabled(STARTER_FLAGS[template], ctx),
+    fullDepth: (ctx) => fullDepth(env, ctx.orgId, ctx.userId),
     ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }
 }

@@ -119,6 +119,18 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
     expect(CLOUD_CHANNELS['browserCookies:list-sources' as never]).toBeUndefined() // values, not keys
     expect(CLOUD_CHANNELS['browser-cookies:list-sources']?.host).toBe('none')
   })
+
+  it("lets everybody look at the workspace's screen, an editor use it, and the owner alone say what agents may use on it (MCH-7)", () => {
+    const calls = (part: string, role: string) => entries.filter(([channel, e]) => channel.includes(part) && e.kind === 'invoke' && e.minRole === role).map(([channel]) => channel.split(':')[1]!).sort()
+    expect({ viewer: calls('screen:', 'viewer'), editor: calls('screen:', 'editor'), owner: calls('screen:', 'owner') }).toEqual({
+      viewer: ['frame-ack', 'state', 'unwatch', 'watch'],
+      editor: ['copy', 'input', 'set-size', 'start', 'stop', 'takeover'],
+      owner: [],
+    })
+    expect({ viewer: calls('ComputerUse', 'viewer'), editor: calls('ComputerUse', 'editor'), owner: calls('ComputerUse', 'owner') }).toEqual({
+      viewer: ['getComputerUseSettings', 'getComputerUseStatus'], editor: [], owner: ['setComputerUseSettings'],
+    })
+  })
 })
 
 describe('CLOUD_CLIENT_CAPABILITIES', () => {

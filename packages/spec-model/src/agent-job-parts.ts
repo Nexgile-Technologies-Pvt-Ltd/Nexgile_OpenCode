@@ -171,6 +171,8 @@ function behindRequirements(document: string, text: string): string {
 export interface SpecAgentOpenQuestion {
   /** The ID of its requirement, or of a criterion of it. */
   requirement: string;
+  /** The case of the list that it is about. */
+  case: string | null;
   question: string;
   why: string;
   answers: Array<{ title: string; criterion: string }>;
@@ -179,8 +181,8 @@ export interface SpecAgentOpenQuestion {
 }
 
 const words = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
-/** An ID that a model wrote as a number: 3, and never 1.10, which would read as 1.1. */
-const idOf = (value: unknown): string => (typeof value === 'number' && Number.isInteger(value) ? String(value) : words(value));
+/** An ID that a model wrote as a number: 3, and never 1.10, which would read as 1.1. "Requirement 3" is 3. */
+const idOf = (value: unknown): string => (typeof value === 'number' && Number.isInteger(value) ? String(value) : words(value).replace(/^requirement (?=\d)/i, ''));
 
 /** The questions of an answer: one without its requirement or its words is left out, one with a single answer has none to choose from. */
 export function parseSpecAgentOpenQuestions(reply: string): SpecAgentOpenQuestion[] {
@@ -192,7 +194,7 @@ export function parseSpecAgentOpenQuestions(reply: string): SpecAgentOpenQuestio
     const given = (Array.isArray(item.answers) ? item.answers : []).slice(0, SPEC_AGENT_QUESTION_ANSWERS_MAX).map((a: unknown) => (a && typeof a === 'object' ? { title: words((a as Record<string, unknown>).title), criterion: words((a as Record<string, unknown>).criterion) } : { title: '', criterion: '' }));
     const isChoice = given.length >= 2 && given.every((a) => a.title && a.criterion);
     const recommended = typeof item.recommended === 'number' && isChoice && Number.isInteger(item.recommended) && item.recommended >= 1 && item.recommended <= given.length ? item.recommended - 1 : null;
-    out.push({ requirement, question, why: words(item.why), answers: isChoice ? given : [], recommended });
+    out.push({ requirement, case: words(item.case) || null, question, why: words(item.why), answers: isChoice ? given : [], recommended });
   }
   return out;
 }

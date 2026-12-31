@@ -3,8 +3,9 @@
  * single agent. A program has a key of its own for each entry, so that the same thing sent twice is one entry; `agent_memory_sent` has that, and
  * also what somebody has deleted, so that it does not come back with the next sending (migration `program_memory`).
  */
-import { originColumns, type MemoryRow } from './agent-memory.ts'
+import { type MemoryOrigin, originColumns, type MemoryRow } from './agent-memory.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { ofKind } from './memory-search.ts'
 import type { MemoryAbout, MemoryEntryKey, MemoryEntryListed } from './memory-seen.ts'
 
 /** What the access key of a program may do with what is remembered, by the kinds of owners, such as `customer`. */
@@ -251,7 +252,10 @@ export interface MemoryEntriesQuestion {
   /** Of this agent, or of all agents of this package. */
   package?: string | null
   agent?: string | null
+  /** Such as agreement. Empty text: those of which nobody has said the kind. */
   kind?: string | null
+  /** Of these kinds none. */
+  without?: readonly string[]
   source?: string | null
   /** The key of the program. */
   key?: string | null
@@ -266,12 +270,12 @@ export interface MemoryEntryOfProgram extends MemoryEntryListed {
 }
 
 /** Entries of many memories, what was written last first. Without those of tries. */
-export async function listMemoryEntriesFor(tx: AreaTx, { fields = null, memories = null, from = null, package: name = null, agent = null, kind = null, source = null, key = null, after = null, limit }: MemoryEntriesQuestion, now: Date): Promise<MemoryEntryOfProgram[]> {
+export async function listMemoryEntriesFor(tx: AreaTx, { fields = null, memories = null, from = null, package: name = null, agent = null, kind = null, without = [], source = null, key = null, after = null, limit }: MemoryEntriesQuestion, now: Date): Promise<MemoryEntryOfProgram[]> {
   const part = partOf(tx)
   const [some, these] = [fields && JSON.stringify(fields), memories && JSON.stringify(memories)]
   return all(await sqlOf(tx)<MemoryEntryOfProgram>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, s.number, s.version, e.text, e.person, e.run_id as "runId", c.key as "caseKey",
-      s.changed_at as at, s.until, s.used_at as "usedAt", s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}, t.program_key as key
+      s.changed_at as at, s.until, s.idle_since as "idleSince", memory_is_held(s.area_id, s.memory_id, s.number) as "isHeld", ${originColumns(tx)}, t.program_key as key
     from agent_memory_state s join agent_memories m on m.area_id = s.area_id and m.id = s.memory_id
       join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version
       left join agent_memory_sent t on t.area_id = s.area_id and t.memory_id = s.memory_id and t.number = s.number
@@ -281,9 +285,37 @@ export async function listMemoryEntriesFor(tx: AreaTx, { fields = null, memories
       and (${some}::text is null or m.field in (select jsonb_array_elements_text(${some}::text::jsonb)))
       ${from === null ? part`` : from === 'programs' ? part`and s.package = ''` : part`and s.package <> ''`}
       and (${name}::text is null or s.package = ${name}) and (${agent}::text is null or s.agent = ${agent})
-      and (${kind}::text is null or e.kind = ${kind}) and (${source}::text is null or e.source = ${source}) and (${key}::text is null or t.program_key = ${key})
+      ${ofKind(tx, { kind, without })} and (${source}::text is null or e.source = ${source}) and (${key}::text is null or t.program_key = ${key})
       and (${after?.memory ?? null}::text is null or (s.changed_at, s.memory_id, s.number) < (${after?.at ?? null}::timestamptz, ${after?.memory ?? null}::text, ${after?.number ?? null}::int))
     order by s.changed_at desc, s.memory_id desc, s.number desc limit ${limit}`)
+}
+
+/** How many entries there are of each kind. Null: nobody has said one. */
+export async function countMemoryKinds(tx: AreaTx, { from = null, package: name = null, agent = null, source = null, without = [] }: Pick<MemoryEntriesQuestion, 'from' | 'package' | 'agent' | 'source' | 'without'>, now: Date): Promise<Array<{ kind: string | null; entries: number }>> {
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<{ kind: string | null; entries: number }>`
+    select s.kind, count(*)::int as entries from agent_memory_state s
+      ${source === null ? part`` : part`join agent_memory_entries e on e.area_id = s.area_id and e.memory_id = s.memory_id and e.number = s.number and e.version = s.version and e.source = ${source}`}
+    where s.area_id = ${tx.area} and s.until > ${now} and s.deletion_id is null ${from === null ? part`` : from === 'programs' ? part`and s.package = ''` : part`and s.package <> ''`}
+      and (${name}::text is null or s.package = ${name}) and (${agent}::text is null or s.agent = ${agent}) ${ofKind(tx, { without })} group by s.kind order by 2 desc, 1`)
+}
+
+/** What a person says about one entry. What is not there stays as it is. */
+export interface MemorySet {
+  /** Null: none of the kinds of the area. */
+  kind?: string | null
+  /** Null: as the settings of the area say for its kind. */
+  importance?: MemoryOrigin['importance']
+  fades?: MemoryOrigin['fades']
+}
+
+/** The memory has to be held. */
+export async function setMemoryEntry(tx: AreaTx, { memory, number }: MemoryEntryKey, set: MemorySet): Promise<void> {
+  await sqlOf(tx)`
+    update agent_memory_state set
+      kind = case when ${set.kind !== undefined} then ${set.kind ?? null}::text else kind end, kind_by = case when ${set.kind !== undefined} then 'person' else kind_by end,
+      importance = case when ${set.importance !== undefined} then ${set.importance ?? null}::text else importance end, fades = case when ${set.fades !== undefined} then ${set.fades ?? null}::text else fades end
+    where area_id = ${tx.area} and memory_id = ${memory} and number = ${number}`
 }
 
 /** The sources that programs of the area have named, by letters. */

@@ -34,6 +34,8 @@ export interface ProductDifference {
   kind: 'contradicts' | 'missing' | 'unclear' | 'written_twice' | 'differs';
   short: string;
   text: string;
+  /** WHL-7: a document asks for it, and nothing that was found in the code does it. */
+  notBuilt?: true;
 }
 export type ProductFeatureChange = 'added' | 'name' | 'sentence' | 'code' | 'moved' | 'joined' | 'divided' | 'left_out' | 'taken_back' | 'release';
 
@@ -558,7 +560,7 @@ const expected = (f: Pick<ProductFeature, 'requirements' | 'files'>): number => 
 export const requirementsOf = (f: Pick<ProductFeature, 'requirements' | 'files' | 'later'>): number => (f.later ? 0 : expected(f));
 
 export interface ProductTreeEstimate {
-  /** Pages of features, which are the features that are in. */
+  /** Pages of features that somebody writes: of those that are in and have none in the project yet. */
   pages: number;
   requirements: number;
   criteria: number;
@@ -580,11 +582,14 @@ export interface ProductTreeWork {
   shared: number;
 }
 
-/** What the features that are in, and that nobody approved yet, will be when they are written. */
+/** A page that the project has already is written by nobody: what the code says otherwise stands beside it, and a person decides. */
+export const isToWrite = (f: Pick<ProductFeature, 'state' | 'approvedAt' | 'documentId'>): boolean => f.state === 'in' && f.approvedAt === null && f.documentId === null;
+
+/** What the features that are in, and that nobody approved or wrote yet, will be when they are written. */
 export function treeEstimate(features: readonly ProductFeature[], o: ProductTreeWork): ProductTreeEstimate {
   const { rates } = o;
   const factor = o.factors[o.model];
-  const open = features.filter((f) => f.state === 'in' && f.approvedAt === null);
+  const open = features.filter(isToWrite);
   const byId = new Map(features.map((f) => [f.id, f]));
   const families = new Map<string, number>();
   let requirements = 0;
@@ -621,4 +626,29 @@ export function familiesWithin<F extends ProductFeature>(features: readonly F[],
     left -= needs;
     return true;
   });
+}
+
+// ---- what is built ----
+
+export const BUILT_STATES = ['built', 'partly', 'not_built'] as const;
+export type BuiltState = (typeof BUILT_STATES)[number];
+
+/**
+ * WHL-7: of a product that was planned here before its code was there: how far the code is with each page of the project. `partly`: something
+ * that the page, or one below it, asks for was not found. A feature without a page is not in it: nobody planned it. Pure.
+ */
+export function builtOf(features: readonly ProductFeature[]): Map<string, BuiltState> {
+  const parts = partsOf(features.filter((f) => f.state === 'in'));
+  const out = new Map<string, BuiltState>();
+  /** Whether code of it was found, and whether something of it was not. */
+  const look = (f: ProductFeature): { some: boolean; lacks: boolean } => {
+    const below = (parts.get(f.id) ?? []).map(look);
+    const some = f.files > 0 || below.some((b) => b.some);
+    // a heading says nothing of its own that could be missing
+    const lacks = f.differences.some((d) => d.notBuilt) || below.some((b) => b.lacks) || (!some && f.documentId !== null);
+    if (f.documentId !== null) out.set(f.id, !some ? 'not_built' : lacks ? 'partly' : 'built');
+    return { some, lacks };
+  };
+  for (const top of parts.get(null) ?? []) look(top);
+  return out;
 }

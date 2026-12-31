@@ -85,6 +85,8 @@ export interface AddEntry {
   readonly isUpdate: boolean
   readonly extent: KnowledgeExtent | null
   readonly isBeingRead: boolean
+  /** It was all there, unchanged since, when the page was opened: whatever the page reads itself has it. */
+  readonly isEarlier?: boolean
 }
 
 export interface Refusal {
@@ -866,9 +868,9 @@ export class AddLine {
   }
 
   /** Finds what was sent before the page was loaded anew, or in another tab. */
-  async resume(since: ReadonlyMap<string | null, string>): Promise<void> {
+  async resume(since: ReadonlyMap<string | null, string>, isOpening = false): Promise<void> {
     for (const [projectId, at] of since) this.takeSince(projectId, at)
-    await this.readNow()
+    await this.readNow(isOpening)
     this.follow()
   }
 
@@ -891,7 +893,7 @@ export class AddLine {
     }, wait)
   }
 
-  private async readNow(): Promise<void> {
+  private async readNow(isOpening = false): Promise<void> {
     const { orgId } = this
     for (const [projectId, since] of [...this.since]) {
       let read: KnowledgeAdded
@@ -905,11 +907,11 @@ export class AddLine {
       }
       this.readFailures = 0
       this.isBack()
-      this.takeRead(projectId, read)
+      this.takeRead(projectId, read, isOpening)
     }
   }
 
-  private takeRead(projectId: string | null, { files, hasMore }: KnowledgeAdded): void {
+  private takeRead(projectId: string | null, { files, hasMore }: KnowledgeAdded, isOpening: boolean): void {
     const byId = new Map(files.map((f) => [f.file.id, f]))
     const shown = new Set<string>()
     const entries = this.data.entries.flatMap((entry) => {
@@ -925,12 +927,13 @@ export class AddLine {
       // its content may have changed since it was looked at
       if (isLost) this.work.get(entry.id)!.sha256 = null
       if (isLost) return [{ ...entry, file: found.file, state: 'failed' as const, problem: { key: 'specs.knowledge.adding.notArrived' } }]
-      return [{ ...entry, file: found.file, extent: found.extent, isBeingRead: found.isBeingRead }]
+      const isEarlier = entry.isEarlier === true && entry.file.updatedAt === found.file.updatedAt
+      return [{ ...entry, file: found.file, extent: found.extent, isBeingRead: found.isBeingRead, isEarlier }]
     })
     const others = files.filter((f) => !shown.has(f.file.id) && !this.offTheList.has(f.file.id) && f.file.status !== 'uploading')
     // what another tab sent, or this one before it was loaded anew; the oldest first, as they were added
     for (const { file, extent, isBeingRead } of others.reverse()) {
-      if (this.data.entries.length === 0 || !this.isUnsentHere(file)) entries.push({ id: this.nextId++, name: file.name, path: null, size: file.sizeBytes, state: 'sent', percent: 100, problem: null, refused: null, file, sameAs: null, isUpdate: file.currentVersion > 1, extent, isBeingRead })
+      if (this.data.entries.length === 0 || !this.isUnsentHere(file)) entries.push({ id: this.nextId++, name: file.name, path: null, size: file.sizeBytes, state: 'sent', percent: 100, problem: null, refused: null, file, sameAs: null, isUpdate: file.currentVersion > 1, extent, isBeingRead, isEarlier: isOpening && !stillWorking([file]) })
     }
     this.set({ entries })
   }

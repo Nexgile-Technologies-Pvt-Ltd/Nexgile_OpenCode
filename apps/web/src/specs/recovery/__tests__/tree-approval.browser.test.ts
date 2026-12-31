@@ -618,6 +618,58 @@ describe.skipIf(fixture.isMissing)('the page that asks for the tree', () => {
     })
   }, 60_000)
 
+  test('WHL-7: a product whose pages were there before its code: what is built, in part and not yet, and nobody writes a page again', async () => {
+    await open('/?paged', async (page) => {
+      const built = await page.locator('[data-tree-built]').evaluateAll((all) => all.map((one) => `${one.closest<HTMLElement>('[data-tree-feature]')!.dataset.treeCode} ${one.textContent}`))
+      expect(built).toEqual(['BSK Built', 'BSK-P Built', 'BSK-T Built', 'ORD Partly built', 'ORD-P Built', 'ORD-C Built', 'ORD-S Partly built', 'AST Not built yet'])
+      expect(await page.locator('[data-tree-code-does]').textContent()).toBe('8 features have a page already. Built: 5. Partly built: 2. Not built yet: 1.')
+      // 23 features, 8 of them with a page
+      expect(await page.locator('[data-tree-will="pages"]').textContent()).toBe('15')
+      expect(await page.locator('[data-tree-kept]').textContent()).toBe('8 features have a page already. Nobody writes them again.')
+      expect(await page.locator('[data-tree-has-pages]').count()).toBe(0)
+      // a screen reader hears it with the row
+      await row(page, 'AST').focus()
+      expect(await row(page, 'AST').evaluate((one) => document.getElementById(one.getAttribute('aria-labelledby')!)!.textContent)).toContain('Not built yet')
+
+      await row(page, 'ORD-S').focus()
+      await page.keyboard.press('Enter')
+      const sheet = page.locator('[data-tree-sheet]')
+      await sheet.waitFor()
+      expect(await sheet.locator('[data-tree-sheet-built]').textContent()).toBe('Partly built. The project has a page of this feature. Something that the page, or one below it, asks for was not found in the code.')
+      expect(await sheet.locator('[data-tree-page]').getAttribute('href')).toBe('/o/acme-dev/specs/SHOP/features/see-old-orders')
+      expect(await sheet.locator('[data-tree-difference] [data-kind]').getAttribute('data-kind')).toBe('missing')
+      await page.goBack()
+
+      // a part of a tree with pages: they are not counted
+      await page.locator('[data-tree-choose]').click()
+      await row(page, 'ORD').locator('[data-tree-tick]').click()
+      expect(await page.locator('[data-tree-will="pages"]').textContent()).toBe('5')
+    })
+  }, 60_000)
+
+  test('WHL-7: a page of each feature: the approval asks for no amount and no model, and ends the run; also for an editor without a budget', async () => {
+    for (const as of ['', '&as=editor']) {
+      await open(`/?paged=all${as}`, async (page) => {
+        expect(await page.locator('[data-tree-has-pages]').innerText()).toContain('finishing the run costs nothing')
+        expect(await page.locator('[data-tree-why-not], [data-tree-will], [data-tree-choose], [data-tree-card="how"], [data-tree-card="todo"], input[id$="-amount"]').count()).toBe(0)
+        expect(await page.locator('[data-tree-approve="all"]').innerText()).toBe('Finish the run')
+        await page.locator('[data-tree-approve]').click()
+        await waitForCalls(page, 'approve', 1)
+        expect(await calls(page, 'approve')).toEqual([{ version: 1 }])
+      })
+    }
+    // the design of the system is still to be written, which costs money
+    await open('/?paged=designs', async (page) => {
+      expect(await page.locator('[data-tree-has-pages]').innerText()).toContain('writes 4 pages of its design')
+      expect(await page.locator('[data-tree-will]').evaluateAll((all) => all.map((one) => `${(one as HTMLElement).dataset.treeWill} ${one.textContent}`))).toEqual(['designs 4'])
+      await page.locator('input[id$="-amount"]').fill('12')
+      await page.locator('[data-tree-approve]').click()
+      await waitForCalls(page, 'approve', 1)
+      expect(await calls(page, 'approve')).toEqual([{ version: 1, model: 'recommended', budgetUsd: 12 }])
+    })
+    await open('/?paged=all&rest', async (page) => expect(await page.locator('[data-tree-has-pages]').innerText()).toContain('the run comes to its end'))
+  }, 120_000)
+
   test('its questions: one at a time, by keys; the recommended answer changes nothing, another one has the agent change the tree', async () => {
     await open('/?new', async (page) => {
       const card = page.locator('[data-tree-card="questions"]')

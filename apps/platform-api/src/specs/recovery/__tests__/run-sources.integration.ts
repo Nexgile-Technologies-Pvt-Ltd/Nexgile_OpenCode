@@ -165,6 +165,22 @@ describe('whose rights hold', () => {
 })
 
 describe('each criterion names what it rests on', () => {
+  // WHL-3: a real model wrote its page of 20 KB four times over, once for each thing that it was told
+  test('wrong lines, rules without any and rules without an id are said in one refusal', async () => {
+    const p = await s.project()
+    await inArea(p, async (t) => {
+      const markdown = `${page(refund, 'It is paid once.')}- A clerk sees the reason.\n`
+      const bad = await t.call('propose_document', { type: 'feature', title: 'Refunds', summary: 'x', markdown, evidence: [{ rule: 'REQ-REF-001', path: 'src/refunds/limit.ts', lineFrom: 1, lineTo: 60, quote: 'if (days > 30) refuse()' }] })
+      expect(codeOf(bad)).toBe('source_refused')
+      expect(textOf(bad)).toContain('evidence[0] (REQ-REF-001, src/refunds/limit.ts:1-60)')
+      expect(textOf(bad)).toContain('Beside that: evidence: nothing was proposed, for each rule of a run names what it rests on. These rest on nothing: REQ-REF-002.')
+      expect(textOf(bad)).toContain('1 rule has no id')
+      expect(textOf(bad)).not.toContain('nothing: REQ-REF-001')
+      const good = await t.propose({ title: 'Refunds', markdown: page(refund), evidence: ['REQ-REF-001'] })
+      expect(codeOf(good)).toBeNull()
+    })
+  })
+
   test('a rule without lines is refused by its id, and so is one that only people wrote', async () => {
     const p = await s.project()
     const fileId = await s.file(p.projectId, { name: 'Handbook 2025.pdf', text: [{ path: ['Refunds'], text: 'A refund is paid within 30 days. Gift cards never expire.' }] })

@@ -71,6 +71,13 @@ describe('pushes that must not go out', () => {
   })
 })
 
+test('the main branch is refused also when its name begins as those of agents', async () => {
+  const world = worldOf('github', { spec: { ...SHOP, branch: 'agent/main' } })
+  const outcome = await world.write(OPEN, world.opening(world.bench.commit('agent/main', GOOD), { branch: 'agent/main' }))
+  expect([codeOf(outcome), world.shop.pushes]).toEqual(['refused branch_not_allowed', []])
+  expect(JSON.stringify(outcome)).toContain('is the main branch of the repository')
+})
+
 test('the rules are those of the moment: what the administrator takes away holds for a change that is ready', async () => {
   const world = worldOf('github')
   const commit = world.bench.commit('agent/lamp', GOOD)

@@ -94,7 +94,7 @@ async function openTools(page: Page, base: string): Promise<string[]> {
 }
 
 /** The numbers of the menu as this test wants them; the others of the page stay. */
-async function numbers(page: Page, answer: { requirements: number; work: number; feedback: number | null } | 'fails' | 'late'): Promise<{ asked: number }> {
+async function numbers(page: Page, answer: { requirements: number; work: number; feedback: number | null; writing?: { written: number; all: number | null; helpers: number } } | 'fails' | 'late'): Promise<{ asked: number }> {
   const seen = { asked: 0 }
   await page.unroute(/\/menu-counts$/)
   await page.route(/\/menu-counts$/, async (route) => {
@@ -437,6 +437,21 @@ test('the numbers: 0, 5 and 120 with their words; one that changes; an answer th
   await expect(count('feedback')).toBeVisible()
   expect(await wrongInMenu(page, false)).toEqual([])
   await fold(page).click()
+
+  // WHL-4: agents write the specification now; the mark stands beside the number and says it in words, folded too
+  await numbers(page, { requirements: 5, work: 1, feedback: 120, writing: { written: 14, all: 23, helpers: 6 } })
+  await reloadShown(page, team, count('feedback'))
+  const writes = place(page, 'specs').locator('[data-menu-writes]')
+  await expect(writes).toHaveAttribute('data-menu-writes', '14/23')
+  await expect(place(page, 'specs')).toHaveAccessibleName(new RegExp(en('specs.menu.writesOf_other').replace('{{done}}', '14').replace('{{all}}', '23')))
+  expect(await wrongInMenu(page, false)).toEqual([])
+  await fold(page).click()
+  await expect(writes).toBeVisible()
+  expect(await wrongInMenu(page, false)).toEqual([])
+  await fold(page).click()
+  await numbers(page, { requirements: 5, work: 1, feedback: 120 })
+  await reloadShown(page, team, count('feedback'))
+  await expect(writes).toHaveCount(0)
 
   // the real ones, and one that changes while the page is open
   await page.unroute(/\/menu-counts$/)

@@ -89,7 +89,7 @@ export async function through(o: DoorsOptions, workspace: string, request: Reque
 
 /** Longer than every body that the platform takes: it says itself what is too long. */
 const BODY_BYTES = 8 * 1024 ** 3
-const SOCKET = 'platform.sock'
+export const SOCKET = 'platform.sock'
 
 export class Doors {
   private readonly open_ = new Map<string, Server<undefined>>()

@@ -79,7 +79,7 @@ come with [PRQ-2](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCo
 | --- | --- |
 | The model gives no answer that can be used | It asks once more. Then the check ends grey, and the summary says why. |
 | The workspace is away | It tries again up to three times. |
-| GitHub is away or refuses because of too many calls | It waits as long as GitHub says, and tries again for about an hour. The finished work of the agents is kept. |
+| GitHub is away, does not give the commit to the workspace, or refuses because of too many calls | It waits as long as GitHub says, and tries again for about an hour. The finished work of the agents is kept. |
 | GitHub refuses a comment because the line is gone | The comment goes to the file, or into the summary. |
 | Nexgile itself is restarted | Another copy goes on with the step that was open. Nothing is written twice. |
 | The limit of the day, or a budget, is reached | The check says so. The review starts again with the next commit, or with **Re-run**. |

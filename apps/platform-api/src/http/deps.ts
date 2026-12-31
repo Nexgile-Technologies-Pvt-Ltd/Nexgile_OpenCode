@@ -35,6 +35,8 @@ import { createRunnerServices, type RunnerServices } from '../modules/runners/in
 import { useAreasSwitch } from '../specs/areas/reach.ts'
 import { guestVisits } from '../specs/guests/visits.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
+import { ThreadCopies } from '../modules/runners/threads/copies.ts'
+import { ThreadMachines } from '../modules/runners/threads/machines.ts'
 import { unavailableStore } from '../modules/storage/index.ts'
 import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
@@ -178,6 +180,9 @@ export interface AppDeps {
    * outside the service's `PLATFORM_SERVICES` entry, with a platform-call token per connection.
    */
   runnerCalls: RunnerCalls
+  /** The machines of threads (MCH-1), and the copies of a workspace's disk that they begin with. */
+  threadMachines: ThreadMachines
+  threadCopies: ThreadCopies
   /**
    * Object storage (PLT-17): the store of `config.storage` in the process (`createObjectStore`); unit tests get an
    * in-memory store. Modules use it through `ObjectsService`, never directly.
@@ -542,6 +547,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const personGit =
     overrides.personGit ??
     new PersonGit({ db, git, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
+  const runnerCalls = withBudgets(
+    overrides.runnerCalls ??
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
+    { db: ownDb, budgets: usage.budgets },
+  )
+  const threadCopies = overrides.threadCopies ?? new ThreadCopies({ db, queue: runners.queue, runners, callRunner: runnerCalls.callRunner, logger, metrics, now })
   return {
     knowledgeConnectors,
     originals,
@@ -599,11 +610,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
     runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, push: push.queue, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
-    runnerCalls: withBudgets(
-      overrides.runnerCalls ??
-        createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
-      { db: ownDb, budgets: usage.budgets },
-    ),
+    runnerCalls,
+    threadMachines: overrides.threadMachines ?? new ThreadMachines({ db, queue: runners.queue, runners, copies: threadCopies, callRunner: runnerCalls.callRunner, auditSink, logger, now }),
+    threadCopies,
     objectStore,
     objects,
     embedder,

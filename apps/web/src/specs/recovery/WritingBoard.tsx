@@ -1,0 +1,489 @@
+/**
+ * WHL-4: a long run while it works (docs/specs/recovery-runs.md#while-it-works): how much is written, who writes what now, the pages that can be
+ * read already, the steps that are done, and the questions that can wait. It is at most two seconds behind the run (run-work.ts), for everybody
+ * who looks.
+ *
+ * For a screen reader nothing of what moves is live: one sentence a minute says how far it is.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Circle, CircleCheck, CircleX } from 'lucide-react'
+import type { RecoveryHelper, RecoveryReportLine, RecoveryRun, RecoveryWork, RecoveryWorkPages, RecoveryWrittenPage, SpecProjectDetail } from '@nexgile/platform-client'
+import { formatDateTime, formatNumber, formatPercent } from '../../format'
+import { Notice, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { GoesOn } from '../agent/chat/TodoCard'
+import { KIND_LOOK } from '../components/KindChip'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SheetLink } from '../components/SideSheet'
+import { useSheet } from '../components/sheet-address'
+import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { ownDocPath, takeOverPath } from '../paths'
+import type { RunParams } from './dialogs'
+import { areaErrorKey, recoveryProblem, usd, withoutPrice, type RecoveryProblem } from './model'
+import { usePersonName } from './parts'
+import { money, todoKey } from './product-tree'
+import { Card } from './ProductTreeCards'
+import { isMoving, lineOf } from './run-report'
+import { doingWords, HELPER_KEYS, leftBy, minutesOf, needsOf, PAUSED_WORK_REFRESH_MS, pressOf, readyRows, RunWorkStore, share, todoNow, waitingOf, WORK_REFRESH_MS, type ReadyRow } from './run-work'
+import { LINE_SHEET, LineButton, LineChip, lineSheet, useStateWords, type LinePlace } from './RunReportLines'
+import { LineSheet } from './RunReportSheet'
+import { useAskLine, useReportStore, useSaid } from './use-report-store'
+
+const K = 'specs.recovery.work'
+/** Rows of the list of pages, and questions, before somebody asks for more. */
+const PAGES_SHOWN = 8
+const PAGES_MORE = 50
+const LINES_SHOWN = 3
+const LINES_MORE = 20
+/** How often a screen reader hears how far it is. */
+const SAY_EVERY_MS = 60_000
+const REPORT_MOVING_MS = 3_000
+
+export interface WritingBoardProps {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
+  params: RunParams
+  run: RecoveryRun
+  userId: string
+  /** Counts what happened in the project. */
+  seq: number
+  isUnpriced: boolean
+  /** What the run waits for or stumbled over, and its buttons. */
+  buttons: ReactNode
+  notices: ReactNode
+  /** Everything else that there is about the run, below. */
+  children: ReactNode
+  /** The run is in another state than the one that is shown. */
+  onReadRun(): void
+}
+
+const percentOf = (n: number, all: number) => formatPercent(share(n, all))
+
+/** A thin bar; its words stand beside it, so a screen reader hears them once. */
+function Bar({ percent, className = '' }: { percent: number; className?: string }) {
+  return (
+    <span aria-hidden="true" className={`block h-1.5 w-full overflow-hidden rounded-full bg-foreground/10 ${className}`}>
+      <span className="block h-full rounded-full bg-accent-solid motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
+    </span>
+  )
+}
+
+function Numbers({ run, work, pages, isUnpriced }: { run: RecoveryRun; work: RecoveryWork; pages: RecoveryWorkPages | null; isUnpriced: boolean }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const written = pages?.written ?? null
+  const ofAll = (done: number, all: number) => t(`${K}.of`, { done: formatNumber(done), all: formatNumber(all) })
+  const { features, rules } = work
+  const hasNoPrice = withoutPrice(run) || (isUnpriced && work.spentUsd === 0)
+  const cells: { name: string; value: ReactNode; percent?: number }[] = [
+    { name: 'features', value: features.all === null ? formatNumber(features.written) : ofAll(features.written, features.all), ...(features.all === null ? {} : { percent: share(features.written, features.all) }) },
+    ...(written ? [{ name: 'requirements', value: formatNumber(written.requirements) }, { name: 'criteria', value: written.edges > 0 ? t(`${K}.criteria`, { criteria: formatNumber(written.criteria), percent: percentOf(written.edges, written.criteria) }) : formatNumber(written.criteria) }] : []),
+    ...(rules && rules.all > 0 ? [{ name: 'checked', value: ofAll(rules.checked, rules.all), percent: share(rules.checked, rules.all) }] : []),
+    ...(written ? [{ name: 'differs', value: formatNumber(written.differs) }] : []),
+    { name: 'cost', value: hasNoPrice ? t('specs.agent.price.notKnown') : run.budgetUsd === null ? usd(work.spentUsd) : t(`${K}.of`, { done: usd(work.spentUsd), all: money(run.budgetUsd) }), ...(hasNoPrice || run.budgetUsd === null ? {} : { percent: share(work.spentUsd, run.budgetUsd) }) },
+  ]
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} min-w-0`} data-work-numbers="">
+      <h3 id={id} className="sr-only">{t(`${K}.numbers`)}</h3>
+      <dl className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-xl bg-border @2xl:grid-cols-3 @5xl:grid-flow-col @5xl:grid-cols-none @5xl:auto-cols-fr">
+        {cells.map(({ name, value, percent }) => (
+          <div key={name} className="flex min-w-0 flex-col gap-1 bg-raised px-4 py-3" data-work-number={name}>
+            <dt className="text-label-sm text-foreground/70">{t(`${K}.number.${name}`)}</dt>
+            <dd className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+              <span className="text-label-lg font-semibold tabular-nums wrap-anywhere">{value}</span>
+              {percent !== undefined && <Bar percent={percent} />}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function HelperMark({ state }: { state: RecoveryHelper['state'] }) {
+  if (state === 'running') return <GoesOn />
+  const [Icon, look] = state === 'done' ? [CircleCheck, 'text-success'] as const : state === 'failed' ? [CircleX, 'text-destructive'] as const : [Circle, 'text-foreground/65'] as const
+  return <Icon aria-hidden="true" className={`size-4 shrink-0 ${look}`} />
+}
+
+/** One helper: what it writes, for how long, what it does now, and how far it is. */
+/** Stops one helper, or lets it go on. When its area changed since the last look, it is read again and the press counts once more. */
+function useHelperPress(client: SpecsClient, params: RunParams, store: RunWorkStore, onSaid: (words: string) => void) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [problem, setProblem] = useState<RecoveryProblem | null>(null)
+  const { orgId, projectId, runId } = params
+  const onPress = async (helper: RecoveryHelper, what: 'stop' | 'goOn') => {
+    if (busy) return
+    setBusy(helper.id)
+    setProblem(null)
+    const send = async (h: RecoveryHelper) =>
+      void (await client.call('specs.recovery.updateArea', { params: { orgId, projectId, runId, areaId: h.areaId! }, body: { version: h.version!, ...(what === 'stop' ? { stopped: true as const } : { leftOut: false }) } }))
+    try {
+      await send(helper).catch(async (error: unknown) => {
+        if (!recoveryProblem(error).stale) throw error
+        await store.readAnew()
+        const now = store.get().work?.helpers.find((h) => h.id === helper.id)
+        if (!now || pressOf(now, true) !== what) throw error
+        await send(now)
+      })
+      onSaid(t(what === 'stop' ? `${K}.stopped` : `${K}.goesOn`, { name: helper.name ?? t(HELPER_KEYS[helper.kind]) }))
+    } catch (error) {
+      setProblem(recoveryProblem(error))
+    }
+    await store.readAnew()
+    setBusy(null)
+  }
+  return { busy, problem, onPress }
+}
+type HelperPress = Omit<ReturnType<typeof useHelperPress>, 'problem'> & { mayPlan: boolean }
+
+function HelperCard({ helper, work, pages, press }: { helper: RecoveryHelper; work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress }) {
+  const { t } = useTranslation()
+  const { state, doing, failed, error } = helper
+  const name = helper.name ?? t(HELPER_KEYS[helper.kind])
+  const minutes = minutesOf(helper, work.at)
+  const left = state === 'done' ? leftBy(helper, pages) : null
+  const said = doing ? doingWords(doing) : null
+  const may = pressOf(helper, press.mayPlan)
+  const card = useRef<HTMLLIElement>(null)
+  const onPress = async (what: 'stop' | 'goOn') => {
+    await press.onPress(helper, what)
+    // the button is gone when nothing can be pressed any more: the keyboard stays on the card
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) card.current?.focus({ preventScroll: true })
+    })
+  }
+  const line = said
+    ? t(said.key, { name: said.name })
+    : state === 'done'
+      ? left
+        ? [t(`${K}.left.pages`, { count: left.pages, number: formatNumber(left.pages) }), t(`${K}.left.requirements`, { count: left.requirements, number: formatNumber(left.requirements) })].join(', ')
+        : helper.pages > 0 ? t(`${K}.left.pages`, { count: helper.pages, number: formatNumber(helper.pages) }) : t(`${K}.left.done`)
+      : state === 'failed'
+        ? t(areaErrorKey(error ?? 'turn_failed', helper.kind !== 'features' ? 'page' : helper.wanted === null ? 'area' : 'branch'))
+        : failed > 0 ? t(`${K}.again`, { count: failed, number: formatNumber(failed) }) : t(`${K}.waiting`)
+  return (
+    <li ref={card} tabIndex={-1} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-1.5 px-3.5 py-3 text-label-sm outline-none`} data-work-helper={helper.id} data-work-helper-state={state} data-work-doing={doing?.what}>
+      <p className="flex min-w-0 items-center gap-2">
+        <HelperMark state={state} />
+        <span className="min-w-0 flex-1 truncate font-semibold" title={name}><bdi>{name}</bdi></span>
+        <span className="sr-only">{t(`${K}.state.${state}`)}</span>
+        {minutes !== null && <span className="shrink-0 text-foreground/70 tabular-nums" data-work-minutes={minutes}>{minutes === 0 ? t(`${K}.underMinute`) : t(`${K}.minutes`, { count: minutes, number: formatNumber(minutes) })}</span>}
+      </p>
+      <p className={`${state === 'failed' ? 'wrap-anywhere' : 'truncate'} text-foreground/70`} title={line} data-work-line=""><bdi>{line}</bdi></p>
+      <div className="mt-auto flex min-w-0 items-center gap-2">
+        <div className="min-w-0 flex-1"><Bar percent={state === 'done' ? 100 : helper.done} /></div>
+        {may && (
+          <button type="button" className={`${SPECS_LINK_ACTION} shrink-0 text-foreground pointer-coarse:min-h-11 pointer-coarse:px-2`} aria-label={t(may === 'stop' ? `${K}.stopOf` : `${K}.goOnOf`, { name })} aria-disabled={press.busy !== null} onClick={() => void onPress(may)} data-work-press={may}>
+            {press.busy === helper.id ? t(`${K}.sending`) : t(may === 'stop' ? `${K}.stop` : `${K}.goOn`)}
+          </button>
+        )}
+      </div>
+      <span className="sr-only">{t(`${K}.done`, { percent: formatPercent(state === 'done' ? 100 : helper.done) })}</span>
+    </li>
+  )
+}
+
+function Helpers({ work, pages, press, onShowAreas }: { work: RecoveryWork; pages: RecoveryWorkPages | null; press: HelperPress; /** Opens the list of everything that is worked on; null: there is none. */ onShowAreas: (() => void) | null }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { helpers, more } = work
+  const running = helpers.filter((h) => h.state === 'running').length + more.running
+  const others = (['running', 'waiting', 'done', 'failed'] as const).filter((state) => more[state] > 0)
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2.5" data-work-helpers={running}>
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+        <h3 id={id} className="text-label-lg font-semibold">{running === 0 ? t(`${K}.helpers.none`) : t(`${K}.helpers.title`, { count: running, number: formatNumber(running) })}</h3>
+        {helpers.length > 1 && <p className="text-label-sm text-foreground/70">{t(`${K}.helpers.know`)}</p>}
+      </div>
+      {helpers.length > 0 && <ul className="grid min-w-0 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">{helpers.map((h) => <HelperCard key={h.id} helper={h} work={work} pages={pages} press={press} />)}</ul>}
+      {others.length > 0 && (
+        <p className="text-label-sm text-foreground/70" data-work-more={others.reduce((n, state) => n + more[state], 0)}>
+          {t(`${K}.more.lead`)} {others.map((state) => t(`${K}.more.${state}`, { count: more[state], number: formatNumber(more[state]) })).join(', ')}.
+          {onShowAreas && <> <button type="button" className={`${SPECS_LINK_ACTION} text-foreground pointer-coarse:min-h-11`} onClick={onShowAreas} data-work-all="">{t(`${K}.more.show`)}</button></>}
+        </p>
+      )}
+    </section>
+  )
+}
+
+const CHIP = 'inline-flex w-fit shrink-0 items-center whitespace-nowrap rounded-md px-1.5 py-0.5 text-label-sm font-medium'
+
+function Flags({ row }: { row: ReadyRow }) {
+  const { t } = useTranslation()
+  const { differs, questions } = needsOf(row)
+  if (row.page.state === 'gone') return <span className="text-foreground/70">{t(`${K}.ready.gone`)}</span>
+  return (
+    <span className="flex min-w-0 flex-wrap gap-1" data-work-flags={`${differs}/${questions}`}>
+      {differs > 0 && <span className={`${CHIP} ${KIND_LOOK.differs.box}`}>{t(`${K}.ready.differs`, { count: differs, number: formatNumber(differs) })}</span>}
+      {questions > 0 && <span className={`${CHIP} ${KIND_LOOK.unclear.box}`}>{t(`${K}.ready.questions`, { count: questions, number: formatNumber(questions) })}</span>}
+      {differs + questions === 0 && <span className={`${CHIP} bg-foreground/[0.06] text-foreground/80`}>{t(`${K}.ready.none`)}</span>}
+    </span>
+  )
+}
+
+const pageHref = (page: RecoveryWrittenPage, place: LinePlace, runId: string): string | null =>
+  !page.mayRead ? null : page.documentId ? ownDocPath(place.orgSlug, place.projectKey, page) : page.proposal ? takeOverPath(place.orgSlug, place.projectKey, { run: runId }, page.proposal) : null
+
+function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPages; place: LinePlace }) {
+  const { t } = useTranslation()
+  const person = usePersonName()
+  const id = useId()
+  const [shown, setShown] = useState(PAGES_SHOWN)
+  const rows = useMemo(() => readyRows(pages.pages), [pages])
+  const body = useRef<HTMLTableSectionElement>(null)
+  const goOn = useRef<number | null>(null)
+  // the keyboard goes on at the first of the new rows
+  useEffect(() => {
+    if (goOn.current === null) return
+    body.current?.children[goOn.current]?.querySelector<HTMLElement>('a[href]')?.focus()
+    goOn.current = null
+  }, [shown])
+  const rest = rows.length - shown
+  const isElses = rows.some(({ page }) => !page.mayRead && page.state !== 'gone')
+  const NUMBER = 'hidden px-2 py-2.5 text-start tabular-nums @2xl:table-cell'
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4`} data-work-ready={rows.length + pages.more}>
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+        <h3 id={id} className="text-label-lg font-semibold">{t(`${K}.ready.title`)}</h3>
+        {rows.length > 1 && <p className="text-label-sm text-foreground/70">{t(`${K}.ready.sorted`)}</p>}
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-label-sm text-foreground/70" data-work-ready-none="">{t(`${K}.ready.empty`)}</p>
+      ) : (
+        <table className="w-full min-w-0 table-auto text-label-sm" aria-labelledby={id}>
+          <thead>
+            <tr className="border-b border-border text-start text-foreground/70">
+              <th scope="col" className="px-2 py-2 text-start font-medium">{t(`${K}.ready.page`)}</th>
+              <th scope="col" className={`${NUMBER} py-2 font-medium`}>{t(`${K}.number.requirements`)}</th>
+              <th scope="col" className={`${NUMBER} py-2 font-medium`}>{t(`${K}.number.criteria`)}</th>
+              <th scope="col" className={`${NUMBER} py-2 font-medium`}>{t(`${K}.ready.edges`)}</th>
+              <th scope="col" className="hidden px-2 py-2 text-start font-medium @md:table-cell">{t(`${K}.ready.flags`)}</th>
+              <th scope="col" className="px-2 py-2"><span className="sr-only">{t(`${K}.ready.read`)}</span></th>
+            </tr>
+          </thead>
+          <tbody ref={body}>
+            {rows.slice(0, shown).map((row) => {
+              const { page, designs } = row
+              const href = pageHref(page, place, run.id)
+              const isFeature = page.kind === 'feature'
+              const counted = isFeature && page.state !== 'gone'
+              return (
+                <tr key={page.id} className="border-b border-border align-middle last:border-b-0" data-work-page={page.id} data-work-page-state={page.state}>
+                  <th scope="row" className="min-w-0 px-2 py-2.5 text-start font-normal">
+                    <span className="block font-semibold wrap-anywhere" title={page.title}><bdi>{page.title}</bdi></span>
+                    {!isFeature && <span className="block text-foreground/70">{t(`${K}.ready.design`)}</span>}
+                    {page.state === 'writing' && <span className="block text-foreground/70">{t(`${K}.ready.writing`)}</span>}
+                    {page.state === 'taken' && <span className="block text-foreground/70">{t(`${K}.ready.taken`)}</span>}
+                    {/* on a narrow page the numbers stand below the name */}
+                    {counted && <span className="block text-foreground/70 @2xl:hidden">{t(`${K}.ready.inWords`, { requirements: t(`${K}.left.requirements`, { count: page.requirements, number: formatNumber(page.requirements) }), criteria: formatNumber(page.criteria), edges: formatNumber(page.edges) })}</span>}
+                    <span className="mt-1 block @md:hidden"><Flags row={row} /></span>
+                    {designs.length > 0 && (
+                      <span className="flex min-w-0 flex-wrap gap-x-2 text-foreground/70">
+                        {designs.map((d) => {
+                          const to = pageHref(d, place, run.id)
+                          const words = t(`${K}.ready.itsDesign`)
+                          return to ? <ShellLink key={d.id} href={to} className={`${SPECS_LINK} pointer-coarse:py-2`} title={d.title} data-work-design={d.id}>{words}</ShellLink> : <span key={d.id}>{words}</span>
+                        })}
+                      </span>
+                    )}
+                  </th>
+                  {[page.requirements, page.criteria, page.edges].map((n, i) => <td key={i} className={NUMBER}>{counted ? formatNumber(n) : ''}</td>)}
+                  <td className="hidden px-2 py-2.5 @md:table-cell"><Flags row={row} /></td>
+                  <td className="w-px px-2 py-1.5 text-end">
+                    {href && <ShellLink href={href} className={`${SECONDARY_BUTTON_CLASS} min-h-8 px-2.5 py-1 text-label-sm pointer-coarse:min-h-11`} aria-label={t(`${K}.ready.readOf`, { title: page.title })} data-work-read="">{t(`${K}.ready.read`)}</ShellLink>}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+      {isElses && run.startedBy && <p className="text-label-sm text-foreground/70" data-work-elses="">{t(`${K}.ready.elses`, { name: person(run.startedBy) })}</p>}
+      {rest > 0 && (
+        <button
+          type="button"
+          className={`${SPECS_LINK_ACTION} w-fit text-label-sm pointer-coarse:min-h-11`}
+          onClick={() => {
+            goOn.current = shown
+            setShown((n) => n + PAGES_MORE)
+          }}
+          data-work-pages-more={rest}
+        >
+          {t(`${K}.ready.more`, { count: rest, number: formatNumber(rest) })}
+        </button>
+      )}
+      {rest <= 0 && pages.more > 0 && <p className="text-label-sm text-foreground/70" data-work-pages-left={pages.more}><ShellLink href={takeOverPath(place.orgSlug, place.projectKey, { run: run.id })} className={SPECS_LINK}>{t(`${K}.ready.left`, { count: pages.more, number: formatNumber(pages.more) })}</ShellLink></p>}
+    </section>
+  )
+}
+
+function ToDo({ run, work, userId }: { run: RecoveryRun; work: RecoveryWork; userId: string }) {
+  const { t } = useTranslation()
+  const person = usePersonName()
+  const steps = todoNow(run, work)
+  return (
+    <Card title={t('specs.recovery.tree.todo.title')} data-work-todo="">
+      <ol className="flex min-w-0 flex-col gap-2 text-label-sm">
+        {steps.map(({ step, state, of }) => {
+          const side = of && of.all > 0 && !(state === 'done' && of.done === of.all) ? t(`${K}.of`, { done: formatNumber(of.done), all: formatNumber(of.all) }) : step === 'agree' && run.startedBy ? (run.startedBy.id === userId ? t('specs.recovery.tree.todo.you') : person(run.startedBy)) : null
+          return (
+            <li key={step} className="flex min-w-0 items-start gap-2" data-work-step={step} data-work-step-state={state}>
+              <span className="flex h-[1.5em] shrink-0 items-center">{state === 'done' ? <CircleCheck aria-hidden="true" className="size-4 text-success" /> : state === 'now' ? run.state === 'paused' ? <Circle aria-hidden="true" className="size-4 text-accent" /> : <GoesOn /> : <Circle aria-hidden="true" className="size-4 text-foreground/50" />}</span>
+              <span className={`min-w-0 flex-1 wrap-anywhere ${state === 'now' ? 'font-semibold' : 'text-secondary'}`}>{t(todoKey(step, run.isNew === true))}<span className="sr-only"> {t(state === 'done' ? 'specs.recovery.tree.todo.isDone' : state === 'now' ? 'specs.recovery.tree.todo.isNow' : 'specs.recovery.tree.todo.isOpen')}</span></span>
+              {side && <span className="max-w-32 shrink-0 truncate text-foreground/70 tabular-nums"><bdi>{side}</bdi></span>}
+            </li>
+          )
+        })}
+      </ol>
+    </Card>
+  )
+}
+
+type LineButtonProps = Omit<Parameters<typeof LineButton>[0], 'line'>
+
+/** Lines of the report that wait, or that somebody answered: the words, where it belongs, and one button. */
+function Lines({ lines, isDiffers = false, isAnswered = false, ...button }: LineButtonProps & { lines: readonly RecoveryReportLine[]; isDiffers?: boolean; isAnswered?: boolean }) {
+  const { t } = useTranslation()
+  const stateWords = useStateWords()
+  const [shown, setShown] = useState(LINES_SHOWN)
+  const rest = lines.length - shown
+  return (
+    <>
+      <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-border text-label-sm">
+        {lines.slice(0, shown).map((line) => (
+          <li key={line.id} className="flex min-w-0 flex-col gap-1.5 py-2.5" data-work-question={line.id} data-work-question-state={line.state}>
+            {isDiffers && <LineChip kind={line.kind} />}
+            <SheetLink sheet={lineSheet(line.id)} className="line-clamp-4 rounded-sm wrap-anywhere hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><bdi>{line.title}</bdi></SheetLink>
+            {isAnswered && <p className="text-foreground/70 wrap-anywhere"><bdi>{stateWords(line)}</bdi></p>}
+            <span className="flex min-w-0 items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-foreground/70" title={line.page?.title ?? line.about ?? undefined}><bdi>{line.page?.title ?? line.about}</bdi></span>
+              <LineButton line={line} {...button} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {rest > 0 && <button type="button" className={`${SPECS_LINK_ACTION} w-fit text-label-sm pointer-coarse:min-h-11`} onClick={() => setShown((n) => n + LINES_MORE)} data-work-lines-more={rest}>{t(`${K}.waits.more`, { count: rest, number: formatNumber(rest) })}</button>}
+    </>
+  )
+}
+
+function Questions(props: LineButtonProps) {
+  const { t } = useTranslation()
+  const { questions, differs, answered } = useMemo(() => waitingOf(props.report), [props.report])
+  const more = [{ of: 'differs', lines: differs }, { of: 'answered', lines: answered }] as const
+  return (
+    <Card title={t(`${K}.waits.title`)} data-work-questions={questions.length}>
+      {questions.length === 0 ? <p className="text-label-sm text-foreground/70" data-work-questions-none="">{t(`${K}.waits.none`)}</p> : <Lines lines={questions} {...props} />}
+      {more.map(({ of, lines }) => lines.length > 0 && (
+        <details key={of} className="min-w-0" data-work-lines={of}>
+          <summary className="cursor-pointer text-label-sm font-medium pointer-coarse:py-2.5">{t(`${K}.waits.${of}`, { count: lines.length, number: formatNumber(lines.length) })}</summary>
+          <div className="mt-2 flex min-w-0 flex-col gap-2"><Lines lines={lines} isDiffers={of === 'differs'} isAnswered={of === 'answered'} {...props} /></div>
+        </details>
+      ))}
+      <p className="text-label-sm text-foreground/70 wrap-anywhere">{t(`${K}.waits.nobody`)}</p>
+    </Card>
+  )
+}
+
+/** One sentence, at once when the page is there and then once a minute, for whoever does not see the page change. */
+function SaidOnceAMinute({ words }: { words: string }) {
+  const latest = useRef(words)
+  latest.current = words
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    const timer = setInterval(() => setSaid(latest.current), SAY_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [])
+  return <p role="status" className="sr-only" data-work-said="">{said}</p>
+}
+
+export function WritingBoard({ org, project, client, params, run, userId, seq, isUnpriced, buttons, notices, children, onReadRun }: WritingBoardProps) {
+  const { t } = useTranslation()
+  const person = usePersonName()
+  const place = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
+  const { orgId, projectId, runId } = params
+  const { store: reports, view: lines } = useReportStore(client, params)
+  const store = useMemo(() => {
+    const at = { params: { orgId, projectId, runId } }
+    return new RunWorkStore({ work: () => client.call('specs.recovery.work.get', at), pages: () => client.call('specs.recovery.work.pages', at) }, Date.now, () => void reports.read())
+  }, [client, orgId, projectId, runId, reports])
+  const { work, pages, goneSince, error } = useSyncExternalStore(store.subscribe, store.get, store.get)
+  const readAgain = useCallback(() => void store.read(), [store])
+  useEffect(readAgain, [readAgain, seq])
+  usePeriodicRefresh(readAgain, run.state === 'running' || run.areas.running > 0 ? WORK_REFRESH_MS : PAUSED_WORK_REFRESH_MS)
+  const { report } = lines
+  usePeriodicRefresh(() => void (isMoving(lines) && reports.read()), REPORT_MOVING_MS)
+  // it paused, or is over: the page of the run knows what comes then
+  const isOther = work !== null && work.state !== run.state
+  useEffect(() => {
+    if (isOther) onReadRun()
+  }, [isOther, work, onReadRun])
+
+  const [said, onSaid] = useSaid()
+  const { asking, problems, onAsk } = useAskLine(reports, onSaid)
+  const { problem: refused, ...press } = useHelperPress(client, params, store, onSaid)
+  const sheet = useSheet()
+  const shown = sheet?.kind === LINE_SHEET ? sheet : null
+  const rest = useRef<HTMLDetailsElement>(null)
+  const showAreas = useCallback(() => {
+    if (!rest.current) return
+    rest.current.open = true
+    rest.current.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true })
+    rest.current.scrollIntoView({ block: 'start' })
+  }, [])
+
+  const isMine = run.startedBy?.id === userId
+  const readable = pages?.pages.find((p) => p.mayRead && p.state === 'waits') ?? null
+  const waits = report ? report.counts.nobody.open : 0
+  const words = work
+    ? [
+        work.features.all === null ? t(`${K}.said.pages`, { count: work.features.written, number: formatNumber(work.features.written) }) : t(`${K}.said.features`, { count: work.features.all, done: formatNumber(work.features.written), all: formatNumber(work.features.all) }),
+        ...(waits > 0 ? [t(`${K}.said.questions`, { count: waits, number: formatNumber(waits) })] : []),
+      ].join(' ')
+    : ''
+  return (
+    <div className="@container flex min-w-0 flex-col gap-4" data-writing-board={run.id} data-work-at={work?.at}>
+      <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <p className="min-w-0 flex-1 basis-72 text-label-sm text-foreground/70 wrap-anywhere" data-work-lead="">{run.state === 'paused' ? t(`${K}.lead.paused`) : isMine ? t(`${K}.lead.mine`) : t(`${K}.lead.other`, { name: person(run.startedBy) })}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 pointer-coarse:[&>*]:min-h-11">
+          {buttons}
+          {readable && <ShellLink href={takeOverPath(org.slug, project.key, { run: runId })} className={PRIMARY_BUTTON_CLASS} data-work-read-ready="">{t(`${K}.readReady`)}</ShellLink>}
+        </div>
+      </header>
+      {notices}
+      {goneSince !== null && <Notice tone="info"><span data-work-gone="">{t(`${K}.gone`, { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t(`${K}.goneAgain`)}</button></span></Notice>}
+      <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
+      <SaidOnceAMinute words={words} />
+      {!work ? (
+        error ? <SpecsProblemNotice problem={recoveryProblem(error)} onRetry={readAgain} /> : <SkeletonRows rows={8} label={t(`${K}.loading`)} />
+      ) : (
+        <>
+          <Numbers run={run} work={work} pages={pages} isUnpriced={isUnpriced} />
+          <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="@container flex min-w-0 flex-col gap-4">
+              <Helpers work={work} pages={pages} press={{ ...press, mayPlan: run.allowed.includes('plan') }} onShowAreas={showAreas} />
+              <SpecsProblemNotice problem={refused} sends />
+              {pages && <Ready run={run} pages={pages} place={place} />}
+            </div>
+            <div className="flex min-w-0 flex-col gap-4">
+              <ToDo run={run} work={work} userId={userId} />
+              {report && <Questions report={report} place={place} asking={asking} onAsk={onAsk} />}
+              {[...problems].map(([id, problem]) => <SpecsProblemNotice key={id} problem={problem} />)}
+            </div>
+          </div>
+        </>
+      )}
+      <details ref={rest} className={`${SPECS_PANEL} min-w-0`} data-work-rest="">
+        <summary className="cursor-pointer px-4 py-3 text-label font-medium">{t(`${K}.rest`)}</summary>
+        <div className="flex min-w-0 flex-col gap-4 border-t border-border p-4">{children}</div>
+      </details>
+      {shown && report && <LineSheet sheet={shown} line={lineOf(report, shown.id)} {...{ report, place, org, projectId, client, onSaid }} store={reports} isQueued={lines.queued.has(shown.id)} notChanged={lines.notChanged.get(shown.id) ?? null} />}
+    </div>
+  )
+}

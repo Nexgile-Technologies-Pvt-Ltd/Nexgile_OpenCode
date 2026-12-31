@@ -221,6 +221,9 @@ export const MachineReleaseAnswer = z.strictObject({ release: z.string().max(65_
 /** `nexgile-machine-linux-x64`, `nexgile-runner-linux-x64.tar.gz`: a name that stands in the release. */
 export const MachineProgramParams = z.strictObject({ name: z.string().max(60).regex(/^nexgile-(?:machine|runner)(?:-[a-z0-9.-]+)?$/) })
 
+/** `from`: so many bytes are there already, of a file that did not come whole. */
+export const MachineProgramQuery = z.strictObject({ from: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional() })
+
 const OrgParams = z.strictObject({ orgId: Id })
 const MachineParams = z.strictObject({ orgId: Id, machineId: Id })
 const PersonParams = z.strictObject({ orgId: Id, machineId: Id, userId: Id })
@@ -350,6 +353,7 @@ export const OWN_MACHINE_ROUTES = {
     method: 'GET',
     path: '/api/v1/machines/programs/:name',
     params: MachineProgramParams,
+    query: MachineProgramQuery,
     response: { kind: 'stream', contentTypes: ['application/octet-stream'] },
     auth: 'public',
     scope: 'none',

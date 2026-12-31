@@ -93,7 +93,7 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
           async (tx) => {
             let userId = ev.userId ?? null
             let dropped = false
-            if (userId !== null && !(UUID.test(userId) && (await workspaceRoleFor(tx, p.workspaceId, userId)))) {
+            if (userId !== null && !(UUID.test(userId) && (await workspaceRoleFor(tx, p.homeWorkspaceId, userId)))) {
               userId = null
               dropped = true
             }
@@ -106,14 +106,14 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
             }
             const rows = await tx.named('runners.event_insert')<{ id: string }>`
               insert into runner_events (id, org_id, workspace_id, runner_instance_id, type, at, received_at, user_id, payload)
-              values (${ev.id}, ${tx.orgId}, ${p.workspaceId}, ${p.runnerInstanceId}, ${ev.type}, ${new Date(ev.at)}, ${receivedAt}, ${userId}::uuid, ${payload}::jsonb)
+              values (${ev.id}, ${tx.orgId}, ${p.homeWorkspaceId}, ${p.runnerInstanceId}, ${ev.type}, ${new Date(ev.at)}, ${receivedAt}, ${userId}::uuid, ${payload}::jsonb)
               on conflict (workspace_id, id) do nothing
               returning id`
             if (rows.length === 0) return { stored: false, dropped: false }
             const event = { ...ev, userId }
             for (const sink of o.sinks.for(ev.type)) {
               try {
-                await sink(event, { orgId: p.orgId, workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, tx })
+                await sink(event, { orgId: p.orgId, workspaceId: p.homeWorkspaceId, runnerInstanceId: p.runnerInstanceId, tx })
               } catch (err) {
                 throw new SinkFailed(err)
               }

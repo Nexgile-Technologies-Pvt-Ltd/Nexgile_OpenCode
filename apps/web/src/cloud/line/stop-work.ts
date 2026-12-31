@@ -27,6 +27,9 @@ export async function stopWork(client: LineClient, orgId: string, work: Workspac
       return
     case 'workspace':
       await client.call('workspaces.stop', { params: { orgId, workspaceId: work.workspaceId } })
+      return
+    case 'thread_machine':
+      await client.call('threadMachines.stop', { params: { orgId, workspaceId: work.workspaceId, machineId: work.machineId } })
   }
 }
 

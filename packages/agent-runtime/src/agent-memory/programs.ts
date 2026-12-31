@@ -20,7 +20,8 @@ import {
 } from '../store/index.ts'
 import { indexWords } from '../search/index.ts'
 import { type AgentMemoryOptions, HIDDEN, LONG, MOST_ENTRIES, MOST_TEXT, newMemoryId, type Subject, subjectOutside, subjectsOf } from './memory.ts'
-import { ENTRY_KINDS, fieldsOfKinds, kindOfField, type MemoryRules, type OwnerKind, ownerKinds, spelledFor } from './owners.ts'
+import { kindsOfArea, kindsWithout, mayHave, type Reader } from './kinds.ts'
+import { fieldsOfKinds, kindOfField, type MemoryRules, type OwnerKind, ownerKinds, spelledFor } from './owners.ts'
 import { PROPOSAL_WAITS_MS } from './propose.ts'
 import type { FoundEntry, OnlyWords } from './search.ts'
 
@@ -38,6 +39,8 @@ const AT_ONCE = 10
 export interface MemoryGrant {
   read: readonly string[]
   write: readonly string[]
+  /** The name of the access key: the settings of the area can keep single kinds of entries for some programs. Without it, a program has none of these. */
+  name?: string
 }
 
 /** `value` is empty for the area. */
@@ -103,6 +106,8 @@ export interface EntryVersion {
   version: number
   text: string
   kind: string | null
+  /** As whoever wrote it has said, before a person changed it. */
+  saidKind: string | null
   source: string | null
   at: Date
   writtenAt: Date
@@ -149,7 +154,7 @@ export class ProgramMemories {
 
   kindsOf(areaId: string): { owners: OwnerKind[]; entries: string[] } {
     const rules = this.options.rulesOf(areaId)
-    return { owners: ownerKinds(rules), entries: [...ENTRY_KINDS, ...rules.kinds] }
+    return { owners: ownerKinds(rules), entries: kindsOfArea(rules) }
   }
 
   /** What became of each one, in the same order. One that is wrong does not hold up the others. All that is written is written together. */
@@ -290,7 +295,7 @@ export class ProgramMemories {
       const of = await this.within(tx, rules, grant, question, row ?? null)
       if (!of) return []
       const { kind, source, key, from } = question
-      const rows = await listMemoryEntriesFor(tx, { ...of, kind, source: source === null ? null : spelled(source), key, from, after, limit: limit + 1 }, clock.now())
+      const rows = await listMemoryEntriesFor(tx, { ...of, kind, source: source === null ? null : spelled(source), key, from, without: kindsWithout(rules, readerOf(grant)), after, limit: limit + 1 }, clock.now())
       return rows.map((one) => shownTo(rules, grant.read, one))
     }, 'memory.programs_list')
   }
@@ -302,7 +307,7 @@ export class ProgramMemories {
     const [row] = question.owner ? await this.ownersOf(areaId, [question.owner]) : []
     const of = await store.inArea(areaId, (tx) => this.within(tx, rules, grant, question, row ?? null), 'memory.programs_within')
     if (!of || !search) return { entries: [], more: false, without: null }
-    const { entries, more, without } = await search.inArea(areaId, { package: question.from === 'programs' ? '' : null, agent: null, ...of, isOfAgents: question.from === 'agents', text, limit })
+    const { entries, more, without } = await search.inArea(areaId, { package: question.from === 'programs' ? '' : null, agent: null, ...of, isOfAgents: question.from === 'agents', without: kindsWithout(rules, readerOf(grant)), text, limit })
     const keys = await store.inArea(areaId, (tx) => sentKeys(tx, entries.map(({ id: memory, number }) => ({ memory, number }))), 'memory.programs_keys')
     return { entries: entries.map(({ by: found, likeness, ...one }) => ({ ...shownTo(rules, grant.read, { ...one, key: keys.get(`${one.id} ${one.number}`) ?? null }), found, likeness })), more, without }
   }
@@ -315,7 +320,7 @@ export class ProgramMemories {
       const memory = await getMemory(tx, id)
       if (!memory || !fieldsOfKinds(rules, grant.read).includes(memory.field ?? '')) return null
       const now = (await listMemoryEntries(tx, id, clock.now())).find((one) => one.number === number)
-      if (!now) return null
+      if (!now || !mayHave(rules, now.kind, readerOf(grant))) return null
       const sent = await sentAs(tx, { memory: id, number })
       return { entry: shownTo(rules, grant.read, { ...memory, ...now, key: sent?.key ?? null }), versions: (await listMemoryVersions(tx, id, number)).map(versionOf) }
     }, 'memory.programs_get')
@@ -333,8 +338,10 @@ export class ProgramMemories {
     if (entry.version !== version && entry.version !== version + 1) return 'changed_meanwhile'
     const rules = this.options.rulesOf(areaId)
     const now = this.options.clock.now()
-    const kind = to.kind ?? entry.kind
+    // a person can have given the entry another kind, and what the program itself has said about it stays as it was
+    const kind = to.kind ?? found.versions[0]?.saidKind ?? null
     if (kind === null || !this.kindsOf(areaId).entries.includes(kind)) return { is: 'refused', why: 'kind', hidden: [] }
+    if (!mayHave(rules, kind, readerOf(grant))) return 'no_right'
     if (to.at && to.at.getTime() > now.getTime() + AHEAD_MS) return { is: 'refused', why: 'future', hidden: [] }
     const looked = to.text === undefined ? { text: entry.text, hidden: [] } : (await this.looked(areaId, [to.text]))[0]!
     if ('why' in looked) return { is: 'refused', why: looked.why, hidden: [] }
@@ -345,11 +352,11 @@ export class ProgramMemories {
       const memory = await getMemory(tx, id)
       const old = memory && (await listMemoryEntries(tx, id, now)).find((one) => one.number === number)
       if (!memory || !old || !sent) return 'gone'
-      const isAsWanted = (to.text === undefined || old.text === text) && (to.kind === undefined || old.kind === kind) && (to.at === undefined || old.saidAt?.getTime() === to.at.getTime())
+      const isAsWanted = (to.text === undefined || old.text === text) && (to.kind === undefined || old.saidKind === kind) && (to.at === undefined || old.saidAt?.getTime() === to.at.getTime())
       if (old.version === version + 1 && isAsWanted) return { is: 'known', entry: { memory: id, number, version: old.version }, hidden }
       if (old.version !== version) return 'changed_meanwhile'
       const saidAt = to.at ?? old.saidAt ?? now
-      if (old.text === text && old.kind === kind && old.saidAt?.getTime() === saidAt.getTime()) return { is: 'known', entry: { memory: id, number, version }, hidden }
+      if (old.text === text && old.saidKind === kind && old.saidAt?.getTime() === saidAt.getTime()) return { is: 'known', entry: { memory: id, number, version }, hidden }
       if ((await objectedAmong(tx, [{ field: memory.field!, subjects: [memory.subject] }])).size > 0) return { is: 'refused', why: 'objected', hidden }
       const until = new Date(Math.min(now.getTime() + rules.programs.longestMs, now.getTime() + old.until.getTime() - old.at.getTime()))
       const row = { memory: id, text, kind, source: sent.source, saidAt, accessKey: program.id, at: now, until }
@@ -380,7 +387,7 @@ export class ProgramMemories {
       if (sent) await lockSources(tx, [sent.source])
       const memory = await getMemory(tx, id)
       const old = memory && fieldsOfKinds(rules, [...grant.read, ...grant.write]).includes(memory.field ?? '') ? (await listMemoryEntries(tx, id, clock.now())).find((one) => one.number === number) : undefined
-      if (!memory || !old) return 'gone'
+      if (!memory || !old || !mayHave(rules, old.kind, readerOf(grant))) return 'gone'
       if (memory.package !== '') return 'of_an_agent'
       if (!grant.write.includes(kindOfField(rules, memory.field ?? '', grant.write) ?? '')) return 'no_right'
       if ((await listHeldMemory(tx, id)).includes(number) || !(await deleteMemoryEntry(tx, id, number))) return 'held'
@@ -409,6 +416,7 @@ export class ProgramMemories {
     if (!known.owners.some(({ name }) => name === owner.kind) || !isOwnerRight(owner)) return 'owner'
     if (!grant.write.includes(owner.kind)) return 'no_right'
     if (!known.entries.includes(kind)) return 'kind'
+    if (!mayHave(this.options.rulesOf(areaId), kind, readerOf(grant))) return 'no_right'
     if (!isSaveable(text) || !isSaveable(key) || !isSaveable(source)) return 'rules'
     if (at && at.getTime() > now.getTime() + AHEAD_MS) return 'future'
     return until && until <= now ? 'over' : null
@@ -482,6 +490,7 @@ export function isOwnerRight({ kind, value }: EntryOwner): boolean {
   return kind !== 'person' || /^[^\s@]+@[^\s@]+$/.test(spelled(value))
 }
 
+const readerOf = ({ name }: MemoryGrant): Reader => ({ program: name ?? '' })
 const writerOf = ({ person, accessKey }: Pick<MemoryEntryRow, 'person' | 'accessKey'>): EntryForProgram['by'] => (accessKey !== null ? 'program' : person !== null ? 'person' : 'agent')
 
 function shownTo(rules: MemoryRules, among: readonly string[], { id, package: name, agent, field, subject, ...one }: MemoryRow & Omit<MemoryEntryRow, 'reason' | 'agreedBy'> & Pick<MemoryEntryOfProgram, 'key'>): EntryForProgram {
@@ -491,7 +500,7 @@ function shownTo(rules: MemoryRules, among: readonly string[], { id, package: na
     at: one.saidAt ?? one.at, writtenAt: one.at, until: one.until, by: writerOf(one), agent: name === '' ? null : { package: name, agent },
   }
 }
-const versionOf = (one: MemoryEntryRow): EntryVersion => ({ version: one.version, text: one.text, kind: one.kind, source: one.source, at: one.saidAt ?? one.at, writtenAt: one.at, by: writerOf(one), program: one.keyName })
+const versionOf = (one: MemoryEntryRow): EntryVersion => ({ version: one.version, text: one.text, kind: one.kind, saidKind: one.saidKind, source: one.source, at: one.saidAt ?? one.at, writtenAt: one.at, by: writerOf(one), program: one.keyName })
 
 /** The answers in the order of `all`, with no more than `AT_ONCE` on their way. */
 async function inTurn<T, R>(all: readonly T[], ask: (one: T) => Promise<R>): Promise<R[]> {

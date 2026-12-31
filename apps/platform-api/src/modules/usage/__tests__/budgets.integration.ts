@@ -287,6 +287,12 @@ describe('what counts, and for whom', () => {
     expect(await one({ payer: admin.userId, work: 'review' })).toEqual([admin.userId, 'review'])
     // Somebody who has nothing to do with the workspace, of this organisation or of another, or nobody at all
     for (const payer of [viewer.userId, ctx.members.B.owner.userId, crypto.randomUUID(), 'automation:none', `automation:${crypto.randomUUID()}`]) expect([payer, await one({ payer })]).toEqual([payer, [editor.userId, 'chat']])
+    // The machine of a thread (MCH-1) works for the people of its workspace, and for nobody else
+    const machine = Bun.randomUUIDv7()
+    await w.t.admin`insert into workspaces (id, org_id, name, owner_user_id, kind, thread_of, desired_state, state, provider) values (${machine}, ${A()}, 'a thread', ${editor.userId}, 'thread', ${ws}, 'running', 'running', 'fake')`
+    expect(await one({ workspaceId: machine })).toEqual([editor.userId, 'thread'])
+    expect(await one({ workspaceId: machine, payer: admin.userId })).toEqual([admin.userId, 'thread'])
+    expect(await one({ workspaceId: machine, payer: viewer.userId })).toEqual([editor.userId, 'thread'])
     // The workspaces of the agents belong to nobody: any member may ask there
     const specs = await workspace({ owner, kind: 'specs_agent' })
     expect(await one({ workspaceId: specs, payer: viewer.userId })).toEqual([viewer.userId, 'specs'])

@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -243,6 +243,29 @@ describe.skipIf(!HAS_PROGRAMS)('an agent on the workspace\'s screen', () => {
     host.release('chat')
     await expect(agent.execute({ action: 'stop_film' })).rejects.toThrow('No film was running')
     expect(existsSync(join(folder, 'film', 'chat'))).toBe(false)
+  }, 60_000)
+
+  it('gives a try-out the pictures of what each result is about, and no others', async () => {
+    const { screen, host, folder, open, chat } = workspace()
+    await screen.setOn(true)
+    const agent = chat('tester')
+    open('Till', rgb(GREEN), 'read -r line; printf "\\033[41m\\033[2J"; sleep 60', '60x20+100+100')
+    await until(() => screen.state().programs.includes('Till'), 'the till')
+    await host.startFilm('tester')
+    const from = Date.now()
+    await agent.execute({ action: 'click', app: 'Till', x: 20, y: 20, target: 'New sale' })
+    await pause(200)
+    const between = Date.now()
+    await agent.execute({ action: 'key', app: 'Till', keys: 'Return' })
+    await pause(300)
+    const film = await host.finishFilm('tester', join(folder, 'try'), { name: '1-1', marks: [{ from, until: between - 1 }, { from: between, until: Date.now() }] })
+    expect(film!.steps.map(({ did, what, picture }) => [did, what, picture])).toEqual([['click', 'New sale', undefined], ['press', 'Return', undefined]])
+    expect(film!.steps.every(({ second }) => second! <= film!.video!.seconds)).toBe(true)
+    expect(film!.video!.file).toBe('1-1.webm')
+    const isRed = async (file: string) => (await colours((await sharp(join(folder, 'try', file)).png().toBuffer()).toString('base64'))).slice(0, 4)
+      .some(key => { const [r, g, b] = key.split(',').map(Number); return r! > 150 && g! < 60 && b! < 60 })
+    expect(await Promise.all(film!.marks!.map(({ picture }) => isRed(picture)))).toEqual([false, true])
+    expect(readdirSync(join(folder, 'try')).sort()).toEqual(['1-1.webm', ...new Set(film!.marks!.map(({ picture }) => picture))].sort())
   }, 60_000)
 
   it('is offered to the chats once there is a screen, and its going is told', async () => {

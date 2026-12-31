@@ -312,6 +312,22 @@ for an organisation, its Owners and Admins choose the repositories in Settings, 
   Settings and the findings on the cards of pull requests are gone. Comments that stand on GitHub stay there.
 - **What keeps working**: `/review` in a chat, the drift checks of Specs, and everything else of pull requests.
 - **Back on**: `--allow-org <slug>` again. Pull requests are reviewed from their next commit on, or when somebody asks for it (Re-run on the check).
+### cloud.thread_machines
+
+Not a kill switch: the rollout of the machines of threads (MCH-1, [ADR 0045](../adr/0045-a-thread-machine-is-a-hidden-workspace.md)), off by default. While it is
+on for an organisation, a thread in a workspace can get a machine of its own ([the guide](../cloud/workspaces-and-runners.md#a-machine-for-a-thread)).
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.thread_machines --allow-org <slug> …`. Its workspaces need the runner image of this
+  version: one that runs since before says `runner_outdated` until it is restarted. Set `RUNNER_HOUR_PRICES_USD` first, so that people see what a thread costs.
+- **When to take it away**: the hosts have no room for the machines of threads (`runner_provider_errors_total`), copies stop workspaces for long
+  (`thread_copy_ready` with a high `held_ms`), or something of one machine reached another. `bun run admin flags kill cloud.thread_machines …`, or
+  `--remove-allow-org <slug>` for one organisation.
+- **What people see**: a start answers 403 `feature_disabled`, and the thread does not offer a machine.
+- **What keeps working**: machines that are there work until they are stopped. They can be seen, stopped, kept and deleted, and go 6 hours after their thread is
+  over. To stop those of a workspace at once, suspend the workspace, or stop them one by one with an API token (`POST …/thread-machines/:machineId/stop`).
+- **Back on**: `--allow-org <slug>` again. A machine that sleeps starts with its disk.
+- **Before an older version of the platform is deployed**: turn it off and end every machine first. A version from before MCH-1 does not know the kind `thread` and
+  does not delete their disks.
 
 ### cloud.person_budgets
 
@@ -1023,6 +1039,10 @@ Not a kill switch: the rollout of the plan "Specs in full depth" (#2219), off by
 - **How complete a page is**, over its text, in the panel **Depth**, in the tree, on the home of the project and before an approval
   ([../specs/features.md](../specs/features.md#on-the-page)), and the agent's tool `record_requirement_cases`. Off, none of it is shown, the tool is not listed and answers
   `feature_disabled`, and what people and the agent said of a case is kept.
+- **The agent writes requirements in full depth**, however somebody asks for them: its writing rules have a part for it
+  ([../specs/skills.md](../specs/skills.md#requirements-in-full-depth)), and Draft and Refine write a long document in parts, with its open questions as comments
+  ([../specs/agent-jobs.md](../specs/agent-jobs.md#a-person-always-decides)). Off, the rules and the prompts are the ones of before, word for word. A job at work
+  then still suggests its text, without the questions; the comments that are there stay. A draft in full depth takes longer and costs more, within the same limits.
 - **The line for a workspace** ([../cloud/workspaces-and-runners.md](../cloud/workspaces-and-runners.md#the-line)): a question, a job or a run that finds all
   workspaces busy waits and begins by itself. Off, a start past the limit of the plan or of the environment is refused at once, as before. What waits at that
   moment keeps its place and still begins by itself; nothing new joins it.

@@ -25637,7 +25637,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "answers": {
-          "description": "With question, 2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words of quote), text: the new words, side: there to change the other document}",
+          "description": "With question, 2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words in quote, beside answers), text: the new words, side: there to change the other document}",
           "items": {
             "additionalProperties": {},
             "propertyNames": {
@@ -26111,15 +26111,15 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     "inputSchema": {
       "properties": {
         "change": {
-          "description": "Only when your prompt asks for the one card of a new change: a spec with an empty markdown, which you write once the person agreed",
+          "description": "Only when your prompt asks for the one card of a new change: a spec or a feature with an empty markdown, which you write once the person agreed",
           "properties": {
             "existing": {
-              "description": "The slug (or id) of the spec that is about it already: the person is offered to change that one",
+              "description": "The slug (or id) of the spec, or with type feature the name (or id) of the feature, that is about it already: the person is offered to change that one",
               "maxLength": 100,
               "type": "string",
             },
             "template": {
-              "description": "data_migration (data moves from one system or format to another) or ai_feature (a model answers, writes or decides); leave it out for the usual one",
+              "description": "data_migration (data moves between systems or formats) or ai_feature (a model answers, writes or decides); left out: the usual one",
               "enum": [
                 "data_migration",
                 "ai_feature",
@@ -26127,7 +26127,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type": "string",
             },
             "why": {
-              "description": "One sentence for the person: what you chose, and which of their words made you choose it",
+              "description": "One sentence for the person: what you chose, and by which of their words",
               "maxLength": 400,
               "type": "string",
             },
@@ -26186,7 +26186,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "items": {
             "properties": {
               "answers": {
-                "description": "2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words of quote), text: the new words, side: there to change the other document}",
+                "description": "2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words in quote, beside answers), text: the new words, side: there to change the other document}",
                 "items": {
                   "type": "object",
                 },
@@ -26274,7 +26274,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "name": {
-          "description": "product, steering, system_design and feature only: the file name, such as tech or billing-service (default: made from the title)",
+          "description": "product, steering, system_design, feature: the file name, such as billing-service (default: from the title)",
           "maxLength": 64,
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "type": "string",
@@ -26289,7 +26289,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "parent": {
-          "description": "A feature: the feature it goes under, by name, also one you propose before it; without it, the top. A spec, when your prompt has one page for each feature: the feature it changes",
+          "description": "A feature: the feature it goes under, by name, also one you propose before it; without it, the top. A spec, with one page for each feature: the feature it changes",
           "maxLength": 64,
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
           "type": "string",

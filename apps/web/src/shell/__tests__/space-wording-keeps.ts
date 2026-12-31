@@ -417,6 +417,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.connections.githubIssues.addressUnknown': 'thirdParty',
   'web.settings.connections.githubIssues.policyBlocked': 'thirdParty',
   'web.settings.connections.githubIssues.refused': 'thirdParty',
+  'web.settings.environments.emptyAsk': 'team',
+  'web.settings.environments.hiddenRole': 'team',
   'web.settings.general.alreadyOwner': 'team',
   'web.settings.general.deleteAction': 'team',
   'web.settings.general.deleteDescription': 'team',

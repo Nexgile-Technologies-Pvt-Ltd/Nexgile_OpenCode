@@ -2,10 +2,10 @@
  * The X server and the window manager of the workspace's screen (MCH-7).
  *
  * Both run in the sandbox of the runner's own scripts (`sandbox-launcher.ts`, purpose `script`): no network, no secrets,
- * the runner's files hidden, and nothing to write but the socket's folder and the picture's. The socket is there while the
- * screen is offered, and the server starts at its first connection (`bin/screen`), so a workspace nobody uses it in pays
- * nothing. A command reaches the socket through a folder it can only read (`SANDBOX_SCREEN_ENV` in
- * `@nexgile/shared/sandbox`); the picture's folder is hidden from it.
+ * the runner's files hidden, and nothing to write but the socket's folder, the picture's and the caches that every command
+ * may write (break-out check 41). The socket is there while the screen is offered, and the server starts at its first
+ * connection (`bin/screen`), so a workspace nobody uses it in pays nothing. A command reaches the socket through a folder
+ * it can only read (`SANDBOX_SCREEN_ENV` in `@nexgile/shared/sandbox`); the picture's folder is hidden from it.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'

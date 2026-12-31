@@ -217,7 +217,7 @@ export async function defaultConnectionFacts(
   }>`
     select c.id, c.name, c.workspace_scope, c.last_error_code, c.last_error_at,
       (extract(epoch from now() - c.last_error_at) * 1000)::float8 as error_age_ms,
-      exists (select 1 from workspaces w where w.org_id = c.org_id and w.id = c.last_error_workspace_id and w.kind <> 'interactive') as error_by_agent
+      exists (select 1 from workspaces w where w.org_id = c.org_id and w.id = c.last_error_workspace_id and w.kind not in ('interactive', 'thread')) as error_by_agent
     from org_ai_connections c where c.org_id = ${tx.orgId} and c.slug = ${policy.defaultConnectionSlug}`
   const row = rows[0]
   if (!row) return null
@@ -681,7 +681,7 @@ export class AiSettingsService {
   private async checkWorkspaces(tx: OrgTx, workspaceIds: readonly string[]): Promise<void> {
     if (workspaceIds.length === 0) return
     const rows = await tx.named('ai_settings.workspaces_check')<{ id: string }>`
-      select id from workspaces where org_id = ${tx.orgId} and id = any(${textArray(workspaceIds)}::uuid[]) and state <> 'deleted' and desired_state <> 'deleted'`
+      select id from workspaces where org_id = ${tx.orgId} and id = any(${textArray(workspaceIds)}::uuid[]) and kind <> 'thread' and state <> 'deleted' and desired_state <> 'deleted'`
     if (rows.length !== workspaceIds.length) refuseIssues([{ path: 'body.workspaceIds', message: 'web.settings.ai.workspaceUnknown' }])
   }
 

@@ -127,7 +127,7 @@ export const METRICS = {
   runner_wake_seconds: { kind: 'histogram', help: 'From process start to serving after a wake.', unit: 's', buckets: START_SECONDS },
   runner_heartbeat_failures_total: { kind: 'counter', help: 'Heartbeats the platform did not answer.', unit: '{heartbeat}' },
   // RUN-09 (the egress gateway process exports these itself)
-  runner_egress_decisions_total: { kind: 'counter', help: 'Egress gateway decisions.', unit: '{connection}', labels: { allowed: ['true', 'false'], reason: ['none', 'not_allowed', 'private_address', 'metadata', 'port', 'limit', 'other_port', 'unresolved', 'unauthorized'] } },
+  runner_egress_decisions_total: { kind: 'counter', help: 'Egress gateway decisions.', unit: '{connection}', labels: { allowed: ['true', 'false'], reason: ['none', 'not_allowed', 'private_address', 'metadata', 'port', 'limit', 'other_port', 'unresolved', 'unauthorized', 'machine_list'] } },
   runner_egress_bytes_total: { kind: 'counter', help: 'Bytes through the egress gateway.', unit: 'By', labels: { direction: ['up', 'down'] } },
   runner_egress_open_tunnels: { kind: 'gauge', help: 'Open connections through the egress gateway.', unit: '{connection}' },
   // RUN-16 (src/index.ts, the sandbox launcher and the file tools' guard)

@@ -18,7 +18,7 @@ import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { formatList } from '../../format'
 import { AskForEditor } from '../../pages/AskForEditor'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { useFlag, useFlags } from '../../shell/flags'
+import { useFlag, useFlags, useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -47,14 +47,14 @@ import { pasteQuestion } from '../markdown-paste'
 import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
-import { knowledgeFilePath, startChangePath, specPath } from '../paths'
+import { featurePath, knowledgeFilePath, startChangePath, specPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { MANAGERS_NAMED, useManagerNames } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { twinOf } from '../start/start-spec'
 import { AI_FEATURES_FLAG } from '../tests/ai/test-sets'
 import { askForDraft, askNow, goOnInPanel } from './ask-agent'
-import type { AgreedChange, ChangeProposal } from './change-card'
+import { isThere, type AgreedChange, type ChangeProposal } from './change-card'
 import { ChangeCard } from './ChangeCard'
 import { followPanel, panelOf } from './follow-panel'
 import { FromCode, REVERSE_ENGINEERING } from './FromCode'
@@ -139,6 +139,7 @@ function NewChange({ org, project, client }: OfProject) {
   const isChatOn = useFlag('specs.agent_chat', org.orgId)
   const hasFiles = useFlag('specs.knowledge', org.orgId)
   const isOn = useFlags(org.orgId)
+  const isOnePage = useSetFlag('specs.full_depth', org.orgId)
   const once = useOnce()
 
   const [isEditing, setIsEditing] = useState(false)
@@ -150,7 +151,7 @@ function NewChange({ org, project, client }: OfProject) {
   const [isSending, setIsSending] = useState(false)
   const [isMaking, setIsMaking] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const [twin, setTwin] = useState<Pick<Spec, 'slug' | 'title'> | null>(null)
+  const [twin, setTwin] = useState<{ slug: string; title: string; href?: string } | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const result = useRef<HTMLDivElement>(null)
 
@@ -290,6 +291,10 @@ function NewChange({ org, project, client }: OfProject) {
     if (there) return setTwin(there)
     setIsMaking(true)
     try {
+      // DPH-7: the page of a feature is the one page about it, whoever writes; a list that cannot be read holds nobody up
+      const features = !isOnePage || isAnother || !words.trim() ? [] : await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: { kind: 'feature' } }).then(({ items }) => items, () => [])
+      const feature = pageThere(words, features)
+      if (feature) return setTwin({ slug: feature.name, title: feature.title, href: featurePath(org.slug, project.key, feature.name) })
       // pressed before the pages of the project were read: the one of nearly the same name is offered then too
       const late = isAnother || !words.trim() || specs.snapshot.complete ? null : pageThere(words, await specs.store.whole(PAGES_WAIT_MS))
       if (late) return setTwin(late)
@@ -389,7 +394,7 @@ function NewChange({ org, project, client }: OfProject) {
             )}
             {view.at === 'made' && (
               <div className="flex min-w-0 flex-col items-start gap-3 rounded-xl border border-success/40 bg-success-tint p-4 text-label" data-change-made="">
-                <p className="font-semibold wrap-anywhere">{t(view.proposal.change.existing ? 'specs.newChange.made.there' : 'specs.newChange.made.new', { name: view.proposal.title })}</p>
+                <p className="font-semibold wrap-anywhere">{t(isThere(view.proposal) ? 'specs.newChange.made.there' : 'specs.newChange.made.new', { name: view.proposal.title })}</p>
                 <div className="flex flex-wrap gap-2">
                   <ShellLink href={createdHref(view.proposal, place) ?? specPath(org.slug, project.key, view.proposal.applied?.created?.specSlug ?? '')} className={PRIMARY_BUTTON_CLASS}>{t('specs.newChange.made.open')}</ShellLink>
                   <SecondaryButton onClick={sayAnother}>{t('specs.newChange.made.another')}</SecondaryButton>
@@ -404,7 +409,7 @@ function NewChange({ org, project, client }: OfProject) {
           <div role="alert" className="flex min-w-0 flex-col gap-2 rounded-xl border border-info/50 bg-info-tint p-4 text-label" data-change-twin={twin.slug}>
             <p className="wrap-anywhere">{t('specs.newChange.twin.there', { name: twin.title })}</p>
             <div className="flex flex-wrap gap-2">
-              <ShellLink href={specPath(org.slug, project.key, twin.slug)} className={PRIMARY_BUTTON_CLASS}>{t('specs.newChange.twin.open')}</ShellLink>
+              <ShellLink href={twin.href ?? specPath(org.slug, project.key, twin.slug)} className={PRIMARY_BUTTON_CLASS}>{t('specs.newChange.twin.open')}</ShellLink>
               <SecondaryButton disabled={isMaking} onClick={() => void writeIt(true)}>{t('specs.newChange.twin.another')}</SecondaryButton>
             </div>
           </div>

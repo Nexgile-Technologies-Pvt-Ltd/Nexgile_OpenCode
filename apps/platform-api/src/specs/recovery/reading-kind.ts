@@ -37,12 +37,13 @@ import { projectWritingStandard } from '../templates.ts'
 import type { ReadingEnv } from './reading.ts'
 import { writtenForProduct } from './new-product.ts'
 import { READ_LIMITS, type DocumentPiece } from './read-parts.ts'
+import { requiredByPages } from './planned-pages.ts'
 import { openSources } from './reading-documents.ts'
 import { readingOfJob, readReadings, writeReading, type ReadingAnswer, type ReadingRow } from './reading-store.ts'
 import { countsAs } from './source-lines.ts'
 import { writtenDay } from './source-words.ts'
 import { toldOfFiles } from './sources.ts'
-import { comparedOf, lastTree, readProduct, toRepair, type ReadProduct, type ToRepair } from './reading-tree.ts'
+import { comparedOf, lastTree, pagesWithCode, readProduct, toRepair, type ReadProduct, type ToRepair } from './reading-tree.ts'
 import { givenModel } from './step-models.ts'
 import { readRepositories, readRun } from './store.ts'
 import { keptAnswer, sourceKey, type KeyMeaning, type NamedSource } from './tree-findings.ts'
@@ -121,7 +122,10 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
       if (mine.kind === 'compare') {
         const tree = lastTree(readings)
         const product = readProduct(readings, names)
-        context.compared = tree ? comparedOf(tree, product, mine.part.features ?? []) : []
+        const codes = mine.part.features ?? []
+        const pages = product.isNew ? [] : pagesWithCode(readings)
+        const required = await requiredByPages(tx, pages.filter((p) => codes.includes(p.feature)), pages.length)
+        context.compared = tree ? comparedOf(tree, product, codes, required) : []
         if (context.compared.length === 0) throw new AgentJobTargetGone('nothing_to_ask')
         const model = mine.model ? null : await quickModelOf(tx, projectId, modelWords)
         return { prompt: buildComparePrompt({ features: context.compared, isNew: product.isNew, language: name }), context, noFiles: true, thinking: THINKING, ...(model ? { model } : {}) }

@@ -8,7 +8,7 @@
  */
 import { isRecord, type Refusal } from '../core.ts'
 import { FILE_HOSTS } from './entra.ts'
-import type { FilesArea, Site } from './files.ts'
+import type { FilesArea, Item, Site } from './files.ts'
 import { DOCS, GraphError, type Area, type GraphBase, type GraphCall, type Route } from './graph.ts'
 import type { ListsArea } from './lists.ts'
 import type { PagesArea } from './pages.ts'
@@ -28,9 +28,16 @@ export function createSearch(base: GraphBase, files: FilesArea, lists: ListsArea
 
   function everything(c: GraphCall): Hit[] {
     const seen = (site: Site) => c.person === null || files.rights.may(files.placeOf(site), c.person.key, 'read')
+    // each folder is asked once, or a library with 100,000 files takes minutes
+    const inside = new Map<Item, Set<Item>>()
+    const isIn = (i: Item) => {
+      const folder = i.parent!
+      if (!inside.has(folder)) inside.set(folder, new Set(files.inFolder(folder, c.person)))
+      return inside.get(folder)!.has(i)
+    }
     const document = files.drives().flatMap(drive => drive.items).filter(i => i.parent !== null && !i.gone).filter((i) => {
       if (c.person === null) return i.drive.site !== null
-      return i.drive.owner?.person?.key === c.person.key || (i.drive.site !== null && files.rights.may(files.placeOf(i), c.person.key, 'read') && files.inFolder(i.parent!, c.person).includes(i))
+      return i.drive.owner?.person?.key === c.person.key || (i.drive.site !== null && files.rights.may(files.placeOf(i), c.person.key, 'read') && isIn(i))
     }).map((i): Hit => {
       const shown = files.shown(i, true)
       const text = /^(text\/|application\/json)/.test(i.type) && i.bytes ? Buffer.from(i.bytes).toString('utf8') : ''

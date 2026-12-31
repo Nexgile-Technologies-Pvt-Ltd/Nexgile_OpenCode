@@ -40,13 +40,24 @@ export interface MemoryOrigin {
   /** Where the program has it from, such as CRM, and since when it is so there. Whoever corrects such an entry keeps both. */
   source: string | null
   saidAt: Date | null
-  /** Such as agreement. Null: nobody has said one. */
+  /** Such as agreement: what the entry is now, or what an older version was. Null: nobody has said one. */
   kind: string | null
+  /** Who has said so. Null: nobody has looked, or it is an older version. */
+  kindBy: 'writer' | 'rule' | 'model' | 'person' | null
+  /** What whoever wrote this version has said about its kind, before a person changed it. */
+  saidKind: string | null
+  /** Set by hand. Null: as the settings of the area say for its kind. */
+  importance: 'low' | 'usual' | 'high' | null
+  fades: 'never' | 'year' | 'quarter' | 'month' | null
+  /** When an agent has read the entry last, to the day. */
+  usedAt: Date | null
 }
-export const NO_ORIGIN: MemoryOrigin = { accessKey: null, keyName: null, source: null, saidAt: null, kind: null }
+export const NO_ORIGIN: MemoryOrigin = { accessKey: null, keyName: null, source: null, saidAt: null, kind: null, kindBy: null, saidKind: null, importance: null, fades: null, usedAt: null }
 
-/** Of `agent_memory_entries e`. */
-export const originColumns = (tx: AreaTx) => partOf(tx)`e.access_key as "accessKey", (select k.name from access_keys k where k.area_id = e.area_id and k.id = e.access_key) as "keyName", e.source, e.said_at as "saidAt", e.kind`
+/** Of `agent_memory_entries e`, and of `agent_memory_state s`, which knows only the newest version, and nothing of a try. */
+export const originColumns = (tx: AreaTx) => partOf(tx)`e.access_key as "accessKey", (select k.name from access_keys k where k.area_id = e.area_id and k.id = e.access_key) as "keyName", e.source, e.said_at as "saidAt",
+  case when s.version = e.version then s.kind else e.kind end as kind, case when s.version = e.version then s.kind_by end as "kindBy", e.kind as "saidKind", s.importance, s.fades, s.used_at as "usedAt"`
+const stateOfEntry = (tx: AreaTx) => partOf(tx)`left join agent_memory_state s on s.area_id = e.area_id and s.memory_id = e.memory_id and s.number = e.number`
 
 export interface MemoryEntryRow extends MemoryOrigin {
   number: number
@@ -71,6 +82,8 @@ export interface NewMemoryEntry {
   source?: string
   saidAt?: Date
   kind?: string
+  /** A word in the text has said the kind, and not whoever wrote it. */
+  isByRule?: boolean
 }
 
 /** The memory, held until the end of the transaction: two runs that write do it one after the other. Without `id`, one that is not there is not made. */
@@ -100,18 +113,19 @@ export async function holdMemory(tx: AreaTx, owner: MemoryOwner, id: string | nu
 /** The newest version of each entry that still holds, the newest first. */
 export async function listMemoryEntries(tx: AreaTx, memoryId: string, now: Date): Promise<MemoryEntryRow[]> {
   return all(await sqlOf(tx)<MemoryEntryRow>`
-    select number, version, text, person, reason, "runId", "agreedBy", at, until, "accessKey", "keyName", source, "saidAt", kind from (
-      select distinct on (e.number) e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", e.agreed_by as "agreedBy", e.written_at as at, e.until, ${originColumns(tx)} from agent_memory_entries e
-      where e.area_id = ${tx.area} and e.memory_id = ${memoryId} order by e.number, e.version desc
-    ) newest where until > ${now} and not exists (
-      select from agent_memory_state s where s.area_id = ${tx.area} and s.memory_id = ${memoryId} and s.number = newest.number and s.deletion_id is not null
-    ) order by at desc, number desc`)
+    select e.number, e.version, e.text, e.person, e.reason, e."runId", e."agreedBy", e.at, e.until, e.access_key as "accessKey", (select k.name from access_keys k where k.area_id = ${tx.area} and k.id = e.access_key) as "keyName", e.source, e.said_at as "saidAt",
+      case when s.number is null then e.kind else s.kind end as kind, s.kind_by as "kindBy", e.kind as "saidKind", s.importance, s.fades, s.used_at as "usedAt"
+    from (
+      select distinct on (number) number, version, text, person, reason, run_id as "runId", agreed_by as "agreedBy", written_at as at, until, access_key, source, said_at, kind from agent_memory_entries
+      where area_id = ${tx.area} and memory_id = ${memoryId} order by number, version desc
+    ) e left join agent_memory_state s on s.area_id = ${tx.area} and s.memory_id = ${memoryId} and s.number = e.number
+    where e.until > ${now} and s.deletion_id is null order by at desc, number desc`)
 }
 
 /** Every version of these entries, or of one, the newest first. */
 export async function listMemoryVersions(tx: AreaTx, memoryId: string, number: number | null = null): Promise<MemoryEntryRow[]> {
   return all(await sqlOf(tx)<MemoryEntryRow>`
-    select e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", e.agreed_by as "agreedBy", e.written_at as at, e.until, ${originColumns(tx)} from agent_memory_entries e
+    select e.number, e.version, e.text, e.person, e.reason, e.run_id as "runId", e.agreed_by as "agreedBy", e.written_at as at, e.until, ${originColumns(tx)} from agent_memory_entries e ${stateOfEntry(tx)}
     where e.area_id = ${tx.area} and e.memory_id = ${memoryId} and (${number}::int is null or e.number = ${number}) order by e.number, e.version desc`)
 }
 
@@ -122,16 +136,16 @@ export async function findMemoryEntryOfCall(tx: AreaTx, runId: string, requestKe
 }
 
 /** The memory has to be held. Without `after`, a new entry; with it, the next version of that one. */
-export async function addMemoryEntry(tx: AreaTx, memoryId: string, { text, by, at, until, source, saidAt, kind }: NewMemoryEntry, after: { number: number; version: number } | null): Promise<{ number: number; version: number }> {
+export async function addMemoryEntry(tx: AreaTx, memoryId: string, { text, by, at, until, source, saidAt, kind, isByRule = false }: NewMemoryEntry, after: { number: number; version: number } | null): Promise<{ number: number; version: number }> {
   const sql = sqlOf(tx)
   const place = after
     ? { number: after.number, version: after.version + 1 }
     : { number: one(await sql<{ number: number }>`update agent_memories set last_number = last_number + 1 where area_id = ${tx.area} and id = ${memoryId} returning last_number as number`)!.number, version: 1 }
   const { person, reason, runId, requestKey, agreedBy, accessKey } = { person: null, reason: null, runId: null, requestKey: null, agreedBy: null, accessKey: null, ...by }
   await sql`
-    insert into agent_memory_entries (area_id, memory_id, number, version, text, person, reason, run_id, request_key, agreed_by, access_key, written_at, until, source, said_at, kind)
+    insert into agent_memory_entries (area_id, memory_id, number, version, text, person, reason, run_id, request_key, agreed_by, access_key, written_at, until, source, said_at, kind, kind_by)
     select ${tx.area}, ${memoryId}, ${place.number}, ${place.version}, ${text}, ${person}, ${reason}, ${runId}, ${requestKey}, ${agreedBy}, ${accessKey}, ${at}, ${until},
-      coalesce(${source ?? null}, b.source), coalesce(${saidAt ?? null}::timestamptz, b.said_at), coalesce(${kind ?? null}, b.kind)
+      coalesce(${source ?? null}, b.source), coalesce(${saidAt ?? null}::timestamptz, b.said_at), coalesce(${kind ?? null}, b.kind), case when ${kind ?? null}::text is null then b.kind_by when ${isByRule} then 'rule' end
     from (select 1) one left join agent_memory_entries b on b.area_id = ${tx.area} and b.memory_id = ${memoryId} and b.number = ${place.number} and b.version = ${place.version - 1}`
   return place
 }
@@ -153,6 +167,8 @@ export interface MemorySearch {
   subjects?: readonly string[]
   /** Looks only at the names of the subjects, and not at what stands in the entries. */
   onlySubjects?: boolean
+  /** Looks into no entry of these kinds. */
+  without?: readonly string[]
   package?: string | null
   agent?: string | null
   /** After the last one of the page before. */
@@ -163,7 +179,7 @@ export interface MemorySearch {
 const pattern = (text: string): string => `%${text.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
 
 /** The memories with something in them, without those of tries, the one that changed last first. Only those of the page are counted. */
-export async function listMemories(tx: AreaTx, now: Date, { text = null, subjects = [], onlySubjects = false, package: name = null, agent = null, after = null, limit }: MemorySearch = {}): Promise<MemoryListed[]> {
+export async function listMemories(tx: AreaTx, now: Date, { text = null, subjects = [], onlySubjects = false, without = [], package: name = null, agent = null, after = null, limit }: MemorySearch = {}): Promise<MemoryListed[]> {
   const like = text === null || text === '' ? null : pattern(text)
   const asked = JSON.stringify(subjects)
   return all(await sqlOf(tx)<MemoryListed>`
@@ -174,7 +190,7 @@ export async function listMemories(tx: AreaTx, now: Date, { text = null, subject
     where m.area_id = ${tx.area} and m.changed_at is not null and (${name}::text is null or m.package = ${name}) and (${agent}::text is null or m.agent = ${agent})
       and (${like}::text is null or (m.subject ilike ${like} and m.subject !~ '^(hidden|sha256):') or m.subject in (select jsonb_array_elements_text(${asked}::text::jsonb))
         or not ${onlySubjects} and exists (select from agent_memory_state s join agent_memory_entries v on v.area_id = s.area_id and v.memory_id = s.memory_id and v.number = s.number and v.version = s.version
-          where s.area_id = m.area_id and s.memory_id = m.id and s.until > ${now} and s.deletion_id is null and v.text ilike ${like}))
+          where s.area_id = m.area_id and s.memory_id = m.id and s.until > ${now} and s.deletion_id is null and v.text ilike ${like} and (s.kind is null or s.kind not in (select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))))
       and (${after?.id ?? null}::text is null or (m.changed_at, m.id) < (${after?.changedAt ?? null}::timestamptz, ${after?.id ?? null}::text))
     order by m.changed_at desc, m.id desc limit ${pageSize(limit)}`)
 }

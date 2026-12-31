@@ -253,6 +253,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   designMap: 'specs',
   // MAP-4: how each feature works inside, one lasting design for each
   featureDesigns: 'specs',
+  // DPH-7: one page for each feature, and what comes next on it
+  onePage: 'specs',
   // MAP-5: what must not be touched, on the map, beside a design and where it is marked
   doNotTouch: 'specs',
   // PGE-6: what is open on a page, said beside it
@@ -533,8 +535,6 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // EVR-1: what a message on a phone says, by its kind; `news` and `offline` are built into the service worker (apps/web/build/service-worker.ts).
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
   // SCN-1: how bad a finding is, how sure, its kind, its state, who found it and the columns of the file.
-  'web.security.area.*': 'apps/web/src/cloud/security/words.ts',
-  'web.security.write.*': 'apps/web/src/cloud/security/FileDialogs.tsx',
   'web.security.kind.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.severity.*': 'apps/platform-api/src/security/findings/csv.ts',
   'web.security.confidence.*': 'apps/platform-api/src/security/findings/csv.ts',
@@ -551,6 +551,11 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.push.shows.*': 'apps/web/src/account/push/QuietCard.tsx',
   'web.notifications.push.devices.*': 'apps/web/src/account/push/DevicesCard.tsx',
   'web.notifications.push.install.*': 'apps/web/src/account/push/InstallCard.tsx',
+  // MCH-3: why a build of an environment failed, why a field of its files is not used, what the files give, and the state of the newest build.
+  'web.settings.environments.failure.*': 'apps/web/src/settings/pages/environments-model.ts',
+  'web.settings.environments.note.*': 'apps/web/src/settings/pages/environments-model.ts',
+  'web.settings.environments.gives.*': 'apps/web/src/settings/pages/EnvironmentBuild.tsx',
+  'web.settings.environments.state.*': 'apps/web/src/settings/pages/environments-model.ts',
   // The menus of the document's toolbar, by the group of their actions.
   'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // LIV-2: what the agent did for an answer, by what was read, searched, written or asked.
@@ -563,6 +568,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.budgets.work.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
   // WHL-5: the sentences that the report of a long run and its file have in common, by why, what and who.
   'specs.recovery.report.*': 'packages/spec-model/src/run-report-words.ts',
+  // WHL-4: a number of the run, the state of a helper, what waits, each by its name.
+  'specs.recovery.work.*': 'apps/web/src/specs/recovery/WritingBoard.tsx',
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
   'specs.differences.again.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',

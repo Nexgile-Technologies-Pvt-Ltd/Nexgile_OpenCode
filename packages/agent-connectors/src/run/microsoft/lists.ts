@@ -14,7 +14,7 @@
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { fieldNameOf } from '../../names.ts'
-import { type Asks, got, instant, sent, timeIn } from '../asking.ts'
+import { type Asks, got, instant, refusalIn, sent, timeIn } from '../asking.ts'
 import { isSameText, isText } from '../common.ts'
 import { noKind, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
 import type { AppFunction, FieldReader, FunctionParts } from '../index.ts'
@@ -246,6 +246,13 @@ function condition(there: RecordKind, { field: name, is, value }: Condition): st
 
 /** Without it, a question about a column without an index is refused at once. With it, a list with more than 5,000 entries may still refuse: https://learn.microsoft.com/en-us/graph/api/listitem-list */
 const ALSO_WITHOUT_INDEX = { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' }
+/** Above 5,000 entries SharePoint searches only in columns with an index: https://support.microsoft.com/en-us/office/manage-large-lists-and-libraries-b8588dae-9387-48c2-9248-c24122f07c59 */
+async function tooLarge(parts: Asks, at: JsonObject, there: RecordKind, conditions: readonly Condition[]): Promise<BadInput> {
+  const { value } = (await got(parts, `${LISTS}/columns`, { values: at, query: { $select: 'name,displayName,indexed,hidden' } })) as unknown as { value: Column[] }
+  const [asked, indexed] = [new Set(conditions.map(({ field }) => keyOf(there.fields.find(({ name }) => name === field)!))), value.filter((column) => column.indexed === true && column.hidden !== true).map((column) => `"${column.displayName ?? column.name}"`)]
+  const without = value.filter((column) => asked.has(column.name ?? '') && column.indexed !== true).map((column) => `"${column.displayName ?? column.name}"`)
+  return new BadInput(`This list has more than 5,000 entries, and SharePoint finds something in it only by a column with an index.${without.length > 0 ? ` ${without.join(', ')} ${without.length > 1 ? 'have' : 'has'} none.` : ''} ${indexed.length > 0 ? `Ask for ${indexed.slice(0, 10).join(', ')} alone. ` : ''}Whoever looks after the list adds an index in its settings, under "Indexed columns".`)
+}
 const findItems: AppFunction = async (parts) => {
   const { input, own, limit } = parts
   const conditions = (Array.isArray(input.conditions) ? input.conditions : []) as unknown as Condition[]
@@ -253,6 +260,8 @@ const findItems: AppFunction = async (parts) => {
   const filter = [...conditions.map((one) => condition(there, one)), ...(isText(input.changedSince) ? [`fields/Modified ge ${quoted(instant(timeIn(input.changedSince, 'changedSince')))}`] : [])]
   const { all: items } = await listed<Item>(parts, `${LISTS}/items`, limit + 1, {
     values: at, query: { $expand: opened(there, own), $filter: filter.length === 0 ? null : filter.join(' and ') }, page: 200, ...(filter.length > 0 && { headers: ALSO_WITHOUT_INDEX }),
+  }).catch(async (error: unknown) => {
+    throw refusalIn(error) === 'server_refused' && /list view threshold/i.test((error as Error).message) ? await tooLarge(parts, at, there, conditions) : error
   })
   return { items: items.map((item) => shownItem(item, there, own)) }
 }

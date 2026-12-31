@@ -22,6 +22,7 @@ import { isIP } from 'node:net'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
+import { RESOURCE_CLASS_NAMES, type ResourceClassName } from '@nexgile/platform-client'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -614,6 +615,11 @@ export interface RunnersConfig {
   maxTurnMinutes: number
   /** WORKSPACE_VOLUME_RETENTION_DAYS: a deleted workspace's volume is kept this long, then deleted; default 7. */
   volumeRetentionDays: number
+  /**
+   * RUNNER_HOUR_PRICES_USD (MCH-1), such as `small:0.02,medium:0.04,large:0.08`: what an hour of a machine of each size costs, for the
+   * cost of each thread on the card of the thread and on the usage page. Null (unset): they show the time only.
+   */
+  hourPrices: Readonly<Record<ResourceClassName, number>> | null
   /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
   otlpEndpoint: string | null
   /**
@@ -1541,6 +1547,7 @@ const EnvSchema = z.object({
   PLATFORM_ABUSE_SOURCE: z.string().max(100).optional(),
   RUNNER_MAX_TURN_MINUTES: int(1, 1440).default(240),
   WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
+  RUNNER_HOUR_PRICES_USD: z.string().max(200).optional(),
   SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
   SPECS_MAX_MEMBERS_PER_PROJECT: int(1, 100_000).default(500),
   SPECS_MAX_SPECS_PER_PROJECT: int(1, 100_000).default(500),
@@ -1735,6 +1742,20 @@ function parseAbuse(e: z.infer<typeof EnvSchema>, strict: boolean, problems: str
   return { source: name as AbuseSourceKind }
 }
 
+/** RUNNER_HOUR_PRICES_USD: all sizes, so that no thread costs nothing only because its size was forgotten. */
+function parseHourPrices(value: string | undefined, problems: string[]): RunnersConfig['hourPrices'] {
+  if (!value?.trim()) return null
+  const parts = value.split(',')
+  const prices = new Map(parts.map((part) => part.split(':').map((text) => text.trim()) as [string, string | undefined]))
+  const of = (name: ResourceClassName) => (/^\d{1,4}(\.\d{1,6})?$/.test(prices.get(name) ?? '') ? Number(prices.get(name)) : null)
+  const [small, medium, large] = [of('small'), of('medium'), of('large')]
+  if (small === null || medium === null || large === null || parts.length !== RESOURCE_CLASS_NAMES.length) {
+    problems.push('RUNNER_HOUR_PRICES_USD must hold a price in US dollars for an hour of every size, such as small:0.02,medium:0.04,large:0.08')
+    return null
+  }
+  return { small, medium, large }
+}
+
 /** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
 function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string, cloudDefaults: Pick<CloudDefaultsApplied, 'pendingRunnerProvider' | 'cloud'>): RunnersConfig {
   // a provider NEXGILE_CLOUD names that is not built yet leaves none, in every environment (never another one instead)
@@ -1865,6 +1886,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     maxRunningRunners,
     maxTurnMinutes: e.RUNNER_MAX_TURN_MINUTES,
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
+    hourPrices: parseHourPrices(e.RUNNER_HOUR_PRICES_USD, problems),
     otlpEndpoint,
     tlsCaFile,
     dialProxy,
@@ -3432,6 +3454,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     max_running_runners: config.runners.maxRunningRunners,
     runner_max_turn_minutes: config.runners.maxTurnMinutes,
     workspace_volume_retention_days: config.runners.volumeRetentionDays,
+    runner_hour_prices_usd: config.runners.hourPrices,
     backup_volume_snapshots: config.backups.volumeSnapshots,
     backup_region: config.backups.region,
     specs_max_projects_per_org: config.specs.maxProjectsPerOrg,

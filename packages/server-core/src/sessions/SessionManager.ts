@@ -1,6 +1,6 @@
 import type { EventSink, RpcServer } from '@nexgile/server-core/transport'
 import { artifactSessionFacts } from '../artifacts/session-facts'
-import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, SessionModelUsed, SessionSubtask, TryOutChildInput, TryOutChildResult, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
+import type { ISessionManager, IBrowserPaneManager, ExecutePromptAutomationInput, WorkflowCommandHandler, SessionActivityEvent, SessionModelUsed, SessionSubtask, TryOutChildInput, TryOutChildResult, TryOutScreen, AdmittedMessage, MessageAdmission } from '@nexgile/server-core/handlers'
 import { RemoteBrowserPaneManager } from './RemoteBrowserPaneManager'
 import {
   type AgentEvent,
@@ -292,6 +292,8 @@ export class SessionManager implements ISessionManager {
   pendingComputerUsePrompts = new Map<string, computerUse.PendingComputerUsePrompt>()
   /** The session using the computer right now (one at a time). */
   computerUseClaim: computerUse.ComputerUseClaim | null = null
+  /** The windows that were open before the program was started that a session tries out, by session (MCH-7). */
+  screenTries = new Map<string, ReadonlySet<string>>()
   /** MCP servers' requests for input waiting for the user (MCP-07), by request id */
   pendingMcpElicitations = new Map<string, mcpElicitation.PendingMcpElicitation>()
   /** The agent's questions to the user waiting for an answer (ask_followup_question / ask_questions), by request id */
@@ -1368,6 +1370,10 @@ export class SessionManager implements ISessionManager {
 
   tryOutInChild(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult> {
     return tryOutInChild.call(this, parentId, input)
+  }
+
+  tryOutScreen(): TryOutScreen | undefined {
+    return computerUse.tryOutScreen.call(this)
   }
 
   costWithSubtasks(sessionId: string): number | undefined {

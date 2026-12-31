@@ -155,14 +155,19 @@ export async function checkedNamedSources(tx: OrgTx, ctx: McpToolContext, projec
 
 /**
  * The lines of a call's evidence, compared with their files; refuses the call when one holds other code. Outside a
- * transaction: the hosts are asked. `unchecked`: how many could not be compared now.
+ * transaction: the hosts are asked. `unchecked`: how many could not be compared now. `also`: what else is wrong with the
+ * text, for the same refusal: an agent that is told one thing at a time writes its page once for each.
  */
-export async function checkedEvidence(deps: McpToolDeps, ctx: McpToolContext, where: { orgId: string; projectId: string; documentId?: string; inRepository?: string }, evidence: readonly NamedEvidence[]): Promise<{ checked: CheckedSource[]; unchecked: number }> {
+export async function checkedEvidence(deps: McpToolDeps, ctx: McpToolContext, where: { orgId: string; projectId: string; documentId?: string; inRepository?: string }, evidence: readonly NamedEvidence[], also: () => string | null = () => null): Promise<{ checked: CheckedSource[]; unchecked: number }> {
   if (evidence.length === 0) return { checked: [], unchecked: 0 }
   requireScope(ctx, 'document.read')
   const outcomes = await checkCodeSources(codeCheckEnv(deps.app), { ...where, userId: ctx.principal.userId, byAgent: true }, evidence.map((e) => ({ ...e, lineTo: e.lineTo ?? e.lineFrom })))
   const refused = outcomes.flatMap((o, index) => ('refused' in o ? [{ index, ...o.refused }] : []))
-  if (refused.length > 0) throw sourcesRefused({ sources: [], evidence, concluded: [] }, refused)
+  if (refused.length > 0) {
+    const refusal = sourcesRefused({ sources: [], evidence, concluded: [] }, refused)
+    const more = also()
+    throw more === null ? refusal : new McpToolFailure(refusal.code, `${refusal.message}\nBeside that: ${more}`, refusal.details)
+  }
   const checked = outcomes.flatMap((o) => ('code' in o ? [codeSource(o.code)] : []))
   return { checked, unchecked: checked.filter((c) => c.code?.state === 'unchecked').length }
 }

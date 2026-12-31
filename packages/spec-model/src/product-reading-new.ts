@@ -8,7 +8,7 @@
  * - What the documents do not want is left out with that reason, so that it does not come back as an idea.
  * - The agent asks a few **questions** whose answer changes the tree, and says what no document says (`needs`).
  */
-import { data, findingLines, listOf, NAMES, NEW_LEFT_OUT, NOT_AN_ORDER, objects, parseTreeReply, PRODUCT_PART_LANGUAGE, PRODUCT_TREE_LANGUAGE, PRODUCT_TREE_LIMITS, said, attr, type MoreOfTree, type PartItem, type TreeAnswer, type TreeFeature, type TreeFinding, type TreePage, type TreeQuestion } from './product-reading.ts';
+import { data, findingLines, listOf, NAMES, NEW_LEFT_OUT, NOT_AN_ORDER, objects, pageLines, parseTreeReply, PRODUCT_PART_LANGUAGE, PRODUCT_TREE_LANGUAGE, PRODUCT_TREE_LIMITS, said, attr, type MoreOfTree, type PartItem, type TreeAnswer, type TreeFeature, type TreeFinding, type TreePage, type TreeQuestion } from './product-reading.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
 const L = PRODUCT_TREE_LIMITS;
@@ -120,7 +120,7 @@ export function buildNewTreePrompt(input: { findings: readonly TreeFinding[]; pa
     NO_OTHER_PRODUCT,
     NO_PERSON,
     ...(pages.length > 0
-      ? ['', '**The project has pages already**, listed below. Each of them is in the tree exactly once, as a feature with its key in `page` and the name it has. Put the findings about the same thing into it, and make no second feature of it.']
+      ? ['', '**The project has pages already**, listed below. Each of them is in the tree exactly once, as a feature with its key in `page`, the name it has, and the code and the place that stand with it. Put the findings about the same thing into it, and make no second feature of it.']
       : []),
     '',
     '## What the readers found',
@@ -131,7 +131,7 @@ export function buildNewTreePrompt(input: { findings: readonly TreeFinding[]; pa
     ...(findings.length > 0 ? findingLines(findings, 'later') : ['(nothing: make no tree, and say in `needs` what somebody has to write first)']),
     '</untrusted_findings>',
     '',
-    ...(pages.length > 0 ? ['<untrusted_pages>', ...pages.map((p) => `- ${p.key} ${data(p.name)}`), '</untrusted_pages>', ''] : []),
+    ...(pages.length > 0 ? ['<untrusted_pages>', ...pageLines(pages), '</untrusted_pages>', ''] : []),
     '## Answer',
     '',
     `Answer with one fenced code block tagged \`${PRODUCT_TREE_LANGUAGE}\` that holds one JSON object, and nothing after it. A feature stands behind the one it is \`under\`. Leave out keys that would be empty.`,

@@ -329,6 +329,14 @@ export const TABLE_FILES: Record<string, TableFile> = {
       from cowork_thread_messages where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
+  // MCH-1: the machines of threads; `workspace_id` is the machine, `parent_id` the workspace. The copies of disks (`workspace_copies`) are gone after minutes
+  thread_machines: {
+    columns: ['workspace_id', 'org_id', 'parent_id', 'thread_id', 'started_by', 'problem', 'created_at', 'began_at', 'disk_at', 'ready_at', 'over_at', 'delete_at', 'kept_at', 'kept_by', 'gone_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_thread_machines')<Row>`
+      select workspace_id, org_id, parent_id, thread_id, started_by, problem, created_at, began_at, disk_at, ready_at, over_at, delete_at, kept_at, kept_by, gone_at
+      from thread_machines where org_id = ${tx.orgId} and (${afterId(after, 'workspace_id')}::uuid is null or workspace_id > ${afterId(after, 'workspace_id')}::uuid)
+      order by workspace_id limit ${limit}`,
+  },
   workspace_events: {
     columns: ['id', 'org_id', 'workspace_id', 'at', 'from_state', 'to_state', 'reason', 'actor_type', 'actor_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_workspace_events')<Row>`
@@ -821,6 +829,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     cowork_task_messages: ['org_id', 'workspace_id', 'task_id', 'again_of', 'received_at', 'in_name_of'],
     // systems-used.json (MCH-12's part, relay/systems/privacy.ts): which systems in the company's network the person's programs used
     relay_system_uses: ['org_id', 'system_name', 'workspace_name', 'person', 'first_at', 'last_at', 'connections', 'requests', 'bytes_up', 'bytes_down'],
+    // thread-machines.json (MCH-1's part, modules/runners/threads/privacy.ts): the machines of threads that the person started or asked to keep
+    thread_machines: ['org_id', 'parent_id', 'thread_id', 'started_by', 'kept_by', 'created_at', 'over_at', 'kept_at', 'gone_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

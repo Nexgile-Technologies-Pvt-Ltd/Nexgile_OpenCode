@@ -240,7 +240,8 @@ describe('the rules of the area hold for a program as for an agent', () => {
     const [kept] = await put([entry({ owner: { customer: 'cus-iban' }, text: 'Pays from DE89 3704 0044 0532 0130 00.' })])
     expect(kept).toMatchObject({ is: 'kept', hidden: ['iban'] })
     expect((await get(`${ENTRIES}/${kept!.entry!.id}`)).body.text).toBe('Pays from [iban hidden].')
-    expect(JSON.stringify(await t.owner`select * from agent_memory_entries`)).not.toContain('0532')
+    // not "0532" alone, which stands in one id or digest of a few hundred by chance
+    expect(JSON.stringify(await t.owner`select * from agent_memory_entries`).replaceAll(' ', '')).not.toContain('370400440532')
     expect(JSON.stringify(t.lines)).not.toMatch(/0532|days to pay|cus-iban/)
   })
 
@@ -254,7 +255,7 @@ describe('the rules of the area hold for a program as for an agent', () => {
     expect((await get(`${SALES}/memory-entries`, caller)).body.entries).toEqual([])
     const waiting = (await call(program, olga, 'GET', `${SALES}/memory-proposals`)).body
     expect([waiting.count, waiting.agents, waiting.proposals[1]]).toEqual([2, [], {
-      id: expect.any(String), memory: expect.any(String), package: '', agent: '', about: { field: 'customer', is: 'plain', value: 'cus-9' }, run: null, case: null, kind: 'agreement', text: '30 days to pay', sentence: null, place: '',
+      id: expect.any(String), memory: expect.any(String), package: '', agent: '', about: { field: 'customer', is: 'plain', value: 'cus-9' }, run: null, case: null, kind: 'agreement', entryKind: 'agreement', text: '30 days to pay', sentence: null, place: '',
       program: { name: 'memory of sales', source: 'CRM', at: expect.any(String) }, overAt: null, against: null, at: expect.any(String), expiresAt: expect.any(String),
     }])
     const answer = (index: number, does: string) => call(program, olga, 'POST', `${SALES}/memory-proposals/${waiting.proposals[index].id}`, { does })
