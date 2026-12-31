@@ -26,8 +26,8 @@ const AFTER_A_RESTORE = {
     runs run_steps run_releases starts stopped_runs event_waits connection_waits write_rights triggers trigger_events app_starts schedule_starts run_series run_tries budgets budget_calls budget_runs budget_turns budget_rests calls_at_work
     conversations conversation_turns conversation_events conversation_summaries conversation_sheets channel_talks files read_pages asked_tests case_tests case_sets case_set_runs case_set_looks quality_agents quality_lots quality_runs quality_pieces quality_rounds quality_round_judges quality_round_works run_questions
     search_shelves search_documents search_parts search_models search_vectors search_work agent_memory_search agent_memory_state agent_memory_deletions
-    knowledge_changes knowledge_items knowledge_from_runs knowledge_rebuilds knowledge_rereads knowledge_drafting knowledge_measurements knowledge_sources knowledge_readings knowledge_source_pages
-    knowledge_source_nodes knowledge_fact_readings knowledge_fact_documents knowledge_fact_compared unsent_events studio_days studio_agent_days studio_agents studio_use_areas studio_use_days proof_days
+    knowledge_changes knowledge_items knowledge_from_runs knowledge_rebuilds knowledge_rereads knowledge_drafting knowledge_measurements knowledge_group_measurements knowledge_sources knowledge_readings knowledge_source_pages
+    knowledge_source_nodes knowledge_fact_readings knowledge_fact_documents knowledge_fact_compared unsent_events studio_days studio_agent_days studio_agents studio_use_areas studio_use_days proof_days guard_maps
     a2a_tasks a2a_contexts a2a_call_backs a2a_refusals alert_rounds alert_looks connection_tests connection_looks tool_looks source_looks workers worker_offers try_worlds model_states
     model_tests run_files run_file_parts run_facts_left run_sums_left run_payers_left package_uses use_report_times chat_agents turns workbench_parts workbench_repositories workbench_changes leaving_results`),
   /** Somebody has set, allowed, taken away or deleted it, perhaps since the copy: then it is as before. docs/agents/restore.md names what people look at. */
@@ -35,14 +35,14 @@ const AFTER_A_RESTORE = {
     areas people person_tours area_roles access_keys area_settings area_setting_proposals releases active_releases connections secrets named_secrets identities identity_connections person_access
     area_access event_secrets webhooks run_webhooks webhook_secrets alert_secrets alert_times stops legal_holds organization_rules studio_link studio_trust encryption_keys receivers budget_extras
     outside_domains outside_rules mail_designs mail_design_choices mail_fronts channels channel_people channel_secrets a2a_served a2a_offers a2a_offer_callers code_switches file_links kept_values kept_entries agent_memories
-    agent_memory_entries agent_memory_proposals agent_memory_sent memory_objections knowledge_bases knowledge_versions knowledge_questions knowledge_marks knowledge_fact_maps knowledge_things knowledge_thing_pairs
+    agent_memory_entries agent_memory_proposals agent_memory_sent memory_objections knowledge_bases knowledge_choosing knowledge_versions knowledge_questions knowledge_marks knowledge_fact_maps knowledge_things knowledge_thing_pairs
     knowledge_facts knowledge_readers knowledge_reader_members knowledge_reader_sets entry_states entry_facts entry_findings approved_pages source_answers tool_changes run_tags run_views run_looks
     run_marks answers_not_right wrong_groups wrong_group_joins wrong_cases cases`),
   /** It says what was. What was since is not in it, and the signed lists name the gap. */
   'says what was': words(`
     run_events area_events record_lists record_list_runs decisions observations case_signs hidden_values run_facts run_uses model_calls kept_changes troubles tool_versions connection_uses
     event_messages event_arrivals event_counts usage_areas usage_lines usage_days usage_runs usage_gone budget_areas budget_days budget_times budget_marks model_levels quality_scores quality_days
-    quality_day_scores quality_costs quality_piece_scores quality_round_scores quality_round_costs quality_kind_days quality_kind_day_scores quality_kind_costs run_question_costs knowledge_measured knowledge_draft_costs schema_migrations program_versions`),
+    quality_day_scores quality_costs quality_piece_scores quality_round_scores quality_round_costs quality_kind_days quality_kind_day_scores quality_kind_costs run_question_costs knowledge_measured knowledge_group_measured knowledge_choosing_costs knowledge_draft_costs guard_calls guard_days guard_day_finds schema_migrations program_versions`),
 }
 
 let t: TestStore
