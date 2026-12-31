@@ -40,8 +40,9 @@ export function groupItems(items: readonly SetupItem[]): { groups: SetupGroup[];
   return { groups: [...groups.values()].sort((a, b) => place(a) - place(b)), here, left: [...left].map(([reason, list]) => ({ reason, items: list })).sort((a, b) => b.items.length - a.items.length) }
 }
 
-/** `/fix` for a command, and everything else by its name */
-export const shownName = (item: Pick<SetupItem, 'kind' | 'name'>): string => (item.kind === 'command' ? `/${item.name}` : item.name)
+/** `/fix` for a command, `CLAUDE.md` for a file of instructions, and everything else by its name. For a person: `titleOf` in words.ts. */
+export const shownName = (item: Pick<SetupItem, 'kind' | 'name' | 'from' | 'part'>): string =>
+  item.kind === 'command' ? `/${item.name}` : item.kind === 'instructions' && !item.part ? item.from.split('/').at(-1) || item.name : item.name
 
 /** What is ticked now: the page's own choice, and what a person changed of it */
 export const isTicked = (item: SetupItem, changed: ReadonlyMap<string, boolean>): boolean => canTake(item) && (changed.get(item.id) ?? item.isTicked)
@@ -51,7 +52,7 @@ export const keysOf = (items: readonly SetupItem[]): number => items.reduce((sum
 
 /** The few things of a line that a person should see without opening it */
 export type Highlight =
-  | { kind: 'exists'; name: string; count: number }
+  | { kind: 'exists'; item: SetupItem; count: number }
   | { kind: 'more' | 'fewer' }
   | { kind: 'changed'; count: number }
   | { kind: 'keyTaken'; key: string; count: number }
@@ -60,7 +61,7 @@ export type Highlight =
 export function highlightsOf({ items }: Pick<SetupGroup, 'items'>): Highlight[] {
   const out: Highlight[] = []
   const exists = items.filter(item => item.state === 'exists' && !hasNote(item, 'keyTaken'))
-  if (exists.length) out.push({ kind: 'exists', name: shownName(exists[0]!), count: exists.length })
+  if (exists.length) out.push({ kind: 'exists', item: exists[0]!, count: exists.length })
   if (items.some(item => item.rights === 'more' && canTake(item))) out.push({ kind: 'more' })
   if (items.some(item => item.rights === 'fewer')) out.push({ kind: 'fewer' })
   const changed = items.filter(item => item.state === 'changed').length

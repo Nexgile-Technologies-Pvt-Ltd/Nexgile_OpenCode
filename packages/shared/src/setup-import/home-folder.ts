@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { resolveConfigDir } from '../config/paths.ts';
 import { Files, tooBig } from './files.ts';
-import { homeFile, homeFileKind, withinLimits } from './home-files.ts';
+import { homeFile, homeFileKind, namedFolderOf, withinLimits } from './home-files.ts';
 import type { SetupContext } from './look.ts';
 import { MEMORY_OF_FOLDERS, OTHER_PLACES, OUR_FOLDER, READ_IN_PLACE_AT_HOME, TOOL_FOLDERS, USER_SETTINGS, USER_SOURCES } from './sources.ts';
 import { SETUP_FILE_BYTES, SETUP_HOME_BYTES, SETUP_HOME_FILES, type SetupHome, type SetupHomeFile, type SetupNote } from './types.ts';
@@ -30,7 +30,9 @@ export function collectHome(options: CollectOptions = {}): SetupHome {
     if (seen.has(path) || files.length >= SETUP_HOME_FILES || !homeFileKind(path)) return;
     const kind = source.kind(from);
     if (kind !== 'file' && kind !== 'out') return;
-    seen.add(path);
+    const folder = namedFolderOf(path);
+    if (folder !== null && seen.has(folder)) return;
+    seen.add(folder ?? path);
     if (kind === 'out') { files.push({ path, left: 'leadsOut' }); return; }
     const size = source.size(from);
     if (homeFileKind(path) === 'name' || size > SETUP_FILE_BYTES) { files.push({ ...homeFile(path, new Uint8Array(0)), size, ...(size > SETUP_FILE_BYTES && homeFileKind(path) === 'text' ? { text: undefined, left: 'tooBig' as const } : {}) }); return; }

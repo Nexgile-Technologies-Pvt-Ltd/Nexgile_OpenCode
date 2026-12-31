@@ -3,8 +3,8 @@
  * `nexgile setup --out` wrote. Everything is read here, in the page: keys are taken out before anything leaves the computer, and files that are no setup are not
  * even opened.
  */
-import { homeFile, homeFileKind, homePathOf, withinLimits, type RepositoryThere } from '@nexgile/shared/setup-import/home-files'
-import { TOOL_DATA } from '@nexgile/shared/setup-import/sources'
+import { homeFile, homeFileKind, homePathOf, namedFolderOf, withinLimits, type RepositoryThere } from '@nexgile/shared/setup-import/home-files'
+import { OTHER_PLACES, TOOL_DATA } from '@nexgile/shared/setup-import/sources'
 import { SETUP_FILE_BYTES, SETUP_HOME_BYTES, SETUP_HOME_FILES, type SetupHome, type SetupHomeFile } from '@nexgile/shared/setup-import/types'
 
 export interface PickedFile { path: string; file: File }
@@ -18,8 +18,9 @@ export async function homeOfFiles(picked: readonly PickedFile[], there: Reposito
   for (const { path: given, file } of picked) {
     const path = homePathOf(given)
     const kind = homeFileKind(path)
-    if (!kind || seen.has(path) || files.length >= SETUP_HOME_FILES) continue
-    seen.add(path)
+    const place = namedFolderOf(path) ?? path
+    if (!kind || seen.has(place) || files.length >= SETUP_HOME_FILES) continue
+    seen.add(place)
     if (kind === 'name') files.push({ ...homeFile(path, new Uint8Array(0), there), size: file.size })
     else if (file.size > SETUP_FILE_BYTES) files.push({ path, size: file.size, left: 'tooBig' })
     else files.push(homeFile(path, new Uint8Array(await file.arrayBuffer()), there))
@@ -59,9 +60,11 @@ export async function filesOfDrop(entries: ReadonlyArray<FileSystemEntry | null>
   return out
 }
 
-/** A folder where a tool keeps its own things: `.claude/plugins`, and in `.claude/projects/<folder>` everything but the memory */
+/** A folder where a tool keeps its own things: chats, caches, the insides of plugins, and in `.claude/projects/<folder>` everything but the memory */
 function isData(path: string): boolean {
-  const parts = homePathOf(path).split('/')
+  const inHome = homePathOf(path)
+  const parts = inHome.split('/')
+  if (OTHER_PLACES.some(row => inHome.startsWith(`${row.path}/`) && inHome.slice(row.path.length + 1).includes('/'))) return true
   if (parts.includes('node_modules') || parts.includes('.git')) return true
   const at = parts[0] === '.config' ? 2 : 1
   if (parts[0] === '.claude' && parts[1] === 'projects') return parts.length > 3 && parts[3] !== 'memory'

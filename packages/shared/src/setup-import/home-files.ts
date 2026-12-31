@@ -61,6 +61,12 @@ export function homeFileKind(path: string): 'text' | 'name' | null {
   return 'name';
 }
 
+/**
+ * A folder that the look names as a whole (`.claude/plugins`), for a file in it that goes along by name only. One such file says that the folder is there; the
+ * plugins of a person can be ten thousand files.
+ */
+export const namedFolderOf = (path: string): string | null => (homeFileKind(path) === 'name' ? OTHER_PLACES.find(row => path.startsWith(`${row.path}/`))?.path ?? null : null);
+
 /** The path from the home folder, for a folder that a person picked in the browser: `.claude/…`, `opencode/…` (it lies in `.config`), `ada/.claude/…` */
 export function homePathOf(picked: string): string {
   const parts = picked.replace(/\\/g, '/').split('/').filter(Boolean);

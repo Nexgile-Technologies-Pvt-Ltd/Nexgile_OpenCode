@@ -7,7 +7,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Input } from '@/components/ui/input'
 import { shownName } from './groups'
 import { errorText, type TypedKey } from './use-bring-setup'
-import { toolName } from './words'
+import { toolName, whenText, type Translate } from './words'
 
 const W = 'settings.bringSetup'
 
@@ -81,7 +81,7 @@ export function KeysDialog({ sources, isKept, onSave, onClose }: { sources: read
 const fieldId = (source: string, key: { place: string; name: string }): string => `${source}|${key.place}|${key.name}`
 
 export interface ReadEntry { id: string; name: string; about: string; text: string }
-export const readEntryOf = (item: SetupItem): ReadEntry => ({ id: item.id, name: shownName(item), about: `${toolName(item.tool)} · ${item.from}`, text: item.text ?? '' })
+export const readEntryOf = (t: Translate, item: SetupItem): ReadEntry => ({ id: item.id, name: item.kind === 'hook' ? whenText(t, item) : shownName(item), about: `${toolName(item.tool)} · ${item.from}`, text: item.text ?? '' })
 
 /** Word for word. `onLetRun`: a person has read it and lets it run from now on. */
 export function ReadDialog({ title, description, entries, onLetRun, onClose }: { title: string; description: string; entries: readonly ReadEntry[]; onLetRun?: () => Promise<void>; onClose: () => void }) {

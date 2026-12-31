@@ -9,8 +9,8 @@ import type { SetupItem, SetupLook } from '@nexgile/shared/setup-import/types'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { canTake, groupItems, highlightsOf, isTicked, keysOf, matches, shownName, type Highlight, type SetupGroup } from './groups'
-import { becomesText, highlightText, kindTitle, namesText, noteText, stateText, toolName, type NoteWords } from './words'
+import { canTake, groupItems, highlightsOf, isTicked, keysOf, matches, type Highlight, type SetupGroup } from './groups'
+import { becomesText, highlightText, kindTitle, namesText, noteText, stateText, titleOf, toolName, type NoteWords } from './words'
 
 const W = 'settings.bringSetup'
 /** Entries of an open line that are shown at once */
@@ -159,7 +159,7 @@ function Entries({ id, label, items, ...props }: SetupTableProps & { id: string;
 function Entry({ item, changed, mayTake, isBusy, onTick, onRead, noteWords }: SetupTableProps & { item: SetupItem }) {
   const { t } = useTranslation()
   const isOffered = canTake(item)
-  const name = shownName(item)
+  const name = titleOf(t, item)
   const notes = item.notes.filter(note => note.key !== 'worksHere' || item.state !== 'here')
   return (
     <li className="flex items-start gap-3 px-4 py-2.5 @min-[600px]:pl-8" data-testid="setup-entry" data-state={item.state}>

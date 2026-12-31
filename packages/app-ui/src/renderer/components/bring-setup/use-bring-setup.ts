@@ -9,7 +9,7 @@ import { isTicked } from './groups'
 export interface TypedKey { place: string; name: string; value: string }
 export const errorText = (error: unknown): string => (error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))
 
-export interface TakeOutcome extends Pick<SetupTakeResult, 'problems'> { taken: number; isOff: boolean; names: ReadonlyMap<string, string> }
+export interface TakeOutcome extends Pick<SetupTakeResult, 'problems'> { taken: number; isOff: boolean; items: ReadonlyMap<string, SetupItem> }
 
 export function useBringSetup(workspaceId: string | undefined, workingDirectory: string | undefined, keys: SetupKeys | undefined) {
   const [look, setLook] = React.useState<SetupLook | null>(null)
@@ -86,7 +86,7 @@ export function useBringSetup(workspaceId: string | undefined, workingDirectory:
       setLook(result.look)
       setError(null)
       setChanged(before => new Map([...before].filter(([id]) => !taken.has(id))))
-      setOutcome({ taken: taken.size, problems: result.problems, isOff: items.some(item => taken.has(item.id) && item.isOff), names: new Map(items.map(item => [item.id, item.name])) })
+      setOutcome({ taken: taken.size, problems: result.problems, isOff: items.some(item => taken.has(item.id) && item.isOff), items: new Map(items.map(item => [item.id, item])) })
     } catch (failure) {
       setError(errorText(failure))
     } finally {

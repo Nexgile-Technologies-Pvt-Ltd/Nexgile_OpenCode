@@ -166,7 +166,10 @@ function writeEntries(plans: Plan[], context: SetupContext): void {
       forgetIgnoreFile(path);
       return;
     }
-    case 'key': importKeybindings(plans.flatMap(plan => (plan.kind === 'key' ? [{ command: plan.command, key: plan.hotkey }] : [])), [], path);
+    case 'key': {
+      const keys = plans.flatMap(plan => (plan.kind === 'key' ? [plan] : []));
+      importKeybindings(keys.map(plan => ({ command: plan.command, key: plan.hotkey })), [], path, keys.flatMap(plan => (plan.instead ? [{ command: plan.instead, key: plan.hotkey }] : [])));
+    }
   }
 }
 

@@ -19,7 +19,7 @@ import { HomeFolderCard } from '@/components/bring-setup/HomeFolderCard'
 import { KeysDialog, ReadDialog, readEntryOf } from '@/components/bring-setup/SetupDialogs'
 import { SetupTable } from '@/components/bring-setup/SetupTable'
 import { useBringSetup, type TakeOutcome } from '@/components/bring-setup/use-bring-setup'
-import { problemText, type NoteWords } from '@/components/bring-setup/words'
+import { problemText, titleOf, type NoteWords } from '@/components/bring-setup/words'
 import { SettingsCard, SettingsPage, SettingsSection } from '@/components/settings'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
@@ -64,6 +64,8 @@ export default function BringSetupPage() {
   const isCloud = look !== null && look.home !== 'here'
   const lead = !look ? `${W}.lead.looking` : look.home === 'here' ? `${W}.lead.repositoryAndHome` : look.home === 'sent' ? `${W}.lead.sent` : `${W}.lead.repository`
 
+  const again = <Button size="sm" variant="ghost" disabled={setup.isLooking || setup.isTaking} onClick={() => void setup.lookAgain()}><RefreshCw aria-hidden className="size-4" />{t(`${W}.again`)}</Button>
+
   // What happened is read out, and seen by whoever scrolled down to the button
   React.useEffect(() => { if (outcome) status.current?.scrollIntoView({ block: 'nearest' }) }, [outcome])
 
@@ -86,7 +88,15 @@ export default function BringSetupPage() {
 
       {!look && !setup.error && <LoadingTable />}
       {look && (look.items.length === 0
-        ? <SettingsCard><div className="px-4 py-8 text-center" data-testid="setup-empty"><p className="text-label font-semibold">{t(`${W}.empty.title`)}</p><p className="mt-1 text-label text-secondary">{t(look.home === 'none' ? `${W}.empty.repository` : `${W}.empty.text`)}</p></div></SettingsCard>
+        ? (
+          <SettingsCard>
+            <div className="space-y-1 px-4 py-8 text-center" data-testid="setup-empty">
+              <p className="text-label font-semibold">{t(`${W}.empty.title`)}</p>
+              <p className="text-label text-secondary">{t(look.home === 'none' ? `${W}.empty.repository` : `${W}.empty.text`)}</p>
+              <div className="pt-2">{again}</div>
+            </div>
+          </SettingsCard>
+        )
         : (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -96,7 +106,7 @@ export default function BringSetupPage() {
                   <Input type="search" className="pl-8" value={words} onChange={event => setWords(event.target.value)} aria-label={t(`${W}.searchLabel`)} placeholder={t(`${W}.searchPlaceholder`)} />
                 </div>
               )}
-              <Button size="sm" variant="ghost" className="ml-auto" disabled={setup.isLooking || setup.isTaking} onClick={() => void setup.lookAgain()}><RefreshCw aria-hidden className="size-4" />{t(`${W}.again`)}</Button>
+              <div className="ml-auto">{again}</div>
             </div>
             <SettingsCard divided={false} className="@container">
               <SetupTable
@@ -117,10 +127,12 @@ export default function BringSetupPage() {
 
       {look && isOwner && <Waiting sources={look.waiting} switchedOff={look.switchedOff} onKeys={source => setKeysFor({ source })} onRead={entry => setReading({ entry })} />}
 
+      {look?.home === 'here' && <p className="text-label text-secondary">{t(`${W}.cloudHint`)}</p>}
+
       {keysFor && 'items' in keysFor && (
         <KeysDialog
           isKept sources={keysFor.items.map(item => ({ id: item.id, name: item.name, secrets: item.secrets ?? [], typed: setup.typed.get(item.id) }))}
-          onSave={keys => { setup.setTyped(before => new Map([...before, ...keys].filter(([, values]) => values.length))); setup.tick(keysFor.items, true) }}
+          onSave={keys => { setup.setTyped(before => new Map([...before, ...keys].filter(([, values]) => values.length))); setup.tick(keysFor.items.filter(item => keys.get(item.id)?.length), true) }}
           onClose={() => setKeysFor(null)}
         />
       )}
@@ -138,7 +150,7 @@ export default function BringSetupPage() {
         <ReadDialog
           title={t(reading.items.some(item => item.isOff) ? `${W}.read.title` : `${W}.read.ruleTitle`)}
           description={t(reading.items[0]?.kind === 'hook' ? `${W}.read.hook` : reading.items.some(item => item.isOff && item.kind !== 'source') ? `${W}.read.command` : `${W}.read.rule`)}
-          entries={reading.items.map(readEntryOf)} onClose={() => setReading(null)}
+          entries={reading.items.map(item => readEntryOf(t, item))} onClose={() => setReading(null)}
         />
       )}
       {reading && 'entry' in reading && (
@@ -173,7 +185,7 @@ function Outcome({ outcome }: { outcome: TakeOutcome }) {
           <>
             <p>{t(`${W}.result.problems`, { count: outcome.problems.length })}</p>
             <ul className="list-disc space-y-0.5 pl-5">
-              {outcome.problems.slice(0, 20).map(problem => <li key={problem.id} className="[overflow-wrap:anywhere]"><bdi className="font-medium">{outcome.names.get(problem.id) ?? problem.id}</bdi>: {problemText(t, problem)}</li>)}
+              {outcome.problems.slice(0, 20).map(problem => <li key={problem.id} className="[overflow-wrap:anywhere]"><bdi className="font-medium">{outcome.items.has(problem.id) ? titleOf(t, outcome.items.get(problem.id)!) : problem.id}</bdi>: {problemText(t, problem)}</li>)}
             </ul>
           </>
         )}

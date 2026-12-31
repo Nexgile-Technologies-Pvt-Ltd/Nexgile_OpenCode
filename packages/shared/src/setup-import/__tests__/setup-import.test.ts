@@ -7,6 +7,7 @@ import { DEFAULT_CONFIG_DIR_NAME } from '../../config/paths.ts';
 import { parseCustomAgentFile } from '../../custom-agents/parse.ts';
 import { parseHooksJsonDocument, parseHooksJsonText, type HooksJsonFileResult, type HooksJsonScope } from '../../hooks/hooks-file.ts';
 import { stripJsonComments } from '../../keybindings/format.ts';
+import { loadKeybindingsState } from '../../keybindings/storage.ts';
 import { parseMcpConfig } from '../../mcp-config/parse.ts';
 import { withMarketplaceSecrets, type McpSecretStore } from '../../mcp-config/marketplace.ts';
 import { collectHome, lookAtSetup, setSourceKeys, takeSetup, unpackHome, waitingSources, letCommandsRun, type SetupContext, type SetupItem, type SetupKeys, type SetupLook } from '../index.ts';
@@ -414,6 +415,28 @@ describe('rights', () => {
     expect(readFileSync(join(config, 'commands/a.md'), 'utf-8').trim()).toBe('See !`date`');
     expect(find(look(context), 'a').state).toBe('same');
   });
+});
+
+test('a key that has another use here is not ticked; a tick gives it the new use, and the action that had it loses it', async () => {
+  const { context, config } = computer({ home: { '.claude/keybindings.json': JSON.stringify({ bindings: [{ context: 'Global', bindings: { 'ctrl+k': 'app:interrupt' } }] }) } });
+  const item = find(look(context), 'app:interrupt');
+  expect(item).toMatchObject({ isTicked: false, state: 'new', notes: [{ key: 'keyTaken', params: { key: 'mod+k', action: 'app.commandPalette' } }] });
+  expect(item.rights).toBeUndefined();
+  expect((await taking(context, [item])).problems).toEqual([]);
+  const { overrides } = loadKeybindingsState(join(config, 'keybindings.json'));
+  expect(overrides).toEqual({ 'chat.stopProcessing': 'mod+k', 'app.commandPalette': null });
+});
+
+test('the plugins of a tool are named once when a home folder is sent, not file by file', () => {
+  const { root, home } = computer({ home: Object.fromEntries(['a', 'b', 'c'].map(name => [`.claude/plugins/cache/market/tools/${name}.json`, '{}'])) });
+  expect(collectHome({ homeDir: home, configDir: join(root, 'nothing') }).files.map(file => file.path)).toEqual(['.claude/plugins/cache/market/tools/a.json']);
+});
+
+test('a hook says when it runs, in words of a person', () => {
+  const when = (tool: keyof typeof SETUPS): Array<[string, string | undefined]> => look(computer(SETUPS[tool]).context).items.filter(item => item.kind === 'hook').map(item => [item.part!, item.when]);
+  expect(when('claude')).toEqual([['PostToolUse', 'afterEdit'], ['Stop', 'end'], ['PreToolUse', 'beforeCommand']]);
+  expect(when('cursor')).toEqual([['stop', 'end'], ['afterFileEdit', 'afterEdit'], ['beforeShellExecution', 'beforeCommand'], ['afterAgentThought', 'other']]);
+  expect(when('gemini')).toEqual([['BeforeTool', 'beforeEdit'], ['BeforeModel', 'other']]);
 });
 
 describe('keys of sources', () => {

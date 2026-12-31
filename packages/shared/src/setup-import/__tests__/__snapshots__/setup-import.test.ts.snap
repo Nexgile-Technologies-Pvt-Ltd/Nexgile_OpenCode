@@ -36,7 +36,7 @@ exports[`the files of claude are taken over as the table of the guide says 1`] =
 [ ] key chat:externalEditor: cannot {keyNoAction}
 [x] key chat:cycleMode: new ~/.nexgile-opencode/keybindings.json {keyChanged}
 [ ] key chat:killAgents: cannot {keyNoAction}
-[ ] key app:interrupt: new ~/.nexgile-opencode/keybindings.json (more) {keyTaken}
+[ ] key app:interrupt: new ~/.nexgile-opencode/keybindings.json {keyTaken}
 [ ] memory -made-up-other: cannot {otherFolder}
 [x] memory shop/MEMORY: new ~/.nexgile-opencode/steering/claude-memory-shop-memory.md {memoryNotes}
 [ ] other model: cannot {chooseModel}

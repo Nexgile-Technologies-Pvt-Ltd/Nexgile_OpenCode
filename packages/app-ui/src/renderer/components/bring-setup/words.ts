@@ -25,11 +25,20 @@ export const problemText = (t: Translate, problem: SetupProblem): string => t(`$
 
 export const kindTitle = (t: Translate, kind: SetupItem['kind'], count: number): string => t(`${W}.kinds.${kind}`, { count })
 
+export const whenText = (t: Translate, item: SetupItem): string => t(`${W}.when.${item.when ?? 'other'}`, { event: item.part ?? '' })
+
+/** What an entry is called: a hook by when it runs and what it runs (`after each edit: ./scripts/format.sh`), everything else by its name */
+export function titleOf(t: Translate, item: SetupItem): string {
+  if (item.kind !== 'hook' || !item.text) return shownName(item)
+  return t(`${W}.hookName`, { when: whenText(t, item), command: item.text.trim().split('\n')[0] })
+}
+
 /** The names under the title of a line: `/ship, /fix and 12 more` */
 export function namesText(t: Translate, items: readonly SetupItem[], most = 4): string {
   const names = items.slice(0, most).map(item => {
     const [path, ...more] = item.paths ?? []
-    const name = shownName(item).length > 60 ? `${shownName(item).slice(0, 59)}…` : shownName(item)
+    const title = titleOf(t, item)
+    const name = title.length > 60 ? `${title.slice(0, 59)}…` : title
     return path ? t(`${W}.nameForPaths`, { name, paths: more.length ? `${path}, …` : path }) : name
   })
   return items.length > most ? t(`${W}.andMore`, { names: names.join(', '), count: items.length - most }) : names.join(', ')
@@ -44,7 +53,7 @@ export function becomesText(t: Translate, group: SetupGroup, isShared: boolean):
     if (asked.length) return t(`${W}.becomes.rulesAndAsk`, { rules: t(`${W}.becomes.rules`, { count: group.takeable.length }), rule: asked[0]!.name })
     return t(`${W}.becomes.rules`, { count: group.takeable.length })
   }
-  if (group.kind === 'key') return t(`${W}.becomes.keys`, { count: group.items.length, taken: group.takeable.filter(item => item.state !== 'exists' && item.rights !== 'more').length })
+  if (group.kind === 'key') return t(`${W}.becomes.keys`, { count: group.items.length, taken: group.takeable.filter(item => item.state !== 'exists' && !hasNote(item, 'keyTaken')).length })
   if (group.kind === 'hook') return t(`${W}.becomes.hook`, { count: group.takeable.length })
   const text = t(`${W}.becomes.${group.kind}_${place}`)
   const rules = group.kind === 'instructions' ? group.takeable.filter(item => item.paths?.length).length : 0
@@ -53,7 +62,7 @@ export function becomesText(t: Translate, group: SetupGroup, isShared: boolean):
 
 export function highlightText(t: Translate, highlight: Highlight, words: NoteWords): string {
   switch (highlight.kind) {
-    case 'exists': return highlight.count === 1 ? t(`${W}.look.exists`, { name: highlight.name }) : t(`${W}.look.existMany`, { count: highlight.count })
+    case 'exists': return highlight.count === 1 ? t(`${W}.look.exists`, { name: titleOf(t, highlight.item) }) : t(`${W}.look.existMany`, { count: highlight.count })
     case 'more': return t(`${W}.look.more`)
     case 'fewer': return t(`${W}.look.fewer`)
     case 'changed': return t(`${W}.look.changed`, { count: highlight.count })

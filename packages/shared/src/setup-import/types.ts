@@ -55,6 +55,10 @@ export interface SetupSecret {
   name: string;
 }
 
+/** The moments of a hook that a person knows; `other` is named by its event (`part`) */
+export const SETUP_MOMENTS = ['beforeTool', 'afterTool', 'beforeEdit', 'afterEdit', 'beforeCommand', 'afterCommand', 'start', 'message', 'end', 'other'] as const;
+export type SetupWhen = typeof SETUP_MOMENTS[number];
+
 export interface SetupItem {
   /** `<scope>:<tool>:<kind>:<name>`, the same at every look */
   id: string;
@@ -70,6 +74,8 @@ export interface SetupItem {
   becomes?: string;
   /** The files a rule is for */
   paths?: string[];
+  /** When a hook runs */
+  when?: SetupWhen;
   state: SetupState;
   /** Ticked when the page opens */
   isTicked: boolean;

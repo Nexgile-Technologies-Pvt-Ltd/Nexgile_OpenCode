@@ -7,7 +7,7 @@ import { REDACTED_VALUE, redactSecretsInText } from '@nexgile/redaction';
 import { CLAUDE_HOOK_EVENT_MAP, claudeShellCommand, parseClaudeHooksObject } from '../hooks/claude-format.ts';
 import type { HookEventName } from '../hooks/events.ts';
 import { parseHooksJsonHook, type HooksJsonScope } from '../hooks/hooks-file.ts';
-import type { SetupNote, SetupTool } from './types.ts';
+import type { SetupNote, SetupTool, SetupWhen } from './types.ts';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -72,6 +72,22 @@ function toolsMatched(matcher: string): string[] | null | undefined {
     else return undefined;
   }
   return [...new Set(tools)];
+}
+
+const EDITS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'];
+/** `after each edit`: when an entry of our `hooks.json` runs, for a person */
+export function whenOf(entry: Record<string, unknown>): SetupWhen {
+  const matcher = isRecord(entry.matcher) ? entry.matcher : {};
+  const tools = Array.isArray(matcher.tools) ? matcher.tools.map(String) : [];
+  const about = !tools.length ? 'Tool' : tools.every(tool => EDITS.includes(tool)) ? 'Edit' : tools.every(tool => tool === 'Bash') ? 'Command' : 'Tool';
+  switch (entry.event) {
+    case 'PreToolUse': return `before${about}`;
+    case 'PostToolUse': return `after${about}`;
+    case 'TaskStart': return 'start';
+    case 'UserPromptSubmit': return 'message';
+    case 'Stop': return 'end';
+    default: return 'other';
+  }
 }
 
 /** Fields of a handler that say nothing about what runs */

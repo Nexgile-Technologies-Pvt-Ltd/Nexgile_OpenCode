@@ -20,7 +20,7 @@ import { isWindowsDeviceName, reservedCommandName } from '../slash-commands/comm
 import { IMPORT_TOOLS } from '../slash-commands/editor-commands.ts';
 import { ruleToSteering } from '../slash-commands/import-plan.ts';
 import { agentText, CannotConvert, convertAgent, convertCommand, convertSkill, readToml, serversOfAgent, type Converted } from './convert-files.ts';
-import { convertHooks, type ConvertedHook } from './convert-hooks.ts';
+import { convertHooks, whenOf, type ConvertedHook } from './convert-hooks.ts';
 import { claudeKeys, codexKeys, convertKeys, geminiKeys, openCodeKeys, type GivenKey } from './convert-keys.ts';
 import { ruleOfApproval, ruleOfMode, ruleOfText, ruleOfToolName, rulesOfAddresses, rulesOfOpenCode, rulesOfOurs, rulesOfPermissions, rulesOfPolicies, rulesOfPrefixes, type ConvertedRule } from './convert-rules.ts';
 import { convertSource, serversIn } from './convert-sources.ts';
@@ -60,7 +60,8 @@ export type Plan =
   | { kind: 'hook'; path: string; id: string; entry: Record<string, unknown>; scripts: Array<{ path: string; from: string }> }
   | { kind: 'rule'; path: string; rule: PermissionRule }
   | { kind: 'ignore'; path: string; line: string }
-  | { kind: 'key'; path: string; command: string; hotkey: string };
+  /** `instead`: the action that has the key now, and loses it */
+  | { kind: 'key'; path: string; command: string; hotkey: string; instead?: string };
 
 export interface PlannedItem { item: SetupItem; plan?: Plan; key: string; wanted: string; target: string }
 export interface Looked { look: SetupLook; planned: Map<string, PlannedItem>; record: SetupRecord }
@@ -91,6 +92,7 @@ interface Found {
   part?: string;
   notes?: SetupNote[];
   paths?: string[];
+  when?: SetupItem['when'];
   rights?: 'more' | 'fewer';
   text?: string;
   isOff?: boolean;
@@ -210,7 +212,7 @@ class Look {
     }
     if (!this.claimed.has(this.placeOf(plan))) this.claimed.set(this.placeOf(plan), { wanted, from });
     if (found.kind === 'command' || found.kind === 'agent') this.namesIn(FOLDERS[found.kind]).add(this.nameIn(this.placeOf(plan)));
-    const isTicked = (state === 'new' && !taken && found.kind !== 'hook' && found.rights !== 'more' && !notes.some(note => note.key === 'wasPrivate')) || state === 'changed';
+    const isTicked = (state === 'new' && !taken && found.kind !== 'hook' && found.rights !== 'more' && !notes.some(note => note.key === 'wasPrivate' || note.key === 'keyTaken')) || state === 'changed';
     this.push(scope, found, from, { id, state, isTicked, wanted, target: this.placeOf(plan), plan, notes });
   }
 
@@ -829,7 +831,7 @@ class Place {
       const file = join(this.look.config, 'keybindings.json');
       if (now === hotkey) { this.look.name(this.scope, { ...found, notes: [{ key: 'worksHere' }] }, 'same', this.shown(path)); continue; }
       const notes: SetupNote[] = other ? [{ key: 'keyTaken', params: { key: hotkey, action: other } }] : now ? [{ key: 'keyChanged', params: { from: now, to: hotkey, action: command } }] : [];
-      this.look.plan(this.scope, { ...found, notes, ...(other ? { rights: 'more' as const } : {}) }, this.shown(path), () => ({ kind: 'key', path: file, command, hotkey }), command);
+      this.look.plan(this.scope, { ...found, notes }, this.shown(path), () => ({ kind: 'key', path: file, command, hotkey, ...(other ? { instead: other } : {}) }), command);
     }
   }
 
@@ -867,7 +869,7 @@ class Place {
     converted.forEach((hook, index) => {
       list = [];
       moved(hook.text);
-      const found: Found = { tool, kind: 'hook', name: names[index]!, path, part: hook.event, text: hook.text, notes: hook.notes };
+      const found: Found = { tool, kind: 'hook', name: names[index]!, path, part: hook.event, text: hook.text, notes: hook.notes, when: hook.entry ? whenOf(hook.entry) : 'other' };
       if (isHere) return this.look.name(this.scope, { ...found, notes: [{ key: 'worksHere' }] }, 'here', this.shown(path));
       if (!hook.entry) return this.look.name(this.scope, found, 'cannot', this.shown(path));
       if (room <= 0) return this.cannot(found, { key: 'tooManyHooks', params: { limit: String(HOOKS_JSON_MAX_HOOKS) } });
@@ -947,7 +949,7 @@ class Place {
       for (const entry of entries) {
         const { id, ...rest } = entry;
         const words = [rest.command, ...(Array.isArray(rest.args) ? rest.args : []), rest.prompt, rest.url].filter(word => typeof word === 'string').join(' ');
-        this.look.plan(this.scope, { ...found, name: String(id), part: String(rest.event), text: words, isOff: true, notes: [{ key: 'hookOff' }] }, this.shown(found.path), name => ({ kind: 'hook', path: file, id: name, entry: { ...rest, enabled: false }, scripts: [] }), safeName(String(id)));
+        this.look.plan(this.scope, { ...found, name: String(id), part: String(rest.event), text: words, when: whenOf(rest), isOff: true, notes: [{ key: 'hookOff' }] }, this.shown(found.path), name => ({ kind: 'hook', path: file, id: name, entry: { ...rest, enabled: false }, scripts: [] }), safeName(String(id)));
       }
     }, 'hook');
     this.single(tool, `${top}/permissions.json`, () => {
