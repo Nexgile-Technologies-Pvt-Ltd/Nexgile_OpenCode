@@ -32,7 +32,7 @@ const T = 'specs.recovery.tree'
 
 async function aProduct(browser: Browser, build: (browser: Browser, members: typeof TEAM) => Promise<SpecsTeam>, fakeGithub: FakeGithubHelpers, o: Parameters<typeof putTreeRun>[3] & { isOff?: boolean } = {}) {
   const team = await build(browser, TEAM)
-  if (!o.isOff) await setFlag('specs.full_depth', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', o.isOff ? '--deny-org' : '--allow-org', team.orgSlug)
   const client = clientOf(team)
   const repository = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories[0]!
   const project = await createProject(team, { name: 'Outdoor shop', key: KEY, visibility: 'private' })

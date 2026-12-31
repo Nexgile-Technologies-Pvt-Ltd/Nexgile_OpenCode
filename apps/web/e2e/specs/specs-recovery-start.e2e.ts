@@ -29,7 +29,7 @@ const TITLE = en('specs.wholeProduct.title')
 /** A project with one repository, and nothing that says what the product does. */
 async function aProduct(browser: Browser, build: (browser: Browser, members: typeof TEAM) => Promise<SpecsTeam>, fakeGithub: FakeGithubHelpers, { isOff = false } = {}) {
   const team = await build(browser, TEAM)
-  if (!isOff) await setFlag('specs.full_depth', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', isOff ? '--deny-org' : '--allow-org', team.orgSlug)
   const client = clientOf(team)
   const repository = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories[0]!
   const project = await createProject(team, { name: 'Outdoor shop', key: KEY, visibility: 'private' })

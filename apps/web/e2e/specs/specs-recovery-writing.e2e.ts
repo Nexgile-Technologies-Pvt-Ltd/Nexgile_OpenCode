@@ -32,7 +32,7 @@ const W = 'specs.recovery.work'
 
 async function aShop(browser: Browser, build: (browser: Browser, members: typeof TEAM) => Promise<SpecsTeam>, fakeGithub: FakeGithubHelpers, isOn = true) {
   const team = await build(browser, TEAM)
-  if (isOn) await setFlag('specs.full_depth', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   const client = clientOf(team)
   const repository = (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories[0]!
   await fakeGithub.pushCommit(repository.fullName, SHOP_FILES, 'The shop', { replace: true })

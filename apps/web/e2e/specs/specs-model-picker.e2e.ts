@@ -300,7 +300,7 @@ test('the words cannot be read, one model only, a model that has gone, and the s
 
   // The switch off: the list of names, as it was
   await changeHouse(team, { models: THREE })
-  await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   try {
     await expect.poll(async () => client.call('specs.agentChats.create', { params: { orgId: team.orgId, projectId: project.id }, body: { modelWord: 'quick' } }).then(() => 'made', (error: { code?: string }) => error.code), { timeout: 30_000 }).toBe('feature_disabled')
     await openShown(page, team, address, page.locator('select[data-chat-model]'))

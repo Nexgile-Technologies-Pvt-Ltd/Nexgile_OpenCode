@@ -53,7 +53,7 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOSt
 async function setUp(team: SpecsTeam, scriptedModel: StartScriptedModel, ownerGuard: ConsoleGuard, key: string, isOn = true): Promise<EditorSpec> {
   ownerGuard.allow('net::ERR_NETWORK_CHANGED')
   for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
-  if (isOn) await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--enabled', 'true', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   // where the stack has runners, a real turn must not write into the answer that is played: its model never answers
   await shareConnection(team, await scriptedModel(() => ({ content: '', holdUntil: new Promise<void>(() => undefined) }), { reply: 'ok' }))
   return editorSpec(team, { [ANA]: 'editor' }, key)

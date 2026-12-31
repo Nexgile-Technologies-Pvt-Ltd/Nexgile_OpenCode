@@ -123,7 +123,7 @@ test('DGN-1: what an agent concluded says so until somebody confirms it; what th
   })
 
   await test.step('with the switch off the names of the code are gone again, and what nobody confirmed still says so', async () => {
-    await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+    await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
     await expect(async () => {
       await reloadShown(page, team, map(page))
       await expect(map(page).locator('.map-called')).toHaveCount(0, { timeout: 1_000 })

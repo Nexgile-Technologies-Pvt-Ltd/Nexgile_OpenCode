@@ -60,7 +60,7 @@ const silent = () => ({ content: 'ok', holdUntil: new Promise<void>(() => undefi
 
 async function setUp(team: SpecsTeam, model: Parameters<typeof shareConnection>[1], roles: Parameters<typeof editorSpec>[1], isOn = true): Promise<EditorSpec> {
   await shareConnection(team, model)
-  if (isOn) await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--enabled', 'true', isOn ? '--allow-org' : '--deny-org', team.orgSlug)
   return editorSpec(team, roles, 'ONQ')
 }
 
@@ -379,7 +379,7 @@ test('a Viewer answers and cannot ask somebody else; with the switch off the car
   await part(victor.page, 'take').click()
   await isSent(victor.page, 'Two different people, always')
 
-  await setFlag('specs.full_depth', '--remove-allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   const before = choice('Is there an export?', { other: false })
   const eddie = await askedIn(team, target, EDDIE, [before])
   await expect(open(eddie.page).locator('[data-questions-submit]')).toBeVisible()
