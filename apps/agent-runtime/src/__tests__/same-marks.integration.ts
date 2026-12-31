@@ -54,7 +54,7 @@ beforeAll(async () => {
 title: Read a bill
 time_zone: Europe/Berlin
 case: { key: "\${input.number}" }
-triggers: [{ id: from-shop, kind: api }]
+triggers: [{ id: by-hand, kind: manual }]
 input: { type: object, properties: { number: { type: string, maxLength: 100 }, letter: { type: string, maxLength: 2000 } }, required: [number, letter] }
 steps:
   - { id: read, title: Read it, kind: agent, agent: bill-reader, with: { bill: "\${input.letter}" } }
@@ -94,7 +94,8 @@ async function inTheSample(): Promise<Marks> {
   program = await t.start({ clock, qualityTimes: { everyMs: 25, roundEveryMs: 50 }, env: Object.assign(t.env, service.env) })
   const { olga } = await peopleOf(program)
   await program.runtime.code.turn('finance', true, 'The judges of the bills are programs', { kind: 'person', id: 'test' })
-  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile() && !one.name.startsWith('.')).map((one) => join(one.parentPath, one.name))
+  // without what the test command keeps for itself
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).filter((path) => !path.slice(folder.length + 1).startsWith('.'))
   await lettersIn(program, new Map(files.map((path) => [path.slice(folder.length + 1), new Uint8Array(readFileSync(path))])))
   const runs = await answered(program, olga, numbers)
   clock.goTo(morningAfter(clock.now()))

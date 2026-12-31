@@ -276,7 +276,7 @@ def judge(seen, tolerance="0.01"):
 
 **Where it runs.** In the [sealed box](sealed-box.md) and nowhere else, without a network, with at most 10 seconds and 256 MB for each answer unless `limits` says otherwise (up to 60 seconds). It runs there for tests, for tries in Studio, for the daily sample, for chosen runs and for a step that [improves](scores.md) an answer. The areas, the approval of code, the content checks and the record are those of every [script](scripts.md). An area without a box says so, and the answer is **not judged**: nobody takes it for a good one or for a bad one.
 
-**Who reads the program.** Whoever approves a release sees every program in it that is new or changed, as for [every script](scripts.md#who-has-to-look-at-it). A program in the [library of the organisation](#the-library-of-the-organisation) was read and approved by somebody else before another project can take it. And in an area no program runs before its administrator has [allowed code](sealed-box.md#allow-it-in-an-area) there.
+**Who reads the program.** Whoever approves a release sees every program in it that is new or changed, as for [every script](scripts.md#who-has-to-look-at-it). A program in the [library of the organisation](#the-library-of-the-organisation) was read and approved by somebody else before another project can take it. And in an area no program looks at the answers of the real work, or at those of a try, before its administrator has [allowed code](sealed-box.md#allow-it-in-an-area) there. The tests of a package need only the boxes, as for every script.
 
 ### Write one in Studio and try it
 
