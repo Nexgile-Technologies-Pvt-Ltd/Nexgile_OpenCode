@@ -143,6 +143,8 @@ export class Filler {
       const to = this.options.target?.(table, reference, at) ?? (reference.table === 'users' ? { id: this.options.userId } : reference.table === 'organizations' ? { id: this.options.orgId } : this.row(reference.table, at + 2 * nth))
       // two tables that lead to each other: the other row may be half made, and a number that it does not have yet is one of this row's own, below
       for (const { name: c, type } of columns) row[c] = to[reference.targets[reference.columns.indexOf(c)]!] ?? (/int/.test(type) ? undefined : Bun.randomUUIDv7())
+      // a row that repeats the project of the one that it hangs on, without a connection of its own, repeats it here too
+      if (to.project_id && table.columns.some((c) => c.name === 'project_id') && !table.references.some((r) => r.columns.includes('project_id'))) row.project_id = to.project_id
     }
     for (const column of table.columns) if (row[column.name] === undefined) row[column.name] = this.value(table, column, at, isPlain, row)
     this.rows.push({ table, row })

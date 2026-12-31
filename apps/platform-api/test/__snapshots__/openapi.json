@@ -182289,7 +182289,7 @@
                         "projectId": "01a2b3c4-1a2b-7c6d-8b7a-5f4e3d2c1b0a",
                         "version": 12
                       },
-                      "address": "https://agents.acme.example",
+                      "address": "https://agents.acme.test",
                       "programs": {
                         "has": [
                           "files"
