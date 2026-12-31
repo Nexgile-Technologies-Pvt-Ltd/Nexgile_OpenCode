@@ -177,4 +177,33 @@ describe('PageEditing', () => {
     await b.editing.refresh()
     expect(b.editing.now().list.edits).toEqual([])
   })
+
+  test('no answer: what was changed stays, goes on once the line is there, and is not taken for somebody else\'s', async () => {
+    const b = browser()
+    b.editing.open(look)
+    await settled()
+    for (const isTaken of [false, true]) {
+      const words = isTaken ? 'Pay later' : 'Pay today'
+      b.state.fails = 'Request timeout: browser-pane:edit-page (30000ms)'
+      b.editing.setValue('words', words)
+      await settled()
+      expect(b.editing.now()).toMatchObject({ problem: { kind: 'away' }, isBusy: false })
+      expect(b.editing.valueOf('words')).toBe(words)
+      // Sending waits for it too
+      expect(await b.editing.send(() => { throw new Error('never') })).toBe(false)
+      b.editing.setValue('font-size', isTaken ? '18px' : '16px')
+      await settled()
+      // The order arrived and only its answer was lost
+      if (isTaken) b.other(b.editing.now().list.edits)
+      b.state.fails = ''
+      await b.editing.tryAgain()
+      expect(b.editing.now()).toMatchObject({ problem: null, isBusy: false })
+      expect(b.edits.map(edit => edit.to).sort()).toEqual([isTaken ? '18px' : '16px', words])
+      expect(b.editing.now().list.edits).toEqual(b.edits)
+    }
+    // Nothing waits any more: nothing is asked
+    b.calls.length = 0
+    await b.editing.tryAgain()
+    expect(b.calls).toEqual([])
+  })
 })
