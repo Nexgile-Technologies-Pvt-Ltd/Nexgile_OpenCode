@@ -20,7 +20,7 @@
  * who may triage select words in the text (or type them) and **Quote in theme**; they remove a quote from the list.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { Inbox, Layers3, Link2, ListChecks, MessageCircleQuestion, Quote, type LucideIcon } from 'lucide-react'
+import { Inbox, Layers3, Link2, ListChecks, MessageCircleQuestion, MessageSquareReply, Quote, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -200,6 +200,18 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           <BodyDiagrams body={item.body} />
           {props.onSort && !item.theme && (
             <p><SecondaryButton className={`${SPECS_CONTROL} text-label-sm`} disabled={props.busy} onClick={props.onSort} data-feedback-sort="">{t('specs.feedback.desk.move.into')}</SecondaryButton></p>
+          )}
+          {item.replies && (
+            <Section title={t('specs.feedback.item.replies')} name="replies" icon={MessageSquareReply}>
+              <ul className="flex min-w-0 flex-col gap-3">
+                {item.replies.map((r) => (
+                  <li key={r.id} className="flex min-w-0 flex-col gap-1" data-feedback-reply={r.id}>
+                    <p dir="auto" className="min-w-0 whitespace-pre-wrap rounded-lg border border-border bg-background px-3 py-2.5 text-label-sm leading-relaxed wrap-anywhere">{r.text}</p>
+                    <p className="text-label-sm text-foreground/70">{t(r.byName ? 'specs.feedback.item.repliedBy' : 'specs.feedback.item.replied', { name: r.byName ?? '', when: relativeTime(r.at, now, i18n.language) ?? r.at })}</p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
           )}
           {filesLeftOut > 0 && <p className="text-label-sm text-foreground/70" data-feedback-files-left-out="">{t('specs.feedback.item.filesLeftOut', { count: filesLeftOut })}</p>}
           {!isPage && <FromApplication item={item} />}

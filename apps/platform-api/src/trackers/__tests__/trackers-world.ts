@@ -14,7 +14,7 @@ import { createFakeGithubIssues, type FakeGithubIssues, type GithubAge, type Git
 import { createFakeGitlabIssues, type FakeGitlabIssues, type GitlabAge, type GitlabGroup } from '../../../test/fakes/fake-gitlab-issues.ts'
 import { createFakeJira, type FakeJira, type JiraPerson } from '../../../test/fakes/fake-jira.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
-import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
+import { serveSources, type SourceFake, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { readRulesOf } from '../../../test/helpers/skills-read.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
@@ -121,8 +121,8 @@ export function freshJiras(): void {
   freshGitlab()
 }
 
-/** `relaysOf`: the service of the relays, for a Jira that one of them reaches. */
-export async function openWorld(name: string, relaysOf?: () => RelayService): Promise<void> {
+/** `relaysOf`: the service of the relays, for a Jira that one of them reaches; `others`: more made-up systems behind the same network. */
+export async function openWorld(name: string, relaysOf?: () => RelayService, others: () => readonly SourceFake[] = () => []): Promise<void> {
   w = await orgsWorld()
   c = await twoOrgs(w, name)
   A = c.orgA.id
@@ -142,7 +142,7 @@ export async function openWorld(name: string, relaysOf?: () => RelayService): Pr
     { userId: P.owner.userId },
   )
   freshJiras()
-  const both = (host: string, path?: string) => [cloud, own, azure, github, gitlab].find((j) => j.answersFor(host, path))
+  const both = (host: string, path?: string) => [cloud, own, azure, github, gitlab, ...others()].find((j) => j.answersFor(host, path))
   server = await serveSources([{ answersFor: (h, p) => both(h, p) !== undefined, handle: (r) => both(r.host, r.url.pathname)!.handle(r), failure: (s, r) => both(r.host, r.url.pathname)!.failure(s, r) }], { now: () => w.clock.now })
   net = createFakeNetwork()
   for (const host of [...FAKE_DOCUMENT_HOSTS, 'dev.azure.com']) net.route(host, { addresses: ['93.184.215.14'], port: server.port })

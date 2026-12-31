@@ -6481,7 +6481,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "document": {
-          "description": "The id of the document the wireframe is in (from list_spec_documents or read_spec_document)",
+          "description": "The document it is in",
           "format": "uuid",
           "type": "string",
         },
@@ -6490,7 +6490,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "wireframe": {
-          "description": "The wireframe's attachment id: the last part of its embed's address in read_spec_document's text (…/attachments/<id>), or the id propose_wireframe answered",
+          "description": "The last part of its address in the text of the document (…/attachments/<id>), or the id propose_wireframe answered",
           "format": "uuid",
           "type": "string",
         },
@@ -16932,7 +16932,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "assignee": {
-          "description": "me: the themes assigned to you; none: unassigned themes",
+          "description": "me: yours; none: nobody's",
           "enum": [
             "me",
             "none",
@@ -16945,7 +16945,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "label": {
-          "description": "Only the themes with this label (the project's work item labels, any case)",
+          "description": "Only those with this label",
           "maxLength": 50,
           "type": "string",
         },
@@ -16969,7 +16969,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "sort": {
-          "description": "number (the default, oldest first), quotes or items (most first), priority (urgent first), type, or by feature, assignee or first label (A first)",
+          "description": "number without it, oldest first. quotes, items: most first. priority: urgent first",
           "enum": [
             "number",
             "quotes",
@@ -25456,6 +25456,121 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Look what follows in other systems",
+    },
+    "description": "Start a list of what follows in the organisation's ticket and document systems from a meeting, the finished run of an item, a decision or a question. Only when the person asks. It writes nothing there: they approve each entry on the page it answers with.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "description": "A work item key such as NEX-12, or its id",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "meeting": {
+          "description": "Its knowledge file",
+          "format": "uuid",
+          "type": "string",
+        },
+        "organisation": {
+          "description": "Its slug (whoami); without it, all of yours",
+          "type": "string",
+        },
+        "point": {
+          "description": "A decided one: OP-12",
+          "maxLength": 20,
+          "type": "string",
+        },
+        "project": {
+          "description": "Its key (NEX) or id",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "question": {
+          "description": "Theirs, with all it rests on: nothing else of this chat is read",
+          "maxLength": 2000,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "New for each change, same on a retry",
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
+      },
+      "required": [
+        "project",
+      ],
+      "type": "object",
+    },
+    "name": "look_what_follows",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "list": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "type": "string",
+                },
+                "url": {
+                  "maxLength": 2048,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "url",
+              ],
+              "type": "object",
+            },
+            "started": {
+              "type": "boolean",
+            },
+          },
+          "required": [
+            "started",
+            "list",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Look what follows in other systems",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": false,
@@ -26233,7 +26348,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "body": {
-          "description": "Markdown, 1 to 4000 characters. Mention a member with @[Name](user:<their id>)",
+          "description": "Markdown, at most 4000 characters",
           "maxLength": 4000,
           "type": "string",
         },
@@ -28433,7 +28548,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "array",
               },
               "steps": {
-                "description": "1 to 50 steps, each one action with its observable expected result",
+                "description": "1 to 50",
                 "items": {
                   "properties": {
                     "action": {
@@ -28483,12 +28598,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "update": {
-          "description": "An existing case (TC-12, or its id) that already covers what is asked: propose its update instead of a new case. Give one case with its new title and steps; its criteria and rules gain the ones you give. Read it first.",
+          "description": "The case (TC-12, or its id) that covers this already: give one case, with its new title and steps; its criteria and rules gain the ones you give. Read it first.",
           "type": "string",
         },
         "workItem": {
           "description": "The work item whose own lines (its acceptance) the cases check, such as NEX-12: give each case its lines. With spec too for criteria of its spec",
-          "pattern": "^(?:[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
           "type": "string",
         },
       },
@@ -36583,18 +36697,18 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     "inputSchema": {
       "properties": {
         "description": {
-          "description": "What went wrong, the steps that show it, what was expected and what happened: 1 to 20000 characters of Markdown",
+          "description": "Markdown, at most 20000 characters",
           "type": "string",
         },
         "execution": {
-          "description": "The id of the execution of a test run the bug was found in (it gives the run, the case and its evidence)",
+          "description": "The execution of a test run that it was found in",
           "type": "string",
         },
         "requestId": {
           "type": "string",
         },
         "title": {
-          "description": "A one-line title of at most 300 characters; without it the description's first line is shown",
+          "description": "One line, at most 300 characters; without it, the description's first line",
           "type": "string",
         },
       },
@@ -40550,7 +40664,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "type": "null",
             },
           ],
-          "description": "The whole new brief: Markdown of at most 8 KB that sums up what the feedback says and why it matters; null clears it",
+          "description": "All of it, Markdown of at most 8 KB: what the feedback says and why it matters; null clears it",
         },
         "case": {
           "description": "A draft of the theme's business case; a field you leave out stays. Mark every number in its own sentence: (FB-12) when that item says it, (THM-3) for one of the theme itself (its texts, or how many items it has), (guess) for any other; one without a mark, or that its source does not have, is refused. A person decides, never you",

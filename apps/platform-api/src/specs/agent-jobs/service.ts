@@ -206,6 +206,8 @@ export interface CreateAgentJobInput {
   wordChange?: { changeId: string; texts: number }
   /** SOU-3: the changed value whose places a `same_value` job looks at, and how many they are. */
   valueChange?: { changeId: string; places: number }
+  /** NXT-1's `outside_actions`: the list that the agent fills (never taken from a request body). */
+  outsideListId?: string
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
   /** DPH-5's `check_depth`: the check it is the work of, its document when it is not about an answer, and how many requirements (never taken from a request body). */

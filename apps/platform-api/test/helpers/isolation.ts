@@ -176,6 +176,10 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'vc1' || row_to_json(t)::text from value_changes t where org_id = ${a}
       union all select 'vc2' || row_to_json(t)::text from value_change_places t where org_id = ${a}
       union all select 'vc3' || row_to_json(t)::text from value_change_looks t where org_id = ${a}
+      union all select 'oa1' || row_to_json(t)::text from outside_action_kinds t where org_id = ${a}
+      union all select 'oa2' || row_to_json(t)::text from outside_action_accounts t where org_id = ${a}
+      union all select 'oa3' || row_to_json(t)::text from outside_action_lists t where org_id = ${a}
+      union all select 'oa4' || row_to_json(t)::text from outside_actions t where org_id = ${a}
       union all select 'of1' || row_to_json(t)::text from old_system_publications t where org_id = ${a}
       union all select 'of2' || row_to_json(t)::text from old_system_publication_files t where org_id = ${a}
       union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
@@ -245,6 +249,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'tl1' || row_to_json(t)::text from feedback_theme_lives t where org_id = ${a}
       union all select 'to1' || row_to_json(t)::text from feedback_told t where org_id = ${a}
       union all select 'to2' || row_to_json(t)::text from feedback_told_items t where org_id = ${a}
+      union all select 'fr1' || row_to_json(t)::text from feedback_replies t where org_id = ${a}
       union all select 'fs1' || row_to_json(t)::text from feedback_senders t where org_id = ${a}
       union all select 'fs2' || row_to_json(t)::text from feedback_tests t where org_id = ${a}
       union all select 'fs3' || row_to_json(t)::text from feedback_mail_addresses t where org_id = ${a}

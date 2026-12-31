@@ -156,6 +156,7 @@ export const AREA_OF_GROUP: Readonly<Record<string, SpecActivityArea | typeof OF
   tracker: 'settings',
   transition: 'old_systems',
   unused_code: 'old_systems',
+  outside_actions: 'work',
   urgent_fix: 'work',
   usage_list: 'old_systems',
   value_change: OF_ITS_DOCUMENT,

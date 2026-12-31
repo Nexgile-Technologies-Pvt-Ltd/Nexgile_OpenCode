@@ -501,6 +501,10 @@ name the items and themes it was given; anything else in its answer is dropped a
   rules that a meeting decided anew it gets at most 120 sentences about the same things, and names those that still tell an old rule, with their new words. It has no
   tools and no repository, reads no page that this person may not open, and changes nothing: a person presses. It costs at most 0.05 US dollars, and
   about rules 0.10.
+- Nor is `outside_actions` (NXT-1): **What follows in other systems?** beside a meeting, on a finished run or a decided point starts it, and so does a
+  question on the page of the actions, or an agent that a person asks ([outside-actions.md](outside-actions.md)). It gets the words that the list is made
+  from and the tickets, pages and messages that may be about them, as far as this person may open them, and answers entries of a list. It has no
+  tools and no repository, and writes nothing anywhere: a person reads each entry and says yes to it, in a browser. It costs at most 0.10 US dollars.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

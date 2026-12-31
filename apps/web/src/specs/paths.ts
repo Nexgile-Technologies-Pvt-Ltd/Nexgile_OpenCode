@@ -95,6 +95,7 @@
  *   '<KEY>/differences'                  all differences between code and documents (DFT-6), `?show=decided&by=person` or `?found=2026-12`
  *   '<KEY>/differences/<n>'              one of them (DFT-1), as its comments and messages link it
  *   '<KEY>/waits'                        all that waits for the person (SHL-3), `?kind=…` or `?show=put_off`
+ *   '<KEY>/actions'                      what to do in other systems (NXT-1), `/<listId>` one of its lists, `?entry=…` with one entry open
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
  *   '<KEY>/question-sets'                the questions people were asked (SCP-6)
@@ -287,6 +288,9 @@ export type SpecsRoute =
   /** REG-1: the project's open points, and one of them by its number. */
   | { page: 'openPoints'; key: string }
   | { page: 'oddities'; key: string }
+  /** NXT-1: the lists of what to do in other systems, and one of them. */
+  | { page: 'outsideActions'; key: string }
+  | { page: 'outsideList'; key: string; listId: string }
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
   | { page: 'sourceQuestions'; key: string }
@@ -583,6 +587,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'results') return third === undefined ? { page: 'results', key } : NOT_FOUND
   if (second === 'waits') return third === undefined ? { page: 'waits', key } : NOT_FOUND
+  if (second === 'actions') {
+    if (third === undefined) return { page: 'outsideActions', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'outsideList', key, listId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'checks') {
@@ -1201,6 +1209,10 @@ export function securityFindingPath(orgSlug: string, key: string, findingId: str
 export function openPointsPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/open-points${search}`
 }
+
+/** NXT-1: the lists of what to do in other systems, and one of them, with an entry open. */
+export const outsideActionsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/actions`
+export const outsideListPath = (orgSlug: string, key: string, listId: string, entryId: string | null = null): string => `${outsideActionsPath(orgSlug, key)}/${listId}${entryId ? `?entry=${entryId}` : ''}`
 
 /** IMP-7: what looks wrong in the project's product and somebody relies on; `search` is the filters'. */
 export function odditiesPath(orgSlug: string, key: string, search = ''): string {

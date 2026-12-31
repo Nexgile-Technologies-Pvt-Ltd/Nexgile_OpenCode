@@ -113,7 +113,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { fullDepth: false, chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, questionSets: true, goals: true, parity: true, cutover: true, closing: true, productMerge: true, places: true, programmes: true }
+const flags = { fullDepth: false, chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, questionSets: true, goals: true, parity: true, cutover: true, closing: true, productMerge: true, places: true, programmes: true, outside: false }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatRequestTimeoutMs: 3_600_000, chatRequestMaxCostUsd: 10, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined; waitShownAfterMs: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined, waitShownAfterMs: undefined }
 const created: string[] = []
@@ -292,6 +292,8 @@ beforeAll(async () => {
                                       ? flags.places
                                     : key === 'specs.programmes'
                                       ? flags.programmes
+                                    : key === 'specs.outside_actions'
+                                      ? flags.outside
                                     : key === 'specs.question_sets'
                                       ? flags.questionSets
                                     : key === 'specs.goals'
@@ -3287,6 +3289,24 @@ describe('TST-2.1: the agent drafts test cases', () => {
     } finally {
       flags.writes = true
       flags.topics = true
+    }
+  })
+
+  test('NXT-1: a turn that may write is told of the list of what follows in other systems, and nobody with specs.outside_actions off', async () => {
+    const line = '- look_what_follows:'
+    const asks = 'What follows from the weekly meeting in our ticket system?'
+    try {
+      flags.writes = true
+      expect((await draftTurn(P.editor, [], asks)).req.prompt).not.toContain(line)
+      flags.outside = true
+      const { req } = await draftTurn(P.editor, [], asks)
+      expect(req.prompt).toContain(line)
+      expect(req.promptWithoutTools).not.toContain(line)
+      flags.writes = false
+      expect((await draftTurn(P.editor, [], asks)).req.prompt).not.toContain(line)
+    } finally {
+      flags.writes = true
+      flags.outside = false
     }
   })
 

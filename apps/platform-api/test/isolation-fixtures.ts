@@ -1333,6 +1333,33 @@ function valueChangeFixture(make: (c: { projectId: string; changeId: string; pla
   }
 }
 
+/** NXT-1: a list of A's project of what to do in a connected tracker, with an entry that waits, or was not done, and the owner's account there. */
+function outsideActionsFixture(
+  make: (o: { projectId: string; listId: string; entryId: string; connectionId: string }) => { params?: Record<string, string>; body?: unknown },
+  state: 'waiting' | 'failed' = 'waiting',
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const t = await aTracker(ctx)
+      const [listId, entryId, accountId, secret, by] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), `secret${crypto.randomUUID().slice(0, 8)}`, ctx.members.A.owner.userId]
+      const { admin } = ctx.world.t
+      await admin`
+        insert into outside_action_lists (id, org_id, project_id, made_from, title, ask, state, asked_by) values (${listId}, ${A(ctx)}, ${t.projectId}, 'question', ${`What follows from ${secret}?`}, ${`What follows from ${secret}?`}, 'ready', ${by})`
+      await admin`
+        insert into outside_actions (id, org_id, project_id, list_id, position, kind, connection_id, system, target, content, short, why, quote, source, state, reason, words, approved_by, approved_at, approved_version, approved_digest)
+        values (${entryId}, ${A(ctx)}, ${t.projectId}, ${listId}, 1, 'ticket_create', ${t.connectionId}, 'Jira', ${{ what: 'project', key: secret, name: `The ${secret}`, trackerId: t.id, typeId: '1', type: 'Bug' }}::jsonb,
+          ${{ title: `Repair ${secret}`, text: `${secret} is broken.`, status: null, was: null, after: null }}::jsonb, ${`Repair ${secret}`}, ${`Somebody said ${secret}.`}, ${`${secret} is broken`}, ${{ from: 'question', name: 'What you asked' }}::jsonb,
+          ${state}, ${state === 'failed' ? 'refused_there' : null}, ${state === 'failed' ? `No ${secret} here` : null}, null, null, null, null)`
+      await admin`
+        insert into outside_action_accounts (org_id, id, connection_id, user_id, credential_encrypted, account_id, account_name, added_at)
+        values (${A(ctx)}, ${Bun.randomUUIDv7()}, ${t.connectionId}, ${by}, ${new Uint8Array([1, 2, 3])}, ${accountId}, ${`Olivia ${secret}`}, now()) on conflict do nothing`
+      const { params, ...rest } = make({ projectId: t.projectId, listId, entryId, connectionId: t.connectionId })
+      const input = (orgId: string) => ({ params: { orgId, ...params }, ...rest })
+      return { input: input(A(ctx)), ids: [...t.ids, listId, entryId, accountId, secret], mixed: input(B(ctx)) }
+    },
+  }
+}
+
 /** RUL-5: a question to A's owner in an interview of this state, and a sentence made of their answer to another. */
 function expertFixture(
   make: (c: { projectId: string; featureId: string; interviewId: string; questionId: string; statementId: string; expertId: string; otherId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown },
@@ -3137,6 +3164,9 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
         insert into feedback_told (id, org_id, project_id, live_id, channel, state) values (${toldId}, ${tx.orgId}, ${p.projectId}, ${liveId}, 'email', 'sent')`
       await tx.named('test.told_item')`
         insert into feedback_told_items (told_id, item_id, org_id, project_id, theme_id, whole) values (${toldId}, ${item.id}, ${tx.orgId}, ${p.projectId}, ${theme.id}, true)`
+      // NXT-1: what the team answered
+      await tx.named('test.reply')`
+        insert into feedback_replies (id, org_id, project_id, item_id, text, replied_by, replied_at) values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${p.projectId}, ${item.id}, 'A secret answer to a message', ${owner}, now())`
       // BTN-1: a sender with its public and its secret key
       const sender = await createSender(tx, env, { userId: owner }, p.projectId, { name: 'A secret sender', addresses: ['https://a-secret-shop.example'] })
       await makeSenderSecret(tx, { ...env, encryptForOrg: (t, c, v) => ctx.world.deps.keys.encryptForOrg(t, c, v) }, { userId: owner }, sender.id, null)
@@ -3153,7 +3183,7 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
         ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
         answerId, 'A secret reason to wait',
         liveId, toldId, 'a-secret-version', 'A secret subject', 'A secret message',
-        'A secret verdict sentence',
+        'A secret verdict sentence', 'A secret answer to a message',
       ]
       return { projectId: p.projectId, itemId: item.id, themeId: theme.id, linkId: link.id, workItemId: made.id, quoteId: quote.id, senderId: sender.id, senderKey: sender.publicKey, liveId, ids }
     },
@@ -7252,6 +7282,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.valueChanges.other': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId }, body: { placeIds: [p.placeId] } })),
   'specs.valueChanges.back': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } }), 'changed'),
   'specs.valueChanges.item': valueChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, changeId: p.changeId } })),
+  'specs.outsideActions.lists': outsideActionsFixture(({ projectId }) => ({ params: { projectId } })),
+  'specs.outsideActions.look': outsideActionsFixture(({ projectId }) => ({ params: { projectId }, body: { from: 'question', ask: 'What do we have to do?' } })),
+  'specs.outsideActions.get': outsideActionsFixture(({ projectId, listId }) => ({ params: { projectId, listId } })),
+  'specs.outsideActions.leaveOut': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId }, body: { entryIds: [entryId], out: true } })),
+  'specs.outsideActions.approve': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId }, body: { entries: [{ id: entryId, version: 1, digest: 'a'.repeat(64) }] } })),
+  'specs.outsideActions.change': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId }, body: { version: 1, title: 'Another title' } })),
+  'specs.outsideActions.again': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId } }), 'failed'),
+  'specs.outsideActions.back': outsideActionsFixture(({ projectId, listId, entryId }) => ({ params: { projectId, listId, entryId } })),
+  'specs.outsideActionKinds.get': outsideActionsFixture(() => ({})),
+  'specs.outsideActionKinds.set': outsideActionsFixture(() => ({ body: { kinds: ['ticket_create'] } })),
+  'specs.outsideActionAccounts.list': outsideActionsFixture(() => ({})),
+  'specs.outsideActionAccounts.set': outsideActionsFixture(({ connectionId }) => ({ params: { connectionId }, body: { credential: { token: 'a-token-of-the-other' } } })),
+  'specs.outsideActionAccounts.remove': outsideActionsFixture(({ connectionId }) => ({ params: { connectionId } })),
   'specs.wordChanges.list': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.wordChanges.look': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { way: 'exchange', words: [{ from: 'premium', to: 'price' }], writing: '' } })),
   'specs.wordChanges.create': wordChangeFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { way: 'exchange', words: [{ from: 'premium', to: 'price' }], writing: '', grammar: false } }), 'stopped'),

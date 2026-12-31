@@ -146,6 +146,13 @@ describe('the places of a project', () => {
     for (const access of ['part', 'part without a feature', 'guest']) expect(has('viewer', ['specs.full_depth'], ACCESS[access])).toBe(false)
   })
 
+  test('NXT-1: the lists of what to do in other systems are a tool of everybody who reads the whole project, while their switch is on', () => {
+    const has = (role: (typeof SPECS_ROLES)[number], flags: FlagKey[], parts: Partial<Project> = {}) =>
+      placesFor({ project: { key: 'NEX', kind: 'project', myRole: role, allowed: ALLOWED[role], ...parts } as Project, isOn: (flag) => flags.includes(flag), agentOff: false }).some(({ id }) => id === 'outsideActions')
+    for (const role of SPECS_ROLES) expect([has(role, ['specs.outside_actions']), has(role, ['specs.full_depth'])]).toEqual([true, false])
+    for (const access of ['part', 'part without a feature', 'guest']) expect(has('viewer', ['specs.outside_actions'], ACCESS[access])).toBe(false)
+  })
+
   test('EAS-1: with `specs.full_depth` each page that was a tile below the features is a tool, for everybody who had the tile; without it none is', () => {
     const TILES: Record<(typeof FEATURE_TOOLS)[number], [FlagKey, (project: Project) => boolean]> = {
       cutover: ['specs.cutover', () => true], merge: ['specs.product_merge', () => true], places: ['specs.places', () => true], measurements: ['specs.measurements', () => true],

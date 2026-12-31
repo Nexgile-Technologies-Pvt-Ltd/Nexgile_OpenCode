@@ -737,6 +737,14 @@ export const ValueChangeJobReport = z.object({
 })
 export type ValueChangeJobReport = z.infer<typeof ValueChangeJobReport>
 
+/** NXT-1's `outside_actions` report (what follows in other systems): counts. The entries are in `specs.outsideActions.get`. */
+export const OutsideActionsJobReport = z.object({
+  kind: z.literal('outside_actions'),
+  listId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type OutsideActionsJobReport = z.infer<typeof OutsideActionsJobReport>
+
 /** DPH-5's `check_depth` report (is a page complete): which check, and how many requirements it looks at. What it found is in `specs.depthCheck.get`. */
 export const DepthCheckJobReport = z.object({
   kind: z.literal('check_depth'),
@@ -763,7 +771,7 @@ export const DraftJobReport = z.object({
 })
 export type DraftJobReport = z.infer<typeof DraftJobReport>
 
-export const AgentJobReport = z.union([DraftJobReport, DepthCheckJobReport, SeveralAnswersJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, MatchTicketsJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
+export const AgentJobReport = z.union([DraftJobReport, DepthCheckJobReport, SeveralAnswersJobReport, DesignUpdateJobReport, RequirementFormJobReport, AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, ThemeVerdictJobReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ForkDifferenceJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, ReviewQuestionsJobReport, MeetingPointsJobReport, MeetingCasesJobReport, CommentChecksJobReport, FeatureTreeJobReport, RunReportJobReport, ReportChangeJobReport, WordChangeJobReport, ValueChangeJobReport, OutsideActionsJobReport, CompareFeaturesJobReport, ExpertInterviewJobReport, CompareOldSpecsJobReport, SortCodeJobReport, PastWorkJobReport, MatchTicketsJobReport, SkillTryJobReport, ClearedReport, RuleVerdictJobReport, ProductReadingJobReport, DifferenceChangesJobReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })

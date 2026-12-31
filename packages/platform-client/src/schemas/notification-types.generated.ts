@@ -89,6 +89,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.theme_live.ready', 'specs', true, true, false),
   entry('specs.theme_live.back', 'specs', true, true, false),
   entry('specs.feedback.live', 'specs', true, false, false),
+  entry('specs.feedback.answered', 'specs', true, false, false),
   entry('feedback.live', 'specs', false, true, true),
   entry('specs.knowledge_source.failing', 'specs', true, true, false),
   entry('specs.knowledge_source.withdrawal', 'specs', true, true, false),

@@ -43,7 +43,7 @@ import { freeName } from '../sources.ts'
 import { limitedAmong, pagesAbove } from '../tree/limited.ts'
 import { leaveFolder } from '../tree/page-folder.ts'
 import { placeTree } from '../tree/store.ts'
-import { forgetDecided, forgetTexts, sourcesDue } from '../version-texts.ts'
+import { forgetActions, forgetDecided, forgetTexts, sourcesDue } from '../version-texts.ts'
 import { asRequirement, titleOfPage } from './requirement-text.ts'
 import { liveText, openSuggestions } from './text.ts'
 
@@ -153,7 +153,10 @@ async function moveFile(tx: OrgTx, env: PrivateEnv, actor: KnowledgeActor, file:
   for (const f of [file, ...along]) {
     if (to.published) await forgetVersions(tx, env.objects, f.id, f.currentVersion)
     // those are rows of the project
-    else await forgetDecided(tx, f.id)
+    else {
+      await forgetDecided(tx, f.id)
+      await forgetActions(tx, f.id)
+    }
     // a name that is taken there is no reason to leave an attachment behind
     const name = f.id === file.id ? to.name : await freeName(tx, to.projectId, f.name, null)
     await place(tx, f.id, { projectId: to.projectId, folderId: to.folderId, name }, now)

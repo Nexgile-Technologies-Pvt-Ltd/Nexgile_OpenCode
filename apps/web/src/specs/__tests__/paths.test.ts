@@ -55,6 +55,11 @@ describe('matchSpecsRoute', () => {
     ['NEX/sources-to-check/1', { page: 'notFound' }],
     ['NEX/questions', { page: 'sourceQuestions', key: 'NEX' }],
     ['NEX/questions/1', { page: 'notFound' }],
+    // NXT-1: the lists of what to do in other systems, and one of them
+    ['NEX/actions', { page: 'outsideActions', key: 'NEX' }],
+    ['NEX/actions/01a2273d-97a2-7000-9e62-918f72541cb0', { page: 'outsideList', key: 'NEX', listId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
+    ['NEX/actions/1', { page: 'notFound' }],
+    ['NEX/actions/01a2273d-97a2-7000-9e62-918f72541cb0/x', { page: 'notFound' }],
     ['NEX/requirements-without-source', { page: 'requirementsWithoutSource', key: 'NEX' }],
     ['NEX/requirements-without-source/1', { page: 'notFound' }],
     // SHL-2: the lists that the numbers of the home count

@@ -2493,6 +2493,12 @@ The base tables:
   that such an address hears of with what it answered, and no text of the thread. The last two go with their thread. Expand only: four new tables.
 - `0705_page_takes_with_flags.sql` (BIG-3, [take over what the agent wrote](../specs/ask-the-agent.md#take-over-what-the-agent-wrote)) adds `with_flags` to `page_takes`: the person
   takes these pages along with their flags, so none of them stays out for a flag or because an agent still looks at it. Expand only: a column with a default.
+- `0706_outside_actions.sql` (NXT-1, [what to do in other systems](../specs/outside-actions.md)) adds five tables on the tenant convention. `outside_action_kinds`: what an
+  organisation allows; a kind without a row is not allowed. `outside_action_accounts`: a person's own account in a connected system, with its token encrypted by the
+  organisation's key; it goes with their membership and with the connection. `outside_action_lists` and `outside_actions` (both with `area_limit` and `guest_limit`): what
+  follows from a meeting, a run, a decision or a question, each entry with exactly what is sent, who said yes to which version of it by its digest, when the other system
+  was called, and what stood there before. They go with what they were made from. `feedback_replies`: what the team answered to a message, which stays with the message.
+  Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

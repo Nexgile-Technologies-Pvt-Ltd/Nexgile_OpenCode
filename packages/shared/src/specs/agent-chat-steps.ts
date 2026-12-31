@@ -192,6 +192,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   create_work_item: tool('write', 'Creating', 'Created', 'a work item'),
   update_work_item: tool('write', 'Changing', 'Changed', 'a work item'),
   start_next_work_item: tool('write', 'Taking', 'Took', 'the next work item'),
+  look_what_follows: tool('write', 'Starting', 'Started', 'a list of what follows in other systems'),
   update_work_item_status: tool('write', 'Changing the status of', 'Changed the status of', 'a work item'),
   link_pull_request: tool('write', 'Linking', 'Linked', 'a pull request'),
   record_test_result: tool('write', 'Noting', 'Noted', 'the result of a test'),

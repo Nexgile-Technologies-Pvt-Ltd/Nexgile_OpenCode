@@ -684,6 +684,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter', 'theme_id', 'duplicate_of', 'kind', 'errors', 'times', 'last_at'],
     // BTN-4: what an alarm has besides, in feedback.json too
     feedback_alarms: ['tool', 'state', 'service', 'environment', 'severity', 'latest_text', 'link', 'began_at', 'resolved_at', 'follows', 'others', 'merges'],
+    // NXT-1: what the team answered to a message, in feedback.json too
+    feedback_replies: ['text', 'replied_by', 'replied_at'],
     feedback_themes: ['id', 'org_id', 'project_id', 'number', 'title', 'description', 'status', 'type', 'priority', 'feature_id', 'brief', 'created_at', 'updated_at', 'created_by', 'assignee_id'],
     feedback_links: ['id', 'org_id', 'project_id', 'from_kind', 'from_id', 'to_kind', 'to_id', 'url', 'title', 'created_at', 'created_by'],
     feedback_quotes: ['id', 'org_id', 'project_id', 'theme_id', 'item_id', 'text', 'start_offset', 'end_offset', 'created_at', 'created_by'],
@@ -755,6 +757,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     user_git_identities: ['user_id', 'provider', 'host_user_id', 'login', 'display_name', 'commit_email', 'linked_at', 'updated_at'],
     // git-accounts.json (PRQ-6), only when they linked one for commits in their name
     person_git_accounts: ['org_id', 'user_id', 'provider', 'base_url', 'host_user_id', 'login', 'display_name', 'commit_email', 'state', 'linked_at', 'updated_at'],
+    // outside-accounts.json (NXT-1), only when they gave a token of their own for a connected system
+    outside_action_accounts: ['org_id', 'user_id', 'connection_id', 'account_id', 'account_name', 'expires_at', 'ended_at', 'added_at'],
     // git-commits.json (PRQ-6), only when their name stands on one that is still listed
     agent_commits: ['id', 'org_id', 'workspace_id', 'repository_id', 'sha', 'session_id', 'title', 'named_as', 'user_id', 'why', 'committed_at', 'created_at'],
     user_sessions: [
@@ -809,6 +813,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     spec_attachments: ['id', 'org_id', 'project_id', 'target_type', 'target_id', 'document_id', 'name', 'content_type', 'size_bytes', 'sha256', 'width', 'height', 'created_by', 'created_at', 'deleted_at'],
     // feedback.json (SAG-05's part, feedback/privacy.ts): the feedback items the person sent
     feedback_items: ['id', 'org_id', 'project_id', 'number', 'source', 'status', 'created_at', 'updated_at', 'title', 'body', 'metadata', 'submitter'],
+    // NXT-1: what the team answered them, in feedback.json too, without who did
+    feedback_replies: ['text', 'replied_at'],
     // feedback-told.json (FDB-3, feedback/privacy.ts): that they were told in Nexgile that something they wrote about is live, with the words
     feedback_told: ['org_id', 'project_id', 'asked_at'],
     feedback_theme_lives: ['theme_id', 'subject', 'words'],

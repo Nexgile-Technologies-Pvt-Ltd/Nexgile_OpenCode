@@ -1804,6 +1804,21 @@ nothing was changed. Not a tool of the Ask the agent chat, whose person starts t
 `ambiguous_item`, `forbidden`, `version_conflict` (the items change at this moment: ask again), `set_in_tracker` (the ticket of the next
 item says who has it: take it there), `request_id_reused`.
 
+### `look_what_follows`
+
+Write (NXT-1). For "what follows from this in our other systems?": an agent of the project looks, and fills a list on a page of its own
+([actions in other systems](outside-actions.md)). Input: `project`, and exactly one of `meeting` (the knowledge file that holds what was said),
+`item` (a work item whose last run is finished), `point` (an open point that a person decided, OP-12) and `question` (at most 2,000 characters);
+`requestId`, `organisation`. It does not wait for the agent: `list` has the `id` and the `url` of the list, and `started` is false when an agent
+looks already at the same thing.
+
+**No tool approves an entry, and nothing is written in another system by this call**: a person reads the exact words of each entry in a browser and
+says yes there. The person needs a role that may write work items, as for the button on the page. In a chat it belongs to the chat's project. No
+automation has it. A `question` that holds a credential is refused, and one that rests on a [restricted file](restricted-sources.md) waits for its
+person. Not listed while `specs.outside_actions` is off. Errors: `not_found`, `ambiguous_item`, `forbidden` (the role, or the organisation allows no
+kind of action), `invalid_input` (nothing to look at: a run that is not finished, a point that nobody decided), `limit_reached` (the list is full),
+`secret_found`, `rate_limited`, `feature_disabled`, `request_id_reused`.
+
 ### `update_work_item_status`
 
 Write. Input: `item`, `status`, `note` (up to 2,000 characters), `takeOver`, `expectedVersion`, `requestId`,
@@ -3092,6 +3107,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   tenth card in a row is the last one before something is written (`limit_reached`), and there is none after **Enough, write now**. `written`
   with `answers` names what the person of the chat said on any card in the project, with the question as the `section`. Only with the switch
   `specs.full_depth`.
+- **2026-12 (NXT-1):** `look_what_follows`, a write tool of every client: starts the list of what to do in other systems, of which a person approves
+  each entry in a browser. To make room for it in a turn's list, some arguments of `file_bug`, `comment_on_document`, `propose_test_cases`,
+  `list_feedback_themes`, `update_feedback_theme` and `read_wireframe` say less, and a turn does not read the form of a key or an ID.
 - **2026-12 (SOU-2, #2252):** `list_document_comments`: a place in the code that a comment names as the other side (`other`) says its address in the
   Git host too (`url`), or null where there is none.
 - **2026-12 (WHL-7, #2250):** `read_run_page` answers with the kind `product` for a page of a new product itself. In a run about a product without code

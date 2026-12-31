@@ -423,6 +423,12 @@ function wikiHtml(wiki: string): string {
     escaped(text).replace(/\{\{(.+?)\}\}/g, '<tt>$1</tt>').replace(/\[([^\]|]+)\|([^\]\s]+)\]/g, '<a href="$2">$1</a>').replace(/(^|[\s(])\*(\S(?:.*?\S)?)\*(?=$|[\s).,;:!?])/g, '$1<b>$2</b>').replace(/(^|[\s(])_(\S(?:.*?\S)?)_(?=$|[\s).,;:!?])/g, '$1<em>$2</em>').replace(/\\([^\w\s])/g, '$1')
   const out: string[] = []
   let list: 'ul' | 'ol' | null = null
+  // lines without an empty one between them are one paragraph, with a break after each
+  let lines: string[] = []
+  const paragraph = () => {
+    if (lines.length > 0) out.push(`<p>${lines.join('<br/>\n')}</p>`)
+    lines = []
+  }
   const end = (next: typeof list) => {
     if (list && list !== next) out.push(`</${list}>`)
     if (next && list !== next) out.push(`<${next}>`)
@@ -431,11 +437,13 @@ function wikiHtml(wiki: string): string {
   for (const line of wiki.split('\n')) {
     const heading = /^h([1-6])\. (.*)$/.exec(line)
     const entry = /^([*#-])+ (.*)$/.exec(line)
+    if (entry || heading || !line.trim()) paragraph()
     end(entry ? (entry[1] === '#' ? 'ol' : 'ul') : null)
     if (entry) out.push(`<li>${inline(entry[2]!)}</li>`)
     else if (heading) out.push(`<h${heading[1]}>${inline(heading[2]!)}</h${heading[1]}>`)
-    else if (line.trim()) out.push(`<p>${inline(line)}</p>`)
+    else if (line.trim()) lines.push(inline(line))
   }
+  paragraph()
   end(null)
   return out.join('\n')
 }

@@ -9,7 +9,7 @@ import { clientOf, createProject, expect, type SpecsTeam } from './specs-fixture
 export const SITE = 'https://fabrikam.atlassian.net'
 
 /** Orders something of the made-up Jira. */
-export async function order<T = Record<string, unknown>>(command: 'jira' | 'ticket' | 'webhook' | 'token' | 'fail', body: Record<string, unknown>): Promise<T> {
+export async function order<T = Record<string, unknown>>(command: 'jira' | 'ticket' | 'webhook' | 'token' | 'fail' | 'space' | 'page', body: Record<string, unknown>): Promise<T> {
   const answer = await fetch(`${stack.fakeDocuments}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
   if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
   return (await answer.json()) as T

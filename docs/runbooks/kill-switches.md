@@ -2741,6 +2741,22 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.connected_systems` (or `set specs.connected_systems --deny-org <slug>` for one organisation), then
   `set specs.connected_systems --enabled true`. Agents ask there again with the next question.
 
+### specs.outside_actions
+
+A switch that is off by default, for everybody, until the owner decides ([what speaks for it and against it](../specs/outside-actions-decision.md)).
+
+- **When**: the list of what to do in other systems ([../specs/outside-actions.md](../specs/outside-actions.md)) misbehaves: something arrives there that nobody
+  saw, or twice, an account of a person is suspected to be misused, or the agent that makes the lists costs more than it should.
+- **What stops**: at once, nothing is written in another system, also when somebody said yes a second before, and nothing is put back there. No agent looks
+  (no job of the kind `outside_actions` starts), the page, its routes (403 `feature_disabled`) and the tool `look_what_follows` are gone. One call that
+  is under way at that second ends; whether it was done is looked for when the switch is on again.
+- **What people see**: the page **Actions in other systems**, its entry in the menu and the buttons beside a meeting, on a run and on a decided point are gone. What
+  was written over there stays, and so does an answer to a message in Feedback.
+- **What stays**: the lists, what an organisation allows, and people's accounts. An entry that somebody said yes to waits again for a yes after 15 minutes.
+- **Is it done?** `specs.outside_actions.approved`, `.done`, `.not_done` and `.taken_back` in the audit log say who, which kind and which connection, never the words.
+- **Command and back on**: `kill specs.outside_actions` (or `set specs.outside_actions --remove-allow-org <slug>` for one organisation), then
+  `set specs.outside_actions --enabled true --allow-org <slug>`.
+
 ### specs.publishing
 
 - **When**: publishing approved specs to customers' Confluence or SharePoint (SRC-17) misbehaves: it writes pages it should not,

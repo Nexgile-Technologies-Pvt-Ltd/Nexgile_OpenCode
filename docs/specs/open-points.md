@@ -296,6 +296,9 @@ A decided point has two more buttons, for people who may edit the project's docu
   documents the point concerns, and in others that still say something else. Nothing is sent until the person sends it,
   and each change is a suggestion that a person accepts or rejects.
 
+**What follows in other systems?** stands below them where your organisation has it switched on: an agent looks which tickets, wiki pages and messages the
+decision concerns, and nothing is written there before you say yes to it ([outside-actions.md](outside-actions.md)).
+
 ## When two people decide at once
 
 Each change names the version of the point its page showed (`updatedAt`); a dialog names the one it was opened with, also

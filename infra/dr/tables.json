@@ -403,6 +403,9 @@
   "feedback_quotes": {
     "optional": true
   },
+  "feedback_replies": {
+    "optional": true
+  },
   "feedback_senders": {
     "optional": true
   },
@@ -1266,6 +1269,18 @@
     "optional": true
   },
   "word_changes": {
+    "optional": true
+  },
+  "outside_action_kinds": {
+    "optional": true
+  },
+  "outside_action_accounts": {
+    "optional": true
+  },
+  "outside_action_lists": {
+    "optional": true
+  },
+  "outside_actions": {
     "optional": true
   },
   "value_changes": {

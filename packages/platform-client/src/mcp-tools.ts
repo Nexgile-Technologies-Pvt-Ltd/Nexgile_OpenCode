@@ -66,6 +66,7 @@ import { IMPACT_GROUPS, IMPACT_LIMITS, IMPACT_OLD_REASONS, IMPACT_WAYS, ImpactAp
 import { API_PLAN_STATES, ApiLogPeriod } from './schemas/specs-api-callers.ts'
 import { CODE_TODAY_LIMITS } from './schemas/specs-code-today.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_VERDICTS } from './schemas/specs-open-point-kinds.ts'
+import { OUTSIDE_ACTION_LIMITS } from './schemas/specs-outside-actions.ts'
 import { OPEN_POINT_EVENTS, OPEN_POINT_KEY_PATTERN, OPEN_POINT_LIMITS, OPEN_POINT_SIDE_KINDS } from './schemas/specs-open-points.ts'
 import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './schemas/specs-releases.ts'
 import { SPEC_VARIANT_LIMITS } from './schemas/specs-variant-codes.ts'
@@ -813,8 +814,8 @@ const ViewKnowledgeImageInput = z.strictObject({
  */
 const ReadWireframeInput = z.strictObject({
   organisation: Organisation.optional(),
-  document: Id.describe('The id of the document the wireframe is in (from list_spec_documents or read_spec_document)'),
-  wireframe: Id.describe("The wireframe's attachment id: the last part of its embed's address in read_spec_document's text (…/attachments/<id>), or the id propose_wireframe answered"),
+  document: Id.describe('The document it is in'),
+  wireframe: Id.describe("The last part of its address in the text of the document (…/attachments/<id>), or the id propose_wireframe answered"),
   cursor: z
     .string()
     .regex(/^\d{1,9}$/, { message: 'is not a cursor from read_wireframe' })
@@ -2157,7 +2158,7 @@ const CommentOnDocumentInput = z.strictObject({
     .max(SPECS_MCP_LIMITS.commentChars)
     .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
     .refine((v) => v.trim().length > 0, { message: 'must not be empty' })
-    .describe('Markdown, 1 to 4000 characters. Mention a member with @[Name](user:<their id>)'),
+    .describe('Markdown, at most 4000 characters'),
   requestId: RequestId.optional(),
 }).superRefine((c, ctx) => {
   if ((c.question === undefined) !== (c.answers === undefined)) ctx.addIssue({ code: 'custom', message: 'question and answers go together', path: [c.question === undefined ? 'question' : 'answers'] })
@@ -2203,11 +2204,11 @@ const ListFeedbackThemesInput = z.strictObject({
   sort: z
     .enum(THEME_SORTS)
     .optional()
-    .describe('number (the default, oldest first), quotes or items (most first), priority (urgent first), type, or by feature, assignee or first label (A first)'),
+    .describe('number without it, oldest first. quotes, items: most first. priority: urgent first'),
   type: z.enum([...THEME_TYPES, 'none']).optional().describe('none: themes without a type'),
   priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
-  assignee: z.enum(['me', 'none']).optional().describe('me: the themes assigned to you; none: unassigned themes'),
-  label: z.string().trim().min(1).max(WORK_ITEM_LIMITS.labelChars).optional().describe("Only the themes with this label (the project's work item labels, any case)"),
+  assignee: z.enum(['me', 'none']).optional().describe("me: yours; none: nobody's"),
+  label: z.string().trim().min(1).max(WORK_ITEM_LIMITS.labelChars).optional().describe('Only those with this label'),
   cursor: z.string().max(20).regex(/^\d+$/).optional(),
 })
 
@@ -2453,7 +2454,7 @@ const UpdateFeedbackThemeInput = z
       .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
       .nullable()
       .optional()
-      .describe('The whole new brief: Markdown of at most 8 KB that sums up what the feedback says and why it matters; null clears it'),
+      .describe('All of it, Markdown of at most 8 KB: what the feedback says and why it matters; null clears it'),
     feature: z.string().min(1).max(64).nullable().optional().describe("The feature document the theme concerns, by name (list_spec_documents); null: none"),
     type: z.enum(THEME_TYPES).nullable().optional().describe('null: not set'),
     priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
@@ -2584,20 +2585,20 @@ const GetTestCaseInput = z.strictObject({
 /** TST-5: a bug the agent files from an execution of a test run (the execution's evidence goes with it). */
 const FileBugInput = z.strictObject({
   organisation: Organisation.optional(),
-  execution: Id.describe('The id of the execution of a test run the bug was found in (it gives the run, the case and its evidence)'),
+  execution: Id.describe('The execution of a test run that it was found in'),
   // the server counts code points (a character outside the BMP is two UTF-16 units here) and answers invalid_input
   title: z
     .string()
     .max(TEST_BUG_LIMITS.titleChars * 2)
     .refine(oneLine, { message: 'must be one line without control characters' })
     .optional()
-    .describe("A one-line title of at most 300 characters; without it the description's first line is shown"),
+    .describe("One line, at most 300 characters; without it, the description's first line"),
   description: z
     .string()
     .min(1)
     .max(TEST_BUG_LIMITS.descriptionChars * 2)
     .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
-    .describe('What went wrong, the steps that show it, what was expected and what happened: 1 to 20000 characters of Markdown'),
+    .describe('Markdown, at most 20000 characters'),
   requestId: RequestId.optional(),
 })
 
@@ -3163,7 +3164,7 @@ const ProposeTestCasesInput = z.strictObject({
             }),
           )
           .max(TEST_LIMITS.stepsPerCase * 2)
-          .describe('1 to 50 steps, each one action with its observable expected result'),
+          .describe('1 to 50'),
         criteria: z
           .array(CriterionId)
           .max(TEST_LIMITS.criteriaPerCase)
@@ -3200,7 +3201,7 @@ const ProposeTestCasesInput = z.strictObject({
     .refine((v) => TEST_CASE_KEY_PATTERN.test(v.toUpperCase()) || Id.safeParse(v).success, { message: 'is not a test case key such as TC-12 or a test case id' })
     .optional()
     .describe(
-      'An existing case (TC-12, or its id) that already covers what is asked: propose its update instead of a new case. Give one case with its new title and steps; its criteria and rules gain the ones you give. Read it first.',
+      'The case (TC-12, or its id) that covers this already: give one case, with its new title and steps; its criteria and rules gain the ones you give. Read it first.',
     ),
   bug: z
     .string()
@@ -3264,6 +3265,26 @@ const ProposeDeleteInput = z
     requestId: RequestId.optional(),
   })
   .refine(exactlyOne(['spec', 'document', 'item', 'comment']), { message: 'give exactly one of spec, document, item and comment' })
+
+/** NXT-1: what follows in the other systems. An agent only starts the look; the list waits for a person in a browser. */
+const LookWhatFollowsInput = z
+  .strictObject({
+    organisation: Organisation.optional(),
+    project: ProjectRef,
+    meeting: Id.optional().describe('Its knowledge file'),
+    /** Its last run, once that is finished: the report. */
+    item: ItemRef.optional(),
+    point: z.string().max(20).regex(OPEN_POINT_KEY_PATTERN, { message: 'is not an open point such as OP-12' }).optional().describe('A decided one: OP-12'),
+    question: z
+      .string()
+      .min(1)
+      .max(OUTSIDE_ACTION_LIMITS.askChars)
+      .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+      .optional()
+      .describe('Theirs, with all it rests on: nothing else of this chat is read'),
+    requestId: RequestId.optional(),
+  })
+  .refine(exactlyOne(['meeting', 'item', 'point', 'question']), { message: 'give exactly one of meeting, item, point and question' })
 
 /**
  * GRN-2: one question the agent asks in its Questions card: multiple choice with `options`, free text without. GRN-3.1:
@@ -5679,6 +5700,12 @@ const RecordTestResultOutput = z.strictObject({
   evidence: z.array(z.string().max(40)).max(TEST_AGENT_EVIDENCE_PER_TURN),
 })
 
+const LookWhatFollowsOutput = z.strictObject({
+  /** `started`: an agent looks now; false: one looked already. */
+  started: z.boolean(),
+  list: z.strictObject({ id: Id, url: Url }),
+})
+
 const SubmitFeedbackOutput = z.strictObject({
   item: z.strictObject({ id: Id, key: z.string().regex(FEEDBACK_KEY_PATTERN), url: Url }),
 })
@@ -7223,6 +7250,14 @@ export const SPECS_MCP_TOOLS = {
       'Take the item that get_next_work_item names to build it yourself in this session: it becomes yours and In progress, and nobody else gets it. Only when the person asked you to start the next one. Read it with get_work_item before you build. It starts no run.',
     input: StartNextWorkItemInput,
     output: StartNextWorkItemOutput,
+  }),
+  look_what_follows: tool({
+    access: 'write',
+    title: 'Look what follows in other systems',
+    description:
+      "Start a list of what follows in the organisation's ticket and document systems from a meeting, the finished run of an item, a decision or a question. Only when the person asks. It writes nothing there: they approve each entry on the page it answers with.",
+    input: LookWhatFollowsInput,
+    output: LookWhatFollowsOutput,
   }),
   update_work_item_status: tool({
     access: 'write',

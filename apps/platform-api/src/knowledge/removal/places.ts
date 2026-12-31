@@ -306,6 +306,16 @@ export const SCANS: readonly Scan[] = [
       from value_changes c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {
+    // NXT-1: what somebody asked, and the words that wait for other systems, or went there; one place for a list
+    kind: 'outside_action_list',
+    tables: ['outside_action_lists', 'outside_actions'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.outside_actions')<ScanRow>`
+      select l.id::text as id, l.id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(l.title, l.ask, l.rest,
+        (select jsonb_agg(jsonb_build_array(a.target, a.content, a.base, a.short, a.why, a.quote, a.source, a.if_nothing, a.words, a.before, a.result)) from outside_actions a where a.org_id = l.org_id and a.list_id = l.id)) as text
+      from outside_action_lists l where l.org_id = ${tx.orgId} and l.id > ${after}::uuid order by l.id limit ${limit}`,
+  },
+  {
     kind: 'question_set',
     tables: ['question_sets', 'question_set_questions', 'question_asks'],
     rows: 100,
@@ -325,11 +335,12 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'feedback_item',
-    tables: ['feedback_items', 'feedback_quotes', 'feedback_alarms'],
+    tables: ['feedback_items', 'feedback_quotes', 'feedback_alarms', 'feedback_replies'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.feedback')<ScanRow>`
       select f.id::text as id, f.id::text as object, f.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(f.title, f.body, f.metadata, f.errors,
         (select jsonb_agg(q.text) from feedback_quotes q where q.org_id = f.org_id and q.item_id = f.id),
+        (select jsonb_agg(r.text) from feedback_replies r where r.org_id = f.org_id and r.item_id = f.id),
         (select jsonb_build_array(a.latest_text, a.others, a.merges) from feedback_alarms a where a.org_id = f.org_id and a.item_id = f.id)) as text
       from feedback_items f where f.org_id = ${tx.orgId} and f.id > ${after}::uuid order by f.id limit ${limit}`,
   },

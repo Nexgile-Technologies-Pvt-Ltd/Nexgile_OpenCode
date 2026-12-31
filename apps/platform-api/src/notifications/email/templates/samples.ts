@@ -166,6 +166,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.theme_answer.returned': THEME_CASE,
   'specs.theme_live.ready': { ...THEME_CASE, people: 6, byItself: false },
   'specs.theme_live.back': { ...THEME_CASE, version: '4.13', fixedIn: '4.12' },
+  'specs.feedback.answered': { projectId: THEME_CASE.projectId, projectKey: THEME_CASE.projectKey, itemKey: 'FB-7', itemId: '01a2273d-97a2-7000-9e62-918f72541c97' },
   'specs.feedback.live': { ...THEME_CASE, subject: 'The basket no longer goes empty' },
   'feedback.live': {
     toldId: '0195d8a4-6c1e-7a00-8000-0000000000e9',

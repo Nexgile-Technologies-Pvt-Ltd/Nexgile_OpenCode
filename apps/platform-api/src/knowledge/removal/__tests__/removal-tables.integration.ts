@@ -117,6 +117,7 @@ const HOLDS_NONE: Record<string, string> = {
   'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies workspace_containers`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
+  'which actions in other systems an organisation allows, and the accounts of people there, with their tokens encrypted': `outside_action_kinds outside_action_accounts`,
   'the last commits of agents, by their hashes, with whose name stands on each and what the chat was called': `agent_commits`,
   'the phones and computers that get messages, and the keys for them': `push_devices push_deliveries push_keys push_settings`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs word_change_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
@@ -438,6 +439,8 @@ describe('what the report reads', () => {
     value_changes: 'kind change_key how state meaning meaning_error error',
     value_change_places: 'found_on page_kind field ref mark fit means judged_by stays state wanted reason',
     value_change_looks: '',
+    outside_action_lists: 'made_from state problem',
+    outside_actions: 'kind system state reason account_name',
     feature_recheck_items: 'verdict reason commits pairs state error rights',
     fork_comparison_items: 'area verdict cause reason pairs places digest state error',
     feature_comparison_rows: 'result',
@@ -509,6 +512,7 @@ describe('what the report reads', () => {
     // `kind` is one of three words, and `message_ids` are ids of letters and digits that an application makes (BTN-1)
     feedback_items: 'source submitter status kind message_ids',
     feedback_quotes: '',
+    feedback_replies: '',
     // names of a service, an environment and a tool's own word for how bad it is; the texts beside them are looked through
     feedback_alarms: 'tool fingerprint state service environment severity link message_ids',
     feedback_themes: 'status type priority',

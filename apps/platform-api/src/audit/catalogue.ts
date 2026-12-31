@@ -127,7 +127,7 @@ import {
   RULE_REASON_CHANGES,
   RULE_REASON_PAUSES,
   PAST_WORK_PAUSES,
-  OLD_SYSTEM_CHANGES, OLD_SYSTEM_FILE_RULES, OLD_SYSTEM_FORMS, RULE_GRADES, RULE_SAMPLE_CHANGES, VALUE_CHANGE_EVENTS, VALUE_CHANGE_KINDS, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
+  OLD_SYSTEM_CHANGES, OLD_SYSTEM_FILE_RULES, OLD_SYSTEM_FORMS, RULE_GRADES, RULE_SAMPLE_CHANGES, VALUE_CHANGE_EVENTS, VALUE_CHANGE_KINDS, OUTSIDE_ACTION_EVENTS, OUTSIDE_ACTION_KINDS, OUTSIDE_ACTION_REASONS, WORD_CHANGE_EVENTS, WORD_CHANGE_PAUSES, WORD_TEXT_KINDS,
   OLD_SPEC_PAUSES,
   RECHECK_CHANGES,
   FORK_CHANGES,
@@ -2643,6 +2643,57 @@ export const AUDIT_ACTIONS = {
     description:
       'A change of words in the rules of a project (OLD-6): somebody made it (`created`, with how many `rules` it is about) and its first ten were done (`tried`); had the new words of the rest made (`making`, `continued`) until all were there (`ready`), stopped it (`stopped`), or its agents made a break (`paused`, with the `reason`); decided about one text (`decided`); had the new words written into the documents (`putting`, then `put`), then into the names or the test cases (`followed`, with the `kind`); or took them back (`going_back`, then `back`). The entry has counts and never a word.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'put', kind: 'rule', rules: 3112 },
+  },
+  'specs.outside_actions.changed': {
+    targetType: 'outside_action_list',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(OUTSIDE_ACTION_EVENTS), kind: z.enum(OUTSIDE_ACTION_KINDS).optional(), count: Count.optional(), reason: Code.optional() }),
+    description:
+      'The list of what to do in other systems (NXT-1). A person had an agent look (`looked`), and it `found` so many entries (`count`), or none because it could not (`reason`); a person `changed` one, `left_out` some or brought them back, or said yes to some (`approved`); one was `done`, `not_done` with the `reason`, or taken `back`. `kind`: what kind of action. Never a title, a sentence or the name of what is over there.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'approved', count: 8 },
+  },
+  'specs.outside_actions.approved': {
+    targetType: 'outside_action',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(OUTSIDE_ACTION_KINDS), connection_id: Uuid.nullable(), digest: z.string().regex(/^[0-9a-f]{64}$/).max(64) }),
+    description:
+      'A person said yes to one action in another system (NXT-1): the `kind`, the connection (null: Feedback, which is here), and the SHA-256 of exactly what they saw and what is sent, with its target. The content itself is in the list, never here.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'ticket_create', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91', digest: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
+  },
+  'specs.outside_actions.done': {
+    targetType: 'outside_action',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(OUTSIDE_ACTION_KINDS), connection_id: Uuid.nullable() }),
+    description: 'An action that a person said yes to was done in the other system, with the own account of that person (NXT-1).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'ticket_create', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.outside_actions.not_done': {
+    targetType: 'outside_action',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(OUTSIDE_ACTION_KINDS), connection_id: Uuid.nullable(), reason: z.enum(OUTSIDE_ACTION_REASONS), back: z.boolean() }),
+    description:
+      'An action that a person said yes to was not done, or nobody knows whether it was (`not_found_there`, `not_reached`): the `reason`, and whether it was about taking one back (`back`) (NXT-1). It is never tried again without another yes.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'page_change', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91', reason: 'changed_there', back: false },
+  },
+  'specs.outside_actions.taken_back': {
+    targetType: 'outside_action',
+    details: z.strictObject({ project_id: Uuid, kind: z.enum(OUTSIDE_ACTION_KINDS), connection_id: Uuid.nullable() }),
+    description: 'What an action had changed in the other system was put back as it stood there before, with the own account of the person who asked for it (NXT-1).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'ticket_change', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.outside_actions.kinds_set': {
+    targetType: 'organization',
+    details: z.strictObject({ allowed: z.array(z.enum(OUTSIDE_ACTION_KINDS)), before: z.array(z.enum(OUTSIDE_ACTION_KINDS)) }),
+    description: 'An Owner or Admin said which kinds of actions people of the organisation may have done in other systems (NXT-1): the ones that are `allowed` now, and those that were `before`.',
+    sample: { allowed: ['ticket_create', 'ticket_comment'], before: [] },
+  },
+  'specs.outside_actions.account_added': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: z.enum(KNOWLEDGE_CONNECTION_KINDS).nullable() }),
+    description: 'A person gave their own token for a connected system, with which their approvals are done there (NXT-1). Never the token, nor whose account it is there.',
+    sample: { kind: 'jira_cloud' },
+  },
+  'specs.outside_actions.account_removed': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: z.enum(KNOWLEDGE_CONNECTION_KINDS).nullable() }),
+    description: 'A person took their own token for a connected system away (NXT-1).',
+    sample: { kind: 'jira_cloud' },
   },
   'specs.value_change.changed': {
     targetType: 'value_change',

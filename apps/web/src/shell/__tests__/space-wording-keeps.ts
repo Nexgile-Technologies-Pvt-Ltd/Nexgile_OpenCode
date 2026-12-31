@@ -299,6 +299,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.differences.askedToo.admins': 'team',
   'specs.drift.nobodyAnswers.admins': 'team',
   'specs.drift.nobodyAnswers.daysOfAdmins': 'team',
+  // NXT-1: whoever opens their personal space owns it, and reads the words of an owner
+  'specs.outsideActions.hindered.kind_one': 'team',
+  'specs.outsideActions.hindered.kind_other': 'team',
+  'specs.outsideActions.kinds.readOnly': 'team',
+  'specs.outsideActions.lists.nothingAllowed': 'team',
   // SCP-6: only an organisation can have guests, so nobody outside a personal space is asked there
   'specs.questionSets.ask.outside': 'team',
   'specs.questionSets.people.email': 'team',
@@ -872,8 +877,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.releases.report.team.caption_one': 'otherTeam',
   'studio.releases.report.team.caption_other': 'otherTeam',
   'studio.releases.report.team.team': 'otherTeam',
+  'web.notifications.email.specs.feedback.answered.body': 'otherTeam',
   'web.notifications.email.specs.feedback.live.body': 'otherTeam',
   'web.notifications.types.feedback.live.description': 'otherTeam',
+  'web.notifications.types.specs.feedback.answered.description': 'otherTeam',
   'web.notifications.types.specs.feedback.live.description': 'otherTeam',
   'web.settings.connections.owner.hint': 'otherTeam',
   'web.settings.connections.right.teamsApps': 'otherTeam',

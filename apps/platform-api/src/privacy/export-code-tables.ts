@@ -634,6 +634,43 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // what to do in other systems (NXT-1): a list from a file, and an entry about a page, only where the file is there for who asked
+  outside_action_kinds: {
+    columns: ['org_id', 'kind', 'allowed_by', 'allowed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_outside_action_kinds')<Row>`
+        select t.org_id, t.kind, t.allowed_by, t.allowed_at from outside_action_kinds t
+        where t.org_id = ${tx.orgId} and (${afterKey(after, 'kind')}::text is null or t.kind > ${afterKey(after, 'kind')}::text)
+        order by t.kind limit ${limit}`,
+  },
+  outside_action_lists: {
+    columns: ['id', 'org_id', 'project_id', 'made_from', 'title', 'ask', 'file_id', 'run_id', 'point_id', 'state', 'problem', 'rest', 'asked_by', 'created_at', 'updated_at'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_outside_action_lists')<Row>`
+        select t.id, t.org_id, t.project_id, t.made_from, t.title, t.ask, t.file_id, t.run_id, t.point_id, t.state, t.problem, t.rest, t.asked_by, t.created_at, t.updated_at
+        from outside_action_lists t
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and (t.file_id is null or exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  outside_actions: {
+    columns: [
+      'id', 'org_id', 'project_id', 'list_id', 'position', 'kind', 'connection_id', 'system', 'target', 'content', 'base', 'short', 'why', 'quote', 'source',
+      'if_nothing', 'asked_there', 'state', 'reason', 'words', 'version', 'changed_by', 'changed_at', 'approved_by', 'approved_at', 'account_name', 'done_at',
+      'result', 'before', 'back_by', 'back_at', 'created_at', 'updated_at',
+    ],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_outside_actions')<Row>`
+        select t.id, t.org_id, t.project_id, t.list_id, t.position, t.kind, t.connection_id, t.system, t.target, t.content, t.base, t.short, t.why, t.quote, t.source,
+          t.if_nothing, t.asked_there, t.state, t.reason, t.words, t.version, t.changed_by, t.changed_at, t.approved_by, t.approved_at, t.account_name, t.done_at,
+          t.result, t.before, t.back_by, t.back_at, t.created_at, t.updated_at
+        from outside_actions t join outside_action_lists l on l.org_id = t.org_id and l.id = t.list_id
+        where t.org_id = ${tx.orgId} and ${ofOpenProject(tx, tx.fragment`t.project_id`)}
+          and not exists (select 1 from (values (l.file_id::text), (t.target ->> 'fileId'), (t.source ->> 'fileId')) as named (id)
+            where named.id is not null and not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id::text = named.id))
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   word_change_texts: {
     columns: [
       'id', 'org_id', 'project_id', 'change_id', 'place', 'is_trial', 'kind', 'document_id', 'rule_id', 'case_id', 'title', 'ref', 'heading',

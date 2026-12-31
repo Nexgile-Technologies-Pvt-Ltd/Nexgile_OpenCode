@@ -493,7 +493,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
   const wikiOf = (i: Input) => (i.product === 'datacenter' ? docs.dataCenter : docs.cloud)
   const wikiPerson = (i: Input, email: string) => wikiOf(i).person(email.split('@')[0]!, email)
   const jiraOf = (i: Input) => (i.product === 'datacenter' ? docs.jiraDataCenter : docs.jira)
-  const jiraPerson = (i: Input, email: string) => jiraOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.groups ? { groups: i.groups } : {}) })
+  const jiraPerson = (i: Input, email: string, name = email.split('@')[0]!) => jiraOf(i).person(name, email, { editor: i.editor === true, admin: i.admin === true, ...(i.groups ? { groups: i.groups } : {}) })
   const readersOf = (i: Input, readers: unknown[]): Array<Exclude<Reader, { anonymous: true }>> => (readers as string[]).map(email => ({ person: wikiPerson(i, email) }))
   const spaceReadersOf = (i: Input, readers: unknown[]): Reader[] => (readers as Array<string | Reader>).map(r => (typeof r === 'string' ? { person: wikiPerson(i, r) } : r))
   const accountOf = (name: string): FakeServiceAccount => {
@@ -1037,16 +1037,16 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     token: {
-      takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, writes?: [space], admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account, which writes everywhere (editor) or in these spaces only (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
+      takes: '{ product, of?: "confluence" | "jira", token, person: email, name?, scopes?, editor?, writes?: [space], admin?, groups?, expiresAt?, revoke? }: a token of a Confluence or Jira account, which writes everywhere (editor) or in these spaces only (Cloud: with scopes for api.atlassian.com, without them for the site; Jira: the groups whose limited comments it sees); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
       run(i) {
         if (i.of === 'figma') return docs.figma.token(need(i.token, 'token'), { account: i.revoke ? '' : need(i.person, 'person'), ...(i.scopes ? { scopes: i.scopes } : {}), expired: i.revoke === true })
         if (i.of === 'jira') {
           if (i.revoke) return jiraOf(i).revoke(need(i.token, 'token'))
-          return jiraOf(i).token(need(i.token, 'token'), { account: jiraPerson(i, need(i.person, 'person')), scopes: i.scopes, expiresAt: i.expiresAt })
+          return jiraOf(i).token(need(i.token, 'token'), { account: jiraPerson(i, need(i.person, 'person'), i.name), scopes: i.scopes, expiresAt: i.expiresAt })
         }
         if (i.revoke) return wikiOf(i).revoke(need(i.token, 'token'))
         const email = need(i.person, 'person') as string
-        wikiOf(i).token(need(i.token, 'token'), { account: wikiOf(i).person(email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.writes ? { writes: i.writes } : {}) }), scopes: i.scopes, expiresAt: i.expiresAt })
+        wikiOf(i).token(need(i.token, 'token'), { account: wikiOf(i).person(i.name ?? email.split('@')[0]!, email, { editor: i.editor === true, admin: i.admin === true, ...(i.writes ? { writes: i.writes } : {}) }), scopes: i.scopes, expiresAt: i.expiresAt })
       },
     },
     ...issueCommands(docs.issues, need),

@@ -805,6 +805,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.theme_live.ready': themeLiveReadyEmail,
   'specs.theme_live.back': themeLiveBackEmail,
   'specs.feedback.live': feedbackLiveEmail,
+  'specs.feedback.answered': feedbackAnsweredEmail,
   'feedback.live': toldEmail,
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
@@ -1014,6 +1015,10 @@ function workItemEmail(kind: 'assigned' | NoLongerYours | 'blocked' | 'reworded'
 }
 
 /** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
+export function feedbackItemPath(ctx: RenderContext, data: { projectKey: string; itemKey: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/${enc(data.itemKey)}`
+}
+
 export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
 }
@@ -1389,6 +1394,19 @@ function feedbackLiveEmail(data: NotificationPayload<'specs.feedback.live'>, ctx
     heading: subject,
     paragraphs: [{ key: `${P}.specs.feedback.live.body`, params }],
     action: { label: { key: `${P}.specs.theme_live.action` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** NXT-1: to a member who wrote a message: it was answered. The answer is on the message's page. */
+function feedbackAnsweredEmail(data: NotificationPayload<'specs.feedback.answered'>, ctx: RenderContext): EmailBody {
+  const params = { itemKey: data.itemKey }
+  const subject: Msg = { key: `${P}.specs.feedback.answered.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.feedback.answered.body`, params }],
+    action: { label: { key: `${P}.specs.feedback.answered.action` }, href: feedbackItemPath(ctx, data) },
     reason: reason(ctx),
   }
 }

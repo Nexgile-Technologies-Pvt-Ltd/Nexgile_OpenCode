@@ -493,6 +493,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_cutover',
   // JSY-3: a file attached to a copied ticket, into the project's knowledge files
   'read_ticket_file',
+  // NXT-1: an agent looks what follows in other systems; every entry waits for a person on the page of the list
+  'look_what_follows',
   // RPL-9: what has to be done to close the old system, on the parity page
   'propose_closing',
   // IMP-9: what an upgrade of SAP or Salesforce touches, on its page

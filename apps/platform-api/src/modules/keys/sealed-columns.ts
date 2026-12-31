@@ -43,6 +43,16 @@ export const LEAVE_BY_THEMSELVES: Record<string, string> = {
 
 export const SEALED_COLUMNS: readonly SealedColumn[] = [
   {
+    // NXT-1: a person's own token of a connected system
+    name: 'outside_action_accounts.credential_encrypted',
+    label: 'outside-action-account',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_outside_accounts_read')<SealedRow>`
+      select id::text as id, credential_encrypted as value from outside_action_accounts
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_outside_accounts_write')`
+      update outside_action_accounts set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
     name: 'org_ai_connections.key_ciphertext',
     label: 'org-ai-connection',
     read: (tx, before, after, limit) => tx.named('keys.sealed_ai_read')<SealedRow>`
