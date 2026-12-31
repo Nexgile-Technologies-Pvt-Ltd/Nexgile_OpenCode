@@ -86,6 +86,14 @@ The [workbench](workbench.md#how-it-is-written) of a step names the repositories
 
 An agent can have `repositories` in its own [`workbench`](workbench.md#how-it-is-written), too, and then fills them from its own input.
 
+### In Studio
+
+The switch **Open pull requests** among the tools of an agent makes everything that belongs to it in one change: a connection to a Git server, the three
+actions, the reads with which the Runtime sees whether something has happened, their limits, and the lines in the policy. What the project has already is used
+again. You then say who says yes before a pull request is opened, or it is the owner of the project when that is a role. The step with the workbench names the
+repositories, and how long it waits for their checks. One "Undo" takes all of it away again. The switch is there when an administrator of the organisation has
+switched on the parts Connections and Workbench.
+
 ### The calls
 
 These are [reads and actions](package-format.md) as everywhere else, with the limits, the approval and the check that you write:
