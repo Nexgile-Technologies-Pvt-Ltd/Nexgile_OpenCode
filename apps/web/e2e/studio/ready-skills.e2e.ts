@@ -647,6 +647,8 @@ test('@speed a thousand ready skills open within a second, and are found by word
   const { skills, library }: StudioReadySkills = await platformClient(page.request).call('studio.readySkills.list', { params: { orgId: org.id } })
   const many: StudioReadySkills = { library, skills: Array.from({ length: 1_000 }, (_, at) => { const one = skills[at % skills.length]!; return at < skills.length ? one : { ...one, id: `${one.id}-${at}`, words: { ...one.words, en: { ...one.words.en, title: `${one.words.en.title} ${at}` } } } }) }
   await page.route(/\/studio\/ready-skills$/, (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(many) }))
+  // The first one found opens by itself, and the API does not know those made up here: it gives the one that each was made from
+  await page.route(/\/studio\/ready-skills\/[a-z-]+-\d+$/, (route) => route.continue({ url: route.request().url().replace(/-\d+$/, '') }))
   const took: number[] = []
   for (let time = 0; time < 12; time++) {
     await page.goto(`/o/${org.slug}/studio/skills`)
