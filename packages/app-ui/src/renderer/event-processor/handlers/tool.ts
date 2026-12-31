@@ -106,6 +106,7 @@ export function handleToolResult(
       errorCode: isPersistedOutput ? 'response_too_large' : undefined,
       ...(event.toolInput ? { toolInput: event.toolInput } : {}),
       ...(event.toolDiffStats ? { toolDiffStats: event.toolDiffStats } : {}),
+      ...(event.underRules ? { underRules: event.underRules } : {}),
       ...(event.artifact ? { artifact: event.artifact } : {}),
     })
 

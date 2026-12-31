@@ -399,6 +399,9 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         ? await toolCallChangeStats(getSessionStoragePath(managed.workspace.rootPath, sessionId), event.toolUseId, existingToolMsg.toolName || toolName, existingToolMsg.toolInput).catch(() => null)
         : null
 
+      // CTL-13: which rule held something of it back
+      const underRules = messageRulesOf(sessionId)?.said(sessionId, event.toolUseId) ?? undefined
+
       // ART-13: what an artifact tool wrote, from its result (never the model's text), for the chat card
       const artifactRef = wasAlreadyComplete
         ? undefined
@@ -417,6 +420,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         existingToolMsg.toolStatus = inferredError ? 'error' : 'completed'
         existingToolMsg.isError = inferredError
         if (toolDiffStats) existingToolMsg.toolDiffStats = toolDiffStats
+        if (underRules) existingToolMsg.underRules = underRules
         if (redactedToolInput) existingToolMsg.toolInput = redactedToolInput
         // If message doesn't have parent set, use event's parentToolUseId
         if (!existingToolMsg.parentToolUseId && event.parentToolUseId) {
@@ -445,6 +449,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           parentToolUseId,
           isError: inferredError,
           ...(artifactRef ? { artifact: artifactRef } : {}),
+          ...(underRules ? { underRules } : {}),
         }
         managed.messages.push(toolMessage)
       }
@@ -469,6 +474,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           ...(redactedToolInput ? { toolInput: redactedToolInput } : {}),
           ...(toolDiffStats ? { toolDiffStats } : {}),
           ...(artifactRef ? { artifact: artifactRef } : {}),
+          ...(underRules ? { underRules } : {}),
         }, workspaceId)
       }
 

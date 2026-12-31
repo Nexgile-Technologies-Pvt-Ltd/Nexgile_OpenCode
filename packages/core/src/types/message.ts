@@ -253,6 +253,16 @@ export interface StoredAttachment {
   resizedBase64?: string;        // Base64 of resized image (only when wasResized=true, for Claude API)
 }
 
+/** What the organisation's rules for what goes to a model did with a message or with what a tool answered (CTL-13). */
+export interface MessageUnderRules {
+  /** `asks`: somebody is asked when its turn begins. `hid`: something in it has a sign now. `refused`: no model got it. */
+  did: 'hid' | 'asks' | 'let_through' | 'refused';
+  /** The names of the rules; none: nobody could look at it. */
+  rules: string[];
+  /** Whom to ask. */
+  contact?: string;
+}
+
 /** How the app read a user message: a question (answer it) or a request to act. */
 export type MessageIntent = 'question' | 'action';
 /** Model size class the "Auto" model choice routes a turn to. */
@@ -495,6 +505,8 @@ export interface Message {
    * two computers differ, so what counts seconds on the page (the working line, a reply that streams) counts from this.
    */
   seenAt?: number;
+  /** CTL-13: what the person of this page typed, where the chat has signs in it. In the memory of the page alone, for the box that a Stop gives it back to. */
+  typedHere?: string;
   // Tool-specific fields
   toolName?: string;
   toolUseId?: string;
@@ -541,6 +553,8 @@ export interface Message {
    * call (a rewrite of an existing file sends only the new text, which counted every line as added)
    */
   toolDiffStats?: { additions: number; deletions: number };
+  /** CTL-13: what the organisation's rules for messages did with it */
+  underRules?: MessageUnderRules;
   /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
   artifact?: import('./artifact.ts').ArtifactToolRef;
   // Intermediate text (commentary between tool calls, not final response)
@@ -794,6 +808,8 @@ export interface StoredMessage {
   steered?: boolean;
   /** Lines a Write / MultiEdit call really added and removed (from its baseline) */
   toolDiffStats?: { additions: number; deletions: number };
+  /** CTL-13: what the organisation's rules for messages did with it */
+  underRules?: MessageUnderRules;
   /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
   artifact?: import('./artifact.ts').ArtifactToolRef;
 }
@@ -853,6 +869,7 @@ export type ErrorCode =
   | 'invalid_model'          // Model ID not found
   | 'data_policy_error'      // OpenRouter data policy restriction
   | 'invalid_request'        // API rejected the request (e.g., bad image, invalid content)
+  | 'message_rules'          // The organisation's rules for messages held the request back in the workspace (CTL-13)
   | 'model_refusal'          // The model's safeguards stopped its reply, and no other model answered
   | 'image_too_large'        // Image exceeds API dimension/size limits
   | 'provider_error'         // AI provider experiencing issues (overloaded, unavailable)
@@ -889,7 +906,7 @@ export interface TypedError {
 /**
  * Permission request type categories
  */
-export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use' | 'supervised_review' | 'skill_commands';
+export type PermissionRequestType = 'bash' | 'file_write' | 'mcp_mutation' | 'api_mutation' | 'admin_approval' | 'computer_use' | 'supervised_review' | 'skill_commands' | 'message_rule';
 
 /**
  * What a permission prompt's action does, as judged by the decision model
@@ -923,6 +940,8 @@ export interface PermissionRequest {
   /** What a connector's or an API's tool is called with; its name alone does not say what is approved */
   arguments?: PermissionArgument[];
   type?: PermissionRequestType;  // Type of permission request
+  /** `type: 'message_rule'` (CTL-13): the rules that ask before something goes to a model, where it comes from, and what it is about. */
+  messageRules?: { names: string[]; place: string; about?: string };
   /** Friendly app/package label for admin approval prompts */
   appName?: string;
   /** Plain-language reason shown in admin approval prompt */

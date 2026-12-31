@@ -220,16 +220,18 @@ export interface NewHit {
   excerpt: Uint8Array | null
 }
 
-/** Writes them down, each once, and counts them for the page. */
+/** Writes them down, each once, and counts them for the page. One that somebody was asked about becomes one that they let through. */
 export async function insertHits(tx: OrgTx, hits: readonly NewHit[]): Promise<void> {
   // always in the same order, so that two that count for the same rules wait for each other once
   for (const h of hits.toSorted((a, b) => (a.ruleId < b.ruleId ? -1 : a.ruleId > b.ruleId ? 1 : 0))) {
-    const rows = await tx.named('message_rules.hit')<{ ruleId: string | null }>`
-      insert into message_rule_hits (org_id, id, at, rule_id, rule_name, kind, count, outcome, place, user_id, workspace_id, excerpt_encrypted)
+    const rows = await tx.named('message_rules.hit')<{ ruleId: string | null; isNew: boolean }>`
+      insert into message_rule_hits as was (org_id, id, at, rule_id, rule_name, kind, count, outcome, place, user_id, workspace_id, excerpt_encrypted)
       values (${tx.orgId}, ${h.id}, ${h.at}, (select id from org_message_rules where org_id = ${tx.orgId} and id = ${h.ruleId}), ${h.ruleName}, ${h.kind}, ${h.count}, ${h.outcome}, ${h.place},
         (select id from users where id = ${h.userId}::uuid), (select id from workspaces where org_id = ${tx.orgId} and id = ${h.workspaceId}::uuid), ${h.excerpt})
-      on conflict (org_id, id) do nothing returning rule_id::text as "ruleId"`
-    if (rows[0]?.ruleId) await count(tx, h.ruleId, h.at, { hits: 1 })
+      on conflict (org_id, id) do update set outcome = excluded.outcome
+        where was.outcome = 'hidden_asked' and excluded.outcome = 'let_through' and was.workspace_id = excluded.workspace_id
+      returning rule_id::text as "ruleId", xmax = 0 as "isNew"`
+    if (rows[0]?.isNew && rows[0].ruleId) await count(tx, h.ruleId, h.at, { hits: 1 })
   }
 }
 

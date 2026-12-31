@@ -8,7 +8,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { estimateTokensDensityAware, guardLargeResult, resultTokenLimit } from '../../utils/large-response.ts'
 import type { RedirectMetadata } from '../backend/types.ts'
-import type { SdkAutomationInput } from '../../automations/index.ts'
+import type { SdkAutomationCallback, SdkAutomationInput } from '../../automations/index.ts'
 import { blockWithReason } from '../mode-manager.ts'
 import { getSessionPath } from '../../sessions/storage.ts'
 import { AbortReason } from '../core/index.ts'
@@ -22,7 +22,7 @@ import type { ClaudeAgent } from '../claude-agent.ts'
 import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
 import { answersWithFileText, maskTexts, sessionSecretMask } from '../secret-output.ts'
-import { messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
+import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
 
 export function clearHistory(this: ClaudeAgent): void {
   this.pendingSteers.pause();
@@ -146,6 +146,26 @@ export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationI
   const guarded = await this.guardLargeMcpToolOutput(masked === response ? input : { ...input, tool_response: masked } as SdkAutomationInput);
   if (guarded.hookSpecificOutput || masked === response) return guarded;
   return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: masked } };
+}
+
+const doesRun = (result: unknown): boolean => {
+  const { continue: goesOn, decision } = (result ?? {}) as { continue?: boolean; decision?: string };
+  return goesOn === true && decision !== 'block';
+};
+/**
+ * PreToolUse, around all else: a changed file gets its own values in the place of the signs that the model has for them (CTL-13). Hooks, cards and records see the
+ * signs.
+ */
+export function withOwnValues(chat: string | undefined, cwd: string, inner: SdkAutomationCallback): SdkAutomationCallback {
+  return async (input, toolUseId, options) => {
+    const result = await inner(input, toolUseId, options);
+    if (input.hook_event_name !== 'PreToolUse' || !input.tool_name || !doesRun(result)) return result;
+    const specific = (result as { hookSpecificOutput?: { updatedInput?: Record<string, unknown> } }).hookSpecificOutput;
+    const own = await callWithValues(chat, input.tool_name, specific?.updatedInput ?? (input.tool_input as Record<string, unknown> | undefined) ?? {}, cwd);
+    if (!own) return result;
+    if ('refusal' in own) return blockWithReason(own.refusal);
+    return { ...result, hookSpecificOutput: { ...specific, hookEventName: 'PreToolUse' as const, updatedInput: own.input } } as Awaited<ReturnType<SdkAutomationCallback>>;
+  };
 }
 
 /**

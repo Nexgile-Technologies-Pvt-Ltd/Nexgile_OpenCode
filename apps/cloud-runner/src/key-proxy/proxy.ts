@@ -152,6 +152,8 @@ export interface KeyGrant {
   readonly hosts: readonly string[]
   /** The reason of the last `credential_refused` answer for this grant, or null (none yet, or a credential loaded since). */
   refusal(): string | null
+  /** What the last request of this grant was told when the rules for messages held it back (CTL-13), or null when it went. */
+  heldBack(): string | null
   revoke(): void
 }
 
@@ -161,6 +163,7 @@ interface Grant {
   input: KeyGrantInput
   credential: GrantCredential
   refusal: string | null
+  heldBack: string | null
 }
 
 /** Which process a loopback connection from `peerPort` comes from: its environment, or null when none is found. */
@@ -441,8 +444,10 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         const looked = await opts.look(request(), req.signal).catch((): LookPass => ({ state: 'refused', status: 403, message: LEFT_OUT.failed }))
         if (looked?.state === 'refused') {
           outcome({ result: 'message_rules', sessionId })
+          grant.heldBack = looked.message
           return Response.json({ type: 'error', error: { type: 'key_proxy', code: 'message_rules', message: looked.message } }, { status: looked.status })
         }
+        grant.heldBack = null
         if (looked) {
           body = looked.body.buffer
           encoding = null
@@ -573,13 +578,14 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
       if (!credential) throw new Error('A key proxy grant needs a credential (loadKey or credential).')
       const route = randomBytes(16).toString('hex')
       const token = `nxkp_${randomBytes(32).toString('base64url')}`
-      const grant: Grant = { route, digest: digestOf(token), input, credential, refusal: null }
+      const grant: Grant = { route, digest: digestOf(token), input, credential, refusal: null, heldBack: null }
       grants.set(route, grant)
       return {
         token,
         baseUrl: `http://127.0.0.1:${port}/k/${route}`,
         hosts: [...input.targets.keys()],
         refusal: () => grant.refusal,
+        heldBack: () => grant.heldBack,
         revoke: () => { grants.delete(route) },
       }
     },

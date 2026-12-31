@@ -79,13 +79,27 @@ describe('the answer of a tool', () => {
     expect(await keptUnderRules('chat-1', bash(), MAIL)).toBe(MAIL)
   })
 
+  test('says which rules held something back, for whoever reads the chat', async () => {
+    rules = list(emails('hide'), { id: id(3), name: 'Birds', what: { kind: 'words', words: ['heron'] }, then: 'note' }, { id: id(4), name: 'Fish', what: { kind: 'words', words: ['trout'] }, then: 'refuse' })
+    const said = async (n: number, text: string) => {
+      await resultUnderRules('chat-1', bash(n), text)
+      return here.ofChat('chat-1')!.said('chat-1', `call-${n}`)
+    }
+    expect(await said(1, `heron ${MAIL}`)).toEqual({ did: 'hid', rules: ['Mailboxes'], contact: 'security@acme.test' })
+    expect(await said(2, 'a heron')).toBeNull()
+    expect(await said(3, 'nothing')).toBeNull()
+    expect(await said(4, `trout ${MAIL}`)).toEqual({ did: 'refused', rules: ['Fish'], contact: 'security@acme.test' })
+  })
+
   test('a person is asked once for all of it: yes lets it through as it is, in this chat alone, and the record says so', async () => {
     rules = list(emails('ask'))
     says = true
     expect(await resultUnderRules('chat-1', bash(), [`to ${MAIL}`, `cc ${OTHER}`], { asks: true })).toEqual([`to ${MAIL}`, `cc ${OTHER}`])
     expect(asked).toEqual([{ rules: ['Mailboxes'], place: 'command', about: 'cat people.csv' }])
     expect(hits().map(({ outcome, count }) => [outcome, count])).toEqual([['hidden_asked', 2], ['let_through', 2]])
-    expect(new Set(events.map((one) => one.id)).size).toBe(1)
+    expect(events[1]!.id).not.toBe(events[0]!.id)
+    expect(hits().map(({ of }) => of)).toEqual([undefined, events[0]!.id])
+    expect(here.ofChat('chat-1')!.said('chat-1', 'call-1')).toEqual({ did: 'let_through', rules: ['Mailboxes'], contact: 'security@acme.test' })
     expect(await resultUnderRules('chat-1', bash(2), `again ${MAIL}`, { asks: true })).toBe(`again ${MAIL}`)
     expect(asked).toHaveLength(1)
     // what goes to the model says the same

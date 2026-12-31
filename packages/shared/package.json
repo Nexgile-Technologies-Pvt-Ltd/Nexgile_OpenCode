@@ -536,7 +536,8 @@
     "./managed-settings/own-servers": "./src/managed-settings/own-servers.ts",
     "./rule-sets": "./src/rule-sets/join.ts",
     "./rule-sets/in-force": "./src/rule-sets/in-force.ts",
-    "./message-rules": "./src/message-rules/index.ts"
+    "./message-rules": "./src/message-rules/index.ts",
+    "./message-rules/signs": "./src/message-rules/signs.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

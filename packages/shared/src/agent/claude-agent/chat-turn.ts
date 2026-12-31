@@ -77,7 +77,7 @@ import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
-import { lookAtFailure } from './turn-control.ts'
+import { lookAtFailure, withOwnValues } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -531,7 +531,9 @@ export async function* chatTurn(
         // Internal hooks for permission handling and logging
         const internalHooks: Record<string, SdkAutomationCallbackMatcher[]> = {
         PreToolUse: [{
-          hooks: [this.pendingSteers.wrapHook(withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
+          ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
+          hooks: [this.pendingSteers.wrapHook(withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -850,7 +852,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          })))],
+          }))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,

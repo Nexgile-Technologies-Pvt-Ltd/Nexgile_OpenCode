@@ -42,6 +42,7 @@ export type {
   AnnotationV1,
   Message,
   MessageIntent,
+  MessageUnderRules,
   MessageReaction,
   MessageReactionAuthor,
   MessageAuthor,

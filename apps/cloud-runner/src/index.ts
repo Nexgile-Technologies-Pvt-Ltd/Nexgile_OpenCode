@@ -594,7 +594,7 @@ const [
   { WorkspaceRules },
   { createMessageRules },
   { setRulesOfSessions },
-  { setMessageRules },
+  { setAskAboutTexts, setMessageRules },
   { JwksCache },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
@@ -1757,6 +1757,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   }),
   createSessionManager: () => {
     const sm = new SessionManager()
+    setAskAboutTexts((chat, ask, signal) => sm.askAboutText(chat, ask, signal))
     sm.setBrowserPaneManager(browserHost.manager)
     // RUN-07: the dev_server tool, thread apps and a project's Run start their commands in the runner's terminals
     sm.setDevServerHost(terminals.devServers)
