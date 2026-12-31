@@ -44,6 +44,7 @@ that they are on their way. A graphics card makes it several times faster. `apps
 
 - Connections that can listen are those of OpenAI, Groq, OpenRouter, Mistral, xAI, Z.ai, MiniMax, DeepSeek and Google, and a server of your own
   that has `POST …/audio/transcriptions`, as Whisper servers do. Claude has no speech service.
+  This way was tried with a made-up speech service, not yet with the real ones (#2294).
 - The choice counts everywhere at once: in every workspace from its next heartbeat, also for its own connections, and for the microphone of
   before. It counts even while the switch is off.
 - A chosen connection that is deleted, or cannot listen any more, leaves the browser. Speech never goes quietly to another provider.
