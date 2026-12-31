@@ -255,8 +255,8 @@ not be shown and taken back a moment later, so the end of the text waits until n
 
 - **Every rule of the area counts,** its own words and patterns too, and every shape of the table above that it hides from people. The last word
   always waits.
-- **Names, addresses and other kinds that have no shape,** and a rule for a topic, need the whole answer. In an area that hides one of these from
-  people, or looks for a topic in what goes out, the answer appears when it is whole.
+- **Names, addresses and other kinds that have no shape,** a rule for a topic, and [a rule in words](checks-by-a-model.md) need the whole answer. In an area
+  that hides one of these from people, or in which a model can stop what goes out, the answer appears when it is whole.
 - **An own pattern** can wait for as long as it could still fit, so one that begins with `.*` holds everything back until the end.
 - **The whole answer is looked at once more** when it is there, and this one stays. What was shown before is its beginning.
 

@@ -8,7 +8,7 @@ const SAYS: Record<AnswerProblem['code'], string> = {
   model_not_ready: 'This agent cannot answer at the moment, because its model is not ready. Tell the people who look after it.',
   too_much: 'That was too much for one answer. Ask for less at a time.',
   model_refused: 'The model did not want to answer this. Say it in other words.',
-  content_refused: 'The rules of this area did not let the answer through.',
+  content_refused: 'The rules of this area did not let the answer through. Ask in other words, or ask somebody who looks after this agent.',
   off_topic: 'This agent speaks about its own topics only, and your message is about something else. Ask it about them, or ask somebody who looks after this.',
   no_sense: 'Your message was not understood. Write it again in a few words.',
   not_sourced: 'Too many sentences of this answer stood in nothing that the agent has read, and nobody has let it through. Ask in other words, or ask somebody who knows it.',
