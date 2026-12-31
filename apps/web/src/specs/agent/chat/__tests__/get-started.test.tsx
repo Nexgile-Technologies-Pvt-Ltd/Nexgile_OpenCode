@@ -269,6 +269,23 @@ describe('a press', () => {
     expect(log.slice(-2)).toEqual([`draft:${WORDS}`, 'send'])
   })
 
+  test('while the skills are read the box does not have the words yet, so a second Enter that reaches it sends nothing without the skill', async () => {
+    const { chat, log } = fakeChat()
+    const seen: string[] = []
+    const skills = {
+      load: async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+        seen.push(chat.state().draft)
+      },
+      snapshot: () => ({ status: 'ready' as const, skills: [GET_STARTED] }),
+    }
+    const opened: string[] = []
+    expect(await startGetStarted({ orgId: ORG, projectId: aProject(), words: WORDS, chat, skills, watch: watchOpen(), openDrawer: () => opened.push(chat.state().draft) })).toBe('sent')
+    expect([seen, opened]).toEqual([[''], ['']])
+    expect(log).toEqual(['open:null', `draft:${WORDS}`, 'skill:get-started', 'send'])
+  })
+
   test('a refused send leaves the words in the box (the drawer says why)', async () => {
     const { chat } = fakeChat({ sends: false })
     expect(await startGetStarted({ orgId: ORG, projectId: aProject(), words: WORDS, chat, skills: fakeSkills([GET_STARTED]).source, watch: watchOpen(), openDrawer: () => {} })).toBe('filled')

@@ -255,6 +255,8 @@ describe('the page is the one that came of accepting every suggestion', () => {
         { anchor: 'REQ-CO-001.2', anchorText: 'IF the order is shipped THEN THE SYSTEM SHALL say so.', concluded: 'The button is gone once a parcel number is there.' },
         { anchor: 'REQ-CO-001.1', anchorText: 'WHEN a customer cancels an order that is not shipped THE SYSTEM SHALL cancel it.', code: linesOf(repository, 'src/cancel.ts') },
         { anchor: '#nowhere', anchorText: 'Nowhere', fileId: file, section: 'Orders', quote: 'An order can be cancelled until it is shipped.' },
+        // the same lines once more, as a later piece of the page named them: they have their place, and are not counted as left out
+        { anchor: 'REQ-CO-001.1', anchorText: 'WHEN a customer cancels an order that is not shipped THE SYSTEM SHALL cancel it.', code: { ...linesOf(repository, 'src/cancel.ts'), checkedAt: '2027-01-05T09:00:00.000Z' } },
       ]
       const at = await proposed(projectId, [card({ title: 'Cancel an order', name: 'cancel-an-order', markdown, sources })])
       const applied = old ? await madeTheOldWay(at) : await created(at)

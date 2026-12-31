@@ -789,6 +789,9 @@ ended with questions included. A workspace says it while it works, so when it is
 service was started again, what it said last counts. When it never said anything, the limit of that answer does. An area may cost 5 US dollars for each try (`SPECS_RECOVERY_AREA_MAX_COST_USD`), and what is being
 worked on counts with its limit, so a run never spends **more than its budget and one area's limit**.
 
+**While it reads** the limit of an answer can be all that the run has left. When the workspace of one is gone and it never said what it cost, three times the
+dearest part that the run has read so far counts for it, at least 5 cents and never more than its limit. While no part is read yet, its limit counts.
+
 **With branches** each answer gets its share of what is left when it begins, at most the same 5 US dollars and at most what the branch has left of its own limit. When
 the shares would be smaller than a page of this run costs, fewer branches begin. An answer learns that its money is over only after a step that cost some more, so
 three percent of the budget and of the day's limit are given to nobody. A run stays below its budget that way, also when six answers end at the same moment.

@@ -1418,6 +1418,22 @@ describe('going on', () => {
     expect(await get(s, id)).toMatchObject({ state: 'planned', budgetUsd: 10, spentUsd: 2.25 })
   })
 
+  test('an agent whose machine is lost before it says what it cost: the run goes on, and counts three times its dearest part for it (WLK)', async () => {
+    const s = await scene(SERVICE, WEB, APP)
+    limit.orgConcurrentJobs = 1
+    // with its limit counted, the second answer would take all that the run has left
+    script = (_, nth) => {
+      if (nth !== 1) return undefined
+      setTimeout(() => runner.end('specs:agentJobFinished'), 1)
+      return { jobId: 'nobody hears this one' }
+    }
+    const id = await readAll(s, { budgetUsd: 5 })
+    await settleLater()
+    const run = await get(s, id)
+    expect(run).toMatchObject({ state: 'planned', pause: null })
+    expect(run.spentUsd).toBe(0.25 * (requests.length - 1) + 0.75)
+  })
+
   test('without a budget a reading has a limit of its own', async () => {
     const s = await scene(SERVICE, WEB, APP)
     limit.orgConcurrentJobs = 2

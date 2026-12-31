@@ -738,7 +738,7 @@ export async function suggestSections(
       const out = await createBlockSuggestion(suggestions, actor, orgId, documentId, { place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: section }), sources: sources?.of(i) })
       if ('row' in out) {
         ids.push(out.row.id)
-        kept += out.sources.filter((source) => 'id' in source).length
+        kept += out.sources.filter((source) => 'id' in source || source.problem === 'already_there').length
       } else skipped++
     } catch (err) {
       log(err instanceof ApiError ? err.code : 'error')
