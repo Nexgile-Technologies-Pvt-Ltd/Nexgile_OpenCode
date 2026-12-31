@@ -333,6 +333,20 @@ describe('why a move stops', () => {
     expect(await engine.goOn('no such move')).toBeNull()
   })
 
+  it('goes on for a person who tries again in the moment in which it stops', async () => {
+    const d = desk()
+    d.cloud.failure = 'no_room'
+    const engine = d.start()
+    const { id } = await engine.send(REQUEST)
+    // No pause between the looks: it stopped, and that is still being written down
+    while ((await engine.overview()).moves[0]?.step !== 'failed') await new Promise(resolve => setImmediate(resolve))
+    d.cloud.failure = null
+    const twice = await Promise.all([engine.goOn(id), engine.goOn(id)])
+    expect(twice.map(move => move?.step)).toEqual(['taking', 'taking'])
+    await step(engine, 'done')
+    expect({ rest: rest(d), marks: d.marks.length }).toEqual({ rest: [], marks: 1 })
+  })
+
   it('stays failed over a restart, with its reason', async () => {
     const d = desk()
     d.cloud.failure = 'no_room'
