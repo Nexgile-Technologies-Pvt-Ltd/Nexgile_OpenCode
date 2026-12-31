@@ -103,10 +103,15 @@ const APP_MESSAGE_STARTS = [
 
 /** What a tool was asked to do, in the words it was given: the command, the file, or what was searched for and where. */
 function askedText(input: Record<string, unknown> | undefined): string {
+  const { command, about } = askedOfTool(input)
+  return command ? `$ ${command}` : about
+}
+
+/** The command that a tool ran, or else the file, or what was searched for and where. */
+export function askedOfTool(input: Record<string, unknown> | undefined): { command: string; about: string } {
   const word = (key: string) => (typeof input?.[key] === 'string' ? (input[key] as string).trim() : '')
-  if (word('command')) return `$ ${word('command')}`
   const place = word('file_path') || word('notebook_path') || word('path')
-  return [word('pattern') || word('query'), place || word('url')].filter(Boolean).join(' · ')
+  return { command: word('command'), about: [word('pattern') || word('query'), place || word('url')].filter(Boolean).join(' · ') }
 }
 
 /** A step's whole text. */

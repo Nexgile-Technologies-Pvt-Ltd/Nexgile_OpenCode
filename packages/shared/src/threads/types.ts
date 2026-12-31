@@ -749,6 +749,8 @@ export const threadRecordSchema = z.object({
     secrets: z.array(nonEmpty).optional().catch([]),
     /** Commands that only read, which it may run in the mode `safe` too. */
     readCommands: z.array(nonEmpty).optional().catch(undefined),
+    /** CLI-2: what its person had not pushed: the commit its branch starts at, and the file with the patch that its folder begins with. */
+    changes: z.object({ base: nonEmpty, file: nonEmpty }).optional().catch(undefined),
   }).optional().catch(undefined),
   /** AUT-8: the messages that it has from a channel in which its workstream lives, by the platform's ids (the last ones). */
   channelTaken: z.array(nonEmpty).optional().catch(undefined),
