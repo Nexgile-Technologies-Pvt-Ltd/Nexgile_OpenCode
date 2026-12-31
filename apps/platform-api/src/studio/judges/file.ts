@@ -94,11 +94,9 @@ export function newVersionOf(name: string, version: number, sent: Fields, code: 
 
 /** What both files ask, without what belongs to the project and without how bad a finding is. Of a program, what the file is called and what is set for it belong to the project too. */
 export function asksTheSame(a: PackageJudge, b: PackageJudge): boolean {
-  const plain = (judge: PackageJudge) => Object.fromEntries(Object.entries(judge).flatMap(([key, value]) => {
-    if (key === 'severity' || (OF_PROJECT as readonly string[]).includes(key)) return []
-    if (key !== 'code') return [[key, value]]
-    const { script: _, values: __, ...code } = judge.code!
-    return [[key, code]]
-  }))
+  const plain = ({ code, ...judge }: PackageJudge) => ({
+    ...Object.fromEntries(Object.entries(judge).filter(([key]) => key !== 'severity' && !(OF_PROJECT as readonly string[]).includes(key))),
+    ...(code && { code: { language: code.language, limits: code.limits ?? null } }),
+  })
   return Bun.deepEquals(plain(a), plain(b), true)
 }
