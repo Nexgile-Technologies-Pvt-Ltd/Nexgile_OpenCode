@@ -165,11 +165,11 @@ export function isAboutNewChange(messages: readonly Asked[], question: Asked): b
 }
 
 /** What the prompt says of a new change; `agreed`: the person pressed the button of the card, and the question is about the page now. */
-export async function newChangeLines(tx: OrgTx, projectId: string, { agreed, canAsk, onePage }: { agreed: boolean; canAsk: boolean; onePage: boolean }): Promise<{ lines: string[]; skillId: string | null }> {
+export async function newChangeLines(tx: OrgTx, projectId: string, { agreed, canAsk, onePage, oneByOne = false }: { agreed: boolean; canAsk: boolean; onePage: boolean; oneByOne?: boolean }): Promise<{ lines: string[]; skillId: string | null }> {
   const [copy] = await tx.named('specs.agent_chat.change_skill')<{ id: string; markdown: string }>`
     select id, markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'skill' and skill_source = ${SKILL} and deleted_at is null limit 1`
-  return { lines: changeLines(copy?.markdown ?? null, { agreed, canAsk, onePage }), skillId: copy && changeSectionOf(copy.markdown) ? copy.id : null }
+  return { lines: changeLines(copy?.markdown ?? null, { agreed, canAsk, onePage, oneByOne }), skillId: copy && changeSectionOf(copy.markdown) ? copy.id : null }
 }
 
 /** DPH-7: which card it is where a feature has one page, and what is written into that page. It goes before the steps of the skill, a team's older copy too. */
@@ -187,14 +187,14 @@ const ONE_PAGE_DRAFT = [
   '',
 ]
 
-/** `skill`: the project's copy of the skill; null: it has none. */
-export function changeLines(skill: string | null, { agreed, canAsk, onePage }: { agreed: boolean; canAsk: boolean; onePage: boolean }): string[] {
+/** `skill`: the project's copy of the skill; null: it has none. `oneByOne` (EAS-2): the questions come one after the other. */
+export function changeLines(skill: string | null, { agreed, canAsk, onePage, oneByOne = false }: { agreed: boolean; canAsk: boolean; onePage: boolean; oneByOne?: boolean }): string[] {
   const section = changeSectionOf(skill) ?? changeSectionOf(builtinSkillOf(SKILL)?.markdown)
   return [
     '## A new change',
     '',
     agreed
-      ? `The person agreed to the card of a new change in this chat. You are at step 6 of the instructions below: ${canAsk ? 'ask at most once, with one card of at most three questions, then write the first draft' : 'you cannot ask with a card in this chat, so write the first draft now'} as suggestions with suggest_spec_change. Propose no card again.`
+      ? `The person agreed to the card of a new change in this chat. You are at step 6 of the instructions below: ${canAsk ? (oneByOne ? 'ask at most three questions, each on a card of its own once the one before is answered, and write the first draft as soon as nothing important is open' : 'ask at most once, with one card of at most three questions, then write the first draft') : 'you cannot ask with a card in this chat, so write the first draft now'} as suggestions with suggest_spec_change. Propose no card again.`
       : 'The person wrote below, in their own words, what they want to build or to have repaired. Follow steps 1 to 5 of the instructions below: answer with the one card of propose_document, and with nothing else. Nothing is made before they agree.',
     '',
     ...(!onePage ? [] : agreed ? ONE_PAGE_DRAFT : ONE_PAGE_CARD),

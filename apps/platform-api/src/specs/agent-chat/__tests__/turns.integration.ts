@@ -3880,7 +3880,10 @@ describe('SSK-2.2: the writing rules in a turn', () => {
         expect(prompt).toContain('`taken_back`')
       }
       expect(await readsOf(first.messageId)).toMatchObject({ cases: expect.any(Number) })
-      expect((await asked(chatId, 'And again')).followUp).toBe('And again')
+      const again = (await asked(chatId, 'And again')).followUp
+      expect(again).not.toContain(LIST)
+      // how to ask comes with every question of the person (EAS-2), and nothing else does
+      expect(again).toMatch(/^When you ask something in this answer: [^\n]+\n\n## The question\n\nAnd again\n$/)
       await change(false)
       const { followUp } = await asked(chatId, 'Write one more')
       expect(followUp).toContain(LIST)

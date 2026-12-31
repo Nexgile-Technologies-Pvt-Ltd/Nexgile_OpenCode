@@ -959,6 +959,8 @@ before a lockout), it asks in a **Questions** card under its answer (GRN-2) inst
 there. The chat shows an amber dot in the list ("Needs your input") until you reply, and the project's
 home has a line for it in [Waits for you](getting-started.md#waits-for-you), for five weeks.
 
+- With `specs.full_depth` you see [one question at a time](getting-started.md#one-question-at-a-time) (EAS-2), with the reason for it and what
+  speaks for and against each answer. What follows is a card without that switch; what holds for both is that the answers are your next message.
 - A card holds up to 8 questions. A multiple-choice question has 2 to 6 options; the one the agent recommends is
   marked **Recommended**, and **Another answer** opens a box for your own words when the agent offers it. A free-text
   question has a box of its own. Each box takes up to 2,000 characters, and so does the **Note for the agent**.
@@ -1182,6 +1184,7 @@ The rules:
 | What one answer writes (AGT-2) | 200 suggestions, in at most 30 documents, and 20 comments; then the agent says what it did not do |
 | Mentions in a comment of the agent | 5, of people of the project; the others stay plain names |
 | A Questions card (GRN-2) | 8 questions of 500 characters; 2 to 6 options of 200; answers and the note 2,000 each |
+| One question at a time (EAS-2) | 10 cards one after the other, then the agent writes; what a question is about 60 characters, why it is asked 500, what speaks for and against an answer 200 each, its source 120. Answers that you did not send are kept in your browser for 30 days, for the last 20 cards |
 | Skills (AGT-3) | one chosen per question, up to 60,000 characters of its instructions in the prompt (the agent reads the rest with `read_skill`, 100,000 a page); 50 listed in the instructions, descriptions of 1,024; 20 recorded on an answer |
 | Items a question points at (AGT-4) | 30; the passages added with **Add to chat** 64 KB in all |
 | Files of a question (AGT-4) | 20, each at most 25 MB; 120 uploads per person an hour |

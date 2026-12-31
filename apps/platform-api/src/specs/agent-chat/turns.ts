@@ -74,6 +74,7 @@ import {
   agentChatPartLines,
   agentChatStandardLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatCourseLines } from '@nexgile/shared/specs/one-question'
 import { featureTemplateLines } from '@nexgile/spec-model/feature-template'
 import { readSkillFrontMatter, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
@@ -171,6 +172,7 @@ import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from 
 import { orgWebSearchOn } from './web-reads.ts'
 import { placeForTurn, registerAgentChatLineJob, timeOfAnswer } from './in-line.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
+import { askedInARow, picksPlan } from './questions.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
@@ -768,18 +770,21 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
       // GRN-2: a person's turn may ask; an automation's run is read by nobody (its first message says to comment instead)
       const questions = questionsOn && chat.automationMessageId !== turn.messageId
+      // EAS-2: one question at a time, and how many the person answered in a row
+      const oneByOne = questions && deps.toolFlag(FULL_DEPTH_FLAG, { orgId: turn.orgId, userId: turn.userId })
+      const courseLines = oneByOne ? agentChatCourseLines({ asked: await askedInARow(tx, chat.id, all.filter((m) => m.id !== answer.id && m.createdAt <= question.createdAt)), enough: question.answers?.enough === true }) : []
       // GRN-7: a Plan first turn ends with options and a card; the answers to that card carry the pick out (or, skipped,
       // change nothing)
       const planLines = (withTools: boolean) =>
         planOnly ? agentChatPlanFirstLines({ toolsAvailable: withTools, questionsAvailable: questions, plan: planSkill ? { name: planSkill.name, title: planSkill.title, instructions: skillWords(planSkill, deep) } : null }) : []
       const planned = question.answers ? all.find((m) => m.id === question.answers?.messageId && m.role === 'agent') : undefined
       const carryOutLines = (withTools: boolean) =>
-        question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: question.answers.skipped }) : []
+        question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: !picksPlan(question.answers) }) : []
       // a button's request names its tool, where the turn has it: the agent calls it before it reads the project's documents
       const toolLines = question.task !== null && question.task !== 'new_change' && question.task !== 'go_on' && base[TASK_TOLD[question.task]] === true && writes ? agentChatTaskLines(question.task) : []
       // HLP-2: the one card of a new change, and its first draft once the person agreed (also after the answers to the agent's questions)
       const change = writes && isAboutNewChange(all, question)
-        ? await newChangeLines(tx, project.id, { agreed: all.some((m) => m.proposals.some((p) => p.kind === 'document' && p.change !== undefined && p.applied !== null)), canAsk: questions, onePage: fullDepthOn && !narrow })
+        ? await newChangeLines(tx, project.id, { agreed: all.some((m) => m.proposals.some((p) => p.kind === 'document' && p.change !== undefined && p.applied !== null)), canAsk: questions, onePage: fullDepthOn && !narrow, oneByOne: fullDepthOn })
         : null
       const taskLines = change?.lines ?? toolLines
       // TRC-9: what became of the texts that waited for the person when they wrote this question
@@ -843,6 +848,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         writes,
         writeLimits,
         questions,
+        oneQuestion: oneByOne,
         testCases,
         itemChanges,
         wireframes,
@@ -860,8 +866,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ruleFiles: ruleFilesOn && !narrow,
         messages,
         summary: summaryOf(everything, labels),
-        skill: (withTools) => [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(withTools)), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? takenLines : []), ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? taskLines : []), ...writeLines],
-        followUpSkill: [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(true), contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...takenLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...taskLines, ...writeLines],
+        skill: (withTools) => [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(withTools)), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? takenLines : []), ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? courseLines : []), ...(withTools ? taskLines : []), ...writeLines],
+        followUpSkill: [...partLines, ...costLines, ...agentChatLanguageLines(inLanguage(true), contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...takenLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...courseLines, ...taskLines, ...writeLines],
         references: referenceLines,
         goesOn: soFar ? (continued) => agentChatWorkGoesOnLines(soFar, continued) : null,
         contextNow,

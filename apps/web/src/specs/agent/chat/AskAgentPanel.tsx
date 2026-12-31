@@ -53,6 +53,7 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag, useSetFlag } from '../../../shell/flags'
 import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
+import { useSession } from '../../../shell/session'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { allMembers } from '../../every-page'
@@ -64,7 +65,7 @@ import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
-import { automationRunPath, takeOverPath, workItemPath } from '../../paths'
+import { automationRunPath, openPointPath, takeOverPath, workItemPath } from '../../paths'
 import { CommentMarkdown } from '../../comments/markdown'
 import { askForDraft } from '../../new-change/ask-agent'
 import { isChange } from '../../new-change/change-card'
@@ -91,6 +92,7 @@ import { useWithoutPrice } from '../without-price'
 import { ConnectionTrouble } from './ConnectionTrouble'
 import { useLineInChat, type LineInChat } from './LineInChat'
 import { askAgain } from './ask-again'
+import type { PointHref } from './AnswerWords'
 import { useAssigneesApart } from './assignees-apart'
 import { AskSeveral, type AskSeveralProps } from '../several/AskSeveral'
 import { SeveralCard, useSeveralWords } from '../several/SeveralCard'
@@ -101,6 +103,9 @@ import { changeCounts, changeHref, changeLabel, plainClick } from './answer-chan
 import { appliedLine, applyLabel, confirmCopy, createdHref, isWrittenPage, itemChangeLine, itemChangesNote, linkedParts, madeLinks, mayApply, mayTakeBack, pressProposal, proposalLine, takenBackLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { ProposalFlags } from './ProposalFlags'
 import { ProposedStructure } from './ProposedStructure'
+import { standOf, wentOnWith } from './course'
+import { Decided } from './Decided'
+import type { AskPeople } from './OneQuestion'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { fileStatusKey, referenceKindKey, refOfMember, refOfTarget } from './references'
@@ -165,6 +170,9 @@ export interface AskAgentViewProps {
   onApplyAll?(messageId: string, proposalIds: readonly string[]): void
   /** BIG-2 (`specs.full_depth`): Create makes a new page with its text, and the page can be read whole before that. */
   withText?: boolean
+  /** EAS-2: who can be asked in the person's place, null where they may not ask, and where an open point is. */
+  askPeople?: AskPeople | null
+  pointHref?: PointHref
   /** DPH-5: what a person can do about the check of an answer's pages; absent: its line is read only. */
   look?: ChatLook | undefined
   /** Takes back what a card made or changed, where nobody worked on it since. */
@@ -1094,6 +1102,9 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           busy={props.state.busy}
           locale={props.locale}
           onAnswer={(answers) => props.onAnswer?.(answers)}
+          {...(props.withText
+            ? { course: { stand: (at) => standOf(props.state.messages, message, at), isPlan: message.planOnly === true, ask: props.askPeople ?? null, pointHref: props.pointHref ?? (() => null), closedBy: wentOnWith(props.state.messages, message) } }
+            : {})}
         />
       )}
     </li>
@@ -1480,6 +1491,17 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         {inLine ? '' : openingLiveWords(state.messages, t)}
       </p>
       {!isDocked && working}
+      {props.withText && !state.opening && (
+        <Decided
+          key={`decided ${state.chatId}`}
+          messages={state.messages}
+          isWaiting={state.busy || state.messages.some((m) => m.status === 'streaming' || m.status === 'queued')}
+          isClosed={!props.onAnswer || isFull || Boolean(props.setup)}
+          locale={props.locale}
+          pointHref={props.pointHref ?? (() => null)}
+          onAnswer={(answers) => props.onAnswer?.(answers)}
+        />
+      )}
       {goOn && memory?.memory?.continuedIn && <WentOn chat={memory.memory.continuedIn} onOpen={props.onOpen} />}
       {goOn && !isFull && <GoOnOffer {...goOn} messageCount={state.messages.length} locale={props.locale} />}
       {props.held}
@@ -1886,6 +1908,12 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           }),
       }
     : undefined
+  // EAS-2: one question at a time, and who else can be asked: by an editor, while open points are on
+  const pointsOn = useFlag('specs.open_points', changes?.orgId ?? null)
+  const userId = useSession().session?.user.id ?? null
+  const mayAsk = withText && pointsOn && share?.canAsk === true
+  const askPeople = useMemo(() => (mayAsk && userId && changes ? { client: changes.client, orgId: changes.orgId, projectId: changes.projectId, userId } : null), [mayAsk, userId, changes])
+  const pointHref = useMemo(() => (place ? (number: number) => openPointPath(place.orgSlug, place.projectKey, number) : undefined), [place])
   const look = useLookOfChat(store, state, withText ? changes?.client : undefined, changes?.orgId ?? null)
   const sharingOn = useFlag('specs.agent_chat_sharing', share?.orgId ?? null) && !!share?.canShare
   const [sharing, setSharing] = useState<string | null>(null)
@@ -2163,6 +2191,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onApply={(messageId, proposalId) => void create(messageId, proposalId)}
         onApplyAll={(messageId, proposalIds) => void createAll(messageId, proposalIds)}
         withText={withText}
+        askPeople={askPeople}
+        {...(pointHref ? { pointHref } : {})}
         look={look}
         onTakeBack={(messageId, proposalId) => void store.takeBack(messageId, proposalId)}
         onAsk={(text) => void store.ask(text)}

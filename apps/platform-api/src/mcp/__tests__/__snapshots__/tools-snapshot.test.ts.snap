@@ -33910,42 +33910,61 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Ask the person questions",
     },
-    "description": "Ask the person for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options (mark the one you recommend; preselect shows it chosen, for a simple question with a default) or answered in their own words. Your turn ends with the card: say what you have to before, and call it once. The answers, a note or a skip come as the next message.",
+    "description": "Ask the person for a decision you need before you go on, in a card under your answer. Your instructions say how many questions it holds (at most 8). Your turn ends with it: say what you have to before, and call it once. The answers come as the next message.",
     "execution": {
       "taskSupport": "forbidden",
     },
     "inputSchema": {
       "properties": {
+        "more": {
+          "description": "About how many questions come after it",
+          "maximum": 20,
+          "type": "integer",
+        },
         "questions": {
           "description": "The most important first",
           "items": {
             "properties": {
               "options": {
-                "description": "2 to 6 short answers to choose from; leave out for a question the person answers in their own words",
+                "description": "Short answers, each a text or {answer, for, against, from: its source}; none for a question they answer in their own words",
                 "items": {
-                  "maxLength": 200,
-                  "type": "string",
+                  "anyOf": [
+                    {
+                      "maxLength": 200,
+                      "type": "string",
+                    },
+                    {
+                      "type": "object",
+                    },
+                  ],
                 },
                 "maxItems": 6,
                 "minItems": 2,
                 "type": "array",
               },
               "other": {
-                "description": "Also offer a box for another answer (multiple choice only)",
+                "description": "Also offer a box for another answer",
                 "type": "boolean",
               },
               "preselect": {
-                "description": "Show the recommended option already chosen (needs recommended)",
+                "description": "Show the recommended option already chosen",
                 "type": "boolean",
               },
               "question": {
-                "description": "The question, one or two sentences",
+                "description": "One or two sentences",
                 "type": "string",
               },
               "recommended": {
-                "description": "The index in options of the answer you recommend, if any",
+                "description": "The index of the option you recommend",
                 "maximum": 5,
                 "type": "integer",
+              },
+              "topic": {
+                "description": "2 or 3 words",
+                "type": "string",
+              },
+              "why": {
+                "type": "string",
               },
             },
             "required": [

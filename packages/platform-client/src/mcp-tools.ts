@@ -3269,21 +3269,35 @@ const ProposeDeleteInput = z
  * GRN-2: one question the agent asks in its Questions card: multiple choice with `options`, free text without. GRN-3.1:
  * `preselect` shows the recommended option already chosen (the default of a simple question).
  */
+const AskedOption = z.union([
+  z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars),
+  // EAS-2: an answer with its reasons; its parts stand in the words of `options`, since the list of the tools has little room
+  inWords(
+    z.strictObject({
+      answer: z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars),
+      for: z.string().max(AGENT_CHAT_LIMITS.optionSideChars).optional(),
+      against: z.string().max(AGENT_CHAT_LIMITS.optionSideChars).optional(),
+      from: z.string().max(AGENT_CHAT_LIMITS.optionFromChars).optional(),
+    }),
+  ),
+])
 const AskedQuestion = z
   .strictObject({
-    question: z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars).describe('The question, one or two sentences'),
+    question: z.string().min(1).max(AGENT_CHAT_LIMITS.questionChars).describe('One or two sentences'),
+    topic: z.string().refine((v) => v.length <= AGENT_CHAT_LIMITS.questionTopicChars, { message: `must be at most ${AGENT_CHAT_LIMITS.questionTopicChars} characters` }).optional().describe('2 or 3 words'),
+    why: z.string().max(AGENT_CHAT_LIMITS.questionWhyChars).optional(),
     options: z
-      .array(z.string().min(1).max(AGENT_CHAT_LIMITS.optionChars))
+      .array(AskedOption)
       .min(AGENT_CHAT_LIMITS.optionsMin)
       .max(AGENT_CHAT_LIMITS.optionsMax)
       .optional()
-      .describe('2 to 6 short answers to choose from; leave out for a question the person answers in their own words'),
-    recommended: z.number().int().min(0).max(AGENT_CHAT_LIMITS.optionsMax - 1).optional().describe('The index in options of the answer you recommend, if any'),
-    other: z.boolean().optional().describe('Also offer a box for another answer (multiple choice only)'),
+      .describe('Short answers, each a text or {answer, for, against, from: its source}; none for a question they answer in their own words'),
+    recommended: z.number().int().min(0).max(AGENT_CHAT_LIMITS.optionsMax - 1).optional().describe('The index of the option you recommend'),
+    other: z.boolean().optional().describe('Also offer a box for another answer'),
     preselect: z
       .boolean()
       .optional()
-      .describe('Show the recommended option already chosen (needs recommended)'),
+      .describe('Show the recommended option already chosen'),
   })
   .refine((q) => q.options !== undefined || (q.recommended === undefined && q.other === undefined && q.preselect === undefined), { message: 'recommended, other and preselect go with options' })
   .refine((q) => q.recommended === undefined || (q.options !== undefined && q.recommended < q.options.length), { message: 'recommended is the index of one of the options' })
@@ -3322,6 +3336,7 @@ const AskQuestionsInput = z
   .strictObject({
     questions: z.array(AskedQuestion).max(AGENT_CHAT_LIMITS.questionsPerCard).optional().describe('The most important first'),
     taken: z.array(inWords(TakenListInput)).min(1).max(TAKEN_LIMITS.lists).optional().describe('Taken from pictures and notes'),
+    more: z.number().int().min(0).max(AGENT_CHAT_LIMITS.questionsMore).optional().describe('About how many questions come after it'),
   })
   .refine((i) => (i.questions?.length ?? 0) > 0 || i.taken !== undefined, { message: 'needs a question', path: ['questions'] })
 
@@ -7541,7 +7556,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Ask the person questions',
     description:
-      "Ask the person for decisions you need before you go on, in a Questions card under your answer: up to 8 questions, each with 2 to 6 options (mark the one you recommend; preselect shows it chosen, for a simple question with a default) or answered in their own words. Your turn ends with the card: say what you have to before, and call it once. The answers, a note or a skip come as the next message.",
+      "Ask the person for a decision you need before you go on, in a card under your answer. Your instructions say how many questions it holds (at most 8). Your turn ends with it: say what you have to before, and call it once. The answers come as the next message.",
     input: AskQuestionsInput,
     output: AskQuestionsOutput,
   }),

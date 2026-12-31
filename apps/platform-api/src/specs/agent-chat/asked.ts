@@ -2,7 +2,7 @@
  * What an answer asked of its person, as words: the Questions card (GRN-2), and before it the lists of what was taken from
  * pictures and notes (DPH-8). And what the person sent for them.
  */
-import type { AgentChatAnswers, AgentChatQuestions } from '@nexgile/platform-client'
+import type { AgentChatAnswer, AgentChatAnswers, AgentChatQuestions } from '@nexgile/platform-client'
 import { renderAgentChatAnswers, renderAgentChatQuestions } from '@nexgile/shared/specs/agent-chat-prompt'
 import { AGENT_CHAT_TAKEN_SKIPPED, renderAgentChatTaken, renderAgentChatTakenAnswer, takenLineWords, takenListName } from '@nexgile/shared/specs/taken-prompt'
 import type { StoredList } from '../taken/lists.ts'
@@ -32,10 +32,10 @@ export function takenMarkdown(lists: readonly StoredList[], struck: ReadonlySet<
 }
 const markdownText = (text: string) => text.replace(/[\\`*_[\]<>]/g, '\\$&')
 
-/** What the person sent for a card, as their message. */
-export function answersText(card: Asking, answers: AgentChatAnswers): string {
+/** What the person sent for a card, as their message. `before`: what they had answered, when they change an answer (EAS-2). */
+export function answersText(card: Asking, answers: AgentChatAnswers, before?: ReadonlyMap<string, AgentChatAnswer>): string {
   const questions = card.questions ?? []
-  if (!card.taken) return renderAgentChatAnswers(questions, answers)
+  if (!card.taken || answers.changed) return renderAgentChatAnswers(questions, answers, before)
   if (answers.skipped) return [AGENT_CHAT_TAKEN_SKIPPED, answers.note].filter(Boolean).join('\n\n')
   const lists = renderAgentChatTakenAnswer(card.taken, answers.taken ?? { struck: [], added: [] })
   // without an answer and without a note there is nothing to say of the questions but that they are open

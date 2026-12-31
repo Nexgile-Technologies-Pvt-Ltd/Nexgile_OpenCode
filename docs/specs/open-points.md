@@ -96,6 +96,7 @@ it: somebody has to find out.
   that have an assumption already are left alone. One that the agent proposed in the same chat meanwhile is accepted instead,
   also when it asks the question in fewer words. Where the agent recommended nothing, whoever finds out writes what is
   assumed.
+- **Asked in a chat**: a question of the agent that you cannot answer goes to somebody who can ([below](#asked-in-a-chat)).
 - **From the agent**: in a chat, for what it goes on with because nobody could tell it, and in a draft
   ([agent-jobs.md](agent-jobs.md)), where it names a missing number, date or rule as an assumption with the places that rest on it,
   instead of writing it as a fact. Both wait as proposed.
@@ -131,6 +132,19 @@ are told, each once for each date.
 proposed about the spec and nobody accepted or dismissed yet, of every kind, and these never block. A spec whose
 policy says **Assumptions nobody confirmed block an approval** waits for them ([approvals.md](approvals.md#who-may-approve)). **Run in cloud** of a work item that rests on one
 lists it and asks once: **Start anyway**.
+
+### Asked in a chat
+
+With `specs.full_depth` a question of the agent has **I do not know: ask somebody** ([one question at a
+time](getting-started.md#one-question-at-a-time), EAS-2). You choose who may know it from the people of the project, and can write a sentence to
+them. The question then waits for them as an assumption:
+
+- its title is the question, and what the team goes on with is the answer that the agent recommended;
+- its note holds your sentence and the reason why the agent asked;
+- the person is its owner and is told, as for every point. The agent reads the number of the point and goes on without the answer.
+
+A question that the project has as a point already is not asked twice: the point goes to the person you chose. Who may only comment can name the
+question for themselves; to ask somebody else takes an editor. A Viewer sees the refusal in the chat, and the card stays open.
 
 ## A rule that looks wrong
 

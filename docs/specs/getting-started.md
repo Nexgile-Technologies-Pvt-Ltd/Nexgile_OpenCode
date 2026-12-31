@@ -471,6 +471,62 @@ decides, and it never approves a phase or accepts a suggestion for you.
   its skills and writes (`specs.agent_chat`, `specs.agent_chat_skills`, `specs.agent_writes`) on for the
   organisation. With guided workflows off, neither shows, and a saved run is kept for when they are on again.
 
+### One question at a time
+
+With `specs.full_depth` the agent asks one question, waits for your answer, and builds the next question on it (EAS-2). It reads first what you gave
+the project, and asks only what is not written there. So a project with a full brief gets one or two questions, and an empty one six to ten. The
+same holds wherever the agent asks in its chat: for a new change, for requirements, for a design.
+
+One question of a project whose brief and whose meeting do not agree:
+
+> Question 3, about 4 more
+>
+> *Who approves what*
+> **Who approves an invoice above 5,000 euros?**
+> Your brief says "the manager", the meeting of 12 December says "two people". The audit note asks for two.
+>
+> 1. **Two different people, always** · *Recommended* · Meeting, 14:05
+>    \+ Closes the audit finding · − Slower when somebody is away
+> 2. **The manager alone**
+>    \+ Fast · − The finding stays open
+>
+> *Or say it in your own words*
+>
+> **Take it** · I do not know: ask somebody · Decide for me · Skip · Enough, write now
+
+A whole course, as a quick model asked it for a product with five papers in **Knowledge** (a brief, a meeting, a table of limits, a letter of the
+auditor, a sketch). Before the first question it said what it took from them, and where they disagree:
+
+| Question | What the agent said to it |
+| --- | --- |
+| Which approval limits hold for the first version? | The brief and the meeting of 10 December say 10,000 and 50,000, the table says 5,000 and 40,000. |
+| How long are invoices and their record kept? | The brief says 7 years, the auditor's letter 10. |
+| Does approving an invoice pay it? | The brief says no, the sketch has a button "Approve and pay". |
+| Does the head of research also approve every Research invoice, whatever its amount? | Only the table names them. |
+| What makes an invoice urgent? | The brief says that urgent invoices are approved quickly, and not what makes one urgent. |
+| What target should the share of invoices paid late have? | One in ten is late today; no paper names a target. |
+
+Then it said that this was all it needed to know, proposed the five product documents, and ended with what it took for itself where nobody had
+decided. A project with nothing in it begins with one open question, what the product is to do and for whom, and the answer may be a long story.
+
+- **The answer.** The recommended one is chosen. Choose another with a press or its number, or write in the field: your own words go before the
+  chosen answer. Enter takes it. Your answer stands in the chat as you gave it, and the agent quotes it in the documents: beside a requirement you
+  read the question, your words, your name and the day ([sources.md](sources.md)).
+- **I do not know: ask somebody.** The question goes to a person of the project as an open point
+  ([open-points.md](open-points.md#asked-in-a-chat)). The agent goes on without it and says in the document what is open.
+- **Decide for me.** The agent takes what it recommends and marks it as its own assumption, not as your decision.
+- **Skip** leaves the question open. **Enough, write now** ends the questions: the agent writes with what it has, and marks what nobody decided.
+  It asks at most ten questions one after the other in any case.
+- **Where you are.** "Question 3, about 4 more" counts what was asked in this chat since the agent last wrote something. How many come is what the
+  agent expects, and it can change with an answer. Where it does not say, only your question's number stands there.
+- **Already decided** below the chat lists each question with what holds. Press one to answer it differently. The agent reads what you said
+  before and what you say now, names what changes by it in what it wrote, and asks again only what depends on it. From then on it
+  cannot quote the first answer.
+- **Later.** Close the page whenever you like. The open question waits in the chat and on your home under
+  [Waits for you](#waits-for-you), and what you chose or typed is still there in the same browser. It is removed when you sign out.
+- **Several questions on one card** come one after the other as well. You can go **Back**, and the agent reads all answers after the last one.
+- With the keyboard: 1 to 6 choose, Enter takes, Tab goes through the buttons. After an answer the focus is on the next question.
+
 ### All features in one go
 
 In step 3 the agent can offer a shorter way for a new product with more than one feature: **All features in one go**. One tree of the whole

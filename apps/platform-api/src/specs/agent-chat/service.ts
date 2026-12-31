@@ -33,8 +33,13 @@ import {
   AGENT_CHAT_CONFIRMED_KINDS,
   AGENT_CHAT_TAKE_BACK_MS,
   AGENT_CHAT_LIMITS,
+  answersByCard,
   WORK_ITEM_LIMITS,
+  TAKEN_LIMITS,
+  type AgentChatAnswer,
   type AgentChatAnswers,
+  type AgentChatQuestions,
+  type AgentChatTakenAnswer,
   type AgentChatApplied,
   type RaisedFlags,
   type AgentChatCitation,
@@ -85,7 +90,9 @@ import { forgetReader, readsOf } from '../../knowledge/outline/reads.ts'
 import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import type { KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
-import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { allowedSpecsActions, documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
+import { askSomebody } from '../open-points/questions.ts'
+import type { OpenPointsEnv } from '../open-points/service.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { enqueueLinkCheck } from '../design-docs/jobs.ts'
 import { documentAtPath, documentFileOf, rebuildDocumentLinks } from '../design-docs/store.ts'
@@ -165,7 +172,7 @@ import { criteriaNow, featureCriteriaNow, refuseGoneCriteria, rewordedSince } fr
 import { agreedChange, notChangeable } from './new-change.ts'
 import { STARTER_FLAGS } from '../starter-templates.ts'
 import { answersText, asksPerson } from './asked.ts'
-import { checkedAnswers } from './questions.ts'
+import { checkedAnswers, picksPlan } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
@@ -177,7 +184,7 @@ import { cardTakenBack, giveItemsBack, takeCasesBack, takeItemsBack, type CardUn
 import { FULL_DEPTH_FLAG } from '../full-depth.ts'
 import { chatOfSent } from '../page-sends/store.ts'
 import { isWrittenPage, placeTakenSources, takenPage } from './with-text.ts'
-import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, readMessages, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 import { requireBudget } from '../../modules/usage/budget-gate.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -332,6 +339,8 @@ export interface AgentChatEnv {
   contracts?: ContractsEnv & Required<Pick<ContractsEnv, 'host'>>
   /** SPC-05's comments (AGT-2.2: deleting a comment the agent made). */
   comments?: CommentsEnv
+  /** EAS-2: the project's open points: a question that a person hands to somebody else waits there. */
+  openPoints?: OpenPointsEnv
   /** SOU-1: the search in Knowledge, for which files are about an area of a long run. */
   retriever?: KnowledgeRetriever
   /** SAG-02's knowledge notes (AGT-2.2: a proposed note): PLT-17's objects and the knowledge context. */
@@ -683,6 +692,46 @@ type StoredSend =
   | { kind: 'waiting'; delivery: AgentChatDelivery; chat: AgentChatRow; question: AgentChatMessageRow; answer: AgentChatMessageRow }
 
 /**
+ * GRN-2: the card that answers are for: the chat's last message. EAS-2: with `changed`, one that was answered before, and what holds of it until
+ * now. 409 `questions_closed` for any other.
+ */
+async function cardToAnswer(tx: OrgTx, chatId: string, given: AgentChatAnswers): Promise<{ card: AgentChatMessageRow; before?: ReadonlyMap<string, AgentChatAnswer> }> {
+  const all = given.changed ? await readMessages(tx, chatId) : null
+  const card = all ? all.find((m) => m.id === given.messageId) : await lastMessage(tx, chatId)
+  const before = all && answersByCard(all).get(given.messageId)
+  if (!card || card.id !== given.messageId || card.role !== 'agent' || card.status !== 'done' || !asksPerson(card) || (all && !before)) throw new ApiError('questions_closed')
+  return { card, ...(before ? { before: before.answers } : {}) }
+}
+
+/**
+ * The answers as they are kept: what the organisation's policy masks in a text of the person is hidden, also in an answer (DSI-6), and a question
+ * that goes to somebody else waits for them as an open point (EAS-2).
+ */
+async function answersToStore(env: AgentChatEnv, tx: OrgTx, by: { chat: AgentChatRow; reader: ContextReader; meta: SpecsRequestMeta | undefined }, card: AgentChatQuestions, given: AgentChatAnswers): Promise<AgentChatAnswers> {
+  const answers: AgentChatAnswer[] = []
+  for (const [i, a] of given.answers.entries()) {
+    const text = a.text === undefined ? undefined : await enforceText(tx, a.text, AGENT_CHAT_LIMITS.answerChars)
+    const kept: AgentChatAnswer = { ...a, ...(text === undefined ? {} : { text }) }
+    if (a.as === 'ask' && a.personId) {
+      if (!env.openPoints) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.open_points' } })
+      const { userId } = by.reader
+      const project = await findLiveProject(tx, by.chat.projectId)
+      if (!project || !(await allowedSpecsActions(tx, { userId: a.personId }, project)).role) throw invalid(`body.answers.answers.${i}.personId`, 'must be a person who can open this project')
+      kept.point = await askSomebody(tx, env.openPoints, { userId }, { userId, source: 'person', ...(by.meta ? { meta: by.meta } : {}) }, by.chat, {
+        question: card.find((q) => q.id === a.questionId)!,
+        personId: a.personId,
+        note: text ?? '',
+      })
+    }
+    answers.push(kept)
+  }
+  const note = given.note === undefined ? undefined : await enforceText(tx, given.note, AGENT_CHAT_LIMITS.noteChars)
+  const added: AgentChatTakenAnswer['added'] = []
+  for (const line of given.taken?.added ?? []) added.push({ ...line, text: await enforceText(tx, line.text, TAKEN_LIMITS.addedChars) })
+  return { ...given, answers, ...(note === undefined ? {} : { note }), ...(given.taken ? { taken: { ...given.taken, added } } : {}) }
+}
+
+/**
  * Stores the question and a streaming answer in the chat (every check of step 7), then starts the turn. Answers the
  * question and the answer as they are once the turn started (or ended, without a runner). AGT-9: while an answer
  * streams, a message with `delivery` waits for it or goes into it instead (queue.ts).
@@ -750,11 +799,11 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       let answers: AgentChatAnswers | null = null
       let carriesOutPlan = false
       if (opts.answers) {
-        const card = await lastMessage(tx, chatId)
-        if (!card || card.id !== opts.answers.messageId || card.role !== 'agent' || card.status !== 'done' || !asksPerson(card)) throw new ApiError('questions_closed')
-        answers = checkedAnswers(card.questions ?? [], opts.answers, card.taken)
-        carriesOutPlan = card.planOnly && !answers.skipped
-        question = fitText(answersText(card, answers), AGENT_CHAT_LIMITS.textChars)
+        const { card, before } = await cardToAnswer(tx, chatId, opts.answers)
+        const checked = checkedAnswers(card.questions ?? [], opts.answers, { ways: fullDepth(env, orgId, actor.userId), lists: card.taken })
+        answers = await answersToStore(env, tx, { chat, reader, meta: actor.meta }, card.questions ?? [], checked)
+        carriesOutPlan = card.planOnly && picksPlan(answers)
+        question = fitText(answersText(card, answers, before), AGENT_CHAT_LIMITS.textChars)
       }
       const nowMs = env.now()
       const { answerer } = opts

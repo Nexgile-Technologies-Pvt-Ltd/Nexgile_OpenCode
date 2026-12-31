@@ -2525,10 +2525,22 @@ and `differs` (`2.3`: the 3rd line of the 2nd list). `questions` may then be lef
 that as their next message ([ask-the-agent.md](ask-the-agent.md#when-the-agent-asks)). It needs no `specs:write`: it
 changes nothing of the project. Not listed for any other caller, for an automation's turn (nobody reads its chat; it
 leaves its questions as comments) or while the kill switch `specs.agent_questions` is off. Errors: `forbidden` (no
-person's turn, the answer ended, asked already), `invalid_input` (an empty question or option, a repeated option,
-`recommended`, `other` or `preselect` without options, `preselect` without `recommended`; a file or frame that the person
-cannot read here, a quote that is not in the file, an unclear line that no question asks about),
+person's turn, the answer ended, asked already, or the person said **Enough, write now**), `invalid_input` (an empty question or option, a
+repeated option, `recommended`, `other` or `preselect` without options, `preselect` without `recommended`; a file or frame that the person
+cannot read here, a quote that is not in the file, an unclear line that no question asks about), `limit_reached` (ten questions in a row),
 `feature_disabled`.
+
+With `specs.full_depth` the person sees [one question at a time](getting-started.md#one-question-at-a-time) (EAS-2). A question then also takes
+`topic` (what it is about, up to 60 characters: "Who approves what") and `why` (the reason it is asked, from what the agent read, up to 500). An
+option is a short answer, or `answer` with `for` and `against` (one line each, up to 200 characters) and `from` (the source that says it, up to
+120: "Meeting of 12 December, 14:05"). `more` says about how many questions come after the card (0 to 20). The person can always answer in their
+own words, whatever `other` says, or say that they do not know, that the agent shall decide, or that somebody else shall be asked: the question
+is then an [open point](open-points.md#asked-in-a-chat) for that person, and the agent reads its key. A card asks one question unless several
+belong together; those of a card with `taken` stand together below its lists. `invalid_input` answers a question with a `topic` whose options say
+neither `for` nor `against` (a person decides by them; a question about how to go on has no `topic`, and one with `preselect` needs none), and an
+option that is a question itself. After ten cards in a row, with nothing written between them, the next one answers `limit_reached` (a card with
+`taken` does not; an answer that has written may end with a card), and after **Enough, write now** it answers `forbidden`: the agent goes on with
+what it has. Without the switch these fields are taken and left out of the card.
 
 ### `read_what_waits`
 
@@ -3076,6 +3088,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (EAS-2, #2276):** `ask_questions` takes `topic`, `why` and `more`, and an option may be `answer` with `for`, `against` and `from`; the
+  tenth card in a row is the last one before something is written (`limit_reached`), and there is none after **Enough, write now**. `written`
+  with `answers` names what the person of the chat said on any card in the project, with the question as the `section`. Only with the switch
+  `specs.full_depth`.
 - **2026-12 (SOU-2, #2252):** `list_document_comments`: a place in the code that a comment names as the other side (`other`) says its address in the
   Git host too (`url`), or null where there is none.
 - **2026-12 (WHL-7, #2250):** `read_run_page` answers with the kind `product` for a page of a new product itself. In a run about a product without code
