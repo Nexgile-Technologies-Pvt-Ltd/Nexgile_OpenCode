@@ -420,6 +420,7 @@ export const CHOICES: ChoicesOf = {
   },
 }
 
+export { FIELDS }
 export const SHOWS = DATABASE_SHOWS
 export const RUN: Readonly<Record<string, AppFunction>> = {
   ...DATABASE_RUN, ...BLOCK_RUN, ...AROUND_RUN,
