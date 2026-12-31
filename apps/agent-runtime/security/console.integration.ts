@@ -134,7 +134,7 @@ test('R4 the numbers of things of another area, on every route: they are not the
   // a person, a release in Studio and a design of an email belong to no area
   const own = new Set(['mail_designs.remove', 'people.give_role', 'people.take_role', 'people.change_role', 'studio.install'])
   // a name that the caller chooses, or that every area has: the thing of that name in the area of the neighbour is their own
-  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'memory.service_tools', 'memory.try_service', 'memory.service_talks', 'models.test_search', 'my_tours.keep', 'usage.send_planned', 'new_parts.stops', 'schedules.keep_call', 'schedules.try_call']) own.add(id)
+  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'memory.service_tools', 'memory.try_service', 'memory.service_talks', 'models.test_search', 'my_tours.keep', 'usage.send_planned', 'new_parts.stops', 'schedules.keep_call', 'schedules.try_call', 'outside_places.try']) own.add(id)
   const settingsOfFinance = async () => JSON.stringify(await Promise.all(['area_settings', 'area_setting_proposals', 'outside_domains', 'outside_rules', 'secrets', 'channel_secrets', 'connection_tests', 'area_roles', 'identities'].map((name) => t.owner.unsafe(`select t::text as row from "${name}" t where area_id = 'finance' order by 1`))))
   let tried = 0
   for (const { id, method, path: form, who } of ROUTES) {
@@ -167,6 +167,7 @@ test('R4 the numbers of things of another area, on every route: they are not the
     if (id === 'case_tests.withdraw') expect([...(await t.owner`select area_id as area from case_tests where id = ${thing}`)]).toEqual([{ area: 'finance' }])
     else if (id === 'case_sets.delete') expect([...(await t.owner`select area_id as area from case_sets where id = ${thing}`)]).toEqual([{ area: 'finance' }])
     else if (id === 'secrets.drop' || id === 'secrets.end_old') expect([foreign!.status, ...(await t.owner`select area_id as area from named_secrets where name = ${thing}`)]).toEqual([409, { area: 'finance' }])
+    else if (id === 'schedules.remove_call') expect([foreign!.status, ...(await t.owner`select distinct on (area_id) area_id as area, value is null as "isGone" from area_settings where name = ${`schedules.${thing}`} order by area_id, number desc`)]).toEqual([409, { area: 'finance', isGone: false }])
     else if (id === 'memory.repair') expect([foreign!.status, [...(await t.owner`select state from agent_memory_findings where id = ${thing}`)]]).toEqual([409, [{ state: 'open' }]])
     else if (id !== 'approvals.alike' && id !== 'troubles.note') expect([id, foreign!.status]).toEqual([id, 404])
   }

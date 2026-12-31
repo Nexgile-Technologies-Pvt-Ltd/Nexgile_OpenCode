@@ -21,8 +21,8 @@ setDefaultTimeout(600_000)
 const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.${id}`)
 /** What a lock of the whole project refuses, as docs/agents/project-locks.md says it. */
 const REFUSED = idsOf(`
-  projects.update projects.delete versions.save versions.restore store.take texts.take readySkills.takeInto readySkills.takeNewerIn tests.make tests.accept caseTests.take improve.take decisionTables.take map.settings map.decide map.approve map.drafts
-  pipeline.send judges.use judges.takeAll judges.setSeverity assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
+  projects.update projects.delete versions.save versions.restore store.take texts.take readySkills.takeInto readySkills.takeNewerIn tests.make tests.accept caseTests.take improve.take decisionTables.take modelChoice.take toolTexts.start toolTexts.work toolTexts.take map.settings map.decide map.approve map.drafts
+  pipeline.send judges.use judges.takeAll judges.setSeverity judges.propose assistant.start assistant.send assistant.accept releases.ask releases.signAgain releases.approve releases.sign releases.allow`)
 /** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, sending one to the trial Runtime, and who sees the project. */
 const GOES_ON = idsOf(`
   projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare versions.download notes.people
@@ -32,10 +32,11 @@ const GOES_ON = idsOf(`
   map.list map.reviewers map.get map.history map.source map.compare map.serviceFile map.checks documents.read
   answers.ofChat answers.mark answers.unmark answers.notRight answers.done examples.list tables.asked tables.places tables.ask tables.work tables.stop systems.places systems.ask systems.work systems.stop
   assistant.get assistant.addDocument assistant.removeDocument assistant.chat assistant.events assistant.stop assistant.delete assistant.draft assistant.refuse
-  tests.get tests.files tests.cases tests.createSet tests.updateSet tests.deleteSet tests.lookPast tests.keepPast tests.decide tests.lock tests.change tests.ask tests.takeBack tests.decline tests.saved tests.lookSaved tests.keepSaved
+  tests.get tests.files tests.cases tests.createSet tests.updateSet tests.deleteSet tests.lookPast tests.keepPast tests.decide tests.lock tests.change tests.ask tests.takeBack tests.decline tests.saved tests.lookSaved tests.keepSaved tests.withRelease
   caseTests.list caseTests.get caseTests.decline testReports.list testReports.get testReports.file rounds.list rounds.get rounds.talk rounds.start rounds.stop rounds.judge
-  improve.page improve.look improve.start improve.get improve.stop improve.refuse improve.allow findings.get findings.state watches.list watches.set
-  pipeline.check pipeline.tests pipeline.release judges.ofProject judges.measure judges.stop
+  improve.page improve.look improve.start improve.get improve.stop improve.refuse improve.allow findings.get findings.state findings.people findings.give watches.list watches.set
+  pipeline.check pipeline.tests pipeline.release pipeline.places judges.ofProject judges.measure judges.stop judges.runs judges.try judges.tried judges.stopTry
+  modelChoice.get modelChoice.ask modelChoice.hints modelChoice.try modelChoice.stop toolTexts.get toolTexts.calls toolTexts.estimate toolTexts.leave protect.try
   classes.list classes.get classes.add classes.case classes.mark classes.delete classes.take classes.measure classes.stop
   decisionTables.ofProject decisionTables.effect
   tries.list tries.look tries.chats tries.chat tryPins.list tryPins.add tryPins.delete tries.input tries.start tries.say tries.stop tryFiles.list tryFiles.add tryFiles.text tryFiles.delete
