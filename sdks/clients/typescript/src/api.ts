@@ -19,6 +19,10 @@ secrets.change PUT /api/v1/areas/{area}/secrets/{secret}
 secrets.delete DELETE /api/v1/areas/{area}/secrets/{secret}
 secrets.history GET /api/v1/areas/{area}/secrets/{secret}/history
 secrets.put_value POST /api/v1/areas/{area}/secrets/{secret}/value
+secrets.key GET /api/v1/areas/{area}/secrets/{secret}/key
+secrets.make_key POST /api/v1/areas/{area}/secrets/{secret}/key
+secrets.add_old_key POST /api/v1/areas/{area}/secrets/{secret}/old-keys
+secrets.delete_old_key DELETE /api/v1/areas/{area}/secrets/{secret}/old-keys/{key}
 secrets.test POST /api/v1/areas/{area}/secrets/{secret}/test
 secrets.take POST /api/v1/areas/{area}/secrets/{secret}/take
 secrets.drop POST /api/v1/areas/{area}/secrets/{secret}/drop
@@ -949,6 +953,7 @@ export interface FileInfo {
   until: string | null
   run: string | null
   written: FileInfoWritten | null
+  isShut: boolean
   read: FileInfoRead | null
   recognised: FileInfoRecognised | null
   hasPictures: boolean
@@ -1037,6 +1042,7 @@ export interface RunFile {
   until: string | null
   run: string | null
   written: RunFileWritten | null
+  isShut: boolean
   read: RunFileRead | null
   recognised: RunFileRecognised | null
   hasPictures: boolean

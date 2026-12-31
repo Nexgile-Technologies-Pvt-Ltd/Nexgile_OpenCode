@@ -241,6 +241,22 @@ describe.skipIf(!hasBrowser)('the rules of a computer', () => {
       expect(desk.portal.uploads).toHaveLength(uploads)
     }, 120_000)
 
+    test('a file that a step has opened with a key of the area is handed in nowhere, unless agents may read it (#2169)', async () => {
+      const steps = walk(
+        open('/files'), press('Price list as CSV'), { tool: 'write-file', input: listOf([{ article: 'NW-1001', price: '4.35' }]) },
+        (heard) => uses('attach-file', { on: 'Your file', file: /file-[\w-]+/.exec(heard.answers.at(-1)!)![0] }),
+      )
+      const said = 'A step of the workflow has opened this file with a key of the area, and the package lets no agent read it. So it was not attached.'
+      for (const [opened, isRefused] of [['{}', true], ['{"agents": true}', false]] as const) {
+        const { state } = await through([], async (heard) => {
+          const [file] = /file-[\w-]+/.exec(heard.answers.at(-1) ?? '') ?? []
+          if (file) await t.owner.unsafe('update files set opened = $1::text::jsonb where id = $2', [opened, file])
+          return steps(heard)
+        })
+        expect([opened, state, told().some((one) => one.includes(said))]).toEqual([opened, 'done', isRefused])
+      }
+    }, 120_000)
+
     test('what the site gives is a file of the case, and one that the agent wrote is handed in after a yes', async () => {
       const uploads = desk.portal.uploads.length
       const run = await begin([], walk(

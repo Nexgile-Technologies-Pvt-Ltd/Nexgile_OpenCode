@@ -48,6 +48,7 @@ const deliveries = look(fixture('deliveries'), 'late-delivery')
 const letters = look(fixture('letters'), 'letters-of-a-day')
 const offer = look(fixture('parts-offer'), 'offer')
 const newOffer = look(fixture('new-offer'), 'new-offer')
+const salaries = look(fixture('salaries'), 'take-salaries')
 const portal = look(fixture('supplier-portal'), 'prices')
 
 // React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
@@ -216,7 +217,7 @@ describe('a project in which people talk (#2087)', () => {
 
 describe('the words about a step', () => {
   test('each kind has a word, a sentence, an icon and an outline of its own', () => {
-    const steps = STEP_KINDS.map((kind) => [...everything.picture.steps, ...orders.picture.steps, ...letters.picture.steps].find((step) => step.known === kind)!)
+    const steps = STEP_KINDS.map((kind) => [...everything.picture.steps, ...orders.picture.steps, ...letters.picture.steps, ...salaries.picture.steps].find((step) => step.known === kind)!)
     expect(steps.every(Boolean)).toBe(true)
     for (const words of [steps.map((step) => kindWord(t, step)), steps.map((step) => kindAbout(t, step)), STEP_KINDS.map((kind) => JSON.stringify(shapeOf(kind, 272, 90)))]) {
       expect(new Set(words).size).toBe(STEP_KINDS.length)
@@ -378,6 +379,20 @@ describe('the words about a step', () => {
     expect(said({ forget: 'paper-a', name: 'seen' }).what).toBe('Takes out of “seen”: paper-a')
     // the key has a line of its own, and nothing is there twice
     expect(said({ add: 1, key: '${input.customer}' }).rows).toEqual(['What happens', 'If it fails', 'Which one'])
+  })
+  test('a step that encrypts or signs says what it does and with which key, and who reads what it has opened (STP-1)', () => {
+    const said = (id: string, seen = salaries) => ({ what: factsInWords(seen.context, seen.step(id))[0]!.text, rows: Object.fromEntries(rowsOf(seen.context, seen.step(id)).map(({ label, text }) => [label, text])) })
+    expect([said('open').what, said('for-bank').what, said('sign').what]).toEqual(['decrypt · key “salary-pgp”', 'encrypt · key “bank-pgp”', 'Ed25519 · key “our-signature”'])
+    expect(said('open').rows).toMatchObject({ 'What it works on': '“file” from the start', 'With what': 'OpenPGP', 'Has to be signed by the key': 'provider-pgp', 'What agents may read of it': 'nothing: they see that something was opened, and not what', 'Name of the file': 'Salaries “month” from the start.csv' })
+    expect(said('lock').rows).toMatchObject({ 'Only these fields': ['iban'], 'What it belongs to': 'salaries “month” from the start' })
+    expect(said('for-bank').rows).toMatchObject({ 'More keys': ['audit-pgp'], 'Signed with the key': 'salary-pgp' })
+    const receipt = look(fixture('salaries'), 'take-receipt')
+    expect(said('is-right', receipt).what).toBe('check a signature · key “bank-signature”')
+    expect(said('open', receipt).rows).toMatchObject({ 'How the text is written': ['hex', 'the nonce (12 bytes) · the tag (16 bytes) · the encrypted text'], 'What agents may read of it': ['number', 'booked'] })
+    // one that nobody has finished yet
+    const files = new Map([...file('w', { id: 'w', steps: [{ id: 'a', title: 'A', kind: 'protect' }] })])
+    expect(said('a', look(files, 'w')).what).toBe('… · key “…”')
+    for (const { rows } of [said('open'), said('lock'), said('for-bank'), said('open', receipt)]) expect(Object.keys(rows).filter((label) => /^[a-z_]+$/.test(label))).toEqual([])
   })
   test('a step that keeps a document in a knowledge base says which one, under which key, and what else holds for it', () => {
     const said = (one: Record<string, unknown>) => {

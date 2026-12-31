@@ -255,7 +255,7 @@ export interface ApiRoutes {
           then: "refuse" | "approval" | "note"
         }>
         readable: Array<string>
-        shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+        shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "opened">
         notKept: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
         hiddenAs: {
           date: "moved" | "year" | "whole"
@@ -532,7 +532,7 @@ export interface ApiRoutes {
           } | null
           leftOut: {
             readable: Array<string>
-            shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+            shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "opened">
           }
         } | null
         packages: Array<{
@@ -1385,6 +1385,7 @@ export interface ApiRoutes {
           reference: string | null
         } | null
         renewBy: string | null
+        purposes: Array<"lock" | "sign"> | null
         daysLeft: number | null
         from: "file" | "page"
         change: number | null
@@ -1471,7 +1472,13 @@ export interface ApiRoutes {
         file: string
       }
       renewBy?: string
+      purposes?: Array<"lock" | "sign">
       value?: string
+      newKey?: {
+        kind: "secret" | "rsa" | "ed25519" | "openpgp"
+        user?: string
+        until?: string
+      }
       reason: string
     }
     answer: {
@@ -1526,6 +1533,7 @@ export interface ApiRoutes {
         file: string
       }
       renewBy?: string
+      purposes?: Array<"lock" | "sign">
       reason: string
     }
     answer: {
@@ -1551,6 +1559,7 @@ export interface ApiRoutes {
         reference: string | null
       } | null
       renewBy: string | null
+      purposes: Array<"lock" | "sign"> | null
       daysLeft: number | null
       from: "file" | "page"
       change: number | null
@@ -1633,6 +1642,7 @@ export interface ApiRoutes {
         file: string
       }
       renewBy?: string
+      purposes?: Array<"lock" | "sign">
       replaces: number | null
       reason: string
     }
@@ -1675,13 +1685,14 @@ export interface ApiRoutes {
           kind: "person" | "key" | "system"
           name: string | null
         }
-        what: "made" | "changed" | "removed" | "value_given" | "moved" | "new_put" | "new_tested" | "renewed" | "new_dropped" | "old_ended" | "renew_soon" | "deleted"
+        what: "made" | "changed" | "removed" | "value_given" | "moved" | "new_put" | "new_tested" | "renewed" | "new_dropped" | "old_ended" | "old_key_given" | "old_key_deleted" | "renew_soon" | "deleted"
         from: string | null
         keepHours: number | null
         works: number | null
         refused: number | null
         without: Array<string> | null
         reason: string | null
+        key: string | null
         days: number | null
       }>
       next: number | null
@@ -1705,6 +1716,101 @@ export interface ApiRoutes {
       state: "waits" | "holds"
       id: string | null
     }
+  }
+  /** What is known of a key for steps that encrypt and sign: which one it is, the half that a partner gets, the keys of before that still open what was encrypted with them, and the steps that use it. Never its secret half. */
+  'secrets.key': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      key: {
+        kind: "secret" | "rsa" | "ed25519" | "openpgp"
+        id: string
+        fingerprint: string | null
+        isWhole: boolean
+        can: Array<"lock" | "sign">
+        bits: number | null
+        users: Array<string>
+        until: string | null
+        publicText: string | null
+      } | null
+      problem: string | null
+      next: {
+        kind: "secret" | "rsa" | "ed25519" | "openpgp"
+        id: string
+        fingerprint: string | null
+        isWhole: boolean
+        can: Array<"lock" | "sign">
+        bits: number | null
+        users: Array<string>
+        until: string | null
+        publicText: string | null
+      } | null
+      old: Array<{
+        id: string
+        by: {
+          kind: "person" | "key" | "system"
+          name: string | null
+        }
+        at: string
+      }>
+      steps: Array<{
+        package: string
+        workflow: string
+        workflowTitle: string
+        step: string
+        stepTitle: string
+        purpose: "lock" | "sign"
+        way: "aes-256-gcm" | "rsa-oaep-256" | "openpgp" | "hmac-sha256" | "rsa-sha256" | "rsa-pss-sha256" | "ed25519"
+      }>
+    }
+  }
+  /** Makes a new key in the Runtime and puts it beside the one that holds, for a secret that is a key for steps. Nothing uses it before `secrets.take`. Where there is no key yet, it holds at once. Nobody ever gets its secret half. */
+  'secrets.make_key': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      kind: "secret" | "rsa" | "ed25519" | "openpgp"
+      user?: string
+      until?: string
+      keepHours?: number
+      replaces?: string | null
+    }
+    answer: {
+      state: "waits" | "holds"
+      id: string | null
+    }
+  }
+  /** Gives a key with which somebody has encrypted before, such as another program: from now on, texts that were encrypted with it are opened. It encrypts nothing. */
+  'secrets.add_old_key': {
+    params: {
+      area: string
+      secret: string
+    }
+    query: undefined
+    body: {
+      value: string
+    }
+    answer: {
+      id: string
+    }
+  }
+  /** Deletes a key of before. What was encrypted with it cannot be opened any more, by nobody. */
+  'secrets.delete_old_key': {
+    params: {
+      area: string
+      secret: string
+      key: string
+    }
+    query: undefined
+    body: undefined
+    answer: Record<string, never>
   }
   /** Asks every place that uses the secret whether it takes the new value, or the one that holds when none waits. It takes up to 40 seconds, and nothing is changed in any system. */
   'secrets.test': {
@@ -7088,7 +7194,7 @@ export interface ApiRoutes {
             }>
           }
         }
-        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "names_not_found">
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "encrypted" | "names_not_found">
         judges: Array<{
           judge: string
           title: string
@@ -7770,7 +7876,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         version: string | null
         result: string | null
-        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "names_not_found">
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "encrypted" | "names_not_found">
         asks: boolean
         words: "shown" | "hidden" | "others_data"
       }>
@@ -7805,7 +7911,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         version: string | null
         result: string | null
-        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "names_not_found">
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file" | "not_kept" | "encrypted" | "names_not_found">
         asks: boolean
         words: "shown" | "hidden" | "others_data"
       }
@@ -8178,6 +8284,7 @@ export interface ApiRoutes {
         model: string
       }>
       missingReserves: Array<string>
+      missingKeys?: Array<string>
       missingAccess: Array<{
         kind: "agent" | "workflow"
         package: string
@@ -8286,6 +8393,7 @@ export interface ApiRoutes {
         model: string
       }>
       missingReserves: Array<string>
+      missingKeys?: Array<string>
       missingAccess: Array<{
         kind: "agent" | "workflow"
         package: string
@@ -8525,6 +8633,7 @@ export interface ApiRoutes {
         }>
         madeFor?: string
       }>
+      missingKeys?: Array<string>
       missingBases?: Array<{
         base: string
         connections: Array<string>
@@ -10981,6 +11090,7 @@ export interface ApiRoutes {
         model: string
       }>
       missingReserves: Array<string>
+      missingKeys?: Array<string>
       missingAccess: Array<{
         kind: "agent" | "workflow"
         package: string
@@ -11969,6 +12079,7 @@ export interface ApiRoutes {
         }> | null
         standsIn: boolean
       } | null
+      isShut: boolean
       read: {
         why: string | null
         holds: Array<{
@@ -12039,6 +12150,7 @@ export interface ApiRoutes {
         }> | null
         standsIn: boolean
       } | null
+      isShut: boolean
       read: {
         why: string | null
         holds: Array<{
@@ -23349,6 +23461,7 @@ export interface ApiRoutes {
         }> | null
         standsIn: boolean
       } | null
+      isShut: boolean
       read: {
         why: string | null
         holds: Array<{
@@ -24024,6 +24137,7 @@ export interface ApiRoutes {
         }> | null
         standsIn: boolean
       } | null
+      isShut: boolean
       read: {
         why: string | null
         holds: Array<{
@@ -24101,6 +24215,7 @@ export interface ApiRoutes {
         }> | null
         standsIn: boolean
       } | null
+      isShut: boolean
       read: {
         why: string | null
         holds: Array<{
@@ -24199,6 +24314,7 @@ export interface ApiRoutes {
           }> | null
           standsIn: boolean
         } | null
+        isShut: boolean
         read: {
           why: string | null
           holds: Array<{
@@ -29328,7 +29444,7 @@ export interface ApiRoutes {
       id: string
       state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
       values: "shown" | "not_yet" | "no_right" | "deleted"
-      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "opened">
       title: string
       action: string
       account?: {
@@ -29499,7 +29615,7 @@ export interface ApiRoutes {
           count: number
         }> | null
         lookedBy: string | null
-        values: "shown" | "other_person"
+        values: "shown" | "other_person" | "opened"
         read: {
           why: string | null
           holds: Array<{
@@ -29900,7 +30016,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
-        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "opened">
         title: string
         action: string
         account?: {
@@ -30071,7 +30187,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
-          values: "shown" | "other_person"
+          values: "shown" | "other_person" | "opened"
           read: {
             why: string | null
             holds: Array<{
@@ -30380,7 +30496,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
-        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "opened">
         title: string
         action: string
         account?: {
@@ -30551,7 +30667,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
-          values: "shown" | "other_person"
+          values: "shown" | "other_person" | "opened"
           read: {
             why: string | null
             holds: Array<{
@@ -30858,7 +30974,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
         values: "shown" | "not_yet" | "no_right" | "deleted"
-        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "opened">
         title: string
         action: string
         account?: {
@@ -31029,7 +31145,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
-          values: "shown" | "other_person"
+          values: "shown" | "other_person" | "opened"
           read: {
             why: string | null
             holds: Array<{
@@ -31393,7 +31509,7 @@ export interface ApiRoutes {
             count: number
           }> | null
           lookedBy: string | null
-          values: "shown" | "other_person"
+          values: "shown" | "other_person" | "opened"
           read: {
             why: string | null
             holds: Array<{
@@ -31460,7 +31576,7 @@ export interface ApiRoutes {
       id: string
       state: "open" | "answered" | "over" | "withdrawn"
       values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person" | "conversation"
-      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+      trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "opened">
       title: string
       text: string
       form: Record<string, unknown>
@@ -31645,7 +31761,7 @@ export interface ApiRoutes {
         id: string
         state: "open" | "answered" | "over" | "withdrawn"
         values: "shown" | "not_yet" | "no_right" | "deleted" | "other_person" | "conversation"
-        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job">
+        trueValues: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "link" | "date" | "time" | "age" | "device_number" | "town" | "country" | "region" | "organisation" | "job" | "opened">
         title: string
         text: string
         form: Record<string, unknown>
@@ -33696,6 +33812,10 @@ secrets.list ~/secrets boua
 .delete !~/secrets/{secret} a
 .history ~/secrets/{secret}/history ua
 .put_value +~/secrets/{secret}/value a
+.key ~/secrets/{secret}/key boua
+.make_key +~/secrets/{secret}/key a
+.add_old_key +~/secrets/{secret}/old-keys a
+.delete_old_key !~/secrets/{secret}/old-keys/{key} a
 .test +~/secrets/{secret}/test a
 .take +~/secrets/{secret}/take a
 .drop +~/secrets/{secret}/drop a

@@ -26,6 +26,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'sheet.made', v: 1, step: 'analyst', sheet: 1, version: 2, kind: 'chart', basedOn: 1, size: 2048, digest: 'digest-of-the-sheet' },
   { type: 'file.read', v: 1, file: 'file-1', pages: 2, words: 245, unsure: 1, unread: 1 },
   { type: 'file.read', v: 2, file: 'file-2', why: null, holds: [{ what: 'sheets', count: 4 }, { what: 'rows', count: 212 }], noticed: [{ code: 'hidden_sheets', count: 1 }], recognised: null },
+  { type: 'protect.used', v: 1, step: 'open', does: 'check', way: 'openpgp', keys: ['north-pgp.5f0c93ab12de7781'], count: null, file: 'file-1', valid: false, why: 'changed' },
   { type: 'file.rows', v: 1, step: 'lines', file: 'file-1', result: 'ordered', sheet: 'Order', rows: 212 },
   { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 17, was: 'Exarnple', now: 'Example' },
   { type: 'file.page_read', v: 1, file: 'file-1', page: 2, reader: 'main', model: 'eu-model example-vision-2', pieces: 7, unsure: 1, why: null, costUsd: '0.003' },

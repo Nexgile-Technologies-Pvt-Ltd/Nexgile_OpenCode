@@ -11,8 +11,8 @@ import { kindOfBytes, kindOfFile, plainType, TYPES } from '@nexgile/agent-spec/f
 import { isJsonName } from '@nexgile/agent-spec/own-tables'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
-import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
-import type { ContentKind, ContentOf, RunScope } from '../contracts/index.ts'
+import type { CaseFiles, FileOfCase, PicturesOfFile, RowsOfCase } from '../agent-step/index.ts'
+import { type ContentKind, type ContentOf, isHiddenFromAgents, type RunScope } from '../contracts/index.ts'
 import type { GivenTables, GivenTablesQuestion, ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, NO_FILES_HERE, NO_TABLE, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
 import { FileLost, FileParts } from '../files/index.ts'
@@ -60,12 +60,13 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     if (personal.length > 0) await this.deps.store.inArea(areaId, (tx) => noteFoundInFile(tx, id, personal), 'files.note_found')
   }
 
-  async read({ areaId, caseId, releaseDigest }: Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>, id: string, signal?: AbortSignal): Promise<FileOfCase | null> {
+  async read({ areaId, caseId, releaseDigest }: Pick<RunScope, 'areaId' | 'caseId'> & Partial<Pick<RunScope, 'releaseDigest'>>, id: string, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
     const { store, pictures } = this.deps
     const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
     if (found === null) return null
     const { ofRun, ofAnswer } = found
     const { name, type, told, runId, caseId: owner, reading } = (ofRun ?? ofAnswer)!
+    if (ofRun && isHiddenFromAgents(ofRun) && !forWork) return { name, kind: 'no_text', why: 'opened' }
     const isRead = pictures?.isOn(areaId) === true
     if (isRead && told === null) return { name, ...(await this.whole(found, { areaId, caseId: owner!, runId: runId!, reading }, { areaId, caseId, ...(releaseDigest && { release: releaseDigest }) }, signal)) }
     if (!isRead && (/\.doc$/i.test(name) || type === TYPES.doc)) return { name, kind: 'no_text', why: 'old_word' }
@@ -83,10 +84,16 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     return { name, ...asOfCase(read.kind === 'text' ? { ...read, parts } : read) }
   }
 
-  async rows({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead | null> {
-    const { store, pictures } = this.deps
+  async rows({ areaId, caseId }: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsOfCase | null> {
+    const { store } = this.deps
     const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
     if (found === null) return null
+    const read = await this.rowsIn(areaId, found, order, signal)
+    return found.ofRun?.opened ? { ...read, opened: found.ofRun.opened } : read
+  }
+
+  private async rowsIn(areaId: string, found: FileFound, order: RowsOrder, signal: AbortSignal | undefined): Promise<RowsRead> {
+    const { store, pictures } = this.deps
     // somebody has written the text of it for a try or a test, and there it is the same in every area
     const { name, type: said, told } = (found.ofRun ?? found.ofAnswer)!
     if (told === null && pictures?.isOn(areaId) !== true) return NO_FILES_HERE
