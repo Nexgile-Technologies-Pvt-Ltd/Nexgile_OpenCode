@@ -119,10 +119,12 @@ describe('a new connection', () => {
     const wrong: Array<[Parameters<typeof shop.body>[0], string]> = [
       [{ way: 'key' }, 'body.way'], [{ settings: { ...place, host: '' } }, 'body.settings.host'], [{ settings: { ...place, port: 70_000 } }, 'body.settings.port'], [{ settings: { ...place, sign_in: 'machine' } }, 'body.settings.sign_in'],
       [{ settings: { ...place, ca: 'no certificate' } }, 'body.settings.ca'], [{ settings: { ...place, most_seconds: 9_999 } }, 'body.settings.most_seconds'], [{ secret: {} }, 'body.secret.password'], [{ secret: { password: 'a', key: 'b' } }, 'body.secret.key'],
-      [{ relaySystemId: '0190a0a0-0000-7000-8000-000000000001' }, 'body.relaySystemId'], [{ system: 'sqlserver', way: 'password', settings: { ...place, sign_in: 'kerberos' } }, 'body.settings.sign_in'],
+      [{ system: 'sqlserver', way: 'password', settings: { ...place, sign_in: 'kerberos' } }, 'body.settings.sign_in'],
       [{ system: 'bigquery', way: 'key', settings: { project: 'acme-dev-1', location: 'EU' }, secret: { key: 'no JSON' } }, 'body.secret.key'],
     ]
     const before = (await x.call(x.P.admin, 'GET', x.at())).items.length
+    // a system behind a relay, while that part of the product is turned off here; relayed.integration.ts has the rest
+    expect(await make({ relaySystemId: '0190a0a0-0000-7000-8000-000000000001' })).toMatchObject({ status: 403, body: { error: { code: 'feature_disabled', details: { flag: 'cloud.private_network' } } } })
     for (const [over, path] of wrong) {
       const res = await make(over)
       expect([path, res.status, (detailsOf(res) as Array<{ path: string }> | undefined)?.[0]?.path], res.text).toEqual([path, 400, path])

@@ -21,7 +21,7 @@ import { ask, estimate } from './ask.ts'
 import { chooseAgain } from './catalogue.ts'
 import { beginCheck } from './check.ts'
 import { type DataEnv, dataEnv, SECRET_LABEL } from './env.ts'
-import { accountOf, goesToTheSame, type Place, placeFrom, secretFrom } from './place.ts'
+import { accountOf, goesToTheSame, type Place, placeBehind, placeFrom, secretFrom } from './place.ts'
 import * as store from './store.ts'
 import { connectionViews, entryView, questionView, tableView, type Viewer } from './views.ts'
 
@@ -114,19 +114,17 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
     'data.create': {
       ...manage,
       async handle(ctx, { params, body }) {
-        if (body.relaySystemId !== null) throw invalid('body.relaySystemId', 'is no database that a relay of this organisation calls')
-        const place = placeFrom({ system: body.system, way: body.way, settings: body.settings }, { mayBePlain })
-        const secret = secretFrom(place, body.secret)
         const id = Bun.randomUUIDv7()
         return namesOnce(body.name, () => inOrg(ctx, params.orgId, 'create', async (tx) => {
           await tx.named('data.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`data-connections:${tx.orgId}`}, 0))`
           if ((await store.countConnections(tx)) >= DATA_LIMITS.connections) throw new ApiError('limit_reached', `An organisation can connect at most ${DATA_LIMITS.connections} databases. Delete one that nobody needs.`, { details: { limit: 'data_connections', max: DATA_LIMITS.connections } })
           await nameIsFree(tx, body.name, null)
+          const { place, relay, secret = null } = await placeOf(ctx, tx, body, body.secret)
           await store.insertConnection(tx, {
-            id, name: body.name, about: body.about, ...place, account: accountOf(place, secret), secret: await sealed(tx, id, secret), relay: null, limits: { ...DATA_DEFAULTS, asksWithoutEstimate: false }, createdBy: person(ctx), at: now(),
+            id, name: body.name, about: body.about, ...place, account: secret === null ? null : accountOf(place, secret), secret: secret === null ? null : await sealed(tx, id, secret), relay, limits: { ...DATA_DEFAULTS, asksWithoutEstimate: false }, createdBy: person(ctx), at: now(),
           })
           await beginCheck(env, tx, id)
-          await noted(ctx, tx, 'data.connection_created', id, { connection: body.name, system: place.system, way: place.way, relay: false })
+          await noted(ctx, tx, 'data.connection_created', id, { connection: body.name, system: place.system, way: place.way, relay: relay !== null })
           return answer(ctx, tx, id)
         }))
       },
@@ -140,7 +138,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
           await store.lockConnection(tx, id)
           const row = await connectionOf(ctx, tx, id)
           if (row.version !== body.expectedVersion) throw conflict('version_conflict', { currentVersion: row.version })
-          const place = body.place ? await newPlace(tx, row, body.place) : null
+          const place = body.place ? await newPlace(ctx, tx, row, body.place) : null
           const people = body.audience?.of === 'people' ? await peopleWhoMay(tx, body.audience.people) : null
           const before = people && row.audience === 'people' ? ((await store.peopleOf(tx, [id])).get(id) ?? []).map((one) => one.id).sort() : []
           const next = {
@@ -272,19 +270,40 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
     return { items: rows.map((row) => questionView(row, true)), nextCursor: found.length > limit && last ? encodeCursor([last.at.toISOString(), last.id]) : null }
   }
 
-  /** Where it is from now on. The secret of before goes along only to the same machine. */
-  async function newPlace(tx: OrgTx, row: store.ConnectionRow, given: { way: Place['way']; settings: Place['settings']; relaySystemId: string | null; secret?: Record<string, string> | undefined }) {
-    if (given.relaySystemId !== null) throw invalid('body.place.relaySystemId', 'is no database that a relay of this organisation calls')
-    const before: Place = { system: row.system, way: row.way, settings: row.settings }
-    const place = placeFrom({ system: row.system, way: given.way, settings: given.settings }, { mayBePlain, at: 'body.place' })
-    const isMoved = place.way !== before.way || !isSame(Object.entries(place.settings).sort(), Object.entries(before.settings).sort())
-    if (!given.secret) {
-      if (!goesToTheSame(place, before) || row.secretSetAt === null) throw invalid('body.place.secret', 'is needed again, because it goes to another address now')
-      const said = accountOf({ ...place, settings: place.settings }, '{}')
-      return { way: place.way, settings: place.settings, account: said ?? row.account, relay: null, secret: undefined, isMoved, isNewSecret: false }
+  /**
+   * Where it is and how the account signs in, by what somebody typed. `secret`: null when the relay has it. Whoever chooses a system of a relay opens it for this
+   * database, so they need the right that opens it for workspaces.
+   */
+  async function placeOf(ctx: RequestContext, tx: OrgTx, { relaySystemId, ...given }: Place & { relaySystemId?: string | null | undefined }, typed: Record<string, string> | undefined, at = 'body') {
+    const { system, way, settings } = given
+    if (relaySystemId === null || relaySystemId === undefined) {
+      const place = placeFrom({ system, way, settings }, { mayBePlain, at })
+      return { place, relay: null, secret: typed && secretFrom(place, typed, at) }
     }
-    const secret = secretFrom(place, given.secret, 'body.place')
-    return { way: place.way, settings: place.settings, account: accountOf(place, secret), relay: null, secret: await sealed(tx, row.id, secret), isMoved, isNewSecret: true }
+    if (!memberAllows(ctx.org!.standing, 'org.update')) throw new AuthzRefusal('org.update', 'role', 'forbidden')
+    const of = await deps.relays.systems.forDatabase(tx, relaySystemId)
+    if (!of) throw invalid(`${at}.relaySystemId`, 'is no database that a relay of this organisation calls')
+    const place = placeBehind({ system, way, settings }, of, at)
+    const relay = { systemId: of.id, digest: of.digest }
+    if (!of.signsIn) return { place, relay, secret: typed && secretFrom(place, typed, at) }
+    if (typed && Object.values(typed).some((part) => part !== '')) throw invalid(`${at}.secret`, 'is not needed, because the relay signs in by itself')
+    return { place, relay, secret: null }
+  }
+
+  /** Where it is from now on. The secret of before goes along only to the same machine. */
+  async function newPlace(ctx: RequestContext, tx: OrgTx, row: store.ConnectionRow, given: { way: Place['way']; settings: Place['settings']; relaySystemId: string | null; secret?: Record<string, string> | undefined }) {
+    const before: Place = { system: row.system, way: row.way, settings: row.settings }
+    const { place, relay, secret } = await placeOf(ctx, tx, { system: row.system, way: given.way, settings: given.settings, relaySystemId: given.relaySystemId }, given.secret, 'body.place')
+    // another address behind the same name of the relay is another machine
+    const isSameWay = (relay?.systemId ?? null) === row.relaySystemId && (relay?.digest ?? null) === row.relayDigest
+    const isMoved = !isSameWay || place.way !== before.way || !isSame(Object.entries(place.settings).sort(), Object.entries(before.settings).sort())
+    const next = { way: place.way, settings: place.settings, relay, isMoved }
+    if (secret === null) return { ...next, account: null, secret: row.secretSetAt === null ? undefined : null, isNewSecret: false }
+    if (secret === undefined) {
+      if (!isSameWay || !goesToTheSame(place, before) || row.secretSetAt === null) throw invalid('body.place.secret', 'is needed again, because it goes to another address now')
+      return { ...next, account: accountOf({ ...place, settings: place.settings }, '{}') ?? row.account, secret: undefined, isNewSecret: false }
+    }
+    return { ...next, account: accountOf(place, secret), secret: await sealed(tx, row.id, secret), isNewSecret: true }
   }
 
   /** Those of the list who are here and may ask. One who is not is a mistake of whoever chose, and is said. */

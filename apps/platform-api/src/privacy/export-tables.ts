@@ -317,9 +317,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   relay_system_uses: {
-    columns: ['id', 'org_id', 'system_id', 'system_name', 'relay_name', 'workspace_id', 'workspace_name', 'person', 'hour', 'connections', 'requests', 'refused', 'bytes_up', 'bytes_down', 'first_at', 'last_at'],
+    columns: ['id', 'org_id', 'system_id', 'system_name', 'relay_name', 'workspace_id', 'data_connection_id', 'workspace_name', 'person', 'hour', 'connections', 'requests', 'refused', 'bytes_up', 'bytes_down', 'first_at', 'last_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_relay_system_uses')<Row>`
-      select id, org_id, system_id, system_name, relay_name, workspace_id, workspace_name, person, hour, connections, requests, refused, bytes_up, bytes_down, first_at, last_at
+      select id, org_id, system_id, system_name, relay_name, workspace_id, data_connection_id, workspace_name, person, hour, connections, requests, refused, bytes_up, bytes_down, first_at, last_at
       from relay_system_uses where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },

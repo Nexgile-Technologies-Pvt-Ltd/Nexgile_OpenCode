@@ -8689,13 +8689,27 @@
                                   },
                                   "isGone": {
                                     "type": "boolean"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "https",
+                                      "http",
+                                      "postgres",
+                                      "tcp"
+                                    ]
+                                  },
+                                  "signsIn": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
                                   "systemId",
                                   "name",
                                   "isChanged",
-                                  "isGone"
+                                  "isGone",
+                                  "kind",
+                                  "signsIn"
                                 ],
                                 "additionalProperties": false
                               },
@@ -9384,13 +9398,27 @@
                                 },
                                 "isGone": {
                                   "type": "boolean"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "https",
+                                    "http",
+                                    "postgres",
+                                    "tcp"
+                                  ]
+                                },
+                                "signsIn": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "systemId",
                                 "name",
                                 "isChanged",
-                                "isGone"
+                                "isGone",
+                                "kind",
+                                "signsIn"
                               ],
                               "additionalProperties": false
                             },

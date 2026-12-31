@@ -12,6 +12,13 @@ export function stateOf({ isPaused, provenAt, proof, seen }: Pick<store.Connecti
   return seen.schemas.length === 0 && seen.tables.length === 0 ? 'choose' : 'ready'
 }
 
+/** Behind a relay: what is there now, beside what was chosen. */
+function relayView({ relaySystemId, relayDigest }: store.ConnectionRow, known: ReadonlyMap<string, store.RelayOf>): DataConnection['relay'] {
+  if (relaySystemId === null) return null
+  const of = known.get(relaySystemId)
+  return { systemId: relaySystemId, name: of?.name ?? null, isChanged: of !== undefined && of.digest !== relayDigest, isGone: of?.isGone ?? true, kind: of?.kind ?? 'tcp', signsIn: of?.signsIn ?? false }
+}
+
 export interface Viewer extends store.Asker {
   /** A person, who can ask. A program of the organisation only reads. */
   isPerson: boolean
@@ -21,8 +28,10 @@ export async function connectionViews(tx: OrgTx, rows: readonly store.Connection
   const ids = rows.map(({ id }) => id)
   const people = manages ? await store.peopleOf(tx, ids) : new Map<string, Array<{ id: string; name: string | null }>>()
   const today = userId === null ? new Map<string, { bytes: number }>() : await store.readToday(tx, ids, userId, at)
-  return rows.map((row) => ({
-    id: row.id, name: row.name, about: row.about, system: row.system, state: stateOf(row), account: manages ? row.account : null, settings: manages ? { ...row.settings, sign_in: row.way } : null, relay: null,
+  const relays = await store.relaysOf(tx, rows.flatMap(({ relaySystemId }) => relaySystemId ?? []))
+  return rows.map((row) => ({ row, relay: relayView(row, relays) })).map(({ row, relay }) => ({
+    id: row.id, name: row.name, about: row.about, system: row.system, state: !row.isPaused && (relay?.isChanged || relay?.isGone) ? 'failing' : stateOf(row), account: manages ? row.account : null, settings: manages ? { ...row.settings, sign_in: row.way } : null,
+    relay: manages ? relay : null,
     isChecking: row.checkId !== null, secretSetAt: manages ? (row.secretSetAt?.toISOString() ?? null) : null,
     // who asks sees that it was shown, and not what the server said about its address and its account
     proof: row.proof && (manages ? row.proof : { ...row.proof, version: null, warnings: [], steps: row.proof.steps.map((step) => ({ ...step, message: '' })) }),

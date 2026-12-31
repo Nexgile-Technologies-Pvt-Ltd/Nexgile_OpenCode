@@ -34,6 +34,27 @@ something? For the last one the platform looks at the rights of the account, and
 change one table is refused, and the check says which table it is. The check is done again every day, and before the first question on each new connection to
 the database the rights are looked at again.
 
+### A database inside your network
+
+A database that only your own network reaches is called by your relay, a small program there that only calls out. The guide
+[Let workspaces use systems in your own network](inner-systems.md) says how to run one and how to name a system in its file. Then choose under
+**How Nexgile reaches it** the way **Through a relay in your network**, and the database. The choice is there while systems in the network
+(`cloud.private_network`) are turned on, for whoever may change the network access as well.
+
+| In the relay's file | What it is | Who signs in |
+|---|---|---|
+| `postgres://` | a PostgreSQL | The relay, with the account in its file. The platform never gets the password. The account has to be one that can only read: that is checked as everywhere. |
+| `tcp://` | any of the kinds above | The platform, with the account that you enter. The connection is encrypted from the platform to the database, and the relay sees no word of it. |
+| `https://` | Snowflake, BigQuery or Databricks behind a web address of your own | The platform, with the account that you enter. The relay opens the requests, looks at the paths that its file lets through, and sends them on. |
+
+- Choosing a system here opens it for this one database. No workspace gets to it by that, and whom it is open for under **Network access** stays as it was.
+- When a system has several names in the relay's file, choose the one that the certificate of the server has.
+- When the address, the name or the port changes in the relay's file, the database is closed until somebody looks at it and saves the connection again. When the
+  file does not name it any more, nobody can ask it until it is back.
+- The page **Network access** says which databases go through which system, and its record has how often and how much, hour by hour. Who asked what stands in the
+  record of the connection.
+- An account that signs in at another address, such as an OAuth server, is called by the platform itself. That address has to be open for the platform.
+
 ## What may be seen
 
 Choose whole schemas or single tables. A schema shows its tables of tomorrow too. A table that is not chosen is not there for a chat: its name is not
@@ -106,7 +127,9 @@ record is kept for 180 days. In the [audit log](audit-log.md) stand the connecti
 |---|---|
 | The account can change something | Take the right away that the check names, then **Check now**. |
 | The certificate is not trusted | Enter the certificate of the authority that signed it. |
-| The database cannot be reached | It has to be open for the addresses of the platform. A database inside your network that is open to nobody cannot be asked yet. |
+| The database cannot be reached | It has to be open for the addresses of the platform, or [a relay in your network](#a-database-inside-your-network) calls it. |
+| The relay does not name it any more, or has another address for it | Look at the relay's file with whoever looks after it. Then open **Change**, choose the database again and save. |
+| The relay may not call it | Its address is missing under `"hosts"` in the relay's file. |
 | The question would read more than the limit | Ask for fewer days or fewer columns, or raise the limit of the connection. |
 | Nobody has shown yet that the account can only read | The last check failed. Open the connection to see its step. |
 

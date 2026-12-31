@@ -160,7 +160,7 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       </>
     )
   }
-  const { name, about, state, catalogue } = connection
+  const { name, about, state, catalogue, relay } = connection
   const isPaused = state === 'paused'
   return (
     <>
@@ -182,6 +182,7 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       </div>
       <Refused error={error} />
       {isPaused && <Notice tone="info">{t('web.data.one.isPaused')}</Notice>}
+      {!isPaused && relay && (relay.isGone || relay.isChanged) && <div data-relay-now={relay.isGone ? 'gone' : 'changed'}><Notice>{t(relay.isGone ? 'web.data.relay.isGone' : 'web.data.relay.isChanged')}</Notice></div>}
       {manages && state === 'choose' && catalogue && <Notice tone="info">{t('web.data.one.chooseNow')}</Notice>}
       <SettingsCard id="data-facts" title={t('web.data.one.title')} icon={Database}><Facts connection={connection} /></SettingsCard>
       {manages && <CheckCard connection={connection} onCheck={async () => read.put((await platform.call('data.check', { params })).connection)} />}

@@ -4517,7 +4517,9 @@ the relay, one system at a time.
   asked about every 20 seconds, and at once when something changed (`relay_systems`, `workspace_access`).
 - **Two processes** (`crossing.ts`): the relay's line can come to another process than the runner's. It is told so and tries again, and the third
   time what both say goes through `relay_tunnel_parts`, encrypted with the organisation's key.
-- **The record** (`relay_system_uses`): one row an hour for each person, workspace and system. `relay/jobs.ts` deletes it after 90 days.
+- **Databases that chats ask** (WIS-4, `data-connections/relayed.ts`): this service is the program then. `dial()` of `tunnels.ts` gives it the end of a tunnel in its own process, without
+  the relay's listener for workspaces. A system is open for a connection when the digest that was chosen is the one of now; `relay_system_openings` has nothing to do with it.
+- **The record** (`relay_system_uses`): one row an hour for each person, workspace and system, or for each database that chats ask and system. `relay/jobs.ts` deletes it after 90 days.
 
 Rollout flag `cloud.private_network` (off; [kill switches](../../docs/runbooks/kill-switches.md#cloudprivate_network)), with `specs.knowledge_relay` and
 `specs.knowledge_connections`. Audit: `network.system_access_changed`. Metrics: `relay_tunnels_total`, `relay_tunnels_open`,

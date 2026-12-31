@@ -3,7 +3,7 @@
  * (migration 0674_data_connections.sql says what the rows mean). A connection is locked before its tables, and a question is written alone.
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataSettings, DataShown, DataSystem, DataTableName, DataWay } from '@nexgile/platform-client'
+import type { DataHidden, DataLimits, DataPrice, DataProof, DataQuestionState, DataReason, DataSettings, DataShown, DataSystem, DataTableName, DataWay, RelaySystemKind } from '@nexgile/platform-client'
 import { memberMay } from '../authz/own-roles.ts'
 import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
@@ -87,6 +87,20 @@ export async function connectionsFor(tx: OrgTx, asker: Asker): Promise<Connectio
 export async function connectionFor(tx: OrgTx, id: string, asker: Asker): Promise<ConnectionRow | null> {
   const [row] = await tx.named('data.get')<ConnectionRow>`select ${columns(tx)}, ${counts(tx)} from data_connections c where c.org_id = ${tx.orgId} and c.id = ${id} and ${isOpenFor(tx, asker)}`
   return row ? { ...row } : null
+}
+export interface RelayOf {
+  name: string
+  digest: string
+  isGone: boolean
+  kind: RelaySystemKind
+  signsIn: boolean
+}
+/** What the relays say now of the systems that databases are behind. One that is not in it, no relay knows any more. */
+export async function relaysOf(tx: OrgTx, systemIds: readonly string[]): Promise<Map<string, RelayOf>> {
+  if (systemIds.length === 0) return new Map()
+  const rows = await tx.named('data.relays')<RelayOf & { id: string }>`
+    select id, name, digest, gone_at is not null as "isGone", kind, signs_in as "signsIn" from relay_systems where org_id = ${tx.orgId} and id = any(${textArray(systemIds)}::uuid[])`
+  return new Map(rows.map(({ id, ...of }) => [id, of]))
 }
 const LOOKED_AFTER: Asker = { userId: null, manages: true }
 export const connectionById = (tx: OrgTx, id: string): Promise<ConnectionRow | null> => connectionFor(tx, id, LOOKED_AFTER)

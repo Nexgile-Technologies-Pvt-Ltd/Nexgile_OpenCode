@@ -2322,6 +2322,9 @@ The base tables:
   workspaces and for whom it is open (`relay_systems`, `relay_system_openings`, and `systems_authority` and `systems_told_at` at `relays`), the
   connections that are open now (`relay_tunnels`), what they say while their two ends came to two instances (`relay_tunnel_parts`, encrypted and
   without a log), and who used which system how much, by the hour (`relay_system_uses`, kept for 90 days). Expand only.
+- `0697_databases_behind_relays.sql` (WIS-4, [databases inside your network](data-connections.md#a-database-inside-your-network)) lets a connection to such a system be
+  this service's own, for a database that chats ask: `relay_tunnels` and `relay_system_uses` get `data_connection_id`, and exactly one of it and `workspace_id` is set.
+  `0698_databases_behind_relays_indexes.sql` builds two indexes while people write. Expand only: the release before this one makes only rows of workspaces.
 - `0633_meeting_cases.sql` (SOU-4, [knowledge.md](../specs/knowledge.md#what-a-decision-needs)) adds `spec_meeting_questions`, what a decision of a meeting leaves open
   and nobody said there, with its possible answers and the one that somebody gave, under the rules of `spec_meeting_points` (`0498`). A criterion that a decision
   needs besides is a point below it (`decision_id`) with the case that it answers and the question whose answer it is; of a decision `spec_meeting_points` holds which

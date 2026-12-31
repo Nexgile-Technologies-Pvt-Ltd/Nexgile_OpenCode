@@ -62,7 +62,7 @@ export const listOf = (names: readonly string[]): string => formatList(names)
 
 /** Fields whose words about a mistake are their own (`web.data.wrong.<name>`). */
 const WRONG: ReadonlySet<string> = new Set([
-  'host', 'port', 'ca', 'project', 'location', 'warehouse_id', 'account', 'token_url', 'sign_in_url', 'tenant', 'region', 'cluster', 'workgroup', 'role', 'key', 'private_key', 'certificate', 'access_key_id', 'secret_access_key',
+  'relaySystemId', 'host', 'port', 'ca', 'project', 'location', 'warehouse_id', 'account', 'token_url', 'sign_in_url', 'tenant', 'region', 'cluster', 'workgroup', 'role', 'key', 'private_key', 'certificate', 'access_key_id', 'secret_access_key',
 ])
 export const wrongKey = (field: string): string => (WRONG.has(field) ? `web.data.wrong.${field}` : 'web.data.wrong.other')
 

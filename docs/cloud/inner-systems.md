@@ -101,6 +101,9 @@ leave the relay.
 An Owner or Admin opens **Settings**, **Network access**. Each system stands there under **Systems in your network**, closed. **Open** asks for whom.
 Commands in those workspaces reach it within seconds.
 
+A database can also be asked by chats, without any workspace that reaches it: whoever connects databases chooses it under **Settings**, **Databases**
+([a database inside your network](data-connections.md#a-database-inside-your-network)). It is open for that one connection then, and **Network access** shows its name.
+
 ## In a workspace: for the people who write programs
 
 Once a system is open, a command calls it by the name in the relay's file, as on a computer in the company: `npm install --registry
@@ -144,7 +147,7 @@ A command gets a sentence that says what is wrong, within seconds: in the answer
 Any one of these is enough:
 
 - **One system:** an Owner or Admin closes it in Nexgile, or you take it out of the file and start the relay again. Connections that are
-  open end within 20 seconds.
+  open end within 20 seconds. A database that chats ask is paused or deleted under **Settings**, **Databases**.
 - **Everything:** stop the relay.
 
 ## For your firewall and your logs
@@ -153,5 +156,5 @@ Any one of these is enough:
 - From the internet: nothing. From the relay to the internet: HTTPS on port 443 to the address of Nexgile, one connection more for each connection
   of a program. An HTTP proxy between has to let WebSockets through (`wss://`).
 - The relay's log has one line for each connection when it is over (`system.used`), one an hour while it lasts (`system.in_use`), and one for each
-  that was turned down (`system.refused`): the word of the system, the ids of the workspace and the person at Nexgile, how many requests and
-  bytes, and for how long.
+  that was turned down (`system.refused`): the word of the system, the ids of the workspace and the person at Nexgile (or the name of the database that a chat asked),
+  how many requests and bytes, and for how long.

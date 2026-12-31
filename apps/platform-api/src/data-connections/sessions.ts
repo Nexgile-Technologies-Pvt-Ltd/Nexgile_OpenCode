@@ -6,6 +6,7 @@ import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, refusa
 import type { DataLimits } from '@nexgile/platform-client'
 import { type LineRules, lineOf } from './line.ts'
 import { type Place, settingsOf, withLimits } from './place.ts'
+import { type Dial, RELAY_ACCOUNT, type Relayed, relayedLine } from './relayed.ts'
 
 /** What one connection is, for a question. */
 export interface OpenPlace {
@@ -17,6 +18,8 @@ export interface OpenPlace {
   limits: Pick<DataLimits, 'seconds' | 'bytes'>
   /** Read out of the database of the platform when somebody signs in, and kept nowhere. */
   secret(): Promise<string>
+  /** It is in the network of a company, and their relay calls it: what that one says of it now. Rejects with a `SqlFailure` when it is not what somebody chose. Null: it is called from here. */
+  relayed: (() => Promise<Relayed>) | null
 }
 
 /** Questions of one connection at the same time, in one process of the platform. */
@@ -51,13 +54,28 @@ export class DataSessions {
   constructor(
     private readonly rules: LineRules,
     private readonly now: () => number,
+    private readonly dial: Dial,
   ) {}
 
-  private around(orgId: string, settings: SqlSettings): Around {
-    return { ...lineOf(this.rules, { isPlain: settings.tls === 'off' }), now: () => new Date(this.now()), kept: new Map(), area: orgId }
+  private around({ orgId, id, relayed }: OpenPlace, settings: SqlSettings): Around {
+    const { host, port } = settings as { host?: string; port?: number }
+    const line = lineOf(this.rules, { isPlain: settings.tls === 'off' && relayed === null })
+    // behind a relay both stand there always (handlers.ts), and at the ones of the web the port has no place in the settings
+    const way = relayed === null ? line : relayedLine(this.dial, { orgId, dataConnectionId: id }, { host: host!, port: port ?? 443 }, line)
+    return { ...way, now: () => new Date(this.now()), kept: new Map(), area: orgId }
   }
 
-  private of({ orgId, id, place, placeVersion, limits, secret }: OpenPlace): Kept {
+  /** Where it is and how the account signs in, read anew for each sign-in. */
+  private async signIn({ place, relayed, secret }: OpenPlace): Promise<{ settings: SqlSettings; text: string }> {
+    const by = await relayed?.()
+    if (by?.signsIn) return { settings: settingsOf({ ...place, settings: { ...place.settings, user: RELAY_ACCOUNT.user, ...(by.authority !== null && { ca: by.authority }) } }), text: RELAY_ACCOUNT.password }
+    const text = await secret()
+    if (by && text === '') throw new SqlFailure('refused', 'no_login', 'The relay does not sign in to this database by itself any more. Enter an account for it.', false)
+    return { settings: settingsOf(by?.authority ? { ...place, settings: { ...place.settings, ca: by.authority } } : place), text }
+  }
+
+  private of(open: OpenPlace): Kept {
+    const { orgId, id, placeVersion, limits } = open
     const at = this.now()
     for (const [key, { usedAt, pool }] of this.kept) if (at - usedAt > UNUSED_MS) this.kept.delete(key) && pool.close()
     const key = `${orgId}/${id}`
@@ -65,15 +83,16 @@ export class DataSessions {
     const before = this.kept.get(key)
     if (before?.version === version) return Object.assign(before, { usedAt: at })
     before?.pool.close()
-    const settings = withLimits(settingsOf(place), limits)
-    const around = this.around(orgId, settings)
+    let around: Around | null = null
     const kept: Kept = {
       version, usedAt: at, secrets: [],
       pool: new SessionPool(AT_ONCE, async (signal) => {
-        const text = await secret()
+        const { settings: found, text } = await this.signIn(open)
+        const settings = withLimits(found, limits)
         const parts = secretOf(settings, text)
         kept.secrets = secretsIn(text, parts)
         const system = systemOf(settings)
+        around ??= this.around(open, settings)
         const session = await system.open(forIt(settings), parts, signal, around)
         try {
           // a right that somebody gave the account since the last check is seen here, before the first question
@@ -142,11 +161,10 @@ export class DataSessions {
   }
 
   /** The check: the way there, the certificate, the account, and that it can only read. With a connection of its own. */
-  async test({ orgId, place, secret }: OpenPlace) {
-    const settings = settingsOf(place)
-    const text = await secret()
+  async test(open: OpenPlace) {
+    const { settings, text } = await this.signIn(open)
     const parts = secretOf(settings, text)
-    const found = await testWith(systemOf(settings) as never, settings, parts, this.around(orgId, settings))
+    const found = await testWith(systemOf(settings) as never, settings, parts, this.around(open, settings))
     const secrets = secretsIn(text, parts)
     return { ...found, warnings: found.warnings.map((line) => withoutSecrets(line, secrets)), steps: found.steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
   }

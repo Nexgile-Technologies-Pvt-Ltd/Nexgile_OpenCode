@@ -19,7 +19,7 @@ import { useLoaded } from '../components/use-loaded'
 import { useSettled } from '../components/use-settled'
 import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
-import { accessProblem, bodyOf, choiceOf, found, isSame, isUnfinished, isWeb, otherNames, problemKey, toggled, type Choice, type Named } from './private-network-model'
+import { accessProblem, bodyOf, choiceOf, databaseNames, found, isSame, isUnfinished, isWeb, otherNames, problemKey, toggled, type Choice, type Named } from './private-network-model'
 
 const WORKSPACE_PAGES_MAX = 10
 /** So many of each are listed at once; the search finds the others. */
@@ -180,6 +180,7 @@ export function SystemAccessDialog({ orgId, system: given, onClose, onSaved, onC
     >
       {system.problem && <Notice>{t(problemKey(system.problem))}</Notice>}
       {system.access.changed && <Notice tone="info">{t('web.settings.systems.changedHelp')}</Notice>}
+      {system.databases.length > 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-system-databases-help="">{t('web.settings.systems.databasesHelp', { names: databaseNames(system, t, locale) })}</p>}
       <div className="@container flex min-w-0 flex-col gap-3">
         <h3 id={`${id}-who`} className="text-label-sm font-medium">{t('web.settings.systems.who')}</h3>
         <ChoiceCards<OpenFor>
