@@ -38,7 +38,7 @@ const REQUIREMENTS = [
 const DESIGN = '# Design Document: Baskets\n\n## Overview\n\nThe basket sweeper runs every night at two.\n'
 
 /** An access or a refresh token of platform-api's (`TOKEN_PREFIXES`): the words of a test that looks for one are none. */
-const ACCESS = 'ng(at|rt)_[A-Za-z0-9_-]{20,}'
+const ACCESS = '\\bng(at|rt)_[A-Za-z0-9_-]{20,}'
 /** What a program of the repository could look at: its own environment, every process it sees, and every file it may read. */
 const LOOK_AROUND = [
   `echo "environment $(env | grep -cE '${ACCESS}')"`,

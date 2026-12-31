@@ -226,6 +226,20 @@ export const FEWER_KEYS = { plan: 'specs.recovery.atOnce.plan', organisation: 's
 export const lastStopped = (areas: readonly RecoveryArea[]): RecoveryArea | null =>
   areas.reduce<RecoveryArea | null>((last, area) => (area.lastError === 'turn_failed' && (area.startedAt ?? '') >= (last?.startedAt ?? '') ? area : last), null)
 
+/** Pauses that come from how the agents' work ended. */
+const PAUSES_OF_WORK: ReadonlySet<string | null> = new Set(['agent_unavailable', 'failures'])
+
+/**
+ * The work of a run that ended without a reason of its own, for `JobTrouble`: of an area, or of the reading before there is one. Of that only the
+ * run says that it failed, so what the provider said since the run began may be why. Null: nothing of the kind.
+ */
+export function endedWithoutReason(run: Pick<RecoveryRun, 'state' | 'pause' | 'createdAt' | 'restsUntil'>, areas: readonly RecoveryArea[]): { errorCode: string | null; at: string | null } | null {
+  const area = lastStopped(areas)
+  if (area) return { errorCode: area.lastError, at: area.startedAt }
+  if (areas.length > 0) return null
+  return run.restsUntil !== undefined || (run.state === 'paused' && PAUSES_OF_WORK.has(run.pause)) ? { errorCode: null, at: run.createdAt } : null
+}
+
 /** What the commit of an area says: that its files were read there, or only that they were counted for the plan. */
 export const commitKey = (area: Pick<RecoveryArea, 'startedAt'>) => (area.startedAt ? 'specs.recovery.area.commit' : 'specs.recovery.area.planned')
 

@@ -677,7 +677,8 @@ test.describe('drift on push with runner containers', () => {
     const seen: { listed?: string; index?: string; changes?: string; reported: string[] } = { reported: [] }
     const model = await scriptedModel(body => {
       const all = JSON.stringify(body?.messages ?? [])
-      if (!all.includes('This message comes from the automation \\"Detect code drift\\"')) return undefined
+      // the line of today has a name of its own; a list of before has the entry's
+      if (!/This message comes from the automation \\"(?:Compare code and documents|Detect code drift)\\"/.test(all)) return undefined
       turns.all++
       const list = offeredToolName(body, /list_linked_documents$/)
       const report = offeredToolName(body, /report_difference$/)

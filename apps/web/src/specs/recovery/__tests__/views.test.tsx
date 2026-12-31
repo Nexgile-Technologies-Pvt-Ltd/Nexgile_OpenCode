@@ -86,6 +86,14 @@ describe('where a run is', () => {
     expect(said({ areas: { ...areas, failed: 0 }, restsUntil, allowed: ['plan'] })).toBe(rests)
   })
 
+  test('before there is a tree it says what the reading waits for, and what is being done otherwise', () => {
+    const [areas, restsUntil] = [{ waiting: 0, running: 0, done: 0, failed: 0, left_out: 0 }, '2026-12-31T08:01:42.000Z']
+    const reading = { state: 'reading' as const, way: 'tree' as const, areas, reading: { step: 'parts' as const, parts: 2, read: 0 } }
+    expect(said({ ...reading, restsUntil })).toBe(en('specs.recovery.now.rests', { time: formatDateTime(restsUntil) }))
+    expect(said({ ...reading, noMachine: true })).toBe(en('specs.recovery.now.noMachine'))
+    expect(said(reading)).toContain(en('specs.recovery.now.reading'))
+  })
+
   test('a paused run with a tree speaks of helpers, and one without of areas', () => {
     const areas = { waiting: 2, running: 1, done: 3, failed: 0, left_out: 0 }
     expect(said({ state: 'paused', pause: 'person', way: 'tree', areas })).toMatch(/1 helper still finishes what it began\.$/)

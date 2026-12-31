@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument, type RecoveryRun } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, stopWords, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createdHere, createDocuments, createProblem, documentKey, endedWithoutReason, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, stopWords, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -274,4 +274,18 @@ test('of the areas whose agent stopped for no reason of its own, the last one', 
   expect(lastStopped([early, late, stopped(3, '09'), stopped(4, '11', 'cost_limit'), stopped(5, null, null)])).toBe(late)
   expect(lastStopped([stopped(1, null)])?.position).toBe(1)
   expect([lastStopped([]), lastStopped([area(1), stopped(4, '11', 'timeout')])]).toEqual([null, null])
+})
+
+test('what the provider said may be why an area stopped, or why the reading before the areas did', () => {
+  const failed = area(1, { lastError: 'turn_failed', startedAt: '2026-12-20T09:00:00.000Z' })
+  const away = run({ state: 'paused', pause: 'agent_unavailable' })
+  const ofRun = { errorCode: null, at: away.createdAt }
+  expect(endedWithoutReason(run(), [failed])).toEqual({ errorCode: 'turn_failed', at: failed.startedAt })
+  expect(endedWithoutReason(away, [failed])).toEqual({ errorCode: 'turn_failed', at: failed.startedAt })
+  expect(endedWithoutReason(away, [])).toEqual(ofRun)
+  expect(endedWithoutReason(run({ state: 'paused', pause: 'failures' }), [])).toEqual(ofRun)
+  expect(endedWithoutReason(run({ state: 'reading', restsUntil: '2026-12-20T09:01:00.000Z' }), [])).toEqual(ofRun)
+  // a person paused it, its money is used up, it works, or its areas say something else: that is reason enough
+  for (const other of [run({ state: 'paused', pause: 'person' }), run({ state: 'paused', pause: 'budget' }), run(), run({ state: 'reading' })]) expect(endedWithoutReason(other, [])).toBeNull()
+  expect(endedWithoutReason(away, [area(1, { lastError: 'timeout' })])).toBeNull()
 })

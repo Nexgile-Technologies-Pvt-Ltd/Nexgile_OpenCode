@@ -750,7 +750,9 @@ run looks again after a minute, then after two, at the latest every ten, and no 
 [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) instead and begins as soon as a workspace is free. Questions of people go in between two parts.
 
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on; tries that worked at the same time
-count once. While nobody works because of that, the page says until when. **Try again** beside a part that did not finish ends the wait at once. When the service is
+count once. While nobody works because of that, the page says until when, also while the agents still read for the tree. If the provider of the AI
+connection reported a problem since then, such as an account without credit, an Owner or Admin reads that below it, with the way to the settings.
+**Try again** beside a part that did not finish ends the wait at once. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
 (3 minutes). Where all pages of an area were proposed by then, it is done, and no agent is asked again.
 
