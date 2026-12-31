@@ -17,6 +17,8 @@ async function offers({ read, make, change, choices, pick, part, name, day }: He
     await change('change-line-item', { lineItem, taxRate })
     await read('read-line-item', { lineItem }, { has: { taxRate } })
     await read('find-line-items', { deal }, { has: has('lineItem', lineItem) })
+    // an account without a tax rate has only lines like this one
+    await make('make-line-item', { deal, product, name: name('a line without a tax'), quantity: '1', price: '20.00' })
   })
   await part(async () => {
     const templates = await read('list-quote-templates', {})
@@ -25,7 +27,7 @@ async function offers({ read, make, change, choices, pick, part, name, day }: He
     // whoever only clicks signs nothing, so nobody has to be named for it
     const { quote } = await make('make-quote-for-deal', { deal, title: name('a quote'), expiresOn: day(30), contacts: [contact], company, acceptedBy: 'clickwrap', ...(first && { template: first.template }) })
     await change('change-quote', { quote, comments: name('changed') })
-    await read('read-quote', { quote }, { has: { deal, state: 'draft', lines: (all: any[]) => all.length === 1, net: (net: string) => Number(net) === 180, people: has('contact', contact) } })
+    await read('read-quote', { quote }, { has: { deal, state: 'draft', lines: (all: any[]) => all.length === 2, net: (net: string) => Number(net) === 200, people: has('contact', contact) } })
     await change('share-quote', { quote })
     await read('read-quote', { quote }, { has: { state: 'shared', link: (link: string) => link.startsWith('https://') } })
     await change('take-quote-back', { quote })

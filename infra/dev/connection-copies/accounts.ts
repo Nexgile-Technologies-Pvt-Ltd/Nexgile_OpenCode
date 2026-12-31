@@ -42,6 +42,8 @@ export interface CopySignIn {
   finds?(apps: Apps): Promise<Record<string, string>>
   /** What a person does over there when the check asks them to. */
   person?(apps: Apps, does: PersonDoes): Promise<unknown>
+  /** When the check begins. Else on a working day at eleven, as `START` of the tests says. */
+  at?: string
   /** What the copy is called in `apps.state`, when it is not the name of the system. */
   service?: string
 }
@@ -84,6 +86,11 @@ const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words
 
 /** Without one, nobody can make a row from a template. */
 const usualTask = (apps: Apps): Promise<unknown> => apps.do('notion', 'template', { title: 'A usual task', database: 'Tasks', text: '- [ ] Write down what is wrong' })
+
+const INSTANTLY: CopySignIn = {
+  secret: instantlyKey('fabrikam'), given: { sender: 'mia@fabrikam-lamps.test', reader: 'reader@elsewhere.test', credit: 'yes' },
+  person: async (apps, does) => { const name = `${markOf(does)} a campaign`; await apps.do('instantly', 'let_it_send', { campaign: name }); await apps.do('instantly', 'answer_comes', { campaign: name, from: 'reader@elsewhere.test', text: 'Here is an answer.' }) },
+}
 
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
   asana: { secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' } },
@@ -189,10 +196,9 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     secret: instagramToken('mia'), sign_in: { area: { client_id: DEV_INSTAGRAM.clientId } }, finds: async (apps) => ({ picture: `${apps.at('www.instagram.com')}/made-up/picture.jpg` }),
     person: (apps, does) => (does.link!.includes('ig.me') ? apps.do('instagram', 'message', { text: markOf(does), as: 'una' }) : apps.do('instagram', 'comment', { post: does.link, text: markOf(does), as: 'una' })),
   },
-  instantly: {
-    secret: instantlyKey('fabrikam'), given: { sender: 'mia@fabrikam-lamps.test', reader: 'reader@elsewhere.test', credit: 'yes' },
-    person: async (apps, does) => { const name = `${markOf(does)} a campaign`; await apps.do('instantly', 'let_it_send', { campaign: name }); await apps.do('instantly', 'answer_comes', { campaign: name, from: 'reader@elsewhere.test', text: 'Here is an answer.' }) },
-  },
+  instantly: INSTANTLY,
+  // a campaign that waits for the morning says why it does not send
+  'instantly-at-night': { ...INSTANTLY, system: 'instantly', at: '2027-03-31T22:00:00Z' },
   'google-workspace': { service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, given: { colleague: 'editor@acme.test' }, token: (apps) => googleOf(() => apps).asPerson('mia', 'openid', 'userinfo.email', ...Object.keys(APPS['google-workspace']!.rights)) },
   'google-workspace-program': {
     system: 'google-workspace', service: 'google', secret: '', sign_in: { service_account: { acts_for: ['member@acme.test'] } }, given: { colleague: 'editor@acme.test', mailbox: 'member@acme.test' },

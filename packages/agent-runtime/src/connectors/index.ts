@@ -91,7 +91,7 @@ export interface ConnectorsParts {
 }
 
 /** What a check needs of the connector of the catalogue (RDY-3). */
-export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'hears' | 'took'> {
+export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'own' | 'hears' | 'took'> {
   /** `digestOf` the connection for which somebody wanted the check. Leads it somewhere else by now, nothing goes there. */
   of: string
   /**
@@ -267,7 +267,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
   // a check goes beside the other calls to the same system, and all of them together keep its limits
   const ofApps = { gates: new Map(), now, dayLimits, paces: storedPaces(store) }
   const app = createAppConnector({ ...ofApps, connectionOf: connectionsOf('app'), fetch, eventsOf })
-  const ofCheck = ({ app: description, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
+  const ofCheck = ({ app: description, own, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
     const theSame = connectionsOf('app', (row) => {
       if (digestOf(row) !== of) throw new CallFailure('not_sent', CHANGED_SINCE, `Somebody has changed the connection "${row.name}" since the check began.`)
     })
@@ -275,8 +275,10 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       ...ofApps, hears, apps: { [description.id]: description }, fetch: timed(fetch ?? globalThis.fetch, now ?? (() => new Date()), took),
       async connectionOf(areaId, name, forPerson) {
         const connection = await theSame(areaId, name, forPerson)
-        if (!connection || !takesAway) return connection
-        return { ...connection, settings: { ...connection.settings, actions: Object.keys(description.actions), only: takesAway() } }
+        if (!connection) return null
+        const { settings } = connection
+        if (takesAway) return { ...connection, settings: { ...settings, actions: Object.keys(description.actions), only: takesAway() } }
+        return Array.isArray(settings.actions) ? { ...connection, settings: { ...settings, actions: [...settings.actions, ...own] } } : connection
       },
     })
   }
