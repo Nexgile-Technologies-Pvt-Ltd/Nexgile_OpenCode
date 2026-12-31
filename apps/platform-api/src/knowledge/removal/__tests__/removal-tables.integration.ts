@@ -585,7 +585,7 @@ describe('what the report reads', () => {
     recovery_areas: 'repository_name name paths state commit_sha last_error words branch page page_key page_name',
       // `models` and `away`: the names of models and connections
     recovery_runs: 'state pause error repositories kind model_word way report models away',
-    recovery_report_lines: 'same_key costs weighed_by choice',
+    recovery_report_lines: 'same_key same_as costs weighed_by choice',
     // `idea`: why the agent thinks of a feature that no document asks for
     recovery_features: 'code places state changed changed_by idea page_name',
     recovery_tree_changes: 'changed_by state error',
