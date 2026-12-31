@@ -150,6 +150,8 @@ export class PiAgent extends BaseAgent {
   agentRunActive = false;
 
   abortReason?: AbortReason;
+  /** Of the turn under way: its message is in the subprocess's conversation (ChatOptions). */
+  onPromptHeard?: () => void;
 
   /** Aborted when the current turn stops; tool checks started in the turn watch it. */
   turnAbort = new AbortController();

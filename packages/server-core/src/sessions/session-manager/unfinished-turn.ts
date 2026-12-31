@@ -8,11 +8,17 @@
  *
  * Threads and their coordinators have their own words for it (`threads/`: a thread is resumed, the project chat says that
  * the coordinator was cut off and offers Retry), and nobody reads a hidden session, so neither gets the note.
+ *
+ * A message is in the chat some seconds before the agent has it: its program starts first. The stop may come in between, and then
+ * the chat goes on with an agent that never read what it was asked. So the file also names the messages that are on their way
+ * (`unheard`), until the agent has them, and the next turn gives it those too.
  */
 import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
+import type { AgentEvent } from '@nexgile/shared/agent'
 import type { ManagedSession } from './managed-session'
+import { outsideNoteOf } from './turn-helpers'
 import { translated } from './project-usage'
 import { sessionLog } from './runtime'
 
@@ -70,4 +76,71 @@ export function noteUnfinishedTurn(managed: ManagedSession, now: () => number): 
   if (waiting < 0) managed.messages.push(notice)
   else managed.messages.splice(waiting, 0, notice)
   return true
+}
+
+export interface UnheardMessages {
+  /** In the order in which they were given. */
+  ids: string[]
+  /** The process that gives them. */
+  pid: number
+  /** How many of them, the last ones, were sent into the turn under way: the agent reads them at its next step. */
+  joined?: number
+}
+
+/** A turn is about to give the agent these messages. Whatever a stopped process did not get to give stays with them. */
+export function noteGiven(managed: ManagedSession, ids: readonly string[]): void {
+  const missed = managed.unheard && processIsGone(managed.unheard.pid) ? managed.unheard.ids : []
+  managed.unheard = { ids: [...new Set([...missed, ...ids])], pid: process.pid }
+}
+
+/** The same for a message that was sent into the turn under way. */
+export function noteJoined(managed: ManagedSession, id: string): void {
+  const { ids, joined = 0 } = managed.unheard ?? { ids: [] }
+  managed.unheard = { ids: [...ids, id], pid: process.pid, joined: joined + 1 }
+}
+
+/**
+ * The agent has what it was given. `said`: its program says so, for one message after the other. Else the first thing that it writes
+ * shows it, which tells nothing of the messages that joined the turn: they stay until the turn ends. True when something changed.
+ */
+export function noteHeard(managed: ManagedSession, said: boolean): boolean {
+  const { ids, joined = 0 } = managed.unheard ?? { ids: [] }
+  const left = ids.length > joined ? joined : said ? joined - 1 : joined
+  if (left < 0 || left === ids.length) return false
+  managed.unheard = left === 0 ? undefined : { ids: ids.slice(-left), pid: process.pid, joined: left }
+  return true
+}
+
+/** What an agent says before it has read anything: of its start, or that there was none. */
+const SAYS_NOTHING: ReadonlySet<AgentEvent['type']> = new Set(['status', 'info', 'error', 'typed_error', 'complete'])
+
+/** Whether an event of the turn shows that the agent has the messages. One that says so itself (`onPromptHeard`) does it earlier. */
+export const showsHeard = (event: Pick<AgentEvent, 'type'>): boolean => !SAYS_NOTHING.has(event.type)
+
+/**
+ * For the model, beside the message of this turn: the messages before it that a stop kept from it, or null. An agent that has them after
+ * all (the stop came just then) is told not to do them twice. One that waits in the queue again gets a turn of its own.
+ */
+export function missedMessagesNote(managed: Pick<ManagedSession, 'unheard' | 'messages'>, now: readonly string[]): string | null {
+  const texts = new Set(now.map(id => managed.messages.find(m => m.id === id)?.content))
+  const missed = (managed.unheard?.ids ?? [])
+    .filter(id => !now.includes(id))
+    .flatMap(id => managed.messages.find(m => m.id === id && m.role === 'user' && !m.isQueued) ?? [])
+    .filter(m => !texts.has(m.content))
+  if (missed.length === 0) return null
+  const one = missed.length === 1
+  return [
+    `<system-reminder>The application stopped just when you were given ${one ? 'an earlier message' : `${missed.length} earlier messages`} of the user, so you may never have read ${one ? 'it. It stands' : 'them. They stand'} below in full and still ${one ? 'counts: it belongs' : 'count: they belong'} before the new message above. If ${one ? 'it is' : 'they are'} already in this conversation, do not do ${one ? 'it' : 'them'} twice.</system-reminder>`,
+    ...missed.map(m => {
+      const files = (m.attachments ?? []).map(file => `[Attached file: ${file.name}]\n[Stored at: ${file.storedPath}]`)
+      const note = outsideNoteOf(m)
+      return [
+        '<earlier_message>',
+        m.content.replaceAll(/<(\/?earlier_message)/gi, '&lt;$1'),
+        ...files,
+        '</earlier_message>',
+        ...(note ? [`<system-reminder>${note}</system-reminder>`] : []),
+      ].join('\n')
+    }),
+  ].join('\n\n')
 }

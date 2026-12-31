@@ -54,6 +54,7 @@ export async function* chatImpl(
   this._isProcessing = true;
   this.agentRunActive = false;
   this.abortReason = undefined;
+  this.onPromptHeard = options?.onPromptHeard;
   this.turnAbort = new AbortController();
   this.eventQueue.reset();
   this.adapter.startTurn();
@@ -345,6 +346,7 @@ export async function* chatImpl(
   } finally {
     this._isProcessing = false;
     this.agentRunActive = false;
+    this.onPromptHeard = undefined;
     if (turnThinkingOverride) {
       try {
         this.send({ type: 'set_thinking_level', level: this._thinkingLevel });

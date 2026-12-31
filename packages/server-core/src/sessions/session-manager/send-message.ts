@@ -55,7 +55,7 @@ import { handleWorkflowRunMessage } from './workflow-command'
 import { budgetEndBefore, refuseAtBudget, sendWithUnread } from './budget-end'
 import { costLimitRefusal, translated } from './project-usage'
 import { chatCostRefusal } from './chat-cost-limit'
-import { UNFINISHED_TURN_REMINDER } from './unfinished-turn'
+import { missedMessagesNote, noteGiven, noteHeard, noteJoined, showsHeard, UNFINISHED_TURN_REMINDER } from './unfinished-turn'
 import { bringBackThreadFolder } from './thread-folder'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
@@ -108,6 +108,7 @@ async function refuseTurn(this: SessionManager, managed: ManagedSession, content
     errorCanRetry: false,
   }
   managed.messages.push(errorMessage)
+  managed.unheard = undefined
   this.persistSession(managed)
   await this.flushSession(managed.id)
   this.sendEvent({ type: 'error', sessionId: managed.id, error: content }, managed.workspace.id)
@@ -404,6 +405,7 @@ export async function sendAdmittedMessage(
       this.personGitHost?.turnChanged(sessionId)
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
+      noteJoined(managed, userMessage.id)
     }
     sessionLog.info('mid-stream send', { sessionId, behavior, steered, textOnly, compactionInFlight, behindQueuedMessages, queueLengthBefore: managed.messageQueue.length })
 
@@ -478,6 +480,8 @@ export async function sendAdmittedMessage(
       ...(options?.outside ? { outside: options.outside } : {}),
     }
     managed.messages.push(userMessage)
+    // With the message: the stop may come right after it is in the file
+    if (!isCompactCommand) noteGiven(managed, [userMessage.id])
     noteMessagePersons(managed, userMessage, options)
 
     // Update lastMessageRole for badge display. Skip for hidden messages so the
@@ -626,6 +630,7 @@ export async function sendAdmittedMessage(
   }
 
   managed.lastMessageAt = Date.now()
+  if (existingMessageId && !isCompactCommand) noteGiven(managed, managed.replayMergedIds?.get(existingMessageId) ?? [existingMessageId])
   this.setProcessing(managed, true)
   managed.streamingText = ''
   managed.streamingTurnId = undefined
@@ -862,6 +867,8 @@ export async function sendAdmittedMessage(
       turnContext.push(`<system-reminder>${UNFINISHED_TURN_REMINDER}</system-reminder>`)
       managed.cutOffByStop = false
     }
+    const missedNote = isCompactCommand ? null : missedMessagesNote(managed, sentMessageIds)
+    if (missedNote) turnContext.push(missedNote)
     if (!isCompactCommand) {
       // The agent changed mid-conversation: its instructions travel with this turn (the system
       // prompt is pinned per session)
@@ -973,11 +980,16 @@ export async function sendAdmittedMessage(
           for (const m of reactTo) void this.reactToPersonMessage(managed, m, m === userMessage ? options?.optimisticMessageId : undefined)
         }
       : undefined
+    // From here on a stop keeps the message from nobody
+    const heard = (said: boolean) => {
+      if (managed.processingGeneration === myGeneration && noteHeard(managed, said)) this.persistSession(managed)
+    }
     const chatOptions: ChatOptions = {
       ...(thinkingOverride ? { thinkingOverride } : {}),
       ...(sessionContext ? { sessionContext } : {}),
       ...(turnContext.length > 0 && !isCompactCommand ? { turnContext: turnContext.join('\n\n') } : {}),
       ...(onPromptAccepted ? { onPromptAccepted } : {}),
+      ...(isCompactCommand ? {} : { onPromptHeard: () => heard(true) }),
     }
 
     if (commandShellPlan && agent.expandCommandShell) {
@@ -1002,6 +1014,7 @@ export async function sendAdmittedMessage(
         sendSpan.end()
         return
       }
+      if (showsHeard(event)) heard(false)
       // Log events (skip noisy text_delta)
       if (event.type !== 'text_delta') {
         if (event.type === 'tool_start') {

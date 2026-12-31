@@ -381,6 +381,11 @@ export interface ChatOptions {
    * refused reaches no model.
    */
   onPromptAccepted?: () => void;
+  /**
+   * Called when the agent's own program has the message in its conversation, where it stays after a stop, and again for each message
+   * that was sent into the turn. A backend that cannot say it does not call it: the first thing that the model writes shows it too.
+   */
+  onPromptHeard?: () => void;
 }
 
 /**
