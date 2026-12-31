@@ -269,6 +269,7 @@ test('a thousand workflows: the page is there at once, one is found by its name,
   for (let round = 0; round < 20; round++) {
     await (ALL_ON ? page.getByRole('navigation', { name: 'Lists' }).getByRole('link', { name: 'MCP servers' }) : page.getByRole('link', { name: 'People and keys' })).click()
     await expect.poll(count).toBe(0)
+    if (ALL_ON) await page.getByRole('navigation', { name: 'Lists' }).getByRole('link', { name: 'Agents of other platforms' }).waitFor()
     // from the click until the thousand stand there, with the answer of the Runtime. In the page: a test that asks from outside measures itself
     times.push(await page.evaluate(async (list) => {
       const link = document.querySelector<HTMLAnchorElement>(`nav a[href$="/connections${list}"]`)!
