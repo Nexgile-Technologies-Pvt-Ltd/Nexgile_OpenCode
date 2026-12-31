@@ -3,7 +3,7 @@
  * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, the
  * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, whoever sorts letters in the package of `nexgile-agents init` and
  * in the first example of each kit (packages/adk/README.md, sdks/python/README.md), and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
- * who asks the agent of a freight company, the buyer on a computer of its own (`made-up-buyer.ts`), the two of the data team who repair a delivery of files on a workbench (`made-up-data-clerk.ts`), whoever repairs the mistake of an issue in a repository (`made-up-repairer.ts`), and whoever shows the turnover beside the chat (`made-up-turnover.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * who asks the agent of a freight company, the buyer on a computer of its own (`made-up-buyer.ts`), the two of the data team who repair a delivery of files on a workbench (`made-up-data-clerk.ts`), whoever repairs the mistake of an issue in a repository (`made-up-repairer.ts`), whoever shows the turnover beside the chat (`made-up-turnover.ts`), and the writer and the bookkeeper of a shop (`made-up-shop.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { playRunQuestion } from './asked-about-runs.ts'
@@ -12,6 +12,7 @@ import { dataTeam } from './made-up-data-clerk.ts'
 import { playHelpDeskOfStore } from './made-up-help-desk.ts'
 import { isRepairer, repairer } from './made-up-repairer.ts'
 import { isJudge, playJudge } from './made-up-judge.ts'
+import { playBookkeeper, playShopWriter } from './made-up-shop.ts'
 import { playTurnover } from './made-up-turnover.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 
@@ -280,6 +281,9 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const turn = playTurnover({ last, sheets: written.slice(last.length), answers }, { list: listTurnover, show: showSheet }, (content) => dataIn([{ role: 'tool', content }]))
     return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
   }
+  const booksOfShop = tool('^write-turnover$')
+  if (booksOfShop) return playBookkeeper(String(fieldOf(input, 'sales') ?? ''), seen.map(messageText), booksOfShop)
+  if (messages.some((message) => message.role !== 'user' && messageText(message).includes('You write for a shop.'))) return say(playShopWriter({ name: String(fieldOf(input, 'name') ?? ''), facts: String(fieldOf(input, 'facts') ?? '') }))
   const [ask, move] = [tool('ask-freight'), tool('move-delivery')]
   if (ask && move) return playDispatcher({ question: String(fieldOf(input, 'question') ?? ''), number: fieldOf(input, 'number') }, seen.map(messageText), { ask, move })
   const listInvoices = tool('list-invoices')
