@@ -105,6 +105,8 @@ export interface AgentChatTurnPromptInput {
   goesOn?: ((continued: boolean) => string[]) | null;
   /** What the person looks at now, for a session that holds the chat, when it changed; null when not. */
   contextNow: string[] | null
+  /** What the person wrote and a session that holds the chat may not have (`agentChatNotReadLines`); empty: nothing. */
+  notRead?: string[]
   /** The runner's limit of a prompt. */
   maxChars: number
 }
@@ -120,6 +122,6 @@ export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt:
     promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, summary, continued: false, references, skill: input.skill(false), after: input.goesOn?.(false) })),
     followUp: fit(true, (references) => input.goesOn
       ? renderAgentChatTurn({ instructions: withTools, messages, continued: true, after: input.goesOn(true) })
-      : renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow: input.contextNow, references, skill: input.followUpSkill })),
+      : renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow: [...(input.notRead ?? []), ...(input.contextNow ?? [])], references, skill: input.followUpSkill })),
   }
 }

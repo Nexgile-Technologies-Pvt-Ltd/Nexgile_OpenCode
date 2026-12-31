@@ -2805,6 +2805,21 @@ export interface AgentChatTurnMessage {
   references?: string;
 }
 
+/**
+ * What the person wrote before the question, for a session that holds the chat and may never have got it: the answer to it did not begin
+ * (the server was stopped between the two, the runner did not take it). Without it the agent asks once more what was answered already.
+ */
+export function agentChatNotReadLines(messages: readonly AgentChatTurnMessage[]): string[] {
+  if (messages.length === 0) return [];
+  return [
+    '## What the person wrote before',
+    '',
+    'You may not have read this: your answer to it never began. The person sees it in the chat and takes it as said. It counts as if you had read it then; the question below comes after it.',
+    '',
+    ...messages.flatMap((m) => ['### The person wrote', '', m.text.trim(), '', ...(m.references ? [m.references, ''] : [])]),
+  ];
+}
+
 /** AGT-9: what a steer says in the conversation a new session gets (it comes right before the answer that read it). */
 export const AGENT_CHAT_STEER_NOTE = '(The person sent this while you wrote the answer that follows; that answer read it.)';
 
