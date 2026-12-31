@@ -405,6 +405,13 @@ describe('a WebSocket', () => {
     ws.binaryType = 'arraybuffer'
     ws.send(new Uint8Array(3 * 1024 * 1024).fill(7))
     expect(new Uint8Array((await next(ws)) as ArrayBuffer)).toHaveLength(3 * 1024 * 1024)
+    // An empty message is a message too, both ways, and the connection goes on after it
+    ws.send('')
+    expect(await next(ws)).toBe('')
+    ws.send(new Uint8Array(0))
+    expect(((await next(ws)) as ArrayBuffer).byteLength).toBe(0)
+    ws.send('still here')
+    expect(await next(ws)).toBe('still here')
     ws.send('leave')
     expect(await closed(ws)).toEqual({ code: 4002, reason: 'as you like' })
     await until(() => all.previews.open().long === 0)
