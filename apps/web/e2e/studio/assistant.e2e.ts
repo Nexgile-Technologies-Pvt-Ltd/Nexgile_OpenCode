@@ -25,7 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { assistant, propose } from './support/assistant.ts'
 import { shareModel } from './support/model.ts'
-import { deletedBeforePress, makeProject } from './support/projects.ts'
+import { deletedBeforePress, makeProject, projectPath } from './support/projects.ts'
 import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
@@ -146,6 +146,21 @@ test('from the first sentence to a saved version', async ({ page, org, scriptedM
   await page.reload()
   await expect(take(page)).toBeEnabled({ timeout: 30_000 })
   await expect(page.locator('[data-assistant-message="person"]')).toHaveCount(1)
+  // Somebody who comes back to the project later reads on its first page that the draft waits, and the whole line in the list of chats leads to it
+  const chat = new RegExp(`chat=${new URL(page.url()).searchParams.get('chat')}`)
+  await page.goto(projectPath(org, project))
+  await expect(page.locator('[data-assistant-waits="draft"]')).toContainText(en('studio.canvas.draftWaits'))
+  await expectAccessible(page)
+  await shot(page, 'draft-waits')
+  await page.locator('[data-to-assistant]').click()
+  await expect(page).toHaveURL(chat)
+  await page.locator('[data-all-chats]').click()
+  const line = page.locator('[data-assistant-chats="1"]').getByRole('listitem')
+  await expect(line).toContainText(/waits? for your decision/)
+  // Below the title, where the words about the draft stand
+  await line.click({ position: { x: 20, y: (await line.boundingBox())!.height - 12 } })
+  await expect(page).toHaveURL(chat)
+  await expect(take(page)).toBeEnabled({ timeout: 30_000 })
   // Two presses save once
   await take(page).dblclick()
   await expect(page.locator('[data-assistant-saved="2"]')).toBeVisible()

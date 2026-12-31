@@ -124,6 +124,12 @@ test('what a source writes is only text, and what it hides is seen; a source tha
   await expect(row).toContainText('<button>It is still right</button><img src=x onerror=alert(1)> [U+202E]drawkcab')
   await expect(row.locator('button, img')).toHaveCount(0)
   await expect(main(page).getByText(/The service “ledgerly”: not seen since 20 December 2026.*, 7 tries/)).toBeVisible()
+  // why, only for whoever looks after the area
+  await expect(main(page).getByText('No answer.')).toHaveCount(0)
+  const operator = await open(bench, context, 'sources', ['operator'])
+  await expect(main(operator).getByText('No answer.')).toBeVisible()
+  await expectAccessible(operator)
+  await operator.close()
   await expectAccessible(page)
   await bench.tell('unseenSource', { kind: 'service', name: 'ledgerly', since: '2026-12-20T10:00:00Z', tries: 0 })
   await page.reload()

@@ -2,9 +2,9 @@
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { cameFrom } from '../address.ts'
+import { cameFrom, goOnPath } from '../address.ts'
 
-export function GoOn({ area }: { area: string }) {
+export function GoOn({ area, connection }: { area: string; connection: string }) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
@@ -12,7 +12,7 @@ export function GoOn({ area }: { area: string }) {
   return (
     from && (
       <Notice kind="good" data-go-on="">
-        <Link to={from.path} className="font-medium underline underline-offset-2">
+        <Link to={goOnPath(from, connection)} className="font-medium underline underline-offset-2">
           {t(from.what === 'releases' ? 'connections.goOn.release' : 'connections.goOn.base')}
         </Link>
       </Notice>

@@ -11270,6 +11270,7 @@ export interface ApiRoutes {
         name: string
         since: string
         tries: number
+        why: string | null
       }>
     }
   }

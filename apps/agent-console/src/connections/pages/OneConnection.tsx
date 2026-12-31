@@ -56,7 +56,7 @@ export function OneConnection({ area, me, name, all, above, list }: OneConnectio
   if (listed?.ready) isFirst.current ??= needsAccount(listed.ready)
   const withAccount = (data: Held, settings: ReactNode) => {
     const account = hasAccount(data) && <OpenPage page={ACCOUNT} {...{ area, name, about, data, listed, at, refresh }} known={all} />
-    return isFirst.current ? <><GoOn area={area.id} />{account}{settings}</> : <><GoOn area={area.id} />{settings}{account}</>
+    return isFirst.current ? <><GoOn area={area.id} connection={name} />{account}{settings}</> : <><GoOn area={area.id} connection={name} />{settings}{account}</>
   }
   if (!mayConnect(area)) {
     return (

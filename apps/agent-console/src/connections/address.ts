@@ -22,6 +22,9 @@ export function cameFrom(area: string, query: URLSearchParams): { what: 'release
   return isPlace ? { what, back, path: areaPath(area, what, ...rest) } : null
 }
 
+/** The way on from the connection that was just made. A knowledge base hears which one it is, so that its form begins with it. */
+export const goOnPath = ({ what, path }: NonNullable<ReturnType<typeof cameFrom>>, made: string): string => withQuery(path, { with: what === 'knowledge-bases' ? made : null })
+
 export interface Wanted {
   /** Null: the person chooses what it is first. */
   kind?: string
