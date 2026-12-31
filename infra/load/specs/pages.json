@@ -249,55 +249,6 @@
    "document": null
   },
   {
-   "name": "/agent",
-   "at": "/agent",
-   "requests": [
-    {
-     "route": "me.get",
-     "path": "/api/v1/me",
-     "after": null
-    },
-    {
-     "route": "flags.me",
-     "path": "/api/v1/me/flags",
-     "after": 0
-    },
-    {
-     "route": "flags.org",
-     "path": "/api/v1/orgs/{org}/flags",
-     "after": 0
-    },
-    {
-     "route": "legal.required",
-     "path": "/api/v1/legal/required",
-     "after": 0
-    },
-    {
-     "route": "specs.projects.getByKey",
-     "path": "/api/v1/orgs/{org}/spec-projects/by-key/{key}",
-     "after": 0
-    },
-    {
-     "route": "me.notifications.list",
-     "path": "/api/v1/me/notifications?limit=25&orgId={org}",
-     "after": 4
-    },
-    {
-     "route": "me.notifications.unreadCount",
-     "path": "/api/v1/me/notifications/unread-count?orgId={org}",
-     "after": 4
-    },
-    {
-     "route": "me.notifications.unreadCount",
-     "path": "/api/v1/me/notifications/unread-count?orgId={org}",
-     "after": 6
-    }
-   ],
-   "inside": [],
-   "again": [],
-   "document": null
-  },
-  {
    "name": "/ask",
    "at": "/ask",
    "requests": [

@@ -388,7 +388,10 @@ function armsOf(tx: OrgTx, c: StepContext): Arm[] {
         select o.r, o.w, o.kind not in ('requirements', 'bugfix', 'tasks', 'feature', 'design', 'system_design', 'contract') as page,
           jsonb_build_object('linkId', l.id, 'position', l.position, 'kind', l.kind, 'inFile', case when l.target_path like '%.md' then jsonb_build_object('kind', d.kind, 'name', d.name, 'exportPath', d.export_path, 'specSlug', (select s.slug from specs s where s.org_id = d.org_id and s.id = d.spec_id)) end, 'href', l.href, 'linkRepository', l.link_repository, 'linkRepositoryId', l.link_repository_id, 'targetPath', l.target_path, 'lineFrom', l.line_from, 'lineTo', l.line_to, 'status', l.status,
             'checkedCommitSha', l.checked_commit_sha, 'checkedAt', l.checked_at, 'provider', g.provider, 'htmlUrl', g.url, 'defaultBranch', g.default_branch, 'repository', coalesce(g.full_name, l.link_repository), 'filePath', ${linkFilePathSql(tx)}, 'inSubmodule', l.submodule_repository_id is not null, 'aboutRelease', d.code_release_id is not null) as x
-        from own o join spec_documents d on d.org_id = ${org} and d.id = o.id join spec_document_links l on l.org_id = ${org} and l.document_id = o.id and l.kind = 'code'
+        from own o
+          -- by the page's id, also while PostgreSQL knows nothing yet of a product that was just taken in: it read the links of all pages for each page then
+          cross join lateral (select * from spec_document_links l where l.org_id = ${org} and l.document_id = o.id and l.kind = 'code' offset 0) l
+          join spec_documents d on d.org_id = ${org} and d.id = o.id
           left join lateral (select r.provider, r.full_name, r.default_branch, ${repositoryUrlSql(tx)} as url from spec_project_repositories cr join repositories r on r.org_id = cr.org_id and r.id = cr.git_repository_id where cr.org_id = l.org_id and cr.id = ${linkFileRepositorySql(tx)}) g on true
         where o.whole) z where z.w = 'start' or (z.w = 'down' and not z.page)` },
     { part: 'code', from: [...DOCUMENTS, 'place'], ways: DOWN, sql: tx.fragment`

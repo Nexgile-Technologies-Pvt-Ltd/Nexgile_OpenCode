@@ -125,6 +125,12 @@ export class Walker {
     return this.input.role
   }
 
+  /** What signs this person in; nobody else may ever read it. */
+  get secrets(): string[] {
+    const { cookie, csrfToken } = this.input.person
+    return [...cookie.split('; ').map((one) => one.slice(one.indexOf('=') + 1)), csrfToken]
+  }
+
   get mayWrite(): boolean {
     return this.input.role !== 'viewer'
   }

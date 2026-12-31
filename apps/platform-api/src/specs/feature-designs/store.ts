@@ -212,7 +212,8 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
            (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending' and g.source = 'agent') as suggestions,
            exists (select 1 from agent_jobs j where j.org_id = d.org_id and j.document_id = d.id and j.kind = ${DESIGN_UPDATE_KIND} and j.status not in ('succeeded', 'failed', 'canceled', 'refused')) as "hasJob"
     from spec_documents f
-    left join spec_documents d on d.org_id = f.org_id and d.design_feature_id = f.id and d.deleted_at is null
+    -- the one of each feature by its index: right after an import, before PostgreSQL counted the rows, it read every document for each feature
+    left join lateral (select i.id, i.org_id, i.name, i.title, i.updated_at, i.size_bytes, i.markdown from spec_documents i where i.org_id = f.org_id and i.design_feature_id = f.id and i.deleted_at is null offset 0) d on true
     where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.kind = 'feature' and f.deleted_at is null and f.retired_at is null
       and (${featureId ?? null}::uuid is null or f.id = ${featureId ?? null}::uuid)
     order by lower(f.title), f.id`

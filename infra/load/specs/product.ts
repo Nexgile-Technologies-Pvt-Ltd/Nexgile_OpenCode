@@ -61,7 +61,7 @@ export async function fillProduct(w: OrgsWorld, input: { orgId: string; owner: P
     return made
   }, { userId: owner.userId })
   const other = people.find(({ role }) => role === 'editor')?.person.userId
-  const product = await seedLargeProduct(w.t.db, { orgId, projectId: project.id, ownerId: owner.userId, ...(other ? { otherId: other } : {}), features: size.features, designs: size.designs, specs: size.specs })
+  const product = await seedLargeProduct(w.t.db, { orgId, projectId: project.id, ownerId: owner.userId, ...(other ? { otherId: other } : {}), features: size.features, designs: size.designs, specs: size.specs, numbered: true })
   await seedLargeProject(w.t.db, { audit: w.deps.auditSink, now: Date.now } as Parameters<typeof seedLargeProject>[1], { orgId, projectKey: key, items: size.items, seed: 4 })
   const items = (await w.t.admin<Array<{ id: string; number: number }>>`select id, number from work_items where project_id = ${project.id} order by number`).map((one) => ({ id: one.id, key: `${key}-${one.number}` }))
   const fileTexts = await fillFiles(w.t.admin, { orgId, projectId: project.id, by: owner.userId, count: size.files })
@@ -98,8 +98,8 @@ async function fillFiles(sql: SQL, { orgId, projectId, by, count }: { orgId: str
         insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, state)
         select f.id, ${orgId}, 'knowledge', 'objects', 'walk/' || f.id, f.name, 'text/markdown', f.size, 'ready' from jsonb_to_recordset((${v}::jsonb) -> 'v') as f(id uuid, name text, size int)`
       await tx`
-        insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256)
-        select ${orgId}, f.id, 1, f.id, 'text/markdown', f.size, f.sha from jsonb_to_recordset((${v}::jsonb) -> 'v') as f(id uuid, size int, sha text)`
+        insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by)
+        select ${orgId}, f.id, 1, f.id, 'text/markdown', f.size, f.sha, ${by} from jsonb_to_recordset((${v}::jsonb) -> 'v') as f(id uuid, size int, sha text)`
       await tx`
         insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
         select ${orgId}, f.id, 1, ${projectId}, p.n - 1, array[f.name], f.name, p.text

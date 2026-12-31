@@ -97,12 +97,33 @@
 
 /* Its name and its buttons come from the tree itself (TreeHead.tsx) */
 .frame-tree-head {
+  container: tree-head / inline-size;
   display: flex;
   min-width: 0;
   flex: 1;
   align-items: center;
 
   & > .frame-button[data-on] { background: var(--accent-tint); color: var(--accent-text); }
+}
+
+/* How much a long tree has: the words in a wide tree, the number in one that is less wide. In a narrow one only a screen reader
+   and the hint of the tree's name say it, so that the name is read whole. */
+.frame-tree-count {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  & > [aria-hidden] { display: none; }
+}
+@container tree-head (min-width: 12rem) {
+  .frame-tree-count { margin-inline-end: .25rem; }
+  .frame-tree-count > [aria-hidden] { display: inline; }
+}
+@container tree-head (min-width: 15rem) {
+  .frame-tree-count > [aria-hidden] { display: none; }
+  .frame-tree-count > .sr-only { position: static; width: auto; height: auto; overflow: visible; clip: auto; clip-path: none; margin: 0; }
 }
 
 .frame-tree > .frame-head {

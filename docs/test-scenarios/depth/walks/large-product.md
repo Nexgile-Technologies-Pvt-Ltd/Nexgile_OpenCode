@@ -34,3 +34,13 @@ PostgreSQL has two, and the people stay away from the core of the API.
 | Every page asked for the first steps of the project again after each change, also with the list closed | Only while it is open |
 | What somebody typed in the seconds before the API was killed was stored, but stayed out of the readable copy that search, export and the agents use, until somebody opened the page again | The worker looks every minute for such pages and writes the copy (`specs.collab.copies`) |
 | Two tests failed on a busy computer | They no longer rest on how fast it is |
+
+And by hand, page by page as each of the four roles, with the same product:
+
+| Found | Done |
+| --- | --- |
+| In the narrow list beside a document "960 features" took the room of the list's name: it read "R…" | The name is read whole. The number stands beside it where the list is wide enough, and is its hint where it is not |
+| "960 requirements, 3,840 criteria" broke into two lines in the list of the features, and no two rows were level | The column is as wide as the numbers of such a product |
+| A result of the search showed what Markdown writes beside the words: `# Loyalty points`, `[Loyalty points](design-loyalty-points.md)` | It shows the words alone, also when the piece of text begins or ends inside a link |
+| The made-up requirements had no numbers, so home said that no requirement was written yet, and its files were from a "Deleted user" | Each has its number, user story and criteria, as the agent writes them, and each file has somebody who added it |
+| Right after a product was taken in, before PostgreSQL counted its rows, three pages compared every row with every other one: what is connected with a feature took 2.3 s, and the list of the designs 2.8 s | They look each one up by its id, whatever PostgreSQL knows of the tables |

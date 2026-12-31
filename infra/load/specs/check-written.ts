@@ -20,6 +20,20 @@ export function countMarks(texts: Iterable<string>): Map<string, number> {
   return counts
 }
 
+/** Words of the made-up pages, which no line of a log needs. */
+const OF_A_PAGE = /The shop does this for customers|THE SYSTEM SHALL/
+
+/** The lines of a log that hold what somebody wrote, the text of a page, or one of these secrets; each cut short, without the secret. */
+export function tellsTooMuch(lines: Iterable<string>, secrets: readonly string[]): string[] {
+  const found: string[] = []
+  for (const line of lines) {
+    const secret = secrets.find((one) => one !== '' && line.includes(one))
+    if (secret === undefined && !OF_A_PAGE.test(line) && line.search(MARK) === -1) continue
+    found.push((secret === undefined ? line : line.replaceAll(secret, '(a secret)')).slice(0, 300))
+  }
+  return found
+}
+
 export interface TreeRow {
   id: string
   parentId: string | null

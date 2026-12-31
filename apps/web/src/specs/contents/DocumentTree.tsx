@@ -94,7 +94,7 @@ export function DocumentTree({ client, orgId, orgSlug, project }: DocumentTreePr
   const isLong = size > LONG_SPEC_TREE
   const isFilterOpen = opened ?? isLong
   const ofHalf = !ready || !isLong ? 0 : half === 'designs' ? ready.items.filter((i) => i.document?.kind === 'system_design').length : ready.tree.features.length
-  const count = ofHalf === 0 ? null : t(half === 'designs' ? 'specs.tree.count.designs' : 'specs.tree.count.features', { count: ofHalf, number: formatNumber(ofHalf) })
+  const count = ofHalf === 0 ? null : { number: formatNumber(ofHalf), words: t(half === 'designs' ? 'specs.tree.count.designs' : 'specs.tree.count.features', { count: ofHalf, number: formatNumber(ofHalf) }) }
   const mayEdit = ready?.tree.mayEdit === true
   const mayCreate = projectAllows(project, 'spec.create') && ready !== null && !ready.tree.partial
   const title = t(half === 'designs' ? 'specs.tree.designs' : 'specs.frame.tree')

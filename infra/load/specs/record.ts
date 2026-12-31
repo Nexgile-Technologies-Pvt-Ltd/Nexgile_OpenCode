@@ -124,7 +124,7 @@ async function main(argv: readonly string[]): Promise<number> {
   const PLACES_OF_DOCUMENTS = ['feature', 'design', 'specDocument'] as const
   const placeOf = (id: string | null) => PLACES_OF_DOCUMENTS.find((place) => known.some(([value, of]) => value === id && of === place)) ?? null
   const root = `/o/${slug}/specs/${key}`
-  const wanted = new Map<string, string>([['/', ''], ...['/requirements', '/design', '/items', '/items/board', '/knowledge', '/agent', '/tools', '/settings/general'].map((at) => [nameOf(at), at] as [string, string])])
+  const wanted = new Map<string, string>([['/', ''], ...['/requirements', '/design', '/items', '/items/board', '/knowledge', '/ask', '/tools', '/settings/general'].map((at) => [nameOf(at), at] as [string, string])])
   for (const at of [`/features/${features.items[5]?.name}`, `/design/${designs.items[5]?.name}`, ...['requirements', 'design', 'tasks', 'impact', 'plan'].map((tab) => `/s/${contents.specs[0]?.slug}/${tab}`)]) wanted.set(nameOf(at), at)
   const left = [...wanted.keys()]
   const pages: RecordedPage[] = []

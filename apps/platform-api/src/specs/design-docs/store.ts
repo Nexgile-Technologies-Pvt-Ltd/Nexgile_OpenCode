@@ -556,7 +556,8 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
     from spec_documents d
     left join spec_project_repositories r on r.org_id = d.org_id and r.id = d.repository_id
     left join spec_design_categories g on g.org_id = d.org_id and g.id = d.design_category_id
-    left join spec_documents f on f.org_id = d.org_id and f.id = d.design_feature_id and f.deleted_at is null
+    -- each by its id: right after an import, before PostgreSQL counted the rows, it read every document for each design
+    left join lateral (select i.id, i.title from spec_documents i where i.org_id = d.org_id and i.id = d.design_feature_id and i.deleted_at is null offset 0) f on true
     left join spec_document_link_checks c on c.org_id = d.org_id and c.document_id = d.id
     left join spec_releases rel on rel.org_id = d.org_id and rel.id = d.code_release_id
     left join lateral (

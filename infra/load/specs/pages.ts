@@ -94,7 +94,7 @@ export const longestRow = (requests: readonly PageRequest[]): number => {
 }
 
 /** How often people open a page, beside 1 for every other one: the places that the day goes by. */
-const OFTEN: Readonly<Record<string, number>> = { '/': 14, '/requirements': 14, '/features/*': 26, '/design': 8, '/design/*': 6, '/s/*/requirements': 14, '/s/*/design': 5, '/s/*/tasks': 5, '/items': 8, '/items/board': 8, '/items/*': 10, '/knowledge': 5, '/knowledge/*': 4, '/agent': 6 }
+export const OFTEN: Readonly<Record<string, number>> = { '/': 14, '/requirements': 14, '/features/*': 26, '/design': 8, '/design/*': 6, '/s/*/requirements': 14, '/s/*/design': 5, '/s/*/tasks': 5, '/items': 8, '/items/board': 8, '/items/*': 10, '/knowledge': 5, '/knowledge/*': 4, '/ask': 6 }
 export const weightOf = (page: Pick<RecordedPage, 'name'>): number => OFTEN[page.name] ?? 1
 
 /** One name for the pages of a kind: `/features/saved-basket` is `/features/*`. */
