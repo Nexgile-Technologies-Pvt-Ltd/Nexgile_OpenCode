@@ -126,7 +126,7 @@ After **New secret** both secrets sign for a day, so that you can change it with
 
 ## How it works in a workspace
 
-- The platform hands the rules out together with the [sets of rules](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/rule-sets.md): signed, for each piece of work those that count for it, and kept beside the
+- The platform hands the rules out together with the sets of rules: signed, for each piece of work those that count for it, and kept beside the
   workspace, so that they hold after a restart and while the platform is away. The address of your own service is not among them.
 - Every request of an agent to a model passes the key proxy of the runner (`apps/cloud-runner/src/key-proxy`), whichever agent and provider it is, because
   only there is the key put in. It looks at every text in the request (`apps/cloud-runner/src/message-rules`), on a thread of its own. A text that was looked at
