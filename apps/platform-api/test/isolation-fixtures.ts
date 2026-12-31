@@ -6576,6 +6576,27 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'environments.proposals.get': { setup: proposalCase('failed') },
   'environments.proposals.stop': { setup: proposalCase('writing') },
   'environments.proposals.delete': { setup: proposalCase('failed') },
+  'environments.choice': {
+    setup: async (ctx) => {
+      const e = await anEnvironment(ctx)
+      const query = { repositoryIds: e.repositoryId }
+      return { input: { params: { orgId: A(ctx) }, query }, ids: [e.id, e.name], mixed: { params: { orgId: B(ctx) }, query } }
+    },
+  },
+  'environments.workspaces.list': { setup: environmentCase({}) },
+  'environments.ofWorkspace': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'environments.startFresh': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { name: 'started fresh' }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
   // MCH-9: the organisation's own machines. What a program on one calls names no organisation: its key or its certificate does
   'machines.list': {
     setup: async (ctx) => {

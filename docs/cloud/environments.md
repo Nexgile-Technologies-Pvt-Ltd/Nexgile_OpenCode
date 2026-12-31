@@ -10,7 +10,7 @@ Two files are read, both of them when both are there. Neither has to be: without
 **`.nexgile/environment.yaml`**
 
 ```yaml
-name: shop-demo
+name: shop-demo             # what it is called, until somebody gives it another name on the page
 steps:                      # one after the other; the first that fails ends the build
   - corepack enable
   - run: pnpm install --frozen-lockfile
@@ -20,7 +20,7 @@ steps:                      # one after the other; the first that fails ends the
 check: pnpm test --run smoke   # has to end well, or the build is not used
 variables:                  # every command gets them, in the build and in each workspace
   NODE_ENV: development
-path: [~/.local/tools/bin]  # folders for the PATH
+path: [~/.local/tools/bin]  # folders before the others of the PATH: another Node.js there counts
 secrets: [NPM_TOKEN]        # names; each has to be marked "Also for builds" as well
 ports:
   - 5173
@@ -130,7 +130,7 @@ description does not go well. Choose the repository, a folder of it if it is lar
    files of your own checks, `Dockerfile`s, the README, and the names of the other files. It never reads a `.env`, nor what `.nexgileignore` keeps from agents,
    and what looks like a key is taken out before the model sees it.
 2. **It tries the description** in a build like every other: on a machine of its own, in the sandbox, with your network rules. When the build fails it reads
-   the end of the log and writes again, four builds at most.
+   the end of the log and writes again, four builds at most. When only an address did not answer, the same text is tried once more.
 3. **It opens a pull request** with the file once a build went well. The text of the pull request says what was tried and why the file says what it says, by
    your [template](pull-request-templates.md) if you have one. A person merges it. Soon after, the environment is on the page and is built.
 
@@ -184,8 +184,31 @@ not have is cloned. A workspace without a build that fits starts as before, from
 What counts is what was cloned for the build, not what the environment names today. So nobody gets the code of a repository that their workspace was not
 made for, also not of one that was taken out of the environment since.
 
+**New workspace** says which version it would be, how old that is and what is cloned besides, before anybody presses **Create**. It also says when there is
+none, and why.
+
 A workspace keeps what it began with. A newer build changes nothing in a workspace that is there already. Its disk is at least as large as the one of the
 build. When the copy cannot be used, the workspace starts empty and clones, as without an environment.
+
+### Start fresh
+
+When a newer version is there, an open workspace says so in a line above it, and so do its settings. **Start fresh from it** makes a second workspace beside
+the first one, from the newer version. Only the owner of the workspace can press it. The first one is not changed: it stays until somebody deletes it. **Not
+now** hides the line in this browser for a week.
+
+| The new workspace takes along | Only the old one keeps |
+| --- | --- |
+| The repositories, with their newest code | Changes that were not pushed |
+| Size, time until it stops by itself, time zone | Its chats, workstreams and tasks |
+| The people who have access, with what they may do | What somebody installed or signed in to by hand |
+| The secrets of the workspace that did not run out | Automations, previews and API tokens that were made for it |
+| Skills from the library, and rule sets | The place in AI connections that are open for chosen workspaces only |
+
+The window names the numbers of this workspace before anything is made. The secrets are copied inside the platform, and no one sees a value. An AI connection
+that an administrator opened for chosen workspaces is never opened for one more by this: somebody who looks after the AI settings has to add the new one.
+
+The page of an environment lists the **workspaces that use it**, each with the version that it began with. A person sees the ones that they have access to, and
+how many there are besides.
 
 These always start empty: the workspaces in which an agent of Specs, of Studio or of a review works by itself, and workspaces on a
 [machine of your own](own-machines.md), because the copies are in our cloud.
@@ -195,20 +218,23 @@ These always start empty: the workspaces in which an agent of Specs, of Studio o
 | | Owner, Admin | Editor, Viewer | Guest, other organisation |
 | --- | --- | --- | --- |
 | See the environments: state, age, duration, size, commit | yes | yes | no (404) |
+| See which version a new workspace takes, and what an open one began with | yes | yes, of workspaces with access | no |
+| Start fresh from a newer version | the owner of the workspace | the owner of the workspace, as Editor | no |
 | Read the log, the steps, the files and why a step failed | yes, when they may open every repository of it | no | no |
 | Compare two versions | yes, when they may open every repository of it | no | no |
 | Add, change, build, stop, delete, choose a version | yes | no | no |
 | Write it for me, and see what it read, wrote and tried | yes, when they may open the repository | no | no |
 
 An [API token](api-tokens.md) needs `workspaces:read` or `workspaces:write`, and has no more rights than its person. Adding, changing, deleting,
-each build, each stop, each choice of a version and each **Write it for me** are in the [audit log](audit-log.md), without a word of what the description or the log says.
+each build, each stop, each choice of a version, each **Write it for me** and each **Start fresh** are in the [audit log](audit-log.md), without a word of what the description or the log says.
 
 ## For who runs the platform
 
 - `apps/platform-api/src/environments/` has the platform's part: `advance.ts` takes a build from step to step, `copy.ts` copies its disk, `due.ts` and
   `pushes.ts` begin builds by themselves, `choose.ts` says with which build a new workspace begins, `clean.ts` deletes. `propose/` is
   "Write it for me": `run.ts` its steps, `question.ts` what the model is asked and what of its answer counts. Its tries are builds of a hidden environment
-  (`is_trial`), which no list shows and nothing starts from. Its jobs are in `jobs.ts`. The machine's part is in
+  (`is_trial`), which no list shows and nothing starts from. Its jobs are in `jobs.ts`. `workspaces.ts` has what a workspace says of its environment, and
+  "Start fresh". The machine's part is in
   [`apps/cloud-runner`](../../apps/cloud-runner/README.md#environments-that-are-built-ahead-mch-3).
 - The copies are those of [ADR 0045](../adr/0045-a-thread-machine-is-a-hidden-workspace.md): an overlay on Docker, a volume of its own on Fly.io, a
   `VolumeSnapshot` on Kubernetes. With a provider that has none, the page says that nothing can be built ahead here.

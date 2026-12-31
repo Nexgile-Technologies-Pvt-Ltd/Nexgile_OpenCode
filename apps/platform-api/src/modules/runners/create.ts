@@ -50,6 +50,8 @@ export interface NewWorkspace {
   /** MCH-9, MCH-10. Without either the rules of the organisation's pools say where, else our cloud, or its machines where the installation has no cloud. */
   runsOn?: 'cloud' | 'own_machines' | undefined
   poolId?: string | undefined
+  /** MCH-4, "Start fresh": the workspace of whose settings it is made, for the audit log. */
+  freshFrom?: string
 }
 
 const auditOf = (asker: WorkspaceAsker, orgId: string, workspaceId: string) => ({
@@ -149,7 +151,7 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   })
   await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', reason, { type: 'user', id: asker.userId }, at)
   await deps.auditSink.record(
-    { ...auditOf(asker, tx.orgId, id), action: 'workspace.created', details: { kind: 'interactive', resource_class: input.resourceClass, repositories: input.repositoryIds.length, idle_stop_minutes: input.idleStopMinutes, ...(machine ? { machine_id: machine.id } : {}), ...(pool ? { pool_id: pool.id } : {}) } },
+    { ...auditOf(asker, tx.orgId, id), action: 'workspace.created', details: { kind: 'interactive', resource_class: input.resourceClass, repositories: input.repositoryIds.length, idle_stop_minutes: input.idleStopMinutes, ...(machine ? { machine_id: machine.id } : {}), ...(pool ? { pool_id: pool.id } : {}), ...(input.freshFrom ? { fresh_from: input.freshFrom } : {}) } },
     tx,
   )
   if (!personal && (line.isOn(tx.orgId) || waitsForMachine)) await askInLine(deps, tx, asker, (await getWorkspace(tx, id))!)

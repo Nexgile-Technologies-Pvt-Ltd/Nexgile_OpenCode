@@ -33,6 +33,13 @@ const shortRepository = (fullName: string): string => fullName.split('/').at(-1)
 export const repositoriesLine = (e: Pick<EnvironmentView, 'repositories' | 'folder'>): string => e.repositories.map(r => r.fullName).join(', ') + (e.folder ? ` · ${e.folder}` : '')
 
 export type Tone = 'good' | 'bad' | 'busy' | 'quiet'
+/** The colours of a pill. */
+export const TONES: Record<Tone, string> = {
+  good: 'bg-success-tint text-success',
+  bad: 'bg-destructive-tint text-destructive',
+  busy: 'bg-info-tint text-info',
+  quiet: 'bg-fill-selected text-secondary',
+}
 
 /** The state in a few words, as the table's pill says it. */
 export function stateOf(e: Pick<EnvironmentView, 'latest' | 'used' | 'repositories'>): Said & { tone: Tone } {

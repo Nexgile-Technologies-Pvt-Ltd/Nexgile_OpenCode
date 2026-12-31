@@ -86,6 +86,8 @@ const FOR_WIKIS: ModelUse = { work: 'other', source: 'repository_wiki', fakeMode
 
 /** What stands in for a provider in the local stack and in tests: `https://<nowhere>` is asked there. */
 export const FAKE_PROVIDER = 'https://made-up-model.invalid/v1'
+/** `direct/scripted-<8 hex>`: a test put a model of its own behind the made-up one (`POST /_dev/upstreams`, infra/dev/fake-llm-front.ts), and that one answers. */
+const OWN_MODEL = /^direct\/(scripted-[0-9a-f]{8})$/
 const toFake = (fakeUrl: string): typeof fetch =>
   Object.assign((input: string | URL | Request, init?: RequestInit) => fetch(String(input instanceof Request ? input.url : input).replace(FAKE_PROVIDER, fakeUrl.replace(/\/+$/, '')), init), { preconnect: fetch.preconnect })
 
@@ -98,7 +100,7 @@ export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger
     const allowed = await modelsAllowedFor(tx, null, by)
     if (!row || (allowed && !isModelAllowed({ allowedModels: allowed }, row.model))) return null
     const like = chatModelNamed(chatModelsOf({ presetId: 'deepseek', providerType: 'pi', baseUrl: null }), 'made-up')
-    return like && { asked: { ...like, id: use.fakeModel, baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
+    return like && { asked: { ...like, id: OWN_MODEL.exec(row.model ?? '')?.[1] ?? use.fakeModel, baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
   }
   return {
     async names(tx, by = {}) {

@@ -7,16 +7,19 @@
  * - Below it the environment that was chosen (`?environment=`), with one of its versions (`EnvironmentBuild.tsx`): what ran, with the time of each
  *   step, what was understood of its files and what was not, and for who looks after environments (`mayManage`) the log, Build now, Stop, Change and
  *   Delete. Beside it the versions (MCH-4): Use again, the pin, and what one changed against the one before it.
+ * - "Write it for me" (MCH-4, `EnvironmentProposals.tsx`): an agent writes the description of a repository, tries it and opens a pull request. For who
+ *   looks after environments, where the organisation uses AI.
  *
  * The page reads again every three seconds while a build runs, and every half minute without one.
  */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Package, Plus } from 'lucide-react'
+import { Package, Plus, WandSparkles } from 'lucide-react'
 import type { EnvironmentView } from '@nexgile/platform-client'
-import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -33,14 +36,9 @@ import { formatShortDateTime } from '../format'
 import { formatBytes } from '../usage-format'
 import { EnvironmentBuild } from './EnvironmentBuild'
 import { AddEnvironmentDialog } from './EnvironmentDialogs'
-import { ACTIVE_REFRESH_MS, builtText, chosenOf, environmentName, IDLE_REFRESH_MS, repositoriesLine, runsNow, SHOW_ENVIRONMENT, SHOW_VERSION, stateOf, tookOf, tookText, versionIn, type Tone } from './environments-model'
-
-const TONES: Record<Tone, string> = {
-  good: 'bg-success-tint text-success',
-  bad: 'bg-destructive-tint text-destructive',
-  busy: 'bg-info-tint text-info',
-  quiet: 'bg-fill-selected text-secondary',
-}
+import { EnvironmentProposals, type WriteFor } from './EnvironmentProposals'
+import { SHOW_PROPOSAL } from './environment-proposals-model'
+import { ACTIVE_REFRESH_MS, builtText, chosenOf, environmentName, IDLE_REFRESH_MS, repositoriesLine, runsNow, SHOW_ENVIRONMENT, SHOW_VERSION, stateOf, tookOf, tookText, TONES, versionIn } from './environments-model'
 
 // On a phone each environment is a block: its name, its state, then the rest beside its own name
 const TABLE_LAYOUT = [
@@ -49,23 +47,27 @@ const TABLE_LAYOUT = [
   'max-md:[&_td:empty]:hidden',
 ].join(' ')
 
-/** Chooses an environment and one of its versions without leaving the page: the address names them, so that they can be sent to somebody. */
-function show(environment: string | null, version: number | null = null): void {
+/** Chooses what is looked at without leaving the page: the address names it, so that it can be sent to somebody. */
+function address(changes: ReadonlyArray<readonly [name: string, value: string | number | null]>): void {
   const search = new URLSearchParams(window.location.search)
-  for (const [name, value] of [[SHOW_ENVIRONMENT, environment], [SHOW_VERSION, version]] as const) {
+  for (const [name, value] of changes) {
     if (value === null) search.delete(name)
     else search.set(name, String(value))
   }
   navigateShell(window.location.pathname + (search.size > 0 ? `?${search}` : ''), { replace: true })
 }
+/** An environment and one of its versions. */
+const show = (environment: string | null, version: number | null = null) => address([[SHOW_ENVIRONMENT, environment], [SHOW_VERSION, version]])
 
 export default function EnvironmentsPage() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const locale = i18n.language || 'en'
-  const address = new URLSearchParams(useShellSearch())
-  const asked = address.get(SHOW_ENVIRONMENT)
+  const search = new URLSearchParams(useShellSearch())
+  const asked = search.get(SHOW_ENVIRONMENT)
+  const usesAi = useFlag('cloud.ai', org.orgId)
   const [adding, setAdding] = useState(false)
+  const [writeFor, setWriteFor] = useState<WriteFor | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const list = useLoaded(`environments:${org.orgId}`, () => platform.call('environments.list', { params: { orgId: org.orgId } }))
   const answer = list.state.status === 'ready' ? list.state.data : null
@@ -73,6 +75,9 @@ export default function EnvironmentsPage() {
   usePeriodicRefresh(list.refresh, items.some(runsNow) ? ACTIVE_REFRESH_MS : IDLE_REFRESH_MS)
   const chosen = chosenOf(items, asked)
   const mayManage = answer?.mayManage ?? false
+  const mayWrite = mayManage && answer !== null && answer.supported && usesAi
+  const { refresh } = list
+  const onAdded = useCallback(() => refresh(), [refresh])
 
   /** The one that was changed is shown at once; the list follows with the next answer. */
   const put = (environment: EnvironmentView) => {
@@ -138,10 +143,18 @@ export default function EnvironmentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.environments.title')}>{t('web.settings.environments.description')}</SettingsPageHeading>
         {mayManage && answer?.supported && (
-          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => { setNotice(null); setAdding(true) }} data-environment-add="">
-            <Plus aria-hidden="true" className="size-4" />
-            {t('web.settings.environments.add')}
-          </PrimaryButton>
+          <div className="flex flex-wrap gap-2 max-sm:w-full">
+            {mayWrite && (
+              <SecondaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => { setNotice(null); setWriteFor({}) }} data-environment-write="">
+                <WandSparkles aria-hidden="true" className="size-4" />
+                {t('web.settings.environments.write.button')}
+              </SecondaryButton>
+            )}
+            <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => { setNotice(null); setAdding(true) }} data-environment-add="">
+              <Plus aria-hidden="true" className="size-4" />
+              {t('web.settings.environments.add')}
+            </PrimaryButton>
+          </div>
         )}
       </div>
       {notice && <Notice tone="info">{notice}</Notice>}
@@ -164,14 +177,25 @@ export default function EnvironmentsPage() {
           />
         )}
       </SettingsCard>
+      {mayWrite && (
+        <EnvironmentProposals
+          asked={search.get(SHOW_PROPOSAL)}
+          writeFor={writeFor}
+          onWrite={setWriteFor}
+          onShow={id => address([[SHOW_PROPOSAL, id]])}
+          onAdded={onAdded}
+          onShowEnvironment={id => show(id)}
+        />
+      )}
       {chosen && (
         <EnvironmentBuild
           key={chosen.id}
           environment={chosen}
-          version={chosen.id === asked ? versionIn(address.get(SHOW_VERSION)) : null}
+          version={chosen.id === asked ? versionIn(search.get(SHOW_VERSION)) : null}
           mayManage={mayManage}
           supported={answer?.supported ?? false}
           onVersion={number => show(chosen.id, number)}
+          onWrite={mayWrite && chosen.repositories.length === 1 && !chosen.repositories[0]!.removed ? () => setWriteFor({ repository: chosen.repositories[0]!, folder: chosen.folder, size: chosen.resourceClass }) : undefined}
           onChanged={put}
           onStale={list.refresh}
           onDeleted={() => {

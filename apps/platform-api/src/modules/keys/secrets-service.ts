@@ -241,6 +241,18 @@ export class SecretsService {
     return { created, secret: secretMeta(row) }
   }
 
+  /** The secrets of a workspace that did not expire, given to another one of the same owner as well (MCH-4, "Start fresh"). Answers how many. */
+  async copyToWorkspace(tx: OrgTx, actor: SecretActor, fromId: string, toId: string): Promise<number> {
+    const rows = await tx.named('secrets.copy_from')<{ id: string; name: string; kind: SecretKind; expires_at: Date | null; ciphertext: Uint8Array; iv: Uint8Array; tag: Uint8Array; key_version: number }>`
+      select id, name, kind, expires_at, ciphertext, iv, tag, key_version from secrets
+      where org_id = ${tx.orgId} and scope = 'workspace' and workspace_id = ${fromId} and (expires_at is null or expires_at > ${new Date(this.now())}) order by name`
+    const values = await this.decryptRows(tx, rows)
+    for (const { name, kind, expires_at } of rows) {
+      await this.put(tx, actor, { scope: 'workspace', workspaceId: toId }, name, { value: values[name]!, kind, ...(expires_at ? { expiresAt: new Date(expires_at).toISOString() } : {}) }, { createOnly: true })
+    }
+    return rows.length
+  }
+
   /** Delete one secret; false when there is none of that name. */
   async remove(tx: OrgTx, actor: SecretActor, scope: SecretScope, name: string): Promise<boolean> {
     const workspaceId = workspaceOf(scope)

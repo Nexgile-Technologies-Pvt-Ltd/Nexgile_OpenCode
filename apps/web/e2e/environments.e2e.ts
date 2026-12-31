@@ -7,7 +7,7 @@
  * without the switch see, the refusals, "Also for builds" at a secret, and axe at 1280 and 390 px.
  */
 import type { Page, Route } from '@playwright/test'
-import type { EnvironmentBuildDetails, EnvironmentBuildView, EnvironmentComparison, EnvironmentReading, EnvironmentView } from '@nexgile/platform-client'
+import type { EnvironmentBuildDetails, EnvironmentBuildView, EnvironmentComparison, EnvironmentReading, EnvironmentView, EnvironmentWorkspaces } from '@nexgile/platform-client'
 import { A, B, build, details, environment, step } from '../src/settings/__tests__/environments-fixtures'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -111,6 +111,7 @@ interface Answers {
   /** The lines of the first step, when they are not the two that a good build has. */
   log?: readonly string[]
   compare?(from: number, to: number): EnvironmentComparison
+  workspaces?: EnvironmentWorkspaces
 }
 
 /**
@@ -143,6 +144,7 @@ async function answerWith(page: Page, org: TestOrg, answers: Answers, change: (r
       return route.fulfill({ json: answers.compare?.(from, to) ?? { from: version(from), to: version(to), files: [], packages: null, commits: [] } })
     }
     if (!kind) return route.fulfill({ json: { environment: one, mayManage: true } })
+    if (kind === 'workspaces') return route.fulfill({ json: answers.workspaces ?? { items: [], nextCursor: null, others: one.workspaces } })
     if (!number) {
       const all = answers.versions ?? [one.latest, one.used].filter((b, index, list): b is EnvironmentBuildView => b !== null && list.findIndex(other => other?.number === b.number) === index)
       const [from, limit] = [Number(searchParams.get('cursor') ?? 0), Number(searchParams.get('limit') ?? 50)]

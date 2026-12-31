@@ -11,6 +11,7 @@ import { SettingsDialog, type SettingsDialogProps } from '../../settings/compone
 import { platform } from '../../shell/platform'
 import { workspaceTitle } from './agents-model'
 import { ProblemNotice } from './ProblemNotice'
+import { EnvironmentOfWorkspace } from './WorkspaceEnvironment'
 import { checkWorkspaceName, NAME_FAULT_KEYS, timeZoneChoices } from './new-workspace'
 import { idleOptions, needsRestart, settingsChanges, settingsOf, sizeOptions, updateProblem, type SettingsFieldProblem } from './workspace-settings'
 import { cardsAt, useWorkspacePlaces } from './workspace-places'
@@ -149,6 +150,7 @@ export function WorkspaceSettingsDialog({ workspace, orgId, orgSlug, onSaved, on
         options={zones}
         onChange={timeZone => set({ timeZone })}
       />
+      <EnvironmentOfWorkspace workspace={workspace} orgId={orgId} orgSlug={orgSlug} client={client} />
       {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={orgSlug} inline />}
     </Frame>
   )

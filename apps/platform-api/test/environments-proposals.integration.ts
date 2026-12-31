@@ -8,7 +8,7 @@ import { cleanEnvironments } from '../src/environments/clean.ts'
 import { proposalsEnvOf, type ProposalsEnv } from '../src/environments/propose/env.ts'
 import { HELD_MS, orderProposals, PROPOSE_JOB, workOnProposal } from '../src/environments/propose/run.ts'
 import { claimProposal, dueProposals } from '../src/environments/propose/store.ts'
-import { pushed } from '../src/environments/pushes.ts'
+import { pullRequestTold, pushed } from '../src/environments/pushes.ts'
 import { InMemoryGitHostClient } from '../src/specs/repo-sync/__tests__/memory-host.ts'
 import { ModelRefused, type ModelAnswer, type WikiModel } from '../src/wiki/model.ts'
 import type { Question } from '../src/environments/propose/question.ts'
@@ -233,6 +233,32 @@ describe('the model', () => {
     expect(p.tries).toHaveLength(2)
   })
 
+  test('an address did not answer: the same text is tried once more without a question, and the model hears of it only when that is no better', async () => {
+    const r = await repository()
+    let refused = 1
+    verdict = (text) => (text === FILE && refused-- > 0 ? { code: 'network', message: 'The step "npm ci" got no answer from registry.npmjs.org. The build tries again later.' } : null)
+    const id = await begin(r.id)
+    while ((await see(id)).tries[0]?.result !== 'failed') await look()
+    const waiting = await see(id)
+    expect(waiting).toMatchObject({ state: 'writing', tries: [{ failure: 'network' }] })
+    expect(Date.parse(waiting.waitsUntil!)).toBeGreaterThan(e.w.clock.now)
+    const p = await finish(id)
+    expect(p).toMatchObject({ state: 'proposed', questions: 1, text: FILE, reasons: ['npm, because of the lock file'], tries: [{ result: 'failed' }, { result: 'good', changed: 'The same text once more, because an address on the internet did not answer.' }] })
+    refused = 2
+    model.asked.length = 0
+    model.answers = (n) => said(n === 1 ? FILE : OTHER)
+    const other = await finish(await begin(r.id))
+    expect(other).toMatchObject({ state: 'proposed', questions: 2, text: OTHER })
+    expect(other.tries.map((t) => t.text)).toEqual([FILE, FILE, OTHER])
+    expect(model.asked[1]!.message).toContain('got no answer from registry.npmjs.org')
+  })
+
+  test('a model without another idea: the end says what the last try said', async () => {
+    const r = await repository()
+    verdict = () => ({ message: 'The step "npm ci" ended with exit code 1.' })
+    expect(await finish(await begin(r.id))).toMatchObject({ state: 'failed', failure: 'tries', questions: LIMITS.questions, message: 'The model found no other way. The last try said: The step "npm ci" ended with exit code 1.' })
+  })
+
   test('it is busy: asked again later, up to an end; what a cut answer cost is counted', async () => {
     const r = await repository()
     model.answers = (n) => (n <= 2 ? new ModelRefused('busy', true, 0.002) : said(FILE))
@@ -300,6 +326,17 @@ describe('the model', () => {
   })
 })
 
+test('files whose names begin with a dot say which language and which registry: they are shown, without what signs in there', async () => {
+  const r = await repository({
+    'package.json': '{}', '.nvmrc': '24\n', '.python-version': '3.11\n', '.tool-versions': 'terraform 1.9.0\n', '.env.example': 'API_KEY=hunter2hunter2\nPORT=3000\n', '.env': 'PORT=4444\n', 'server.key': 'KEYKEYKEY',
+    '.npmrc': '//registry.example.test/:_authToken=abcdefghijklmnop1234567890\n//registry.example.test/:_auth=Zm9vOmJhcg==\n_auth = "Zm9vOmJhcg=="\nengine-strict=true\n', '.yarnrc.yml': 'npmAuthIdent: "user:geheim"\nnodeLinker: node-modules\n',
+  })
+  await finish(await begin(r.id))
+  const { message } = model.asked[0]!
+  for (const shown of ['<file path=".nvmrc">\n24', '<file path=".python-version">\n3.11', 'terraform 1.9.0', 'PORT=3000', 'engine-strict=true', 'nodeLinker: node-modules', '//registry.example.test/:_auth= [REDACTED]', 'npmAuthIdent: [REDACTED]']) expect(message).toContain(shown)
+  for (const hidden of ['hunter2', 'PORT=4444', 'KEYKEYKEY', 'abcdefghijklmnop', 'Zm9vOmJhcg', 'geheim']) expect(message).not.toContain(hidden)
+})
+
 describe('the Git host', () => {
   test('a branch of that name is there already: the next free one, and the old one stays as it is', async () => {
     const r = await repository()
@@ -348,6 +385,32 @@ describe('after the pull request', () => {
     expect(pullRequest!.state).toBe('merged')
     const added = (await e.freshApp().call(e.who(A), 'GET', e.path(A, `/${addedId}`))).body.environment
     expect(added).toMatchObject({ describedBy: 'repository', resourceClass: 'large', timeZone: 'Europe/Berlin', repositories: [{ id: r.id }], latest: { number: 1, cause: 'added' } })
+  })
+
+  test('the host tells that it was closed or merged: looked at at once, and nothing for another pull request or repository', async () => {
+    const [r, c, other] = [await repository(), await repository(), await repository()]
+    const [id, closed] = [await begin(r.id), await begin(c.id)]
+    await finish(id)
+    await finish(closed)
+    const told = (repositoryId: string, number: number, action = 'closed', orgId = A) =>
+      pullRequestTold(e.env, { provider: 'github', orgId, repositoryId, event: 'pull_request', action, deliveryId: Bun.randomUUIDv7(), payload: { action, pull_request: { number } } } as never)
+    expect([await told(r.id, 2), await told(other.id, 1), await told(r.id, 1, 'labeled'), await told(r.id, 1, 'closed', e.ctx.orgB.id)]).toEqual([0, 0, 0, 0])
+    r.host.merge(1)
+    c.host.pulls[0]!.state = 'closed'
+    expect([await told(r.id, 1), await told(c.id, 1)]).toEqual([1, 1])
+    await look()
+    expect(await see(id)).toMatchObject({ pullRequest: { state: 'merged' } })
+    expect((await see(id)).addedId).not.toBeNull()
+    expect(await see(closed)).toMatchObject({ pullRequest: { state: 'closed' }, addedId: null })
+    // merged is over; one that was closed can be opened again, and merged after all
+    expect([await told(r.id, 1), await told(c.id, 1, 'reopened')]).toEqual([0, 1])
+    c.host.pulls[0]!.state = 'open'
+    await look()
+    expect(await see(closed)).toMatchObject({ pullRequest: { state: 'open' } })
+    c.host.merge(1)
+    await told(c.id, 1)
+    await look()
+    expect((await see(closed)).addedId).not.toBeNull()
   })
 
   test('merged without a word from the host: a later look finds it; closed: it is written down, and nobody looks again', async () => {

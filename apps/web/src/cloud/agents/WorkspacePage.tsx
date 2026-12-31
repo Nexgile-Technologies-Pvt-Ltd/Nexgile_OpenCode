@@ -75,6 +75,7 @@ import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
+import { NewerEnvironmentNotice } from './WorkspaceEnvironment'
 import { TimeZoneNotice } from './TimeZoneNotice'
 import { mayKeepTimeZone } from './timezone-notice'
 import { createWorkspaceMenu } from './workspace-menu'
@@ -531,6 +532,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         {access === 'viewer' && <ViewOnlyBanner />}
         <DiskFullNotice runner={startupRunner} />
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
+        {workspace && !creation && workspace.repositories.length > 0 && <NewerEnvironmentNotice key={workspace.id} workspace={workspace} orgId={org.orgId} orgSlug={org.slug} />}
         <div className="relative flex min-h-0 flex-1 flex-col" data-cowork-host="">
           <AppBox covered={overlay !== null || !!pending}>
             {creation ? sharedApp : <BesideEditor editor={webEditor} networkPath={memberAllows(org, 'org.update') ? settingsPath(org.slug, 'network') : null}>{sharedApp}</BesideEditor>}

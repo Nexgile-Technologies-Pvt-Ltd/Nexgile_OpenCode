@@ -524,7 +524,8 @@ function readOwn(r: Reading, file: string, { data, lineOf }: OwnFile): void {
   if (data.path !== undefined && data.path !== null) {
     const folders = Array.isArray(data.path) ? data.path : [data.path]
     if (folders.some((f) => typeof f !== 'string')) problem('path', 'A folder is a text, such as ~/.local/tools/bin')
-    else addFolders(r, file, 'path', folders as string[], d.pathAfter)
+    // before the others: who names a folder with another Node.js in it means that one, not ours
+    else addFolders(r, file, 'path', folders as string[], d.pathBefore)
     r.note(file, 'path', 'used')
   }
   readPorts(r, file, 'ports', data.ports, false)
