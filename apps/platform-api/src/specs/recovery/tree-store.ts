@@ -36,13 +36,21 @@ type RunRef = Pick<RunRow, 'id' | 'projectId'>
 
 const FEATURE = (tx: OrgTx) => tx.fragment`
   f.id, f.parent_id as "parentId", f.position, f.code, f.name, f.sentence, f.places, f.sources, f.differences, f.files, f.requirements, f.later, f.idea, f.state, f.reason, f.left_with as "leftWith",
-  (select d.id from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null) as "documentId", f.changed, f.changed_by as "changedBy", f.approved_at as "approvedAt", f.version`
+  f.document_id as "documentId", f.changed, f.changed_by as "changedBy", f.approved_at as "approvedAt", f.version`
+
+/** Which of these documents are there. Asked for all of them at once: asked beside each row, a table that grew since it was counted last is gone through once for every feature. */
+async function documentsThere(tx: OrgTx, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await tx.named('specs.recovery.features_documents')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and id = any(${ids}::uuid[]) and deleted_at is null`
+  return new Set(rows.map((r) => r.id))
+}
 
 /** The features of a run, each after the one it is under. */
 export async function readFeatures(tx: OrgTx, runId: string): Promise<ProductFeature[]> {
   const rows = await tx.named('specs.recovery.features')<Omit<ProductFeature, 'approvedAt' | 'later' | 'idea'> & { approvedAt: Date | null; later: boolean; idea: string | null }>`
     select ${FEATURE(tx)} from recovery_features f where f.org_id = ${tx.orgId} and f.run_id = ${runId}`
-  return inOrder(rows.map(({ later, idea, ...f }): ProductFeature => ({ ...f, approvedAt: f.approvedAt?.toISOString() ?? null, ...(later ? { later: true } : {}), ...(idea === null ? {} : { idea }) }))).map((o) => o.feature)
+  const there = await documentsThere(tx, [...new Set(rows.flatMap((f) => f.documentId ?? []))])
+  return inOrder(rows.map(({ later, idea, ...f }): ProductFeature => ({ ...f, documentId: f.documentId !== null && there.has(f.documentId) ? f.documentId : null, approvedAt: f.approvedAt?.toISOString() ?? null, ...(later ? { later: true } : {}), ...(idea === null ? {} : { idea }) }))).map((o) => o.feature)
 }
 
 export async function readBeside(tx: OrgTx, runId: string): Promise<TreeBeside> {
