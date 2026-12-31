@@ -10,6 +10,8 @@ interface TriesFieldsProps {
   draft: TriesDraft
   /** What the package of the chosen workflow says. */
   safe: SafeAgain
+  /** What is tried again is one call: it has no steps, and no package says anything about it. */
+  isCall?: boolean
   wrongOf(field: string): ReactNode
   /** `field`: `tryAgain.pause`, for what stood there as wrong. */
   set(field: string, part: Partial<TriesDraft>): void
@@ -19,7 +21,7 @@ const BEGINS: readonly Begins[] = ['unchanged', 'from_failed_step', 'from_start'
 /** Of the select "Not after": the time stands in a field of its own. */
 const OWN = 'own'
 
-export function TriesFields({ draft, safe, wrongOf, set }: TriesFieldsProps) {
+export function TriesFields({ draft, safe, isCall = false, wrongOf, set }: TriesFieldsProps) {
   const texts = useTexts()
   const { t } = texts
   const { times, pause, longer, notAfter, isOwnClock, failures, isAny, tellEach } = draft
@@ -111,7 +113,7 @@ export function TriesFields({ draft, safe, wrongOf, set }: TriesFieldsProps) {
             )}
           </Field>
         )}
-        {times > 0 && (
+        {times > 0 && !isCall && (
           // its words are longer than half of the form, and a select does not break them
           <div className="sm:col-span-2">
             <Field field="tryAgain.begins" label={t('schedules.tries.begins')} error={wrongOf('tryAgain.begins')}>
@@ -130,7 +132,7 @@ export function TriesFields({ draft, safe, wrongOf, set }: TriesFieldsProps) {
       </div>
       {times > 0 && (
         <>
-          {safe === null && <p className="text-label text-secondary">{t('schedules.tries.begins.package')}</p>}
+          {!isCall && safe === null && <p className="text-label text-secondary">{t('schedules.tries.begins.package')}</p>}
           <div role="group" aria-label={t('schedules.tries.errors')} aria-describedby={wrongOf('tryAgain.errors') ? 'tries-errors-error' : undefined} data-field="tryAgain.errors" data-wrong={wrongOf('tryAgain.errors') ? '' : undefined}>
             <div className="flex flex-wrap gap-2">
               {FAILURES.map((one) => (

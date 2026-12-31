@@ -16,7 +16,7 @@ import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, fitRulesOf, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, NEEDS_ORGANIZATION_RULES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, contentSchema, fitRulesOf, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, NEEDS_ORGANIZATION_RULES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { alertsKind } from './alerts.ts'
 import { guardsKind } from './guards.ts'
 import { channelsKind } from './channels.ts'
@@ -40,9 +40,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -294,6 +294,17 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.runQuestions, value),
       write: (value) => ({ ...value }),
       needs: (_id, { model }, now) => (model in (now('models') as object) ? [] : [{ path: ['model'], message: `needs a model with this role: "models.${model}"` }]),
+    }),
+    // it says who may let the Runtime change something in a system without a workflow that somebody has signed: nobody gives that right alone
+    callMakers: oneKind<string[]>({
+      isThere: (id) => byId.get(id)?.features.includes('schedules') ?? false,
+      console: { how: 'free' },
+      second: 'always',
+      forRuns: 'at_once',
+      ofFile: ofFile('callMakers'),
+      isInFile: isInFile('callMakers'),
+      read: (_id, value) => readValue(AREA_VALUES.callMakers, value),
+      write: (value) => [...value],
     }),
     schedules: schedulesKind({ areas }, aroundSchedules),
     secrets: secretsKind({ areas, folder }, clock, uses, around),

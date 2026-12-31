@@ -87,6 +87,7 @@ import { runWorkbenchRoutes } from './run-workbenches.ts'
 import { runPlanRoutes } from './run-plans.ts'
 import { runRoutes } from './runs.ts'
 import { eventAddressRoutes } from './event-addresses.ts'
+import { scheduleCallRoutes } from './schedule-calls.ts'
 import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
@@ -188,7 +189,7 @@ export const ROUTES: readonly Route[] = [
   ...checkRoutes,
   ...toolRoutes,
   ...startRoutes,
-  ...scheduleRoutes,
+  ...scheduleRoutes, ...scheduleCallRoutes,
   ...areaFileRoutes,
   ...eventAddressRoutes,
   ...fileRoutes,

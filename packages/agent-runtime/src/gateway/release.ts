@@ -17,6 +17,7 @@ import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
+import { CALL_PACKAGE } from '../schedules/call.ts'
 import { type Asks, asksOf } from './asked.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
@@ -121,6 +122,8 @@ export class PreparedRelease {
   readonly ownConnections: readonly string[]
   /** The connections that lead to a knowledge base of the area, with what stands in the place of an account. The base says who may search in it. */
   readonly baseConnections: ReadonlyMap<string, string>
+  /** The connection that a schedule calls by itself. Whoever may make such a schedule has given it, and no page of the access has a line for it. */
+  readonly callConnections: readonly string[]
   private readonly standIns = new Map<string, ToolConnector | null>()
 
   /** `searched`: the index over its documents. Without it, their words are compared. `given`: the tables in the files that people add to a case. */
@@ -129,6 +132,7 @@ export class PreparedRelease {
     this.title = pkg.manifest.title
     this.itself = new Map<ConnectionKind, ToolConnector>([[OWN_DOCUMENTS, createOwnDocuments(pkg, { searched })], [OWN_TABLES, createOwnTables(pkg, { given })]])
     this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (this.itself.has(kind) ? [name] : []))
+    this.callConnections = this.name === CALL_PACKAGE ? Object.keys(pkg.connections?.connections ?? {}) : []
     this.baseConnections = new Map([...[...basesIn(pkg)].map(([name, base]) => [name, baseAccount(base)] as const), ...[...groupsIn(pkg)].map(([name, group]) => [name, groupAccount(group)] as const)])
   }
 

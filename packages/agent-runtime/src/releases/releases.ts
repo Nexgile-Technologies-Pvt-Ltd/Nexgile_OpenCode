@@ -11,6 +11,8 @@ import { otherCalls, withAsked } from '@nexgile/agent-spec/others'
 import { type AgentPackage, daysOfFiles } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
+import type { CallWay } from '../schedules/call.ts'
+import { archiveOfCall, asCalled } from '../schedules/call-release.ts'
 import { missingFor } from '../identity/needs.ts'
 import { isApprovedNow } from '../knowledge-bases/approval.ts'
 import { isOpenTo, mayWrite } from '../knowledge-bases/rights.ts'
@@ -794,11 +796,16 @@ export class StoredReleases implements Releases {
   }
 
   /** The file of a release, as it was installed. `tx`: of whoever is in a transaction already. */
-  private async fileOf(areaId: string, digest: string, tx?: AreaTx): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
+  private async fileOf(areaId: string, digest: string, tx?: AreaTx): Promise<{ release: ReleaseRow; archive: Uint8Array; /** What a schedule calls by itself: nothing of it lies in the object store. */ way?: CallWay }> {
     const { store } = this.options
     const release = await (tx ? findReleaseByDigest(tx, digest) : store.inArea(areaId, (own) => findReleaseByDigest(own, digest), 'releases.open'))
     if (!release) throw new CannotRun('The release of this run is not installed here any more.', 'release')
     const called = `${release.package} ${release.version}`
+    if (release.isCall) {
+      const call = archiveOfCall(release.statement, digest)
+      if (!call) throw new CannotRun('What stands here of this call is not what its runs were started with.', 'release')
+      return { release, ...call }
+    }
     // an area that was for tests when the draft came can be one for real work now
     if (release.isDraft && !this.options.isForTests(areaId)) throw new CannotRun('This is a draft, and the area is not marked for tests any more.', null)
     const archive = await store.objects.get(folderOf(areaId, release.id) + release.archive.digest)
@@ -808,8 +815,13 @@ export class StoredReleases implements Releases {
   }
 
   private async openArchive(areaId: string, digest: string, tx?: AreaTx): Promise<OpenedRelease> {
-    const { release, archive } = await this.fileOf(areaId, digest, tx)
+    const { release, archive, way } = await this.fileOf(areaId, digest, tx)
     const called = `${release.package} ${release.version}`
+    if (way) {
+      const files = await openByDigest(archive)
+      if (!files.ok) throw new CannotRun(`${called} cannot be opened: ${files.message}`, 'release')
+      return { model: asCalled(files.model, way) }
+    }
     const check = () => verifyReleaseWith(archive, { keys: this.everyKey, test_report: 'optional' }, readArchive)
     let opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await check()
     if (!opened.ok && 'reason' in opened && opened.reason === 'unknown_key' && this.options.pageKeys && !tx) {

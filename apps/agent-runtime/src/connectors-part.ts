@@ -28,6 +28,7 @@ import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime
 import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
 import { connectionsIn, partsToGive } from '@nexgile/agent-runtime/models'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
+import { type CallTrouble, whyNoCall } from '@nexgile/agent-runtime/schedules'
 import { AreaSecrets, connectionOfModelKey, EVENT_SECRET, eventSecretName, isMemoryServiceKey, keyServices, localSecrets, namedOfRow, nextOfRow, referenceOf, rowOfNamed, SECRET_PLACES, secretPlace, type SecretSettings, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, holdSettings, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type SetPlace, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
@@ -347,6 +348,9 @@ const placeOf = (place: SecretPlace, folder: string): SetPlace => (place === 'st
 
 /** The headers that the MCP servers of an area get from the start of a run: `pass_on` of their settings. */
 export const headersPassedOn = (now: ConnectionsNow) => (areaId: string): readonly string[] => now.of(areaId).passOn
+
+/** Why a schedule cannot call over a connection of the area by itself now. Null: it can. */
+export const whyNoCallIn = (now: ConnectionsNow) => (areaId: string, connection: string): CallTrouble | null => whyNoCall(now.of(areaId).all.find(({ name }) => name === connection))
 
 /** With which account an agent signs in on a site, as the settings of the connection say, and its password from the vault of the area. Null: there is none. */
 export const signInsOfSites = (now: ConnectionsNow, secrets: Pick<AreaSecrets, 'read'>) => async (areaId: string, connection: string, site: string): Promise<{ name: string; password: string } | null> => {

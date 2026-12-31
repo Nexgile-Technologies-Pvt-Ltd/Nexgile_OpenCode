@@ -386,6 +386,18 @@ export type ToolOutcome = (
   exchange?: Exchange
   /** Only for a question in plain language: the query that has gone to the database, also when no answer came. */
   asked?: AskedDatabase
+  /** Only for a call that a schedule of the area makes by itself: what came back, for the operators. Left out: nothing did. */
+  heard?: Heard
+}
+
+/** What a service answered to a plain call. The secrets in it are hidden already. */
+export interface Heard {
+  status: number
+  tookMs: number
+  /** Null: the answer has no text. */
+  begins: string | null
+  /** The answer goes on behind `begins`. */
+  isCut: boolean
 }
 
 /**

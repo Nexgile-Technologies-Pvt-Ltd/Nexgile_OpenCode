@@ -270,6 +270,9 @@ internal static class Api
         schedules.pause POST /api/v1/areas/{area}/schedules/{schedule}/pause
         schedules.go_on POST /api/v1/areas/{area}/schedules/{schedule}/go-on
         schedules.start POST /api/v1/areas/{area}/schedules/{schedule}/start
+        schedules.keep_call PUT /api/v1/areas/{area}/schedules/calls/{name}
+        schedules.remove_call POST /api/v1/areas/{area}/schedules/calls/{name}/remove
+        schedules.try_call POST /api/v1/areas/{area}/schedules/calls/{name}/try
         files.list GET /api/v1/areas/{area}/files
         files.begin POST /api/v1/areas/{area}/files
         files.space GET /api/v1/areas/{area}/files-space

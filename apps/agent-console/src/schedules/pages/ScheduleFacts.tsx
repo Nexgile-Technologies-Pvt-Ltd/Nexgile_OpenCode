@@ -1,19 +1,29 @@
 /** What a schedule does, for whoever does not change it. */
 import type { ReactNode } from 'react'
 import { useTexts } from '../../state/console.tsx'
+import { visible } from '../../ui/outside.ts'
 import type { OneSchedule } from '../form.ts'
 import { triesWords } from '../tries.ts'
-import { catchUpWords } from '../words.ts'
+import { catchUpWords, tellWords } from '../words.ts'
 import { ofWorkflow, Times } from './ScheduleList.tsx'
 
 export function ScheduleFacts({ one: { schedule }, isAdministrator }: { one: OneSchedule; isAdministrator: boolean }) {
   const texts = useTexts()
   const { t, language } = texts
+  const { call } = schedule
   const days = schedule.leaveOut?.days ?? []
   const tried = triesWords(texts, schedule.tryAgain, schedule.safeAgain)
   const day = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { dateStyle: 'medium', timeZone: 'UTC' })
   const facts: ReadonlyArray<readonly [string, ReactNode]> = [
-    [t('schedules.facts.does'), ofWorkflow(schedule)],
+    ...(call
+      ? [
+          [t('schedules.call.facts.calls'), <code key="calls" className="font-mono text-mono-ui wrap-anywhere">{`${call.method} ${visible(call.path)}`}</code>] as const,
+          [t('schedules.call.connection'), call.connection] as const,
+          [t('schedules.call.expects'), [t('schedules.call.facts.expects', { from: call.expects.from, to: call.expects.to }), ...(call.expects.contains === null ? [] : [t('schedules.call.facts.contains', { words: visible(call.expects.contains) })])].join(', ')] as const,
+          [t('schedules.call.within'), t('schedules.call.facts.within', { count: call.within })] as const,
+          [t('schedules.call.tell'), tellWords({ t }, call.tell)] as const,
+        ]
+      : [[t('schedules.facts.does'), ofWorkflow(schedule)] as const]),
     [t('schedules.form.when'), <Times key="when" schedule={schedule} />],
     [t('schedules.facts.zone'), schedule.timeZone],
     ...(days.length > 0 ? [[t('schedules.form.ownDays'), days.map((one) => day.format(Date.parse(one))).join(', ')] as const] : []),

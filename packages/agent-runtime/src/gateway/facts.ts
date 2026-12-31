@@ -28,6 +28,7 @@ export class StoredFacts implements GatewayFacts {
         release: { digest: release.digest },
         isTry: run.isTry,
         isTalk: [run, ...around].some(({ workflow }) => chatAgentOf(workflow) !== null),
+        isCall: release.isCall,
         isMarked,
         isOver: (FINAL_RUN_STATES as readonly RunState[]).includes(run.state),
         passOn: run.passOn,

@@ -3,7 +3,7 @@
  * and the input of a schedule are a setting of the area, `schedules.<name>`: `settings.set` changes them. docs/agents/schedules.md is the page.
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { holidayCalendars, isOwnSchedule, nameOfPlace, type AreaSchedule, problemsOfKey, SCHEDULE_KEY, scheduleSchema, TIME_VALUES, valuesOfTime } from '@nexgile/agent-runtime/schedules'
+import { CALL_METHODS, holidayCalendars, isOwnSchedule, nameOfPlace, type AreaSchedule, problemsOfKey, SCHEDULE_KEY, scheduleSchema, TIME_VALUES, USUAL_FAILED, USUAL_WITHIN, valuesOfTime, whyNoCall } from '@nexgile/agent-runtime/schedules'
 import type { ScheduleActor, ScheduleChange, ScheduleToSee } from '@nexgile/agent-runtime/triggers'
 import { getArea, getSettingProposal, pageOf, ROLES, type ScheduleStartToSee } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -26,6 +26,7 @@ const PAGE = 200
 const READS = { kind: 'roles', roles: ROLES } as const
 const ACTS = { kind: 'roles', roles: ['operator', 'administrator'] } as const
 
+const STATES = ['on', 'paused', 'stopped', 'gone', 'no_connection'] as const
 const Holiday = z.object({ en: z.string(), de: z.string() })
 const Start = z.object({
   id: Id,
@@ -63,6 +64,20 @@ const Schedule = z.object({
   version: z.string().nullable(),
   workflow: z.string(),
   workflowTitle: z.string().nullable(),
+  /** The web address that it calls, in place of a workflow of a package. Its headers and what it sends stand in its setting, for whoever can change it. */
+  call: z.object({
+    connection: z.string(), method: z.enum(CALL_METHODS), path: z.string(),
+    /** The statuses of a good answer, and the words that have to be in it. */
+    expects: z.object({ from: z.int(), to: z.int(), contains: z.string().nullable() }),
+    /** Seconds. */
+    within: z.int(),
+    /** The service can get the same call twice, so one without a clear answer goes again by itself. */
+    sameTwice: z.boolean(),
+    /** The operators hear of it after so many calls that went wrong one after the other (0: never), and when one took longer than so many seconds. */
+    tell: z.object({ failed: z.int(), slowerThan: z.int().nullable() }),
+    /** Why its connection cannot be called now, whatever its state is. Null: it can. */
+    trouble: z.enum(['gone', 'other_kind', 'of_people', 'in_message']).nullable(),
+  }).nullable(),
   /** Its times, in lines of five fields: minute, hour, day of the month, month, day of the week. `L` is the last day of the month. */
   at: z.array(z.string()),
   timeZone: z.string(),
@@ -74,8 +89,8 @@ const Schedule = z.object({
   /** How often a run of it that failed is tried again as a whole. Null: never. */
   tryAgain: TryAgain.nullable(),
   safeAgain: SafeAgain.nullable(),
-  /** `stopped`: a stop holds it. `gone`: no active release has its workflow any more. */
-  state: z.enum(['on', 'paused', 'stopped', 'gone']),
+  /** `stopped`: a stop holds it. `gone`: no active release has its workflow any more. `no_connection`: what it calls is not there any more, or cannot be called. */
+  state: z.enum(STATES),
   paused: z.object({ at: Time, by: ChangedBy }).nullable(),
   /** Over while a stop holds it. Null: it is paused or gone, or no day has its time. */
   nextAt: Time.nullable(),
@@ -104,23 +119,30 @@ const startToSee = ({ run, runId, by, ...start }: ScheduleStartToSee, who: Await
   run: run && { id: runId!, state: run.state, startedAt: run.startedAt, endedAt: run.endedAt, error: run.error?.code ?? null, made: run.made },
 })
 
-function toSee({ pausedAt, pausedBy, last, leaveOut, atOnce: _, ofPackage: __, ...schedule }: ScheduleToSee, who: Awaited<ReturnType<typeof whoOf>>): z.input<typeof Schedule> {
-  return { ...schedule, leaveOut: leaveOut && { ...(leaveOut.holidays !== undefined && { holidays: leaveOut.holidays, place: nameOfPlace(leaveOut.holidays) }), ...(leaveOut.days && { days: [...leaveOut.days] }) }, paused: pausedAt && { at: pausedAt, by: who(pausedBy ?? '') }, last: last && startToSee(last, who) }
+function callToSee({ calls, trouble }: NonNullable<ScheduleToSee['call']>): z.input<typeof Schedule>['call'] {
+  const { connection, method, path, expects, sameTwice, tell } = calls
+  return {
+    connection, method, path, expects: { from: expects?.from ?? 200, to: expects?.to ?? 299, contains: expects?.contains ?? null }, within: calls.within ?? USUAL_WITHIN, sameTwice: sameTwice !== undefined,
+    tell: { failed: tell?.failed ?? USUAL_FAILED, slowerThan: tell?.slowerThan ?? null }, trouble,
+  }
+}
+function toSee({ pausedAt, pausedBy, last, leaveOut, call, atOnce: _, ofPackage: __, ...schedule }: ScheduleToSee, who: Awaited<ReturnType<typeof whoOf>>): z.input<typeof Schedule> {
+  return { ...schedule, call: call && callToSee(call), leaveOut: leaveOut && { ...(leaveOut.holidays !== undefined && { holidays: leaveOut.holidays, place: nameOfPlace(leaveOut.holidays) }), ...(leaveOut.days && { days: [...leaveOut.days] }) }, paused: pausedAt && { at: pausedAt, by: who(pausedBy ?? '') }, last: last && startToSee(last, who) }
 }
 
 const peopleIn = (all: readonly ScheduleToSee[]): Array<string | null> => all.flatMap(({ pausedBy, last }) => [pausedBy, last?.by ?? null])
 const notThere = (): HttpError => new HttpError('not_found', 'There is no such schedule in this area.')
 
 /** Whether this caller can change the times of schedules on a page. */
-function mayChange({ settings, settingsDesk }: Runtime, area: string, caller: Caller): boolean {
+export function mayChange({ settings, settingsDesk }: Runtime, area: string, caller: Caller): boolean {
   return hasFeature(settings, area, 'settings') && caller.kind === 'person' && rolesOf(caller, area).has('administrator') && !settingsDesk.one(area, OF_A_NEW_ONE).isLocked
 }
 /** What the settings file says about new schedules: by its own words for one that it does not name. */
 const OF_A_NEW_ONE = 'schedules.a_a__aaaaaaaa'
 
 const text = (word: string | null): string => (word ?? '').toLocaleLowerCase()
-function fits({ title, workflowTitle, packageTitle, workflow, package: name }: ScheduleToSee, search: string): boolean {
-  const all = [title, workflowTitle, packageTitle, workflow, name].map(text).join('\n')
+function fits({ title, workflowTitle, packageTitle, workflow, package: name, call }: ScheduleToSee, search: string): boolean {
+  const all = (call ? [title, call.calls.method, call.calls.path, call.calls.connection] : [title, workflowTitle, packageTitle, workflow, name]).map(text).join('\n')
   return search.toLocaleLowerCase().split(/\s+/).every((word) => all.includes(word))
 }
 const nameToSort = ({ title, workflowTitle, workflow }: ScheduleToSee): string => title ?? workflowTitle ?? workflow
@@ -132,7 +154,7 @@ async function changed(runtime: Runtime, area: string, change: ScheduleChange): 
 }
 
 const params = z.object({ area: z.string(), /** As `schedules.list` has it. */ schedule: Id })
-const RunStarted = z.object({ runId: Id, /** False: the case has this run already, and nothing was started. */ isNew: z.boolean(), waitsFor: BudgetStop.optional() })
+export const RunStarted = z.object({ runId: Id, /** False: the case has this run already, and nothing was started. */ isNew: z.boolean(), waitsFor: BudgetStop.optional() })
 const zoneOf = async ({ store }: Runtime, area: string): Promise<string> => (await store.inArea(area, getArea))!.timeZone
 
 export const scheduleRoutes = [
@@ -146,7 +168,7 @@ export const scheduleRoutes = [
     query: z.object({
       /** Words of the title, of the workflow or of the package. */
       search: Search.optional(),
-      state: z.enum(['on', 'paused', 'stopped', 'gone']).optional(),
+      state: z.enum(STATES).optional(),
       /** `next` of the page before. */
       after: Id.optional(),
       limit: z.coerce.number().int().min(1).max(PAGE).default(50),
@@ -197,13 +219,22 @@ export const scheduleRoutes = [
       calendars: z.array(z.object({ id: z.string(), en: z.string(), de: z.string(), /** One of them has to be chosen. Empty: the days are the same in all of the country. */ regions: z.array(z.object({ id: z.string(), en: z.string(), de: z.string() })) })),
       /** Each with what it would be now. */
       timeValues: z.array(z.object({ id: z.enum(TIME_VALUES), now: z.string() })),
+      /** What a schedule can call by itself, in place of a workflow: the connections of the area for services over HTTP. `trouble`: why one cannot be called, as `schedules.get` has it. */
+      connections: z.array(z.object({ name: z.string(), address: z.string(), trouble: z.enum(['of_people', 'in_message']).nullable() })),
+      /** You can make calls that change something in another system: you have a role that `callMakers` names. */
+      mayChangeOutside: z.boolean(),
+      /** Those roles. */
+      callMakers: z.array(z.string()),
       /** A second administrator has to agree to a new one. */
       twoPeople: z.boolean(),
     }),
-    async handle({ runtime, area }) {
+    async handle({ runtime, area, caller }) {
       const timeZone = await zoneOf(runtime, area)
       const now = valuesOfTime(runtime.clock.now(), timeZone)
-      return { timeZone, workflows: (await runtime.schedules.workflows(area)).map((one) => ({ ...one, input: { ...one.input } })), calendars: holidayCalendars(), timeValues: TIME_VALUES.map((id) => ({ id, now: now[id] })), twoPeople: runtime.settingsDesk.one(area, OF_A_NEW_ONE).second !== 'never' }
+      await runtime.areaSettings.look()
+      const callMakers = [...runtime.areaSettings.of(area, 'callMakers')]
+      const connections = Object.values(runtime.areaSettings.of(area, 'connections')).filter(({ kind }) => kind === 'http').map((one) => ({ name: one.name, address: String(one.settings.url), trouble: whyNoCall(one) as 'of_people' | 'in_message' | null }))
+      return { connections: connections.toSorted((a, b) => (a.name < b.name ? -1 : 1)), mayChangeOutside: [...rolesOf(caller, area)].some((role) => callMakers.includes(role)), callMakers, timeZone, workflows: (await runtime.schedules.workflows(area)).map((one) => ({ ...one, input: { ...one.input } })), calendars: holidayCalendars(), timeValues: TIME_VALUES.map((id) => ({ id, now: now[id] })), twoPeople: runtime.settingsDesk.one(area, OF_A_NEW_ONE).second !== 'never' }
     },
   }),
   route({
@@ -286,12 +317,29 @@ export const scheduleRoutes = [
     query: z.object({ /** `next` of the page before. */ before: Cursor.optional(), limit: z.coerce.number().int().min(1).max(PAGE).default(20) }),
     answer: z.object({
       timeZone: z.string(),
-      starts: z.array(Start.extend({ /** Of its run. Null: it is not tried again when it fails. */ series: Series.nullable() })),
+      starts: z.array(Start.extend({
+        /** Of its run. Null: it is not tried again when it fails. */
+        series: Series.nullable(),
+        /** Of a schedule that calls a web address: each call that went out, also those of later tries, the first one first. Empty where none did, and for every other schedule. */
+        calls: z.array(z.object({
+          run: Id, at: Time, tookMs: z.int(),
+          /** Null: no answer came. */
+          status: z.int().nullable(),
+          /** A word for what is wrong with it. Null: the answer is the expected one. */
+          problem: z.string().nullable(),
+          /** The beginning of the answer, without the secrets in it. Null: it has no text, or a rule of the area hides it, or you are no operator and no administrator (`showsAnswers`). */
+          begins: z.string().nullable(),
+          /** The answer goes on. */
+          isCut: z.boolean(),
+        })),
+      })),
+      /** You see what the services answered. */
+      showsAnswers: z.boolean(),
       /** The runs that are tried again now, whatever page this is. */
       open: z.array(Series),
       next: z.string().nullable(),
     }),
-    async handle({ runtime, area, params: { schedule: id }, query: { before, limit } }) {
+    async handle({ runtime, area, caller, params: { schedule: id }, query: { before, limit } }) {
       const rows = await runtime.schedules.history(area, id, { ...(before && { after: { plannedAt: before.at, id: before.id } }), limit: limit + 1 })
       if (!rows) throw notThere()
       const page = rows.slice(0, limit)
@@ -299,7 +347,10 @@ export const scheduleRoutes = [
       const last = page.at(-1)
       const series = new Map((await seriesToSee(runtime, area, page.flatMap((row) => row.series ?? []))).map((one) => [one.id, one]))
       const open = await seriesToSee(runtime, area, await runtime.schedules.openTries(area, id))
-      return { timeZone: await zoneOf(runtime, area), starts: page.map(({ series: own, ...row }) => ({ ...startToSee(row, who), series: (own && series.get(own.id)) ?? null })), open, next: rows.length > limit && last ? cursorOf(last.plannedAt, last.id) : null }
+      const roles = rolesOf(caller, area)
+      const showsAnswers = ACTS.roles.some((role) => roles.has(role))
+      const heard = (calls: (typeof page)[number]['calls']) => calls.map(({ runId, at, tookMs, status, problem, begins, isCut }) => ({ run: runId, at, tookMs, status, problem, begins: showsAnswers ? begins : null, isCut }))
+      return { showsAnswers, timeZone: await zoneOf(runtime, area), starts: page.map(({ series: own, calls, ...row }) => ({ ...startToSee(row, who), calls: heard(calls), series: (own && series.get(own.id)) ?? null })), open, next: rows.length > limit && last ? cursorOf(last.plannedAt, last.id) : null }
     },
   }),
   route({

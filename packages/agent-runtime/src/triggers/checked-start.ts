@@ -6,7 +6,7 @@ import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
 import type { AgentPackage, AppTrigger, Trigger, Workflow } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
 import { CannotRun, checkedWorkflow, lengthOf } from '../interpreter/index.ts'
-import { inputOfSchedule } from '../schedules/index.ts'
+import { inputOfCall, inputOfSchedule } from '../schedules/index.ts'
 import type { TriggerRow } from '../store/index.ts'
 import { areaPartOf, isOwn, nameInFile, scheduleOf } from './rows.ts'
 
@@ -74,15 +74,16 @@ export function triggerOf(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'kin
   return { trigger: { id: nameInFile(row), kind: 'schedule', cron: String(cron), time_zone: timeZone, ...(title !== undefined && { title }) }, key: start.key, input: null }
 }
 
-/** The input of a planned start: what the package makes of it, and the fields that the area has given a value. */
+/** The input of a planned start: what the package makes of it, and the fields that the area has given a value. Of a call: what it sends and what it expects. */
 export function inputOfPlanned({ input }: CheckedTrigger, row: Pick<TriggerRow, 'settings' | 'byArea'>, run: NonNullable<ExprValues['run']>, plannedAt: Date): ReturnType<typeof evaluateValue> {
   const made: ReturnType<typeof evaluateValue> = input ? evaluateValue(input, { run }) : { ok: true, value: null }
   const own = areaPartOf(row)
+  if (own?.call) return { ok: true, value: inputOfCall(own.call, plannedAt, scheduleOf(row).timeZone) }
   return made.ok && own ? { ok: true, value: inputOfSchedule((made.value ?? {}) as Json, own.input, plannedAt, scheduleOf(row).timeZone) } : made
 }
 
 /** The key of a schedule of the area whose every start is a case of its own. Null: an expression says it. */
-export const caseOfPlanned = (row: Pick<TriggerRow, 'id' | 'byArea'>, plannedAt: Date): string | null => (areaPartOf(row)?.case === 'each_time' ? `${nameInFile(row).slice(1)} ${plannedAt.toISOString()}` : null)
+export const caseOfPlanned = (row: Pick<TriggerRow, 'id' | 'byArea'>, plannedAt: Date): string | null => (areaPartOf(row)?.case === 'each_time' || areaPartOf(row)?.call ? `${nameInFile(row).slice(1)} ${plannedAt.toISOString()}` : null)
 
 /** What the catalogue says that such a start gives. */
 function givenBy(pkg: AgentPackage, id: string, trigger: AppTrigger): string[] {

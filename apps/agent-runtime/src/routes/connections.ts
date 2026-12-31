@@ -496,6 +496,8 @@ export const connectionRoutes = [
       ),
       /** Those that wait longest, for whoever sees all runs. `connections.list` says how many there are. */
       runs: z.array(z.object({ id: Id, workflow: z.string(), workflowTitle: z.string().nullable(), since: Time })),
+      /** The schedules of the area that call a web address over it. */
+      schedules: z.array(z.object({ id: Id, title: z.string() })),
       /** The knowledge bases that read something with it. */
       bases: z.array(Named),
       /** The knowledge base that is searched in this index of the company, or keeps its vectors there, or whose facts lie in this Neo4j or are asked together with it. Null: it is no such connection. */
@@ -519,6 +521,7 @@ export const connectionRoutes = [
           starts: one.starts.map((start) => ({ ...start, isAllowed: allows?.starts?.includes(start.start) ?? true })),
         })),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
+        schedules: hasFeature(settings, area, 'schedules') ? (await runtime.schedules.list(area)).flatMap(({ id, title, call }) => (call?.calls.connection === connection ? [{ id, title: title ?? id }] : [])) : [],
         bases: hasFeature(settings, area, 'knowledge') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
         index: (await basesOfConnections(runtime, area)).get(connection) ?? null,
       }

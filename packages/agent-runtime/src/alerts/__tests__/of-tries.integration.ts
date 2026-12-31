@@ -1,6 +1,6 @@
 /** What the operators hear of runs that are tried again (STP-5): one message after the last try, with every try and its reason. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { alertOfTries, type AlertDesk, alertSchema } from '../index.ts'
+import { alertOfCalls, alertOfTries, type AlertDesk, alertSchema } from '../index.ts'
 import { AlertsWorld, HOUR, MINUTE } from './world.ts'
 
 let w: AlertsWorld
@@ -64,4 +64,28 @@ test('a run that is tried again counts for no alert about failed runs, and does 
   await w.goOn(desk, 10 * MINUTE)
   expect(w.mails).toHaveLength(1)
   expect(w.mails[0]!.text).toContain('3 of 3')
+})
+
+test('a service that is away for two hours is one message for each schedule that calls it, however often it is called, and one more when it works again', async () => {
+  w.rules = { ...alertOfTries({}), ...alertOfCalls({}) }
+  for (let n = 0; n < 24; n++) {
+    await w.callOf('call._export01', w.clock.now(), { status: n % 2 === 0 ? 503 : null })
+    await w.goOn(desk, 5 * MINUTE)
+  }
+  expect(w.mails.map(({ to, subject }) => [to, subject])).toEqual([['otto@acme.test', '[Finance] The call "Export 1" went wrong 3 times one after the other']])
+  expect(w.mails[0]!.text).toContain('HTTP 503')
+  await w.callOf('call._export01', w.clock.now())
+  await w.goOn(desk, 10 * MINUTE)
+  expect(w.mails).toHaveLength(2)
+  expect(w.mails[1]!.subject).toContain('Over:')
+  // the area says itself who hears of it, or that nobody does
+  expect(alertOfCalls({ mine: alertSchema.parse({ when: { kind: 'calls_wrong' }, tell: [{ by: 'email', roles: ['administrator'] }], on: false }) })).toEqual({})
+})
+
+test('good calls of schedules do not hide that the runs of agents fail', async () => {
+  w.rules = { failed: alertSchema.parse({ when: { kind: 'runs_failed', percent: 5, atLeast: 3 }, tell: [{ by: 'email', roles: ['operator'] }] }) }
+  for (let n = 0; n < 60; n++) await w.callOf('call._export01', w.clock.now())
+  await w.ended(w.clock.now(), { done: 27, failed: 3 })
+  await w.goOn(desk, 10 * MINUTE)
+  expect(w.mails[0]!.text).toContain('3 of 30')
 })
