@@ -43725,7 +43725,7 @@
   "specs.wholeProduct.missing.source": "There is nothing to read yet: no code, and nothing written about the product. One of these is enough:",
   "specs.wholeProduct.missing.title": "What is missing first",
   "specs.wholeProduct.more": "More choices",
-  "specs.wholeProduct.says": "An agent reads the code and the documents, and writes a page for every feature. You agree to one plan before it writes.",
+  "specs.wholeProduct.says": "An agent reads what you have, code or documents, and writes a page for every feature. You agree to one plan before it writes.",
   "specs.wholeProduct.starting": "Starting…",
   "specs.wholeProduct.text.all": "Take all",
   "specs.wholeProduct.text.count_one": "{{taken}} of {{all}} is read",

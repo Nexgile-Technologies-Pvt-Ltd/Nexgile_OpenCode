@@ -25,7 +25,7 @@ afterEach(() => void Object.assign(flagsStore, { isOn, isSetOn }))
 describe('the one start of the whole product', () => {
   test('has one name and one address', () => {
     expect([en(START_TITLE), recoveryPath('acme', 'SHOP')]).toEqual([TITLE, HREF])
-    expect(en(START_SAYS)).toBe('An agent reads the code and the documents, and writes a page for every feature. You agree to one plan before it writes.')
+    expect(en(START_SAYS)).toBe('An agent reads what you have, code or documents, and writes a page for every feature. You agree to one plan before it writes.')
   })
 
   test('on the home', () => {
