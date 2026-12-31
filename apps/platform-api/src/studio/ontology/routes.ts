@@ -6,7 +6,7 @@
  * reader in and ask for the right to approve in the handler, for each entry that does not belong to the caller in this way.
  */
 import type { STUDIO_MAP_ROUTES, StudioMapKey } from '@nexgile/platform-client'
-import { authorize, orgScope } from '../../authz/authorize.ts'
+import { authorize, AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { STUDIO_PROJECT } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
@@ -14,6 +14,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { studioEnv } from '../env.ts'
 import { actorOf, standingIn } from '../projects/routes.ts'
+import { noProjectRight } from '../rights.ts'
 import { putChecks } from './checks.ts'
 import { compareWith, entriesOfService, putDrafts } from './drafts.ts'
 import { readServiceFile, type ServiceFileEnv } from './service-file.ts'
@@ -44,7 +45,9 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
     const who = await caller(ctx)
     const others: StudioMapKey[] = []
     for (const key of keys) if (key.kind !== 'variant' || (await decides(tx, projectId, key, who)) !== 'variant') others.push(key)
-    if (others.length > 0) await authorize(ctx, 'studio.entry.approve', { orgId, resource: { type: STUDIO_PROJECT, id: projectId, orgId } })
+    if (others.length === 0) return who
+    const decision = await authorize(ctx, 'studio.entry.approve', { orgId, resource: { type: STUDIO_PROJECT, id: projectId, orgId } })
+    if (!decision.allow) throw decision.reason === 'project_right' ? noProjectRight('studio.entry.approve', projectId) : new AuthzRefusal('studio.entry.approve', decision.reason, decision.status === 404 ? 'not_found' : 'forbidden')
     return who
   }
 

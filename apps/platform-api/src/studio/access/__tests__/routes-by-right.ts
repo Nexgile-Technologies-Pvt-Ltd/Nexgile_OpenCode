@@ -24,6 +24,9 @@ export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Actio
   'studio.tests.files': { right: 'release', action: 'studio.entry.approve' },
   // somebody else has proposed what this takes back
   'studio.tests.takeBack': { right: 'release', action: 'studio.entry.approve' },
+  // whoever the approved basis of a table names for a variant approves that one alone, all others need the right
+  'studio.map.decide': { right: 'release', action: 'studio.entry.approve' },
+  'studio.map.approve': { right: 'release', action: 'studio.entry.approve' },
 }
 const at = (right: StudioProjectRight) => STUDIO_PROJECT_RIGHTS.indexOf(right)
 /** With which reason a route below a project refuses somebody whose role allows it, and who has `has` on the project. Null: it answers. */
