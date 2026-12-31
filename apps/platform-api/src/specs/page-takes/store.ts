@@ -142,9 +142,10 @@ export async function touchTake(tx: OrgTx, id: string, now: Date): Promise<void>
   await tx.named('specs.page_takes.touch')`update page_takes set worked_at = greatest(worked_at, ${now}) where org_id = ${tx.orgId} and id = ${id}`
 }
 
+/** Always later than before, also by a clock that is behind: `changedAt` of an answer says which of two is the newer one. */
 export async function setTakeState(tx: OrgTx, id: string, state: PageTakeState, now: Date): Promise<void> {
   await tx.named('specs.page_takes.state')`
-    update page_takes set state = ${state}, worked_at = ${now},
+    update page_takes set state = ${state}, worked_at = greatest(${now}::timestamptz, worked_at + interval '1 millisecond'),
       done_at = case when ${state} = 'working' then null when ${state} = 'done' then ${now}::timestamptz else done_at end, undone_at = case when ${state} = 'undone' then ${now}::timestamptz end
     where org_id = ${tx.orgId} and id = ${id}`
 }
@@ -182,6 +183,7 @@ export async function takeJson(tx: OrgTx, take: TakeRow, now: Date): Promise<Pag
     id: take.id,
     projectId: take.projectId,
     state: take.state,
+    changedAt: take.workedAt.toISOString(),
     readAt: new Date().toISOString(),
     startedAt: take.createdAt.toISOString(),
     doneAt: take.doneAt?.toISOString() ?? null,
