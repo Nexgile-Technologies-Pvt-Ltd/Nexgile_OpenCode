@@ -18,6 +18,7 @@ import { signInPath } from '../support/people.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
+import { pageTurn } from './support/design-page-agent.ts'
 import { putTreeRun } from './support/product-tree.ts'
 import type { Body } from './support/scripted-prompt.ts'
 import { branchTurn, treeTurn } from './support/tree-agent.ts'
@@ -294,7 +295,8 @@ test.describe('A run with two models, with runner containers', () => {
   type Asked = Array<{ model: string; of: 'reading' | 'writing' | 'other' }>
   const agent = (asked: Asked, trouble: (model: string, of: Asked[number]['of']) => FakeTurn | null) => (body: Body & { model?: string }): FakeTurn | undefined => {
     const reads = treeTurn(body, TITLE)
-    const writes = reads ? null : branchTurn(body, KEY, TITLE)
+    // the page of the feature, and then its design (DGN-3)
+    const writes = reads ? null : (branchTurn(body, KEY, TITLE) ?? pageTurn(body, KEY))
     const of = reads ? 'reading' : writes ? 'writing' : 'other'
     asked.push({ model: body.model ?? '', of })
     return trouble(body.model ?? '', of) ?? reads ?? writes ?? { content: 'Nothing more was found.' }
