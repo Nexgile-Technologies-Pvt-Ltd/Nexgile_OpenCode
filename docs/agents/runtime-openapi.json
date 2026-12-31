@@ -64568,6 +64568,33 @@
                         "additionalProperties": false
                       }
                     },
+                    "missingTools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "connection",
+                          "model"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingReserves": {
                       "type": "array",
                       "items": {
@@ -65100,6 +65127,33 @@
                           "role",
                           "agent",
                           "labels"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingTools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "connection",
+                          "model"
                         ],
                         "additionalProperties": false
                       }
@@ -65765,6 +65819,33 @@
                           "role",
                           "agent",
                           "labels"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingTools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "connection",
+                          "model"
                         ],
                         "additionalProperties": false
                       }
@@ -84848,6 +84929,33 @@
                         "additionalProperties": false
                       }
                     },
+                    "missingTools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "connection",
+                          "model"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "missingReserves": {
                       "type": "array",
                       "items": {
@@ -85380,6 +85488,33 @@
                           "role",
                           "agent",
                           "labels"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingTools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "role": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string"
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "role",
+                          "agent",
+                          "connection",
+                          "model"
                         ],
                         "additionalProperties": false
                       }
@@ -155523,10 +155658,16 @@
                                           "type": "object",
                                           "properties": {
                                             "reads": {
-                                              "type": "number"
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
                                             },
                                             "writes": {
-                                              "type": "number"
+                                              "type": [
+                                                "number",
+                                                "null"
+                                              ]
                                             }
                                           },
                                           "required": [
@@ -155547,6 +155688,32 @@
                                     "listed"
                                   ],
                                   "additionalProperties": false
+                                },
+                                "source": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "day": {
+                                          "type": "string"
+                                        },
+                                        "page": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "day",
+                                        "page"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "onlyTries": {
+                                  "type": "boolean"
                                 },
                                 "sees": {
                                   "anyOf": [
@@ -155899,6 +156066,8 @@
                                 "price",
                                 "listed",
                                 "limits",
+                                "source",
+                                "onlyTries",
                                 "sees",
                                 "doesNotTake",
                                 "test",
@@ -156031,6 +156200,32 @@
                                             "type": "null"
                                           }
                                         ]
+                                      },
+                                      "source": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "day": {
+                                                "type": "string"
+                                              },
+                                              "page": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "required": [
+                                              "day",
+                                              "page"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "onlyTries": {
+                                        "type": "boolean"
                                       },
                                       "test": {
                                         "anyOf": [
@@ -156272,6 +156467,8 @@
                                       "knownAs",
                                       "price",
                                       "listed",
+                                      "source",
+                                      "onlyTries",
                                       "test",
                                       "isTesting",
                                       "stopped",
@@ -156393,6 +156590,32 @@
                                                 "type": "null"
                                               }
                                             ]
+                                          },
+                                          "source": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "day": {
+                                                    "type": "string"
+                                                  },
+                                                  "page": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "day",
+                                                  "page"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "onlyTries": {
+                                            "type": "boolean"
                                           },
                                           "test": {
                                             "anyOf": [
@@ -156634,6 +156857,8 @@
                                           "knownAs",
                                           "price",
                                           "listed",
+                                          "source",
+                                          "onlyTries",
                                           "test",
                                           "isTesting",
                                           "stopped",
@@ -156761,6 +156986,32 @@
                                               }
                                             ]
                                           },
+                                          "source": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "day": {
+                                                    "type": "string"
+                                                  },
+                                                  "page": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "day",
+                                                  "page"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "onlyTries": {
+                                            "type": "boolean"
+                                          },
                                           "test": {
                                             "anyOf": [
                                               {
@@ -157001,6 +157252,8 @@
                                           "knownAs",
                                           "price",
                                           "listed",
+                                          "source",
+                                          "onlyTries",
                                           "test",
                                           "isTesting",
                                           "stopped",
@@ -157992,6 +158245,32 @@
                               }
                             ]
                           },
+                          "source": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "day": {
+                                    "type": "string"
+                                  },
+                                  "page": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "day",
+                                  "page"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "onlyTries": {
+                            "type": "boolean"
+                          },
                           "reads": {
                             "type": [
                               "number",
@@ -158005,6 +158284,34 @@
                             ]
                           },
                           "tools": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "yes": {
+                                    "type": "boolean"
+                                  },
+                                  "from": {
+                                    "type": "string",
+                                    "enum": [
+                                      "test",
+                                      "settings",
+                                      "list"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "yes",
+                                  "from"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "shape": {
                             "anyOf": [
                               {
                                 "type": "object",
@@ -158569,9 +158876,12 @@
                           "price",
                           "perPicture",
                           "listed",
+                          "source",
+                          "onlyTries",
                           "reads",
                           "answers",
                           "tools",
+                          "shape",
                           "pictures",
                           "streams",
                           "profile",

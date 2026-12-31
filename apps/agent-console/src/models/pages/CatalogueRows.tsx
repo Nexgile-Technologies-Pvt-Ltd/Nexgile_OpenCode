@@ -39,6 +39,7 @@ export function Marks({ one }: { one: ModelOfCatalogue }) {
       {one.before && <Pill>{t('models.choose.wasInUse', { roles: namesIn(texts, one.before.roles) })}</Pill>}
       {(one.notAllowed || one.lacks.length > 0) && <Pill tone="bad">{t('models.choose.notAllowed')}</Pill>}
       {one.ends && one.ends.state !== 'later' && <Pill tone="bad">{endText(texts, one.ends)}</Pill>}
+      {one.onlyTries && <Pill tone="info">{t('models.onlyTries')}</Pill>}
       {one.writes !== 'writes' && <Pill>{t(`models.choose.search.${one.writes}`)}</Pill>}
     </div>
   )

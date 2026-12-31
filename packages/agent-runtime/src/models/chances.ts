@@ -52,6 +52,17 @@ const RESPONSES: Way = {
   ask: (payload, others) => ({ ...payload, include: [...new Set([...listOf(payload.include), 'message.output_text.logprobs'])], top_logprobs: others }),
   read: (piece) => (loose(piece)?.type as unknown === 'response.output_text.delta' ? ofOpenAi(loose(piece)?.logprobs) : []),
 }
+const GOOGLE: Way = {
+  ask: (payload, others) => ({ ...payload, config: { ...(payload.config as object | undefined), responseLogprobs: true, logprobs: others } }),
+  read: (piece) => {
+    const result = loose(loose(listOf(loose(piece)?.candidates)[0])?.logprobsResult)
+    const near = listOf(result?.topCandidates)
+    return listOf(result?.chosenCandidates).flatMap((value, at) => {
+      const chosen = oneOf(value, 'logProbability')
+      return chosen ? [{ ...chosen, others: allOf(loose(near[at])?.candidates, 'logProbability') }] : []
+    })
+  },
+}
 const WAYS: Partial<Record<Api, Way>> = {
   'openai-completions': {
     ask: (payload, others) => ({ ...payload, logprobs: true, top_logprobs: others }),
@@ -59,17 +70,8 @@ const WAYS: Partial<Record<Api, Way>> = {
   },
   'openai-responses': RESPONSES,
   'azure-openai-responses': RESPONSES,
-  'google-vertex': {
-    ask: (payload, others) => ({ ...payload, config: { ...(payload.config as object | undefined), responseLogprobs: true, logprobs: others } }),
-    read: (piece) => {
-      const result = loose(loose(listOf(loose(piece)?.candidates)[0])?.logprobsResult)
-      const near = listOf(result?.topCandidates)
-      return listOf(result?.chosenCandidates).flatMap((value, at) => {
-        const chosen = oneOf(value, 'logProbability')
-        return chosen ? [{ ...chosen, others: allOf(loose(near[at])?.candidates, 'logProbability') }] : []
-      })
-    },
-  },
+  'google-vertex': GOOGLE,
+  'google-generative-ai': GOOGLE,
 }
 
 export interface ChancesOfAnswer {

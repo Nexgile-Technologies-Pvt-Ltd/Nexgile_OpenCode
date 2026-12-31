@@ -58,7 +58,8 @@ models:
 
 | Kind | What it needs | Access without a stored key |
 | --- | --- | --- |
-| `openai-compatible` | The address up to `/v1`, and a key or `none`. `api: responses` for servers that have `/responses` | |
+| `openai-compatible` | The address up to `/v1`, and a key or `none`. `api: responses` for servers that have `/responses`. `maker` for one that is [ready to choose](#makers-that-are-ready-to-choose) | |
+| `google-gemini` | A key of Google AI Studio ([more](#makers-that-are-ready-to-choose)) | |
 | `anthropic` | A key of the API. The sign-in of a person (`sk-ant-oat…`) is refused | |
 | `azure-openai` | The address of the resource, a key, and the name of the deployment as `model`. `api: chat` for models of other makers, `api: messages` for Claude | `access` in place of `key` takes a [managed identity, the identity of a pod or a client of Azure](#azure-without-a-key) |
 | `amazon-bedrock` | The region, and as `model` an id, a profile or an ARN. `address` only for a private endpoint | `access: machine` takes the role of the machine or the container |
@@ -152,6 +153,49 @@ models:
 | `meta/…`, `deepseek-ai/…` and every other maker | In the form of a chat, at the address that all of them share |
 
 The sign-in is the one of the connection. The account needs the role "Vertex AI User" (`roles/aiplatform.user`) in the project, the Vertex AI API has to be on there, and most of these models have to be enabled once in the Model Garden. A message says which of the three is missing. Not every model is in every location.
+
+## Makers that are ready to choose
+
+The program knows eleven makers of models by name: where each one is asked, how its models want to be asked, what they cost and read, and what its answers mean when something is wrong. So a connection is a name and a key:
+
+```yaml
+models:
+  connections:
+    gemini:
+      kind: google-gemini
+      key: { env: GEMINI_API_KEY }
+    deepseek:
+      kind: openai-compatible
+      maker: deepseek
+      key: { env: DEEPSEEK_API_KEY }
+    nim:
+      kind: openai-compatible
+      maker: nvidia-nim
+      address: http://nim.internal.example.com:8000/v1   # a server of your own
+      key: none
+```
+
+`maker` gives the address and the `api`. Write an `address` beside it for another place of the same maker, or for a server of your own. When the address is one that the program knows, it says who the maker is, and `maker` can be left out: another name beside it is a mistake, and the settings are refused. So a connection that was there before gets the same without a change.
+
+| Maker | `maker` | What is particular | Its pages |
+| --- | --- | --- | --- |
+| Google Gemini | `google-gemini` | Its kind is `google-gemini`, with a key of Google AI Studio. The models in a project of Google Cloud have the kind `google-vertex` | [interface](https://aistudio.google.com/docs/models), [prices](https://aistudio.google.com/docs/pricing), [limits](https://aistudio.google.com/docs/rate-limits), [data](https://aistudio.google.com/docs/terms) |
+| DeepSeek | `deepseek` | Its models think unless `thinking` is `off`. What they thought goes back to them, as it asks. In the hours in which it takes twice as much, the higher price counts. It writes JSON and does not hold it to a shape | [interface](https://api-docs.deepseek.com/quick_start/pricing), [prices](https://api-docs.deepseek.com/quick_start/pricing), [limits](https://api-docs.deepseek.com/quick_start/rate_limit), [data](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) |
+| Groq | `groq` | Some models are there for tries alone, as it says. A request that is longer than a minute of the account allows is `too_long` | [interface](https://console.groq.com/docs/models), [prices](https://console.groq.com/docs/models), [limits](https://console.groq.com/docs/rate-limits), [data](https://console.groq.com/docs/your-data) |
+| Hugging Face | `hugging-face` | It sends a request on to the provider that it chooses, so the highest price of all of them counts, and the smallest size. Name one behind the model, `openai/gpt-oss-120b:groq`, and its price and size count. For an endpoint of your own write its `address` too | [interface](https://huggingface.co/docs/inference-providers/tasks/chat-completion), [prices](https://router.huggingface.co/v1/models), [limits](https://huggingface.co/docs/inference-providers/pricing), [data](https://huggingface.co/docs/inference-providers/security) |
+| Nvidia NIM | `nvidia-nim` | The service on the internet is for tries, and names no price. For a server of your own write its `address` too, and `key: none` when it asks for none | [interface](https://docs.nvidia.com/nim/large-language-models/latest/api-reference.html), [prices](https://docs.api.nvidia.com/nim/docs/product), [limits](https://docs.api.nvidia.com/nim/docs/product), [data](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) |
+| xAI | `xai` | It counts what a model thinks beside the answer, and writes what a call has cost behind it: that is what the record has. With `https://us.api.grok.com/v1` the text stays in the United States and costs a tenth more | [interface](https://docs.grok.com/developers/models), [prices](https://docs.grok.com/developers/models), [limits](https://docs.grok.com/developers/rate-limits), [data](https://docs.grok.com/developers/advanced-api-usage/regions) |
+| OpenAI | `openai` | With `https://eu.api.openai.com/v1` the text stays in the European Union, and some models cost a tenth more | [interface](https://developers.openai.com/api/docs/models), [prices](https://developers.openai.com/api/docs/pricing), [limits](https://developers.openai.com/api/docs/guides/rate-limits), [data](https://developers.openai.com/api/docs/guides/data-residency) |
+| Mistral | `mistral` | What its models think is a part of their answer there, and goes back to them. With `https://api.eu.mistral.ai/v1` or `https://api.us.mistral.ai/v1` the text stays there and costs a tenth more. The highest temperature is 1.5 | [interface](https://docs.mistral.ai/models), [prices](https://docs.mistral.ai/inference/pricing), [limits](https://docs.mistral.ai/admin/billing-usage/usage-limits), [data](https://docs.mistral.ai/inference/regional-inference) |
+| Cohere | `cohere` | Its page names a price for few models: write the one of your contract. The highest temperature is 1. It takes no thinking of an earlier turn | [interface](https://docs.cohere.com/docs/compatibility-api), [prices](https://cohere.com/pricing), [limits](https://docs.cohere.com/docs/rate-limits), [data](https://cohere.com/enterprise-data-commitments) |
+| OpenRouter | `openrouter` | It sends a request on to one of many, each with a price of its own, and writes what a call has cost behind it: that is what the record has. Whoever has a key of a maker behind it there pays that maker too, and both count | [interface](https://openrouter.ai/docs/api/reference/overview), [prices](https://openrouter.ai/api/v1/models), [limits](https://openrouter.ai/docs/api/reference/limits), [data](https://openrouter.ai/docs/guides/privacy/provider-logging) |
+| Together | `together` | With `https://us-api.together.ai/v1` the text stays in the United States and costs a quarter more | [interface](https://docs.together.ai/docs/serverless/models), [prices](https://docs.together.ai/docs/serverless/models), [limits](https://docs.together.ai/docs/serverless/rate-limits), [data](https://docs.together.ai/docs/serverless/geo-specific-inference) |
+
+These pages were read on 31 December 2026. Nobody asks a maker for them while the program runs. What they say is in `packages/agent-spec/src/model-makers`, the prices are in `packages/agent-runtime/src/models/maker-prices.ts`, and those of Hugging Face and OpenRouter, which publish a list for programs, come from `bun scripts/maker-prices.ts`.
+
+- **The account has no money left,** or has reached a limit that somebody has set at the maker: that is `rate_limited`, like every other limit. The next model of the list answers, or the step waits, and it goes on by itself when there is money again. The entry for the operators says at whose page to look.
+- **A model that is there for tries alone** says so on the page "Models", because its maker can take it away without a word.
+- **Tried with** made-up makers that take and refuse what these pages say, field by field, and count their own bill: 100 calls of each cost the same here and there. It was not tried with a real account ([what is left for one](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113)).
 
 ## Try the models
 
@@ -444,6 +488,8 @@ An agent that reads, acts, asks a rule or another agent, remembers, opens a skil
 - The same holds for the models for [easy and hard requests](#easy-requests-go-to-a-cheaper-model). It is not asked for one that only steps in, because [none does without a good test](#the-test-of-a-model).
 - A model that nobody has tested is no reason to stop: press **Test** before you save. A list in the settings file is not asked about either.
 - While such a model has the role, its row on the page says for which agents it does not work.
+- **When nobody has tested it, its maker counts.** When the [list](#prices-and-costs) has it and says that it calls no tools, the change is asked about in the same way, and the answer says on which day somebody read that. Your own test always wins: a server can do more, or less, than its maker says.
+- **A release with such an agent does not become active.** The one who makes it active reads which agents need tools and which model calls none (`missing_tools`), before the first run and not in the middle of it. What is active already goes on.
 
 ### Whose tests have to run again
 
@@ -593,7 +639,7 @@ Until then all requests go to the model of the role, and nobody waits. So the wa
 Prices are US dollars for one million tokens, written as text, so that nothing is rounded.
 
 - **The customer's price wins.** Without one, the list that comes with the program gives a start. It can be old. A price of 0 in that list means that nobody wrote one down, and counts as unknown. A `"0"` in the settings counts as free.
-- **Each price says where it comes from.** On the page "Models" a price of the list has the day of the list, such as "list of 21 Dec 2026": older than that is no price of it, and newer ones it does not know. A price that somebody saved there has the day of that change, and its details the name of the person. It keeps both when something else of the role changes later, such as the order or the temperature. A price of the settings file says only that: who changed the file and when is known to those who keep it. Where the settings have a price and the list has one too, the details show both, so an old one is seen.
+- **Each price says where it comes from.** On the page "Models" a price of the list has the day of the list, such as "list of 21 Dec 2026": older than that is no price of it, and newer ones it does not know. For a [maker that is ready to choose](#makers-that-are-ready-to-choose) it is the day on which somebody read its page, and the catalogue has the link to that page. After 90 days the price says that it is old: look whether it is still true. A price that somebody saved there has the day of that change, and its details the name of the person. It keeps both when something else of the role changes later, such as the order or the temperature. A price of the settings file says only that: who changed the file and when is known to those who keep it. Where the settings have a price and the list has one too, the details show both, so an old one is seen.
 - **A region can cost more, and the list knows it** where the connection says the region: Claude and Gemini 3 and later at Google outside of `global`, the regional addresses of OpenAI such as `eu.api.openai.com` (a tenth more, for models since March 2026), and the models of Amazon, Mistral, Qwen and others in each region of Amazon Bedrock (in Frankfurt up to a third more than in the US, in Milan up to 63 percent). A profile such as `eu.…` costs what the region costs that asks. These prices were read on 29 December 2026.
 - **In Azure the price of the list is that of a "Global" deployment.** The Runtime does not see of which type a deployment is. "Data Zone" costs 10 to 20 percent more, and "Regional" about 21 percent where it is offered. Write the price of yours down, else a budget counts too little.
 - **Tokens from the vendor's cache are counted apart.** Without a `cacheRead` or `cacheWrite`, they cost as much as any other input.
@@ -601,6 +647,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 - **Before a call, the highest possible cost is known.** One token is counted for each byte, which no usual vendor exceeds, and the most expensive rate that the call can reach. What the vendor counted in an earlier answer of the same conversation is not estimated again. When the reserve may answer, its price counts too.
 - **Budgets in another currency.** A package may write a budget in euros. `exchangeRates` says what one euro is worth in US dollars. It is only used for limits, it is not looked up anywhere, and without it an agent with such a budget asks no model: it waits as without a price.
 - **No price is known:** nobody asks the model, because each agent has a limit for its money. The operators get an entry (`model.no_price`), and the step waits for a price as for [a model that is away](agent-step.md#a-model-that-is-away). Where a step does not wait, it fails with `price_unknown`. A model that costs nothing, such as one on your own machines, has the price `"0"` in the settings.
+- **Some makers write what a call has cost** behind their answer: xAI and OpenRouter. Then that is the cost in the record, and not what the list says. Before the call the highest possible cost comes from the list all the same.
 - **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
 - **The numbers cannot be true,** such as less than nothing, a part of a token or more than 100 million in one call: they count as no numbers. Some programs in front of a model send such numbers.
 

@@ -7975,6 +7975,12 @@ export interface ApiRoutes {
         agent: string
         labels: Array<string>
       }>
+      missingTools?: Array<{
+        role: string
+        agent: string
+        connection: string
+        model: string
+      }>
       missingReserves: Array<string>
       missingAccess: Array<{
         kind: "agent" | "workflow"
@@ -8076,6 +8082,12 @@ export interface ApiRoutes {
         role: string
         agent: string
         labels: Array<string>
+      }>
+      missingTools?: Array<{
+        role: string
+        agent: string
+        connection: string
+        model: string
       }>
       missingReserves: Array<string>
       missingAccess: Array<{
@@ -10427,6 +10439,12 @@ export interface ApiRoutes {
         role: string
         agent: string
         labels: Array<string>
+      }>
+      missingTools?: Array<{
+        role: string
+        agent: string
+        connection: string
+        model: string
       }>
       missingReserves: Array<string>
       missingAccess: Array<{
@@ -19301,10 +19319,15 @@ export interface ApiRoutes {
             reads: number | null
             writes: number | null
             listed: {
-              reads: number
-              writes: number
+              reads: number | null
+              writes: number | null
             } | null
           }
+          source: {
+            day: string
+            page: string
+          } | null
+          onlyTries: boolean
           sees: {
             pictures: boolean
             from: "settings" | "list"
@@ -19377,6 +19400,11 @@ export interface ApiRoutes {
               input: string
               output: string
             } | null
+            source: {
+              day: string
+              page: string
+            } | null
+            onlyTries: boolean
             test: {
               problem: {
                 code: string
@@ -19433,6 +19461,11 @@ export interface ApiRoutes {
               input: string
               output: string
             } | null
+            source: {
+              day: string
+              page: string
+            } | null
+            onlyTries: boolean
             test: {
               problem: {
                 code: string
@@ -19489,6 +19522,11 @@ export interface ApiRoutes {
               input: string
               output: string
             } | null
+            source: {
+              day: string
+              page: string
+            } | null
+            onlyTries: boolean
             test: {
               problem: {
                 code: string
@@ -19680,9 +19718,18 @@ export interface ApiRoutes {
           input: string
           output: string
         } | null
+        source: {
+          day: string
+          page: string
+        } | null
+        onlyTries: boolean
         reads: number | null
         answers: number | null
         tools: {
+          yes: boolean
+          from: "test" | "settings" | "list"
+        } | null
+        shape: {
           yes: boolean
           from: "test" | "settings" | "list"
         } | null

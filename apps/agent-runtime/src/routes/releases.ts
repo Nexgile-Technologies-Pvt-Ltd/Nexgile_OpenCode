@@ -60,6 +60,8 @@ const Missing = {
   missingModels: z.array(z.string()),
   /** Roles whose models all lack a label that an agent asks for in its file: none of them would answer for it. Until one has it, the release cannot be activated. Not there when it lacks none. */
   missingLabels: z.array(z.object({ role: z.string(), agent: z.string(), labels: z.array(z.string()) })).optional(),
+  /** Models that call no tools, as their maker says, and the agents with tools that would get them. Until the role has another one, or a test of the area has seen it call one, the release cannot be activated. Not there when there is none. */
+  missingTools: z.array(z.object({ role: z.string(), agent: z.string(), connection: z.string(), model: z.string() })).optional(),
   /** Roles that stand in for a model. It works without them, until that model is away. */
   missingReserves: z.array(z.string()),
   /** Its agents and workflows that call a system and may not. Each of these calls is refused until an administrator gives the access. Empty in an area for tests. */
@@ -102,7 +104,7 @@ const Missing = {
   missingPackages: z.array(z.object({ package: z.string(), range: z.string(), called: z.object({ kind: z.enum(['workflow', 'agent']), id: z.string() }).optional(), why: z.enum(WHY_NOT), message: z.string() })).optional(),
 }
 /** What of `Missing` is not there when nothing is missing. */
-const lacking = ({ labels, features, accounts, bases, others }: ReleaseMissing) => ({ ...(labels.length > 0 && { missingLabels: labels }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }), ...(others.length > 0 && { missingPackages: others }) })
+const lacking = ({ labels, tools, features, accounts, bases, others }: ReleaseMissing) => ({ ...(labels.length > 0 && { missingLabels: labels }), ...(tools.length > 0 && { missingTools: tools }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }), ...(others.length > 0 && { missingPackages: others }) })
 
 /** Why the tests of a release are no proof in this area: `failed`, `too_old`, `another_model`, `no_report`. `docs/agents/test-report.md` has all of them. */
 const TestsReason = z.object({ code: z.string(), message: z.string() })
@@ -163,6 +165,7 @@ const CODES: Record<Reason, HttpErrorCode> = {
   missing_connections: 'conflict',
   missing_models: 'conflict',
   missing_labels: 'conflict',
+  missing_tools: 'conflict',
   missing_features: 'conflict',
   missing_bases: 'conflict',
   missing_packages: 'conflict',
