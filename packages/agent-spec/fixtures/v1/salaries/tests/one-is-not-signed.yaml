@@ -1,0 +1,10 @@
+id: one-is-not-signed
+title: One of the changes does not come from the portal
+workflow: take-accounts
+input:
+  changes:
+    - { number: "1001", iban: DE89 3704 0044 0532 0130 00, signature: AAAA }
+protect:
+  - { at: changes, do: encrypt, way: rsa-oaep-256, key: new-accounts, fields: [iban] }
+expect:
+  result: refused

@@ -40,8 +40,9 @@ const WORKFLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
 
 describe('without a change', () => {
-  test('every file has the same bytes, also with comments, blank lines, Windows line ends and a byte order mark', () => {
-    for (const name of examples) {
+  // one test for each package: together they need longer than a test may take, and there are more of them every week
+  for (const name of examples) {
+    test(`${name}: every file has the same bytes, also with comments, blank lines, Windows line ends and a byte order mark`, () => {
       const files = example(name)
       const forms: ((text: string) => string)[] = [
         (text) => text,
@@ -60,8 +61,8 @@ describe('without a change', () => {
         expect([...result.files.keys()]).toEqual([...changed.keys()])
         for (const [path, content] of changed) expect(Bun.hash(result.files.get(path)!), `${name} ${path} in form ${index}`).toBe(Bun.hash(content))
       }
-    }
-  })
+    })
+  }
 })
 
 describe('one change is one difference', () => {

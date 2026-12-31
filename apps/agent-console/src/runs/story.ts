@@ -76,7 +76,7 @@ const isLoop = (step: StepState): boolean => step.kind === 'each' || step.kind =
 /** Whether a step holds others in the story. A `choose` does not: what was chosen is told as if it stood there. */
 const isHolder = (step: StepState): boolean => isLoop(step) || step.kind === 'parallel'
 /** Steps whose good end says nothing, because another event has told already how it went. */
-const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel', 'write-file'])
+const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each', 'repeat', 'parallel', 'write-file', 'protect'])
 
 /** Whether an event belongs to the first depth. */
 function isTold(event: RunEvent, index: RunIndex): boolean {

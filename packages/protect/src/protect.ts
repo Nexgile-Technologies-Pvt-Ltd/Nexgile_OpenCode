@@ -6,11 +6,11 @@ import { constants, createHash, createHmac, createSign, createVerify, privateDec
 import type { LockedPart, LockWay, SignatureForm, SignatureProblem, SignWay, TextForm } from '@nexgile/agent-spec/protect'
 import { LOCKED_PARTS } from '@nexgile/agent-spec/protect'
 import { type FileBytes, fromOrder, inOrder, lockAes, lockFileAes, NONCE_BYTES, openAes, openFileAes, TAG_BYTES } from './aes.ts'
-import { collected, fromText, joined, once, toText, utf8 } from './encode.ts'
+import { asText, collected, fromText, joined, once, toText, utf8, viewOf } from './encode.ts'
 import { FILE_HEAD_BYTES, fileHead, jwsHead, jwsInput, type JwsAlg, lockJwe, oaep, openJwe, readFileHead, readJwe, readJws, wayOfJwe } from './jose.ts'
 import type { ProtectKey } from './keys.ts'
 import { armored, signedLetter } from './openpgp/armor.ts'
-import { type FoundSignature, lockMessage, nothingSaid, openMessage, readSigned, type Said, signaturesBeside, signBeside } from './openpgp/messages.ts'
+import { type FoundSignature, lockMessage, nothingSaid, openMessage, readSigned, type Said, signaturesBeside, signBeside, signLetter } from './openpgp/messages.ts'
 import type { PgpKey } from './openpgp/names.ts'
 import { cannotOpen, ProtectProblem } from './problem.ts'
 
@@ -371,6 +371,12 @@ export async function checkText(text: AsyncIterable<Uint8Array>, signature: stri
   const hasEnded = 'until' in right && right.until !== null && right.until <= now
   return checkedOf([{ key: kidOf(ring, right), number: right.id, at: null, problem: hasEnded ? 'key_ended' : null }], [ring])
 }
+/** A text with its signature below it, which people can read as it is. Its lines end as they do in the internet's mail, and blanks at their ends are gone. */
+export async function signInside(text: Uint8Array, { rings, now }: Pick<Signing, 'rings' | 'now'>): Promise<Uint8Array> {
+  const words = asText(text)
+  if (words === null) throw new ProtectProblem('not_locked', 'Only a text can stand in a signed letter.')
+  return utf8(await signLetter(words, newest(rings), now))
+}
 const notReadable = (error: unknown): FoundSignature[] => {
   if (error instanceof ProtectProblem && (error.code === 'not_locked' || error.code === 'cannot_open')) return []
   throw error
@@ -379,9 +385,37 @@ const notReadable = (error: unknown): FoundSignature[] => {
 /** A text of OpenPGP that has its signatures in it, as a letter that people can read or as a message. What it says is given only when they are right. */
 export async function* readSignedText(file: AsyncIterable<Uint8Array>, { rings, now }: Pick<Signing, 'rings' | 'now'>, done: (checked: Checked, name: string | null) => void): AsyncGenerator<Uint8Array> {
   for (const ring of rings) pgpKey(ring.keys[0]!, ring.name)
+  const [isLetter, whole] = await startsWith(file, LETTER)
+  if (isLetter) {
+    const bytes = await collected(whole, MOST_LETTER)
+    if (bytes === null) throw new ProtectProblem('too_large', `This is a letter with its signature below, and one of more than ${MOST_LETTER / 1024 / 1024} MB is not read here. Ask its sender to sign the file as a message, or beside it.`)
+    const text = asText(bytes)
+    const letter = text === null ? null : await readSignedLetter(text, { rings, now })
+    if (letter === null) throw new ProtectProblem('not_locked', 'This is no signed letter that can be read: its text is not in UTF-8.')
+    yield* once(utf8(letter.text))
+    return done(letter.checked, null)
+  }
   const said = nothingSaid()
-  yield* readSigned(file, { keys: allOf(rings), now }, said)
+  yield* readSigned(whole, { keys: allOf(rings), now }, said)
   done(checkedOf(said.signatures.map((one) => signedBy(one, rings)), rings), said.name)
+}
+const LETTER = '-----BEGIN PGP SIGNED MESSAGE-----'
+/** The signature stands below the text, so all of it has to be there before a word of it can be given. */
+const MOST_LETTER = 16 * 1024 * 1024
+/** Whether the bytes begin with these letters, and all of the bytes. */
+async function startsWith(source: AsyncIterable<Uint8Array>, letters: string): Promise<[boolean, AsyncGenerator<Uint8Array>]> {
+  const from = source[Symbol.asyncIterator]()
+  let head: Uint8Array = new Uint8Array()
+  while (head.length < letters.length) {
+    const { done, value } = await from.next()
+    if (done) break
+    head = head.length === 0 ? value : joined(head, value)
+  }
+  const whole = (async function* () {
+    if (head.length > 0) yield head
+    yield* { [Symbol.asyncIterator]: () => from }
+  })()
+  return [viewOf(head).toString('latin1', 0, letters.length) === letters, whole]
 }
 /** The same for a letter with its signature below. Null: it is none. */
 export async function readSignedLetter(text: string, { rings, now }: Pick<Signing, 'rings' | 'now'>): Promise<{ text: string; checked: Checked } | null> {

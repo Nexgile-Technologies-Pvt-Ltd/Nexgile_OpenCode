@@ -77,6 +77,13 @@ describe('what a new session of the assistant is told', () => {
     expect(off).toContain('steps of the kind "keep-in-knowledge", and calls with "ask_facts". propose_package_change does not take a file that has one.\n')
   })
 
+  test('it encrypts and signs with the name of a key, never with a key, where Studio offers it (STP-1)', () => {
+    const [on, off] = [PROJECT, without('flw')].map((project) => assistantPrompt(project, [person('Open the file of the payroll provider.')])) as [string, string]
+    expect([on.includes('  - protect: '), off.includes('  - protect: ')]).toEqual([true, false])
+    for (const words of ['is a step of the kind "protect", never a script and never an agent', 'Never write a key, a password or a part of one into a package', 'in the Console, under Secrets', '"when: not ${steps.<id>.output.valid}"', 'Name in "agents_may_read" only the fields']) expect([words, on.includes(words), off.includes(words)]).toEqual([words, true, false])
+    expect(off).toContain('steps of the kind "data" or "protect", the field "protect" of a test, the fields')
+  })
+
   test('it uses flows of other projects only where Studio offers them', () => {
     const [on, off] = [PROJECT, without('flw')].map((project) => assistantPrompt(project, [person('Check the customer first.')])) as [string, string]
     expect([on.includes('  - others: '), off.includes('  - others: ')]).toEqual([true, false])

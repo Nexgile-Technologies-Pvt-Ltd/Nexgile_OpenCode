@@ -8,9 +8,10 @@ import type { HtmlRules, JsonHow } from '@nexgile/agent-spec/file-templates'
 import { type DataSchema, jsonSchemaOf, KINDS_OF_WAY, type KindOfAgent, type ObjectData, PICTURE_KIND, type TemplateKind, type WrittenKind } from '@nexgile/agent-spec/schema'
 import type { FolderFile } from '../calculations/index.ts'
 import { noteEvent, saysSomething } from '../content-checks/note.ts'
+import { markOf } from '../content-checks/opened.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import {
-  type Actor, type AskedAsHelper, callersOf, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, type RunRecord, type RunScope, type Stops,
+  type Actor, type AskedAsHelper, callersOf, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, type RunRecord, type RunScope, type Stops, KINDS_FOR_WORK,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/waiting.ts'
 import type { FileRow } from '../store/index.ts'
@@ -359,13 +360,15 @@ async function once(call: WriteCall, isAgain: boolean, signal: AbortSignal): Pro
   if (saysSomething(note)) await record.append({ scope, actor, ...noteEvent(key, 'to_system', note) })
   const held = whyAnswerHeld(note, 'file')
   if (held !== null) return over(`${held} Write it without that.`)
-  const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: { words: checked.words, data: wanted.data } as JsonObject })
+  const { value: known, unknown } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: { words: checked.words, data: wanted.data } as JsonObject, kinds: KINDS_FOR_WORK })
   if (unknown[0]) return over(notPutBack(unknown[0].sign))
   const { words, data } = known as { words: JsonObject; data: JsonObject }
   const by: WrittenBy = { scope, by: { kind: 'agent', id: agentId }, step: stepOf(call.step), requestKey: key }
+  // an agent can hand on what it cannot read, as in an action
+  const opened = markOf({ words: checked.words, data: wanted.data } as Json)
   const name = (checked as { name: string }).name
   const order: FileToWrite = {
-    name, as: ownKind(wanted), template: wanted.template,
+    name, as: ownKind(wanted), template: wanted.template, ...(opened && { opened }),
     order: { ...wanted.order(name, words, data), type: wanted.type, ...(language !== undefined && { language }), timeZone },
   }
   try {

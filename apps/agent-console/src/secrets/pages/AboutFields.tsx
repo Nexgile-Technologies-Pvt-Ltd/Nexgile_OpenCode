@@ -4,6 +4,7 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { type Draft, nameOfDraft } from '../draft.ts'
+import type { Use } from '../keys.ts'
 import { type PlaceKind, roleWord } from '../words.ts'
 
 /** The steps with a real account stand in #2113. */
@@ -19,9 +20,11 @@ interface AboutFieldsProps {
   isNew: boolean
   /** Where it lies is no question here: it was given here already, and stays. */
   hasPlace?: boolean
+  /** What it can be for, where steps can have a key. One that is there already and signs in somewhere stays what it is. */
+  uses?: readonly Use[] | undefined
 }
 
-export function AboutFields({ draft, change, wrong, choices, isNew, hasPlace = true }: AboutFieldsProps) {
+export function AboutFields({ draft, change, wrong, choices, isNew, hasPlace = true, uses }: AboutFieldsProps) {
   const { t } = useTexts()
   const places = choices?.places ?? []
   const names = places.find(({ kind }) => kind === draft.place)?.names ?? []
@@ -42,6 +45,19 @@ export function AboutFields({ draft, change, wrong, choices, isNew, hasPlace = t
       <Field field="about" label={t('secrets.what')} error={error('about')}>
         {(given) => <input {...given} maxLength={1000} autoComplete="off" value={draft.about} onChange={(event) => change({ about: event.target.value })} />}
       </Field>
+      {uses && (
+        <Field field="purposes" label={t('secrets.for')} hint={draft.use === '' ? undefined : t('secrets.for.hint')} error={error('purposes')}>
+          {(given) => (
+            <select {...given} value={draft.use} onChange={(event) => change({ use: uses.find((use) => use === event.target.value)! })}>
+              {uses.map((use) => (
+                <option key={use} value={use}>
+                  {t(`secrets.for.${use || 'none'}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field field="owner" label={t('secrets.owner')} hint={t('secrets.owner.hint')} error={error('owner')}>
           {(given) => (

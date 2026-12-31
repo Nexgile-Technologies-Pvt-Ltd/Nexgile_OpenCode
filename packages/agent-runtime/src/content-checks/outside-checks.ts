@@ -6,7 +6,7 @@
  */
 
 import type { Follow } from '@nexgile/agent-spec/content-rules'
-import type { CheckFinding, ContentAbout, ContentHarm, ContentKind, ContentMarkKind, ContentPlace, HarmLevel, HarmRule, Json, JudgedFinding, Judging } from '../contracts/index.ts'
+import type { CheckFinding, ContentAbout, ContentHarm, FoundKind, ContentMarkKind, ContentPlace, HarmLevel, HarmRule, Json, JudgedFinding, Judging } from '../contracts/index.ts'
 import type { ContentPolicy } from './policy.ts'
 
 export interface OutsideCheckRequest {
@@ -36,7 +36,7 @@ export interface OutsideCheckAnswer {
   /** `text`: -1 for all of them together. `by`: what the record calls it, instead of the name of the check. `raises`: whether the next action waits for a person, instead of what the area says for the kind. */
   marks?: ReadonlyArray<{ kind: ContentMarkKind; text: number; by?: string; raises?: boolean }>
   /** Values to hide, by their place in one of the texts. */
-  values?: ReadonlyArray<{ kind: ContentKind; text: number; start: number; end: number }>
+  values?: ReadonlyArray<{ kind: FoundKind; text: number; start: number; end: number }>
   /** What can hurt people. `text`: -1 for all of them together. `least`: what follows at least, where the area says less for it. */
   harms?: ReadonlyArray<{ harm: ContentHarm; level: HarmLevel; text: number; least: HarmRule }>
   /** Rules in words that a sentence of one of the texts is against (GRD-4), and what follows from each. */

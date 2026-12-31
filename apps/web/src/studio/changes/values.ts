@@ -6,6 +6,7 @@
 import type { TFunction } from 'i18next'
 import { CONTENT_HARMS, CONTENT_PLACES } from '@nexgile/agent-spec/content'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
 import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
@@ -468,6 +469,7 @@ export const step: Phrase = (value, say) => {
   if (typeof one.kind !== 'string') return any(value, say)
   if (one.kind === 'keep-in-knowledge') return wordOf('step', one.look !== undefined ? 'keep-in-knowledgeLook' : one.take_out !== undefined ? 'keep-in-knowledgeTakeOut' : one.kind, say, { name: raw(one.connection) })
   if (one.kind === 'write-file') return wordOf('step', one.kind, say, { name: any(one.name, say) })
+  if (one.kind === 'protect') return wordOf('step', PROTECT_DOES.some((does) => does === one.do) ? `protect.${raw(one.do)}` : one.kind, say, { name: raw(one.key ?? MISSING) })
   const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, script: one.script, code: one.function, improve: one.agent, plan: one.agent, computer: one.agent, workbench: one.agent, remember: one.name, workflow: one.workflow, end: one.result }[one.kind]
   return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
 }
@@ -754,3 +756,22 @@ export const judged: Phrase = (value, say) => {
   ].filter((one) => one !== '')
   return more.length > 0 ? say.t('studio.judges.judged.more', { what: said, more: more.join(', ') }) : said
 }
+
+/** The same names as in the form of a step that encrypts, so that a person finds them there again. */
+const choice = (name: string): Phrase => (value, say) => (typeof value === 'string' ? say.t(`studio.form.choice.${name}_${value}`) : raw(value))
+export const lockedWay = choice('way')
+export const lockedAs = choice('layout_as')
+/** What stands behind what in an encrypted text. */
+export const lockedOrder: Phrase = (value, say) => itemsOf(value).map((one) => word('lockedPart')(one, say)).join(', ')
+export const lockedLayout: Phrase = (value, say) => {
+  const { as, order } = fieldsOf(value)
+  return [has(as) ? lockedAs(as, say) : '', has(order) ? say.t('studio.changes.value.lockedOrder', { parts: lockedOrder(order, say) }) : ''].filter((one) => one !== '').join(', ')
+}
+/** What agents may read of what was decrypted: all of it, or some fields. */
+export const mayRead: Phrase = (value, say) => (value === true ? say.t('studio.changes.value.protectAll') : names(value, say))
+/** What a test encrypts or signs with a key that is made for it. */
+export const protectInTest: Phrase = (value, say) =>
+  formatList(itemsOf(value).map((one) => {
+    const { do: does, at, of, key } = fieldsOf(one)
+    return say.t(does === 'sign' ? 'studio.changes.value.protectInTest.sign' : 'studio.changes.value.protectInTest.encrypt', { at: raw(at), of: raw(of), key: raw(key) })
+  }))

@@ -62,6 +62,7 @@ exports[`every field of the format says what it means, and none is a mystery: an
   "workflows steps.*.outside.enough",
   "workflows steps.*.put",
   "workflows steps.*.results.lines.sheet",
+  "workflows steps.*.results.people.sheet",
   "workflows steps.*.results.prices.sheet",
   "workflows steps.*.set",
   "workflows steps.*.steps.*.add",
@@ -1073,6 +1074,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "workflows input.properties.changes.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "workflows input.properties.changes.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "workflows input.properties.earlier.items": [
     "string",
     "integer",
@@ -1208,8 +1223,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "workbench",
     "remember",
     "keep-in-knowledge",
+    "protect",
     "workflow",
     "end",
+  ],
+  "workflows step.agents_may_read": [
+    "true",
+    "list",
   ],
   "workflows step.blocks.*": [
     "heading",
@@ -1258,6 +1278,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "workflows step.output.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "workflows step.results.all": [
     "one",
     "value",
@@ -1265,6 +1292,12 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "rows_of",
   ],
   "workflows step.results.count": [
+    "one",
+    "value",
+    "each",
+    "rows_of",
+  ],
+  "workflows step.results.gross": [
     "one",
     "value",
     "each",
@@ -1288,6 +1321,18 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "each",
     "rows_of",
   ],
+  "workflows step.results.month": [
+    "one",
+    "value",
+    "each",
+    "rows_of",
+  ],
+  "workflows step.results.net": [
+    "one",
+    "value",
+    "each",
+    "rows_of",
+  ],
   "workflows step.results.new": [
     "one",
     "value",
@@ -1295,6 +1340,12 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "rows_of",
   ],
   "workflows step.results.onAccount": [
+    "one",
+    "value",
+    "each",
+    "rows_of",
+  ],
+  "workflows step.results.people": [
     "one",
     "value",
     "each",

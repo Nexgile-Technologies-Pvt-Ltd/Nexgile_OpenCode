@@ -92,7 +92,8 @@ was done there, one line for each command, file and package. In a long list you 
 - **The folder** can be opened at the run until its time is over (`keep`). Then it is deleted. What was handed out stays with the case.
 
 Who sees the values of the cases sees the commands and the folder. Taking over is for operators and for the people of `ask`. An administrator who sees no values
-gets neither.
+gets neither. When the run has read something [with the access of a person](person-access.md), operators do not see it, and then its workbench is only for the
+people of `ask`.
 
 ## In Studio
 

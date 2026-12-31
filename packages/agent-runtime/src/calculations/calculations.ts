@@ -3,8 +3,9 @@
  * kept of each program, so that a decision can rest on it and a person can run it once more.
  */
 import { type CodeDesk, FolderFileLost, problemOf, type RanCode, runAside } from '../code/index.ts'
-import type { BoxFile, BoxLimits, Clock, Json, Observations, RunScope } from '../contracts/index.ts'
+import { type BoxFile, type BoxLimits, type Clock, isHiddenFromAgents, type Json, type Observations, type RunScope } from '../contracts/index.ts'
 import { FileParts, type Files } from '../files/index.ts'
+import { withReadable } from './known.ts'
 import { type FileFound, bytesOf, fileOfCase } from '../people/case-files.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { sha256, type Store } from '../store/index.ts'
@@ -124,7 +125,8 @@ export class StoredCalculations implements Calculations {
     }, 'calculations.files')
     return found.flatMap(([id, file]) => {
       const row = file && (file.ofRun ?? file.ofAnswer)
-      return row && row.digest !== null ? [{ id, name: row.name, bytes: row.size, digest: row.digest, isTold: row.told !== null }] : []
+      // a program that an agent wrote prints what it likes, and the agent reads that
+      return row && row.digest !== null && !(file.ofRun && isHiddenFromAgents(file.ofRun)) ? [{ id, name: row.name, bytes: row.size, digest: row.digest, isTold: row.told !== null }] : []
     })
   }
 
@@ -151,13 +153,15 @@ export class StoredCalculations implements Calculations {
     if (!kept || kept.tool.kind !== 'code' || kept.tool.id !== CALCULATE.id) return { kind: 'gone' }
     const before = kept.output as unknown as CalculationAnswer
     let files: BoxFile[]
+    let known: Awaited<ReturnType<typeof withReadable>>
     try {
       files = await this.open(scope, before.folder)
+      known = await withReadable(this.desk.options.content, scope, { program: before.program, folder: before.folder, files })
     } catch (error) {
       if (error instanceof FolderFileLost) return { kind: 'gone' }
       throw error
     }
-    const answer = await runAside(this.desk, { scope, workflowId, agentId, key: `${receipt}/again`, writtenBy: 'agent', language: 'python', program: before.program, files, limits, takesLess: true }, signal)
+    const answer = await runAside(this.desk, { scope, workflowId, agentId, key: `${receipt}/again`, writtenBy: 'agent', language: 'python', program: before.program, files, ...(known.holds && { known: async () => known }), limits, takesLess: true }, signal)
     if (answer.kind === 'not_now') return answer
     if (answer.kind === 'refused' || answer.kind === 'lost') return { kind: 'refused', message: answer.message }
     const now = answer.kind === 'ended' ? answer.files : []
