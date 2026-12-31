@@ -393,7 +393,8 @@ test('an answer that fails says so and can be asked again; a line that is cut wh
   expect((await listed(page, org)).items[0]!.rules).toEqual({ mode: 'ask', threadsAtOnce: 7 })
 })
 
-test('the sign-in ends while somebody writes a set: nothing is stored, and after a new one the words are there again', async ({ page, org, signInAs }) => {
+test('the sign-in ends while somebody writes a set: nothing is stored, and after a new one the words are there again', async ({ page, org, signInAs, consoleGuard }) => {
+  consoleGuard.allow(/status of 401/)
   await ruleSetsOn(org)
   await openSets(page, org)
   const about = 'For the two shops that take money, <b>also</b> at night'
