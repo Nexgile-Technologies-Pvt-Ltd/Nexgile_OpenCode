@@ -69,6 +69,7 @@ import { RehearsalsSection } from '../migration/RehearsalsSection'
 import { DocumentSignatures } from '../signatures/DocumentSignatures'
 import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { ImpactTab } from '../impact/ImpactTab'
+import { movedAddress } from '../one-page/moved-address'
 import { PlanTab } from '../plan/PlanTab'
 import { onPartsOnly, seesLess, projectAllows } from '../permissions'
 import { RepoSyncStatus, SpecDownload } from '../repo/RepoSyncStatus'
@@ -170,6 +171,9 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const hold = useUnsentHold()
   const [firstHeading, setFirstHeading] = useState<string | null>(null)
 
+  /** Read when an answer comes, and no reason to read. */
+  const askedKind = useRef(documentKind)
+  askedKind.current = documentKind
   const loadSpec = useCallback(async (quiet: boolean) => {
     const mine = ++specRound.current
     const id = `${project.id}:${specSlug}`
@@ -187,10 +191,14 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       if (mine !== specRound.current) return
       // A quiet read that fails keeps what is shown
       if (quiet && specsProblem(error).retryable) return
-      if (specsProblem(error).gone) hold.leave('spec', () => setSpec({ status: 'notFound' }))
+      // DPH-7: it was joined with its feature: the page of the feature has all of it now
+      const { search, hash } = window.location
+      const there = movedAddress(error, { orgSlug: org.slug, projectKey: project.key, documentKind: askedKind.current, search, hash })
+      if (there) hold.leave('spec', () => navigateShell(there, { replace: true }))
+      else if (specsProblem(error).gone) hold.leave('spec', () => setSpec({ status: 'notFound' }))
       else setSpec({ status: 'error', error })
     }
-  }, [client, hold, org.orgId, project.id, specSlug])
+  }, [client, hold, org.orgId, org.slug, project.id, project.key, specSlug])
 
   useEffect(() => {
     void loadSpec(false)

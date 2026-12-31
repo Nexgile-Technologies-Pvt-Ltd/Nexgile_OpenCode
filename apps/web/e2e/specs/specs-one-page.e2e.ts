@@ -1,415 +1,324 @@
 /**
- * PGE-5 (#1879): a feature, a design, a product page and a skill have the page of a spec.
+ * DPH-7: one page for each feature, with `specs.full_depth` on for the team's organisation (docs/specs/features.md#one-page-for-each-feature).
  *
- * - The bar, the tree, the four tabs, the line above the text and the first heading stand at the same place for every kind, and the first
- *   line of the text under 160 pixels. One of each is opened after the other with the tree; Back and Forward lead through them.
- * - What there is to know of a page is one line under its name, which a press opens: the three releases of a feature, who looks after it and
- *   its code; when the agent reads a product page; what a skill is for, however long that is.
- * - A design with 60 places in the code: the section "Code" beside the text shows those that are gone first, and all on a press. A check
- *   that runs or that failed is a line there.
- * - Front matter is no part of the text: it stands beside it, as it was written.
- * - Rename, delete, move and publish are in the menu. A Viewer finds none of them, and reads the same facts.
- * - A feature without a word has the same page. Answers of three seconds: the line waits in its place, and nothing moves when they come.
- * - A phone: nothing is wider than 320 pixels, and what is pressed is 44 pixels high.
- * - axe finds nothing serious, light and dark.
+ * A project from before has a feature and a second page of the same name: the card on Requirements, what would go where, joining all of them,
+ * the old addresses, and taking it back; one first; stopped in the middle; what keeps two apart; who is offered it; from the page of a feature.
  */
 import type { Page } from '@playwright/test'
+import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { holds } from '../support/waits.ts'
+import { manyFeatures, putFeatures } from './support/feature-rows.ts'
+import { openStill, overflow } from './support/measure.ts'
+import { projectWithPairs, type PairMade } from './support/pairs.ts'
+import { editorContent, p95, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel, showTab } from './support/side-panel.ts'
-import { caretAtEndOf, editorContent, seedDocuments, untilStored } from './support/spec-editor.ts'
 
-const EDDIE = 'editor@acme.test'
-const VICTOR = 'viewer@acme.test'
-const TEAM = [{ email: EDDIE, orgRole: 'editor' as const }, { email: VICTOR, orgRole: 'viewer' as const }]
-const KEY = 'ONE'
-const DESK = { width: 1440, height: 900 }
-
-const FEATURE = '# Saved basket\n\nThe shop keeps the basket of a customer for ninety days.\n\n## Who uses it\n\nEverybody who signs in.\n'
-const DESIGN = `# Checkout service\n\nTakes a basket and makes an order of it.\n\n## Where it is\n\n${Array.from({ length: 60 }, (_, i) => `- [Part ${i + 1}](../../src/checkout/part-${i + 1}.ts#L${i + 1})`).join('\n')}\n\nIt is drawn [in our wiki](https://wiki.example.test/checkout).\n`
-const PRODUCT = '---\ninclusion: fileMatch\nfileMatchPattern: ["src/**/*.ts"]\n---\n\n# Who buys here\n\nPeople who want one thing and know which.\n\n## What they say\n\nThey have no time.\n'
-const DESCRIPTION = `Use when a page of the shop is tested in a browser. ${'It says how we click through it, and what we look at. '.repeat(15)}`.trim()
-const SKILL = `---\nname: browser-tests\ndescription: ${JSON.stringify(DESCRIPTION)}\ncategory: tests\n---\n\n# Browser tests\n\nOpen the shop as a new customer.\n\n## Before you begin\n\nEmpty the basket.\n`
-
-const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
-const bar = (page: Page) => page.locator('.frame-page-bar')
-const facts = (page: Page) => page.locator('[data-facts-line]')
-const fact = (page: Page, id: string) => page.locator(`[data-fact="${id}"]`)
-const details = (page: Page, id: string) => page.locator(`[data-fact-details="${id}"]`)
-const placeLine = (page: Page) => page.locator('[data-place-line]')
-const entry = (page: Page, marker: string) => page.locator('[data-page-bar-entries]').locator(marker)
-const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
-const inTree = (page: Page, name: string) => page.locator('.document-tree a').filter({ hasText: name })
-const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true })
-const codeRows = (page: Page) => page.locator('[data-side-section="design-docs.links"] [data-link-row]')
-const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-const openMenu = (page: Page) => page.locator('[data-page-bar-menu]').click()
-
-async function shop(team: SpecsTeam) {
-  const project = await createProject(team, { name: 'Storefront checkout', key: KEY })
-  await addProjectMember(team, project.id, EDDIE, 'editor')
-  await addProjectMember(team, project.id, VICTOR, 'viewer')
-  const client = clientOf(team)
-  const params = { orgId: team.orgId, projectId: project.id }
-  const make = (body: Parameters<typeof client.call<'specs.projectDocs.create'>>[1]['body']) => client.call('specs.projectDocs.create', { params, body })
-  const [feature, empty, design, product, skill] = [
-    await make({ kind: 'feature', name: 'saved-basket', title: 'Saved basket' }),
-    await make({ kind: 'feature', name: 'gift-cards', title: 'Gift cards' }),
-    await make({ kind: 'system_design', name: 'checkout-service', title: 'Checkout service', scope: 'service' }),
-    await make({ kind: 'product', name: 'who-buys-here', title: 'Who buys here' }),
-    await make({ kind: 'skill', name: 'browser-tests', title: 'Browser tests' }),
-  ]
-  const spec = await createSpec(team, project.id, { name: 'Basket on every device', type: 'feature' })
-  const requirements = spec.documents.find(({ kind }) => kind === 'requirements')!
-  await seedDocuments(team, [{ document: feature.id, markdown: FEATURE }, { document: design.id, markdown: DESIGN }, { document: product.id, markdown: PRODUCT }, { document: skill.id, markdown: SKILL }, { document: requirements.id, markdown: '# Requirements Document\n\n## Introduction\n\nCustomers find their basket again.\n' }], { links: true })
-  const at = specsPaths.project(team.orgSlug, KEY)
-  return {
-    client, params, project, spec, documents: { feature, empty, design, product, skill },
-    paths: { spec: specsPaths.spec(team.orgSlug, KEY, spec.slug, 'requirements'), feature: `${at}/features/saved-basket`, empty: `${at}/features/gift-cards`, design: `${at}/design/checkout-service`, product: `${at}/product/who-buys-here`, skill: `${at}/skills/browser-tests` },
-  }
+const words = (key: string, values?: Record<string, string | number>) => en(`specs.onePage.pairs.${key}`, values as Record<string, string>)
+const card = (page: Page) => page.locator('[data-pairs-card]')
+const dialog = (page: Page) => page.locator('dialog[data-settings-dialog="feature-pairs"]')
+const pairRow = (page: Page, name: string) => dialog(page).locator(`[data-pair="${name}"]`)
+const joinedRow = (page: Page, name: string) => dialog(page).locator(`[data-joined="${name}"]`)
+const said = (page: Page) => dialog(page).locator('[data-pairs-said]')
+const joinAll = (page: Page) => dialog(page).locator('[data-pairs-join-all]')
+const requirementsAt = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/requirements`
+const featureAt = (team: SpecsTeam, key: string, name: string) => `${specsPaths.project(team.orgSlug, key)}/features/${name}`
+const turnOn = (team: SpecsTeam) => setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+const shot = async (page: Page, name: string) => {
+  if (process.env.NEXGILE_SHOTS) await page.screenshot({ path: `${process.env.NEXGILE_SHOTS}/${name}.png` })
 }
+const listOf = (team: SpecsTeam, projectId: string) => clientOf(team).call('specs.featurePairs.list', { params: { orgId: team.orgId, projectId } })
 
-/** Where the parts of the page stand, and the first line of its text. */
-const placesOf = (page: Page) => page.evaluate(() => {
-  const at = (selector: string) => {
-    const box = [...document.querySelectorAll(selector)].map((element) => element.getBoundingClientRect()).find(({ height }) => height > 0)
-    return box ? [box.left, box.top].map((value) => Math.round(value * 10) / 10) : null
-  }
-  const size = (selector: string) => {
-    const box = document.querySelector(selector)?.getBoundingClientRect()
-    return box ? [box.width, box.height].map(Math.round) : null
-  }
-  return { bar: at('.frame-page-bar'), barSize: size('.frame-page-bar'), tree: at('.frame-tree'), tabs: at('.frame-tabs'), tabsSize: size('.frame-tabs'), line: at('.frame-phases'), lineSize: size('.frame-phases'), heading: at('.document-name:not(.sr-only), .spec-editor-content > h1:first-of-type') }
-})
+const EDITOR = 'editor@acme.test'
+const VIEWER = 'viewer@acme.test'
+const SUPPLIER = 'member@acme.test'
+const SIX = ['Inbox', 'Reading an invoice', 'Matching', 'Approval', 'Payment run', 'Archive']
 
-test('every kind of document has the bar, the tree, the four tabs and its first heading at the same place', async ({ page, browser, specsTeam }) => {
-  test.setTimeout(240_000)
-  const team = await specsTeam(browser, TEAM)
-  const { paths } = await shop(team)
-  const landmarks = () => page.locator('main, nav, aside, [role="tablist"], [role="tree"], [role="region"]').filter({ visible: true }).evaluateAll((all) => [...new Set(all.map((one) => one.getAttribute('role') ?? one.tagName.toLowerCase()))].toSorted())
-  for (const width of [1440, 1280]) {
-    await page.setViewportSize({ ...DESK, width })
-    const seen: Record<string, unknown> = {}
-    const roles: Record<string, string[]> = {}
-    for (const kind of ['spec', 'feature', 'empty', 'design', 'product', 'skill'] as const) {
-      await openShown(page, team, paths[kind], ready(page))
-      await expect(page.locator('[data-facts-line="reading"]')).toHaveCount(0)
-      const places = await placesOf(page)
-      expect(places.heading, `the heading of the ${kind} at ${width}`).not.toBeNull()
-      expect(places.heading![1], `the first line of the ${kind} at ${width}`).toBeLessThan(160)
-      await expect(page.locator('[data-frame-tab]')).toHaveCount(4)
-      seen[kind] = places
-      roles[kind] = await landmarks()
-    }
-    for (const kind of ['feature', 'empty', 'design', 'product', 'skill']) {
-      expect(seen[kind], `${kind} beside a spec at ${width}`).toEqual(seen.spec)
-      expect(roles[kind], `the landmarks of ${kind} at ${width}`).toEqual(roles.spec)
-    }
-  }
-})
-
-test('one of each is opened with the tree, Back and Forward lead through them, and a second tab shows the same', async ({ page, browser, specsTeam }) => {
-  test.setTimeout(240_000)
-  const team = await specsTeam(browser, TEAM)
-  const { paths } = await shop(team)
-  await page.setViewportSize(DESK)
-  await openShown(page, team, paths.feature, ready(page))
-  await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText('Saved basket')
-  await expect(placeLine(page).getByRole('link')).toHaveText(en('specs.project.tabs.features'))
-  await page.locator('[data-tree-filter-button]').click()
-  const open = async (name: string, path: string) => {
-    await page.locator('[data-tree-search]').fill(name)
-    await inTree(page, name).first().click()
-    await expect(page).toHaveURL(new RegExp(`${path}$`))
-    await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText(name)
-    await expect(ready(page)).toBeVisible()
-  }
-  await open('Who buys here', paths.product)
-  await open('Checkout service', paths.design)
-  await expect(placeLine(page)).toContainText(en('specs.tree.designs'))
-  await expect(placeLine(page)).toContainText(en('specs.designDocs.scope.service'))
-  await page.goBack()
-  await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText('Who buys here')
-  await page.goForward()
-  await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText('Checkout service')
-
-  // beside a skill stand the skills
-  await openShown(page, team, paths.skill, ready(page))
-  await expect(row(page, 'Browser tests')).toHaveAttribute('aria-current', 'page')
-  await expect(inTree(page, 'Saved basket')).toHaveCount(0)
-  await placeLine(page).getByRole('link').click()
-  await expect(page).toHaveURL(/\/skills$/)
-
-  // the same address in another tab, and after a reload in the middle
-  const other = await page.context().newPage()
-  await other.setViewportSize(DESK)
-  await openShown(other, team, paths.design, ready(other))
-  await showTab(other, 'connections')
-  await reloadShown(other, team, ready(other))
-  await openShown(page, team, paths.design, ready(page))
-  for (const one of [page, other]) {
-    await expect(one.locator('[data-frame-tab="connections"]')).toHaveAttribute('aria-selected', 'true')
-    await expect(fact(one, 'code')).toHaveText(en('specs.frame.facts.code_other', { formatted: '60' }))
-  }
-  await other.close()
-})
-
-test('the facts of a feature are one line, and a press opens them: three releases, who looks after it, what is not decided', async ({ page, browser, specsTeam }) => {
-  test.setTimeout(240_000)
-  const team = await specsTeam(browser, TEAM)
-  const { client, params, documents, paths, spec } = await shop(team)
-  await client.call('specs.features.setForSpec', { params: { orgId: team.orgId, specId: spec.id }, body: { documentIds: [documents.feature.id] } })
-  await client.call('specs.releases.create', { params, body: { name: 'Autumn', kind: 'release', freeze: true } }, { idempotencyKey: crypto.randomUUID() })
-  for (const name of ['Winter', 'Spring']) await client.call('specs.releases.create', { params, body: { name, kind: 'release', date: '2027-03-01', scope: { type: 'features', featureIds: [documents.feature.id] } } }, { idempotencyKey: crypto.randomUUID() })
-  await client.call('specs.places.add', { params, body: { names: ['Austria', 'Belgium'], word: 'countries' } })
-  await page.setViewportSize(DESK)
-  await openShown(page, team, paths.feature, ready(page))
-
-  await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed')
-  await expect(fact(page, 'releases')).toHaveText(en('specs.frame.facts.release.inMore_other', { name: 'Autumn', formatted: '2' }))
-  await expect(fact(page, 'specs')).toHaveText(en('specs.frame.facts.specs_one', { formatted: '1' }))
-  await expect(fact(page, 'person')).toHaveText(en('specs.frame.facts.person.you'))
-  await expect(facts(page).locator('button')).toHaveCount(1)
-  // nothing of it is written into the text
-  await expect(editorContent(page).locator('input, select, textarea')).toHaveCount(0)
-  await expectNoSeriousViolations(page)
-
-  await facts(page).locator('[data-facts-open]').press('Enter')
-  await expect(facts(page)).toHaveAttribute('data-facts-line', 'open')
-  await expect(details(page, 'releases').locator('[data-fact-release]')).toHaveCount(3)
-  expect(await details(page, 'releases').locator('[data-fact-release]').evaluateAll((all) => all.map((one) => one.getAttribute('data-fact-release')))).toEqual(['planned', 'planned', 'frozen'])
-  await expect(details(page, 'specs').getByRole('link')).toHaveText('Basket on every device')
-  await expectNoSeriousViolations(page)
-  // the Owner chooses who looks after it, where the fact stands
-  await details(page, 'person').locator('[data-looks-after-change]').click()
-  await expect(details(page, 'person').locator('[data-looks-after-form]')).toBeVisible()
-  await details(page, 'person').locator('[data-looks-after-form]').getByRole('button', { name: en('specs.project.cancel') }).click()
-  await expect(details(page, 'person').locator('[data-looks-after-form]')).toHaveCount(0)
-  await facts(page).locator('[data-facts-open]').press('Enter')
-  await expect(page.locator('[data-facts]')).toHaveCount(0)
-  await expect(facts(page).locator('[data-facts-open]')).toBeFocused()
-
-  // a Viewer reads the same with the name of the person, and is not asked to choose another
-  const { page: viewer } = team.people[VICTOR]!
-  await viewer.setViewportSize(DESK)
-  await openShown(viewer, team, paths.feature, ready(viewer))
-  await expect(fact(viewer, 'releases')).toBeVisible()
-  await expect(fact(viewer, 'person')).toHaveText(en('specs.frame.facts.person.other', { name: 'Olivia Owner' }))
-  await facts(viewer).locator('[data-facts-open]').click()
-  await expect(details(viewer, 'person')).toBeVisible()
-  await expect(details(viewer, 'person').locator('button')).toHaveCount(0)
-})
-
-test('a design with 60 places in the code: what is gone stands first, and a check that runs or failed is a line under "Code"', async ({ page, browser, specsTeam, consoleGuard }) => {
-  test.setTimeout(240_000)
-  const team = await specsTeam(browser, TEAM)
-  const { paths, documents } = await shop(team)
-  await page.setViewportSize(DESK)
-  // what a check of the repository found, which this project does not have
-  let check: Record<string, unknown> = {}
-  const asked = new Set<string | undefined>()
-  await page.route(`**/documents/${documents.design.id}/links/check`, async (route) => {
-    asked.add(route.request().headers()['idempotency-key'])
-    await new Promise((resolve) => setTimeout(resolve, 3_000))
-    await route.fulfill({ status: 503, json: { error: { code: 'temporarily_unavailable', message: 'later' } } })
-  })
-  await page.route(`**/documents/${documents.design.id}/links`, async (route) => {
-    const response = await route.fetch()
-    const list = await response.json()
-    const commit = 'a'.repeat(40)
-    for (const [i, link] of list.items.entries()) if (link.kind === 'code') Object.assign(link, { status: i === 40 || i === 50 ? 'missing' : 'ok', checkedCommitSha: commit, checkedAt: new Date().toISOString() })
-    await route.fulfill({ response, json: { ...list, repositoryId: documents.design.id, check: { ...list.check, repositoryId: documents.design.id, checkedAt: '2026-12-01T08:00:00.000Z', commitSha: commit, attemptedAt: '2026-12-01T08:00:00.000Z', ...check } } })
-  })
-  await openShown(page, team, paths.design, ready(page))
-  await expect(fact(page, 'code')).toHaveText(en('specs.frame.facts.codeMissing_other', { formatted: '60', missing: '2' }))
-  await facts(page).locator('[data-facts-open]').click()
-  await expect(details(page, 'code').locator('li')).toHaveCount(5)
-  await expect(details(page, 'code').locator('li').first()).toHaveText('src/checkout/part-41.ts:41')
-  await details(page, 'code').locator('[data-fact-all]').click()
-
-  const section = page.locator('[data-side-section="design-docs.links"]')
-  await expect(section.getByRole('heading', { level: 2 })).toContainText(en('specs.frame.code'))
-  await expect(codeRows(page).nth(1)).toHaveAttribute('data-link-row', 'missing')
-  expect(await codeRows(page).evaluateAll((all) => all.map((one) => one.getAttribute('data-link-row')).slice(0, 3))).toEqual(['missing', 'missing', 'ok'])
-  // ten, and the address of the wiki below them
-  await expect(codeRows(page)).toHaveCount(11)
-  const all = section.locator('[data-links-all]')
-  await expect(all).toHaveText(en('specs.designDocs.links.all_other', { formatted: '60' }))
-  await all.press('Enter')
-  await expect(codeRows(page)).toHaveCount(61)
-  await expect(all).toHaveAttribute('aria-expanded', 'true')
-  await expectNoSeriousViolations(page)
-  await all.press('Enter')
-  await expect(codeRows(page)).toHaveCount(11)
-
-  // a check that runs is said at its button, and pressing twice asks once
-  const before = await placesOf(page)
-  const again = section.locator('[data-link-check-again]')
-  consoleGuard.allow(/status of 503/)
-  await again.dblclick()
-  await expect(again).toHaveText(en('specs.designDocs.check.checking'))
-  await expect(again).toBeDisabled()
-  expect(await placesOf(page), 'while a check runs').toEqual(before)
-  await expect(section.getByRole('alert')).toBeVisible({ timeout: 15_000 })
-  expect(asked.size, 'the presses that reached the server').toBe(1)
-  // one that failed, one that never ran, and checks that are paused: a line there, and nothing above the text
-  for (const [state, more] of [['github_unavailable', { error: 'github_unavailable' }], ['never', { checkedAt: null, commitSha: null, attemptedAt: null }], ['paused', { paused: true }]] as const) {
-    check = more
-    await reloadShown(page, team, ready(page))
-    await openPanel(page, 'design-docs.links')
-    await expect(section.locator(`[data-link-check="${state}"]`)).toBeVisible()
-    await expect(page.locator('[data-document-alert]')).toHaveCount(0)
-    await expect(page.locator('[data-facts-line="reading"]')).toHaveCount(0)
-    expect(await placesOf(page), state).toEqual(before)
-  }
-})
-
-test('a product page: the line says when the agent reads it, and the front matter stands beside the text and not above it', async ({ page, browser, specsTeam }) => {
+test('six features with a second page: joined with one press, the old addresses lead there, and one press takes all of it back', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(180_000)
-  const team = await specsTeam(browser, TEAM)
-  const { paths } = await shop(team)
-  await page.setViewportSize(DESK)
-  await openShown(page, team, paths.product, ready(page))
-  await expect(fact(page, 'read')).toHaveText(en('specs.frame.facts.read.fileMatch'))
-  await expect(editorContent(page).locator('.spec-front-matter')).toBeHidden()
-  await facts(page).locator('[data-facts-open]').click()
-  await expect(details(page, 'read')).toContainText('src/**/*.ts')
-  await details(page, 'read').locator('[data-fact-all]').click()
-  await expect(page.locator('[data-side-section="front-matter"]')).toBeVisible()
-  // what only a program reads is not lost
-  await openPanel(page, 'front-matter-text')
-  await expect(page.locator('[data-front-matter-text]')).toContainText('fileMatchPattern: ["src/**/*.ts"]')
-  await expectNoSeriousViolations(page)
-  // who only reads it is not told what the agent does with it (QAL-1)
-  const reads = team.people[VICTOR]!.page
-  await openShown(reads, team, paths.product, editorContent(reads))
-  await holds(() => fact(reads, 'read').count(), 0, 2_000, 'when the agent reads it, for a Viewer')
+  const team = await specsTeam(browser, [])
+  await turnOn(team)
+  // an old address answers 404, with where it went
+  consoleGuard.allow(/status of 404/)
+  const { project, pairs } = await projectWithPairs(team, 'INV', SIX, { more: (title) => (title === 'Inbox' ? '\nIt hands over to [matching](../matching/requirements.md#requirement-2-say-what-is-wrong).\n' : '') })
+  const [matching, inbox] = [pairs[2]!, pairs[0]!]
+  const client = clientOf(team)
+  const { id: thread } = await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: matching.requirementsId }, body: { anchor: { type: 'quote', quote: { exact: 'say by how much', prefix: '', suffix: '' } }, body: 'Also when it is one cent?' } })
+  const item = await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Read the number', specId: matching.specId } })
+  const before = await Promise.all(pairs.flatMap((p) => [p.featureId, p.requirementsId]).map((id) => storedMarkdown(team, id)))
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  await openShown(page, team, requirementsAt(team, 'INV'), card(page))
+  await expect(card(page)).toContainText('6 features have a second page with the same name')
+  await shot(page, 'pairs-card')
+  await card(page).locator('[data-pairs-open]').click()
+  await expect(dialog(page).locator('[data-pair]')).toHaveCount(6)
+  await expect(pairRow(page, 'matching')).toContainText('2 requirements, 1 comment, and 1 work item')
+  await shot(page, 'pairs-dialog')
+  // nothing happens before somebody says so
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  expect((await listOf(team, project.id)).total).toBe(6)
+
+  await card(page).locator('[data-pairs-open]').click()
+  await joinAll(page).dblclick()
+  await expect(said(page)).toHaveText(words('ended.joined_other', { done: '6' }), { timeout: 60_000 })
+  await expect(dialog(page).locator('[data-joined]')).toHaveCount(6)
+  await expect(dialog(page).locator('[data-pair]')).toHaveCount(0)
+  await shot(page, 'pairs-joined')
+  await dialog(page).locator('[data-pairs-close]').click()
+  await expect(card(page)).toContainText('6 features were joined with their second pages')
+  await expect(page.locator('[data-spec-row], [data-spec-link]')).toHaveCount(0)
+  await shot(page, 'pairs-after')
+
+  // the old address, with a place and with a comment; its design; the link of another page
+  const old = (p: PairMade, doc = 'requirements') => specsPaths.spec(team.orgSlug, 'INV', p.slug, doc)
+  await openShown(page, team, `${old(matching)}?thread=${thread}#2.1`, editorContent(page))
+  await expect(page).toHaveURL(new RegExp(`/features/matching\\?thread=${thread}#AC-[A-Z0-9]+-002\\.1$`))
+  await expect(editorContent(page)).toContainText('say by how much')
+  await shot(page, 'pairs-feature')
+  await openShown(page, team, old(inbox), editorContent(page))
+  await expect(page).toHaveURL(/\/features\/inbox$/)
+  await editorContent(page).getByText('matching', { exact: true }).click()
+  await openShown(page, team, specsPaths.item(team.orgSlug, 'INV', item.key), page.locator('[data-item-context], [data-work-item]').first())
+
+  // and back
+  await openShown(page, team, requirementsAt(team, 'INV'), card(page))
+  await card(page).locator('[data-pairs-open]').click()
+  await dialog(page).locator('[data-pairs-back-all]').click()
+  await expect(said(page)).toHaveText(words('ended.back_other', { done: '6' }), { timeout: 60_000 })
+  await expect(dialog(page).locator('[data-pair]')).toHaveCount(6)
+  expect(await Promise.all(pairs.flatMap((p) => [p.featureId, p.requirementsId]).map((id) => storedMarkdown(team, id)))).toEqual(before)
+  await openShown(page, team, old(matching), page.locator('[data-spec-page="matching"]'))
 })
 
-test('a skill: its long description is one line, its tree lists the skills, and rename, publish and delete are in the menu', async ({ page, browser, specsTeam }) => {
-  test.setTimeout(240_000)
-  const team = await specsTeam(browser, TEAM)
-  const { client, params, paths } = await shop(team)
-  await page.setViewportSize(DESK)
-  await openShown(page, team, paths.skill, ready(page))
-  await expect(fact(page, 'description')).toContainText('Use when a page of the shop is tested')
-  expect((await facts(page).boundingBox())!.height).toBeLessThan(40)
-  await facts(page).locator('[data-facts-open]').click()
-  await expect(details(page, 'description')).toContainText(DESCRIPTION)
-  expect(await sideways(page)).toBe(0)
-  await expectNoSeriousViolations(page)
+const JOIN = '**/feature-pairs/join'
 
-  await openMenu(page)
-  await expect(entry(page, '[data-skill-publish]')).toBeVisible()
-  await expect(entry(page, '[data-item-delete="skill"]')).toBeVisible()
-  await entry(page, '[data-item-rename="skill"]').click()
-  await dialog(page, 'rename-skill').locator('[data-rename-skill-title]').fill('Tests of the shop')
-  await dialog(page, 'rename-skill').locator('[data-rename-skill-name]').fill('shop-tests')
-  await dialog(page, 'rename-skill').locator('[data-rename-skill-save]').dblclick()
-  await expect(page).toHaveURL(/\/skills\/shop-tests$/)
-  await expect(row(page, 'Tests of the shop')).toHaveAttribute('aria-current', 'page')
-
-  // the tree: an area is closed and open again with the keys, the search finds by what a skill is for
-  await page.locator('[data-tree-filter-button]').click()
-  await page.locator('[data-tree-search]').fill('page of the shop')
-  await expect(page.locator('.document-tree a')).toHaveCount(1)
-  await page.locator('[data-tree-search]').fill('zanzibar')
-  await expect(page.locator('.document-tree a')).toHaveCount(0)
-  await expect(page.getByText(en('specs.tree.nothingFound'))).toBeVisible()
-  await page.locator('[data-tree-filter-button]').click()
-
-  // one of the three that say how to write is renamed, and never deleted
-  const rules = (await client.call('specs.skills.list', { params })).items.find((one) => one.protected)!
-  await openShown(page, team, paths.skill.replace('browser-tests', rules.name), ready(page))
-  await openMenu(page)
-  await expect(entry(page, '[data-item-rename="skill"]')).toBeVisible()
-  await expect(entry(page, '[data-item-delete]')).toHaveCount(0)
-
-  // who only reads finds none of it
-  const { page: viewer } = team.people[VICTOR]!
-  await viewer.setViewportSize(DESK)
-  for (const path of [paths.skill.replace('browser-tests', 'shop-tests'), paths.design, paths.feature]) {
-    await openShown(viewer, team, path, ready(viewer))
-    await openMenu(viewer)
-    await expect(entry(viewer, '[data-copy-link]')).toBeVisible()
-    await expect(entry(viewer, '[data-item-rename], [data-item-delete], [data-skill-publish], [data-retirement-start]')).toHaveCount(0)
-    await viewer.keyboard.press('Escape')
-    await expect(editorContent(viewer)).toHaveAttribute('contenteditable', 'false')
+test('one first, stopped in the middle, an answer that never comes: what is joined stays joined, and the others go on with the next press', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  await turnOn(team)
+  const { project } = await projectWithPairs(team, 'INV', SIX)
+  const counts = async () => {
+    const { total, joinedTotal } = await listOf(team, project.id)
+    return [total, joinedTotal]
   }
-})
+  await openShown(page, team, requirementsAt(team, 'INV'), card(page))
+  await card(page).locator('[data-pairs-open]').click()
 
-test('answers of three seconds: the line waits in its place, and the text does not move when they come', async ({ page, browser, specsTeam }) => {
-  test.setTimeout(240_000)
-  const team = await specsTeam(browser, TEAM)
-  const { paths, documents } = await shop(team)
-  await page.setViewportSize(DESK)
-  await page.route(/\/(connected|releases\?|open-points\?|looked-after|links)/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 3_000))
+  // one first, with the keyboard; the focus stays in the dialog
+  await pairRow(page, 'matching').locator('[data-pair-join]').focus()
+  await page.keyboard.press('Enter')
+  await expect(said(page)).toHaveText(words('ended.joined_one', { done: '1' }), { timeout: 20_000 })
+  await expect(joinedRow(page, 'matching')).toBeVisible()
+  expect(await dialog(page).evaluate((one) => one.contains(document.activeElement))).toBe(true)
+  expect(await counts()).toEqual([5, 1])
+
+  // each answer waits: how far it is, and Stop after the one that is on its way
+  let letGo: Array<() => void> = []
+  let holds = true
+  await page.route(JOIN, async (route) => {
+    if (holds) await new Promise<void>((resolve) => letGo.push(resolve))
     await route.continue()
   })
-  await openShown(page, team, paths.feature, ready(page))
-  await expect(page.locator('[data-facts-line="reading"]')).toBeVisible()
-  await expect(page.getByText(en('specs.frame.facts.reading'))).toBeVisible()
-  const text = editorContent(page).getByText('The shop keeps the basket')
-  const before = (await text.boundingBox())!
-  await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed', { timeout: 15_000 })
-  expect((await text.boundingBox())!.y).toBe(before.y)
-  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const next = async () => {
+    await expect.poll(() => letGo.length).toBe(1)
+    letGo.splice(0).forEach((go) => go())
+  }
+  await joinAll(page).focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(said(page)).toHaveText(words('progress.join', { done: '0', all: '5' }))
+  await expect(dialog(page).locator('[data-pair-mark="now"]')).toHaveCount(1)
+  await expect(dialog(page).locator('[data-pair-mark="waits"]')).toHaveCount(4)
+  // Escape does not close what works
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toBeVisible()
+  await next()
+  await expect(said(page)).toHaveText(words('progress.join', { done: '1', all: '5' }))
+  await dialog(page).locator('[data-pairs-stop]').click()
+  await expect(dialog(page).locator('[data-pairs-stop]')).toHaveText(words('stopping'))
+  await next()
+  await expect(said(page)).toHaveText(words('ended.joinedSome', { done: '2', all: '5' }), { timeout: 20_000 })
+  expect(await counts()).toEqual([3, 3])
 
-  // pressed twice while the server thinks, it is renamed once
-  let renamed = 0
-  await page.route(`**/documents/${documents.feature.id}`, async (route) => {
-    if (route.request().method() !== 'PATCH') return route.continue()
-    renamed += 1
-    await new Promise((resolve) => setTimeout(resolve, 3_000))
-    await route.continue()
-  })
-  await openMenu(page)
-  await entry(page, '[data-item-rename="feature"]').click()
-  const rename = dialog(page, 'rename-feature')
-  await rename.getByRole('textbox').first().fill('Kept basket')
-  await rename.locator('[data-rename-feature-save]').dblclick()
-  await expect(rename).toHaveCount(0, { timeout: 15_000 })
-  expect(renamed).toBe(1)
-  await expect(bar(page).locator('[data-bar-part="title"]')).toHaveText('Kept basket')
+  // the page is left in the middle: the one on its way is done, no other
+  await joinAll(page).click()
+  await expect.poll(() => letGo.length).toBe(1)
+  holds = false
+  letGo.splice(0).forEach((go) => go())
+  letGo = []
+  await page.waitForResponse(JOIN)
+  await page.unroute(JOIN)
+  await page.route(JOIN, (route) => route.abort())
+  consoleGuard.allow(/ERR_FAILED|Failed to fetch|Failed to load/)
+  await reloadShown(page, team, card(page))
+  const [left, done] = await counts()
+  expect(left! + done!).toBe(6)
+  expect(left).toBeLessThanOrEqual(2)
+
+  // no connection: one sentence and Try again, which goes on with those that are left
+  if (left! > 0) {
+    await card(page).locator('[data-pairs-open]').click()
+    await joinAll(page).click()
+    await expect(dialog(page).locator('[data-specs-problem]')).toContainText(en('specs.project.errors.offline'), { timeout: 20_000 })
+    expect((await counts())[0]).toBe(left!)
+    await shot(page, 'pairs-offline')
+    await page.unroute(JOIN)
+    await dialog(page).locator('[data-specs-problem]').getByRole('button').click()
+    await expect(dialog(page).locator('[data-joined]')).toHaveCount(6, { timeout: 30_000 })
+  }
+  expect(await counts()).toEqual([0, 6])
 })
 
-for (const width of [390, 320]) {
-  test(`a phone of ${width} pixels: nothing is wider, and what is pressed is high enough for a thumb`, async ({ browser, specsTeam }) => {
-    test.setTimeout(240_000)
-    const team = await specsTeam(browser, TEAM)
-    const { paths, documents } = await shop(team)
-    const context = await browser.newContext({ storageState: await team.owner.page.context().storageState(), viewport: { width, height: 844 }, hasTouch: true, isMobile: true, colorScheme: width === 320 ? 'dark' : 'light' })
-    const page = await context.newPage()
-    for (const kind of ['feature', 'design', 'product', 'skill'] as const) {
-      await openShown(page, team, paths[kind], ready(page))
-      await expect(facts(page)).toHaveAttribute('data-facts-line', 'closed')
-      expect(await sideways(page), kind).toBe(0)
-      expect((await facts(page).locator('[data-facts-open]').boundingBox())!.height, kind).toBeGreaterThanOrEqual(44)
-      await facts(page).locator('[data-facts-open]').tap()
-      await expect(page.locator('[data-facts]')).toBeVisible()
-      expect(await sideways(page), `${kind}, open`).toBe(0)
-      const low = await page.locator('[data-facts]').locator('button, a').evaluateAll((all) => all.map((one) => [one.textContent, one.getBoundingClientRect().height] as const).filter(([, height]) => height > 0 && height < 24))
-      expect(low, kind).toEqual([])
-      await expectNoSeriousViolations(page)
-      await showTab(page, 'connections')
-      expect(await sideways(page), `${kind}, Connections`).toBe(0)
-      await expectNoSeriousViolations(page)
-      await page.locator('[data-frame-close-panel]').tap()
+test('what keeps two pages apart stands at them, the others are joined; two people press at the same moment', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await turnOn(team)
+  const LONG = `Größe & <b>Kasse</b> 💳 ${'sehr lang '.repeat(17)}`.trim()
+  const { project, pairs } = await projectWithPairs(team, 'INV', ['Inbox', 'Matching', 'Approval', 'Archive', LONG], { specTitle: (title) => (title === 'Archive' ? 'ARCHIVE' : title) })
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const [inbox, matching, approval] = pairs as [PairMade, PairMade, PairMade]
+  const at = { orgId: team.orgId, projectId: project.id }
+  const client = clientOf(team)
+  await seedDocument(team, inbox.tasksId, '# Implementation Plan\n\n- [ ] 1. Open the mailbox\n- [ ] 2. Read a mail\n')
+  await client.call('specs.workItems.create', { params: at, body: { title: 'Match', specId: matching.specId, status: 'in_progress' } })
+  await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: approval.requirementsId }, body: { anchor: { type: 'document' }, body: 'Who approves?' } })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await openShown(page, team, requirementsAt(team, 'INV'), card(page))
+  await expect(card(page)).toContainText('5 features have')
+  await card(page).locator('[data-pairs-open]').click()
+  await expect(pairRow(page, 'inbox')).toContainText(words('reason.tasks_other', { formatted: '2' }))
+  await expect(pairRow(page, 'matching')).toContainText('1 work item is being built.')
+  await expect(dialog(page).locator('[data-pair-state="apart"] [data-pair-join]')).toHaveCount(0)
+  await expect(joinAll(page)).toHaveText(words('joinAll_other', { formatted: '3' }))
+  await expect(dialog(page)).toContainText('Größe & <b>Kasse</b> 💳')
+  await shot(page, 'pairs-apart')
+  for (const width of [1280, 720]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await overflow(page)).toEqual([])
+  }
+
+  const eddie = team.people[EDITOR]!.page
+  await openShown(eddie, team, requirementsAt(team, 'INV'), card(eddie))
+  await card(eddie).locator('[data-pairs-open]').click()
+  await Promise.all([joinAll(page).click(), joinAll(eddie).click()])
+  for (const one of [page, eddie]) {
+    await expect(one.locator('[data-pairs-stop]')).toHaveCount(0, { timeout: 60_000 })
+    await expect(dialog(one).locator('[data-joined]')).toHaveCount(3, { timeout: 20_000 })
+    await expect(dialog(one).locator('[data-pair]')).toHaveCount(2)
+  }
+  const list = await listOf(team, project.id)
+  expect([list.total, list.joinedTotal]).toEqual([2, 3])
+  // joined once: the page has each requirement once
+  const text = await storedMarkdown(team, approval.featureId)
+  expect(text.match(/Read an invoice/g)).toHaveLength(1)
+})
+
+test('who is offered it: people who edit the whole project; not a Viewer, not with a part, not without the switch', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: SUPPLIER, orgRole: 'editor' }])
+  const { project, pairs } = await projectWithPairs(team, 'INV', ['Inbox', 'Matching'])
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  await addProjectMember(team, project.id, VIEWER, 'viewer')
+  const at = { orgId: team.orgId, projectId: project.id }
+  await clientOf(team).call('specs.areas.put', { params: { ...at, userId: team.people[SUPPLIER]!.userId }, body: { role: 'editor', documentIds: [pairs[1]!.featureId], expectedUpdatedAt: null } })
+  const list = (who: Page) => who.locator('[data-spec-list-section]')
+  const asked: string[] = []
+  for (const who of [page, ...Object.values(team.people).map((one) => one.page)]) who.on('request', (request) => request.url().includes('/feature-pairs') && asked.push(request.url()))
+  // without the switch nothing is read, and nothing is new
+  await openShown(page, team, requirementsAt(team, 'INV'), list(page))
+  await expect(page.locator('[data-spec-row]')).toHaveCount(2)
+  await expect(card(page)).toHaveCount(0)
+  expect(asked).toEqual([])
+
+  await turnOn(team)
+  const eddie = team.people[EDITOR]!.page
+  await openShown(eddie, team, requirementsAt(team, 'INV'), card(eddie))
+  asked.length = 0
+  for (const email of [VIEWER, SUPPLIER]) {
+    const who = team.people[email]!
+    await openShown(who.page, team, requirementsAt(team, 'INV'), list(who.page))
+    await expect(who.page.locator('[data-spec-list-section] a').first()).toBeVisible()
+    await expect(card(who.page)).toHaveCount(0)
+    await expect(who.page.locator('[data-pairs-entry]')).toHaveCount(0)
+    who.consoleGuard.allow(/status of (403|404)/)
+    for (const [method, path, data] of [['GET', '', undefined], ['POST', '/join', { featureId: pairs[1]!.featureId, specId: pairs[1]!.specId }], ['POST', '/take-back', { joinId: pairs[1]!.featureId }]] as const) {
+      const status = await who.page.evaluate(async ([m, url, body]) => (await fetch(url, { method: m, headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })).status, [method, `/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/feature-pairs${path}`, data] as const)
+      expect([403, 404]).toContain(status)
     }
-    // a design is linked with the menu, and what is typed on the phone is kept
-    await openShown(page, team, paths.design, ready(page))
-    await openMenu(page)
-    await entry(page, '[data-document-action="design-docs.link-design"]').tap()
-    await expect(page.locator('[data-link-picker]')).toHaveAttribute('data-link-picker', 'design')
-    expect(await sideways(page), 'with the picker').toBe(0)
-    await page.keyboard.press('Escape')
-    await expect(page.locator('[data-link-picker]')).toHaveCount(0)
-    await caretAtEndOf(page, 'Checkout service')
-    await page.keyboard.type(' two')
-    await untilStored(team, documents.design.id, (markdown) => markdown.includes('# Checkout service two'), 'the title written on the phone')
-    await context.close()
+  }
+  expect((await listOf(team, project.id)).total).toBe(2)
+
+  // the page of the feature: a Viewer opens the second page, an Editor joins the two there
+  const victor = team.people[VIEWER]!.page
+  await openShown(victor, team, featureAt(team, 'INV', 'matching'), victor.locator('[data-next-pair="matching"]'))
+  await expect(victor.locator('[data-next-pair-join]')).toHaveCount(0)
+  await openShown(eddie, team, featureAt(team, 'INV', 'matching'), eddie.locator('[data-next-pair-join]'))
+  await shot(eddie, 'pair-on-feature')
+  await eddie.locator('[data-next-pair-join]').click()
+  await expect(dialog(eddie).locator('[data-pair]')).toHaveCount(1)
+  await joinAll(eddie).click()
+  await expect(joinedRow(eddie, 'matching')).toBeVisible({ timeout: 20_000 })
+  await dialog(eddie).locator('[data-pairs-close]').click()
+  await expect(editorContent(eddie)).toContainText('Read an invoice')
+  await expect(eddie.locator('[data-next-pair-join]')).toHaveCount(0)
+  // Victor has the page open: it is there without a reload, and his old link leads there
+  await expect(editorContent(victor)).toContainText('Read an invoice', { timeout: 20_000 })
+  await openShown(victor, team, specsPaths.spec(team.orgSlug, 'INV', 'matching', 'tasks'), editorContent(victor))
+  await expect(victor).toHaveURL(/\/features\/matching$/)
+})
+
+test.describe('on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test('the card and the dialog at 390 and 320 px, light and dark', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(150_000)
+    const team = await specsTeam(browser, [])
+    await turnOn(team)
+    await projectWithPairs(team, 'INV', SIX.slice(0, 3))
+    await openShown(page, team, requirementsAt(team, 'INV'), card(page))
+    await shot(page, 'pairs-phone-card')
+    await expectNoSeriousViolations(page)
+    await card(page).locator('[data-pairs-open]').tap()
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        expect(await overflow(page)).toEqual([])
+        const small = await dialog(page).locator('button').evaluateAll((all) => all.filter((one) => one.checkVisibility()).map((one) => [Math.round(one.getBoundingClientRect().height), one.textContent] as const).filter(([height]) => height < 35))
+        expect(small).toEqual([])
+      }
+      await expectNoSeriousViolations(page)
+    }
+    await shot(page, 'pairs-phone-dark')
+    await joinAll(page).tap()
+    await expect(dialog(page).locator('[data-joined]')).toHaveCount(3, { timeout: 30_000 })
+    await expectNoSeriousViolations(page)
+    expect(await overflow(page)).toEqual([])
   })
-}
+})
+
+test('1,000 features, six of them with a second page: the page is there within a second, and the card with it', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [])
+  await turnOn(team)
+  const project = await createProject(team, { name: 'A large product', key: 'BIG' })
+  await putFeatures(team, project, manyFeatures(1_000))
+  for (let i = 0; i < 6; i++) await createSpec(team, project.id, { name: `Feature ${501 + i}`, type: 'feature' })
+  await openShown(page, team, requirementsAt(team, 'BIG'), card(page))
+  await expect(card(page)).toContainText('6 features have a second page with the same name')
+  const took: number[] = []
+  for (let i = 0; i < 12; i++) {
+    await openStill(page, `${specsPaths.project(team.orgSlug, 'BIG')}/tools`, { inApp: true })
+    took.push(await page.evaluate(async (to) => {
+      const from = performance.now()
+      window.history.pushState(null, '', to)
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
+      while (!document.querySelector('[data-pairs-card]') || !document.querySelector('[data-spec-row], [data-contents-view]')) await new Promise(requestAnimationFrame)
+      return performance.now() - from
+    }, requirementsAt(team, 'BIG')))
+  }
+  console.log(`[dph-7] 1,000 features and 6 pairs: p50 ${took.toSorted((a, b) => a - b)[6]!.toFixed(0)} ms, p95 ${p95(took).toFixed(0)} ms`)
+  expect(p95(took)).toBeLessThan(1_000)
+})
