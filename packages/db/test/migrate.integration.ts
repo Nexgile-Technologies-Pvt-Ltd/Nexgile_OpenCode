@@ -179,6 +179,7 @@ describe('bun run db:migrate', () => {
       'ended_api_tokens',
       'environment_build_log',
       'environment_builds',
+      'environment_proposals',
       'environment_repositories',
       'environments',
       'expert_interviews',
