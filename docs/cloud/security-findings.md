@@ -85,7 +85,8 @@ spreadsheet of a German computer). At most 20,000 findings are in one file. Each
 
 - The name of the tool is the source. The branch is the one of the address, else of the file, else the default branch.
 - `whole=true` says that the file is the whole result: what this tool found before and does not find now is gone. A tool that says it broke off
-  closes nothing.
+  closes nothing, and neither does a file without a list of results or with something in it that is no result. `results` that are no list are
+  refused (400).
 - The same file again adds nothing. A file that we wrote adds nothing either: its findings are known by their number, and no state changes.
 - Paths of a build server (`file:///home/…/work/shop/src/a.ts`) are cut down to the file in the repository, when there is one.
 - The lines of code are read at the Git host at the commit of the file, because the fingerprint needs them. When the host gives no answer, the

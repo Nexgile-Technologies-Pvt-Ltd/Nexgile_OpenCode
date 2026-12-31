@@ -9,7 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import { CODE_FINDING_LIMITS, type CodeFindingSeverity, type CodeFindingSourceKind, type CodeFindingState } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
-import { type CleanFinding, cleanFinding } from './clean.ts'
+import { type CleanFinding, cleanFinding, withoutSecrets } from './clean.ts'
 import { joinDoubles, type Known, type Look, matchFindings } from './match.ts'
 import { isOpen, isQuiet, stateAfter } from './states.ts'
 import type { ScannedRepository } from './code.ts'
@@ -218,7 +218,7 @@ export async function addFindings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
   const now = new Date(env.now())
   const seenAt = take.seenAt > now ? now : take.seenAt
   const seen = seenAt.toISOString()
-  const source = { kind: take.source.kind, name: take.source.name || take.source.kind, ref: take.source.ref ?? null }
+  const source = { kind: take.source.kind, name: withoutSecrets(take.source.name) || take.source.kind, ref: take.source.ref ? withoutSecrets(take.source.ref) : null }
   const told = sourceKey(source)
   const isMain = take.branch === repository.defaultBranch
   const folders = take.whole?.paths?.map((path) => path.replace(/^\/+|\/+$/g, ''))

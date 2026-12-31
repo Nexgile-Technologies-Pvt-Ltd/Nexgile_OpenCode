@@ -130,10 +130,12 @@ export function readSarif(bytes: Uint8Array): SarifRun[] {
   }
   if (!Array.isArray(file.runs)) throw refuse('is not a SARIF file: it has no "runs"')
   if (typeof file.version !== 'string' || !file.version.startsWith('2.1')) throw refuse(`must be SARIF 2.1.0, and this file says ${JSON.stringify(file.version ?? null).slice(0, 40)}`)
-  return file.runs.map((run) => readRun(obj(run)))
+  return file.runs.map((run, i) => readRun(obj(run), `runs[${i}]`))
 }
 
-function readRun(run: Json): SarifRun {
+function readRun(run: Json, at: string): SarifRun {
+  // read as an empty list, it would say that nothing is weak any more
+  if (run.results !== undefined && run.results !== null && !Array.isArray(run.results)) throw refuse(`${at}.results must be a list`)
   const driver = obj(obj(run.tool).driver)
   const components = [driver, ...list(obj(run.tool).extensions).map(obj)]
   const places = list(run.versionControlProvenance).map(obj)
@@ -144,7 +146,8 @@ function readRun(run: Json): SarifRun {
     branch: text(places[0]?.branch)?.replace(/^refs\/heads\//, '') ?? null,
     commit: text(places[0]?.revisionId),
     endedAt: ends.length > 0 ? new Date(Math.max(...ends)) : null,
-    isBroken: list(run.invocations).some((one) => obj(one).executionSuccessful === false),
+    // a run without results did not look (SARIF 2.1.0, 3.14.23), and what is no result may have been one
+    isBroken: !Array.isArray(run.results) || run.results.some((one) => obj(one) !== one) || list(run.invocations).some((one) => obj(one).executionSuccessful === false),
     findings: [], own: [],
   }
   const context = { run, components, bases: obj(run.originalUriBaseIds), artifacts: list(run.artifacts).map(obj) }

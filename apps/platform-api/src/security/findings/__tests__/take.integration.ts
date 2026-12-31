@@ -63,8 +63,8 @@ describe('a finding', () => {
   test('keeps only the first signs of a key, in every text and in the print', async () => {
     const key = ['AKIA', 'QWERTYUIOPASDFGH'].join('')
     const lines = ['const mail = connect({', `  key: '${key}',`, '})']
-    await w.take([{ cwe: [798], severity: 'high', title: `Key ${key} in a test file`, description: `It is ${key}`, steps: [`Uses ${key}`], proposal: `Remove ${key}`, rule: `secret ${key}`, path: 'test/mail.ts', startLine: 2, code: { startLine: 1, lines } }])
-    const everything = JSON.stringify([await w.rows(), await w.w.t.admin`select * from security_finding_places`, await w.w.t.admin`select * from security_finding_events`, await w.w.t.admin`select * from audit_events where action = 'security.findings_taken'`])
+    await w.take([{ cwe: [798], severity: 'high', title: `Key ${key} in a test file`, description: `It is ${key}`, steps: [`Uses ${key}`], proposal: `Remove ${key}`, rule: `secret ${key}`, path: 'test/mail.ts', startLine: 2, code: { startLine: 1, lines }, key: `at ${key}`, dependency: { ecosystem: 'npm', name: `from ${key}`, version: key, fixedIn: key }, advisories: [key] }], { source: { kind: 'scanner', name: `Tool ${key}`, ref: key } })
+    const everything = JSON.stringify([await w.rows(), await w.w.t.admin`select * from security_finding_places`, await w.w.t.admin`select * from security_finding_events`, await w.w.t.admin`select * from security_takes`, await w.w.t.admin`select * from audit_events where action = 'security.findings_taken'`])
     expect(everything).toContain('AKIA…')
     expect(everything).not.toContain('QWERTY')
   })

@@ -289,6 +289,11 @@ describe('what people say', () => {
       ['security.finding_state_changed', 'new', 'confirmed'], ['security.finding_state_changed', 'confirmed', 'not_a_problem'], ['security.finding_state_changed', 'not_a_problem', 'new'], ['security.finding_state_changed', 'new', 'repaired'],
     ])
     expect(JSON.stringify(await audits(id))).not.toContain('checked before')
+    // whoever quotes a key of the code in the reason leaves only its first signs
+    const key = ['AKIA', 'QWERTYUIOPASDFGH'].join('')
+    const quoted = await say(P().editor, [{ id, version: 5 }], 'not_a_problem', { reason: `The key ${key} is made up.` })
+    expect([quoted.status, (await get(id)).stateReason]).toEqual([200, 'The key AKIA… is made up.'])
+    expect((await say(P().editor, [{ id, version: 5 }], 'not_a_problem', { reason: `The key ${key} is made up.` })).body.items).toMatchObject([{ version: 6 }])
   })
 
   test('somebody says that it is repaired, and the next search still sees it: open again, and with the state it had', async () => {
