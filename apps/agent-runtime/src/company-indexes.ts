@@ -250,6 +250,7 @@ export function outsideOf(connection: string, settings: CompanyIndexSettings, ru
   return {
     connection, title: aboutStore(store).title, index: index!, fields: fields!, run,
     rights: fields!.rights === undefined ? null : { in: rights!, everybody }, asPerson,
+    comparesItself: aboutStore(store).byQuestion === true && fields!.vector === undefined,
     model: (model ?? null) as JsonObject | null,
     digest: createHash('sha256').update(JSON.stringify(settings)).digest('hex'),
   }

@@ -440,6 +440,8 @@ describe('MongoDB', () => {
       expect(await attempt({ database: 'nothing_here' })).toBe('refused no_table')
       expect(await attempt({ user: 'nobody_here' })).toBe('refused no_login')
       expect(await attempt({ auth_database: 'nothing_here' })).toBe('refused no_login')
+      // an account that was made in the database itself is the usual mistake
+      expect(JSON.stringify(await read(BY_ID, { id: 'r-1' }, { connection: 'other' }))).toContain('MongoDB looked for it in its database \\"nothing_here\\".')
       expect(await attempt({}, shop.wrongSecret)).toBe('refused no_login')
       expect(await attempt({ port: 1 })).toBe('not_sent not_reachable')
       expect(await attempt({ host: 'nothing.invalid' })).toBe('not_sent not_reachable')

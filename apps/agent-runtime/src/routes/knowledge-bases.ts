@@ -226,7 +226,7 @@ const HowSearched = z.object({
   readBefore: z.int().nullable(),
   /** What the drafted answers of this day cost. */
   drafts: z.object({ day: Day, usd: z.string(), drafts: z.int() }),
-  /** Whether the area has a model for the meaning, for the second sort, and for the drafts. Without one, the setting changes nothing. */
+  /** Whether the area has a model for the meaning, for the second sort, and for the drafts. Without one, the setting changes nothing. `meaning` is also true when the store of the index compares it itself. */
   models: z.object({ meaning: z.boolean(), sorts: z.boolean(), drafts: z.boolean() }),
   /** Send it along with a change: when somebody else was faster, nothing is changed. */
   seen: z.string(),

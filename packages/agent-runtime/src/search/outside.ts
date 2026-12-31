@@ -39,6 +39,8 @@ export interface OutsideIndex {
   rights: { in: RightsIn; /** What stands there for everybody. */ everybody: string | null } | null
   /** The store itself knows who may see what: every question goes there in the name of whoever asks, and without a person nothing does. */
   asPerson?: boolean
+  /** The store compares the meaning itself: the words of the question go there, and no model of the area is asked for a vector. */
+  comparesItself?: boolean
   /** The model that made its vectors, as the area can ask it. Null: the one of the area. */
   model: JsonObject | null
   /** Another one after each change of the settings: what the index said before counts no more then. */

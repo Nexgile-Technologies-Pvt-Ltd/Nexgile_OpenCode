@@ -319,7 +319,7 @@ export class BaseSearching {
       rebuild: rebuild && { what: rebuild.what, settings: rebuild.settings ?? EARLIER_SETTINGS, madeBy: rebuild.madeBy, madeAt: rebuild.madeAt, ...(await rebuildProgress(tx, base, rebuild, meaning)) },
       readBefore: may.change ? await this.readBefore(tx, base) : null,
       drafts: { day, ...(await draftCostOf(tx, base.id, day)) },
-      models: { meaning: meaning !== null, sorts, drafts },
+      models: { meaning: meaning !== null || this.parts.outside?.of(areaId, base.id)?.comparesItself === true, sorts, drafts },
       seen: settingsToken(base, rebuild),
     }
   }

@@ -126,7 +126,7 @@ steps:
     when: "is_missing(${steps.write.output})"
 ```
 
-What is looked at there are the texts of the input with three words and more, and the texts of its files. A `plan` and an `improve` step look once, before they begin. What an agent asks its helpers is not looked at: it
+What is looked at there are the texts of the input with three words and more, and the texts of its files. A number, a code, the id of a file and an address say nothing about a topic, so they are left out. A `plan` and an `improve` step look once, before they begin. What an agent asks its helpers is not looked at: it
 comes from the agent, and not from a person.
 
 A mixed letter goes to the agent with the order to work on its topics alone and to leave the rest. What it may *do* does not change by it: rights, limits and approvals hold as always.
