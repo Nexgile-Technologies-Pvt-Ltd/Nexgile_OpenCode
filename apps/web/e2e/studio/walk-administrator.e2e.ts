@@ -13,12 +13,13 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
+import { chooseForMember } from '../support/member-row.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { ADMIN, AUDITOR, EDITOR, FINANCE, foundCompany, openConsole, PRIVATE, releaseBuild, tokenOf, type Company, type Place } from './support/company.ts'
 import { as as asProgram } from './support/releases.ts'
-import { ALL_ON, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
 
 const GROUPS = ['org', 'obs', 'opn', 'saf', 'lib', 'qua'] as const
 const SOON = { timeout: 20_000 }
@@ -51,7 +52,7 @@ async function inStudio<T>(browser: Browser, email: string, use: (page: Page) =>
 }
 /** The pages of the Console of an area, with the heading of each. */
 const PAGES: Record<string, string> = {
-  overview: '', inbox: 'Inbox', runs: 'Runs', quality: 'Quality', agents: 'Agents', releases: 'Releases', cost: ALL_ON ? 'Use' : 'Cost', problems: 'Problems', starts: 'Starts', tools: 'Changed tools', sources: 'Changed sources',
+  overview: '', inbox: 'Inbox', runs: 'Runs', quality: 'Quality', agents: 'Agents', releases: 'Releases', cost: 'Use', problems: 'Problems', starts: 'Starts', tools: 'Changed tools', sources: 'Changed sources',
   connections: 'Connections', pages: 'Approved documents', alerts: 'Alerts', changes: 'Changes', access: 'People and keys', 'access/roles': 'Who had which role, and when',
 }
 /** What a person whose only role is one of the package has: what waits for them and what they took part in. */
@@ -67,6 +68,7 @@ async function expectPages(page: Page, { address, area }: Place, title: (path: s
 
 test('an administrator, finance and an auditor of a large company find what they ask for, and nobody of one unit sees the other', async ({ page, org, addMember, browser, consoleGuard }) => {
   test.setTimeout(600_000)
+  page.setDefaultTimeout(30_000)
   // the page about somebody who is gone
   consoleGuard.allow(/status of 404/)
   const people = {
@@ -263,9 +265,10 @@ test('an administrator, finance and an auditor of a large company find what they
       await page.goto(studio(`/access/people/${people.adam}`))
       await expect(page.locator('[data-person-card="leaves"]')).toBeVisible(SOON)
       await page.locator('[data-person-way="members"]').click()
-      await page.getByRole('button', { name: 'Remove Adam Admin' }).click()
+      const row = page.getByRole('row').filter({ hasText: ADMIN })
+      await chooseForMember(row, 'remove', row.getByRole('button', { name: 'Remove Adam Admin' }))
       await page.getByRole('dialog').or(page.getByRole('alertdialog')).getByRole('button', { name: 'Remove', exact: true }).click()
-      await expect(page.getByRole('button', { name: 'Remove Adam Admin' })).toHaveCount(0)
+      await expect(row).toHaveCount(0)
       await page.goto(studio(`/access/people/${people.adam}`))
       await expect(page.locator('[data-person-gone]')).toBeVisible()
       await inStudio(browser, ADMIN, async (gone) => {

@@ -198,7 +198,7 @@ They stand around every opened agent, and nobody can switch them off. The first 
 | A riddle | From the fifth new visitor of a network in a day on, the browser has to count for a moment before a talk begins. Nobody sees it, and there is nothing to click. Whoever begins thousands of talks counts for hours |
 | Content | An injection is refused and secrets are hidden, whatever the [checks](content-checks.md) of the package say. Card numbers and the like are hidden unless the package keeps them |
 | Tools | The Runtime asks before every read whether the package names it for everybody |
-| Proof | A code is good for 10 minutes and 5 tries, and opens this one talk for a day. Whether an order, an address or a number exists is told to nobody: right or wrong, the words are the same |
+| Proof | A code is good for 10 minutes and 5 tries, and what it proves holds for a day in the talks of this one visitor. Whether an order, an address or a number exists is told to nobody: right or wrong, the words are the same |
 | Length | 2,000 letters in a message, and `max_turns` messages in a talk |
 
 A visitor is a number, not a person: the record of a run has a number that is made for this one talk, and no address of a network stands anywhere in it. No cookie is set.
