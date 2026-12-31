@@ -43204,6 +43204,7 @@
   "specs.wholeProduct.home": "Nothing says yet what this product does",
   "specs.wholeProduct.missing.machinesHow": "Whoever runs this installation has to give it machines for workspaces first.",
   "specs.wholeProduct.missing.off": "The agent is turned off for this organisation, so nothing can be read.",
+  "specs.wholeProduct.missing.off_personalSpace": "The agent is turned off for your personal space, so nothing can be read.",
   "specs.wholeProduct.missing.source": "There is nothing to read yet: no code, and nothing written about the product. One of these is enough:",
   "specs.wholeProduct.missing.title": "What is missing first",
   "specs.wholeProduct.more": "More choices",
