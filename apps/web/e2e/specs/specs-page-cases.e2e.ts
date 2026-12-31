@@ -12,7 +12,7 @@
  * - The Approve dialog names what is open and leads there.
  * - A suggestion counts once it is accepted; a criterion that is moved keeps its case. A slow or broken answer and a sign-in that ends lose nothing.
  * - A page from before the plan whose rules have no numbers: they get them from the panel, and are requirements then.
- * - No requirement, one, sixty; 390 and 320 px, light and dark, axe.
+ * - No requirement, one, sixty, 260; 390 and 320 px, light and dark, axe.
  */
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
@@ -481,6 +481,21 @@ test('no requirement yet, one, and sixty; on a phone the panel is a sheet, light
     await expect(one(page, 'limits').locator('[data-case-form]')).toHaveCount(0)
     await expect(panel(page)).toBeVisible()
   }
+})
+
+test('a page of 260 requirements has its numbers from the first moment, and they follow what is typed', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const { project } = await office(team)
+  // a text of this length does not fit into the command that puts a page there
+  await seedDocument(team, await putCasedPage(team, project, manyRequirements(1)), manyRequirements(260).markdown)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, team, 'SHOP', 'a-long-page')
+  await expect(mark(page, 'counts')).toHaveAttribute('title', /^260 requirements, 1,560 criteria/, { timeout: 15_000 })
+  await caretAtEndOf(page, 'WHEN a customer does step 6 of part 1, THE SYSTEM')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('WHEN a customer does nothing THE SYSTEM SHALL wait')
+  await expect(mark(page, 'counts')).toHaveAttribute('title', /^260 requirements, 1,561 criteria/, { timeout: 15_000 })
 })
 
 test('on a phone, a press on a requirement in the list shows its cases in the panel that lies over the text; closed, the text stands there', async ({ page, browser, specsTeam }) => {

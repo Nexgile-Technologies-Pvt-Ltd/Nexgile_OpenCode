@@ -11,7 +11,8 @@ credential check. The same text gives the same findings in both.
 - The open document is serialized with SPC-15's serializer 400 ms after the last change (anyone's) and checked, with
   the spec's other documents as stored, in a Web Worker (`apps/web/src/specs/checks/`). Typing never waits for it.
 - The checks start once the document has loaded (its collaborative content has arrived), so the first run is never of
-  an empty document.
+  an empty document. A document that is there is checked at once, without that wait: the number of what was found stands
+  with the rest of the page. One of more than 1,000 blocks is drawn first.
 - Each finding of the open document is underlined on its text: an error wavy, a warning dashed, an info dotted, in the
   severity's colour. The findings on the same text are one underline, in the most severe one's style, naming every
   code (`data-check-code`) and giving every finding's words; a finding on part of an underlined text (a placeholder

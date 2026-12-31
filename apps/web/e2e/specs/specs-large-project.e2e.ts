@@ -438,7 +438,8 @@ test.describe('@perf BIG-1: 1,000 features and 1,000 designs (Chromium, built ap
       await openShown(page, team, `${home}/features`, rows(page).first())
       const typed = await keystrokeToPaintP95(filter(page), 'payment reminder of customers')
       await filter(page).fill('')
-      // all are closed again, as before the search
+      // all are there and closed again, as before the search, which may have found none
+      await expect(list(page).locator('[data-feature-toggle="closed"]').first()).toBeVisible()
       await expect(list(page).locator('[data-feature-toggle="open"]')).toHaveCount(0)
       const folds: number[] = []
       for (let i = 0; i < 12; i++) folds.push(await pressToShown(page, '[data-features-list] [data-feature-toggle="closed"]', '[data-features-list] [data-feature-toggle="open"]', i + 1))
