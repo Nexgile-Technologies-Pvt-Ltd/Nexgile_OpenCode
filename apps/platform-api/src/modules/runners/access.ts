@@ -29,7 +29,7 @@ import type { RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import { registerActivityVisibility } from '../../audit/activity.ts'
 import type { Action } from '../../authz/actions.ts'
 import { memberIdOf, registerResourceGrantResolver, type ResourceGrantResolver } from '../../authz/authorize.ts'
-import { hasNoOwnRole, isViewerRow, memberMay, ownRolesOn, standingAcross, standingIn, standingOfRow } from '../../authz/own-roles.ts'
+import { hasNoOwnRole, isViewerRow, memberMay, ownRolesOn, standingAcross, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { WorkspaceRow } from './store.ts'
 
@@ -205,9 +205,19 @@ export async function lockMembership(tx: OrgTx, userId: string): Promise<Standin
   return rows[0]?.who ?? null
 }
 
-/** True while the workspace's owner is a member of its organisation. */
-export async function ownerIsMember(tx: OrgTx, ws: Pick<WorkspaceRow, 'ownerUserId'>): Promise<boolean> {
-  return (await standingIn(tx, ws.ownerUserId)) !== null
+/**
+ * In a statement with the workspace as `w`: its owner is a member of the organisation, and has their place in it. Leaving takes the place away and stops the
+ * workspace until an administrator gives it to somebody; whoever comes back has no place there before that, so the workspace is still one whose owner left.
+ * The workspaces of agents have no list of people.
+ */
+export const ownerIsThereRow = (tx: Pick<Tx, 'fragment'>) => tx.fragment`(
+  exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id)
+  and (w.kind <> 'interactive' or exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and ${isOwnerPlace(tx)})))`
+
+/** False once the owner of the workspace left, also when they came back. The machine of a thread belongs to whoever has the workspace of the thread. */
+export async function ownerIsThere(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'threadOf'>): Promise<boolean> {
+  const [row] = await tx.named('runners.owner_is_there')<{ there: boolean }>`select ${ownerIsThereRow(tx)} as there from workspaces w where w.org_id = ${tx.orgId} and w.id = ${ws.threadOf ?? ws.id}`
+  return row?.there ?? false
 }
 
 /** Add `userId` as `role`, or change their role (the caller holds the workspace's lock). */

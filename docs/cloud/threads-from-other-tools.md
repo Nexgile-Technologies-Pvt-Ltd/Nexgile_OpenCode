@@ -109,7 +109,8 @@ administrator gives the model a price under **Settings, AI**.
   (`X-Nexgile-Cowork-Thread`, set by its program, which no source can change). A script of the agent that calls the address by itself with a
   token of its own could leave that out: then the limits of the person hold it, as they hold every program with a token.
 - **The record.** Each call is `mcp.tool_called` in the [audit log](audit-log.md) of the organisation, with the tool, the name of the program
-  and the id of the thread, never with a text. The thread's own events (`cowork_thread.started` and so on) stand beside it.
+  and the id of the thread, never with a text. The thread's own events (`cowork_thread.started` and so on) stand beside it, and `cowork_thread.refused` when the
+  thread itself said no, for example because a budget is used up.
 
 ## What is refused
 

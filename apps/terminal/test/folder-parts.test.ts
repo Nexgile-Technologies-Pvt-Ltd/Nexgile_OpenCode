@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import type { ProjectMcpReview } from '@nexgile/shared/mcp-config/types'
 import { RPC_CHANNELS, type FolderParts, type HookTrustItem } from '@nexgile/shared/protocol'
 import { SETTLES_MS } from '../src/screen/app'
-import { trustAsItIs } from '../src/talk/folder-parts'
+import { count, folderState, trustAsItIs } from '../src/talk/folder-parts'
 import { MadeUpEngine, show, type Shown } from './support/engine'
 
 const open: Shown[] = []
@@ -62,7 +62,7 @@ const sent = (engine: MadeUpEngine) => engine.called('sendMessage').map((args) =
 
 describe('what a folder brings', () => {
   it('is asked about before the first message goes out, with all that it runs, and runs after a yes', async () => {
-    const { engine } = world({ hooks: [hook('one', 'touch it \u202e# hidden'), hook('two', 'true', { event: 'Stop', actionType: 'http', url: 'https://example.test/hook' })], servers: asDeclared })
+    const { engine } = world({ hooks: [hook('one', 'touch it \u202e# hidden'), hook('two', 'true', { event: 'Stop', actionType: 'http', url: 'https://example.test/hook', changed: true })], servers: asDeclared })
     const shown = await start(engine)
     shown.type('Go')
     shown.key('enter')
@@ -73,6 +73,7 @@ describe('what a folder brings', () => {
     expect(text).toContain('touch it')
     expect(text).toContain('\\u{202e}#')
     expect(text).toContain('https://example.test/hook')
+    expect(text).toMatch(/Hook Stop.*changed since you allowed it/)
     expect(text).toContain('npx tickets-server --all')
     expect(text).toContain('reads TICKETS_KEY')
     expect(sent(engine)).toEqual([])
@@ -137,6 +138,9 @@ describe('what a folder brings', () => {
     const untrusted = world({ isTrusted: false })
     const shown = await start(untrusted.engine)
     expect(shown.text()).toContain('Do you trust the files in this folder?')
+    expect(shown.text()).not.toContain('touch it')
+    // Nothing of such a folder waits for a yes: first comes the trust
+    expect(count((await folderState(untrusted.engine.connection, 'one', ROOT)).waiting)).toBe(0)
     // With the trust comes the question about its hooks
     await answer(shown)
     expect(shown.text()).toContain('This folder brings 1 hook.')

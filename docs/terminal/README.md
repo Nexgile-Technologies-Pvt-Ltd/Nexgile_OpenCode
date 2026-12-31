@@ -128,6 +128,7 @@ Nobody can be asked here, so what would need a yes is refused and the agent is t
 | `start` | `chat`, `folder`, `model`, `mode` |
 | `tool` | `id`, `tool`, `title`, `input` |
 | `tool_end` | `id`, `ok`, `output` (its first 20,000 signs) |
+| `waiting` | `message`: the model did not answer and is asked again |
 | `text` | `text`: one answer of the model. In `tool` and `text`, `in` names the step of a helper that it belongs to |
 | `refused` | `what`, `why` |
 | `error` | `message` |

@@ -35,8 +35,8 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Staging clean-up | `cloud-staging-cleanup.yml` | daily 04:41 UTC, by hand (input `dry_run`); nothing runs until `NEXGILE_CLOUD_DEPLOY` is `on` | `cleanup`, with the `staging` environment's test people and no cloud role: `staging-cleanup.ts` deletes their "E2E " organisations older than 24 hours through the public API (OPS-03; see [`docs/cloud/deploy.md`](cloud/deploy.md#staging-clean-up-cloud-staging-cleanupyml)) |
 | Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand (input `jobs`: `all`, or `security`, `breakout` or `kill-switch` alone) | `security`: the runner security profile on Ubuntu 24.04 with AppArmor (`infra/runner/security/README.md`); `breakout`: the break-out suite against the image (`infra/runner/breakout/run.sh`); `kill-switch`: the local stack with workspaces in containers of the image (`NEXGILE_DEV_RUNNERS=provider`) and the web app's task kill switch case in Chromium (OPS-16); `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
 | Security | `security.yml` | every pull request, nightly 02:23 UTC, by hand | `sast`, `custom-rules`, `dependencies`, `secrets`, `workflows`, `iac`; `report` (nightly and manual runs on `main`) keeps the "Security scan findings" issue; see [Security scans](#security-scans-securityyml) |
-| Agents end-to-end | `agents-e2e.yml` | pull requests and pushes to `main` that change the Console, the agent Runtime or their packages, by hand | `console`: one job per browser (Chromium, Firefox, WebKit) with the built Console on the real Runtime, a PostgreSQL and the development sign-in; the report and the traces of a failure as an artifact; see [`docs/agents/console.md`](agents/console.md) |
-| Every part on | `every-part-on.yml` (the owner adds it from the patch in #2128; until then nobody runs it by itself) | pushes to `main` that change the Runtime, its Console, Studio or their packages, by hand | the same tests once more with every new part on (`NEXGILE_TEST_PARTS=all`): `runtime` (ten jobs, `test:platform apps/agent-runtime/`), `console` (three jobs, Chromium), `studio` (six jobs, Chromium, on the local stack); at most five jobs at a time; see [Tests with every part on](agents/new-parts.md#tests-with-every-part-on) (RDY-2) |
+| Agents end-to-end | `agents-e2e.yml` | pull requests and pushes to `main` that change the Console, the agent Runtime or their packages (Chromium), nightly 19:07 UTC (Firefox and WebKit), by hand (input `browser`: `all`, or one of the three) | `console`: twelve jobs per browser with the built Console on the real Runtime, a PostgreSQL and the development sign-in, at most four at a time; the report and the traces of a failure as an artifact; see [Agents end-to-end](#agents-end-to-end-agents-e2eyml) and [`docs/agents/console.md`](agents/console.md) |
+| Every part on | `every-part-on.yml` | nightly 21:37 UTC, by hand | the same tests once more with every new part on (`NEXGILE_TEST_PARTS=all`): `runtime` (ten jobs, `test:platform apps/agent-runtime/`), `console` (twelve jobs, Chromium), `studio` (six jobs, Chromium, on the local stack); at most five jobs at a time; see [Tests with every part on](agents/new-parts.md#tests-with-every-part-on) (RDY-2) |
 | Settings as code | `settings-as-code.yml` | pull requests and pushes to `main` that change `integrations/terraform-provider-nexgile`, the settings API or what its kinds are made of, by hand | `without-a-platform` (Linux, macOS, Windows: format, vet and tests of the provider), `with-a-platform` (one job with OpenTofu and one with Terraform: each kind of setting is made, changed, imported and deleted on a platform with a PostgreSQL, and every example runs), `files` (the zips of a version for eight systems with their checksums, kept for two weeks; nothing is published); see [`docs/cloud/settings-as-code.md`](cloud/settings-as-code.md) (CLI-11) |
 | Agents, gRPC | `agents-grpc.yml` | pull requests and pushes to `main` that change `sdks/proto`, `sdks/grpc` or the gRPC interface of the Runtime, by hand | `examples`: the example programs of `sdks/grpc` in Go, Java, C# and Python make their clients out of `sdks/proto` with the commands of its README, and each does the same with the real Runtime and a PostgreSQL (`apps/agent-runtime/src/grpc/__tests__/examples.integration.ts`, BLD-11, [`docs/agents/grpc.md`](agents/grpc.md#make-a-client)) |
 | Agents, kits | `agents-kits.yml` | by hand only | `examples`: installs LangGraph and the Microsoft Agent Framework from PyPI with the versions of `packages/agent-runtime/examples/refund-clerk-langgraph` and `refund-clerk-agent-framework`, and runs both example agents against the real Runtime with a PostgreSQL and a made-up business system (`apps/agent-runtime/src/__tests__/kits.integration.ts`, ADK-7, [`docs/agents/open-door.md`](agents/open-door.md#two-example-agents)). Their models follow a script: no key, no cost |
@@ -68,13 +68,26 @@ never changes a feed while a release publishes it), the deploy jobs of Cloud dep
 `deploy-<environment>` group each, shared, so a rollback never runs beside a deploy), Update end-to-end, Main health, Cloud conformance and its clean-up (one group per cloud, shared,
 so the clean-up never runs beside a live run; a cancelled job could leave its run undestroyed), DR drill and DR clean-up
 (a cancelled drill could leave its copy behind) and Load weekly (a cancelled run would leave load on staging) never cancel. Tests, Cloud CI,
-Cloud runner image, Web end-to-end and Security cancel only on pull requests: on `main` the running run
+Cloud runner image, Web end-to-end, Agents end-to-end and Security cancel only on pull requests: on `main` the running run
 finishes and the newest push waits for it (Cloud CI takes some hours and Tests
 longer, so with several people pushing a cancelling run never finished, and the trend
 report had no `main` baseline). GitHub keeps only one
 waiting run per concurrency group and cancels the older one, so not every push to `main` has a
 Cloud CI run of its own; the next one that runs holds its code. A Cloud CI run by hand
 has a group of its own and is never replaced.
+
+## Agents end-to-end (`agents-e2e.yml`)
+
+- **`console`** (`ubuntu-latest`, 80 minutes, `fail-fast: false`): a twelfth of the Console's browser tests in each job, two at a time in it. Four
+  at a time took twice as long for each, so a job of its own is what helps.
+- **Chromium on a push, Firefox and WebKit each night** (31 December 2026). Until then one job of 35 minutes for each browser was to run all 3,371
+  tests, and GitHub stopped it after 497 of them in Chromium and 170 in the two others ([run 52874702748](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/52874702748)),
+  so nobody saw the rest. By those runs all of them need about 4 hours of machines in Chromium, and 7 in each of the others, where a test takes
+  twice as long. A push takes four machines for about an hour, and the night the rest.
+- **It stops at 40 failures:** so many have one reason. On 31 December each test failed because the Runtime for the tests did not start, and three
+  machines said so for 35 minutes, again and again.
+- The nightly run and one by hand have a concurrency group of their own, so a push never takes their place. Before a change that a browser may do
+  in its own way, run it on the branch: `gh workflow run "Agents end-to-end" --ref <branch> -f browser=firefox`.
 
 ## Validate (`validate.yml`)
 

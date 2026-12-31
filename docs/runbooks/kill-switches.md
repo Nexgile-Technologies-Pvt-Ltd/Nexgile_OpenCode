@@ -253,7 +253,8 @@ Not a kill switch but one that is off until the owner opens it (WIS-1, [code-ind
   lines), the files fill the storage, or an answer shows code that somebody may not see.
 - **Command**: `bun run admin flags set cloud.platform_code_index --enabled false …`, or `--deny-org <slug>` for one organisation.
 - **What people see**: with the next flag read (10 seconds) the part "Index of your code" of Settings, Git goes, and its addresses answer 403 `feature_disabled`. Nothing is
-  built, and the machines of the index are deleted within a minute. Questions about code go to the workspaces, as before.
+  built, and the machines of the index are deleted within a minute. The chat without a workspace reads no code any more: the line **Looks in** goes with the next load of the page, an answer
+  that is on its way is still finished, which takes a few minutes at most, and questions about code go to the workspaces, as before.
 - **What keeps working**: everything else. The files that were made stay, so that nothing has to be read again when the switch goes on; with a repository that is removed
   its files go also while it is off.
 - **Back on**: `bun run admin flags set cloud.platform_code_index --enabled true …`. A push that came meanwhile is not known: **Build now**, or the next push, brings an index

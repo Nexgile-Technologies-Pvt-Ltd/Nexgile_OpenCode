@@ -1373,7 +1373,8 @@ export const FILES = {
   manifest: { shape: MANIFEST, one: neutral },
   // an agent that everybody on the internet can talk with is no small thing, also when it only reads
   agents: { shape: AGENT, one: more(level((agent) => (own(agent, 'mode') === 'act' || own(own(agent, 'chat'), 'public') !== undefined ? 1 : 0))) },
-  workflows: { shape: WORKFLOW, one: byWeight },
+  // a new one that only asks somebody makes nothing of before safer; one that is gone took its question along
+  workflows: { shape: WORKFLOW, one: (before, after, around) => (before === undefined && around.weight === 'guards' ? 'neutral' : byWeight(before, after, around)) },
   objects: { shape: OBJECT, one: more(level((object) => (own(object, 'questions') === undefined ? 0 : 1))) },
   links: { shape: LINK, one: neutral },
   reads: { shape: READ, one: neutral },

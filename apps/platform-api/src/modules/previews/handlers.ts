@@ -18,7 +18,7 @@
  * an organisation that they are not in. `previews.unlock` does it for the password, and says the same (403) for a wrong one and for every name that has none.
  */
 import type { OrgTx } from '@nexgile/db'
-import { audiencesWithin, mayThere, type PersonPlace, PREVIEW_MAX_DAYS, type PreviewAudience, PREVIEWS_PER_WORKSPACE, type ROUTES, type WorkspaceRole } from '@nexgile/platform-client'
+import { audiencesWithin, mayThere, type PersonPlace, PREVIEW_MAX_DAYS, type PreviewAudience, PREVIEWS_PER_WORKSPACE, type ROUTES, type WorkspaceRole, worksThere } from '@nexgile/platform-client'
 import { PreviewAppsResult, PreviewDescribeResult } from '@nexgile/platform-client/internal'
 import { AuthzRefusal, deniedError, orgScope } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
@@ -79,6 +79,8 @@ async function mayIn(tx: OrgTx, workspaceId: string, by: Pick<ReturnType<typeof 
   if (place !== null && (need === 'look' || (mayThere(place, 'cowork.browser.use') && !by.looksOnly))) return place
   const target = { workspace_id: workspaceId }
   if (place === null) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target, message: 'You were not added to this workspace.' })
+  // whoever works here and may not share has lost the right of the organisation: their place in the workspace is not what is missing
+  if (worksThere(place) && !by.looksOnly) throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'Your roles in the organisation do not have the right "Use the browser", which sharing an app needs.' })
   throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: "Only the workspace's owner and its editors can share an app." })
 }
 

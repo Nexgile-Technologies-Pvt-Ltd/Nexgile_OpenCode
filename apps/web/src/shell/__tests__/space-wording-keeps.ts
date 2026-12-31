@@ -144,6 +144,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Cloud workspaces
   'cloud.agents.empty.descriptionNoCreate': 'team',
   'cloud.agents.ownerLeft': 'team',
+  // Only to people who may not change the settings: the owner of a personal space may
+  'cloud.cowork.code.nothingAsk': 'team',
   'cloud.errors.domainTaken': 'team',
   'cloud.errors.singleOrg': 'organisations',
   'cloud.errors.ssoRequired': 'team',

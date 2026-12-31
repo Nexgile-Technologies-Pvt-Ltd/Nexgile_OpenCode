@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import type { ChannelEvent, Room } from '@nexgile/agent-runtime/chat'
 import type { ChatRoomWho } from '@nexgile/platform-client'
-import { type Standing, standingIn } from '../../authz/own-roles.ts'
+import type { Standing } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 
@@ -304,17 +304,6 @@ export async function unlinkAccount(tx: OrgTx, id: string, at: Date): Promise<st
     with before as (select id, user_id from cowork_chat_accounts where org_id = ${tx.orgId} and id = ${id} and user_id is not null for update)
     update cowork_chat_accounts a set user_id = null, linked_at = null, asked_at = null, updated_at = ${at} from before b where a.org_id = ${tx.orgId} and a.id = b.id returning b.user_id as "userId"`
   return row?.userId ?? null
-}
-
-/**
- * What somebody may do in the organisation now, or null. No sign-in stands before a message of a chat program, so what a sign-in refuses is
- * refused here: an account that is switched off or suspended, and a member whose last day is over.
- */
-export async function memberNow(tx: OrgTx, userId: string): Promise<Standing | null> {
-  const [row] = await tx.named('cowork_chat.member_now')<{ may: boolean }>`
-    select (u.disabled_at is null and u.suspended_at is null and u.deleted_at is null and (m.ends_at is null or m.ends_at > now())) as may
-    from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
-  return row?.may === true ? standingIn(tx, userId) : null
 }
 
 /** The names of members, as the app shows them. */

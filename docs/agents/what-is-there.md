@@ -60,7 +60,7 @@ In the order in which it helps most. The steps of each stand in [the issue for t
 | 6 | Accounts at npm, PyPI, Maven Central and NuGet, and [the names there](publish-libraries.md#once-the-accounts) | People take the libraries as they take every other one. Until then they get them as a file | Half a day |
 | 7 | A place, a price, a contract and somebody on call for [Runtimes that we run](hosted-runtime-operators.md#before-you-begin) | Customers without machines of their own | Weeks |
 | 8 | A lawyer or an auditor who reads the sets for laws and standards | We may say who has read them. The sets say themselves that they are no legal advice | Weeks |
-| 9 | Add the workflow [Every part on](../ci.md) | Each push is tested with all parts on, too | Minutes |
+| 9 | Say yes or no to [pull request 2111](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/pull/2111), which divides the tests of the server and of Studio's pages at GitHub into more jobs | These tests come to their end. Today GitHub stops them in the middle, so no run can be green | Minutes |
 | 10 | Bring `main` to staging, look at it there, and say when it goes to customers. It brings changes of the database with it: try them with a copy first ([deploying](../cloud/fly.md#deploying), [updates](install.md#updates) of a customer's Runtime) | Everything on this page, for real people | Half a day |
 | 11 | More machines at GitHub for the tests, or fewer pushes at once. On 31 December a run waited for six hours, and most were cancelled by the next push | Within the hour it is known whether `main` is good | Minutes, and a price |
 

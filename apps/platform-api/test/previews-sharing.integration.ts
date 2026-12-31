@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { PREVIEW_RULES, type OrgPreview, type Preview, type PreviewRules } from '@nexgile/platform-client'
 import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { tellDueLinks } from '../src/modules/previews/links.ts'
+import { withOnly } from './helpers/own-role.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
 import { addMember, type Person } from './helpers/two-orgs.ts'
 
@@ -123,6 +124,13 @@ describe('with whom an app is shared', () => {
     expect((await change(owner, { ...one, workspaceId: other }, { days: 3 })).status).toBe(404)
     expect((await listOf(owner)).previews.find(({ id }) => id === one.id)).toMatchObject({ audience: 'org', revision: 3 })
     expect((await audits(one.id, 'preview.changed')).map(({ actor_id }) => actor_id)).toEqual([owner.userId, editor.userId])
+    // who may only look hears that, and who works there and lost the right in the organisation hears which one, the owner of the workspace too
+    expect((await change(viewer, one, { days: 3 })).body.error.message).toBe("Only the workspace's owner and its editors can share an app.")
+    for (const who of [owner, editor]) {
+      const without = await withOnly(all.w, all.ctx.orgA.id, who.userId, ['cowork.threads.start', 'cowork.terminal'], () => change(who, one, { days: 3 }))
+      expect([without.status, without.body.error.message]).toEqual([403, 'Your roles in the organisation do not have the right "Use the browser", which sharing an app needs.'])
+      expect((await withOnly(all.w, all.ctx.orgA.id, who.userId, ['cowork.browser.use'], () => change(who, one, { days: 3 }))).status).toBe(200)
+    }
   })
 
   test('is changed by one of two who press at the same moment, and the other one hears of it', async () => {

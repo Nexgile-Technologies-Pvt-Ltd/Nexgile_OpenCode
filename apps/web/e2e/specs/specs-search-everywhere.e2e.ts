@@ -84,10 +84,17 @@ test.describe('with the switch on', () => {
     }
     await page.emulateMedia({ colorScheme: 'light' })
 
-    // a file opens at the passage, and Back brings the search and the chosen result again
+    // a file opens at the passage, also at its end in a low window, where the box of the text reaches below the fold; and Back brings the search
+    // and the chosen result again
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: size.width, height: 560 })
     await beside(page).locator('[data-search-open]').click()
     await expect(page).toHaveURL(new RegExp(`/knowledge/${fileId}\\?passage=\\d+$`))
     await expect(page.locator('[data-passage-mark]').first()).toBeInViewport()
+    // the words for the ear beside the mark scroll with the text: outside of its box they made the page longer than what is on it
+    const text = page.locator('[data-knowledge-text-view]')
+    expect(await text.evaluate((box) => [...box.querySelectorAll<HTMLElement>('.sr-only')].map((one) => box.contains(one.offsetParent)))).toEqual([true, true])
+    await page.setViewportSize(size)
     await page.goBack()
     await expect(beside(page)).toHaveAttribute('data-search-beside', 'knowledge')
 

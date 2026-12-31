@@ -76,7 +76,7 @@ A test runs with its part and without all others, because that is what a company
 | The Console in a browser | `cd apps/agent-console && NEXGILE_TEST_PARTS=all bun run test:e2e --project=chromium` |
 | Studio in a browser | `NEXGILE_TEST_PARTS=all bun run test:e2e:web -- studio/ --project=chromium` |
 
-In CI the workflow **Every part on** (`every-part-on.yml`, [added by the owner](../ci.md)) does it for each push to `main`, one run after the other.
+In CI the workflow **Every part on** ([`every-part-on.yml`](../ci.md)) does it each night, and by hand at any time: Actions → Every part on → Run workflow.
 
 **A test that is about how something is without a part** has to say which one it means. Then it means the same in both runs: `createInstallation(change, sound, { off: ['alerts'] })` or `start({}, change, { finance: ['settings'] })` for the Runtime, `setGaps(page.request, org, 'lib', false)` for Studio. `off: 'as-written'` leaves everything as the test writes it, for one that turns parts on and off itself.
 

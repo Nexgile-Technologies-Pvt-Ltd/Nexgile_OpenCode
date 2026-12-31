@@ -57,7 +57,7 @@ import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, 
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { studioProjectOf } from '../authz/studio-project.ts'
 import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
-import { untilOutside } from '../modules/address-lists/streams.ts'
+import { onceOutside, untilEnded } from '../modules/address-lists/streams.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -1005,9 +1005,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     }
 
     let handle = async (): Promise<unknown> => handler.handle(ctx, input)
-    // CTL-4: a stream of an organisation ends once its list keeps the caller out
+    // CTL-4, LST-3: a stream of an organisation ends once its list keeps the caller out, or its own sign-in is a must that they did not use
     const streamOf = orgRule && (input.params as { orgId: string }).orgId
-    const until = streamOf ? (body: ReadableStream) => untilOutside(body, deps.addressLists, ctx.principal, streamOf) : undefined
+    const until = streamOf ? (body: ReadableStream) => untilEnded(body, [onceOutside(deps.addressLists, ctx.principal, streamOf), deps.openStreams.onceToSignIn(ctx.principal, streamOf)]) : undefined
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {

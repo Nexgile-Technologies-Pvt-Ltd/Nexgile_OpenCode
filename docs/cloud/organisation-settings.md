@@ -199,7 +199,8 @@ The table lists the workspaces you can see, with their repositories, owner, stat
 - **Settings** (name, size, idle time and time zone), **Stop** and **Delete**: the workspace's owner, and organisation
   owners and admins for any workspace.
 - **Transfer** (organisation owners and admins): shown only when a workspace's owner has left the organisation. The list
-  still names that person, with "(left the organisation)". Pick a member who is an owner, admin or editor.
+  still names that person, with "(left the organisation)". Pick a member who is an owner, admin or editor. Somebody who
+  left and came back is picked here too: their workspaces are not theirs again by themselves.
 - **Docker and system packages** (where the organisation has them): whether `docker` works in the workspaces, and the most
   memory and disk it gets in each. Every member reads it, owners and admins change it
   ([Docker in a workspace](docker-in-a-workspace.md)).

@@ -103,6 +103,12 @@ content:
 - **An answer that such a rule can hold is not shown word by word** while it is written, because its last sentence can be the one that is wrong. The person sees it as soon as it was judged.
 - **What comes in** and is refused begins no run. It stands in the lists below as "not let in".
 
+### How long a person waits for it
+
+All rules together are one question, but a talk has more than one: what the person wrote is held against the rules, then sorted by its [topic](only-these-topics.md) where the agent has some, and then the answer is held against the rules. They
+are asked one after the other. In 20 talks with every check on, a judge that needed 0.6 seconds for an answer made each talk 1.8 seconds longer, and 1.9 at most in 95 of 100. All that the Runtime does itself was less than 0.1 of it. So a judge that answers
+in half a second is worth more here than one that is a little cleverer, and rules with `places: [to_system]` save one question of the three.
+
 ### While the model is away
 
 `away: ask` is the usual: a person decides about an action, and reads that nobody could judge it. What a person has written, and the answer of an agent, wait and are tried again for a while. With `away: go_on` all of it goes on, and

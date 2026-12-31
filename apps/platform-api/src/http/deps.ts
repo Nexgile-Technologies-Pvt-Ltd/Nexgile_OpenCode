@@ -32,6 +32,7 @@ import { builtInClients } from '../modules/person-sources/ways.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { enqueueTokenSync } from '../modules/git/token-jobs.ts'
 import { enqueueTokenValidation } from '../modules/git/token-validate.ts'
+import { OpenStreams } from '../modules/sso/open-streams.ts'
 import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { withOAuthTokens } from '../modules/oauth/auth.ts'
 import { withMcpApiTokens } from '../mcp/auth.ts'
@@ -181,6 +182,8 @@ export interface AppDeps {
   memberDays: MemberDays
   /** CTL-4: from which addresses each organisation is reached. The authorizer asks it; whatever stays open asks it again (modules/address-lists). */
   addressLists: AddressLists
+  /** LST-3: the event streams that end once their caller has to sign in through the organisation (modules/sso/open-streams.ts). */
+  openStreams: OpenStreams
   /**
    * Secrets and keys (PLT-09): the key provider, organisation data keys, the secrets service, runner protector keys
    * and the platform's signing keys, over `db` and `now`.
@@ -669,6 +672,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       },
     ), config.trustProxyHops),
     addressLists,
+    openStreams: overrides.openStreams ?? new OpenStreams({ db: ownDb, logger, ssoEnforcementOff: config.sso.enforcementOff }),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,

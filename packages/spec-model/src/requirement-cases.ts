@@ -545,45 +545,51 @@ const folded = (text: string) => text.normalize('NFKC').replace(/[*_`]+/g, '').r
  * sent out, limited or dated, and whether a person has a part in it. For a count before anybody looked, and as a hint; the
  * agent decides with the case's own sentence (`notNeeded`). A case of a project's own always applies.
  */
-export function caseApplies(id: string, requirement: RequirementWords): boolean {
-  if (!isProductCase(id)) return true;
+export const caseApplies = (id: string, requirement: RequirementWords): boolean => casesOfWords(requirement)(id);
+
+/** {@link caseApplies} for all cases of one requirement: its words are read once, not once for each case. */
+export function casesOfWords(requirement: RequirementWords): (id: string) => boolean {
   const story = folded(requirement.story ?? '');
   const who = WHO.exec(story)?.[1]?.trim();
   /** What it is about; the criteria say what happens around it too. */
   const core = [requirement.title, story.replace(WHO, '').replace(SO_THAT, '')].map(folded).join(' \n').toLowerCase();
-  const text = [core, ...(requirement.criteria ?? []).map(folded)].join(' \n').toLowerCase();
+  const criteria = (requirement.criteria ?? []).map(folded);
+  const text = [core, ...criteria].join(' \n').toLowerCase();
   const speaksOf = (sign: Sign, of = text) => SIGN_WORDS[sign].test(of);
   /** It shows, finds or counts something, and leaves it as it is. */
   const onlyShows = speaksOf('show', core) && !speaksOf('change', core);
   const changes = !onlyShows && speaksOf('change');
   /** Nobody starts it: the story names a system, or there is none and the words say that it runs by itself; and no person has a part in it. */
-  const isAlone = () => (who ? NOBODY.test(who) : speaksOf('alone')) && !speaksOf('person', core);
-  switch (id) {
-    case 'normal_way':
-    case 'other_ways':
-      return true;
-    case 'nothing_yet':
-      return speaksOf('collection', core);
-    case 'wrong_input':
-      return speaksOf('input');
-    case 'limits':
-      return speaksOf('limit') || A_NUMBER.test(text) || speaksOf('input', core);
-    case 'no_right':
-    case 'fields_buttons':
-      return !isAlone();
-    case 'two_at_once':
-      return changes && !isAlone();
-    case 'taken_back':
-      return changes;
-    case 'done_twice':
-    case 'recorded_told':
-      return changes || (!onlyShows && speaksOf('message'));
-    case 'outside_fails':
-      return speaksOf('outside');
-    case 'dates_languages':
-      // the WHEN that a criterion begins with says what sets it off, not a time
-      return speaksOf('date', core) || (requirement.criteria ?? []).some((c) => speaksOf('date', folded(c).toLowerCase().replace(/^(?:while\b.*?)?\bwhen /, '')));
-  }
+  const isAlone = (who ? NOBODY.test(who) : speaksOf('alone')) && !speaksOf('person', core);
+  return (id) => {
+    if (!isProductCase(id)) return true;
+    switch (id) {
+      case 'normal_way':
+      case 'other_ways':
+        return true;
+      case 'nothing_yet':
+        return speaksOf('collection', core);
+      case 'wrong_input':
+        return speaksOf('input');
+      case 'limits':
+        return speaksOf('limit') || A_NUMBER.test(text) || speaksOf('input', core);
+      case 'no_right':
+      case 'fields_buttons':
+        return !isAlone;
+      case 'two_at_once':
+        return changes && !isAlone;
+      case 'taken_back':
+        return changes;
+      case 'done_twice':
+      case 'recorded_told':
+        return changes || (!onlyShows && speaksOf('message'));
+      case 'outside_fails':
+        return speaksOf('outside');
+      case 'dates_languages':
+        // the WHEN that a criterion begins with says what sets it off, not a time
+        return speaksOf('date', core) || criteria.some((c) => speaksOf('date', c.toLowerCase().replace(/^(?:while\b.*?)?\bwhen /, '')));
+    }
+  };
 }
 
 /**

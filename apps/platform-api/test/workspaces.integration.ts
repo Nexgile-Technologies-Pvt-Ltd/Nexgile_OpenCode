@@ -1070,6 +1070,28 @@ describe('members who leave, and transfers', () => {
     expect((await transfer(admin, ws.id, ctx.members.A.admin.userId)).status).toBe(409)
   })
 
+  test('an owner who left and came back gets the workspace from an admin; until then it is one whose owner left, and nothing wakes it (LST-3)', async () => {
+    const { admin } = ctx.members.A
+    const owner = await newMember('editor', 'owner-comes-back')
+    const ws = await newWorkspace(owner)
+    await settle(ws.id)
+    expect((await app.call(admin, 'DELETE', `/api/v1/orgs/${A()}/members/${owner.userId}`)).status).toBe(204)
+    await settle(ws.id)
+    await addMember(w, A(), owner, 'editor')
+
+    expect((await app.call(admin, 'GET', wsPath(A(), ws.id))).body.workspace.owner).toMatchObject({ userId: owner.userId, left: true })
+    expect((await app.call(owner, 'GET', wsPath(A(), ws.id))).status).toBe(403)
+    // the time of a task comes, or a page that was left open connects: a machine that nobody may open would only cost
+    for (const reason of ['scheduled', 'connect'] as const) await expect(runners.ensureRunning(A(), ws.id, reason)).rejects.toMatchObject({ reason: 'owner_left' })
+    expect((await row(ws.id)).desired_state).toBe('stopped')
+
+    const given = await app.call(admin, 'POST', wsPath(A(), ws.id, '/transfer'), { toUserId: owner.userId })
+    expect([given.status, given.body.workspace?.owner.left]).toEqual([200, false])
+    expect((await app.call(owner, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('owner')
+    expect((await app.call(owner, 'POST', wsPath(A(), ws.id, '/start'))).status).toBe(200)
+    expect((await app.call(admin, 'POST', wsPath(A(), ws.id, '/transfer'), { toUserId: owner.userId })).body.error.details?.reason).toBe('owner_is_member')
+  })
+
   test('a transfer to an editor of the workspace makes their row the owner row', async () => {
     const owner = await newMember('editor', 'owner-two')
     const ws = await newWorkspace(owner)

@@ -136,6 +136,15 @@ describe('nexgile update', () => {
     expect(fetched()).toEqual([])
   })
 
+  it('refuses another version than the one that was named, also one that is signed', async () => {
+    host.publish(NEWER)
+    host.publish('98.0.0')
+    host.put(`${NEWER}/manifest.json`, await (await fetch(`${host.url}/98.0.0/manifest.json`)).text())
+    expect((await run(NEWER)).error).toContain(`gave 98.0.0 for ${NEWER}`)
+    expect(used()).toBe(VERSION)
+    expect(fetched()).toEqual([])
+  })
+
   it('refuses the list of another version under this name', async () => {
     host.publish(NEWER)
     host.publish('98.0.0')

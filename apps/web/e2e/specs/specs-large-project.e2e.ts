@@ -518,15 +518,19 @@ function goTo(page: Page, address: string): Promise<number> {
 
 /** Alt and an arrow on the row with the focus; milliseconds until the tree says where it is now. */
 async function keyToSaid(page: Page, key: 'ArrowDown' | 'ArrowUp'): Promise<number> {
-  const took = page.evaluate(() => new Promise<number>((done) => {
+  // the page listens before the key goes: a tree that answers in 15 milliseconds had said it by then, now and then
+  const said = await page.evaluateHandle(() => {
     const words = document.querySelector('[data-feature-tree-announcement]')!
     const was = words.textContent
-    document.addEventListener('keydown', () => {
-      const start = performance.now()
-      const look = () => (words.textContent === was ? requestAnimationFrame(look) : done(Math.round(performance.now() - start)))
-      look()
-    }, { once: true, capture: true })
-  }))
+    const took = new Promise<number>((done) => {
+      document.addEventListener('keydown', () => {
+        const start = performance.now()
+        const look = () => (words.textContent === was ? requestAnimationFrame(look) : done(Math.round(performance.now() - start)))
+        look()
+      }, { once: true, capture: true })
+    })
+    return { took }
+  })
   await page.keyboard.press(`Alt+${key}`)
-  return took
+  return said.evaluate(({ took }) => took)
 }

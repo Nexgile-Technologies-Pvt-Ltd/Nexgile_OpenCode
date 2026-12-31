@@ -13,6 +13,7 @@ import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { freshOwner, localStack, NEEDS_LOCAL_STACK, waitForMail } from './support/notifications.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
+import { steady } from './support/waits.ts'
 
 test.use({ orgOwner: freshOwner('languages-corners') })
 const languages = (org: TestOrg) => `/o/${org.slug}/settings/languages`
@@ -167,7 +168,7 @@ test('@speed a list with 1,000 entries opens in German as fast as in English, un
         await page.goto(`/o/${org.slug}/agents`)
         await page.locator('[data-open-all-work]').waitFor()
         await expect(page.locator('html')).toHaveAttribute('lang', language)
-        await page.waitForTimeout(500) // the page stands still, as when somebody has read it
+        await steady(() => page.locator('body').innerText(), 500, { what: 'the text of the page' }) // as when somebody has read it
         took[language].push(await page.evaluate(async () => {
           const from = performance.now()
           document.querySelector<HTMLElement>('[data-open-all-work]')!.click()

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, DatabaseZap, Folder, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
-import { createIdempotencyKey, type CoworkModels } from '@nexgile/platform-client'
+import { createIdempotencyKey, type CoworkCodePlace, type CoworkModels } from '@nexgile/platform-client'
 import { FreeFormInput } from '@/components/app-shell/input/FreeFormInput'
 import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import type { RichTextInputHandle } from '@/components/ui/rich-text-input'
@@ -21,7 +21,11 @@ import { orgDictation } from '../../dictation/host'
 import { settingsPath } from '../../settings/registry'
 import { workspacePath, usagePath } from './agents-model'
 import { addFiles } from './chat-files'
-import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, contextFor, mayAnswerInWorkspace, ownWords, type Draft, type Turn } from './direct-chat'
+import { allowAnswersInWorkspace, ANSWERS_IN_WORKSPACE, contextForWorkspace, mayAnswerInWorkspace, ownWords, type Draft, type Turn } from './direct-chat'
+import { CodeAnswer, LooksNow } from './code-chat/CodeAnswer'
+import { repositoryToGoOn } from './code-chat/code-chat'
+import { LookIn } from './code-chat/LookIn'
+import { PlacePanel } from './code-chat/PlacePanel'
 import { onHomeMessage, takeHomeMessage } from './direct-home'
 import { CHAT_START_TIMEOUT_MS, ChatProblem, StartClock } from './chat-start'
 import { defaultSettings, keepLimit } from './chat-settings'
@@ -44,7 +48,7 @@ const suggestions = pickNewChatSuggestions([])
 
 export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayConnect }: Props) {
   const { t } = useTranslation()
-  const { active, pending, error, asks, draft, repository, lost, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
+  const { active, pending, error, asks, draft, repository, lost, look, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
   const store = workspacesStoreFor(orgId)
   const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [settings, setSettings] = useState(defaultSettings)
@@ -56,6 +60,11 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   const input = useRef<RichTextInputHandle>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const readsCode = useSetFlag('cloud.platform_code_index', orgId)
+  const [opened, setOpened] = useState<{ place: CoworkCodePlace; from: HTMLElement | null } | null>(null)
+  const both = useRef<HTMLDivElement>(null)
+  const [hasCode, setHasCode] = useState(false)
+  const [isNarrow, setIsNarrow] = useState(false)
   const hasHints = useSetFlag('cloud.prompt_hints', orgId)
   const dictation = useMemo(() => orgDictation(orgId), [orgId])
   const thread = book.current()
@@ -86,7 +95,22 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
   useEffect(() => {
     setPanel(null)
     setFileError('')
+    setOpened(null)
   }, [selection])
+
+  // A place in the code stands beside the chat; where both have no room, over it
+  useEffect(() => {
+    const box = both.current
+    if (!box) return
+    const watch = new ResizeObserver(([entry]) => setIsNarrow(entry!.contentRect.width < 832))
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [])
+  const closePlace = () => {
+    const from = opened?.from
+    setOpened(null)
+    requestAnimationFrame(() => (from?.isConnected ? from.focus() : input.current?.focus()))
+  }
 
   useEffect(() => {
     const consume = () => {
@@ -143,7 +167,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
     }
     setPanel(null)
     if (inWorkspace) allowAnswersInWorkspace(owner)
-    const prior = contextFor(thread).slice(-4)
+    const prior = contextForWorkspace(thread)
     void book.run(task, async (signal, onLine) => {
       const workspace = await workspaceFor(task, signal)
       const controller = new AbortController()
@@ -158,6 +182,15 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         },
       }).finally(() => clock.end())
     }, turn)
+  }
+
+  /** What was found goes along to the workspace of the repository that the answer is mostly about. What to do there is the person's word. */
+  const goOnInWorkspace = (turn: Turn) => {
+    const found = turn.code && repositoryToGoOn(turn.code)
+    setOpened(null)
+    if (!found) return setPanel('repository')
+    book.chooseRepository(found)
+    requestAnimationFrame(() => input.current?.focus())
   }
 
   // Home sends before it is known who answers. The workspace then starts by itself only if the person allowed it before.
@@ -205,15 +238,21 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
     </button>}
   </>
 
+  // With a repository chosen, or a model that only a workspace reaches, the questions go to a workspace
+  const looksInCode = readsCode && !inWorkspace && !isNowhere && !repository
+  const isCovered = !!opened && isNarrow
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col [@media(max-height:32rem)]:overflow-y-auto" data-direct-chat="" onKeyDown={event => {
-      if (event.key === 'Escape' && panel) { setPanel(null); input.current?.focus() }
+    <div ref={both} className="code-chat" data-covered={isCovered ? '' : undefined}>
+    <section className="flex h-full min-h-0 min-w-0 flex-col [@media(max-height:32rem)]:overflow-y-auto" data-direct-chat="" {...(isCovered && { inert: '' })} onKeyDown={event => {
+      if (event.key !== 'Escape') return
+      if (panel) { setPanel(null); input.current?.focus() } else if (opened) closePlace()
     }}>
       <DirectChatHeader slug={slug} thread={thread} model={model} repository={repository?.fullName}
         busy={busy} mayConnect={mayConnect} onOpenWorkspace={async () => {
           const workspace = await workspaceFor(draft, AbortSignal.timeout(CHAT_START_TIMEOUT_MS))
           if (workspaceVisibility.isActive() && transcript.current) navigateShell(workspacePath(slug, workspace.id))
         }} />
+      {looksInCode && <LookIn key={orgId} orgId={orgId} slug={slug} look={look} onChange={next => book.chooseLook(next)} onReady={setHasCode} isBusy={busy} />}
       <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto" onPointerDown={() => setPanel(null)}
         onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
         {!thread && !busy && <div className="relative h-full min-h-52">
@@ -230,7 +269,9 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
             <p className="home-chat-bubble" dir="auto"><TextWithSigns text={ownWords(turn.question)} /></p>
             {turn.underRules && <UnderRulesNote underRules={turn.underRules} className="-mt-3 self-end" />}
             {turn.answer && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
-              <AnswerMarkdown text={turn.answer} citations={[]} place={null} />
+              {turn.code ? <CodeAnswer text={turn.answer} code={turn.code} depth={turn.depth ?? 'quick'} steps={turn.steps ?? []} isLast={turn === last} isBusy={busy} open={opened?.place ?? null}
+                onOpen={place => setOpened({ place, from: document.activeElement as HTMLElement | null })} onGoOn={() => goOnInWorkspace(turn)} />
+                : <AnswerMarkdown text={turn.answer} citations={[]} place={null} />}
             </div>}
             {turn.cut && turn === last && !busy && <div className="flex flex-wrap items-center gap-3 text-label text-secondary">
               <p>{t('cloud.cowork.direct.cut')}</p>
@@ -252,7 +293,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           </div>)}
           {pending && <>
             {!pending.session && (!pending.execution || pending.text !== offer?.question) && <p className="home-chat-bubble" dir="auto" data-direct-message=""><TextWithSigns text={pending.text} /></p>}
-            {pending.line ? <MessageInLine orgId={orgId} line={pending.line} onOut={() => book.stop()} /> : pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : (
+            {pending.line ? <MessageInLine orgId={orgId} line={pending.line} onOut={() => book.stop()} /> : pending.answer ? <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.answer}</p> : pending.steps ? <LooksNow steps={pending.steps} depth={look.depth} /> : (
               <p role="status" className="flex items-center gap-2 text-label text-secondary">
                 <LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />
                 {t(!pending.execution || pending.session ? 'cloud.cowork.waitingForReply' : inWorkspace ? 'cloud.cowork.direct.workspaceStarting' : 'cloud.cowork.direct.preparing')}
@@ -322,7 +363,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         </div>}
         <FreeFormInput unstyled inputRef={input} inputValue={busy ? '' : draft.text} onInputChange={edit}
           currentModel={model ?? ''} onModelChange={id => book.chooseModel(id)} isEmptySession={!thread}
-          placeholder={t('chatInput.placeholder.describeTask')} isProcessing={busy} disabled={busy}
+          placeholder={t(repository && last?.code ? 'cloud.cowork.code.whatToChange' : looksInCode && hasCode ? 'cloud.cowork.code.placeholder' : 'chatInput.placeholder.describeTask')} isProcessing={busy} disabled={busy}
           onStop={() => {
             if (pending?.line) leaveLineQuietly(orgId, pending.line)
             book.stop()
@@ -345,5 +386,7 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
           }} />
       </div>
     </section>
+    {opened && <PlacePanel key={opened.place.at + opened.place.commit} place={opened.place} name={opened.place.at.startsWith(opened.place.repository + '/') ? opened.place.repository : opened.place.repository.split('/').at(-1)!} isCovering={isNarrow} onClose={closePlace} />}
+    </div>
   )
 }

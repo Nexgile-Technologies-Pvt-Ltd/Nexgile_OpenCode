@@ -10,7 +10,7 @@ import { Others } from '../../inbox/pages/Others.tsx'
 import { Until } from '../../inbox/pages/parts.tsx'
 import { nameOfEntry } from '../../inbox/own-question.ts'
 import { type AreaOfMe, beginsAtWork, PAGES } from '../../pages/index.ts'
-import { caseInWords, nameOfRun } from '../../runs/name.ts'
+import { caseInWords } from '../../runs/name.ts'
 import { StateMark } from '../../runs/pages/StateMark.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { Waits } from '../../runs/pages/Waits.tsx'
@@ -163,7 +163,7 @@ function OwnCases({ area }: { area: string }) {
               <li key={run.id} className="grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
                 <div className="min-w-0">
                   <Link to={workPath(area, 'cases', run.id)} className="font-medium break-words underline-offset-2 hover:underline">
-                    <bdi>{visible(nameOfRun(run))}</bdi>
+                    <bdi>{visible(caseInWords(t, run, false))}</bdi>
                   </Link>
                   <p className="text-label break-words text-secondary">
                     {visible(run.workflowTitle ?? run.workflow)} · <time dateTime={run.createdAt}>{times.moment(run.createdAt)}</time>

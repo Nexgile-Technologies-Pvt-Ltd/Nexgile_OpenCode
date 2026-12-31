@@ -10,10 +10,12 @@ import { imageInfo } from '@nexgile/file-readers/image-info'
 import type { OrgTx } from '@nexgile/db'
 import { type Button, type Channel, type ChannelEvent, ChannelProblem, codeIn, problemOf, type ReceivedFile, type SaidBefore, waitAfter, wordOf } from '@nexgile/agent-runtime/chat'
 import { COWORK_THREAD_LIMITS as L } from '@nexgile/platform-client'
+import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
 import { isOwnBudget } from '../../modules/usage/budget-gate.ts'
-import { checkedFiles, type DoorCaller, mayWork, type OutsideFileInput, sendMessage, startThread, stopThread } from '../threads/service.ts'
+import type { RefusedAtDoor } from '../threads/refused.ts'
+import { checkedFiles, type DoorCaller, mayWork, type OutsideFileInput, refusedAtDoor, sendMessage, startThread, stopThread } from '../threads/service.ts'
 import { hasEnded, readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { nameOfOrg, offerLink, takeCode } from './accounts.ts'
 import { pressed, releasePress } from './asks.ts'
@@ -22,7 +24,7 @@ import { showHome } from './home.ts'
 import { enqueueHear, enqueueSend, type PlaceOf } from './queue.ts'
 import { named, repositoriesFor, type WorkRepository } from './repositories.ts'
 import {
-  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, isHeardIn, keepEvent, laterWords, memberNow, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
+  type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, isHeardIn, keepEvent, laterWords, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
   resultOfEvent, type RoomRow, readRoom, saveConversation, saveRoom, roomSeen, roomsLeft, seeAccount, seeRoom, takeEvent, unlinkAccount, wantMessage,
 } from './store.ts'
 import { onlyNamedIn } from './say.ts'
@@ -81,6 +83,10 @@ export const callerOf = (d: Desk, userId: string, room: RoomRow | null, url: str
   ...(url ? { fromUrl: url } : {}),
 })
 
+/** Who was refused stands in the organisation's record too, as whoever was not. What `startThread` and its like refuse they write themselves. */
+export const noteRefused = (tx: OrgTx, d: Desk, userId: string, asked: RefusedAtDoor['asked'], reason: RefusedAtDoor['reason'], about: Pick<RefusedAtDoor, 'threadId' | 'workspaceId'> = {}): Promise<void> =>
+  refusedAtDoor(tx, { door: d.env.kinds.get(d.program.kind)!.door, actor: { type: 'user', id: userId }, asked, reason, ...about })
+
 // ── what happens to the bot and its channels ──────────────────────────────────────────────────────────
 
 const roomOf = (event: ChannelEvent): NonNullable<ChannelEvent['place']['room']> | null => event.place.room ?? (event.place.isPrivate ? null : { id: event.place.id })
@@ -122,6 +128,8 @@ async function changed(d: Desk): Promise<void> {
 
 // ── a message ──────────────────────────────────────────────────────────
 
+const BUTTONS: Readonly<Record<string, RefusedAtDoor['asked']>> = { stop: 'stop', repo: 'start' }
+
 /** Who wrote, and whether the bot listens to them here. Null: the event has ended. */
 async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
   const { event, program } = d
@@ -155,14 +163,18 @@ async function linkedOf(tx: OrgTx, d: Desk): Promise<Linked | null> {
     await offerLink(tx, d, account, { waits })
     return endIn(tx, d, waits ? 'waits_link' : 'not_linked', { keeps: waits }).then(() => null)
   }
+  /** What they wanted of an agent; a question about the bot itself is nothing that is refused. */
+  const asked = event.choice !== undefined ? (BUTTONS[event.choice.split(':')[0]!] ?? 'answer') : command ? (command.name === 'stop' ? 'stop' : null) : before?.threadId ? 'message' : 'start'
   const who = await memberNow(tx, account.userId)
   if (!who) {
     await sayHourly(tx, d, 'no_member', WORDS.no_member)
+    if (asked) await noteRefused(tx, d, account.userId, asked, 'not_member')
     return endIn(tx, d, 'no_member').then(() => null)
   }
   const isHeard = !room || isHeardIn(room, account.userId, who)
   if (!isHeard && !['help', 'link', 'unlink'].includes(command?.name ?? '')) {
     await sayHourly(tx, d, 'room_who', WORDS.room_who)
+    if (asked) await noteRefused(tx, d, account.userId, asked, 'room')
     return endIn(tx, d, 'not_heard').then(() => null)
   }
   return { account: { ...account, userId: account.userId }, who, room, conversation: before }
@@ -245,6 +257,7 @@ async function words(d: Desk, linked: Linked): Promise<void> {
     }
     if (!memberAllows(who, 'cowork.threads.start')) {
       await sayHourly(tx, d, 'viewer', WORDS.viewer)
+      await noteRefused(tx, d, linked.account.userId, c?.threadId ? 'message' : 'start', 'rights')
       return endIn(tx, d, 'viewer').then(() => false)
     }
     return true
@@ -322,6 +335,7 @@ async function passOn(d: Desk, { account, room }: Linked, c: ConversationRow, th
     if (await mayWork(tx, at.workspaceId, account.userId)) return at
     // nothing here says what the thread is or where it works
     await sayHourly(tx, d, 'not_there', WORDS.not_there)
+    await noteRefused(tx, d, account.userId, 'message', 'workspace', { threadId, workspaceId: at.workspaceId })
     await endIn(tx, d, 'not_there')
     return 'ended' as const
   })
@@ -417,6 +431,7 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
     if (typeof found === 'object' && 'repository' in found) return found
     if (found !== 'ask') {
       await say(tx, d, found === 'none' ? WORDS.no_repository : WORDS.repository_unknown(found.unknown))
+      await noteRefused(tx, d, account.userId, 'start', 'workspace')
       await endIn(tx, d, 'no_repository')
       return null
     }
@@ -604,8 +619,10 @@ export async function stop(d: Desk, { account, room, conversation: c }: Linked):
   const thread = await inOrg(d, 'may_stop', async (tx) => {
     const dropped = await dropEvents(tx, { programId: program.id, place: event.place.id, result: 'waits_repository' }, 'stopped')
     const at = c?.threadId ? await readThreadRow(tx, c.threadId) : null
-    if (at && !hasEnded(at) && (await mayWork(tx, at.workspaceId, account.userId))) return at
-    await say(tx, d, dropped > 0 ? WORDS.stopped : at && !hasEnded(at) ? WORDS.not_there : WORDS.nothing_to_stop)
+    const works = at && !hasEnded(at) ? at : null
+    if (works && (await mayWork(tx, works.workspaceId, account.userId))) return works
+    if (works && dropped === 0) await noteRefused(tx, d, account.userId, 'stop', 'workspace', { threadId: works.id, workspaceId: works.workspaceId })
+    await say(tx, d, dropped > 0 ? WORDS.stopped : works ? WORDS.not_there : WORDS.nothing_to_stop)
     if (c && dropped > 0) await saveConversation(tx, c, { stoppedAt: row.writtenAt }, nowOf(d))
     return endIn(tx, d, 'command').then(() => null)
   })

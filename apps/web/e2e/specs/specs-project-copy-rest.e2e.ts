@@ -161,6 +161,19 @@ test('#2408: somebody else copies the rest, two press at once, and it stops agai
     expect(await titles(team, both, 'steering')).toEqual(['Berths'])
   })
 
+  await test.step('somebody else was faster and is through before the page looks again: it says that everything is there', async () => {
+    const faster = await aStoppedCopy(team, source, 'TWOD')
+    await openShown(page, team, homeOf(team, 'TWOD'), notice(page))
+    await page.route(/\/copy\/rest$/, async (route) => {
+      await systemSql([`update spec_project_copies set status = 'done', done = parts, failed_part = null, error = null where project_id = '${faster.id}'`])
+      await route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'This project is still being copied.', details: { reason: 'copy_running' }, requestId: 'r' } } })
+    })
+    await button(page, 'rest').click()
+    await expect(ended(page)).toBeVisible({ timeout: 15_000 })
+    await expect(ended(page)).toBeFocused()
+    await page.unroute(/\/copy\/rest$/)
+  })
+
   await test.step('it stops again: at which part and why, and it can be tried again', async () => {
     await aStoppedCopy(team, source, 'TWOC')
     const rest = /\/copy\/rest$/

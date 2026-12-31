@@ -42,7 +42,7 @@ import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
 import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 import { notifyWorkspaceTransferred } from '../../notifications/producers.ts'
-import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry, isOwnersRole } from './access.ts'
+import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsThere, putAccess, setOwner, storedRole, type AccessEntry, isOwnersRole } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { AWAY_MS } from '../own-machines/store.ts'
 import { askInLine, createWorkspace, type WorkspaceAsker } from './create.ts'
@@ -583,7 +583,7 @@ export function workspaceHandlers(deps: AppDeps): {
             if (ws.kind === 'search_agent') throw new ApiError('conflict', 'A workspace in which a repository is searched belongs to an owner of the organisation, and changes with them.', { details: { reason: 'search_agent' } })
             if (ws.kind === 'specs_agent') throw new ApiError('conflict', "A project agent's workspace changes owner with its spec project.", { details: { reason: 'specs_agent' } })
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
-            if (await ownerIsMember(tx, ws)) {
+            if (await ownerIsThere(tx, ws)) {
               throw new ApiError('conflict', 'The owner of this workspace is still a member of the organisation; only a workspace whose owner left is transferred.', { details: { reason: 'owner_is_member' } })
             }
             if (!member) throw notMember()

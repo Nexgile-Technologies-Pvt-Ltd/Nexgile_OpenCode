@@ -77,7 +77,9 @@ test('every date of the test set moves there and back again', () => {
   for (const { kind, text, value } of chosenTexts()) {
     if (kind !== 'date' || value === null) continue
     const words = text.slice(value.start, value.end).replace(/^\p{L}+, (?:den )?/u, '')
-    const by = newMove() + m.int(0, 6)
+    // no case moves by whole years, for a day without a year would stay where it is: 365 and 366 are no weeks
+    const any = newMove() + m.int(0, 6)
+    const by = any % 365 === 0 || any % 366 === 0 ? any - 2 : any
     const there = moved(words, by)!
     expect(there, words).not.toBe(words)
     // of a month alone, only the month moves

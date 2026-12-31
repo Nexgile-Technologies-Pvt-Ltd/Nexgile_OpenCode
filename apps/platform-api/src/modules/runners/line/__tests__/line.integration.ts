@@ -166,6 +166,7 @@ describe('one workspace for the whole organisation', () => {
     const server = { runners: l.services() }
     const id = Bun.randomUUIDv7()
     await l.w.t.admin`insert into workspaces (id, org_id, name, owner_user_id, desired_state, state, provider) values (${id}, ${acme.orgId}, 'Mine', ${acme.owner.userId}, 'stopped', 'stopped', 'fake')`
+    await l.w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${id}, ${acme.orgId}, ${acme.owner.userId}, 'owner', ${acme.owner.userId}, now())`
     expect(await server.runners.wake(acme.orgId, id, 'connect', { actor: { type: 'user', id: acme.owner.userId } })).toBe('woken')
     await settle(server)
     expect((await ask(server, 1, 'q')).state).toBe('waiting')

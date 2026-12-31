@@ -35,7 +35,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
-import { ownerIsMember } from './access.ts'
+import { ownerIsThere } from './access.ts'
 import { createAgentWorkspace, createStudioWorkspace, retireAccessWorkspaces, retireWorkspacesOfGoneProjects, setAgentWorkspaceRepositories, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput, type AgentWorkspaceRepositoriesChange } from './agent-workspace.ts'
 import { createReadingWorkspace, retireReadingWorkspaces, retireUnusedReadingWorkspaces } from './reading-workspace.ts'
 import { checkCapacity, holdsRunner } from './capacity.ts'
@@ -498,7 +498,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       throw new ApiError('feature_disabled', 'Starting workspaces is turned off for now.', { details: { flag: 'cloud.runner.wake' } })
     }
     // Its runner would use the AI connections of someone who left: an admin transfers it first (access.ts).
-    if (!(await ownerIsMember(tx, ws))) throw new WorkspaceUnavailableError('owner_left')
+    if (!(await ownerIsThere(tx, ws))) throw new WorkspaceUnavailableError('owner_left')
     await lockOrgLimits(tx)
     // Read under the organisation's limit lock, which a suspension takes first (admin/suspension.ts): a wake either
     // sees the suspension, or commits before it and is stopped by it.
