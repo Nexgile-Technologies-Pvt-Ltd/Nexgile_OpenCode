@@ -99,6 +99,7 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   mcpMarketplace: 'shared',
   mcpProject: 'shared',
   mcpServers: 'shared',
+  memoryTidy: 'shared',
   mentions: 'shared',
   menu: 'shared',
   mode: 'shared',

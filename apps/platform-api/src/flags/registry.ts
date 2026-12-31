@@ -624,6 +624,19 @@ export const FLAGS = [
     enforcedIn: 'the channel gates above, and the runner (apps/cloud-runner/src/workstream-goals.ts, through `enabledFeatures` of its heartbeat): no round begins, and nothing is started for a goal; the web app through useFlag',
   },
   {
+    key: 'cloud.memory_tidy',
+    description:
+      'A look through the notes of a memory (WIS-7): while on for an organisation, the page of a workstream\'s memory and of the account memory names notes that contradict each other, stand there twice, name what the repository does not have any more, are over, or were not used for 90 days, by hand or once a week. The small model of the workspace may name more, and its use counts in the budgets of whoever looks. Nothing changes without a yes, and each change can be taken back for 30 days. A note that looks like an order to an agent does not go to its chats until a person says that it is fine. Off: the memory as before, and every note goes to the agent.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [RPC_CHANNELS.memory.GET_TIDY, RPC_CHANNELS.memory.LOOK_TIDY, RPC_CHANNELS.memory.ANSWER_TIDY, RPC_CHANNELS.memory.UNDO_TIDY, RPC_CHANNELS.memory.SET_TIDY] },
+    enforcedIn: 'the channel gates above, and the runner (`memoryTidy` in apps/cloud-runner/src/index.ts, through `enabledFeatures` of its heartbeat): no weekly look, and no note is left out; the web app through useFlag',
+  },
+  {
     key: 'cloud.rule_sets',
     description:
       'Named sets of rules (CTL-6): while on for an organisation, whoever may manage them says in a set what differs from the organisation (models, permission mode, approvals, network, sources, skills, secrets, threads, merging, sharing, size) and gives it to repositories, groups, workspaces, scheduled tasks, automations and the doors for threads from outside. Where several meet, the strictest counts for each rule. Off by default, until the release notes say it. Off: 403 feature_disabled for its routes, no set holds for anybody, and a runner lets go of what it held with its next heartbeat; the sets and where they were given stay stored.',

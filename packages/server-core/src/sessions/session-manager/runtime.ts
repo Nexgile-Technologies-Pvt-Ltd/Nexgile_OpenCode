@@ -78,6 +78,8 @@ export interface SessionRuntimeHooks {
   outsideThreadsOff?: () => boolean
   /** AUT-7: whether workstreams have goals that are a number, who may work for them, and what a person did with one, for the audit log. Only the cloud runner sets it, before anything uses threads. */
   workstreamGoals?: Pick<NonNullable<import('../../threads/service').ThreadsServiceHost['goals']>, 'isOn' | 'may' | 'acted'>
+  /** WIS-7: whether the notes of a memory are looked through here, and for whom that may still be done. The cloud runner sets it; without it they are, as in the desktop app. */
+  memoryTidy?: { isOn(): boolean; may(personId: string): boolean }
   /** DOR-3: the public address of the platform this runner belongs to, whose own MCP server hears which thread calls. Only the cloud runner sets it. */
   platformAddress?: () => string | null
   /**

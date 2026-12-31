@@ -99,6 +99,8 @@ export const FLAG_KEYS = [
   'cloud.thread_machines',
   // AUT-7: a workstream with a goal that is a number, and regular work on it
   'cloud.workstream_goal',
+  // WIS-7: a look through the notes of a memory: doubles, contradictions, what is gone
+  'cloud.memory_tidy',
   // CTL-4: the addresses from which an organisation is reached
   'cloud.ip_list',
   'specs.enabled',

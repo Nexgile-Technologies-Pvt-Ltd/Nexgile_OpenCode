@@ -851,6 +851,13 @@ export const RPC_CHANNELS = {
     UPDATE_ENTRY: 'memory:updateEntry',
     /** Empty one project's memory (PRJ-03). */
     CLEAR_PROJECT: 'memory:clearProject',
+    /** WIS-7: the look through the notes: what it found, looking now, an answer to a proposal, taking a change back, the settings, and the push when any of it changed. */
+    GET_TIDY: 'memory:getTidy',
+    LOOK_TIDY: 'memory:lookTidy',
+    ANSWER_TIDY: 'memory:answerTidy',
+    UNDO_TIDY: 'memory:undoTidy',
+    SET_TIDY: 'memory:setTidy',
+    TIDY_CHANGED: 'memory:tidyChanged',
   },
   caching: {
     GET_EXTENDED_PROMPT_CACHE: 'caching:getExtendedPromptCache',

@@ -5,6 +5,7 @@ import { CONFIG_DIR } from './paths.ts';
 import { readJsonFileSync } from '../utils/files.ts';
 import { i18n, SUPPORTED_LANGUAGE_CODES } from '../i18n/index.ts';
 import { LOCALE_REGISTRY, type LanguageCode } from '../i18n/registry.ts';
+import { followedOf } from '../memory/left-out.ts';
 import { sanitizePromptBody, sanitizePromptLine } from '../prompts/prompt-sanitize.ts';
 
 export interface UserLocation {
@@ -296,7 +297,7 @@ export function formatPreferencesForPrompt(options?: { includeAccountMemory?: bo
   lines.push(`- Preferred response language (from app UI): ${sanitizePromptLine(langName, tags)}`);
 
   if (prefs.notes) {
-    lines.push('', '### Notes about this user', sanitizePromptBody(prefs.notes, tags));
+    lines.push('', '### Notes about this user', sanitizePromptBody(followedOf('account', prefs.notes), tags));
   }
 
   lines.push('</user_preferences>', '');

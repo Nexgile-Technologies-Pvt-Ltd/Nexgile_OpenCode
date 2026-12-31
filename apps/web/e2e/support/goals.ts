@@ -35,8 +35,8 @@ export interface GoalWorkspace {
   github: ReturnType<typeof fakeGithubHelpers>['helpers']
 }
 
-/** Everything a file of tests needs, once for each worker. `files` stand in the repository before it is cloned. */
-export async function withGoalWorkspace(browser: Browser, web: string, worker: number, files: Record<string, string>, use: (workspace: GoalWorkspace) => Promise<void>, isOn = true): Promise<void> {
+/** Everything a file of tests needs, once for each worker. `files` stand in the repository before it is cloned; a list of them is one commit after the other, and null deletes a file. */
+export async function withGoalWorkspace(browser: Browser, web: string, worker: number, files: Record<string, string> | readonly Record<string, string | null>[], use: (workspace: GoalWorkspace) => Promise<void>, isOn = true, flag = GOAL_FLAG): Promise<void> {
   let respond: FakeResponder = () => undefined
   const model = await startScriptedModel(body => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : respond(body)), { reply: 'I looked at it.' })
   const fake = fakeGithubHelpers()
@@ -48,17 +48,17 @@ export async function withGoalWorkspace(browser: Browser, web: string, worker: n
   const org: TestOrg = { id: made.id, slug: made.slug, name: made.name, owner: { email: owner.email, userId: owner.id } }
   recordOrg(org)
   try {
-    if (isOn) await setFlag(GOAL_FLAG, '--enabled', 'true', '--allow-org', org.slug)
+    if (isOn) await setFlag(flag, '--enabled', 'true', '--allow-org', org.slug)
     await shareModel(org, model)
     const installed = await fake.helpers.installApp(org, { repositories: ['hello-world'] })
     const repository = installed.repositories[0]!
-    await fake.helpers.pushCommit(repository.fullName, files, 'Files for these tests')
+    for (const commit of Array.isArray(files) ? files : [files]) await fake.helpers.pushCommit(repository.fullName, commit, 'Files for these tests')
     const { workspace, route } = await createAndOpen(page, org, { model }, { name: 'shop-demo', repositoryIds: [repository.id] })
     await context.close()
     await use({ org, workspace, route, repository: repository.fullName, script: next => { respond = next }, github: fake.helpers })
   } finally {
     await context.close().catch(() => {})
-    await setFlag(GOAL_FLAG, '--remove-allow-org', org.slug).catch(() => '')
+    await setFlag(flag, '--remove-allow-org', org.slug).catch(() => '')
     await deleteWorkspaces(org).catch(() => {})
     await deleteOrg(org).catch((error: unknown) => console.warn(`[goals] organisation ${org.slug} not deleted:`, error))
     await fake.dispose()

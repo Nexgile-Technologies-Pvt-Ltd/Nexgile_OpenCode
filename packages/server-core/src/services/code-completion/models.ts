@@ -53,7 +53,7 @@ interface Waiting {
   asked: number
 }
 
-export function createCompletionModels(options: { idleMs?: number } = {}): CompletionModels {
+export function createCompletionModels(options: { idleMs?: number; nameOf?: (person: string | null) => string } = {}): CompletionModels {
   const waiting = new Map<string, Waiting>()
 
   const end = (key: string) => {
@@ -73,7 +73,7 @@ export function createCompletionModels(options: { idleMs?: number } = {}): Compl
     }
     const workspace = workspaceOf()
     if (!workspace) throw new Error('There is no workspace to ask a model from')
-    const id = typingAgent(person)
+    const id = (options.nameOf ?? typingAgent)(person)
     const make = async () => {
       const agent = createBackendFromConnection(model.connection, {
         workspace,

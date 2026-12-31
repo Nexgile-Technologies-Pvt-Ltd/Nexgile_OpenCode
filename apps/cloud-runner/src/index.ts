@@ -43,7 +43,7 @@ import { neverApproves } from './agent-approvals.ts'
 import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.ts'
 import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
-import { isFeatureDisabled, isFeatureEnabled, keepEnabledFeaturesIn, onDisabledFeaturesChanged, onEnabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
+import { isFeatureDisabled, isFeatureEnabled, keepEnabledFeaturesIn, MEMORY_TIDY_FEATURE, onDisabledFeaturesChanged, onEnabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
 import { CLOUD_SIGNIN_POLICY, enabledSignIns, setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { withStandIns } from './key-proxy/stand-ins.ts'
 import { ANY_DICTATION_PLACE } from '@nexgile/shared/dictation'
@@ -1811,6 +1811,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       },
       // AUT-7: goals of workstreams that are a number
       workstreamGoals: workstreamGoals({ emit: emitTaskEvents, may: stillMay }),
+      // WIS-7: the look through the notes of a memory
+      memoryTidy: { isOn: () => isFeatureEnabled(MEMORY_TIDY_FEATURE), may: person => stillMay(person, 'threads') === 'yes' },
       // AUT-1: how a run stands that something from outside started
       taskRunChanged: taskRunNotifier({ emit: emitTaskEvents }),
       // AUT-5: the limits of the tasks
@@ -2125,6 +2127,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await webEditors?.shutdown()
       // RUN-13: every language server and debug session ends
       codeCompletion.stop()
+      await (await import('@nexgile/server-core/handlers/rpc/memory-tidy')).stopMemoryTidy()
       await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()

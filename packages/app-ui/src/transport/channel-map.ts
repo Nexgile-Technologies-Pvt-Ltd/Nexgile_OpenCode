@@ -690,6 +690,12 @@ export const CHANNEL_MAP = {
   getProjectMemory: invoke(RPC_CHANNELS.memory.GET_PROJECT),
   updateMemoryEntry: invoke(RPC_CHANNELS.memory.UPDATE_ENTRY),
   clearProjectMemory: invoke(RPC_CHANNELS.memory.CLEAR_PROJECT),
+  getMemoryTidy: invoke(RPC_CHANNELS.memory.GET_TIDY),
+  lookMemoryTidy: invoke(RPC_CHANNELS.memory.LOOK_TIDY),
+  answerMemoryTidy: invoke(RPC_CHANNELS.memory.ANSWER_TIDY),
+  undoMemoryTidy: invoke(RPC_CHANNELS.memory.UNDO_TIDY),
+  setMemoryTidy: invoke(RPC_CHANNELS.memory.SET_TIDY),
+  onMemoryTidyChanged: listener(RPC_CHANNELS.memory.TIDY_CHANGED),
 
   // Prompt caching & context
   getExtendedPromptCache: invoke(RPC_CHANNELS.caching.GET_EXTENDED_PROMPT_CACHE),

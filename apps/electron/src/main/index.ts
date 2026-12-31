@@ -119,6 +119,7 @@ import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
 import { ThumbnailQueue } from './thumbnail-queue'
 import { captureHtmlToJpeg } from './thumbnail-capture'
+import { stopMemoryTidy } from '@nexgile/server-core/handlers/rpc/memory-tidy'
 import { notifyArtifactThumbnail, notifyPagePoster, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
@@ -1301,6 +1302,9 @@ async function performQuitCleanup(): Promise<void> {
   await Promise.race([stopAllLanguageServers().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
   // End a code graph that is being built (its work folder in the repository goes with it), at most 2.5 seconds
   await Promise.race([stopCodeGraphs().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
+
+  // A look through the notes of a memory, and its question to a model
+  await Promise.race([stopMemoryTidy().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
 
   // Clean up OAuth flow store (stop periodic cleanup timer)
   if (oauthFlowStore) {

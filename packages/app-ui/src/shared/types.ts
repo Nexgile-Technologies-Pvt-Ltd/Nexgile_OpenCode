@@ -1187,6 +1187,15 @@ export interface ElectronAPI {
   getProjectMemory(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/memory').ProjectMemoryView | null>
   updateMemoryEntry(workspaceId: string, entry: { projectId: string; id: string; content: string }): Promise<import('@nexgile/shared/memory').MemoryEntry | null>
   clearProjectMemory(workspaceId: string, projectId: string): Promise<number>
+  /** WIS-7: what the look through the notes of a memory found and changed; null where notes are not looked through. */
+  getMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView | null>
+  lookMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  /** `text`: the words of the person for a joined or corrected note; absent: the proposal as it is. */
+  answerMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, findingId: string, answer: import('@nexgile/shared/memory/tidy/types').TidyAnswer, text?: string): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  undoMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, changeId: string): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  setMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope, settings: import('@nexgile/shared/memory/tidy/types').TidyChoices): Promise<import('@nexgile/shared/memory/tidy/types').TidyView>
+  /** `memory`: the id of the project, or `account`. */
+  onMemoryTidyChanged(callback: (workspaceId: string, memory: string) => void): () => void
 
   // Appearance settings
   getRichToolDescriptions(): Promise<boolean>

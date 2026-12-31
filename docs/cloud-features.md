@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1070 channels.
+1076 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 837 | 0 |
+| Served by runner | 843 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 168 | |
@@ -1196,7 +1196,7 @@ Works in the cloud:
 
 ### memory
 
-6 channels: 6 work.
+12 channels: 12 work.
 
 Works in the cloud:
 
@@ -1208,6 +1208,12 @@ Works in the cloud:
 | `memory:getProject` | Served by runner | viewer and up | As on the desktop. |
 | `memory:updateEntry` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
 | `memory:clearProject` | Served by runner | editor and up, with `cowork.settings` | As on the desktop. |
+| `memory:getTidy` | Served by runner | viewer and up | Behind `cloud.memory_tidy`; the desktop app has it without a switch. |
+| `memory:lookTidy` | Served by runner | editor and up, with `cowork.settings` | As above. It may ask the small model, for the person who looks. |
+| `memory:answerTidy` | Served by runner | editor and up, with `cowork.settings` | As above: joins, deletes or corrects notes, or keeps them as they are. |
+| `memory:undoTidy` | Served by runner | editor and up, with `cowork.settings` | As above. |
+| `memory:setTidy` | Served by runner | editor and up, with `cowork.settings` | As above: the weekly look, the model, and lines of an index that lead to nothing. |
+| `memory:tidyChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### caching
 

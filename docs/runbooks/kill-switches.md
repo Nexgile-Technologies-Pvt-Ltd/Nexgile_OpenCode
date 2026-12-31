@@ -479,6 +479,19 @@ organisation, a workstream has the page **Goal**, and its workspace works for th
 - **How to see that it works**: `round <n> of its goal` in the runner's log for each round, and `workspace.workstream_goal_changed` in the audit log for
   what people did.
 
+### cloud.memory_tidy
+
+Not a kill switch: the rollout of the look through the notes of a memory (WIS-7, [the guide](../cloud/tidy-memory.md)), off by default. While it is on for an
+organisation, the page of a memory has **Tidy the memory**, and a note that looks like an order does not go to the chats of its workspaces.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.memory_tidy --enabled true --allow-org <slug> …`. Its workspaces need the runner image of
+  this version.
+- **Turn it off when** it names good notes as gone or as an order, costs more than it helps, or a look keeps a workspace busy.
+  `bun run admin flags kill cloud.memory_tidy …`, or `--remove-allow-org <slug>` for one organisation.
+- **What stops**: the part of the page is gone, its calls answer `FEATURE_DISABLED`, no weekly look begins, and every note goes to the chats again: from the next
+  heartbeat on (30 seconds). Notes that were changed stay as they are; what could be taken back can be again when it is on, within its 30 days.
+- **How to see that it works**: `memory tidy` in the runner's log for each look, with the number of notes and findings. What people changed stands on the page itself.
+
 ### cloud.rule_sets
 
 Not a kill switch: the rollout of named sets of rules (CTL-6, [the guide](../cloud/rule-sets.md)), off by default. While it is on for an organisation,

@@ -21,6 +21,7 @@ import { registerServerHandlers } from './server'
 import type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export type { ServerHandlerContext } from '../../bootstrap/headless-start'
 export { getHealthCheck } from './server'
+import { registerMemoryTidyHandlers } from './memory-tidy'
 import { registerSettingsHandlers } from './settings'
 import { registerProjectsHandlers } from './projects'
 import { registerThreadsHandlers, releaseThreadsClient } from './threads'
@@ -86,6 +87,7 @@ export function registerCoreRpcHandlers(
   registerSessionsHandlers(server, deps)
   if (serverCtx) registerServerHandlers(server, deps, serverCtx)
   registerSettingsHandlers(server, deps)
+  registerMemoryTidyHandlers(server, deps)
   registerProjectsHandlers(server, deps)
   registerThreadsHandlers(server, deps)
   registerThreadsWorkItemHandlers(server, deps)
