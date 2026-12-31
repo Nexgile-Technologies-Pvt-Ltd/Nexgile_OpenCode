@@ -52,6 +52,8 @@ export const memoryHealthRoutes = [
       timeZone: z.string(),
     }),
     async handle({ runtime, area, caller }) {
+      // which model compares says a setting, and it can have been changed at another copy
+      await runtime.areaSettings.look()
       return { ...(await runtime.memoryRepairs.now(area, viewerOf(caller, area))), timeZone: zoneOf(runtime, area) }
     },
   }),

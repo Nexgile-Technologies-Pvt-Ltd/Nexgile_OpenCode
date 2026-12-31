@@ -90,7 +90,7 @@ const CHANGES: Record<SettingOfPages, Array<[key: string | null, value: any]>> =
 const NOT_ASKED: Record<string, string> = {
   'runs.in_trouble': 'it runs no engine', 'runs.failed': 'it runs no engine', 'health.ready': 'it runs no engine',
   'pages.list': 'the pages are made up in the memory of the first', 'pages.read': 'the pages are made up in the memory of the first', 'pages.answers': 'the pages are made up in the memory of the first',
-  'approvals.now': 'the time of its own look is in it',
+  'approvals.now': 'the time of its own look is in it', 'changes.seal': 'each copy says when it has read the record, and that answer holds for ten minutes',
   'events.follow': 'it never ends', 'conversations.events': 'it never ends', 'sign_in.begin': 'it is for a browser', 'sign_in.complete': 'it is for a browser',
 }
 
