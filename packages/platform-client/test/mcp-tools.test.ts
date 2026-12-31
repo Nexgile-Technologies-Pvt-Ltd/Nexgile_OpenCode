@@ -68,6 +68,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_tracker_item: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', ticket: 'SHOP-14', cursor: '51' },
   read_ticket_file: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', ticket: 'SHOP-14', file: '40001', requestId: 'req-12345678' },
   list_repository_templates: { organisation: 'acme', project: 'NEX', template: 'acme/service-template', name: 'shop-api' },
+  read_repository_wiki: { organisation: 'acme', repository: 'acme/shop', page: 'how-the-parts-fit', query: 'refund' },
   read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
   search_web: { query: 'GDPR data retention period ⏳' },
   read_web_page: { url: 'https://gdpr-info.eu/art-5-gdpr/' },
@@ -212,7 +213,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and thirty-four tools (WHL-3's one, DPH-6's one, SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and thirty-five tools (WIS-3's one, WHL-3's one, DPH-6's one, SOU-1's one, PGE-7's one, CWK-8's two, KNW-5's two, CNX-12's two, OLD-8's one, SHL-3's one, DFT-2's one, LNK-1's one, LRN-4's three, LRN-3's one, DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -274,6 +275,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_document_changes',
       'list_backlinks',
       'get_connections',
+      'read_repository_wiki',
       'start_next_work_item',
       'update_work_item_status',
       'link_pull_request',
@@ -349,7 +351,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(134)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(135)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -1277,7 +1279,18 @@ describe('SPECS_MCP_TOOLS', () => {
     // a name that does not fit is answered with why, not refused
     expect(takes({ name: 'Shop API' })).toBe(true)
     for (const over of [{ template: 'service-template' }, { template: '../x' }, { name: '' }, { name: 'a\nb' }, { name: 'x'.repeat(101) }]) expect({ over, takes: takes(over) }).toEqual({ over, takes: false })
-    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /repositor/.test(name))).toEqual(['list_repository_templates', 'open_repository'])
+    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /repositor/.test(name))).toEqual(['list_repository_templates', 'open_repository', 'read_repository_wiki'])
+  })
+
+  test('WIS-3: read_repository_wiki reads for every client, takes a repository by id or path, and no tool changes a wiki', () => {
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_repository_wiki')
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).not.toContain('read_repository_wiki')
+    const def = SPECS_MCP_TOOLS.read_repository_wiki
+    expect(def.access).toBe('read')
+    const takes = (input: Record<string, unknown>) => def.input.safeParse(input).success
+    for (const ok of [{}, { repository: DOC }, { repository: 'group/sub/shop' }, { page: 'zahlung-für-händler' }, { query: '返金' }, { repository: 'acme/shop', page: 'data' }]) expect({ ok, takes: takes(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{ repository: 'shop' }, { repository: '../../x' }, { page: '' }, { page: 'x'.repeat(121) }, { query: ' ' }, { query: 'x'.repeat(201) }, { text: 'new' }]) expect({ bad, takes: takes(bad) }).toEqual({ bad, takes: false })
+    expect(Object.keys(SPECS_MCP_TOOLS).filter((name) => /wiki/.test(name))).toEqual(['read_repository_wiki'])
   })
 
   test('RPL-1: list_parity reads for every client, takes a plan by id or name, and no tool decides', () => {

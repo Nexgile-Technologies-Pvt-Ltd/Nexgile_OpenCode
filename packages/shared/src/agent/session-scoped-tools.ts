@@ -40,6 +40,7 @@ import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { isCodeHistoryOffered } from '../code-history/index.ts';
+import { isRepositoryWikiOffered } from '../repository-wiki/offered.ts';
 import { isLargeFileFetchOffered } from '../large-files/index.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
@@ -362,6 +363,7 @@ export function getSessionScopedTools(
       // The nxgraph_* tools while this host keeps code graphs (Settings > App > Code graph).
       includeCodeGraph: isCodeGraphOffered(),
       includeCodeHistory: isCodeHistoryOffered(),
+      includeRepositoryWiki: isRepositoryWikiOffered(),
       // fetch_large_file where this host fetches files kept in Git LFS (the cloud runner, RPO-11).
       includeLargeFiles: isLargeFileFetchOffered(),
       // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)

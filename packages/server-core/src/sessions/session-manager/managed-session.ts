@@ -467,6 +467,10 @@ export interface ManagedSession {
   specsNote?: string
   /** The part of it that the current turn carries, for a retry of the turn. */
   turnSpecsNote?: string | null
+  /** Whether the agent was told the first page of its repository's wiki (repository-wiki.ts); not any more after a compaction, which may have dropped it. Kept in the session's file. */
+  isWikiTold?: boolean
+  /** That page, when the current turn carries it, for a retry of the turn. */
+  turnWikiNote?: string | null
   /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */
   turnIntent?: IntentDetection | null
   /** Suggestion hint sent with the current request; an auth retry sends it again. */

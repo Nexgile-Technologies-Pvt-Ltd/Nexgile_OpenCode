@@ -155,6 +155,7 @@ import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 import { wikiHandlers } from './wiki/handlers.ts'
+import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -219,6 +220,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...taskStartHandlers(deps),
     ...receiveHandler(deps, taskStartsEnvOf(deps)),
     ...taskStartRunnerHandlers(deps),
+    ...wikiRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),

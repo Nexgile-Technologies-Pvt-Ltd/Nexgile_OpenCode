@@ -15,6 +15,7 @@ import { isDecisionFeatureActive } from '../../../decisions/resolve.ts';
 import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../../../config/storage.ts';
 import { isCodeGraphOffered } from '../../../code-graph/index.ts';
 import { isCodeHistoryOffered } from '../../../code-history/index.ts';
+import { isRepositoryWikiOffered } from '../../../repository-wiki/offered.ts';
 import { isLargeFileFetchOffered } from '../../../large-files/index.ts';
 import { isComputerUseOffered } from '../../../computer-use/settings.ts';
 import type { SessionToolProfileOptions } from '../../session-scoped-tools.ts';
@@ -38,6 +39,7 @@ export function getSessionToolProxyDefs(profileOptions?: SessionToolProfileOptio
     includeComputerUse: isComputerUseOffered(sessionId),
     includeCodeGraph: isCodeGraphOffered(),
     includeCodeHistory: isCodeHistoryOffered(),
+    includeRepositoryWiki: isRepositoryWikiOffered(),
     includeLargeFiles: isLargeFileFetchOffered(),
     // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
     includeArtifacts: getArtifactsPolicyState().enabled,

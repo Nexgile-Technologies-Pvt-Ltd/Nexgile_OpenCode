@@ -2,3 +2,4 @@ export { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTime
 export type { SessionCompletionEvent, TurnUsage } from './SessionManager'
 export { watchIdleAgents } from './session-manager/idle-agents'
 export { keepTurnPersonsIn, turnPersonOf } from './session-manager/turn-persons'
+export type { RepositoryWikiAnswer, RepositoryWikiHost, RepositoryWikiQuestion } from './session-manager/repository-wiki'

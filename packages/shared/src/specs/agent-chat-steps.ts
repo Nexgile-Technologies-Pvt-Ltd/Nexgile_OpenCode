@@ -105,6 +105,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   list_tracker_items: look('the copied tickets'),
   read_tracker_item: read('a copied ticket'),
   read_ticket_file: tool('read', 'Bringing in', 'Brought in', 'a file of a ticket'),
+  read_repository_wiki: read('the wiki of a repository'),
   list_repository_templates: look('the repository templates'),
   list_feedback_themes: look('the feedback themes'),
   get_feedback_item: read('a feedback item'),

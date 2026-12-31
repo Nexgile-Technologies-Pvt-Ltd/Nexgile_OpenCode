@@ -10,6 +10,7 @@ export { handleSwitchMode, handlePlanExit, handleSpecCheckpoint, PLAN_FILE_EXTEN
 export { handleRunSlashCommand, type RunSlashCommandArgs } from './run-slash-command.ts';
 export { handleCodeGraph } from './code-graph.ts';
 export { handleCodeHistory } from './code-history.ts';
+export { handleRepositoryWiki } from './repository-wiki.ts';
 export { handleFetchLargeFile } from './large-files.ts';
 export { handleAskHelpers } from './helpers.ts';
 export { handleSecurityScan, type SecurityScanToolArgs } from './security-scan.ts';

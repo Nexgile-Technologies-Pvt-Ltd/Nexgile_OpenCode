@@ -938,6 +938,9 @@ export async function sendAdmittedMessage(
     if (specsNote) turnContext.push(specsNote)
     const gitNote = isCompactCommand ? null : turnGitNote(managed)
     if (gitNote) turnContext.push(gitNote)
+    // The first page of the repository's wiki, once in a chat (WIS-3)
+    const wikiNote = isCompactCommand ? null : await this.takeRepositoryWikiNote(managed, _isAuthRetry)
+    if (wikiNote) turnContext.push(wikiNote)
     // The agent's emoji reaction to the person's messages this turn takes (in the background), once
     // its prompt has passed the hooks that may refuse it: a prompt a hook refused reaches no model,
     // not even the one picking the emoji (#561). Not again for a resend of the same turn.
@@ -1283,6 +1286,8 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   // Get or create the agent (lazy loading). Its internal cold-session build
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
+  // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
+  await this.lookForRepositoryWiki(managed)
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
 

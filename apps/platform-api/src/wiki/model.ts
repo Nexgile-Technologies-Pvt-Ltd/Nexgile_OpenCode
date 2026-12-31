@@ -82,7 +82,7 @@ export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger
   /** In the local stack every connection of the organisation leads to the made-up model. */
   const fakeOf = async (tx: OrgTx): Promise<{ asked: ChatModel; name: string } | null> => {
     const [row] = await tx.named('wiki.model.fake')<{ model: string | null }>`
-      select coalesce(default_model, models[1]) as model from org_ai_connections where org_id = ${tx.orgId} and workspace_scope = 'all' order by updated_at desc limit 1`
+      select coalesce(default_model, models->>0) as model from org_ai_connections where org_id = ${tx.orgId} and workspace_scope = 'all' order by updated_at desc limit 1`
     if (!row) return null
     const like = chatModelNamed(chatModelsOf({ presetId: 'deepseek', providerType: 'pi', baseUrl: null }), 'made-up')
     return like && { asked: { ...like, id: 'nexgile-fake-wiki', baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
@@ -172,13 +172,14 @@ function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
         return await answerOf(reply.usage, reply.cut)
       } catch (cause) {
         const problem = cause instanceof ChatProblem ? cause : null
+        // one that refused counted nothing; of one that was cut off without a count nobody knows it
+        const isRefused = problem !== null && problem.status !== null && problem.status >= 400
         let usd = 0
-        if (problem?.usage) usd = (await answerOf(problem.usage, true)).usd
+        if (isRefused) await how.counted(NOTHING_USED, 0, purseId)
+        else if (problem?.usage) usd = (await answerOf(problem.usage, true)).usd
         else {
-          // one that refused counted nothing; of one that was cut off nobody knows it
-          const isRefused = problem !== null && problem.status !== null && problem.status >= 400
-          usd = isRefused || text === '' ? 0 : (tokensOf(message) * price.input + tokensOf(text) * price.output) / 1_000_000
-          await how.counted(isRefused ? NOTHING_USED : null, usd, purseId)
+          usd = text === '' ? 0 : (tokensOf(message) * price.input + tokensOf(text) * price.output) / 1_000_000
+          await how.counted(null, usd, purseId)
         }
         throw new ModelRefused(problem ? PROBLEMS[problem.code] : 'busy', !problem || PASSING.has(problem.code), usd)
       }

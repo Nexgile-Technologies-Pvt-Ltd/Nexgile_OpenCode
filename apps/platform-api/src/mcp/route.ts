@@ -50,6 +50,7 @@ import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
 import { createMcpMetrics, methodLabelOf } from './metrics.ts'
 import { askBefore } from './restricted.ts'
 import { createSpecsMcpServer } from './server.ts'
+import { hasWikis } from './tools/read-repository-wiki.ts'
 import { dbMcpStore, type McpStore } from './store.ts'
 import { programTurnKeyOf } from './program-turn.ts'
 import { studioTurnKeyOf } from './studio-turn.ts'
@@ -225,6 +226,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       } else if (messages.some((m) => calledTool(m) !== null)) {
         client = principal.kind === 'oauth' ? await store.clientInfo(principal) : tokenClient
       }
+      const isThereWikis = await hasWikis(toolDeps, { principal, agentTurn, testTurn, programTurn, studioTurn, agentJob, cowork })
       const server = createSpecsMcpServer(toolDeps, {
         principal,
         actor: specsActorOf(principal, client, agentTurn, testTurn, programTurn, studioTurn),
@@ -234,6 +236,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
         studioTurn,
         agentJob,
         cowork,
+        hasWikis: isThereWikis,
         client,
         requestId: ctx.requestId,
         meta,

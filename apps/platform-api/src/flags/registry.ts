@@ -439,7 +439,7 @@ export const FLAGS = [
     created: '2026-12-30',
     expires: '2027-06-27',
     gates: { routes: ['wiki.list', 'wiki.org.get', 'wiki.org.put', 'wiki.get', 'wiki.page.get', 'wiki.search', 'wiki.write', 'wiki.stop', 'wiki.settings.put', 'wiki.delete', 'wiki.page.put', 'wiki.page.decide', 'wiki.pullRequest'] },
-    enforcedIn: 'the route gates above, wiki/jobs.ts (nothing is begun, and a run stands still), and wiki/pushes.ts (no push is noted)',
+    enforcedIn: 'the route gates above, wiki/jobs.ts (nothing is begun, and a run stands still), wiki/pushes.ts (no push is noted), wiki/runner-routes.ts and the runner (repository-wiki.ts: a chat is told nothing and has no tool), and mcp/tools/read-repository-wiki.ts (not listed, feature_disabled)',
   },
   {
     key: 'specs.enabled',

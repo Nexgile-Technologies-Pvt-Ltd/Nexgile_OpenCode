@@ -68,6 +68,7 @@ import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
 import * as coworkSpecs from './session-manager/cowork-specs'
 import * as personGit from './session-manager/person-git'
+import { lookForRepositoryWiki, takeRepositoryWikiNote, type RepositoryWikiHost } from './session-manager/repository-wiki'
 import { actsForOf } from './session-manager/turn-persons'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { PersonGitHost } from '@nexgile/shared/git/person-git'
@@ -282,6 +283,8 @@ export class SessionManager implements ISessionManager {
   /** Whose name stands on commits and pull requests here (PRQ-6): the cloud runner sets it. */
   personGitHost: PersonGitHost | null = null
   private stopPersonGit: (() => void) | null = null
+  /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
+  repositoryWikiHost: RepositoryWikiHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -510,6 +513,19 @@ export class SessionManager implements ISessionManager {
 
   takeCoworkSpecsNote(managed: ManagedSession, authRetry?: boolean): Promise<string | null> {
     return coworkSpecs.takeCoworkSpecsNote(managed, authRetry)
+  }
+
+  /** The wikis of this Cowork workspace's repositories (WIS-3): every chat starts with the first page and can read the others. */
+  setRepositoryWikiHost(host: RepositoryWikiHost | null): void {
+    this.repositoryWikiHost = host
+  }
+
+  lookForRepositoryWiki(managed: ManagedSession): Promise<void> {
+    return lookForRepositoryWiki(this.repositoryWikiHost, managed)
+  }
+
+  takeRepositoryWikiNote(managed: ManagedSession, authRetry?: boolean): Promise<string | null> {
+    return takeRepositoryWikiNote(this.repositoryWikiHost, managed, authRetry)
   }
 
   /** Binds the dev server host to a session for the `dev_server` tool. */

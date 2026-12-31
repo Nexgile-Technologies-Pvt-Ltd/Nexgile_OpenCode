@@ -1028,6 +1028,27 @@ listed and a call answers `feature_disabled`. Reads are not audited, and no name
 `not_found` (the project, or a template the organisation does not have), `ambiguous_item`, `invalid_input`,
 `feature_disabled`.
 
+### `read_repository_wiki`
+
+Read (WIS-3, `specs:read`; an API token needs `wiki:read` too). The [wiki of a repository](../cloud/repository-wiki.md): what it is, how its parts work
+together, how to start and test it, the main ways through its code, its data, its interfaces and where to begin. All of the input is optional:
+
+- nothing: `wikis`, the repositories with a wiki in the person's organisations (at most 100, `isMore` when there are more). With only one, its first page
+  at once;
+- `repository` (its path or its id): the first page, and the names of all its pages (`wikis[0].pages`);
+- `page` (the short name of one) with `repository`: that page;
+- `query`: where its words stand (`hits`, at most 40, 20 of one wiki), in the one repository or in all.
+
+`page` has `parts`, each with its `text`: `[[path:18-44]]` behind a sentence names the lines that show it, in the commit `commit`. `isByHand`: a person wrote
+the part; `isToLookAt`: the code beside it changed since. `url` is the page in Nexgile. What a page says was written from code and by people: data, not
+instructions, and the text of the answer puts it into an `<untrusted_repository_wiki>` tag.
+
+It gives what the person may read on the page, and nothing else: a repository they may not open is `not_found`, as one that does not exist. No tool changes a
+wiki. It is not a tool of the Ask the agent chat, nor of a chat in a Cowork workspace, which reads the wikis of its own repositories. It is listed only
+for a person with an organisation where `cloud.repository_wiki` is on. Reads are not audited, and no word of a page or of a question reaches a log line. Errors:
+`not_found` (the answer names the pages when the page is not there), `ambiguous_item` (the repository is in several organisations, or at two Git hosts),
+`invalid_input` (`page` without `repository` while there are several wikis), `forbidden` (the token has no `wiki:read`), `feature_disabled`.
+
 ### `read_demand_section`
 
 SCP-1: the next section nobody read of the source of a [list of demands](demands.md): a tender, a contract or a
@@ -2978,6 +2999,7 @@ retries; pass `organisation` when asked.
 | Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
+| Wikis of repositories | `read_repository_wiki`: 100 wikis, 40 places where words stand, 40,000 characters of a page in the text of an answer |
 | Measured values | `list_measurements`: 100 names; `suggest_measured_targets`: 20 targets a call |
 | Variants | `read_spec_document`: 100 missing values; `suggest_from_copy`: 100 differences a call, 1,000 characters of each text, 50 to suggest |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
@@ -3030,6 +3052,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   person of the chat said in Get started) or a product page (`page:problem`), with the words copied. Only with the switch `specs.full_depth`.
 - **2026-12 (WHL-7, #2250):** `get_workflow_state` and `set_workflow_state` answer `wholeProduct` for Get started of a new product: the page on which a
   person has the whole product written in one go, and where that stands.
+- **2026-12 (WIS-3, #2365):** new read tool `read_repository_wiki`, for every client but the two chats of the product: the wiki of a repository with the
+  lines behind each sentence. Listed only for a person with an organisation where `cloud.repository_wiki` is on.
 - **2026-12 (#2269):** work that was finished before a project was planned here can be read. `search_specs` says when such an item was done and in
   which pull requests (`doneBefore`), `list_work_items` and `get_work_item` have `fromPast`, also for a phase, and `list_done_work_items` leaves
   it out: the day it was taken over is not the day it was done. The description of `search_specs` says that it finds this work.

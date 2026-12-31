@@ -81,6 +81,7 @@ import { RunnerSpendRequest, RunnerSpendResponse, SPEND_ROUTE } from './spend.ts
 import { RunnerSpecsAccess, RunnerSpecsAccessRequest, SPECS_ACCESS_ROUTE } from './specs-access.ts'
 import { RUNNER_TASKS_ROUTE, RunnerTasksRequest, RunnerTasksResponse } from './task-starts.ts'
 import { RunnerSystems, SYSTEMS_ROUTE } from './systems.ts'
+import { REPOSITORY_WIKI_ROUTE, RunnerWiki, RunnerWikiRequest } from './repository-wiki.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -291,6 +292,17 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${SPECS_ACCESS_ROUTE}`,
     body: RunnerSpecsAccessRequest,
     response: RunnerSpecsAccess,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // WIS-3: the wikis of a workspace's repositories, for the sessions in it (internal/repository-wiki.ts).
+  'runner.repositoryWiki': defineRoute({
+    id: 'runner.repositoryWiki',
+    method: 'POST',
+    path: `/internal/v1/runner/${REPOSITORY_WIKI_ROUTE}`,
+    body: RunnerWikiRequest,
+    response: RunnerWiki,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

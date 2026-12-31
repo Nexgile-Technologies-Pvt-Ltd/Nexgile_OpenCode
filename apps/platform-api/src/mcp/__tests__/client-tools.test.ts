@@ -29,8 +29,8 @@ const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'read_drawing', 'read_
  * test agent turn's token only, DBR-10's four for that of a session through a program without source, and STU-3's five for that of an answer of Studio's assistant).
  */
 const AGENT_ONLY: string[] = ['read_connected_system', 'read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_difference', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS, 'write_programme_week', 'note_for_next_run', 'note_only_on_paper', 'read_run_page', 'read_learning_places', 'note_learning_patterns', 'propose_improvement', ...FEEDBACK_WRITES]
-/** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10) and those of Studio's assistant (STU-3). */
-const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t))
+/** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10), those of Studio's assistant (STU-3), and the wikis of repositories, which other tools read (WIS-3). */
+const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t) && t !== 'read_repository_wiki')
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {

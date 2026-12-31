@@ -23,6 +23,7 @@
  * CAG-1 added five write tools for coding agents (`create_work_item`, `update_work_item`, `create_knowledge_note`,
  * `suggest_knowledge_change`, `create_feedback_theme`), for every client but the Ask the agent chat's, behind the kill
  * switch `specs.coding_agent_writes` (coding-agent-writes.ts).
+ * WIS-3 added the read tool `read_repository_wiki` (the wiki of a repository), for every client but the product's own two chats.
  * CWK-8 added `get_next_work_item` (which item to build next, and why) and the write tool `start_next_work_item` (takes it).
  * KB-4 added the read tool `list_done_work_items` (the items done in a range of dates, with their pull requests), for
  * every client, not listed while `specs.done_work_items` is off.
@@ -137,6 +138,7 @@ import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
 import { CUTOVER_OFF, cutoverToolOn, proposeCutoverTool } from './propose-cutover.ts'
 import { PARITY_RUNS_OFF, parityRunsToolOn, proposeDifferenceReasonsTool } from './propose-difference-reasons.ts'
 import { PARITY_OFF, parityToolsOn, proposeParityTool, readParityFolderTool } from './propose-parity.ts'
+import { READ_REPOSITORY_WIKI, readRepositoryWikiTool, WIKIS_OFF } from './read-repository-wiki.ts'
 import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
 import { getSpecImpactTool, IMPACT_OFF, impactToolOn } from './get-spec-impact.ts'
 import { knowledgeOutlineOn, knowledgeOutlineTool, OUTLINE_OFF } from './knowledge-outline.ts'
@@ -275,6 +277,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getDocumentChangesTool,
   listBacklinksTool,
   getConnectionsTool,
+  readRepositoryWikiTool,
   startNextWorkItemTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
@@ -418,6 +421,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const measurementsOff = (name: string) => (name === 'list_measurements' || name === 'suggest_measured_targets') && !measurementToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-9: the repository templates only while their kill switch is on
   const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
+  // WIS-3: the wikis of repositories only for somebody with an organisation for which their switch is on (route.ts asks)
+  const wikisOff = (name: string) => name === READ_REPOSITORY_WIKI && ctx.hasWikis !== true
   // JSY-1: the tickets copied from a tracker only while their kill switch is on
   const trackerItemsOff = (name: string) => name === 'list_tracker_items' && !trackerItemsOn(deps, ctx, ctx.agentTurn?.orgId)
   // JSY-3: a ticket with its comments and its files only while their kill switch is on too
@@ -469,7 +474,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // CNX-12: what the catalogue of ready connections has, only while its part of Studio is on
   const readyConnectionsOff = (name: string) =>
     (name === 'read_ready_connections' || name === 'propose_systems') && ctx.studioTurn != null && !deps.app.flags.isEnabled('studio.gaps.cnx', { orgId: ctx.studioTurn.orgId, userId: ctx.principal.userId })
-  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !summariesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !casesOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !summariesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !wikisOff(name) && !demandsOff(name) && !topicsOff(name) && !casesOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -514,6 +519,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                               ? MEASUREMENTS_OFF
                             : templatesOff(name)
                               ? REPOSITORY_TEMPLATES_OFF
+                            : wikisOff(name)
+                              ? WIKIS_OFF
                             : demandsOff(name)
                               ? DEMANDS_OFF
                               : topicsOff(name)

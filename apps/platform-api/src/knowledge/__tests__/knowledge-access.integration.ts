@@ -346,6 +346,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   read_tracker_item: { none: "a ticket with its comments, and which of its files are in Knowledge: those are the project's own, like an upload" },
   read_ticket_file: { none: "brings a file of a ticket into Knowledge, where it is the project's own, like an upload" },
   list_repository_templates: { none: NO_KNOWLEDGE },
+  read_repository_wiki: { none: 'pages written from the code of a repository, which rest on no knowledge file' },
   read_demand_section: { none: MADE_HERE },
   list_demands: { none: MADE_HERE },
   list_change_requests: { none: MADE_HERE },

@@ -120,7 +120,7 @@ export async function wikiWorld() {
     ((await w.t.admin`select action, actor_type as "actor", actor_id as "by", details from audit_events where target_id = ${repositoryId} and action like 'wiki.%' order by occurred_at, id`) as Array<{ action: string; actor: string; by: string | null; details: Record<string, unknown> }>).map((row) => ({ ...row }))
 
   return {
-    w, c, A, P, api, makeApp, asked, model, hosts, flag, work, due, tell, push, repository, written, at, wiki, page, audits, env: () => env, runJob, bus,
+    w, c, A, P, api, makeApp, asked, model, models, hosts, flag, work, due, tell, push, repository, written, at, wiki, page, audits, env: () => env, runJob, bus,
     outsider: c.members.B.owner,
     /** Every line that the service wrote. */
     logs: () => [w, ...apps].flatMap((app) => app.logs()).map((line) => JSON.stringify(line)),

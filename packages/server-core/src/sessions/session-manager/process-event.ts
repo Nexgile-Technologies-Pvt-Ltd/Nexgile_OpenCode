@@ -531,6 +531,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         managed.messages.push(compactionMessage)
         // The compaction may have dropped what the agent was told of the specs (CWK-1): the next turn says it again
         managed.specsNote = undefined
+        // … and the first page of the wiki (WIS-3)
+        managed.isWikiTold = undefined
 
         if (isManualCompactionComplete) {
           if (managed.pendingPlanExecution) managed.pendingPlanExecution.awaitingCompaction = false

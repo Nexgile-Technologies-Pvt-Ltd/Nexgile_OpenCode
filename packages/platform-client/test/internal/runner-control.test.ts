@@ -185,6 +185,7 @@ describe('the routes', () => {
       'runner.spend': 'POST /internal/v1/runner/spend',
       'runner.tasks': 'POST /internal/v1/runner/tasks',
       'runner.systems': 'GET /internal/v1/runner/systems',
+      'runner.repositoryWiki': 'POST /internal/v1/runner/repository-wiki',
       'runner.runFilms.begin': 'POST /internal/v1/runner/run-films',
       'runner.runFilms.picture': 'PUT /internal/v1/runner/run-films/:filmId/pictures/:place',
       'runner.runFilms.part': 'PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber',

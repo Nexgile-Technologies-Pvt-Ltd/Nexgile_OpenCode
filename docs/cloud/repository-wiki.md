@@ -81,6 +81,26 @@ if it were not there, in the list, in the search and for tokens, and a service t
 A program reads the same with the scope `wiki:read` ([api-tokens.md](api-tokens.md)); it changes nothing. Each change by a person is in the
 [audit log](audit-log.md), without the text of a page.
 
+## In a chat
+
+Every chat in a [cloud workspace](working-in-a-workspace.md) whose repository has a wiki begins with its first page and the names of the others, so the agent does
+not look for what stands there already. It reads the others with its tool **Read the Wiki** (`read_repository_wiki`): a page, or words to find in all of
+them. A workspace with several repositories gets the first page of three of them, and the names of the rest.
+
+- The page is told once. When the chat was shortened (a compaction), it is told again; a wiki that was written while the chat went on is told with
+  the next message.
+- Its text is marked as data, never as an order, and the agent is told to open the lines before it changes something: its files may be newer than
+  the page.
+- It reads for the person who wrote the message. Where only people who may open a repository at its Git host may read it, a message of several people,
+  or of nobody known, gets no wiki.
+- When the service does not answer within three seconds, the chat begins without it.
+
+## In other AI tools
+
+Whoever [connected an AI tool](../specs/mcp.md) to Nexgile finds the wikis there too: the tool
+[`read_repository_wiki`](../specs/mcp.md#read_repository_wiki) lists the wikis that this person may read, gives a page with the lines behind each
+sentence and its address, and finds words. An API token needs the scopes `specs:read` and `wiki:read` for it.
+
 ## Settings beside the code
 
 A file `.nexgile/wiki.yaml` in the repository wins over the settings on the page. Everything in it can be left out:
@@ -148,6 +168,7 @@ Everything is in `apps/platform-api/src/wiki`; the routes and their shapes are i
 | `prompts.ts`, `write-page.ts`, `text.ts` | the questions, the check of an answer, and the text of a page as blocks |
 | `run.ts`, `jobs.ts`, `pushes.ts` | a run, what begins one, and what a Git host tells |
 | `edit.ts`, `views.ts`, `handlers.ts` | what a person does, and what they see |
+| `for-agents.ts`, `runner-routes.ts` | what a chat of a workspace gets; the words around it are in `packages/shared/src/repository-wiki`, the chat's side in `packages/server-core/src/sessions/session-manager/repository-wiki.ts` |
 | `markdown.ts`, `pull-request.ts` | the files for the repository |
 
 The code of a repository is never kept: beside a sentence stands the path, the numbers of the lines and a fingerprint of their words.

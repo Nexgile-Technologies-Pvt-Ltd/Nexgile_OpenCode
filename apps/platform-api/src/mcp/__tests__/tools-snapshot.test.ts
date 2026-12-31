@@ -46,6 +46,8 @@ async function listedTools(turn = true, clientId?: string, testTurn = false, pro
     ...(programTurn ? { programTurn: { orgId: 'o', projectId: 'p', programId: 'l', sessionId: 's' } } : {}),
     // STU-3: the token of an answer of Studio's assistant
     ...(studioTurn ? { studioTurn: { orgId: 'o', projectId: 'p', chatId: 'c', messageId: 'm', userId: 'u' } } : {}),
+    // WIS-3: somebody else's tool, in an organisation with the wikis (route.ts asks `hasWikis`)
+    ...(!turn && !clientId && !testTurn && !programTurn && !studioTurn ? { hasWikis: true } : {}),
   }
   // GRN-2: the Questions card is listed while its kill switch is on
   registerSpecsMcpTools(server, { app: { flags: { isEnabled: () => true } } } as unknown as McpToolDeps, ctx)
