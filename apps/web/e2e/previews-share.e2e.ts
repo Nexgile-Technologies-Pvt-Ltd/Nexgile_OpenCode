@@ -20,6 +20,7 @@ import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { allowClipboard } from './support/clipboard.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { gotoReady } from './support/load.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
@@ -391,7 +392,7 @@ test.describe('Settings, Previews', () => {
     await page.unrouteAll({ behavior: 'wait' })
     await page.addInitScript(({ path, answer }) => {
       const ask = window.fetch
-      window.fetch = async (input, init) => (new URL(input instanceof Request ? input.url : String(input), location.href).pathname === path ? Response.json(answer) : ask(input, init))
+      window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => (new URL(input instanceof Request ? input.url : String(input), location.href).pathname === path ? Response.json(answer) : ask(input, init))) as typeof fetch
       const look = (): void => {
         if (document.querySelectorAll('main tbody tr').length === answer.previews.length) (window as { __rowsAt?: number }).__rowsAt = performance.now()
         else requestAnimationFrame(look)
@@ -402,8 +403,7 @@ test.describe('Settings, Previews', () => {
       const taken: number[] = []
       for (let i = 0; i < 20; i++) {
         await page.goto('about:blank')
-        await page.goto(settingsPage(org), { waitUntil: 'commit' })
-        await expect(rows(page)).toHaveCount(ORG_PREVIEWS_PAGE)
+        await gotoReady(page, settingsPage(org), () => expect(rows(page)).toHaveCount(ORG_PREVIEWS_PAGE))
         taken.push(await page.evaluate(() => (window as { __rowsAt?: number }).__rowsAt!))
       }
       return taken
