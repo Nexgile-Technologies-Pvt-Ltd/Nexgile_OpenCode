@@ -13,6 +13,7 @@ import { DEV_DOCUSIGN, docusignUser } from './fake-apps/docusign.ts'
 import { DEV_DYNAMICS } from './fake-apps/dynamics.ts'
 import { DEV_GOOGLE_MAPS, googleMapsKey } from './fake-apps/google-maps.ts'
 import { instantlyKey } from './fake-apps/instantly.ts'
+import { DEV_N8N, n8nKey, n8nPassphrase } from './fake-apps/n8n.ts'
 import { DEV_SALESFORCE } from './fake-apps/salesforce.ts'
 import { DEV_SAP } from './fake-apps/sap.ts'
 import { DEV_SUCCESSFACTORS } from './fake-apps/successfactors.ts'
@@ -49,6 +50,7 @@ const APPS: Record<TrialApp, MadeUpApp> = {
   trello: { settings: { sign_in: 'key', fields: { api_key: DEV_TRELLO.key } }, secret: trelloToken('olivia') },
   instantly: { settings: { sign_in: 'key' }, secret: instantlyKey('fabrikam') },
   instagram: agreed(DEV_INSTAGRAM.clientId, DEV_INSTAGRAM.clientSecret),
+  n8n: { settings: { sign_in: 'key', fields: { host: DEV_N8N.host } }, secret: JSON.stringify({ key: n8nKey(), signing_key: n8nPassphrase() }) },
   linkedin: agreed(DEV_LINKEDIN.clientId, DEV_LINKEDIN.clientSecret),
   x: agreed(DEV_X.clientId, DEV_X.clientSecret),
   youtube: { service: 'google', ...agreed(DEV_GOOGLE.client.clientId, DEV_GOOGLE.client.clientSecret) },

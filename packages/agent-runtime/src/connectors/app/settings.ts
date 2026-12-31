@@ -162,9 +162,11 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
     if (typeof as !== 'object') return as
     if ('basic' in as) return { basic: { user: filledLine(as.basic, { settings: fields }) } }
     if ('path' in as) return as
-    if (as.with === undefined && as.in_address === undefined) return { header: as.header }
+    if (as.with === undefined && as.in_address === undefined && as.signs === undefined) return { header: as.header }
     const [before, after] = (as.with ?? '${key}').split('${key}').map((part) => filledLine(part, { settings: fields })) as [string, string]
-    return { header: as.header, around: [before, after], ...(as.in_address && { in_address: { name: as.in_address.name, below: as.in_address.at.map((one) => at(app.addresses[one]!).replace(/\/+$/, '')) } }) }
+    // one that stands on a setting which nobody has filled in is not there
+    const below = (names: readonly string[]): string[] => names.flatMap((one) => (Object.hasOwn(app.addresses, one) ? [at(app.addresses[one]!).replace(/\/+$/, '')] : []))
+    return { header: as.header, around: [before, after], ...(as.in_address && { in_address: { name: as.in_address.name, below: below(as.in_address.at) } }), ...(as.signs && { signs: { below: below(as.signs.at) } }) }
   }
   if ('program' in signIn) {
     const { token_url, client_in, scope: given, asks_rights, audience, in_header, extra = {} } = app.sign_in.program!

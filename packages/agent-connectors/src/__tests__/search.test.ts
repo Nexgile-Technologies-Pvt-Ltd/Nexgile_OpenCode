@@ -82,6 +82,10 @@ test('over all systems, a task in the words of an office finds an action that do
     ['wer hat uns heute erwähnt', ['x/read-mentions']], ['how did our post do', ['x/read-numbers-of-post', 'instagram/read-numbers']], ['answer a tweet', ['x/write-post']], ['Direktnachricht auf Twitter schreiben', ['x/write-message']],
     ['put a film on YouTube', ['youtube/upload-video']], ['Video auf YouTube hochladen', ['youtube/upload-video']], ['make a video public', ['youtube/change-video']], ['Video veröffentlichen', ['youtube/change-video']], ['transcript of a video', ['youtube/read-captions']],
     ['was wird im Video gesagt', ['youtube/read-captions']], ['what do people say below the video', ['youtube/read-comments']], ['wie liefen unsere Videos', ['youtube/read-numbers']], ['remove an insulting comment', ['youtube/hide-comment']], ['how many subscribers do we have', ['youtube/read-channel']],
+    // automation
+    ['run an automation', ['n8n/start-workflow']], ['einen Workflow in n8n starten', ['n8n/start-workflow']], ['hand it over to n8n', ['n8n/start-workflow']], ['is the automation done', ['n8n/read-run']], ['auf das Ende eines Workflows warten', ['n8n/read-run']],
+    ['which workflows failed today', ['n8n/list-runs']], ['fehlgeschlagene Läufe', ['n8n/list-runs']], ['which automations are there', ['n8n/list-workflows']], ['welche Automatisierungen gibt es', ['n8n/list-workflows']],
+    ['what does this automation do', ['n8n/read-workflow']], ['switch an automation off', ['n8n/turn-off']], ['Automatisierung einschalten', ['n8n/turn-on']],
     // research
     ['find papers about agents', ['arxiv/find-papers']], ['wissenschaftliche Artikel suchen', ['arxiv/find-papers']], ['read a paper as text', ['arxiv/read-paper']], ['was ist neu auf arXiv', ['arxiv/newest-papers']], ['newest papers in a subject', ['arxiv/newest-papers']],
     ['who wrote this paper', ['arxiv/read-paper-facts']], ['Fachgebiete von arXiv', ['arxiv/list-subjects']], ['top stories on Hacker News', ['hacker-news/top-stories']], ['Kommentare auf Hacker News lesen', ['hacker-news/read-story']],

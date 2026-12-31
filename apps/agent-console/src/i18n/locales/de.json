@@ -15997,6 +15997,7 @@
   "runs.problem.sign_in_not_possible": "Die Anmeldung am System war nicht möglich.",
   "runs.problem.site_not_allowed": "Der Bereich erlaubt diese Website nicht.",
   "runs.problem.stands_outside": "Das Unternehmen hat die Dokumente dieser Wissensbasis in einem anderen System.",
+  "runs.problem.still_at_work": "Die Arbeit dort war nicht rechtzeitig fertig.",
   "runs.problem.stopped": "Ein Stopp gilt dafür.",
   "runs.problem.system_away": "Das System war weg.",
   "runs.problem.taken_out": "Jemand hat das Dokument herausgenommen, bevor es zu finden war.",

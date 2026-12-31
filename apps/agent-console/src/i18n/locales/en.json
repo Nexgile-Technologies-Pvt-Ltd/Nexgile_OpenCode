@@ -15997,6 +15997,7 @@
   "runs.problem.sign_in_not_possible": "The sign-in at the system was not possible.",
   "runs.problem.site_not_allowed": "The area does not allow this website.",
   "runs.problem.stands_outside": "The company keeps the documents of this knowledge base in another system.",
+  "runs.problem.still_at_work": "The work over there was not finished in time.",
   "runs.problem.stopped": "A stop covers it.",
   "runs.problem.system_away": "The system was away.",
   "runs.problem.taken_out": "Somebody took the document out before anybody could find it.",

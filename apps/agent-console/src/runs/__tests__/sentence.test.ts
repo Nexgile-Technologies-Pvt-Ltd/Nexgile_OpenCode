@@ -458,7 +458,7 @@ describe('every event has a sentence in every language', () => {
     const ofSystems = [
       'answer_invalid', 'bad_answer', 'bad_connection', 'bad_operation', 'bad_secret', 'day_used_up', 'error_in_answer', 'expression',
       'items_failed', 'no_connection', 'no_secret', 'not_found', 'overdue', 'person_needed', 'read_only', 'redirected',
-      'right_missing', 'server_refused', 'sign_in_not_possible', 'site_not_allowed', 'too_large', 'value_not_allowed', 'version_changed',
+      'right_missing', 'server_refused', 'sign_in_not_possible', 'site_not_allowed', 'still_at_work', 'too_large', 'value_not_allowed', 'version_changed',
     ]
     // what a knowledge base says to a step that brings it a document
     const ofBases = ['bad_key', 'base_deleted', 'base_not_open', 'kept_of_a_person', 'not_in_time', 'not_its_document', 'person_not_allowed', 'refused_by_owner', 'stands_outside', 'taken_out', 'unreadable']

@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { isUtf8 } from 'node:buffer'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { listIn, nextPage, valueAt, withPage, withSettings } from '@nexgile/agent-connectors/calls'
@@ -15,6 +15,7 @@ import { fieldNameOf } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type ActionExample, type AppAnswer, type AppDescription, type ExchangeExample, type Examples, type FileExample, isList, type Meaning, type Place, type SentExample, stepsOf } from '@nexgile/agent-connectors/schema'
 import { asSent, attemptOf, bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
+import { signsAt } from '@nexgile/agent-connectors/settings'
 import { sentData } from '@nexgile/agent-spec/schema'
 import { type AppConnector, type AppConnectorOptions, createAppConnector } from '../index.ts'
 import { NOBODY } from '../connector.ts'
@@ -27,6 +28,12 @@ import { NO_PAUSES } from '../../http/__tests__/paces-world.ts'
 import { selfSignedClient } from '../../../../../../infra/dev/certificates.ts'
 
 const SECRET = 'made-up-key-0123456789'
+/** What signs the start of something, for a system where it is another word. */
+const SIGNS = 'made-up words that both sides know'
+const isSignedWith = (words: string, authorization: string): boolean => {
+  const [, head, body, signature] = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(authorization) ?? []
+  return signature !== undefined && createHmac('sha256', words).update(`${head}.${body}`).digest('base64url') === signature
+}
 const KEY = 'run-1/make-1'
 const RUN = { key: KEY, uuid: uuidOf(KEY), uuid4: uuidOf(KEY, 4), attempt: attemptOf(1, '2027-03-30T10:00:00.123Z'), version: '"v-1"', since: '2027-03-30T10:00:00Z', until: '2027-03-30T11:00:00Z' }
 /** A second after the end of the time that a start asks for. A function that counts back from now asks for the same each time. */
@@ -157,6 +164,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const forPerson = typeof way === 'object' && 'person' in way ? 'person-1' : null
   /** `/bot<key>` for a system that finds the key in the address. */
   const { as } = app.sign_in.key ?? {}
+  /** Those that take a signature with other words. */
+  const signed = signsAt(app)
   const keyInPath = typeof as === 'object' && 'path' in as ? `${as.path}${SECRET}` : ''
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}${name === 'api' ? keyInPath : ''}`]))
@@ -173,7 +182,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
     const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : signed.length > 0 ? JSON.stringify({ key: SECRET, signing_key: SIGNS }) : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
@@ -183,7 +192,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const askOf = async (connector: AppConnector, id: string, call: ToolCall): Promise<ToolOutcome> => {
     const outcome = await (app.actions[id]!.changes ? connector.write(call) : connector.read(call))
     // whatever it is, nobody gets to read the secret in it
-    for (const secret of [...(way === 'none' ? [] : [SECRET]), TOKEN, '9876-made-up']) expect(JSON.stringify(outcome)).not.toContain(secret)
+    for (const secret of [...(way === 'none' ? [] : [SECRET]), ...(signed.length > 0 ? [SIGNS] : []), TOKEN, '9876-made-up']) expect(JSON.stringify(outcome)).not.toContain(secret)
     return outcome
   }
 
@@ -314,6 +323,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           // the files of a system can lie at the host of an interface that wants a token of its own
           const isOwn = Object.entries(app.own_tokens ?? {}).some(([at, { rights_begin: begin }]) => path.startsWith(`${addresses[at]!}/`) && rightsFor(action, one.input as JsonObject).some((right) => right.startsWith(begin)))
           const isStore = !isOwn && (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
+          // the start of a workflow has a signature, and never the key
+          if (signed.some((at) => path.startsWith(`${addresses[at]!}/`))) {
+            expect({ path, isSigned: isSignedWith(SIGNS, String(headers.authorization)), hasKey: JSON.stringify([headers, query, body]).includes(SECRET) || JSON.stringify([headers, query, body]).includes(SIGNS) }).toEqual({ path, isSigned: true, hasKey: false })
+            continue
+          }
           expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) || query.some(([, value]) => value === SECRET) || (app.soap !== undefined && body?.includes(`>${SECRET}</${app.soap.session[1]}>`) === true) }).toEqual({ path, isSignedIn: !isStore && way !== 'none' })
           if (way === 'none') expect(Object.keys(headers).filter((name) => /auth|token|key|cookie/i.test(name))).toEqual([])
         }
@@ -594,7 +608,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           const own = exampleOf(action, examples.actions[id]![0]!, { ...RUN, key, uuid: uuidOf(key), uuid4: uuidOf(key, 4), attempt })
           const { connector, seen } = connect(playing(action, own))
           await askOf(connector, id, call({ key: call().key === null ? null : key, attemptId: attempt }))
-          const sent = requests(seen).map(({ method, path, query, body, headers }) => JSON.stringify([method, path, query, body, Object.entries(headers).filter(([name]) => !['host', 'connection', 'content-length'].includes(name))]))
+          const sent = requests(seen).map(({ method, path, query, body, headers }) => JSON.stringify([method, path, query, body, Object.entries(headers).filter(([name]) => !['host', 'connection', 'content-length'].includes(name)).map(([name, value]) => (name === 'authorization' && signed.length > 0 && isSignedWith(SIGNS, String(value)) ? [name, 'signed, for this moment'] : [name, value]))]))
           // what is read at the same time gets there in any order
           const [reads, changes] = [true, false].map((isRead) => sent.filter((one) => one.startsWith('["GET"') === isRead)) as [string[], string[]]
           return [...reads.toSorted(), ...changes].join('\n')

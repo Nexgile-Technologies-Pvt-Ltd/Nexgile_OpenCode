@@ -299,6 +299,8 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   ] as const).map(([code, means, status, said, subcode, message]) => ({ entry: `codes.${code}`, status, body: { error: { message, type: 'OAuthException', code: said, ...(subcode !== undefined && { error_subcode: subcode }), fbtrace_id: 'A-made-up' } }, means })).concat([
     { entry: 'not a professional account', status: 400, body: { error: { message: '(#10) The Instagram account is not a professional account.', type: 'OAuthException', code: 10, fbtrace_id: 'A-made-up' } }, means: 'server_refused' } as never,
   ]),
+  // https://docs.n8n.io/connect/n8n-api/build-and-run/workflows#publish-a-workflow: "then `reason` is `review_required` and `versionId` is present"
+  n8n: [{ entry: 'codes.review_required', status: 409, body: { message: 'This version needs a review before it can be published.', reason: 'review_required', versionId: 'e4c4c91a-76d7-4e8a-a15e-02e7822e44c5' }, means: 'server_refused' }],
   // https://developer.instantly.ai/api-reference/campaign/create-campaign: a field that is wrong or does not exist
   instantly: [{ entry: 'codes.FST_ERR_VALIDATION', status: 400, body: { statusCode: 400, code: 'FST_ERR_VALIDATION', error: 'Bad Request', message: 'body/name must NOT have fewer than 1 characters' }, means: 'server_refused' }],
   // https://docs.apollo.io/reference/error-codes, /reference/status-codes, and the examples on the pages of contacts, deals and conversations for what has no code yet
