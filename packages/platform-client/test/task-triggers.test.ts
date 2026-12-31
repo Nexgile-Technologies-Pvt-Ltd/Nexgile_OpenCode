@@ -1,7 +1,7 @@
 /** AUT-2: the one list of triggers of Specs and Cowork, and what a task may be asked to listen to. */
 import { describe, expect, test } from 'bun:test'
 import {
-  AutomationTrigger, COWORK_ONLY_TRIGGER_TYPES, LEFT_OUT, TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TRIGGER_CATALOGUE, TRIGGER_GROUPS, TRIGGER_SYSTEMS, TRIGGER_TYPES, TaskTrigger, triggerFields, triggersInGroup,
+  AutomationTrigger, isRepositoryEventType, COWORK_ONLY_TRIGGER_TYPES, LEFT_OUT, TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TRIGGER_CATALOGUE, TRIGGER_GROUPS, TRIGGER_SYSTEMS, TRIGGER_TYPES, TaskTrigger, triggerFields, triggersInGroup,
   triggersOf, type TriggerType,
 } from '../src/index.ts'
 
@@ -18,7 +18,7 @@ const LEAST: Record<string, Record<string, unknown>> = {
   chat_message: { words: ['error'] }, chat_marked: { marks: ['bug'] },
 }
 const least = (type: string) => {
-  const place = type === 'code_push' ? { repositoryId: PROJECT } : type.startsWith('ticket_') ? { trackerId: PROJECT } : type.startsWith('chat_') ? { roomId: PROJECT } : { projectId: PROJECT }
+  const place = isRepositoryEventType(type) ? { repositoryId: PROJECT, filters: [], requireWriteAccess: true } : type === 'code_push' ? { repositoryId: PROJECT } : type.startsWith('ticket_') ? { trackerId: PROJECT } : type.startsWith('chat_') ? { roomId: PROJECT } : { projectId: PROJECT }
   return { type, ...place, ...LEAST[type] }
 }
 
@@ -58,7 +58,7 @@ describe('the catalogue', () => {
       kinds: ['requirements'], quietMinutes: 30, specId: PROJECT, labels: ['error'], phaseId: PROJECT, itemTypes: ['bug'], to: ['ready'], from: ['backlog'], themeId: PROJECT, failedOnly: true,
       phases: ['requirements'], branches: ['main'], releaseBranches: { ofReleases: false, patterns: ['release/*'] }, linkedFilesOnly: true, tools: ['grafana'], severities: ['critical'], services: ['checkout'],
       environments: ['production'], words: ['checkout'], onlyNew: true, types: ['Bug'], people: ['Mia Member'],
-      marks: ['bug'], programs: true, replies: true,
+      marks: ['bug'], programs: true, replies: true, filters: [{ field: 'author', op: 'equals', value: 'mia' }], requireWriteAccess: false,
     }
     for (const type of TASK_TRIGGER_TYPES) {
       for (const filter of TRIGGER_CATALOGUE[type].filters) {

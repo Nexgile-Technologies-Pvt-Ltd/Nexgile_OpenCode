@@ -4,13 +4,13 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TRIGGER_CATALOGUE, type TaskTriggerChoice, type TaskTriggerChoiceOf, type TaskTriggerChoices, type TaskTriggerOffers, type TrackerConnectionKind, type TriggerSystem,
+  hasEvent, TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TRIGGER_CATALOGUE, type TaskTriggerChoice, type TaskTriggerChoiceOf, type TaskTriggerChoices, type TaskTriggerOffers, type TrackerConnectionKind, type TriggerSystem,
 } from '@nexgile/platform-client'
 import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { listRepositories } from '../../modules/git/github/store.ts'
 import { mayCreateProjects, mayManageGit, wholeProjectCondition } from '../../specs/authz.ts'
-import { type Access, SYSTEM_OF_TRACKER, systemOfChat, systemOfHost } from './access.ts'
+import { type Access, placeOf, SYSTEM_OF_TRACKER, systemOfChat, systemOfHost } from './access.ts'
 
 const L = TASK_TRIGGER_LIMITS
 /** The newest tickets of a tracker, in which its labels and people are looked for. */
@@ -41,27 +41,31 @@ export async function offersFor(tx: OrgTx, access: Access): Promise<TaskTriggerO
     : [{ projects: false, alarms: false, tools: null, trackers: null }]
   const mayRepositories = memberAllows(who, 'repo.list')
   const hosts = mayRepositories
-    ? await tx.named('cowork.trigger_hosts')<{ provider: string }>`
-        select distinct r.provider from repositories r join git_installations g on g.org_id = r.org_id and g.id = r.installation_id and g.removed_at is null and g.suspended_at is null
+    ? await tx.named('cowork.trigger_hosts')<{ provider: string; server: string | null }>`
+        select distinct r.provider, c.host as server from repositories r join git_installations g on g.org_id = r.org_id and g.id = r.installation_id and g.removed_at is null and g.suspended_at is null
+          left join git_token_credentials c on c.org_id = r.org_id and c.installation_id = r.installation_id
         where r.org_id = ${tx.orgId} and r.removed_at is null and r.provider <> 'import'`
     : []
+  const places = [...new Set(hosts.map((h) => placeOf(h.provider, h.server)).filter((place) => place !== null))]
   const makesProjects = mayCreateProjects(who)
   const chats = await chatsFor(tx, access)
   const systems = {
-    code: hosts.flatMap((h) => systemOfHost(h.provider) ?? []),
+    code: [...new Set(hosts.flatMap((h) => systemOfHost(h.provider) ?? []))],
     tickets: [...new Set((there!.trackers ?? []).flatMap((kind): TriggerSystem[] => (kind in SYSTEM_OF_TRACKER ? [SYSTEM_OF_TRACKER[kind as TrackerConnectionKind]] : [])))],
     alarms: (there!.tools ?? []).flatMap((tool) => TRIGGER_CATALOGUE.alarm.systems.find((system) => system === tool) ?? []),
   }
   const triggers = TASK_TRIGGER_TYPES.flatMap((type) => {
-    const { group } = TRIGGER_CATALOGUE[type]
+    const { group, systems: having } = TRIGGER_CATALOGUE[type]
     if (type === 'chat_message' || type === 'chat_marked') return chats === null ? [] : [chatOffer(type, chats, memberAllows(who, 'knowledge.connect'))]
-    if ((type !== 'code_push' && !specsOn) || !access.isOn(type)) return []
-    const connected = group === 'code' ? systems.code : group === 'tickets' ? systems.tickets : group === 'alarms' ? systems.alarms : []
+    if ((group !== 'code' && !specsOn) || !access.isOn(type)) return []
+    // a host that has no such event is not connected for it
+    const code = having.filter((system) => systems.code.includes(system) && places.some((place) => place.startsWith(system) && hasEvent(place, type)))
+    const connected = group === 'code' ? code : group === 'tickets' ? systems.tickets : group === 'alarms' ? systems.alarms : []
     const isReady = group === 'code' ? connected.length > 0 : group === 'tickets' ? connected.length > 0 : group === 'alarms' ? there!.alarms : there!.projects
     const mayConnect = group === 'code' ? mayManageGit(who) : there!.projects || makesProjects
     return [{ type, state: isReady ? ('ready' as const) : mayConnect ? ('connect' as const) : ('ask' as const), connected }]
   })
-  return { triggers, left: TASK_TRIGGER_TYPES.length - triggers.length }
+  return { triggers, left: TASK_TRIGGER_TYPES.length - triggers.length, places }
 }
 
 interface Chat {
@@ -90,15 +94,21 @@ const named = (name: string, more: string | null = null, system: TriggerSystem |
 const NEEDS_PROJECT: ReadonlySet<TaskTriggerChoiceOf> = new Set(['specs', 'phases', 'labels', 'themes', 'severities', 'services', 'environments'])
 const NEEDS_TRACKER: ReadonlySet<TaskTriggerChoiceOf> = new Set(['ticket_labels', 'ticket_statuses', 'ticket_types', 'ticket_people'])
 
-export async function choicesFor(tx: OrgTx, access: Access, { of, in: at, q }: { of: Exclude<TaskTriggerChoiceOf, 'chat_rooms' | 'chat_rooms_marks'>; in?: string | undefined; q?: string | undefined }): Promise<TaskTriggerChoices> {
+export async function choicesFor(tx: OrgTx, access: Access, { of, in: at, q, system }: { of: Exclude<TaskTriggerChoiceOf, 'chat_rooms' | 'chat_rooms_marks'>; in?: string | undefined; q?: string | undefined; system?: TriggerSystem | undefined }): Promise<TaskTriggerChoices> {
   const who = await personOf(access)
   const limit = L.choices + 1
   const answer = (rows: readonly TaskTriggerChoice[]): TaskTriggerChoices => ({ choices: rows.slice(0, L.choices), more: rows.length > L.choices })
   const pattern = like(q)
   if (of === 'repositories') {
     if (!memberAllows(who, 'repo.list')) return answer([])
-    const rows = await listRepositories(tx, { limit: L.choices, ...(q ? { query: q } : {}) })
-    return answer(rows.flatMap((r) => (systemOfHost(r.provider) ? [{ value: r.id, name: r.fullName.slice(0, 300), more: r.defaultBranch, system: systemOfHost(r.provider) }] : [])))
+    const rows = await listRepositories(tx, { limit: L.choices, ...(q ? { query: q } : {}), ...(system ? { provider: system } : {}) })
+    const servers = new Map((await tx.named('cowork.trigger_servers')<{ id: string; host: string }>`select installation_id as id, host from git_token_credentials where org_id = ${tx.orgId}`).map((c) => [c.id, c.host]))
+    return answer(
+      rows.flatMap((r) => {
+        const place = placeOf(r.provider, servers.get(r.installationId) ?? null)
+        return place ? [{ value: r.id, name: r.fullName.slice(0, 300), more: r.defaultBranch, system: systemOfHost(r.provider), place }] : []
+      }),
+    )
   }
   if (await access.specsOff()) return answer([])
   if (of === 'projects' || of === 'alarms') {

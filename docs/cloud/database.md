@@ -2659,6 +2659,9 @@ The base tables:
 - `0757_studio_cases_of_branches.sql` (BLD-9, [one branch into another](../agents/bring-into.md)) says of each test set, test case and marked case of a step where it began: `made_in` on `studio_test_sets`, `studio_test_cases`
   and `studio_class_cases` is the branch in which somebody added it, `decided_in` and `marked_in` the one in which somebody decided about it or marked it (null: this one), and `first_id` the number of the first one of its
   copies. With the time beside it, Studio knows whether another branch has seen it. Expand only: a null in every row of before.
+- `0758_cowork_repository_looks.sql` (AUT-3, [events of a Git host](start-a-task.md#events-of-a-git-host)) adds `cowork_repository_looks` on the tenant convention with
+  `guest_limit`: one row for each part of a repository that a task of Cowork listens to, with when it was looked at, what the next look compares with, and why a look failed. It goes
+  with its repository. `cowork_tasks.enabled_at` says when a task was switched on again last. Expand only: a new table, and a column that may be empty.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

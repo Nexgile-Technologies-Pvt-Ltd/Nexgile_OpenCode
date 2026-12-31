@@ -9,10 +9,10 @@ const at = (after: Row | null, key: string) => (after ? (after[key] as string) :
 
 export const COWORK_TABLE_FILES: Record<string, TableFile> = {
   cowork_tasks: {
-    columns: ['org_id', 'workspace_id', 'task_id', 'name', 'project_id', 'project_slug', 'project_name', 'enabled', 'runs', 'uses', 'last_number', 'last_message_at', 'full_by', 'full_at', 'full_until', 'full_waits',
+    columns: ['org_id', 'workspace_id', 'task_id', 'name', 'project_id', 'project_slug', 'project_name', 'enabled', 'enabled_at', 'runs', 'uses', 'last_number', 'last_message_at', 'full_by', 'full_at', 'full_until', 'full_waits',
       'full_skips', 'limit_skipped', 'limit_by', 'limit_told_at', 'gone_at', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_cowork_tasks')<Row>`
-      select org_id, workspace_id, task_id, name, project_id, project_slug, project_name, enabled, runs, uses, last_number, last_message_at, full_by, full_at, full_until, full_waits, full_skips,
+      select org_id, workspace_id, task_id, name, project_id, project_slug, project_name, enabled, enabled_at, runs, uses, last_number, last_message_at, full_by, full_at, full_until, full_waits, full_skips,
         limit_skipped, limit_by, limit_told_at, gone_at, created_at, updated_at
       from cowork_tasks where org_id = ${tx.orgId} and (${at(after, 'workspace_id')}::uuid is null or (workspace_id, task_id) > (${at(after, 'workspace_id')}::uuid, ${at(after, 'task_id')}::text))
       order by workspace_id, task_id limit ${limit}`,

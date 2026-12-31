@@ -722,6 +722,8 @@ export interface RunScheduledTaskResult {
   continued?: true
   /** The same start had its run already */
   repeated?: true
+  /** AUT-3: the same event of GitHub starts the task on its other way at this moment: ask again */
+  underWay?: true
 }
 
 /**

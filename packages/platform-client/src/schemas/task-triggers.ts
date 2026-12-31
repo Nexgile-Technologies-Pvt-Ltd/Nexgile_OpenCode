@@ -18,6 +18,9 @@
 import { z } from 'zod'
 import { AutomationTrigger, AUTOMATION_LIMITS } from '../automations.ts'
 import { defineRoute } from '../define.ts'
+import {
+  filterProblem, GIT_PLACES, isRepositoryEventType, REPOSITORY_EVENT_FIELDS, REPOSITORY_EVENT_TYPES, REPOSITORY_FILTER_OPS, REPOSITORY_FILTERS_MAX, type RepositoryEventType,
+} from '../repository-events.ts'
 import { TRIGGER_CATALOGUE, triggersOf, TRIGGER_SYSTEMS, type TriggerType } from '../trigger-catalogue.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { ALARM_TOOLS } from './specs-feedback-alarms.ts'
@@ -92,6 +95,19 @@ const ChatMarked = z.strictObject({
   marks: z.array(Mark).min(1).max(TASK_TRIGGER_LIMITS.values).refine((v) => new Set(v).size === v.length, { message: 'names one value twice' }),
   words: Words,
 })
+/** AUT-3: something happened in a repository. Every filter has to fit. `requireWriteAccess`: only what somebody did who may write to the repository. */
+const RepositoryFilterSchema = z.strictObject({
+  field: z.enum(REPOSITORY_EVENT_FIELDS),
+  op: z.enum(REPOSITORY_FILTER_OPS),
+  value: z.string().trim().min(1).max(500).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
+})
+const RepositoryTrigger = z.strictObject({
+  type: z.enum(REPOSITORY_EVENT_TYPES),
+  repositoryId: Id,
+  filters: z.array(RepositoryFilterSchema).max(REPOSITORY_FILTERS_MAX),
+  requireWriteAccess: z.boolean(),
+})
+type RepositoryTriggerFields = Omit<z.output<typeof RepositoryTrigger>, 'type'>
 
 /** In its project, with the settings that it has in Specs. */
 export type TaskTrigger =
@@ -105,6 +121,7 @@ export type TaskTrigger =
   | z.output<typeof TicketLabeled>
   | z.output<typeof TicketAssigned>
   | z.output<typeof TicketStatus>
+  | { [T in RepositoryEventType]: RepositoryTriggerFields & { type: T } }[RepositoryEventType]
 export type TaskTriggerType = TaskTrigger['type']
 export type TaskTriggerOf<T extends TaskTriggerType> = Extract<TaskTrigger, { type: T }>
 
@@ -118,13 +135,24 @@ const options = AutomationTrigger.options
   })
 type Union = z.ZodDiscriminatedUnion<[typeof AlarmTrigger, typeof TicketLabeled], 'type'>
 export const TaskTrigger = z
-  .discriminatedUnion('type', [...options, ChatMessage, ChatMarked, AlarmTrigger, TicketLabeled, TicketAssigned, TicketStatus] as unknown as Union['options'])
+  .discriminatedUnion('type', [...options, ChatMessage, ChatMarked, AlarmTrigger, TicketLabeled, TicketAssigned, TicketStatus, RepositoryTrigger] as unknown as Union['options'])
   .superRefine((trigger, ctx) => {
     const push = trigger as unknown as TaskTrigger
     if (push.type === 'code_push' && !push.projectId && (push.linkedFilesOnly || push.releaseBranches?.ofReleases)) {
       ctx.addIssue({ code: 'custom', path: ['projectId'], message: 'is needed: the linked files and the branches of releases are those of a project of Specs' })
     }
+    const event = trigger as unknown as TaskTrigger
+    if (isRepositoryTrigger(event)) {
+      for (const [i, filter] of event.filters.entries()) {
+        const problem = filterProblem(event.type, filter)
+        if (problem) ctx.addIssue({ code: 'custom', path: ['filters', i, problem], message: FILTER_PROBLEMS[problem] })
+      }
+    }
   }) as unknown as z.ZodType<TaskTrigger>
+
+const FILTER_PROBLEMS = { field: 'is no field of this event', op: 'is no way to compare this field', value: 'holds nothing that this field can have' } as const
+export type TaskRepositoryTrigger = TaskTriggerOf<RepositoryEventType>
+export const isRepositoryTrigger = (trigger: TaskTrigger): trigger is TaskRepositoryTrigger => isRepositoryEventType(trigger.type)
 
 /** A filter that matched, or did not: `found` is what the event had there. */
 export const TaskTriggerCheck = z.strictObject({
@@ -149,9 +177,24 @@ export const TaskTriggerSource = z.strictObject({
   /** The project of Specs, where that is not the source itself. */
   project: z.string().max(300).nullable(),
   system: z.enum(TRIGGER_SYSTEMS).nullable(),
+  /** AUT-3: of a repository, the product where it lies. */
+  place: z.enum(GIT_PLACES).optional(),
   about: z.record(z.string(), z.string().max(300)),
 })
 export type TaskTriggerSource = z.infer<typeof TaskTriggerSource>
+
+/**
+ * AUT-3: how the looks at a repository go. `problem`: the host refuses the connection (`about`: the right that it lacks, as the host calls it), does not show it the repository,
+ * does not answer, or asks for patience. `missed`: a time that no look covers: what happened then started nothing.
+ */
+export const TASK_TRIGGER_LOOK_PROBLEMS = ['refused', 'gone', 'away', 'limited'] as const
+export const TaskTriggerLook = z.strictObject({
+  at: Timestamp.nullable(),
+  problem: z.enum(TASK_TRIGGER_LOOK_PROBLEMS).nullable(),
+  about: z.string().max(100).nullable(),
+  missed: z.strictObject({ from: Timestamp, to: Timestamp }).nullable(),
+})
+export type TaskTriggerLook = z.infer<typeof TaskTriggerLook>
 
 export const ShownTaskTrigger = z.strictObject({
   id: Id,
@@ -161,6 +204,8 @@ export const ShownTaskTrigger = z.strictObject({
   enabled: z.boolean(),
   source: TaskTriggerSource.nullable(),
   problem: z.enum(TASK_TRIGGER_PROBLEMS).nullable(),
+  /** AUT-3: only of an event of a repository, once somebody looked. */
+  look: TaskTriggerLook.optional(),
   madeAt: Timestamp,
   madeBy: z.strictObject({ id: Id, name: z.string().max(300) }).nullable(),
   /** When it last started something. */
@@ -192,11 +237,12 @@ export const TaskTriggerOffer = z.strictObject({
   connected: z.array(z.enum(TRIGGER_SYSTEMS)).max(TRIGGER_SYSTEMS.length),
 })
 export type TaskTriggerOffer = z.infer<typeof TaskTriggerOffer>
-export const TaskTriggerOffers = z.strictObject({ triggers: z.array(TaskTriggerOffer).max(100), left: z.int().min(0) })
+/** `places`: where the repositories of the organisation lie; not every place has every event (`hasEvent`). */
+export const TaskTriggerOffers = z.strictObject({ triggers: z.array(TaskTriggerOffer).max(100), left: z.int().min(0), places: z.array(z.enum(GIT_PLACES)).max(GIT_PLACES.length) })
 export type TaskTriggerOffers = z.infer<typeof TaskTriggerOffers>
 
 /**
- * What can be chosen: a project of Specs (`projects`; `alarms`: those that take alarms), a repository, a tracker, a channel of a chat program in
+ * What can be chosen: a project of Specs (`projects`; `alarms`: those that take alarms), a repository (with `system`: of this host), a tracker, a channel of a chat program in
  * which the bot is and that the person reads there too (`chat_rooms`; `chat_rooms_marks`: of those that say who marks a message); and in the one that was chosen
  * (`in`) the specs, phases, labels and themes of a project, the labels, statuses, types and people of a tracker, and the severities, services
  * and environments that its alarms had.
@@ -215,9 +261,11 @@ export const TaskTriggerChoice = z.strictObject({
   /** Beside it: the project of a tracker, the default branch of a repository, the workspace of a channel. */
   more: z.string().max(300).nullable(),
   system: z.enum(TRIGGER_SYSTEMS).nullable(),
+  /** AUT-3: of a repository, the product where it lies. */
+  place: z.enum(GIT_PLACES).optional(),
 })
 export type TaskTriggerChoice = z.infer<typeof TaskTriggerChoice>
-export const TaskTriggerChoicesQuery = z.strictObject({ of: z.enum(TASK_TRIGGER_CHOICES), in: Id.optional(), q: z.string().trim().max(200).optional() })
+export const TaskTriggerChoicesQuery = z.strictObject({ of: z.enum(TASK_TRIGGER_CHOICES), in: Id.optional(), q: z.string().trim().max(200).optional(), system: z.enum(TRIGGER_SYSTEMS).optional() })
 export const TaskTriggerChoices = z.strictObject({ choices: z.array(TaskTriggerChoice).max(TASK_TRIGGER_LIMITS.choices), more: z.boolean() })
 export type TaskTriggerChoices = z.infer<typeof TaskTriggerChoices>
 
@@ -269,4 +317,4 @@ export function filtersOf(trigger: TaskTrigger): string[] {
   })
 }
 /** What it listens to: a project of Specs, a repository, a tracker or a channel. */
-export const sourceIdOf = (trigger: TaskTrigger): string => ('trackerId' in trigger ? trigger.trackerId : 'roomId' in trigger ? trigger.roomId : trigger.type === 'code_push' ? trigger.repositoryId : trigger.projectId)
+export const sourceIdOf = (trigger: TaskTrigger): string => ('trackerId' in trigger ? trigger.trackerId : 'roomId' in trigger ? trigger.roomId : 'repositoryId' in trigger ? trigger.repositoryId : trigger.projectId)

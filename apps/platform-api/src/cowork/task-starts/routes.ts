@@ -129,7 +129,7 @@ export function taskStartHandlers(deps: AppDeps): Pick<Handlers<typeof TASK_STAR
         return {
           task: taskJson(task),
           address: address && addressJson(address),
-          triggers: await shownTriggers(tx, env, userId, await triggersOfTask(tx, key)),
+          triggers: await shownTriggers(tx, env, userId, await triggersOfTask(tx, key), new Date(env.now())),
           waiting: count === 0 ? null : { count, reason: queue?.reason ?? 'waking', since: iso(queue?.since ?? task.lastMessageAt ?? new Date(env.now())), nextTryAt: queue && queue.tries > 0 && queue.nextAt ? iso(queue.nextAt) : null },
           skipped: task.limitSkipped,
           messages: messages.slice(0, TASK_START_LIMITS.contents).map(messageJson),

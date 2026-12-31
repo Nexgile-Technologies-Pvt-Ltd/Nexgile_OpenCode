@@ -27,7 +27,9 @@ import {
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
   TAKE_OVER_LIMITS,
+  REPOSITORY_FILTERS_MAX,
   TASK_START_LIMITS,
+  TASK_TRIGGER_LIMITS,
   AGENT_JOB_LIMITS,
   type AgentLimitName,
   AI_CONNECTIONS_PER_ORG,
@@ -299,6 +301,7 @@ import { READING_FILE_MAX_CHARS, READING_MAX_CHARS } from '../../apps/platform-a
 import { RULES_LIMITS as REVIEW_RULES_LIMITS } from '../../apps/platform-api/src/review/rules.ts'
 import { DESCRIBED_FROM_CHARS } from '../../apps/platform-api/src/knowledge/outline/outline.ts'
 import { OWNER_LOOK_UP_LIMITS } from '../../apps/platform-api/src/knowledge/owners/look-up.ts'
+import { LOOK_LIMITS as NEWS_LOOKS, NEWS_MAX } from '../../apps/platform-api/src/cowork/repository-news/shape.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
 import { SYNC_CONVERTING_MAX, SYNC_COPIES_PER_INSTANCE, SYNC_COPIES_PER_SOURCE, SYNC_ITEM_TRIES } from '../../apps/platform-api/src/knowledge/sync.ts'
 import { CHANGE_COMMENTS_MAX } from '../../apps/platform-api/src/specs/repo-sync/git-host.ts'
@@ -1367,6 +1370,23 @@ const taskStartLimits = (): Limit[] => [
   { what: 'How long a message waits for its workspace', key: 'message', limit: duration(TASK_START_LIMITS.waitingHours * 3600), window: '—', over: 'it starts nothing any more; the list of the task says so, and Start again works', owner: 'AUT-1' },
   { what: 'What the list of a task keeps', key: 'task', limit: `messages of ${num(TASK_START_LIMITS.days)} days, the contents of the last ${num(TASK_START_LIMITS.contents)}, and the last ${num(TASK_START_LIMITS.refused)} that were refused`, window: '—', over: 'the older ones are deleted', owner: 'AUT-1' },
   { what: 'Fields of a message that somebody chooses for a task', key: 'task', limit: `${num(TASK_START_LIMITS.fields)}, a name at most ${num(TASK_START_LIMITS.fieldName)} characters`, window: '—', over: '400 `validation_failed`', owner: 'AUT-1' },
+  {
+    what: 'Triggers of a task ([start a task from outside](start-a-task.md#triggers))',
+    key: 'task',
+    limit: `${num(TASK_TRIGGER_LIMITS.perTask)}; ${num(REPOSITORY_FILTERS_MAX)} filters for an event of a repository; ${num(TASK_TRIGGER_LIMITS.values)} values in one filter`,
+    window: 'at once',
+    over: '400 `validation_failed`, 422 `limit_reached`',
+    owner: 'AUT-2, AUT-3',
+  },
+  { what: 'Runs that the same ticket, document, pull request or work item starts of a task', key: 'task and thing', limit: num(TASK_TRIGGER_LIMITS.sameInAnHour), window: '1 hour', over: 'the list of the task says that it may be a loop', owner: 'AUT-2' },
+  {
+    what: 'Looks at a repository whose events start a task ([events of a Git host](start-a-task.md#events-of-a-git-host))',
+    key: 'repository',
+    limit: `1, that reaches back ${num(NEWS_LOOKS.days)} day at most and brings ${num(NEWS_MAX)} entries of a list at most`,
+    window: `${num(NEWS_LOOKS.quietMinutes)} minutes; ${num(NEWS_LOOKS.toldMinutes)} where the host's messages arrive`,
+    over: 'what was left out is one line in the list of the task',
+    owner: 'AUT-3',
+  },
   { what: 'Tasks of a workspace that the platform knows of', key: 'workspace', limit: num(TASK_START_LIMITS.tasks), window: 'at once', over: 'the others get no address', owner: 'AUT-1' },
 ]
 

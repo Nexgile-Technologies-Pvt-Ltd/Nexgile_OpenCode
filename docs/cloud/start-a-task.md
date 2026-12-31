@@ -136,6 +136,17 @@ starts it** when you make it.
 | **A ticket is assigned** | the same | to whom, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link` |
 | **A ticket changes its status** | the same | to which status, from which status, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `statusBefore` |
 | **Code is pushed** | GitHub, GitLab, Azure DevOps, Bitbucket | branches (`main`, `release/*`), branches of releases, only files that a document is linked to | `title`, `repository`, `branch`, `commit`, `before`, `files`, `host` |
+| **A pull request is opened** | GitHub, GitLab, Azure DevOps, Bitbucket | who, title, text, target branch, source branch, labels, draft; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `repository`, `host` |
+| **A pull request gets new commits** | GitHub, GitLab, Azure DevOps, Bitbucket | who, title, text, target branch, source branch, labels, draft; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `repository`, `host` |
+| **A pull request is merged** | GitHub, GitLab, Azure DevOps, Bitbucket | target branch, source branch, who, title, text, labels; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `repository`, `host` |
+| **A pull request becomes a draft** | GitHub, GitLab, Azure DevOps, Bitbucket | who, title, text, target branch, source branch, labels; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `repository`, `host` |
+| **Somebody reviews a pull request** | GitHub, GitLab, Azure DevOps, Bitbucket | result, who, text, title, target branch, source branch, labels; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `result`, `repository`, `host` |
+| **Somebody writes a comment** | GitHub, GitLab, Azure DevOps, Bitbucket | text, who, on a pull request or on an issue, title; only by people who may write | `title`, `number`, `author`, `text`, `on`, `link`, `repository`, `host` |
+| **Checks finish: a pipeline, a build, a workflow** | GitHub, GitLab, Azure DevOps, Bitbucket | result, branch, name, who; only by people who may write | `title`, `name`, `result`, `branch`, `commit`, `author`, `number`, `link`, `repository`, `host` |
+| **A release is published** | GitHub, GitLab | tag, title, text, who; only by people who may write | `title`, `tag`, `text`, `author`, `link`, `repository`, `host` |
+| **A deployment finishes** | GitHub, GitLab, Azure DevOps, Bitbucket Cloud | environment, result, branch, who; only by people who may write | `title`, `environment`, `result`, `branch`, `commit`, `author`, `link`, `repository`, `host` |
+| **An issue is opened** | GitHub, GitLab, Azure DevOps | who, title, text, labels; only by people who may write | `title`, `number`, `author`, `text`, `labels`, `link`, `repository`, `host` |
+| **An issue gets a label** | GitHub, GitLab, Azure DevOps | labels, who, title, text; only by people who may write | `title`, `number`, `author`, `text`, `labels`, `link`, `label`, `repository`, `host` |
 | **A document is created** | Specs | kinds of documents | `title`, `kind`, `document`, `project`, `link` |
 | **A document is edited** | Specs, when nobody wrote for some minutes | kinds of documents, after how many quiet minutes | `title`, `kind`, `document`, `project`, `link` |
 | **A knowledge file is added** | Specs | nothing | `title`, `file`, `project`, `link` |
@@ -195,6 +206,52 @@ only, because Teams tells a bot of the emoji on its own messages alone.
 - **What is kept.** Of a message that starts nothing: nothing. Of one that does: its text, who wrote it, the channel and a link, as with every message of a task.
 - **A task that writes into the channel to which it listens** does not start itself with what the bot of Nexgile writes. When it writes through another program, and you chose
   **Also messages of other programs**, it can: the [limits of the task](task-limits.md) end that, so leave this off in such a channel.
+
+### Events of a Git host
+
+A task can wait for what happens in a repository on GitHub, GitLab, Azure DevOps, Bitbucket Cloud and Bitbucket Data Center (AUT-3, #2350): **A pull request is opened**, for example, or
+**Checks finish**. The form asks for the host first, and then speaks as the host does: a merge request and a pipeline at GitLab, a work item and its tags at Azure DevOps, a
+build at Bitbucket. The run gets the same fields whatever the host is.
+
+| What | GitHub | GitLab | Azure DevOps | Bitbucket Cloud | Bitbucket Data Center |
+| --- | --- | --- | --- | --- | --- |
+| A pull request is opened, gets new commits, is merged, becomes a draft | yes | merge requests | yes | yes | yes |
+| A pull request is reviewed: approved, changes asked for, only commented | yes | yes | votes | yes | yes |
+| A comment is written | on pull requests and issues | on merge requests and issues | on pull requests | on pull requests | on pull requests |
+| Checks finish: passed, failed, stopped | workflows, checks, statuses of commits | pipelines | builds | statuses of commits | builds of commits |
+| A release is published | yes | yes | no, only tags | no, only tags | no, only tags |
+| A deployment finishes | with the permission [Deployments](github-app.md) | yes | environments of its pipelines | yes | no |
+| An issue is opened, or gets a label | yes | yes | work items and their tags | no: tickets of Jira | no: tickets of Jira |
+
+What a host does not have is grey in the form, with the reason. **Code is pushed** is a start of its own, on every host.
+
+- **Filters.** Up to ten rows of a field, a comparison and a value, such as **branch** is `main`, **text** contains `agent`, or **name of the check** starts with `test`. An event has to fit
+  all of them. **is one of** and **is not one of** take several values with commas between them. A regular expression has no look-behind and no references back, so that none of them can take long.
+- **Only by people who may write** is on until you switch it off. Then only somebody counts who may push to the repository, as the host says at that moment: at GitHub and Bitbucket
+  the right **Write**, at GitLab the role **Developer**. Azure DevOps, and Bitbucket Cloud where the token may not ask for the rights of others, tell nobody about somebody else: there the
+  person's own account has to be linked in Nexgile (**Account**, **Git accounts**). Whoever nobody can say it of does not count. A program does not count, and neither does the pull request of a
+  fork. **What came in** says so once an hour for each person who tried. Leave it on in a public repository: everybody can write a comment there, and the agent reads it.
+- **What our own agents do starts nothing:** pull requests and checks of branches that begin with `nexgile/`, and comments that Nexgile wrote.
+- **A command in a comment** (`/nexgile` and a task, [how](pull-request-commands.md)) is work by itself, and starts no task that waits for comments.
+
+**When it starts.** At once, where the host tells Nexgile that something happened, and otherwise with the next look at the repository, every 15 minutes. The host tells only what was chosen in its webhook:
+
+| Host | Chosen in the webhook, besides what its guide names |
+| --- | --- |
+| GitHub | Nothing to do for a new App. An App that was made before January 2027 also needs the events **Issues**, **Releases** and **Workflow runs** ([how](github-app.md)). |
+| [GitLab](gitlab.md#let-gitlab-tell-nexgile-what-happens) | **Comments**, **Work item events**, **Pipeline events**, **Deployment events**, **Releases events** |
+| [Azure DevOps](azure-devops.md#5-let-azure-devops-tell-nexgile-what-happens) | **Pull request commented on**. For builds, deployments and work items Azure DevOps does not say which repository they belong to: they come with the next look. |
+| [Bitbucket Cloud](bitbucket.md#let-bitbucket-tell-nexgile-what-happens) | **Approved**, **Changes Request created**, **Comment created**, **Build status created**, **Build status updated**. Deployments come with the next look. |
+| [Bitbucket Data Center](bitbucket-server.md) | **Approved**, **Changes requested**, **Comment added**. Builds come with the next look. |
+
+- **An event starts a task once,** also when the webhook and a look see it, and when a webhook tells it twice. Of several that a look finds, the one that happened first starts first.
+- **A task that already listens to GitHub** in its workspace ("Also run on a GitHub event", [scheduled tasks](scheduled-tasks.md)) goes on as before. When the same task has both starts, an event that both see
+  starts it once.
+- **When the host or Nexgile was away,** the next look finds what happened in the meantime, up to a day back. What is older starts nothing, and the trigger says from when to when nobody looked.
+- **What a list of a host cannot tell:** Bitbucket keeps only the last state of a check. Azure DevOps and Bitbucket Data Center have no list of all comments, so a look reads those of the 40 pull requests that
+  changed last. A pull request that became a draft and was ready again between two looks is not seen, and commits that came before the first look at a pull request belong to its opening.
+- **When the connection is refused, or the repository is gone,** the trigger says so and Nexgile looks once an hour. It goes on by itself once the host answers again.
+- **What it costs.** Each look asks the host a few questions with the connection of your organisation. When the host asks us to wait, the looks wait, and the trigger says so.
 
 ## What came in
 
@@ -327,5 +384,9 @@ words of a message.
   the activity of Specs, the pushes that the Git hosts send, the alarms of a project, the tickets that a tracker brings, and the channels of the chat programs. `packages/platform-client/src/trigger-catalogue.ts`
   is the one list of all triggers of both products. The jobs are `cowork.task_alarms`, `cowork.task_tickets`, `cowork.task_chats`, `cowork.task_push_files` and
   `cowork.task_edit`; a trigger that would have made a loop is counted as `looped` in `cowork_task_messages_total`.
-- **Another kind of start** (AUT-3) is another type in that list, or another `kind` in `cowork_task_starts`: it calls `addMessages` and `planStart` in one transaction
+- **Events of a Git host** come from looks alone (`apps/platform-api/src/cowork/repository-news/`): a webhook only says that it is time for one (`signals.ts`), so nothing that it holds has to be
+  trusted. A look (`cowork.repository_look`) asks the host for one part of a repository that somebody listens to, compares it with what `cowork_repository_looks` remembers, starts the tasks, and only then
+  remembers what it saw; a server that dies in between is followed by one that sees the same once more, and a key for each event keeps it to one run. `cowork.repository_look_sweep` finds, every minute, the
+  looks that are due. The log events begin with `repository_news.`; what a person without the right to write did is counted as `no_write_access`.
+- **Another kind of start** is another type in that list, or another `kind` in `cowork_task_starts`: it calls `addMessages` and `planStart` in one transaction
   (`apps/platform-api/src/cowork/task-starts/`), and gets the order, the waking, the list and the "once" from here.

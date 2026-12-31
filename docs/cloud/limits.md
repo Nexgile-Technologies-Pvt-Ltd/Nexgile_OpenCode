@@ -3300,6 +3300,9 @@ What one environment runs at once and how long a runner or a turn runs; [capacit
 | How long a message waits for its workspace | message | 1 day | — | it starts nothing any more; the list of the task says so, and Start again works | AUT-1 |
 | What the list of a task keeps | task | messages of 30 days, the contents of the last 10, and the last 20 that were refused | — | the older ones are deleted | AUT-1 |
 | Fields of a message that somebody chooses for a task | task | 100, a name at most 200 characters | — | 400 `validation_failed` | AUT-1 |
+| Triggers of a task ([start a task from outside](start-a-task.md#triggers)) | task | 10; 10 filters for an event of a repository; 20 values in one filter | at once | 400 `validation_failed`, 422 `limit_reached` | AUT-2, AUT-3 |
+| Runs that the same ticket, document, pull request or work item starts of a task | task and thing | 10 | 1 hour | the list of the task says that it may be a loop | AUT-2 |
+| Looks at a repository whose events start a task ([events of a Git host](start-a-task.md#events-of-a-git-host)) | repository | 1, that reaches back 1 day at most and brings 100 entries of a list at most | 15 minutes; 60 where the host's messages arrive | what was left out is one line in the list of the task | AUT-3 |
 | Tasks of a workspace that the platform knows of | workspace | 2,000 | at once | the others get no address | AUT-1 |
 
 ## Gateway

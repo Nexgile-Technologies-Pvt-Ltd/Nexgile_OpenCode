@@ -20,7 +20,7 @@ import type { JobContext } from '../../../jobs/registry.ts'
 import type { Logger } from '../../../observability/logger.ts'
 import type { GitServices } from '../index.ts'
 import { checkSignature } from './signature.ts'
-import { APP_EVENTS } from './permission-sets.ts'
+import { APP_EVENTS, OPTIONAL_EVENTS } from './permission-sets.ts'
 import {
   finishDelivery,
   installationForWebhook,
@@ -54,7 +54,7 @@ export const WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE = 3000
 export type WebhookLimit = (installationExternalId: string) => Promise<boolean>
 const DELIVERY_ID = /^[0-9A-Za-z_.:-]{1,100}$/
 const EVENT_NAME = /^[a-z][a-z0-9_]{0,63}$/
-const KNOWN_EVENTS = new Set<string>([...APP_EVENTS, 'installation', 'installation_repositories', 'installation_target', 'ping', 'meta', 'github_app_authorization'])
+const KNOWN_EVENTS = new Set<string>([...APP_EVENTS, ...OPTIONAL_EVENTS, 'installation', 'installation_repositories', 'installation_target', 'ping', 'meta', 'github_app_authorization'])
 
 /** The `event` label of `github_webhooks_total`: a known event name, else `other` (the header is not trusted). */
 export function eventLabel(event: string | null | undefined): string {

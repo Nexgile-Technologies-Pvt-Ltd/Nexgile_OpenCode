@@ -166,6 +166,7 @@ const HOLDS_NONE: Record<string, string> = {
   'which new lines of a branch are like public code, two lines of each of them, and what the organisation wants to happen then, and no knowledge file': `public_code_checks public_code_settings`,
   'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
     `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
+  'when a repository was looked at for the tasks that listen to it, and which commits and reviews of its open pull requests were there, by their ids': `cowork_repository_looks`,
   'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':
     `ticket_agent_projects ticket_agent_news ticket_agent_runs ticket_agent_comments`,
   'which chat programs an organisation connected, who writes to the bot there, and what the bot says about threads, without a file': `cowork_chat_programs cowork_chat_installs cowork_chat_rooms cowork_chat_accounts cowork_chat_conversations cowork_chat_events cowork_chat_messages`,

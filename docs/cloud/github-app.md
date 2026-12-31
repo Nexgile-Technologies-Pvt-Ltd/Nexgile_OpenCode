@@ -90,16 +90,18 @@ was not given.
 | Code scanning alerts | read, or read and write | What GitHub's code scanning found, taken into the page Security ([other scanners](other-scanners.md)). Write only for an organisation that wants "no problem" and "accepted" written back there |
 | Secret scanning alerts | read, or read and write | The same for the secrets that GitHub found |
 | Dependabot alerts | read, or read and write | The same for packages with known weaknesses |
+| Deployments | read | A deployment that finished [starts a task](start-a-task.md#events-of-a-git-host) of Cowork. With it, tick the event **Deployment status** too, so that the task starts at once and not at the next look |
 
 GitHub has the permission "Repository creation" since [13 October 2026](https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management) (GitHub Enterprise Server from 3.24). The App works without any of them, and the page then says which one is missing. An owner of the App adds one under
 **Permissions & events**; every organisation that has the App already is asked to accept it, and until then the page names it as missing there. None is in the manifest for a developer's own App, and they stand in `OPTIONAL_PERMISSIONS` of `permission-sets.ts`. The set
-`repository_create` holds the first, for platform-api alone and for one call. The other three are in no set: the reading of GitHub's alerts asks for one of them at a time, to read, and to write only for the one call
+`repository_create` holds the first, for platform-api alone and for one call. Deployments is asked for by the look at a repository for tasks alone, one call at a time. The other three are in no set: the reading of GitHub's alerts asks for one of them at a time, to read, and to write only for the one call
 that closes an alert or opens it again. No runner and no agent gets any of them.
 
 **Events** (subscribe to these; the App receives `installation` and `installation_repositories`
 without subscribing, "All GitHub Apps receive this event by default"): Repository, Pull request,
-Pull request review, Pull request review comment, Issue comment, Push, Check suite, Check run, Status. Each needs
-its permission above (for example `check_run` needs Checks read, `issue_comment` Issues read). Issue comment (SYNC-6)
+Pull request review, Pull request review comment, Issue comment, Issues, Push, Release, Check suite, Check run, Status, Workflow run. Each needs
+its permission above (for example `check_run` needs Checks read, `issue_comment` Issues read). Issues, Release and Workflow run
+[start tasks](start-a-task.md#events-of-a-git-host) at once: an App registered before they were listed starts them all the same, up to 15 minutes later, until an owner of the App ticks them. Issue comment (SYNC-6)
 carries the `/nexgile drift` command of [drift checks](../specs/drift-checks.md#re-run-from-a-comment): an App
 registered before it lists the event only once an owner of the App ticks **Issue comment** under Permissions & events,
 Subscribe to events (no new permission, so installations need not accept anything).

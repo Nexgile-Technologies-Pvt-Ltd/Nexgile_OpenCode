@@ -79,7 +79,7 @@ export type TaskFullBy = (typeof TASK_FULL_BY)[number]
  */
 export const TASK_MESSAGE_REASONS = [
   'signature_missing', 'signature_wrong', 'signature_old', 'not_readable', 'task_off', 'task_gone', 'waited_too_long', 'rights',
-  'limit_hour', 'limit_day', 'limit_month', 'limit_zero', 'limit_unknown', 'loop_guard', 'other',
+  'limit_hour', 'limit_day', 'limit_month', 'limit_zero', 'limit_unknown', 'loop_guard', 'no_write_access', 'other',
 ] as const
 export type TaskMessageReason = (typeof TASK_MESSAGE_REASONS)[number]
 /**

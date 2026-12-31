@@ -28,6 +28,8 @@ export const TASK_START_FIELD_NAME_MAX = 200
  * changes in Specs then starts neither its own task again nor a chain of tasks without an end.
  */
 export const TASK_START_HEADER = 'x-nexgile-cowork-start'
+/** Characters of the mark of an event (`githubEventMark`). */
+export const GITHUB_EVENT_MARK_MAX = 500
 /** Starts that one call hands over. */
 export const TASK_STARTS_PER_CALL = 20
 
@@ -49,7 +51,12 @@ export interface TaskStart {
    * AUT-2: which kind of trigger it was, and what happened in words ("a ticket that got a label"). The platform sends it beside the kind `address`,
    * which is what a workspace from before AUT-2 reads it as; here such a start is of the kind `trigger`.
    */
-  trigger?: { type: string; words: string }
+  trigger?: {
+    type: string
+    words: string
+    /** AUT-3: which event of GitHub it was (`githubEventMark`): the task may see the same one by itself. */
+    mark?: string
+  }
   /** Counted for each task from 1, as the sender was told. */
   number: number
   /** When it came (ISO). */
@@ -182,8 +189,8 @@ export function taskStartWords(start: Pick<TaskStart, 'kind' | 'number' | 'trigg
   return `${wordsOf(start)} (message ${start.number})`
 }
 
-/** What came in from outside, or a start that waited for the limits of its task (AUT-5), by its id. */
-export type StampedStart = Pick<TaskStart, 'number' | 'at'> | { waited: string }
+/** What came in from outside, a start that waited for the limits of its task (AUT-5), by its id, or the words themselves (`githubEventStamp`). */
+export type StampedStart = Pick<TaskStart, 'number' | 'at'> | { waited: string } | { stamp: string }
 
 /** AUT-5: what a run is told that could not begin at once. */
 export const waitedWords = (waited: string): string => `It waited for room within the limits of the task ${taskStartStamp({ waited })}.`
@@ -193,6 +200,7 @@ export const waitedWords = (waited: string): string => `It waited for room withi
  * for it before it gives a thread the same start a second time.
  */
 export function taskStartStamp(start: StampedStart): string {
+  if ('stamp' in start) return start.stamp
   if ('waited' in start) return `(start ${start.waited})`
   return `(message ${start.number}), received ${start.at}`
 }
@@ -237,8 +245,9 @@ function cutAt(text: string, max: number): string {
 
 const TRIGGER_TYPE = /^[a-z][a-z_]{0,63}$/
 const triggerOf = (value: unknown): TaskStart['trigger'] => {
-  const { type, words } = (value ?? {}) as { type?: unknown; words?: unknown }
-  return typeof type === 'string' && TRIGGER_TYPE.test(type) && typeof words === 'string' && words.trim() ? { type, words: oneLine(words).slice(0, 200) } : undefined
+  const { type, words, mark } = (value ?? {}) as { type?: unknown; words?: unknown; mark?: unknown }
+  if (typeof type !== 'string' || !TRIGGER_TYPE.test(type) || typeof words !== 'string' || !words.trim()) return undefined
+  return { type, words: oneLine(words).slice(0, 200), ...(typeof mark === 'string' && mark && mark.length <= GITHUB_EVENT_MARK_MAX ? { mark } : {}) }
 }
 
 const skippedBefore = (value: unknown): TaskStart['skippedBefore'] => {

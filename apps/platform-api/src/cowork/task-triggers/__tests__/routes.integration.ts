@@ -4,7 +4,7 @@
  * that is closed to them. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TaskTriggerTried, triggerFields, type TaskTrigger, type TaskTriggerChoices, type TaskTriggerOffers, type TaskTriggerType } from '@nexgile/platform-client'
+import { isRepositoryEventType, TASK_TRIGGER_LIMITS, TASK_TRIGGER_TYPES, TaskTriggerTried, triggerFields, type TaskTrigger, type TaskTriggerChoices, type TaskTriggerOffers, type TaskTriggerType } from '@nexgile/platform-client'
 import { RunnerTasksResponse } from '@nexgile/platform-client/internal'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
@@ -99,6 +99,16 @@ describe('what is offered', () => {
     expect(stateOf(now, 'work_item_created')).toEqual({ type: 'work_item_created', state: 'ready', connected: [] })
     expect(stateOf(now, 'ticket_labeled')).toEqual({ type: 'ticket_labeled', state: 'ready', connected: ['azure_boards'] })
     expect(stateOf(now, 'code_push')).toEqual({ type: 'code_push', state: 'ready', connected: ['gitlab'] })
+    // AUT-3: of a repository what its host has, and what no host here has is to be connected first
+    expect(stateOf(now, 'pr_opened')).toEqual({ type: 'pr_opened', state: 'ready', connected: ['gitlab'] })
+    expect(before.places).toEqual([])
+    const [server, only] = [await t.repository({ provider: 'bitbucket', server: 'git.bank.example' }), async () => (await offered(ws)).places]
+    expect(await only()).toEqual(expect.arrayContaining(['gitlab', 'bitbucket_server']))
+    expect(stateOf(await offered(ws), 'pr_opened')!.connected).toEqual(['gitlab', 'bitbucket'])
+    expect(stateOf(await offered(ws), 'deployment_finished')).toEqual({ type: 'deployment_finished', state: 'ready', connected: ['gitlab'] })
+    await t.w.t.admin`update repositories set removed_at = now() where id <> ${server.id} and provider = 'gitlab' and org_id = ${t.A}`
+    expect(stateOf(await offered(ws), 'release_published')).toMatchObject({ state: 'connect', connected: [] })
+    await t.w.t.admin`update repositories set removed_at = null where org_id = ${t.A}`
     expect(stateOf(now, 'alarm')!.state).toBe('connect')
     t.must(await t.specs(t.P.editor, 'POST', `/spec-projects/${p.id}/feedback-alarms`, { madeAt: null }), 201)
     expect(stateOf(await offered(ws), 'alarm')).toEqual({ type: 'alarm', state: 'ready', connected: [] })
@@ -134,7 +144,11 @@ describe('what can be chosen', () => {
     const tracker = await t.tracker(p, { name: 'Billing board' })
     expect((await choices(ws, 'of=trackers&q=billing')).choices).toEqual([{ value: tracker, name: 'Billing board', more: '100% _shop', system: 'jira' }])
     const repo = await t.repository({ provider: 'bitbucket' })
-    expect((await choices(ws, `of=repositories&q=${encodeURIComponent(repo.fullName)}`)).choices).toEqual([{ value: repo.id, name: repo.fullName, more: 'main', system: 'bitbucket' }])
+    const found = { value: repo.id, name: repo.fullName, more: 'main', system: 'bitbucket' }
+    expect((await choices(ws, `of=repositories&q=${encodeURIComponent(repo.fullName)}`)).choices).toMatchObject([found])
+    // those of one host only
+    expect((await choices(ws, `of=repositories&system=bitbucket&q=${encodeURIComponent(repo.fullName)}`)).choices).toMatchObject([found])
+    expect((await choices(ws, `of=repositories&system=gitlab&q=${encodeURIComponent(repo.fullName)}`)).choices).toEqual([])
     // of a project that is closed to them
     const other = await t.tasks()
     await t.own(other, t.P.none)
@@ -184,7 +198,7 @@ describe('try with the last one', () => {
     const before = await counts()
     // the messages of a chat program have theirs in `chat-triggers.integration.ts`, where a program is connected
     for (const type of TASK_TRIGGER_TYPES.filter((one) => !one.startsWith('chat_'))) {
-      const where = type === 'code_push' ? { repositoryId: repo.id } : type.startsWith('ticket_') ? { trackerId: tracker } : { projectId: p.id }
+      const where = isRepositoryEventType(type) ? { repositoryId: repo.id, filters: [], requireWriteAccess: true } : type === 'code_push' ? { repositoryId: repo.id } : type.startsWith('ticket_') ? { trackerId: tracker } : { projectId: p.id }
       const tried = await tryIt(ws, { type, ...where, ...more[type] } as TaskTrigger)
       expect([type, tried.from, tried.at, tried.starts, tried.missed]).toEqual([type, 'example', null, true, []])
       const fields = Object.fromEntries(tried.fields.map((f) => [f.name, f.value]))
@@ -261,6 +275,8 @@ describe('adding, changing and removing', () => {
     const ws = await t.tasks()
     const spec = t.must(await t.specs(t.P.editor, 'POST', `/spec-projects/${other.id}/specs`, { name: 'Elsewhere', type: 'feature' }), 201)
     const [repo, id] = [await t.repository(), Bun.randomUUIDv7()]
+    const [azure, server] = [await t.repository({ provider: 'azure_devops' }), await t.repository({ provider: 'bitbucket', server: 'git.bank.example' })]
+    const happens = (type: string, repositoryId: string, ...filters: object[]) => ({ type, repositoryId, filters, requireWriteAccess: true })
     const cases: Array<[unknown, number, string]> = [
       [{ type: 'schedule', cron: '* * * * *', timezone: 'UTC' }, 400, 'body.trigger.type'],
       [{ type: 'address' }, 400, 'body.trigger.type'],
@@ -273,13 +289,27 @@ describe('adding, changing and removing', () => {
       [{ type: 'code_push', repositoryId: id }, 400, 'body.trigger.repositoryId'],
       [{ type: 'code_push', repositoryId: repo.id, projectId: p.id }, 400, 'body.trigger.repositoryId'],
       [{ type: 'code_push', repositoryId: repo.id, linkedFilesOnly: true }, 400, 'body.trigger.projectId'],
+      [happens('ci_finished', id), 400, 'body.trigger.repositoryId'],
+      [{ ...happens('ci_finished', id), repositoryId: undefined }, 400, 'body.trigger.repositoryId'],
+      [{ ...happens('ci_finished', repo.id), requireWriteAccess: undefined }, 400, 'body.trigger.requireWriteAccess'],
+      [{ ...happens('ci_finished', repo.id), projectId: p.id }, 400, 'body.trigger.projectId'],
+      [happens('ci_finished', repo.id, { field: 'draft', op: 'one_of', value: 'yes' }), 400, 'body.trigger.filters.0.field'],
+      [happens('ci_finished', repo.id, { field: 'branch', op: 'equals', value: 'main' }, { field: 'result', op: 'equals', value: 'failed' }), 400, 'body.trigger.filters.1.op'],
+      [happens('ci_finished', repo.id, { field: 'result', op: 'one_of', value: 'sad' }), 400, 'body.trigger.filters.0.value'],
+      [happens('pr_opened', repo.id, { field: 'title', op: 'pattern', value: '(' }), 400, 'body.trigger.filters.0.value'],
+      [happens('pr_opened', repo.id, { field: 'title', op: 'contains', value: ' ' }), 400, 'body.trigger.filters.0.value'],
+      [happens('pr_opened', repo.id, ...Array.from({ length: 11 }, (_, i) => ({ field: 'title', op: 'contains', value: `x${i}` }))), 400, 'body.trigger.filters'],
+      [happens('release_published', azure.id), 400, 'body.trigger.type'],
+      [happens('issue_opened', server.id), 400, 'body.trigger.type'],
       [{ type: 'ticket_labeled', trackerId: id, labels: ['x'] }, 400, 'body.trigger.trackerId'],
       [{ type: 'ticket_labeled', trackerId: await t.tracker(p), labels: [] }, 400, 'body.trigger.labels'],
       [{ type: 'ticket_labeled', trackerId: await t.tracker(p), labels: ['a', 'A'] }, 400, 'body.trigger.labels'],
       [{ type: 'alarm', projectId: p.id, words: ['x'.repeat(201)] }, 400, 'body.trigger.words.0'],
       [{ type: 'alarm', projectId: p.id, tools: ['pager'] }, 400, 'body.trigger.tools.0'],
     ]
-    for (const [trigger, status, path] of cases) {
+    for (const [i, [trigger, status, path]] of cases.entries()) {
+      // so many at once would be more than one person has in a minute
+      if (i % 12 === 0) t.later(2 * MINUTE)
       for (const answer of [await add(ws, trigger), await t.call(t.P.owner, 'POST', at(ws, '/try'), { trigger })]) expect([answer.status, paths(answer)[0]]).toEqual([status, path])
     }
     expect((await t.overview(ws, 't1')).triggers).toEqual([])
