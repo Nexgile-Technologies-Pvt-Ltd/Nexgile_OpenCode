@@ -85,6 +85,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'ai_hosted_model',
   'agent_limits',
   'code_index',
+  'code_search',
   'machine',
   'environment',
   'thread_machine',
