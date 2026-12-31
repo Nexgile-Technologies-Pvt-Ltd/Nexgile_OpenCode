@@ -195,6 +195,34 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "agents write_files.data.*.shape": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents write_files.data.*.shape.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents write_files.data.*.shape.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "agents write_files.data.*.shape.items.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "documents fields.valid from": [
     "one",
     "list",
@@ -841,6 +869,13 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "workflow",
     "end",
   ],
+  "workflows step.blocks.*": [
+    "heading",
+    "text",
+    "figures",
+    "table",
+    "picture",
+  ],
   "workflows step.expects.input.field": [
     "string",
     "integer",
@@ -989,6 +1024,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "judges",
     "rule",
   ],
+  "workflows step.shape": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "workflows step.shape.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
   "workflows triggers.*": [
     "manual",
     "api",
@@ -1049,5 +1098,6 @@ exports[`every field of the format says what it means, and none is a mystery: an
   "workflows steps.*.steps.*.only_if",
   "workflows steps.*.steps.*.put",
   "workflows steps.*.steps.*.set",
+  "workflows steps.*.value",
 ]
 `;

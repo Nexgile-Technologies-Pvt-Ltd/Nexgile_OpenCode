@@ -154,7 +154,7 @@ class Flow {
     if (step.kind === 'remember') return this.keptAs(step.name, known)
     if (step.kind === 'keep-in-knowledge') return this.behind(ofItems(step, [step.key]), around, known).concat(step.look ? this.titlesIn(step.connection, known) : [])
     if (step.kind === 'script' || step.kind === 'code') return this.behind(referencesIn(step.with), around, known)
-    if (step.kind === 'write-file') return this.behind(referencesIn([step.with ?? {}, step.rows ?? null]), around, known)
+    if (step.kind === 'write-file') return this.behind(referencesIn([step.with ?? {}, step.rows ?? null, step.value ?? null]), around, known)
     return []
   }
 

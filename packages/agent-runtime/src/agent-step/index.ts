@@ -1,6 +1,6 @@
 /** One agent step of a workflow (RTM-4): a model with exactly its tools, its limits and an answer in the right shape. */
 
-export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions, type BudgetLimits, memoryProblem, personalReadsOf, toolNames } from './from-package.ts'
+export { agentProblem, agentRequests, type AgentRequestInput, type AgentRequestOptions, type BudgetLimits, memoryProblem, personalReadsOf, rulesOfPage, toolNames } from './from-package.ts'
 export type { AnswerReader, LiveEvent } from './live-answer.ts'
 export { type Budgets, type BudgetState, type CallUse, fits, type SharedBudget, type Taken, together } from './budget.ts'
 export { type CaseFiles, type FileOfCase, type InputFile, MOST_FILES, type PicturesOfFile } from './input-files.ts'

@@ -210,6 +210,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       drawn: z.strictObject({ connection: name, model: name, width: count, height: count, words: personal(words.nullable()) }).nullable(),
     }),
   },
+  'file.not_written': { 1: z.strictObject({ type: z.literal('file.not_written'), v: v1, step: name, file: name, name: personal(words), misfits: count }) },
   'sheet.made': {
     1: z.strictObject({ type: z.literal('sheet.made'), v: v1, step: name, sheet: count, version: count, kind: z.enum(['page', 'chart', 'table', 'document', 'diagram', 'picture', 'code']), basedOn: count.nullable(), size: count, digest: name }),
   },

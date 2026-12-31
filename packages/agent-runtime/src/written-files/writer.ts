@@ -2,15 +2,15 @@
 import { fileURLToPath } from 'node:url'
 import { NotNow } from '../contracts/index.ts'
 import { type OwnProcess, ownProcess } from '../own-process/index.ts'
-import type { Counted } from '@nexgile/agent-spec/file-templates'
-import type { FileMade, FileOrder } from './make.ts'
+import type { Draft, FileMade, FileOrder, Held } from './make.ts'
 
 /** One file. A Word file with 30 pages and 5 tables takes less than a second. */
 const MOST_MS = 60_000
 const MOST_MEMORY = 1024 * 1024 * 1024
 const AT_ONCE = 2
 
-export type Made = { ok: true; bytes: Uint8Array; holds: Counted[] } | { ok: false; message: string }
+/** `needs`: pictures of the case that a page wants (`FileOrder.pictures`). `draft`: of a value that does not fit its shape. */
+export type Made = { ok: true; bytes: Uint8Array; holds: Held[] } | { ok: false; message: string; needs?: string[]; draft?: Draft }
 
 export interface FileWriter {
   /** Throws `NotNow` when the server has no memory for it. */

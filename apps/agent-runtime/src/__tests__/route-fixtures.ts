@@ -123,6 +123,7 @@ function twoVersions(program: Program): Promise<{ first: string; second: string 
   versions.set(program, made)
   return made
 }
+const pageOfRun = async (program: Program): Promise<string> => (await writeIn(program, (await runWith(program, await handedIn(program))).run, '# Shoe', { as: 'html', name: 'Shoe' })).id
 const at = (path: string) => async () => ({ path })
 const WHY = 'The ERP books it.'
 const ofHook = (deed: string, body: (hook: WebhookRow) => object) => async (program: Program) => {
@@ -1316,6 +1317,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'files.table': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await runWith(program, await handIn(program, 'amounts.csv', new TextEncoder().encode('a;1\n')))).file}/table` }) },
   'files.versions': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await twoVersions(program)).second}/versions` }) },
   'files.lines': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await twoVersions(program)).second}/lines` }) },
+  'files.text': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await pageOfRun(program)}/text` }) },
+  'files.shown': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await pageOfRun(program)}/shown` }) },
   'files.compare': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => { const { first, second } = await twoVersions(program); return { path: `/api/v1/areas/finance/files/${second}/compare?with=${first}` } } },
   'files.correct_word': { who: 'any_role', keys: false, status: 200, onlyFor: ['operator'], saysNo: 'to_auditor', request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1/words/2`, body: { was: 'l2', now: '12' } }) },
   'worker.next': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/next', body: { worker: 'w-1', connection: WORKER_CONNECTION, functions: [OFFERED], waitSeconds: 0 } }) },

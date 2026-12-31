@@ -88165,6 +88165,8 @@
                 "text",
                 "csv",
                 "web",
+                "json",
+                "xml",
                 "zip",
                 "email",
                 "sound",
@@ -88382,6 +88384,8 @@
                               "text",
                               "csv",
                               "web",
+                              "json",
+                              "xml",
                               "zip",
                               "email",
                               "sound",
@@ -89242,6 +89246,8 @@
                         "text",
                         "csv",
                         "web",
+                        "json",
+                        "xml",
                         "zip",
                         "email",
                         "sound",
@@ -90325,7 +90331,15 @@
                                           "pages",
                                           "sheets",
                                           "rows",
-                                          "slides"
+                                          "slides",
+                                          "script_out",
+                                          "frame_out",
+                                          "form_out",
+                                          "style_out",
+                                          "picture_out",
+                                          "address_out",
+                                          "link_out",
+                                          "other_out"
                                         ]
                                       },
                                       "count": {
@@ -90906,7 +90920,15 @@
                                           "pages",
                                           "sheets",
                                           "rows",
-                                          "slides"
+                                          "slides",
+                                          "script_out",
+                                          "frame_out",
+                                          "form_out",
+                                          "style_out",
+                                          "picture_out",
+                                          "address_out",
+                                          "link_out",
+                                          "other_out"
                                         ]
                                       },
                                       "count": {
@@ -91512,6 +91534,8 @@
                           "text",
                           "csv",
                           "web",
+                          "json",
+                          "xml",
                           "zip",
                           "email",
                           "sound",
@@ -161272,6 +161296,8 @@
                 "text",
                 "csv",
                 "web",
+                "json",
+                "xml",
                 "zip",
                 "email",
                 "sound",
@@ -162020,7 +162046,15 @@
                                           "pages",
                                           "sheets",
                                           "rows",
-                                          "slides"
+                                          "slides",
+                                          "script_out",
+                                          "frame_out",
+                                          "form_out",
+                                          "style_out",
+                                          "picture_out",
+                                          "address_out",
+                                          "link_out",
+                                          "other_out"
                                         ]
                                       },
                                       "count": {
@@ -162359,6 +162393,8 @@
                 "text",
                 "csv",
                 "web",
+                "json",
+                "xml",
                 "zip",
                 "email",
                 "sound",
@@ -167426,7 +167462,15 @@
                                           "pages",
                                           "sheets",
                                           "rows",
-                                          "slides"
+                                          "slides",
+                                          "script_out",
+                                          "frame_out",
+                                          "form_out",
+                                          "style_out",
+                                          "picture_out",
+                                          "address_out",
+                                          "link_out",
+                                          "other_out"
                                         ]
                                       },
                                       "count": {
@@ -168103,7 +168147,15 @@
                                           "pages",
                                           "sheets",
                                           "rows",
-                                          "slides"
+                                          "slides",
+                                          "script_out",
+                                          "frame_out",
+                                          "form_out",
+                                          "style_out",
+                                          "picture_out",
+                                          "address_out",
+                                          "link_out",
+                                          "other_out"
                                         ]
                                       },
                                       "count": {
@@ -168828,7 +168880,15 @@
                                                 "pages",
                                                 "sheets",
                                                 "rows",
-                                                "slides"
+                                                "slides",
+                                                "script_out",
+                                                "frame_out",
+                                                "form_out",
+                                                "style_out",
+                                                "picture_out",
+                                                "address_out",
+                                                "link_out",
+                                                "other_out"
                                               ]
                                             },
                                             "count": {
@@ -170531,6 +170591,349 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "files"
+      }
+    },
+    "/api/v1/areas/{area}/files/{file}/text": {
+      "get": {
+        "operationId": "files.text",
+        "summary": "A page of HTML, or a file of JSON or XML, as it is written: its beginning, to look at before it leaves. Of a file that was not written because a value does not fit its shape, what came, with each place that does not fit. For whoever may open the file.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "html",
+                        "json",
+                        "jsonl",
+                        "xml"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "isWhole": {
+                      "type": "boolean"
+                    },
+                    "page": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "language": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "outside": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "language",
+                            "outside"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "misfits": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "place": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "place",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "text",
+                    "isWhole",
+                    "page",
+                    "misfits"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "files"
+      }
+    },
+    "/api/v1/areas/{area}/files/{file}/shown": {
+      "get": {
+        "operationId": "files.shown",
+        "summary": "A page of HTML as a browser shows it, for whoever may open the file. The page is closed: it has no program, no origin of its own and no network, its links lead nowhere, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves it.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page as `text/html` with a policy that closes it"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -204005,7 +204408,15 @@
                                         "pages",
                                         "sheets",
                                         "rows",
-                                        "slides"
+                                        "slides",
+                                        "script_out",
+                                        "frame_out",
+                                        "form_out",
+                                        "style_out",
+                                        "picture_out",
+                                        "address_out",
+                                        "link_out",
+                                        "other_out"
                                       ]
                                     },
                                     "count": {
@@ -207888,7 +208299,15 @@
                                             "pages",
                                             "sheets",
                                             "rows",
-                                            "slides"
+                                            "slides",
+                                            "script_out",
+                                            "frame_out",
+                                            "form_out",
+                                            "style_out",
+                                            "picture_out",
+                                            "address_out",
+                                            "link_out",
+                                            "other_out"
                                           ]
                                         },
                                         "count": {
@@ -211077,7 +211496,15 @@
                                             "pages",
                                             "sheets",
                                             "rows",
-                                            "slides"
+                                            "slides",
+                                            "script_out",
+                                            "frame_out",
+                                            "form_out",
+                                            "style_out",
+                                            "picture_out",
+                                            "address_out",
+                                            "link_out",
+                                            "other_out"
                                           ]
                                         },
                                         "count": {
@@ -214247,7 +214674,15 @@
                                             "pages",
                                             "sheets",
                                             "rows",
-                                            "slides"
+                                            "slides",
+                                            "script_out",
+                                            "frame_out",
+                                            "form_out",
+                                            "style_out",
+                                            "picture_out",
+                                            "address_out",
+                                            "link_out",
+                                            "other_out"
                                           ]
                                         },
                                         "count": {
@@ -216675,7 +217110,15 @@
                                               "pages",
                                               "sheets",
                                               "rows",
-                                              "slides"
+                                              "slides",
+                                              "script_out",
+                                              "frame_out",
+                                              "form_out",
+                                              "style_out",
+                                              "picture_out",
+                                              "address_out",
+                                              "link_out",
+                                              "other_out"
                                             ]
                                           },
                                           "count": {

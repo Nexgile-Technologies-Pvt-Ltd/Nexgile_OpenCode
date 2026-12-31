@@ -53,7 +53,7 @@ describe('another id', () => {
     for (const file of everything.keys()) {
       const { part, id } = partOfPath(file)!
       if (id === undefined) continue
-      const to = part === 'templates' ? 'a-new-name.docx' : 'a-new-name'
+      const to = part === 'templates' ? `a-new-name${id.slice(id.lastIndexOf('.'))}` : 'a-new-name'
       const renamed = after(everything, rename(part, id, to))
       const said = findings(renamed).map((line) => line.replaceAll(to, id)).sort()
       expect([file, said, usesOfThing(renamed, part, id)]).toEqual([file, before, []])

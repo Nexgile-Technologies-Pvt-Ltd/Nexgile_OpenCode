@@ -50,8 +50,13 @@ function writesOf(agents: readonly Agent[], first: Agent | undefined): Pick<Agen
   if (foreign) throw new Impossible('own_code', `The agent "${foreign.agent.id}" fills the template "${foreign.one.template}" from its own input, and one agent for all has another input.`)
   const twice = templates.find(({ one }, index) => templates.findIndex((other) => other.one.template === one.template) < index)
   if (twice) throw new Impossible('own_code', `Several agents fill the template "${twice.one.template}", each in its own way.`)
+  const data = agents.flatMap((agent) => (agent.write_files?.data ?? []).map((one) => ({ agent, one })))
+  const fromInput = data.find(({ agent, one }) => agent !== first && JSON.stringify([one.name, one.with ?? {}]).includes('${'))
+  if (fromInput) throw new Impossible('own_code', `The agent "${fromInput.agent.id}" writes the file "${fromInput.one.id}" with values of its own input, and one agent for all has another input.`)
+  const same = data.find(({ one }, index) => data.findIndex((other) => other.one.id === one.id) < index)
+  if (same) throw new Impossible('own_code', `Several agents write a file "${same.one.id}", each in its own shape.`)
   const [kinds, language] = [once(all.map((one) => one.kinds)), all.find((one) => one.language !== undefined)?.language]
-  return { write_files: { ...(kinds.length > 0 && { kinds }), ...(templates.length > 0 && { templates: templates.map(({ one }) => one) }), ...(language !== undefined && { language }) } }
+  return { write_files: { ...(kinds.length > 0 && { kinds }), ...(templates.length > 0 && { templates: templates.map(({ one }) => one) }), ...(data.length > 0 && { data: data.map(({ one }) => one) }), ...(language !== undefined && { language }) } }
 }
 
 /** The limits of all of them together. `calls`: how many calls of tools come from steps. */

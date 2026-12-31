@@ -280,6 +280,8 @@ public final class Api {
         files.table GET /api/v1/areas/{area}/files/{file}/table
         files.versions GET /api/v1/areas/{area}/files/{file}/versions
         files.lines GET /api/v1/areas/{area}/files/{file}/lines
+        files.text GET /api/v1/areas/{area}/files/{file}/text
+        files.shown GET /api/v1/areas/{area}/files/{file}/shown
         files.compare GET /api/v1/areas/{area}/files/{file}/compare
         conversations.all GET /api/v1/areas/{area}/all-conversations
         runs.list GET /api/v1/areas/{area}/runs
@@ -1022,7 +1024,7 @@ public final class Api {
 
     /**
      * Of {@code files.get}.
-     * @param what pages, sheets, rows, slides
+     * @param what pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out, link_out, other_out
      */
     public record FileInfoWrittenHolds(String what, Long count) {
         static FileInfoWrittenHolds of(Object json) {
@@ -1142,7 +1144,7 @@ public final class Api {
 
     /**
      * Of {@code runs.files}.
-     * @param what pages, sheets, rows, slides
+     * @param what pages, sheets, rows, slides, script_out, frame_out, form_out, style_out, picture_out, address_out, link_out, other_out
      */
     public record RunFileWrittenHolds(String what, Long count) {
         static RunFileWrittenHolds of(Object json) {

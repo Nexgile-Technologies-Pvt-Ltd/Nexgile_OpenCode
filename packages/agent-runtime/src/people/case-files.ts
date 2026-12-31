@@ -256,6 +256,8 @@ export interface FileFound {
 }
 export async function fileOfCase(tx: AreaTx, caseId: string, id: string): Promise<FileFound | null> {
   const [ofRun, ofAnswer] = [await getFile(tx, id), await getQuestionFile(tx, id)]
+  // what came of it is for people alone
+  if (ofRun?.why === 'does_not_fit') return null
   const owner = (ofRun ?? ofAnswer)?.caseId ?? null
   return owner === caseId || (owner !== null && (await hasGoneOnFrom(tx, caseId, owner))) ? { ofRun, ofAnswer } : null
 }

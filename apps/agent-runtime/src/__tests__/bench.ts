@@ -210,7 +210,7 @@ const repairBooks = startLedgerly()
 const PHOTO_AREAS = ['darkroom', 'album', 'easel', 'frieze', 'mosaic', 'mural', 'fresco', 'gazette', 'almanac', 'folio', 'ledger']
 // and those of the files with which runs begin (#2022): nobody looks for viruses in the last one
 // and those of the files that a run has written (#2025), each for a test of its own
-const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof', 'errata', 'outbox', 'courier']
+const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof', 'errata', 'outbox', 'courier', 'showroom', 'counting-house', 'back-office', 'stockroom', 'pocket-390', 'pocket-320', 'slow-lane']
 const FILE_AREAS = ['silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, ...WRITTEN_AREAS, 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()

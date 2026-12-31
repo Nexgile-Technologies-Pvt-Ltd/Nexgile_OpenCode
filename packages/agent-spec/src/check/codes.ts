@@ -843,6 +843,16 @@ export const CODES = codes({
     says: 'Nothing uses a template.',
     why: 'Whoever approves the package reads every file of it, and this one for nothing.',
   },
+  TAKEN_OUT_OF_PAGE: {
+    group: 'written', severity: 'warning',
+    says: 'Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside.',
+    why: 'It could do something on the computer of whoever opens the file. A script or a picture from outside stays only where the package says so.',
+  },
+  PICTURE_WITHOUT_WORDS: {
+    group: 'written', severity: 'warning',
+    says: 'A picture in a template of HTML has no words.',
+    why: 'Whoever has the page read out does not hear that something is there.',
+  },
   FILE_NAME_CHANGED: {
     group: 'written', severity: 'warning',
     says: 'A file would get another name than the package says.',

@@ -83,6 +83,8 @@ const optional = { optional: true } as const
 const absent = (holds: Json) => ({ absent: () => holds })
 /** With pictures, words of the agent go to one more model. The other kinds of files stay in the case, whatever they are. */
 const givesPictures: RiskRule = (before, after, around) => ((before ?? after) === PICTURE_KIND ? gives()(before, after, around) : 'neutral')
+/** A script of a page runs on the computer of whoever opens it, and a picture from outside tells its server who that is. */
+const givesPage: RiskRule = (before, after, around) => gives()(own(before, 'html'), own(after, 'html'), around)
 const own = (thing: Json | undefined, field: string) => (thing as JsonObject | undefined)?.[field]
 
 // --- Shapes of data ---------------------------------------------------------------------------------------------------------------------
@@ -610,7 +612,8 @@ const AGENT: Shape = {
         name: 'agent.write_files',
         fields: {
           kinds: { as: 'set', one: givesPictures, optional: true },
-          templates: { as: 'items', covers: ['template', 'name', 'with', 'as'], like: (one) => one.template as string, one: neutral, optional: true },
+          templates: { as: 'items', covers: ['template', 'name', 'with', 'as', 'html', 'html.scripts', 'html.pictures_from'], like: (one) => one.template as string, one: givesPage, optional: true },
+          data: { as: 'items', covers: ['id', 'name', 'description', 'shape', 'with', 'as', 'amounts', 'layout'], like: (one) => one.id as string, one: neutral, optional: true },
           language: value(neutral, optional),
         },
       },
@@ -847,10 +850,17 @@ export const STEP: Shape = {
         name: value(),
         template: value(unclear, optional),
         content: { as: 'text', risk: unclear, optional: true },
+        blocks: value(unclear, { ...optional, covers: ['heading', 'level', 'text', 'figures', 'figures.label', 'figures.value', 'table', 'columns', 'columns.field', 'columns.heading', 'picture', 'alt'] }),
         rows: { as: 'expression', risk: forAction, optional: true },
         columns: value(neutral, { ...optional, covers: ['field', 'heading'] }),
+        // the next program reads it, and may do something with it
+        value: value(unclear, optional),
+        shape: { as: 'data', in: 'output', optional: true },
+        amounts: value(unclear, absent('text')),
+        layout: value(neutral, absent('readable')),
         with: with_,
         as: value(neutral, optional),
+        html: { as: 'group', optional: true, risk: gives(), shape: { name: 'step.html', fields: { scripts: value(more(yes), absent(false)), pictures_from: { as: 'set', one: gives(), optional: true } } } },
         language: value(neutral, optional),
         retry: scriptRetry,
         on_failure,

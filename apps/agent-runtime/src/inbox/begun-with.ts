@@ -1,5 +1,5 @@
 /** The files with which a run began and those that its agents and its steps have made, as somebody sees them who decides about an action of it. Opening one is `files.content` (`given-file.ts`). */
-import { type AreaTx, type FileRow, listFilesBehind, namesOfIds } from '@nexgile/agent-runtime/store'
+import { type AreaTx, type FileRow, listFilesBehind, namesOfIds, OUT_OF_PAGE } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id } from '../http/fields.ts'
 import { seenInList, SeenInList, type Shows } from './recognised.ts'
@@ -14,8 +14,8 @@ export const MadeBy = z.object({
   drawn: z.object({ model: z.string(), width: z.int(), height: z.int() }).nullable(),
 })
 
-/** How much is in a file that the Runtime has written. */
-export const Holds = z.array(z.object({ what: z.enum(['pages', 'sheets', 'rows', 'slides']), count: z.int() }))
+/** How much is in a file that the Runtime has written. Of a page of HTML: what its writer has taken out of it (`script_out`, `address_out`, …). */
+export const Holds = z.array(z.object({ what: z.enum(['pages', 'sheets', 'rows', 'slides', ...OUT_OF_PAGE]), count: z.int() }))
 
 export const makerOf = ({ step, givenBy, template, drawn }: Pick<FileRow, 'step' | 'givenBy' | 'template' | 'drawn'>): z.input<typeof MadeBy> | null =>
   step === null ? null : { agent: givenBy.kind === 'agent' ? givenBy.id : null, step, template, drawn: drawn && { model: drawn.model, width: drawn.width, height: drawn.height } }

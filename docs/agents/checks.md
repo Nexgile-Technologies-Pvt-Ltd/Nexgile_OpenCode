@@ -2830,6 +2830,37 @@ A list cannot become a table: its entries have no fields, a column names a field
 - **The check says:** No step and no agent uses the template "week.pptx".
 - **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
 
+### TAKEN_OUT_OF_PAGE
+
+**A warning.** Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside. It could do something on the computer of whoever opens the file. A script or a picture from outside stays only where the package says so.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+ </style>
+-<script>count("{{sku}}")</script>
+ </head>
+```
+
+- **The check says:** In line 22: a script will not be in the file: &lt;script>
+- **Repair:** Take it out of the template. If people need it, write "html: { scripts: true }" where the template is named: then whoever approves this package approves the script.
+
+### PICTURE_WITHOUT_WORDS
+
+**A warning.** A picture in a template of HTML has no words. Whoever has the page read out does not hear that something is there.
+
+`templates/product.html`, where `-` is wrong and `+` is right:
+
+```diff
+   <li><img src="{{side}}" alt="{{name}}, from the side"></li>
+-  <li><img src="{{sole}}"></li>
++  <li><img src="{{sole}}" alt="The sole of {{name}}"></li>
+ </ul>
+```
+
+- **The check says:** In line 32: the picture has no "alt", and whoever cannot see it hears nothing of it.
+- **Repair:** Write what is on it, alt="…", or alt="" for a picture that only decorates.
+
 ### FILE_NAME_CHANGED
 
 **A warning.** A file would get another name than the package says. Whoever looks for the file does not find it under that name.

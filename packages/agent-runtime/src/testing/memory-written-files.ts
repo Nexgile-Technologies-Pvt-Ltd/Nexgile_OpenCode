@@ -2,7 +2,7 @@
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import type { FileRow } from '../store/index.ts'
 import { ENDINGS } from '../pictures/mark.ts'
-import { type FileToPrint, type FileToWrite, type FileWritten, makeFile, nameOfFile, nameOfPicture, type NotWritten, type PicturesKept, type PicturesToKeep, type WrittenBy, type WrittenFiles } from '../written-files/index.ts'
+import { MADE_UP_PICTURE, type FileToPrint, type FileToWrite, type FileWritten, makeFile, nameOfFile, nameOfPicture, type NotWritten, type PicturesKept, type PicturesToKeep, type WrittenBy, type WrittenFiles } from '../written-files/index.ts'
 
 export class MemoryWrittenFiles implements WrittenFiles {
   /** All versions, the oldest first. */
@@ -12,8 +12,10 @@ export class MemoryWrittenFiles implements WrittenFiles {
     signal?.throwIfAborted()
     const name = nameOfFile(given, as)
     if (name === null) return { kind: 'refused', code: 'file_not_written', message: 'The name of the file is empty.', again: false }
-    const made = makeFile(order)
-    if (!made.ok) return { kind: 'refused', code: 'file_not_written', message: made.message, again: false }
+    const first = makeFile(order)
+    // whatever the case has as a picture, a grey field stands for it
+    const made = !first.ok && first.needs ? makeFile({ ...order, pictures: Object.fromEntries(first.needs.map((id) => [id, MADE_UP_PICTURE])) }) : first
+    if (!made.ok) return { kind: 'refused', code: 'file_not_written', message: made.message, again: false, ...(made.draft && { unfit: { file: `file-${by.scope.caseId}-${name}-unfit`, name, misfits: made.draft.misfits.length } }) }
     const bytes = Uint8Array.from(Buffer.from(made.bytes, 'base64'))
     return { ...this.keep(by, { name, template, bytes, madeFrom: null }), bytes }
   }

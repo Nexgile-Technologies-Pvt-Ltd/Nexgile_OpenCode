@@ -41,7 +41,7 @@ export const GivenFile = z.object({
   received: z.int(),
   /** SHA-256 of the file. Null: nobody knows it yet. */
   digest: z.string().nullable(),
-  /** `virus`, `two_kinds`, `changed`, `not_looked_at`, `not_taken` or `lost`, and the same in words. */
+  /** `virus`, `two_kinds`, `changed`, `not_looked_at`, `not_taken` or `lost`, and the same in words. `does_not_fit`: a file for a program did not fit its shape, so this is only its draft, and `files.text` shows it. */
   problem: z.object({ code: z.string(), message: z.string() }).nullable(),
   /** It opens only with a password, so an agent cannot read it. */
   hasPassword: z.boolean(),

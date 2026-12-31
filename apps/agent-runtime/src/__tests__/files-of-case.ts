@@ -5,7 +5,7 @@ import { containerOf, createPageReader, formOfFile, type PageAnswer, type PageRe
 import { giveFilesToRun } from '@nexgile/agent-runtime/store'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import type { Program } from '../program.ts'
-import { drawIn, type Drawing, handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
+import { draftIn, drawIn, type Drawing, handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
 import { openRun } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { addEvents, scopeOf } from './recorded-run.ts'
@@ -29,7 +29,7 @@ export interface FilesOfCaseOptions {
   /** What the agent of the step "Read the letter" has given. */
   gives?: JsonObject
   /** What the run has written after that (`writeIn`), or had drawn (`drawIn`): with the same name, it is the next version. */
-  writes?: Array<({ content: string } & Omit<Writing, 'area'>) | { draws: Drawing }>
+  writes?: Array<({ content: string; /** These fields of `data` get a file, counted from 0 among all of them. */ fills?: Record<string, number> } & Omit<Writing, 'area'>) | { draws: Drawing } | { /** It does not fit its shape, and only somebody who looks sees what came (BLD-5). */ unfit: Omit<Writing, 'area'> & Required<Pick<Writing, 'source'>> }>
   /** What the systems said after that about where files are now, `file` counted from 0 among all of them, and what was taken away there (FIL-5). */
   went?: Array<{ file: number; is: Partial<Placed> & Pick<Placed, 'connection' | 'kind' | 'there'> } | { gone: Pick<Placed, 'connection' | 'kind' | 'there'> }>
 }
@@ -78,7 +78,14 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
     ] satisfies RunEvent[])
   }
   for (const one of writes) {
-    const made = 'draws' in one ? await drawIn(program, run, area, one.draws) : [await writeIn(program, run, one.content, { area, ...one })]
+    if ('unfit' in one) {
+      const made = await draftIn(program, run, { area, ...one.unfit })
+      ids.push(made.file)
+      await addEvents(program, await scopeOf(program, run, area), [{ type: 'file.not_written', v: 1, step: 'write', ...made }])
+      continue
+    }
+    const filled = 'fills' in one && one.fills ? { data: { ...one.data, ...Object.fromEntries(Object.entries(one.fills).map(([field, at]) => [field, ids[at]!])) } } : {}
+    const made = 'draws' in one ? await drawIn(program, run, area, one.draws) : [await writeIn(program, run, one.content, { area, ...one, ...filled })]
     for (const { id, name } of made) {
       ids.push(id)
       names.set(id, name)

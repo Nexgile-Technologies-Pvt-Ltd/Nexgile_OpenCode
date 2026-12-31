@@ -33,6 +33,8 @@ interface Work {
 
 const kindOf = (value: unknown): string => (value === null ? 'nothing (null)' : Array.isArray(value) ? 'a list' : typeof value === 'object' ? 'a group of fields' : typeof value === 'string' ? 'a text' : typeof value === 'number' ? 'a number' : typeof value === 'boolean' ? 'true or false' : typeof value)
 const wanted: Record<DataSchema['type'], string> = { string: 'a text', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'a group of fields' }
+/** An amount is a text here and nowhere else, so its message says what it is. */
+const wantedBy = (schema: DataSchema): string => (schema.type === 'string' && schema.format === 'decimal' ? 'an exact amount' : wanted[schema.type])
 
 function textProblemOf(schema: TextData, value: string): string | null {
   if (schema.enum && !schema.enum.includes(value)) {
@@ -77,8 +79,8 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
     return null
   }
   if (path.length > MOST_LEVELS) return report('wrong_value', 'This value is too deep.')
-  if (value === null || value === undefined) return schema.nullable === true && value === null ? null : report('wrong_type', `Here has to be ${wanted[schema.type]}, not ${value === null ? 'nothing (null)' : 'nothing'}.`)
-  const wrong = () => report('wrong_type', `Here has to be ${wanted[schema.type]}, not ${kindOf(value)}.`)
+  if (value === null || value === undefined) return schema.nullable === true && value === null ? null : report('wrong_type', `Here has to be ${wantedBy(schema)}, not ${value === null ? 'nothing (null)' : 'nothing'}.`)
+  const wrong = () => report('wrong_type', `Here has to be ${wantedBy(schema)}, not ${kindOf(value)}.`)
   switch (schema.type) {
     case 'string': {
       if (typeof value === 'number' && schema.format === 'decimal') {
