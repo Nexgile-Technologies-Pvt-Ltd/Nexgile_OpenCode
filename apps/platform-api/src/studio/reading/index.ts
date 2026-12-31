@@ -4,7 +4,7 @@
  * comparison, runs in a process of its own (`pool.ts`), so a save never waits for it.
  */
 import type { FileProblem } from '@nexgile/agent-spec/files'
-import type { Conflict, Decision, JoinedPackage, TextFiles, Words } from '@nexgile/agent-spec/merge'
+import type { Conflict, Decision, JoinedPackage, Single, TextFiles, Words } from '@nexgile/agent-spec/merge'
 import type { NewlyNamed } from '@nexgile/agent-spec/notes'
 import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker } from '../../specs/checks/runner.ts'
@@ -20,6 +20,7 @@ import type { LookedForOthers, LookForOthersTask } from '../given/check.ts'
 import type { ReadValuesTable } from '../registry/values-table.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import type { LetRead, LetReadTask } from '../texts/let-read.ts'
+import type { Differences, DifferencesTask, SaidTask } from '../promotions/said.ts'
 import type { FoundSettings, KeepSinglesTask, KeptSingles, PutSingleTask, SettingsTask, SingleSaid, SinglesTask } from '../ways/reading.ts'
 import { hasPlace, needPlace } from './places.ts'
 import { closePackageProcesses, packageProcesses, type PackageProcesses } from './pool.ts'
@@ -91,6 +92,9 @@ export interface PackageReading {
   putSingle(task: PutSingleTask): Promise<string | null>
   /** Files with the values that others have at some places. */
   keepSingles(task: KeepSinglesTask): Promise<KeptSingles[]>
+  /** `differencesOf` and `saidIn` of ../promotions/said.ts. Null: it took too long. */
+  differences(task: DifferencesTask): Promise<Differences | null>
+  said(task: SaidTask): Promise<Array<Array<Single | undefined>> | null>
   close(): void
 }
 
@@ -223,6 +227,8 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       }
       return kept
     },
+    differences: (task) => run({ task: 'differences', ...task }, task.after.length + (task.before?.length ?? 0)),
+    said: (task) => run({ task: 'said', ...task }, task.contents.reduce((sum, content) => sum + content.length, 0)),
     close: () => threads.close(),
   }
 }
