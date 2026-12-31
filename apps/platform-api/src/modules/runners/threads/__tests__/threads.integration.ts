@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { THREAD_MACHINES_MAX, type ThreadMachine } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { testConfig } from '../../../../config.ts'
+import { mintToken } from '../../../../../test/helpers/api-tokens.ts'
 import { uniqueEmail, type Person } from '../../../../../test/helpers/two-orgs.ts'
 import type { Principal } from '../../../../http/context.ts'
 import { WORKSPACE_ACCESS_CHANNEL, workspaceGrantResolver, workspaceRoleFor } from '../../access.ts'
@@ -398,6 +399,16 @@ describe('rights', () => {
     const started = await as(write, 'POST', '', { threadId: 'by-token' })
     expect(started.status).toBe(202)
     expect((await auditOf('thread_machine.started', ws)).at(-1)).toMatchObject({ actor_type: 'api_token', outcome: 'success' })
+    // A service token has its own role, and reaches the workspaces of the person who made it
+    const { editor } = x.ctx.members.A
+    expect((await x.call(owner(), 'PUT', `/api/v1/orgs/${A()}/workspaces/${ws}/access/${editor.userId}`, { role: 'editor' })).status).toBeLessThan(300)
+    const service = async (who: Person, role: 'editor' | 'viewer', scopes: string[] = ['workspaces:read', 'workspaces:write']) => (await mintToken(x.w, A(), who, scopes, { service: role })).token
+    expect((await as(await service(editor, 'editor'), 'POST', '', { threadId: 'by-service' })).status).toBe(202)
+    const looks = await service(editor, 'viewer')
+    expect((await as(looks, 'GET')).status).toBe(200)
+    expect((await as(looks, 'POST', '', { threadId: 'by-viewer' })).status).toBe(403)
+    const lacks = await as(await service(editor, 'editor', ['workspaces:read']), 'POST', '', { threadId: 'without' })
+    expect([lacks.status, lacks.text.includes('workspaces:write')]).toEqual([403, true])
   })
 
   test('the switch off: nothing new, and what is there can be seen, stopped and deleted', async () => {
