@@ -35,19 +35,22 @@ const L = PAST_WORK_LIMITS
 const seen = (tx: OrgTx, s: ReturnType<OrgTx['fragment']>, visible: Visible) => tx.fragment`(${visible === null} or ${s}.past_work_repository_id is null or ${s}.past_work_repository_id = any(${uuidArray(visible ?? [])}::uuid[]))`
 
 /**
- * The items that the person sees, each with its best source and how many it has: `v`. The sources are counted once, and each item
- * is looked up behind them (`offset 0` keeps that order): while a long history is read, PostgreSQL has no numbers of these tables yet, and
- * a plan of its own counted all sources again for each item.
+ * The items that the person sees, each with its best source and how many it has: `v`. While a long history is read, PostgreSQL has no
+ * numbers of these tables yet or takes them for empty. Then it counted all sources again for each item, or read all items to find one. So
+ * the two are read once each and put together with a `full join`, which it never does row by row; `offset 0` keeps it from turning it into another.
+ * The title is the one of the reading: whoever shows it asks for the work item too, once it is known which few are shown (`WORK_OF`).
  */
 export const SEEN_ITEMS = (tx: OrgTx, pastWorkId: string, visible: Visible) => tx.fragment`
-  (select i.id, i.phase_id, coalesce(w.title, i.title) as title, i.from_at, i.to_at, case when d.id is null then null else i.feature_id end as feature_id, coalesce(d.title, i.feature_name) as feature_name, d.name as feature_slug,
-     coalesce(d.retired, false) as feature_retired, c.sources, i.version, i.work_item_id, w.number as work_item_number, i.taken_out_at is not null or (i.taken_over_at is not null and i.work_item_id is null) as taken_out,
-     case when c.requests > 0 then 'pull_request' when c.commits > 0 then 'commits' else 'ticket' end as certainty
-   from (select s.item_id, count(*)::int as sources, count(*) filter (where s.kind = 'merge' and s.name is not null) as requests, count(*) filter (where s.kind <> 'ticket') as commits
-       from past_work_sources s where s.org_id = ${tx.orgId} and s.past_work_id = ${pastWorkId} and s.item_id is not null group by s.item_id having bool_and(${seen(tx, tx.fragment`s`, visible)})) c
-     cross join lateral (select * from past_work_items x where x.org_id = ${tx.orgId} and x.id = c.item_id offset 0) i
+  (select i.id, i.phase_id, i.title, i.from_at, i.to_at, case when d.id is null then null else i.feature_id end as feature_id, coalesce(d.title, i.feature_name) as feature_name, d.name as feature_slug,
+     coalesce(d.retired, false) as feature_retired, i.sources, i.version, i.work_item_id, i.taken_out_at is not null or (i.taken_over_at is not null and i.work_item_id is null) as taken_out,
+     case when i.requests > 0 then 'pull_request' when i.commits > 0 then 'commits' else 'ticket' end as certainty
+   from (select x.*, c.item_id, c.sources, c.requests, c.commits from (select s.item_id, count(*)::int as sources, count(*) filter (where s.kind = 'merge' and s.name is not null) as requests, count(*) filter (where s.kind <> 'ticket') as commits
+         from past_work_sources s where s.org_id = ${tx.orgId} and s.past_work_id = ${pastWorkId} and s.item_id is not null group by s.item_id having bool_and(${seen(tx, tx.fragment`s`, visible)})) c
+       full join (select * from past_work_items x where x.org_id = ${tx.orgId} and x.past_work_id = ${pastWorkId}) x on x.id = c.item_id offset 0) i
      left join lateral (select o.id, o.title, o.name, o.retired_at is not null as retired from spec_documents o where i.feature_id is not null and o.org_id = ${tx.orgId} and o.id = i.feature_id and o.deleted_at is null offset 0) d on true
-     left join lateral (select o.title, o.number from work_items o where i.work_item_id is not null and o.org_id = ${tx.orgId} and o.id = i.work_item_id offset 0) w on true)`
+   where i.id is not null and i.item_id is not null)`
+/** The work item `w` of each line of `v`, which has one title with it: the one that somebody may have changed since. */
+export const WORK_OF = (tx: OrgTx) => tx.fragment`left join lateral (select o.title, o.number from work_items o where v.work_item_id is not null and o.org_id = ${tx.orgId} and o.id = v.work_item_id offset 0) w on true`
 
 export interface Numbers {
   works: PastWork['works']
@@ -71,10 +74,12 @@ export async function numbersOf(tx: OrgTx, pastWorkId: string, visible: Visible)
         count(*) filter (where not v.taken_out and v.certainty = 'ticket')::int as ticket, count(*) filter (where not v.taken_out and v.feature_name is null)::int as "withoutFeature",
         count(*) filter (where not v.taken_out and v.phase_id is null)::int as "withoutPhase", count(*) filter (where not v.taken_out and v.work_item_id is not null)::int as "takenOver", count(*)::int as none
       from ${SEEN_ITEMS(tx, pastWorkId, visible)} v) n`
-  // a phase begins with the first item that the person sees of it, and ends when its last one began
+  // a phase begins with the first item that the person sees of it, and ends when its last one began; the items are added up first and each phase is
+  // looked up after it: joined to the phases, all items were read again for each of them while PostgreSQL still took the tables for empty
   const phases = await tx.named('specs.past_work.phase_numbers')<{ id: string; name: string; from: Date; to: Date; items: number; version: number; phaseId: string | null }>`
-    select p.id, p.name, min(v.from_at) as "from", max(v.to_at) as "to", count(*)::int as items, p.version, p.made_phase_id as "phaseId" from past_work_phases p join ${SEEN_ITEMS(tx, pastWorkId, visible)} v on v.phase_id = p.id and not v.taken_out
-    where p.org_id = ${tx.orgId} and p.past_work_id = ${pastWorkId} group by p.id, p.name, p.version, p.made_phase_id order by min(v.from_at), p.id limit ${L.phasesMost}`
+    with v as materialized (select v.phase_id, min(v.from_at) as "from", max(v.to_at) as "to", count(*)::int as items from ${SEEN_ITEMS(tx, pastWorkId, visible)} v where not v.taken_out and v.phase_id is not null group by v.phase_id)
+    select p.id, p.name, v."from", v."to", v.items, p.version, p.made_phase_id as "phaseId"
+    from v cross join lateral (select * from past_work_phases x where x.org_id = ${tx.orgId} and x.id = v.phase_id and x.past_work_id = ${pastWorkId} offset 0) p order by v."from", p.id limit ${L.phasesMost}`
   const sum = (of: (c: (typeof counted)[number]) => boolean, n: 'works' | 'heads' = 'works') => counted.filter(of).reduce((a, c) => a + c[n], 0)
   const told = sum((c) => c.state === 'told')
   const waiting = sum((c) => c.state === 'waiting')
@@ -214,8 +219,8 @@ async function itemsJson(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'projectId'>,
   })
 }
 
-const ITEM = (tx: OrgTx) => tx.fragment`v.id, v.phase_id as "phaseId", v.title, v.feature_id as "featureId", v.feature_name as "featureName", v.feature_slug as "featureSlug", v.feature_retired as "featureRetired", v.from_at as "from", v.to_at as "to", v.certainty, v.sources, v.version,
-  v.work_item_id as "workItemId", v.work_item_number as "workItemNumber", v.taken_out as "takenOut"`
+const ITEM = (tx: OrgTx) => tx.fragment`v.id, v.phase_id as "phaseId", coalesce(w.title, v.title) as title, v.feature_id as "featureId", v.feature_name as "featureName", v.feature_slug as "featureSlug", v.feature_retired as "featureRetired", v.from_at as "from", v.to_at as "to", v.certainty, v.sources, v.version,
+  v.work_item_id as "workItemId", w.number as "workItemNumber", v.taken_out as "takenOut"`
 
 /** The items in the order of the day on which they were done, which is the one that a row shows. */
 export async function itemsPage(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'projectId'>, visible: Visible, query: ListPastWorkItemsQuery): Promise<PastWorkItems> {
@@ -224,11 +229,11 @@ export async function itemsPage(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'proje
   const phase = query.phase && query.phase !== 'none' ? query.phase : null
   const { state = null } = query
   const rows = await tx.named('specs.past_work.items_page')<ItemRead>`
-    select ${ITEM(tx)} from ${SEEN_ITEMS(tx, past.id, visible)} v
+    select ${ITEM(tx)} from (select v.* from ${SEEN_ITEMS(tx, past.id, visible)} v
     where v.taken_out = ${state === 'taken_out'} and (${state !== 'taken_over'} or v.work_item_id is not null) and (${state !== 'proposed'} or v.work_item_id is null)
       and (${phase}::uuid is null or v.phase_id = ${phase}::uuid) and (${query.phase !== 'none'} or v.phase_id is null) and (${feature}::uuid is null or v.feature_id = ${feature}::uuid) and (${query.feature !== 'none'} or v.feature_name is null)
       and (${query.certainty ?? null}::text is null or v.certainty = ${query.certainty ?? null}::text) and (${after === null} or (v.to_at, v.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
-    order by v.to_at, v.id limit ${L.page + 1}`
+    order by v.to_at, v.id limit ${L.page + 1}) v ${WORK_OF(tx)} order by v.to_at, v.id`
   const page = rows.slice(0, L.page)
   const last = page.at(-1)
   return { items: await itemsJson(tx, past, page, L.sources), nextCursor: rows.length > page.length && last ? cursorOf(last.to, last.id) : null }
@@ -236,7 +241,7 @@ export async function itemsPage(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'proje
 
 /** One item with all its sources. */
 export async function itemOf(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'projectId'>, visible: Visible, id: string): Promise<PastWorkItem | null> {
-  const rows = await tx.named('specs.past_work.item')<ItemRead>`select ${ITEM(tx)} from ${SEEN_ITEMS(tx, past.id, visible)} v where v.id = ${id}`
+  const rows = await tx.named('specs.past_work.item')<ItemRead>`select ${ITEM(tx)} from ${SEEN_ITEMS(tx, past.id, visible)} v ${WORK_OF(tx)} where v.id = ${id}`
   return (await itemsJson(tx, past, rows, 200))[0] ?? null
 }
 
