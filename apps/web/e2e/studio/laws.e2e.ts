@@ -668,7 +668,7 @@ test('the whole way with the keyboard alone, the same page in two tabs, and Ente
   await other.close()
 })
 
-test('the report with the keyboard alone: a time that is typed, the file, and back and forward again', async ({ page, org, addMember }) => {
+test('the report with the keyboard alone: a time that is typed, the file, and back and forward again', async ({ page, org, browserName, addMember }) => {
   await addMember(org, ADMIN, 'admin')
   await makeKey(page.request, org, 'Key of 2027')
   await signedRules(page, org, on('pci-dss'))
@@ -685,7 +685,9 @@ test('the report with the keyboard alone: a time that is typed, the file, and ba
   const typed = (iso: string) => { const [year, month, date] = iso.split('-'); return `${month}${date}${year}` }
   for (const [field, value] of [[from, day(3)], [to, day(1)]] as const) {
     await tabTo(page, `#${(await field.getAttribute('id'))!.replaceAll(/[^\w-]/g, (sign) => `\\${sign}`)}`)
-    await page.keyboard.type(typed(value))
+    // WebKit has a day that can be typed on a Mac only. On Linux, as on an iPhone, the field takes no letters: the calendar of the system sets it whole
+    if (browserName === 'webkit') await field.fill(value)
+    else await page.keyboard.type(typed(value))
     await expect(field).toHaveValue(value)
   }
   await tabTo(page, '[data-time-show]')
