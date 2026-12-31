@@ -4,15 +4,17 @@
  * makes up (`code.push`). `pass()` is one look of the worker, two seconds after the last one. The clock is the world's, so nothing waits.
  */
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { CodebaseIndex, indexCacheFileName } from '@nexgile/shared/codebase-index'
+import { zstdCompressSync } from 'node:zlib'
+import { CodebaseIndex, INDEX_FORMAT_VERSION, indexCacheFileName } from '@nexgile/shared/codebase-index'
 import { writePortableIndex } from '@nexgile/shared/codebase-index/portable'
 import type { CodePackAnswer, CodePackKind, CodePackPiece, CodePackReadRequest, CodePackRequest } from '@nexgile/shared/protocol'
 import { createAuditSink } from '../../src/audit/sink.ts'
 import { advanceIndexes } from '../../src/code-index/hosted/build.ts'
 import { HOSTED_CODE_FLAG, hostedCodeEnvOf, type HostedCodeEnv } from '../../src/code-index/hosted/env.ts'
+import { createHostedCodeSearch, type HostedCodeSearch } from '../../src/code-index/hosted/search/index.ts'
 import { sweepIndexes, type Swept } from '../../src/code-index/hosted/sweep.ts'
 import { testConfig, type PlatformConfig } from '../../src/config.ts'
 import { FlagService } from '../../src/flags/flags.ts'
@@ -28,6 +30,7 @@ import { createObjectsService } from '../../src/modules/storage/objects-service.
 import { createCapturingLogger } from '../../src/observability/logger.ts'
 import { createHttpMetrics } from '../../src/observability/metrics.ts'
 import { createJobQueue } from '@nexgile/db'
+import { ask, build, pack } from '../../../../packages/code-graph/src/__tests__/helpers.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type TwoOrgContext } from './two-orgs.ts'
 
 interface Pushed {
@@ -96,7 +99,7 @@ export class CodeMachines {
     const bytes = request.kind === 'index' ? pushed.index : pushed.graph
     if (!bytes) return (pack.answer = { state: 'failed', code: 'not_available' })
     pack.bytes = bytes
-    return (pack.answer = { state: 'ready', commit: pushed.commit, bytes: bytes.length, sha256: sha256(bytes), files: pushed.files, filesTotal: pushed.files, version: 1 })
+    return (pack.answer = { state: 'ready', commit: pushed.commit, bytes: bytes.length, sha256: sha256(bytes), files: pushed.files, filesTotal: pushed.files, version: request.kind === 'index' ? INDEX_FORMAT_VERSION : 1 })
   }
   /** Commits of the default branch that are older than the newest one. */
   readonly known = new Set<string>()
@@ -111,14 +114,44 @@ export class CodeMachines {
   }
 }
 
-export async function indexOf(files: Record<string, string>, commit: string): Promise<Buffer> {
-  const dir = mkdtempSync(join(tmpdir(), 'hosted-code-'))
+/** The files of a made-up repository on the disk, for as long as `work` runs. */
+async function inFolder<T>(files: Record<string, string>, work: (root: string, dir: string) => Promise<T> | T): Promise<T> {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'hosted-code-')))
   try {
     const root = join(dir, 'repo')
     for (const [path, text] of Object.entries({ 'README.md': '# made up\n', ...files })) {
       mkdirSync(dirname(join(root, path)), { recursive: true })
       writeFileSync(join(root, path), text)
     }
+    return await work(root, dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/** What the index in a workspace says about these files. */
+export const inWorkspace = <T>(files: Record<string, string>, work: (index: CodebaseIndex) => Promise<T> | T): Promise<T> =>
+  inFolder(files, async (root) => {
+    const index = new CodebaseIndex(root, { cacheDir: null, watch: false, tracked: true })
+    await index.ensureReady()
+    try {
+      return await work(index)
+    } finally {
+      index.dispose()
+    }
+  })
+
+/** The graph of these files as a machine sends it, and what the graph in a workspace answers to each question about uses. */
+export const graphOf = (files: Record<string, string>, questions: Array<Record<string, unknown>> = []): Promise<{ graph: Buffer; answers: unknown[] }> =>
+  inFolder(files, async (root, dir) => {
+    const store = join(dir, 'store')
+    const { last } = build({ root, store })
+    if (last.type !== 'done') throw new Error(JSON.stringify(last))
+    return { graph: zstdCompressSync(pack(store)), answers: (await ask(store, root, questions.map((q) => ['uses', q]))).map((text) => JSON.parse(text) as unknown) }
+  })
+
+export const indexOf = (files: Record<string, string>, commit: string): Promise<Buffer> =>
+  inFolder(files, async (root, dir) => {
     const index = new CodebaseIndex(root, { cacheDir: join(dir, 'cache'), watch: false, tracked: true })
     await index.ensureReady()
     await index.save()
@@ -126,10 +159,7 @@ export async function indexOf(files: Record<string, string>, commit: string): Pr
     const out = join(dir, 'made.nxindex')
     await writePortableIndex({ copy: join(dir, 'cache', indexCacheFileName(root)), root, out, commit })
     return readFileSync(out)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
+  })
 
 export interface HostedCodeWorld {
   w: OrgsWorld
@@ -144,6 +174,8 @@ export interface HostedCodeWorld {
   /** Who has the switch on; null: everybody. */
   isOn: { orgs: ReadonlySet<string> | null }
   worker(changes?: Partial<HostedCodeEnv>): HostedCodeEnv
+  /** Another copy of the service, with a disk of its own; `deps.hostedCode` is the first one. */
+  copy(changes?: Partial<AppDeps>, codeIndex?: Partial<PlatformConfig['codeIndex']>): HostedCodeSearch
   /** One look of the worker, and of what follows the machines. */
   pass(env?: HostedCodeEnv): Promise<void>
   passes(n: number, env?: HostedCodeEnv): Promise<void>
@@ -187,6 +219,16 @@ export async function hostedCodeWorld(tag: string, o: { runners?: Partial<Platfo
   }
   const env = worker()
   let n = 0
+  const disks: string[] = []
+  const copies: HostedCodeSearch[] = []
+  const copy: HostedCodeWorld['copy'] = (changes = {}, codeIndex = {}) => {
+    const dir = mkdtempSync(join(tmpdir(), 'hosted-code-disk-'))
+    disks.push(dir)
+    const made = createHostedCodeSearch({ ...deps, config: { ...config, codeIndex: { ...config.codeIndex, dir, ...codeIndex } }, ...changes }, { threads: 2 })
+    copies.push(made)
+    return made
+  }
+  deps.hostedCode = copy()
 
   const pass: HostedCodeWorld['pass'] = async (by = env) => {
     w.clock.now += 2_000
@@ -194,7 +236,7 @@ export async function hostedCodeWorld(tag: string, o: { runners?: Partial<Platfo
     await runners.reconciler!.pass()
   }
   return {
-    w, ctx, env, deps, fake, runners, code, store, logs, isOn, worker, pass,
+    w, ctx, env, deps, fake, runners, code, store, logs, isOn, worker, copy, pass,
     async passes(times, by) {
       for (let i = 0; i < times; i++) await pass(by)
     },
@@ -228,6 +270,8 @@ export async function hostedCodeWorld(tag: string, o: { runners?: Partial<Platfo
     files: async (repositoryId) => [...((await w.t.admin`select f.*, o.state as object_state from hosted_code_files f left join objects o on o.id = f.object_id where f.repository_id = ${repositoryId} order by f.kind`) as Array<Record<string, any>>)],
     objects: async (orgId) => ((await w.t.admin`select count(*)::int as n from objects where org_id = ${orgId} and class = 'code_index' and state = 'ready'`) as Array<{ n: number }>)[0]!.n,
     async close() {
+      for (const made of copies) await made.close()
+      for (const dir of disks) rmSync(dir, { recursive: true, force: true })
       await runners.close()
       fake.close()
       await w.close()

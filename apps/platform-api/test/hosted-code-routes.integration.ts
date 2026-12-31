@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { HostedCodeIndex } from '@nexgile/platform-client'
 import { callWith, mintToken } from './helpers/api-tokens.ts'
-import { hostedCodeWorld, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
+import { graphOf, hostedCodeWorld, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
 import type { Person, WorldApp } from './helpers/two-orgs.ts'
 
 let h: HostedCodeWorld
@@ -294,5 +294,77 @@ describe('who may what', () => {
     expect((await without.call(P().owner, 'GET', at())).body.settings.supported).toBe(false)
     const res = await without.call(P().owner, 'POST', on(id, '/build'))
     expect([res.status, res.body.error.details]).toEqual([503, { reason: 'runner_provider_not_configured' }])
+  })
+})
+
+describe('a question', () => {
+  const ask = (who: Person, body: unknown, orgId = A()) => app.call(who, 'POST', at(orgId, '/search'), body)
+  const CODE = {
+    'src/mail.ts': 'export function sendMail(to: string) {\n  return to // the letter goes out\n}\n',
+    'src/order.ts': "import { sendMail } from './mail'\nexport function placeOrder() {\n  return sendMail('buyer@shop.test')\n}\n",
+  }
+  const withCode = async (name: string, files: Record<string, string> = CODE) => {
+    const repo = await h.repository(A(), { name })
+    const commit = await h.code.push(repo.id, files, undefined, (await graphOf(files)).graph)
+    await h.sweep()
+    await h.settle()
+    return { ...repo, commit }
+  }
+
+  test('by words, by a name, and who calls it: every member, with the address of the line at the commit', async () => {
+    const [one, two] = [await withCode('acct/shop'), await withCode('acct/office', { 'lib/send.ts': 'export const sendMailLater = 1\n' })]
+    for (const who of [P().owner, P().admin, P().editor, P().viewer]) {
+      const words = await ask(who, { of: 'words', query: 'letter goes' })
+      expect([words.status, words.body.of, words.body.words, words.body.searched, words.body.problem]).toEqual([200, 'words', 2, 2, null])
+      expect(words.body.passages).toMatchObject([{ repositoryId: one.id, path: 'src/mail.ts', line: 2, matched: 2, url: `https://github.com/acct/shop/blob/${one.commit}/src/mail.ts#L2` }])
+      expect(words.body.passages[0].text).toContain('the letter goes out')
+      expect(words.body.repositories).toMatchObject([{ repositoryId: one.id, fullName: 'acct/shop', commit: one.commit, isPartly: false }])
+      expect(words.headers.get('cache-control')).toBe('no-store')
+    }
+    const names = await ask(P().viewer, { of: 'names', query: 'sendmail' })
+    expect(names.body.names.map((n: { name: string; repositoryId: string }) => [n.name, n.repositoryId])).toEqual([['sendMail', one.id], ['sendMailLater', two.id]])
+    expect(names.body.names[0]).toMatchObject({ kind: 'function', path: 'src/mail.ts', line: 1, of: null, url: `https://github.com/acct/shop/blob/${one.commit}/src/mail.ts#L1` })
+  })
+
+  test('who calls it: of the repositories that define it, or of the one that is named; what is like it where nothing has the name', async () => {
+    const one = await withCode('acct/shop')
+    for (const body of [{ of: 'callers', query: 'sendMail' }, { of: 'callers', query: 'sendMail', repositoryIds: [one.id] }]) {
+      const res = await ask(P().viewer, body)
+      expect([res.status, res.body.callers?.length, res.body.similar]).toEqual([200, 1, []])
+      expect(res.body.callers[0]).toMatchObject({ repositoryId: one.id, answer: { state: 'answered', graph: { commit: one.commit, newer: false }, target: { name: 'sendMail', file: 'src/mail.ts' } } })
+      expect(res.body.callers[0].answer.uses).toMatchObject([{ name: 'placeOrder', file: 'src/order.ts', how: 'calls', steps: 1, url: `https://github.com/acct/shop/blob/${one.commit}/src/order.ts#L3` }])
+    }
+    const like = await ask(P().viewer, { of: 'callers', query: 'sendMai' })
+    expect([like.body.callers, like.body.similar.map((n: { name: string }) => n.name)]).toEqual([[], ['sendMail']])
+    expect((await ask(P().viewer, { of: 'callers', query: 'nothingLikeThis' })).body).toMatchObject({ callers: [], similar: [], searched: 1 })
+  })
+
+  test('a token with `code_index:read` asks; one without it, another organisation and nobody do not; a repository that is not open is not there', async () => {
+    const one = await withCode('acct/shop')
+    const question = { of: 'words', query: 'letter' }
+    const token = await mintToken(h.w, A(), P().viewer, ['code_index:read'])
+    expect((await callWith(app, token, 'POST', at(A(), '/search'), question)).body.passages).toHaveLength(1)
+    const other = await mintToken(h.w, A(), P().owner, ['repos:read'])
+    const refused = await callWith(app, other, 'POST', at(A(), '/search'), question)
+    expect([refused.status, JSON.stringify(refused.body)]).toEqual([403, expect.stringContaining('code_index:read')])
+    expect((await ask(h.ctx.members.B.owner, question)).status).toBe(404)
+    for (const id of [one.id, crypto.randomUUID()]) expect((await ask(h.ctx.members.B.owner, { ...question, repositoryIds: [id] }, B())).status).toBe(404)
+    expect((await ask(h.ctx.members.B.owner, question, B())).body).toMatchObject({ passages: [], searched: 0, notSearched: [] })
+    await h.w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access) values (${A()}, true) on conflict (org_id) do update set agent_reads_person_access = true`
+    expect((await ask(P().owner, question)).body).toMatchObject({ passages: [], searched: 0, notSearched: [], problem: 'not_linked' })
+    expect(await audits(one.id)).toEqual([])
+  })
+
+  test('a body that says nothing that can be asked is refused with the field', async () => {
+    for (const [body, field] of [
+      [undefined, 'body'], [{}, 'of'], [{ of: 'smells', query: 'x' }, 'of'], [{ of: 'words' }, 'query'], [{ of: 'words', query: ' ' }, 'query'], [{ of: 'words', query: 'x'.repeat(301) }, 'query'], [{ of: 'words', query: 'a\nb' }, 'query'],
+      [{ of: 'names', query: 'a' }, 'query'], [{ of: 'words', query: 7 }, 'query'], [{ of: 'words', query: 'x', limit: 51 }, 'limit'], [{ of: 'words', query: 'x', more: 1 }, 'body'], [{ of: 'words', query: 'x', repositoryIds: [] }, 'repositoryIds'],
+      [{ of: 'words', query: 'x', repositoryIds: ['nonsense'] }, 'repositoryIds'], [{ of: 'callers', query: 'abc', repositoryIds: Array.from({ length: 6 }, () => crypto.randomUUID()) }, 'repositoryIds'], [{ of: 'callers', query: 'abc', steps: 6 }, 'steps'],
+    ] as const) {
+      const res = await ask(P().viewer, body)
+      expect([JSON.stringify(body)?.slice(0, 60), res.status, res.body.error.code]).toEqual([JSON.stringify(body)?.slice(0, 60), 400, 'validation_failed'])
+      expect(JSON.stringify(res.body.error.details)).toContain(field)
+    }
+    expect((await ask(P().viewer, { of: 'words', query: 'the' })).body).toMatchObject({ passages: [] })
   })
 })

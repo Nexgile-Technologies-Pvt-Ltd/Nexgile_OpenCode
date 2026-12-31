@@ -67,6 +67,42 @@ When a build fails, the files of the commit before stay and are searched. It is 
 For `auth_failed`, `not_found`, `too_large`, `empty`, `kept_out` and `runner_too_old` a second try soon would change nothing: the next push,
 **Build now** or the next day tries again.
 
+A new release may read code in another way. The files of before are still answered from; within a day after the release they are made
+again.
+
+## How questions are answered
+
+platform-api answers itself (`apps/platform-api/src/code-index/hosted/search`), in threads beside its other work:
+
+- **Near the question.** A copy of platform-api keeps the sealed files that are in use on its disk (`CODE_INDEX_DIR`), and of the open
+  ones the few pieces that questions need in memory. When there is no room (`CODE_INDEX_DISK_MB`, `CODE_INDEX_MEMORY_MB`), the one that was
+  asked longest ago goes, and is fetched again when somebody asks for it. The disk may be empty after each start.
+- **Copies share the repositories.** With several copies of platform-api each repository belongs to one of them, by a rule that every
+  copy works out for itself from the list of copies in the database (`code_index_copies`). A question goes to all copies that have a part of it at
+  the same time, over the internal port, with a token that lives for a minute. A copy that goes away is left out at once when it does not
+  answer, and its repositories are answered by the others: each one can fetch every file. A copy that comes takes its part, and no other
+  repository moves.
+- **Rights for each question.** Which repositories a person may open is asked anew: what is searched rests on an answer of the Git host of the
+  last ten minutes, and every name, path and line that is said on one of the last minute.
+- **It never waits for a build.** A repository that cannot be searched is named with the reason: `building`, `failed`, `off`, `loading`
+  (its file is on the way from the storage: ask again in a moment) or `not_available`.
+- **When the storage is away**, what lies on a disk is answered on, the rest is `not_available`, and nothing is deleted. A file whose bytes are not what
+  was sealed is not opened: it is fetched again, and made again when the storage has no better one.
+
+Who asks here:
+
+| Who | What changes with the index |
+| --- | --- |
+| Programs and pages: `POST .../code-index/search` ([addresses](#addresses)) | it is new |
+| The tab **Code** of the search in Specs ([search.md](../specs/search.md)) | an answer while the machine of the project's agent sleeps |
+| The agent of a project, `search_code_all` ([code-index.md](code-index.md#searching-all-repositories)) | no waiting for a first reading. What is open in its machine is searched there, because the agent may have changed it |
+| **Who uses this** in Specs ([code-graph.md](code-graph.md)) | an answer while the machine sleeps, and for more than the five repositories that it keeps open |
+| Drafts of a design, and **Ask several models** | passages of the code where the workspace has none |
+
+A project that has said something of its own about a repository (which folders count, which come first, the code page) is still answered by
+its machine alone: the platform's index is the same for everybody. After a push the machine is asked first while it runs, because it reads the
+push at once.
+
 ## Which repositories
 
 An organisation has all its connected repositories, or only the ones that somebody adds (`scope`: `all` or `picked`). **Remove** takes a
@@ -93,6 +129,19 @@ not in the backups of the workspaces: after a loss they are made again.
 | `GET /api/v1/orgs/{org}/code-index/repositories/{id}` | one repository | `code_index:read` |
 | `POST /api/v1/orgs/{org}/code-index/repositories/{id}/build` | builds it now, and adds it when it was not in | `code_index:write` |
 | `DELETE /api/v1/orgs/{org}/code-index/repositories/{id}` | takes it out and deletes its files | `code_index:write` |
+| `POST /api/v1/orgs/{org}/code-index/search` | a question, in the body | `code_index:read` |
+
+A question is one of three, each over all repositories or over those in `repositoryIds`:
+
+```json
+{ "of": "words", "query": "where do we send mails", "limit": 30 }
+{ "of": "names", "query": "sendMail" }
+{ "of": "callers", "query": "sendMail", "steps": 2, "tests": false }
+```
+
+`words` gives passages with their lines, `names` what is defined under a name or a part of one, `callers` who calls or uses what has exactly this
+name (without `repositoryIds` in the first five repositories that define it). Every answer has the address of the line on the Git host, the
+commit and the age of each index, how many repositories were searched, and which were not and why. At most 60 questions a minute.
 
 - Every member reads; owners and administrators change (`git.installation.manage`). Each change is in the audit log.
 - **Everybody sees only what they may read.** Where the organisation lets the Git host decide (Settings, Git), a repository that the
@@ -103,4 +152,5 @@ not in the backups of the workspaces: after a loss they are made again.
 
 - `hosted_code_builds_total` counts the builds by how they ended, `hosted_code_build_seconds` measures them, and
   `hosted_code_age_seconds` measures the time from the push to the file that can be searched.
+- `hosted_code_searches_total` and `hosted_code_search_seconds` do the same for questions, by kind (`words`, `names`, `uses`, `file`).
 - The log lines `hosted_code.*` name ids, sizes, short commits and codes, never a name, a path or a word of the code.

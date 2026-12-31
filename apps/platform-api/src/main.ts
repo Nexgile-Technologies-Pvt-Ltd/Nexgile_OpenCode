@@ -577,6 +577,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('cowork_threads.followers', () => deps.threadFollowers.close())
   deps.lifecycle.onShutdown('studio_link.waiting', () => deps.studioLink.close())
   deps.lifecycle.onShutdown('own_machines.connections', () => deps.ownMachines.close())
+  deps.lifecycle.onShutdown('code_index.search', () => deps.hostedCode.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed

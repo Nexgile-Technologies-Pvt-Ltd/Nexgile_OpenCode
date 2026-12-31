@@ -1053,6 +1053,7 @@ describe('the registry', () => {
       'codeIndex.get',
       'codeIndex.list',
       'codeIndex.remove',
+      'codeIndex.search',
       'codeIndex.update',
       'codeSearches.continue',
       'codeSearches.estimate',

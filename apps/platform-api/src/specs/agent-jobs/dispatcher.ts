@@ -722,6 +722,7 @@ async function codeOf(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, 
   try {
     const hits = await env.searchCode({
       orgId: job.orgId,
+      projectId: job.projectId,
       workspaceId,
       repositories: p.repositoryNames,
       query: search.query,

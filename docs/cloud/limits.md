@@ -126,6 +126,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `codeIndex.get` (GET /api/v1/orgs/:orgId/code-index/repositories/:repositoryId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeIndex.list` (GET /api/v1/orgs/:orgId/code-index) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeIndex.remove` (DELETE /api/v1/orgs/:orgId/code-index/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
+| `codeIndex.search` (POST /api/v1/orgs/:orgId/code-index/search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeIndex.update` (PATCH /api/v1/orgs/:orgId/code-index) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-1 |
 | `codeSearches.continue` (POST /api/v1/orgs/:orgId/code-searches/:searchId/continue) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.estimate` (POST /api/v1/orgs/:orgId/code-searches/estimate) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |

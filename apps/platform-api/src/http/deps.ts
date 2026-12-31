@@ -1,6 +1,7 @@
 /**
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
+import { createHostedCodeSearch, type HostedCodeSearch } from '../code-index/hosted/search/index.ts'
 import { createJobQueue, useOwnRolesSwitch, type Db } from '@nexgile/db'
 import { SOURCE_CALLBACK_PATH, SYSTEM_CALLBACK_PATH } from '@nexgile/platform-client'
 import type { PlatformConfig } from '../config.ts'
@@ -221,6 +222,8 @@ export interface AppDeps {
   objects: ObjectsService
   /** MCH-9: the machines that organisations connect themselves. */
   ownMachines: OwnMachineServices
+  /** WIS-1: questions to the code of an organisation without a workspace. */
+  hostedCode: HostedCodeSearch
   /** SRC-10: the relays in the customers' networks. */
   relays: RelayService
   /** DOR-2: the calls that wait for the next change of a thread. */
@@ -705,6 +708,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     relays,
     threadFollowers,
     ownMachines,
+    hostedCode: overrides.hostedCode ?? createHostedCodeSearch({ config, db, now, logger, metrics, objects, keys, flags, git }),
     packagePlaces,
     studioLink,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),

@@ -93,6 +93,29 @@ export async function readFiles(tx: OrgTx, repositoryIds: readonly string[] | nu
   return rows.map((r) => ({ ...r, bytes: Number(r.bytes), keyEncrypted: new Uint8Array(r.keyEncrypted) }))
 }
 
+/** A connected repository as a question sees it. */
+export interface AskedRepository {
+  id: string
+  fullName: string
+  provider: 'github' | 'gitlab' | 'generic' | 'azure_devops' | 'bitbucket' | 'import'
+  htmlUrl: string
+  defaultBranch: string | null
+  /** Null: nobody looked at it yet. */
+  state: HostedState | null
+  /** The index that is searched; null while there is none. */
+  index: { commit: string; builtAt: Date; files: number; filesTotal: number } | null
+}
+
+/** The connected repositories by name; `ids`: only those. */
+export async function askedRepositories(tx: OrgTx, ids: readonly string[] | null): Promise<AskedRepository[]> {
+  const rows = await tx.named('hosted_code.asked')<Omit<AskedRepository, 'index'> & { commit: string | null; builtAt: Date; files: number; filesTotal: number }>`
+    select r.id, r.full_name as "fullName", r.provider, r.html_url as "htmlUrl", r.default_branch as "defaultBranch", h.state, f.commit_sha as commit, f.built_at as "builtAt", f.files, f.files_total as "filesTotal"
+    from repositories r left join hosted_code_indexes h on h.org_id = r.org_id and h.repository_id = r.id
+      left join hosted_code_files f on f.org_id = r.org_id and f.repository_id = r.id and f.kind = 'index' and f.object_id is not null
+    where r.org_id = ${tx.orgId} and r.removed_at is null and (${ids === null} or r.id = any(${`{${(ids ?? []).join(',')}}`}::uuid[])) order by r.full_name collate "C", r.id`
+  return rows.map(({ commit, builtAt, files, filesTotal, ...r }) => ({ ...r, index: commit === null ? null : { commit, builtAt, files, filesTotal } }))
+}
+
 // ---- for the page ----
 
 export interface HostedView {
@@ -262,6 +285,22 @@ export async function askForLost(tx: OrgTx, at: Date): Promise<number> {
     update hosted_code_indexes h set due_at = ${at}, wanted_at = coalesce(h.wanted_at, ${at}), changed_at = ${at} where h.org_id = ${tx.orgId} and h.ask is null and h.state = 'ready' and h.due_at is null
       and not exists (select 1 from hosted_code_files f where f.org_id = h.org_id and f.repository_id = h.repository_id and f.kind = 'index' and f.object_id is not null) returning 1`
   return rows.length
+}
+
+/** After a release reads code in another way, the files of before are answered from until there are new ones. `madeBefore`: a machine may still be of the release before. */
+export async function askForOlder(tx: OrgTx, version: number, at: Date, madeBefore: Date): Promise<number> {
+  const rows = await tx.named('hosted_code.older')`
+    update hosted_code_indexes h set due_at = ${at}, wanted_at = coalesce(h.wanted_at, ${at}), changed_at = ${at} where h.org_id = ${tx.orgId} and h.ask is null and h.state = 'ready' and h.due_at is null
+      and exists (select 1 from hosted_code_files f where f.org_id = h.org_id and f.repository_id = h.repository_id and f.kind = 'index' and f.version < ${version} and f.built_at < ${madeBefore}) returning 1`
+  return rows.length
+}
+
+/** A file that is there and that no program here can open is made again, when it was made before `madeBefore`. */
+export async function askAgain(tx: OrgTx, { repositoryId, objectId }: Pick<HostedFile, 'repositoryId' | 'objectId'>, at: Date, madeBefore: Date): Promise<void> {
+  await tx.named('hosted_code.again')`
+    update hosted_code_indexes h set due_at = ${at}, wanted_at = coalesce(h.wanted_at, ${at}), changed_at = ${at}
+    where h.org_id = ${tx.orgId} and h.repository_id = ${repositoryId} and h.ask is null and h.state = 'ready' and h.due_at is null
+      and exists (select 1 from hosted_code_files f where f.org_id = h.org_id and f.repository_id = h.repository_id and f.object_id = ${objectId} and f.built_at < ${madeBefore})`
 }
 
 // ---- the work ----

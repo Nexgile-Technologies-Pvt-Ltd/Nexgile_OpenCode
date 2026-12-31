@@ -7452,6 +7452,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'codeIndex.get': hostedIndexFixture(),
   'codeIndex.build': hostedIndexFixture(),
   'codeIndex.remove': hostedIndexFixture(),
+  'codeIndex.search': { setup: async (ctx) => { const { repositoryId, ids } = await aHostedIndex(ctx); const body = { of: 'words', query: 'mail', repositoryIds: [repositoryId] }; return { input: { params: { orgId: A(ctx) }, body }, ids, mixed: { params: { orgId: B(ctx) }, body } } } },
 
   'secrets.workspace.delete': {
     setup: async (ctx) => {

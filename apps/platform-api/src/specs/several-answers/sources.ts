@@ -357,12 +357,12 @@ async function codeFor(env: SeveralEnv, orgId: string, { projectId, userId }: Qu
   const jobs = env.jobs()
   if (!jobs.searchCode || words.size === 0) return []
   const facts = await env.db.withOrg(orgId, (tx) => projectRunnerFacts(tx, projectId, opensOnDemand(jobs.flagEnabled, orgId)), { userId, name: 'specs.several_answers.repositories' })
-  if (facts.workspaceId === null || facts.repositoryIds.length === 0) return []
+  if (facts.repositoryIds.length === 0) return []
   try {
     // BRN-4: only the repositories that the person may open
     const own = narrowFacts(facts, jobs.personScope ? await jobs.personScope({ orgId, projectId, userId }) : null)
     if (own.repositoryNames.length === 0) return []
-    const hits = (await jobs.searchCode({ orgId, workspaceId: facts.workspaceId, repositories: own.repositoryNames, query: [...words].join(' ').slice(0, 500), maxHits: MOST.code, maxChars: ROOM.code, actingFor: { userId } })) ?? []
+    const hits = (await jobs.searchCode({ orgId, projectId, workspaceId: facts.workspaceId, repositories: own.repositoryNames, query: [...words].join(' ').slice(0, 500), maxHits: MOST.code, maxChars: ROOM.code, actingFor: { userId } })) ?? []
     return hits.map((h) => ({ id: `${h.repository}/${h.path}:${h.startLine}`, name: `${h.path}:${h.startLine}-${h.endLine}`, kind: 'code', date: null, text: h.text, marker: `[code:${h.repository}/${h.path}:${h.startLine}]` }))
   } catch (err) {
     env.logger.warn('Ask several: the code could not be searched, the question goes on without it', { event: 'specs.several_answers.code_search_failed', org_id: orgId, error: err instanceof Error ? err.name : 'error' })

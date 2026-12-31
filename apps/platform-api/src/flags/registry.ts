@@ -390,7 +390,7 @@ export const FLAGS = [
     created: '2026-12-31',
     expires: '2027-06-28',
     gates: { routes: Object.keys(HOSTED_CODE_ROUTES) },
-    enforcedIn: 'code-index/hosted (build.ts and sweep.ts: what is built; search.ts: what is asked)',
+    enforcedIn: 'code-index/hosted (build.ts and sweep.ts: what is built; search/: what is asked)',
   },
   {
     key: 'cloud.code_graph',
