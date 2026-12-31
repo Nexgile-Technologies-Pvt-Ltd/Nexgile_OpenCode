@@ -16786,7 +16786,7 @@
     "/api/v1/areas/{area}/connections/{connection}/tries/{try}/answer": {
       "post": {
         "operationId": "connections.tries.answer",
-        "summary": "Says yes or no to what a try asks before it goes to the system. In real work a person whom the package names is asked.",
+        "summary": "Says yes or no to what a try asks before it goes to the system. Only whoever began the try can say it. In real work a person whom the package names is asked.",
         "description": "Needs the role builder or operator or administrator in the area. Not with an access key. Only where the area has the part \"connections\" or \"web\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {

@@ -134,7 +134,7 @@ async function accompany(runIds: string[], options: { says?: 'no'; cancel?: true
     }
     for (const { event, key } of (await w.sql`select distinct event, key from event_waits`) as Array<{ event: string; key: string }>) {
       if (options.cancel) for (const runId of runIds) await w.cancel(runId, MARKS['reason of a cancel'])
-      else await w.waits.tell({ areaId: 'finance', event, key, value: { from: MARKS['event from outside'] }, eventId: `event ${events++}` })
+      else await w.waits.tell({ areaId: 'finance', event, key, value: { from: MARKS['event from outside'] }, eventId: `event ${events++}`, by: { kind: 'person', id: 'person-2' } })
     }
     await Bun.sleep(20)
     // Nothing happens any more: what is left waits for the time

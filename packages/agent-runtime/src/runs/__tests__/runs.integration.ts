@@ -4,7 +4,7 @@ import { type ActionGateway, approvalSignal, type JsonObject } from '../../contr
 import { packageWith, workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import { flow } from '../../interpreter/__tests__/made-up.ts'
 import { verifyRecord } from '../../record/index.ts'
-import { listWaitsFor, sha256 } from '../../store/index.ts'
+import { listAreaEvents, listWaitsFor, sha256 } from '../../store/index.ts'
 import { MemoryGateway, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import { innerRunId, RunIsOver } from '../index.ts'
 import { RunsWorld } from './world.ts'
@@ -77,7 +77,7 @@ async function accompany(runId: string, invoiceId: string, meanwhile: () => Prom
     if (question) {
       expect(await w.questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: { note: 'It was late.' } })).toMatchObject({ kind: 'taken' })
     }
-    if (states.paid === 'waiting' && !isTold) isTold = (await w.waits.tell({ areaId: 'finance', event: 'paid', key: invoiceId, value: { amount: '40.00', more: 1 }, eventId: runId })) === 1
+    if (states.paid === 'waiting' && !isTold) isTold = (await w.waits.tell({ areaId: 'finance', event: 'paid', key: invoiceId, value: { amount: '40.00', more: 1 }, eventId: runId, by: { kind: 'person', id: 'person-2' } })) === 1
     if (states.rest === 'waiting') w.clock.forward(HOUR)
     await meanwhile()
     await Bun.sleep(5)
@@ -206,13 +206,16 @@ describe('a person lets a failed step go again', () => {
     expect(await w.over(runId)).toMatchObject({ result: 'failed', problem: { code: 'no_event' } })
     const waitsFor = () => w.t.store.inArea('finance', tx => listWaitsFor(tx, [runId]))
     expect(await waitsFor()).toEqual([])
-    expect(await w.waits.tell({ areaId: 'finance', event: 'late', key: 'R-1', value: {}, eventId: 'e-1' })).toBe(0)
+    expect(await w.waits.tell({ areaId: 'finance', event: 'late', key: 'R-1', value: {}, eventId: 'e-1', by: { kind: 'person', id: 'person-2' } })).toBe(0)
     expect(await w.engine.retryStep({ runId, step: 'it@end', by: 'otto', reason: 'It is on its way.' })).toBe('started')
     await w.until(async () => (await waitsFor()).length === 1)
     expect(await waitsFor()).toMatchObject([{ about: 'event', name: 'late', key: 'R-1' }])
     expect((await waitsFor())[0]!.until!.getTime() - w.clock.now().getTime()).toBeGreaterThan(HOUR - 10_000)
-    await w.until(async () => (await w.waits.tell({ areaId: 'finance', event: 'late', key: 'R-1', value: {}, eventId: 'e-2' })) === 1)
+    await w.until(async () => (await w.waits.tell({ areaId: 'finance', event: 'late', key: 'R-1', value: {}, eventId: 'e-2', by: { kind: 'person', id: 'person-2' } })) === 1)
     expect(await w.over(runId)).toMatchObject({ result: 'done' })
+    // who let the run go on stands in the record: not the one whom nobody heard, and not the key, which can be the number of a customer
+    const told = (await w.t.store.inArea('finance', (tx) => listAreaEvents(tx))).filter(({ type, details }) => type === 'event.told' && JSON.stringify(details).includes(runId))
+    expect(told.map(({ actor, details }) => ({ actor, details }))).toEqual([{ actor: { kind: 'person', id: 'person-2' }, details: { event: 'late', count: 1, runs: [{ run: runId, step: 'it' }] } }])
   }, 30_000)
 
   test('an agent begins anew, because its last answer would only fail again', async () => {
@@ -546,7 +549,7 @@ describe('events from outside', () => {
     const [one, two, other] = [flow(waits('${input.invoiceId}')), flow(waits('${input.invoiceId}')), flow(waits('${input.invoiceId}'))]
     const ids = [await w.start(one, { invoiceId: long }), await w.start(two, { invoiceId: long }), await w.start(other, { invoiceId: `${long}!` })]
     for (const id of ids) await w.until(async () => (await w.states(id)).it === 'waiting')
-    const event = { areaId: 'finance', event: 'paid', key: long, value: { amount: '1.00' }, eventId: 'e-1' }
+    const event = { areaId: 'finance', event: 'paid', key: long, value: { amount: '1.00' }, eventId: 'e-1', by: { kind: 'person', id: 'person-2' } as const }
     expect(await w.waits.tell({ ...event, event: 'sent' })).toBe(0)
     expect(await w.waits.tell({ ...event, areaId: 'sales' })).toBe(0)
     expect(await w.waits.tell(event)).toBe(2)
@@ -569,7 +572,7 @@ describe('events from outside', () => {
     }
     const heard = await w.start(flow(waits("'R-1'")))
     expect(await isThere(heard, 'event', 2)).toMatchObject({ name: 'paid', key: 'R-1' })
-    await w.until(async () => (await w.waits.tell({ areaId: 'finance', event: 'paid', key: 'R-1', value: { amount: '1.00' }, eventId: 'e-1' })) === 1)
+    await w.until(async () => (await w.waits.tell({ areaId: 'finance', event: 'paid', key: 'R-1', value: { amount: '1.00' }, eventId: 'e-1', by: { kind: 'person', id: 'person-2' } })) === 1)
     expect((await w.over(heard)).result).toBe('done')
 
     const canceled = await w.start(flow(waits("'R-2'")))

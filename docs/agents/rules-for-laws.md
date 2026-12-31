@@ -190,11 +190,11 @@ No text of a case is in it. The names of those who approve are, and those of peo
 A program gets the same with a token that has the right `audit:read`:
 
 ```sh
-curl -H "Authorization: Bearer <token>" "https://app.example.com/api/v1/orgs/<organization>/studio/content-rules/report?from=2026-10-01&to=2026-12-31&set=pci-dss"
-curl -H "Authorization: Bearer <token>" -o evidence.zip "https://app.example.com/api/v1/orgs/<organization>/studio/content-rules/report/file?from=2026-10-01&to=2026-12-31&set=pci-dss&format=zip"
+curl -H "Authorization: Bearer <token>" "https://app.example.com/api/v1/orgs/<organization>/studio/content-rules/report?from=2026-10-01&to=2026-12-31&sets=pci-dss"
+curl -H "Authorization: Bearer <token>" -o evidence.zip "https://app.example.com/api/v1/orgs/<organization>/studio/content-rules/report/file?from=2026-10-01&to=2026-12-31&sets=pci-dss&format=zip"
 ```
 
-`format` is `pdf`, `json`, `csv` or `zip`. Without `set` it is every set that was in use, and `runtime=<id>` takes one Runtime.
+`format` is `pdf`, `json`, `csv` or `zip`. Without `sets` it is every set that was in use, and `runtime=<id>` takes one Runtime.
 
 ## The evidence of an area
 

@@ -137,13 +137,13 @@ export const connectionTryRoutes = [
     path: `${TRIES}/:try/answer`,
     who,
     feature: ['connections', 'web'],
-    summary: 'Says yes or no to what a try asks before it goes to the system. In real work a person whom the package names is asked.',
+    summary: 'Says yes or no to what a try asks before it goes to the system. Only whoever began the try can say it. In real work a person whom the package names is asked.',
     params: one,
     body: z.strictObject({ ask: Id, answer: z.enum(['yes', 'no']) }),
     answer: z.object({}),
     errors: ['conflict'],
-    async handle({ runtime, area, params, body: { ask, answer } }) {
-      const { isThere, problem } = await runtime.tries.say(area, params.connection, params.try, { do: 'decide', ask, answer, reason: answer === 'no' ? 'Whoever tried it said no.' : null })
+    async handle({ runtime, area, caller, params, body: { ask, answer } }) {
+      const { isThere, problem } = await runtime.tries.say(area, params.connection, params.try, { do: 'decide', ask, answer, reason: answer === 'no' ? 'Whoever tried it said no.' : null }, personOf(caller).id)
       if (!isThere) throw noSuchTry()
       if (problem !== null) throw new HttpError('conflict', problem)
       return {}

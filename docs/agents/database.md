@@ -325,7 +325,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `troubles` | What an operator has to repair and no run says alone, such as a model that its vendor took away: one row for each, with how often it happened | Model client | Until 90 days after an operator took note |
 | `schema_migrations`, `program_versions` | What ran, and which version brought it | Migrations | Always |
 
-"As long as the area says" and "30 days": the program that deletes comes with the parts that own these tables. Until then rows stay.
+"As long as the area says" and a number of days: a program of the part that owns the table deletes these rows, once an hour or once a day. [How long it stays](record.md#how-long-it-stays) says it for the record.
 
 "With their run" means: until the record of the run is deleted. An area says for how many days that is; without it, records stay for ever. The program has no right to delete an event. Two functions of the database do it, and check by themselves what may go: `delete_run_records` takes whole runs after the time that the record of the area says, by the clock of the database (`stored_at` of the events), and only when a signed list names their last event. It never looks at a column that the program may change. `forget_case` empties every value of a case and destroys the key of its personal data, and leaves the events.
 
