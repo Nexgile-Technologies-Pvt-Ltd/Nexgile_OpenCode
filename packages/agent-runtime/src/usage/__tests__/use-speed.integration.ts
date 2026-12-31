@@ -1,6 +1,6 @@
 /**
- * SEE-4: a report over twelve months is there in under ten seconds, whatever it is by and with every column. `USE_RUNS=5000000` measures five million runs of
- * 3,000 people with 24 agents: to make them takes three minutes and 6 GB.
+ * SEE-4: a report over twelve months is there in under ten seconds with five million runs, and with a million in under three (epic SEE), whatever it is by
+ * and with every column. `USE_RUNS=5000000` measures five million runs of 3,000 people with 24 agents: to make them takes three minutes and 6 GB.
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
@@ -8,7 +8,8 @@ import { type AreaTx, sumUse, type UseQuestion } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 
 const RUNS = Number(process.env.USE_RUNS ?? 200_000)
-const LIMIT_MS = 10_000
+/** With a million runs the slowest report takes 2.6 seconds on a machine with 4 cores. */
+const LIMIT_MS = RUNS > 1_000_000 ? 10_000 : 3_000
 
 let t: TestStore
 let owner: SQL
