@@ -14,6 +14,7 @@ import type { FeatureDesign, ProjectDocumentSummary } from '@nexgile/platform-cl
 import { setFlag } from '../support/admin.ts'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { onDevelopmentServer, percentile } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
@@ -145,7 +146,7 @@ test('nothing that was typed is lost: no connection, a reload, a slow server, a 
   const mia = team.people[MIA]!.page
   for (const [title, name] of [['One', 'one'], ['Two', 'two'], ['Three', 'three'], ['Four', 'four']] as const) await shop.feature(title, name)
   consoleGuard.allow(/\/feature-designs\/places$/)
-  consoleGuard.allow(/ERR_INTERNET_DISCONNECTED/)
+  consoleGuard.allow(OFFLINE_ERRORS)
 
   // the line goes with the first word
   await openShown(page, team, shop.url('/design/one'), write(page))

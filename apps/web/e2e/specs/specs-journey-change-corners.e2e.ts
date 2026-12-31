@@ -5,6 +5,7 @@
  */
 import type { MadeUpMeeting } from '../../../../packages/spec-model/src/__tests__/fixtures/meetings.ts'
 import { platformScript, setFlag } from '../support/admin.ts'
+import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { act, valuePanel, valueTab } from './support/invoice-pages.ts'
 import { invoiceYear, nothingOld, statementOf, YEAR_MEETING, type InvoiceYear } from './support/invoice-year.ts'
 import { open, shot, soon, takeOver, tickAllBut, valueOf } from './support/invoice-year-steps.ts'
@@ -55,7 +56,8 @@ test('two people in one sentence, a meeting that somebody takes over who may onl
     await valueOf(eddie, '5,000 euros is now 10,000 euros')
     await tickAllBut(eddie, ['Import', 'Suppliers'])
     // the press arrives, its answer does not
-    team.people[EDDIE]!.consoleGuard.allow(/ERR_INTERNET_DISCONNECTED|ERR_FAILED|WebSocket/)
+    team.people[EDDIE]!.consoleGuard.allow(/WebSocket/)
+    team.people[EDDIE]!.consoleGuard.allow(OFFLINE_ERRORS)
     await eddie.route(/\/value-changes\/[^/]+\/change$/, async (route) => {
       await route.fetch()
       await eddie.context().setOffline(true)

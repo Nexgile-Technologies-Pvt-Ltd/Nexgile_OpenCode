@@ -15,6 +15,7 @@ import { setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
+import { OFFLINE_ERRORS } from './support/guards.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
@@ -161,7 +162,8 @@ test('text from outside stands there as text: no HTML, no script, nothing loaded
 
 test('two tabs, Back and Forward, a press twice; answers that take long or fail, no line, and a Git host that is away', async ({ page, context, org, fakeGithub, consoleGuard }) => {
   test.slow()
-  consoleGuard.allow(/status of (500|503)|ERR_INTERNET_DISCONNECTED|ERR_FAILED/)
+  consoleGuard.allow(/status of (500|503)/)
+  consoleGuard.allow(OFFLINE_ERRORS)
   await page.setViewportSize(WIDE)
   await shareExplainer(org)
   const [shop] = await connectShops(org, fakeGithub)
