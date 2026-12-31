@@ -120,8 +120,16 @@
 }
 
 @container test-controls (width < 68rem) {
-  [data-tests-nav] { flex-basis: 100%; }
   [data-tests-nav] + div { flex: 1 1 12rem; max-width: 24rem; }
+}
+
+/* Without the pictures of the tabs all of it is one line on a laptop, and the list begins a line higher. */
+@container test-controls (56rem <= width < 68rem) {
+  [data-tests-nav] a > svg { display: none; }
+}
+
+@container test-controls (width < 56rem) {
+  [data-tests-nav] { flex-basis: 100%; }
 }
 
 @container test-controls (width < 38rem) {
@@ -1038,7 +1046,7 @@
 
   & > div > :first-child > header:first-child {
     gap: .375rem;
-    padding-block-end: 1rem;
+    padding-block-end: .5rem;
     & > p { line-height: 1.5; max-width: 80ch; }
   }
 
