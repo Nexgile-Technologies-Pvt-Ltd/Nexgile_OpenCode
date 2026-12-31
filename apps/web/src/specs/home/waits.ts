@@ -297,6 +297,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [{ text: t('specs.project.waits.reworded', { count: wait.count, ids: wait.criteria.slice(0, 3).join(', ') + (wait.count > 3 ? ', …' : '') }) }, { text: when }, ...due]
     case 'automation_call':
       return [
+        ...(wait.about ? [{ text: t('specs.project.waits.aboutRecord', { name: [wait.about.key, apart(wait.about.title)].filter(Boolean).join(' ') }) }] : []),
         { text: t(wait.test ? 'specs.project.attention.automationCallTest' : 'specs.project.attention.automationCall', { action: toolWords(wait.tool, (k) => t(k)), when }) },
         ...(wait.weight === 'urgent' ? [{ text: t('specs.project.waits.until', { date: formatDateTime(wait.expiresAt, { locale }) }), late: true }] : []),
       ]

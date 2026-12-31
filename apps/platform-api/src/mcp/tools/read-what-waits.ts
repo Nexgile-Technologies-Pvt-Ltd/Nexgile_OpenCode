@@ -112,7 +112,7 @@ function facts(wait: ProjectWait): string[] {
     case 'blocked_item':
       return [`its key: ${wait.key}`, wait.reason ? `why it is blocked: ${quoted(wait.reason)}` : 'nobody wrote why it is blocked']
     case 'automation_call':
-      return [`the step: ${wait.tool}`, `it waits until ${wait.expiresAt}`, ...(wait.test ? ['the run is only a test'] : [])]
+      return [...(wait.about ? [`about ${wait.about.key ? `${wait.about.key} ` : ''}${quoted(wait.about.title)}`] : []), `the step: ${wait.tool}`, `it waits until ${wait.expiresAt}`, ...(wait.test ? ['the run is only a test'] : [])]
     case 'question_set':
     case 'chat_question':
       return [many(wait.waiting, 'question', 'questions')]

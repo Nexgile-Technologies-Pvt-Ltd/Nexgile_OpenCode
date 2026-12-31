@@ -155,6 +155,9 @@ const NOTHING: Found = { count: 0, items: [] }
 /** Whether the row whose id is `column` is asked for. */
 const asked = ({ tx, show, hidden, only }: Question, column: SqlFragment): SqlFragment =>
   only === undefined ? tx.fragment`((${column} = any(${uuidArray(hidden)}::uuid[])) = ${show === 'put_off'}::boolean)` : tx.fragment`${column} = ${only}::uuid`
+/** The record of this type that started the run `r` of an automation. */
+const startedBy = (tx: OrgTx, type: 'feedback_item' | 'spec_document'): SqlFragment =>
+  tx.fragment`coalesce(case when r.trigger_summary->>'objectType' = ${type} then r.trigger_summary->>'objectId' end, ${type === 'spec_document' ? tx.fragment`r.trigger_summary->>'documentId'` : tx.fragment`null`})::uuid`
 /** The work item `w` is of no spec, or of one that was not deleted: the others are on no page. */
 const ofLiveSpec = (tx: OrgTx): SqlFragment => tx.fragment`(w.spec_id is null or not exists (select 1 from specs s where s.org_id = w.org_id and s.id = w.spec_id and s.deleted_at is not null))`
 const isAsked = ({ show, hidden, only }: Question, id: string): boolean => (only === undefined ? hidden.includes(id) === (show === 'put_off') : id === only)
@@ -346,9 +349,14 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
   /** An agent stands still until the person decides; urgent on the last day before the call is dropped. */
   async automation_call(q) {
     const { tx, project, reader } = q
-    const rows = await tx.named('specs.home.waits.automation_calls')<Counted & { id: string; runId: string; automation: string; tool: string; test: boolean; since: Date; expiresAt: Date; isUrgent: boolean }>`
+    const rows = await tx.named('specs.home.waits.automation_calls')<Counted & { id: string; runId: string; automation: string; tool: string; test: boolean; since: Date; expiresAt: Date; isUrgent: boolean; feedback: number | null; about: string | null }>`
       select c.id, c.run_id as "runId", left(a.name, 200) as automation, left(c.tool, 64) as tool, r.test, c.created_at as since, c.expires_at as "expiresAt",
-        c.expires_at < ${new Date(reader.now.getTime() + DAY_MS)} as "isUrgent", count(*) over ()::int as total
+        c.expires_at < ${new Date(reader.now.getTime() + DAY_MS)} as "isUrgent", count(*) over ()::int as total,
+        (select f.number from feedback_items f where f.org_id = r.org_id and f.project_id = a.project_id and f.id = ${startedBy(tx, 'feedback_item')}) as feedback,
+        coalesce(
+          (select left(f.title, 200) from feedback_items f where f.org_id = r.org_id and f.project_id = a.project_id and f.id = ${startedBy(tx, 'feedback_item')}),
+          (select left(d.title, 200) from spec_documents d where d.org_id = r.org_id and d.project_id = a.project_id and d.deleted_at is null and d.id = ${startedBy(tx, 'spec_document')})
+        ) as about
       from ${callsToDecide(tx, project.id, reader)} and ${asked(q, tx.fragment`c.id`)}
       order by "isUrgent" desc, c.created_at, c.id
       limit ${q.limit}`
@@ -365,6 +373,7 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
       tool: r.tool,
       test: r.test,
       expiresAt: iso(r.expiresAt),
+      about: r.about === null ? null : { key: r.feedback === null ? null : `FB-${r.feedback}`, title: r.about },
     }))
   },
 

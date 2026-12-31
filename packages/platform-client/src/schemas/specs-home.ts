@@ -491,7 +491,16 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   /** KNW-4: decisions of a meeting that are on no page yet. `title` is the file's name; `person` asked for it, null for the reader's own. */
   z.strictObject({ ...WaitFields, kind: z.literal('meeting'), fileId: Id, waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('blocked_item'), key: z.string().max(40), reason: z.string().max(300) }),
-  z.strictObject({ ...WaitFields, kind: z.literal('automation_call'), runId: Id, tool: z.string().max(64), test: z.boolean(), expiresAt: Timestamp }),
+  /** `about` is what started the run: a message of Feedback with its key, or a document; null when it was something else, or is gone. */
+  z.strictObject({
+    ...WaitFields,
+    kind: z.literal('automation_call'),
+    runId: Id,
+    tool: z.string().max(64),
+    test: z.boolean(),
+    expiresAt: Timestamp,
+    about: z.strictObject({ key: z.string().max(40).nullable(), title: z.string().max(200) }).nullable(),
+  }),
   z.strictObject({ ...WaitFields, kind: z.literal('question_set'), setId: Id, waiting: z.number().int().min(1) }),
   /** BIG-3: pages of an answer that `person` sent to them, to read and to take over. */
   z.strictObject({ ...WaitFields, kind: z.literal('sent_page'), waiting: z.number().int().min(1) }),

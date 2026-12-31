@@ -165,6 +165,45 @@ export async function stillWaiting(tx: OrgTx, run: Pick<RunRow, 'id' | 'automati
     order by c.created_at, c.id limit ${limit}`
 }
 
+/** SWI-2: a new theme that `triage_feedback` calls of the project propose and no person has decided on, with the messages it is proposed for. */
+export interface ProposedTheme {
+  title: string
+  description: string | null
+  items: string[]
+}
+
+/** The most proposed themes named to an agent, the oldest first. */
+export const PROPOSED_THEMES_MAX = 50
+
+/**
+ * SWI-2: the new themes that wait for a person's yes. A run that sorts one message sees no theme for a proposal of the run
+ * before it, so without them two messages about one problem became two themes. Only of runs as the same person, as `stillWaiting`.
+ */
+export async function proposedThemes(tx: OrgTx, projectId: string, runAsUserId: string): Promise<ProposedTheme[]> {
+  const rows = await tx.named('automations.pending_calls.proposed_themes')<{ item: string | null; title: string | null; description: string | null; also: unknown }>`
+    select c.arguments ->> 'item' as item, c.arguments #>> '{newTheme,title}' as title, c.arguments #>> '{newTheme,description}' as description, c.arguments -> 'also' as also
+    from automation_pending_calls c
+    join automation_runs r on r.org_id = c.org_id and r.id = c.run_id
+    join automations a on a.org_id = r.org_id and a.id = r.automation_id
+    where c.org_id = ${tx.orgId} and a.project_id = ${projectId} and c.tool = 'triage_feedback' and c.status in ('pending', 'approving') and c.expires_at > now()
+      and r.effective_permissions ->> 'runAsUserId' = ${runAsUserId}::text
+    order by c.created_at, c.id
+    limit 500`
+  const out = new Map<string, ProposedTheme>()
+  const add = (title: unknown, description: string | null, item: string | null) => {
+    if (typeof title !== 'string' || !title.trim()) return
+    const key = title.trim().toLowerCase()
+    const there = out.get(key) ?? { title: title.trim(), description: null, items: [] }
+    if (item && !there.items.includes(item)) there.items.push(item)
+    out.set(key, { ...there, description: there.description ?? (description?.trim() ? description.trim() : null) })
+  }
+  for (const r of rows) {
+    add(r.title, r.description, r.item)
+    for (const w of Array.isArray(r.also) ? r.also : []) add((w as { newTitle?: unknown } | null)?.newTitle, null, r.item)
+  }
+  return [...out.values()].slice(0, PROPOSED_THEMES_MAX)
+}
+
 /**
  * Keeps an automation turn's call of a Confirm tool (its input checked already) as a pending call of the run. Refused
  * when the run no longer runs this turn, or holds 20 calls already; the same call twice in the answer is kept once. QAL-1: one that

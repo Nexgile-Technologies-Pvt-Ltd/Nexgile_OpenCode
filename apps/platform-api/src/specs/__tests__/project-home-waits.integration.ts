@@ -10,7 +10,7 @@ import { PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectH
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
-import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, aLateItem, anApproval, anOpenPoint, aSkillProposal, aSuggestion, aWrittenPage, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, aLateItem, aMessage, anApproval, anOpenPoint, aSkillProposal, aSuggestion, aWrittenPage, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -156,7 +156,7 @@ describe('the list', () => {
     expect(of.approval.person?.name).toEqual(expect.any(String))
     expect(of.comment).toMatchObject({ title: 'How long does the basket stay?', quote: 'the basket', finding: null, threadId: made.comment, document: { specName: 'The basket' } })
     expect(of.blocked_item).toMatchObject({ title: 'Send the receipt', reason: 'The bank has not answered.', key: expect.stringMatching(/^WT\w+-\d+$/), dueOn: null })
-    expect(of.automation_call).toMatchObject({ tool: 'triage_feedback', test: false, byAgent: true, title: expect.stringContaining('Read what people say') })
+    expect(of.automation_call).toMatchObject({ tool: 'triage_feedback', about: null, test: false, byAgent: true, title: expect.stringContaining('Read what people say') })
     expect(of.late_items).toMatchObject({ title: 'Print the receipt', key: expect.stringMatching(/^WT\w+-\d+$/), waiting: 1, dueOn: dayAt(w.clock.now, -1), byAgent: false, person: null, since: `${dayAt(w.clock.now, 0)}T00:00:00.000Z` })
     expect(of.urgent_fix).toMatchObject({ title: 'The server was down', dueOn: dayAt(w.clock.now, -2), fixId: made.urgent_fix, key: null })
     expect(of.contract_clause).toMatchObject({ title: 'The shop hands over its data.', number: '2.4', dueOn: dayAt(w.clock.now, 13), delivery: 'not_started' })
@@ -262,6 +262,40 @@ describe('the list', () => {
     expect(list.find((i) => i.id === `difference:${between}`)).toMatchObject({ action: 'settle', sides: [{ value: '30 days' }, { value: '90 days' }] })
     const places = list.map((i) => PROJECT_WAIT_WEIGHTS.indexOf(i.weight))
     expect(places).toEqual(places.toSorted((a, b) => a - b))
+  })
+
+  test('SWI-2: a call of an automation says which message or page started its run, so that three of one automation can be told apart; nothing that is gone or stands in another project', async () => {
+    const p = await newProject()
+    const other = await newProject()
+    const o = forMia(p)
+    const spec = await newSpec(p, 'The basket')
+    const [phone, tablet] = [await aMessage(w.t.admin, o, { number: 1, title: 'My list is gone on the phone' }), await aMessage(w.t.admin, o, { number: 2, title: 'The list on the tablet is empty' })]
+    const elsewhere = await aMessage(w.t.admin, { orgId: o.orgId, projectId: other }, { number: 1, title: 'Of another project' })
+    const of = (summary: Record<string, unknown>) => aCall(w.t.admin, o, { summary })
+    const made = {
+      phone: await of({ type: 'feedback_created', objectType: 'feedback_item', objectId: phone, feedback: 'FB-1' }),
+      tablet: await of({ type: 'feedback_created', objectType: 'feedback_item', objectId: tablet, feedback: 'FB-2' }),
+      page: await of({ type: 'document_edited', documentId: spec.docs.requirements!, lastEditAt: '2026-12-03T09:00:00.000Z' }),
+      event: await of({ type: 'document_approved', objectType: 'spec_document', objectId: spec.docs.requirements! }),
+      gone: await of({ type: 'feedback_created', objectType: 'feedback_item', objectId: Bun.randomUUIDv7(), feedback: 'FB-9' }),
+      elsewhere: await of({ type: 'feedback_created', objectType: 'feedback_item', objectId: elsewhere, feedback: 'FB-1' }),
+      work: await of({ type: 'work_item_created', objectType: 'work_item', objectId: phone }),
+      push: await of({ type: 'code_push', repositoryId: Bun.randomUUIDv7(), commit: 'c0ffee' }),
+    }
+    const list = await allOf(P.mia, p)
+    const about = (call: string) => (list.find((i) => i.id === `automation_call:${call}`) as Extract<ProjectWait, { kind: 'automation_call' }>).about
+    const page = { key: null, title: about(made.page)!.title }
+    expect(page.title).toBeTruthy()
+    expect(Object.fromEntries(Object.entries(made).map(([name, call]) => [name, about(call)]))).toEqual({
+      phone: { key: 'FB-1', title: 'My list is gone on the phone' },
+      tablet: { key: 'FB-2', title: 'The list on the tablet is empty' },
+      page,
+      event: page,
+      gone: null,
+      elsewhere: null,
+      work: null,
+      push: null,
+    })
   })
 
   test('late work is one line, however much it is: not what is due today, done, canceled, of somebody else or of a deleted spec; what is blocked says it itself', async () => {

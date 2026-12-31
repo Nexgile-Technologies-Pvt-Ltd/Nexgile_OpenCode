@@ -42,10 +42,12 @@ export function entryCreateBody(
   knowledgeFileId: string | null = null,
   /** LRN-1: the limit of the month it starts with (null: none). */
   maxCostUsdPerMonth: number | null = null,
+  /** What it is called where it is made (a line of the page, an offer); the entry's own name by default. */
+  name: string = e.name,
 ): z.output<typeof CreateAutomationBody> {
   const trigger = entryNeedsRepository(e) ? { ...e.trigger, repositoryId } : e.trigger
   const action = entryNeedsKnowledgeFile(e) ? { ...entryAction(e), knowledgeFileId } : entryAction(e)
-  return CreateAutomationBody.parse({ name: e.name, enabled: false, trigger, action, restrictions: { ...e.restrictions, ...(maxCostUsdPerMonth === null ? {} : { maxCostUsdPerMonth }) } })
+  return CreateAutomationBody.parse({ name, enabled: false, trigger, action, restrictions: { ...e.restrictions, ...(maxCostUsdPerMonth === null ? {} : { maxCostUsdPerMonth }) } })
 }
 
 /**

@@ -6138,6 +6138,8 @@ const ListFeedbackThemesOutput = z.strictObject({
     .max(SPECS_MCP_LIMITS.themes),
   total: Count,
   nextCursor: z.string().max(20).nullable(),
+  /** SWI-2: only in the run of an automation: new themes that its runs proposed, that wait for a person's yes. */
+  proposed: z.array(z.strictObject({ title: z.string(), description: z.string().nullable(), items: z.array(z.string()) })).optional(),
 })
 
 const TestCaseKeyOut = z.string().regex(TEST_CASE_KEY_PATTERN)

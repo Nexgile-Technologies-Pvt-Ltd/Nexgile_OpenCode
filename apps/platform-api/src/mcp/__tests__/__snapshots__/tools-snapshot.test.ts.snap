@@ -17050,6 +17050,35 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               ],
               "type": "object",
             },
+            "proposed": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "items": {
+                    "items": {
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
+                  "title": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "title",
+                  "description",
+                  "items",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
             "themes": {
               "items": {
                 "additionalProperties": false,
