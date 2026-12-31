@@ -72,7 +72,8 @@ export const SPENDING: SpendingTable = {
     'threads:getProject': null,
     'threads:sendToThread': 'cloud_run',
   },
-  previews: { 'previews:describe': null },
+  // SHW-2: a visitor's comment is work for the thread of the app, at the cost of who shared it
+  previews: { 'previews:describe': null, 'previews:apps': null, 'previews:start': null, 'previews:comment': 'thread', 'previews:link': null },
   // EVR-1: an answer to a message on a phone goes to the thread as the person's own message, and the agent works on
   push: {
     'workspaces:get': null,

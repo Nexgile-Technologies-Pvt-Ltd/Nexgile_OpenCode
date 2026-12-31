@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import {
-  PREVIEW_CALL_PREFIX, PREVIEW_CALL_PROBLEM_STATUS, PREVIEW_CALL_RESULT_HEADER, PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_TOKEN_TYP, PREVIEW_CALL_WITHOUT_HEADER,
-  type PreviewCallProblem,
+  PREVIEW_CALL_BRANCH_HEADER, PREVIEW_CALL_COMMIT_HEADER, PREVIEW_CALL_PREFIX, PREVIEW_CALL_PROBLEM_STATUS, PREVIEW_CALL_RESULT_HEADER, PREVIEW_CALL_TOKEN_HEADER, PREVIEW_CALL_TOKEN_TYP, PREVIEW_CALL_WITHOUT_HEADER,
+  type PreviewCallProblem, type PreviewCommentArgs, type PreviewStartResult,
 } from '@nexgile/platform-client/internal'
 import type { PortRouterOrder, PortRouterOutcome } from '@nexgile/server-core/dev-servers/port-router'
 import { WsRpcServer } from '@nexgile/server-core/transport'
@@ -124,7 +124,7 @@ async function start(options: Partial<RunnerPreviewsOptions> & { served?: Parame
   const chats = new Set([CHAT, OTHER_CHAT])
   const previews = createRunnerPreviews({
     verify: previewTokenVerifier({ jwks, issuer: ISSUER, workspaceId: WS, runnerId: RUNNER }),
-    ports,
+    ports: { ...ports, ports: async () => served.map(({ owner, port }) => ({ owner, port, terminalId: `t-${port}` })) },
     chatExists: id => chats.has(id),
     chatTitle: id => (id === CHAT ? 'Order page' : undefined),
     used: () => { used++ },
@@ -438,9 +438,9 @@ describe('previews:describe and the end of a chat', () => {
     const chatOfThread = (id: string) => (id === 't1' ? OTHER_CHAT : undefined)
     const commandOf = (owner: string) => (owner === CHAT ? 'npm run dev' : null)
     const w = await start({ threadOfChat, chatOfThread, commandOf, served: [{ owner: CHAT, port: 5173, at }, { owner: THREAD_APP, port: 5173, at }, { owner: 'project-run-p1', port: 4000, at }] })
-    expect(await w.previews.describe({ port: 5173, sessionId: CHAT })).toEqual({ state: 'app', owner: CHAT, chat: CHAT, title: 'Order page', command: 'npm run dev' })
-    expect(await w.previews.describe({ port: 5173, sessionId: OTHER_CHAT })).toEqual({ state: 'app', owner: THREAD_APP, chat: OTHER_CHAT, title: null, command: null })
-    expect(await w.previews.describe({ port: 4000, sessionId: CHAT })).toEqual({ state: 'app', owner: 'project-run-p1', chat: null, title: null, command: null })
+    expect(await w.previews.describe({ port: 5173, sessionId: CHAT })).toEqual({ state: 'app', owner: CHAT, chat: CHAT, title: 'Order page', command: 'npm run dev', branch: null })
+    expect(await w.previews.describe({ port: 5173, sessionId: OTHER_CHAT })).toEqual({ state: 'app', owner: THREAD_APP, chat: OTHER_CHAT, title: null, command: null, branch: null })
+    expect(await w.previews.describe({ port: 4000, sessionId: CHAT })).toEqual({ state: 'app', owner: 'project-run-p1', chat: null, title: null, command: null, branch: null })
     expect(await w.previews.describe({ port: 5173 })).toMatchObject({ state: 'app', owner: CHAT })
     expect(await w.previews.describe({ port: 9100 })).toEqual({ state: 'no_listener' })
     expect(await w.previews.describe({ port: 5173, sessionId: 'never' })).toEqual({ state: 'unknown_chat' })
@@ -471,5 +471,80 @@ describe('previews:describe and the end of a chat', () => {
     expect(await w.previews.describe({ port: 5173, sessionId: CHAT })).toMatchObject({ state: 'app', chat: CHAT })
     w.previews.chatDeleted(CHAT)
     expect(w.events).toHaveLength(1)
+  })
+})
+
+describe('sharing an app (SHW-2)', () => {
+  const THREAD_APP = 'thread-app-t1'
+  const COMMIT = '9f3ab21c0d5e6f7a8b9c0d1e2f3a4b5c6d7e8f90'
+  const threadOfChat = (id: string) => (id === OTHER_CHAT ? { threadId: 't1' } : undefined)
+  const chatOfThread = (id: string) => (id === 't1' ? OTHER_CHAT : undefined)
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+  const comment = (over: Partial<PreviewCommentArgs> = {}): PreviewCommentArgs => ({ port: 5173, owner: CHAT, chat: CHAT, id: randomUUID(), by: { id: randomUUID(), name: 'Olivia Owner' }, text: 'Too small', place: null, picture: null, ...over })
+
+  it('names the apps that run, by port, with their chat, and no database', async () => {
+    const at = app.port!
+    const w = await start({ threadOfChat, chatOfThread, commandOf: owner => (owner === CHAT ? 'npm run dev' : null), served: [{ owner: THREAD_APP, port: 5174, at }, { owner: CHAT, port: 5173, at }, { owner: CHAT, port: 5432, at }, { owner: CHAT, port: 6379, at }, { owner: 'project-p1', port: 4000, at }] })
+    expect((await w.previews.running()).apps).toEqual([
+      { port: 4000, owner: 'project-p1', chat: null, title: null, command: null },
+      { port: 5173, owner: CHAT, chat: CHAT, title: 'Order page', command: 'npm run dev' },
+      { port: 5174, owner: THREAD_APP, chat: OTHER_CHAT, title: null, command: null },
+    ])
+  })
+
+  it('says the branch and the commit of the app\'s folder with every answer, and never what the app says of itself', async () => {
+    let code: { branch: string | null; commit: string } | null = { branch: 'grün/total', commit: COMMIT }
+    const folders: string[] = []
+    const apps = { folderOf: async () => '/data/workspace/shop', portOf: (_owner: string, port: number) => port, keep: async () => {}, forget: () => {}, start: async () => ({ state: 'running' as const }) }
+    const w = await start({ apps: apps as unknown as RunnerPreviewsOptions['apps'], gitOf: (folder) => { folders.push(folder); return Promise.resolve(code) as never } })
+    const said = async (path = '/x') => {
+      const { headers } = await call(w, path)
+      return [headers.get(PREVIEW_CALL_BRANCH_HEADER), headers.get(PREVIEW_CALL_COMMIT_HEADER)]
+    }
+    const [branch, commit] = await said()
+    expect([decodeURIComponent(branch!), commit]).toEqual(['grün/total', COMMIT])
+    expect(new Set(folders)).toEqual(new Set(['/data/workspace/shop']))
+    code = null
+    expect(await said()).toEqual([null, null])
+  })
+
+  it('starts an app again for a visitor, and says when its chat is gone or the switch is off', async () => {
+    const asked: unknown[] = []
+    const answer: PreviewStartResult = { state: 'starting', command: 'npm run dev', startedAt: 1, output: '' }
+    const apps = { folderOf: async () => null, portOf: (_owner: string, port: number) => port, keep: async () => {}, forget: () => {}, start: async (...args: unknown[]) => { asked.push(args); return answer } }
+    const w = await start({ apps: apps as unknown as RunnerPreviewsOptions['apps'] })
+    expect(await w.previews.start({ port: 5173, owner: CHAT, chat: CHAT })).toEqual(answer)
+    expect(await w.previews.start({ port: 5173, owner: CHAT, chat: CHAT, again: true })).toEqual(answer)
+    expect(asked).toEqual([[CHAT, 5173, false], [CHAT, 5173, true]])
+    expect(await w.previews.start({ port: 5173, owner: 'chat-gone', chat: 'chat-gone' })).toEqual({ state: 'gone' })
+    setDisabledFeatures(['cloud.previews'])
+    await expect(w.previews.start({ port: 5173, owner: CHAT, chat: CHAT })).rejects.toThrow()
+    await expect(w.previews.running()).rejects.toThrow()
+    await expect(w.previews.comment(comment())).rejects.toThrow()
+    expect(asked).toHaveLength(2)
+    expect(await (await start()).previews.start({ port: 5173, owner: CHAT }).catch((error: Error) => error.message)).toEqual(expect.anything())
+  })
+
+  it('gives a comment to the thread of the app or to its chat, with a picture that is one', async () => {
+    const taken: Array<[string | null, string]> = []
+    const w = await start({ threadOfChat, chatOfThread, comment: async (thread, { id }) => { taken.push([thread, id]); return { state: 'sent' } } })
+    const [one, two] = [comment({ picture: PNG }), comment({ owner: THREAD_APP, chat: OTHER_CHAT })]
+    expect(await w.previews.comment(one)).toEqual({ state: 'sent' })
+    expect(await w.previews.comment(two)).toEqual({ state: 'sent' })
+    expect(taken).toEqual([[null, one.id], ['t1', two.id]])
+    expect(await w.previews.comment(comment({ chat: 'chat-gone' }))).toEqual({ state: 'gone' })
+    await expect(w.previews.comment(comment({ picture: Buffer.from('<svg onload=x>'.repeat(9)).toString('base64') }))).rejects.toThrow('PNG')
+    expect(taken).toHaveLength(2)
+  })
+
+  it('keeps the address for the thread of the app, and has nowhere to keep it for a chat of its own', async () => {
+    const kept: unknown[] = []
+    const w = await start({ threadOfChat, chatOfThread, link: async (thread, preview) => { kept.push([thread, preview]); return thread === 't1' } })
+    const url = 'https://quiet-otter-12.previews.example.test/'
+    expect(await w.previews.link({ port: 5174, owner: THREAD_APP, chat: OTHER_CHAT, url, until: 1_800_000_000_000 })).toEqual({ state: 'kept' })
+    expect(await w.previews.link({ port: 5174, owner: THREAD_APP, chat: OTHER_CHAT, url: null, until: null })).toEqual({ state: 'kept' })
+    expect(kept).toEqual([['t1', { url, until: '2027-01-15T08:00:00.000Z' }], ['t1', null]])
+    expect(await w.previews.link({ port: 5173, owner: CHAT, chat: CHAT, url, until: 1_800_000_000_000 })).toEqual({ state: 'no_thread' })
+    expect(await w.previews.link({ port: 5173, owner: CHAT, chat: 'chat-gone', url: null, until: null })).toEqual({ state: 'gone' })
   })
 })

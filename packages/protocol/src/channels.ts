@@ -1004,12 +1004,20 @@ export const RPC_CHANNELS = {
     HOME: 'machine:home',
   },
   /**
-   * SHW-1: which app of the workspace answers on a port, and whose it is, before platform-api makes a preview address for
-   * it; answered only by a cloud runner and called only by platform-api's previews service.
+   * The apps behind preview addresses (SHW-1, SHW-2); answered only by a cloud runner and called only by platform-api's
+   * previews service. The arguments and answers are in platform-client/internal preview-calls.ts.
    */
   previews: {
-    // (PreviewDescribeArgs) → PreviewDescribeResult (platform-client/internal preview-calls.ts)
+    // (PreviewDescribeArgs) → PreviewDescribeResult: which app answers on a port, and whose it is
     DESCRIBE: 'previews:describe',
+    // () → PreviewAppsResult: every app that answers now
+    APPS: 'previews:apps',
+    // (PreviewStartArgs) → PreviewStartResult: starts an app again as it was started before, or says how far it is
+    START: 'previews:start',
+    // (PreviewCommentArgs) → PreviewCommentResult: what a visitor wrote, for the app's chat
+    COMMENT: 'previews:comment',
+    // (PreviewLinkArgs) → PreviewLinkResult: the address in the text of the thread's pull request
+    LINK: 'previews:link',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {

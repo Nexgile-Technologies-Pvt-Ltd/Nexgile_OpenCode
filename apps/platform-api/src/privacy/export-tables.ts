@@ -494,6 +494,12 @@ export const TABLE_FILES: Record<string, TableFile> = {
             select org_id, specs_day_usd, recovery_day_usd, request_usd, runs_day_usd, run_usd, runs_at_once, jobs_at_once, answers_per_person, version, updated_by, updated_at
             from org_agent_limits where org_id = ${tx.orgId}`,
   },
+  // SHW-2 (#2340): how far people may share a running app. The addresses themselves live for some days
+  preview_rules: {
+    columns: ['org_id', 'owners', 'editors', 'days', 'revision', 'updated_by', 'updated_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_preview_rules')<Row>`select org_id, owners, editors, days, revision, updated_by, updated_at from preview_rules where org_id = ${tx.orgId}`,
+  },
   // CTL-1 (#2381): the budgets in money and what was spent, whoever pays the model
   spend_budgets: {
     columns: ['org_id', 'id', 'scope', 'user_id', 'work', 'period', 'amount_microusd', 'warn_percent', 'version', 'created_by', 'created_at', 'updated_by', 'updated_at'],

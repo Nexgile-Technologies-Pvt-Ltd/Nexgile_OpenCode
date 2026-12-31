@@ -3305,9 +3305,11 @@ Off by default until the owner turns it on (`set cloud.previews --enabled true`,
 - **Command and back on**: `set cloud.previews --enabled false`, or `set cloud.previews --deny-org <slug>` for one organisation, then
   `set cloud.previews --enabled true`. It counts at the next flag read (10 seconds) on platform-api, and on the runners at their next heartbeat.
 - **What people see**: every preview address answers like one that never was. What is open, a WebSocket too, ends within ten seconds. Nobody can make an
-  address; the routes answer 403 `feature_disabled`.
+  address, change one or write a comment; the routes answer 403 `feature_disabled`. **Share** and **Settings, Previews** are not there.
 - **What keeps working**: the workspaces, their apps and the Browser panel. The addresses stay as they are and work again when it is back, if their time is
-  not over.
+  not over. A pull request that names one keeps the line until it is back.
+- **Less than all of it**: an administrator ends one address, those of one person or all under **Settings, Previews**, and says there with whom people may share
+  (`owners` and `editors` at `nobody` keeps new ones from being made and ends the open ones).
 ### cloud.prompt_hints
 
 - **For one organisation**: `bun run admin flags set cloud.prompt_hints --enabled true --allow-org <slug> …`

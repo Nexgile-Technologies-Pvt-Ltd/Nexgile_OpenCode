@@ -92,7 +92,7 @@ describe('registering', () => {
 
 describe("the web app's pages (pages/index.ts)", () => {
   test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge, Automations and New parts of Studio (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2, RDY-1)', () => {
-    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'environments', 'machines', 'git', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
+    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'environments', 'machines', 'git', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'previews', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
     const readOnly = ['general', 'members', 'workspaces', 'environments', 'git', 'ai', 'automations', 'new-parts', 'mail-designs', 'knowledge', 'usage', 'activity']

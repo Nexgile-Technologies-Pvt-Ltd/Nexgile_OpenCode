@@ -77,7 +77,7 @@ describe('PLATFORM_SERVICES', () => {
       'cowork-doors': { channels: ['workspaces:get', 'threads:startOutsideThread', 'threads:sendToOutsideThread', 'threads:stopThread', 'threads:getProject'], pushes: [] },
       skills: { channels: ['workspaces:get', 'skills:exportBundle', 'skills:syncLibrary'], pushes: [] },
       'thread-machines': { channels: ['machine:hold', 'machine:release', 'machine:load', 'machine:thread', 'machine:home'], pushes: [] },
-      previews: { channels: ['previews:describe'], pushes: [] },
+      previews: { channels: ['previews:describe', 'previews:apps', 'previews:start', 'previews:comment', 'previews:link'], pushes: [] },
       'task-starts': { channels: ['workspaces:get', 'automations:startTasks'], pushes: [] },
       push: { channels: ['workspaces:get', 'threads:getWait', 'threads:answerWait'], pushes: [] },
     })

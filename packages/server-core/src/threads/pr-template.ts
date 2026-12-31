@@ -145,7 +145,7 @@ async function asked(host: TemplateReader, cwd: string, change: TemplateFor, log
 }
 
 /** The description of a pull request that the app opens for a thread. */
-export async function descriptionFor(host: TemplateReader, cwd: string, thread: Pick<ThreadRecord, 'title' | 'lastReport' | 'workItem' | 'verification'>, change: TemplateFor, log: Log, waitMs?: number): Promise<string> {
+export async function descriptionFor(host: TemplateReader, cwd: string, thread: Pick<ThreadRecord, 'title' | 'lastReport' | 'workItem' | 'verification' | 'preview'>, change: TemplateFor, log: Log, waitMs?: number): Promise<string> {
   const template = await asked(host, cwd, change, log, waitMs)
   const by = (await host.requestsBy?.(cwd).catch(() => undefined)) ?? 'agent'
   const git = template.template ? await changeFacts(cwd, change).catch(() => ({})) : {}

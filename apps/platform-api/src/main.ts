@@ -741,7 +741,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     webSockets.register(deps.ownMachines.doors.route)
     // SHW-1: the WebSockets of the apps that run in workspaces
     const previews = previewsDoor(deps)
-    if (previews) webSockets.register(previewSocketRoute(previews))
+    if (previews) {
+      webSockets.register(previewSocketRoute(previews))
+      void previews.listen()
+      deps.lifecycle.onShutdown('previews.listener', () => previews.close())
+    }
     await gw.start()
     // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
     deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())

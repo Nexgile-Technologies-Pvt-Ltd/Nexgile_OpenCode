@@ -14,6 +14,7 @@
  *
  * Pure: `packages/server-core/src/threads/pr-template.ts` reads the files.
  */
+import { PREVIEW_SECTION_ROOM, withPreviewLink } from './previews.ts'
 import { openedBy, threadPrBody, type RequestHost } from './pull-requests.ts'
 import type { ThreadRecord } from './types.ts'
 import { workItemPrBodyLine } from './work-items.ts'
@@ -569,7 +570,7 @@ function put(body: string, template: string, facts: PrFacts, host: TemplateHost,
 /** What Git knows of the change, and nobody has to say. */
 export type GitFacts = Pick<PrFacts, 'files' | 'commits' | 'sourceBranch' | 'targetBranch'>
 
-type ThreadFacts = Pick<ThreadRecord, 'title' | 'lastReport'> & Partial<Pick<ThreadRecord, 'workItem' | 'verification'>>
+type ThreadFacts = Pick<ThreadRecord, 'title' | 'lastReport'> & Partial<Pick<ThreadRecord, 'workItem' | 'verification' | 'preview'>>
 
 /** The report of a thread as the parts of a description. What its own check found to be wrong counts as not done. */
 export function threadPrFacts(thread: ThreadFacts, git: GitFacts = {}): PrFacts {
@@ -595,14 +596,19 @@ export type AskedTemplate = { template?: PrTemplate; why?: undefined } | { templ
 /** The line that names the template of several that was taken. */
 export const chosenLine = (template: PrTemplate): string => `Template: \`${template.from.replace(/`/g, "'")}\``
 
-/** The description that the app writes for a thread: by the team's template, else its own (`threadPrBody`) with the reason when there is one. */
+/**
+ * The description that the app writes for a thread: by the team's template, else its own (`threadPrBody`) with the reason when there is one. Its last lines
+ * say where the thread's app is seen running, when it is shared (SHW-2).
+ */
 export function threadPrDescription(thread: ThreadFacts, { template, why }: AskedTemplate, git: GitFacts, host: TemplateHost): string {
+  const room = DESCRIPTION_ROOM[host]
+  const withApp = (text: string): string => (thread.preview ? withPreviewLink(text, thread.preview, undefined, room) : text)
   const own = threadPrBody(thread)
-  if (why) return `${own}\n\n${why}`
-  if (!template) return own
+  if (why) return withApp(`${own}\n\n${why}`)
+  if (!template) return withApp(own)
   const facts = threadPrFacts(thread, git)
-  const text = fillTemplate(template.text, { ...facts, opened: [template.isChosen ? chosenLine(template) : '', facts.opened].filter(Boolean).join('\n\n') }, host, DESCRIPTION_ROOM[host])
-  return text ?? own
+  const text = fillTemplate(template.text, { ...facts, opened: [template.isChosen ? chosenLine(template) : '', facts.opened].filter(Boolean).join('\n\n') }, host, room - (thread.preview ? PREVIEW_SECTION_ROOM : 0))
+  return withApp(text ?? own)
 }
 
 // ─── On the card ───────────────────────────────────────────────────────────

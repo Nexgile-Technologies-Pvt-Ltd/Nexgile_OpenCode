@@ -251,6 +251,7 @@ import {
   WIKI_LIMITS,
   WORKSPACE_LINE_LIMITS,
   PREVIEW_MAX_DAYS,
+  PREVIEW_PEOPLE_MAX,
   PREVIEWS_PER_WORKSPACE,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
@@ -332,6 +333,10 @@ import { MAX_PENDING, REFUSALS_PER_MINUTE } from '../../apps/platform-api/src/mo
 import { PLACE_WAIT_MS, PREVIEW_BYTES, PREVIEW_IN_FLIGHT, PREVIEW_LOOK_UPS, PREVIEW_REQUESTS } from '../../apps/platform-api/src/modules/previews/limits.ts'
 import { ANSWER_MS as PREVIEW_ANSWER_MS } from '../../apps/platform-api/src/modules/previews/door.ts'
 import { LONG_STREAMS, SHORT_STREAMS } from '../../apps/cloud-runner/src/previews.ts'
+import { SILENT_MS } from '../../apps/cloud-runner/src/preview-apps.ts'
+import { COMMENTS } from '../../apps/platform-api/src/modules/previews/comments.ts'
+import { UNLOCKS_OF_ONE } from '../../apps/platform-api/src/modules/previews/limits.ts'
+import { PREVIEW_COMMENT_CHARS, PREVIEW_PICTURE_BYTES } from '../../packages/platform-client/src/internal/preview-calls.ts'
 import { CAPACITY_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/modules/runners/capacity.ts'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/reconciler.ts'
@@ -489,7 +494,12 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['webhooks.*', 'PLT-05'],
   ['repositories.*', 'PLT-05'],
   ['workspaces.*', 'PLT-07'],
-  ['previews.*', 'SHW-1'],
+  ['previews.create', 'SHW-1'],
+  ['previews.end', 'SHW-1'],
+  ['previews.list', 'SHW-1'],
+  ['previews.open', 'SHW-1'],
+  ['previews.*', 'SHW-2'],
+  ['runner.previews.*', 'SHW-2'],
   ['workspaces.rpc', 'PLT-08'],
   ['workspaces.codeIndex.*', 'SAG-07'],
   ['workspaces.line', 'TIM-4'],
@@ -1329,9 +1339,9 @@ function gatewayArea(c: PlatformConfig): LimitArea {
   }
 }
 
-/** SHW-1: what one address of an app may use. */
+/** SHW-1 and SHW-2: what one address of an app may use, and whom it lets in. */
 function previewsArea(): LimitArea {
-  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'SHW-1' })
+  const row = (what: string, key: string, limit: string, over: string, window = '—', owner = 'SHW-1'): Limit => ({ what, key, limit, window, over, owner })
   return {
     title: 'Preview addresses',
     intro: 'An app that runs in a workspace, at an address of its own ([previews.md](previews.md)). Counted together over all copies of platform-api, except what is open at once.',
@@ -1344,6 +1354,11 @@ function previewsArea(): LimitArea {
       row('Short requests, and streams with WebSockets, to the app at once', "app's sandbox", `${num(SHORT_STREAMS)} and ${num(LONG_STREAMS)}`, 'requests wait for their turn; streams get 503 `busy`', 'at once'),
       row('Time until the app begins to answer', 'request', duration(PREVIEW_ANSWER_MS / 1000), '502 `no_answer`'),
       row('Requests without a pass that is known', 'IP address', num(PREVIEW_LOOK_UPS.limit), '429 with `Retry-After`', duration(PREVIEW_LOOK_UPS.windowSeconds)),
+      row('People whom an address names', 'address', num(PREVIEW_PEOPLE_MAX), '400 `validation_failed`', '—', 'SHW-2'),
+      row('Passwords that are tried, from everywhere', 'address', num(UNLOCKS_OF_ONE.limit), '429 `rate_limited` with `Retry-After`', duration(UNLOCKS_OF_ONE.windowSeconds), 'SHW-2'),
+      row('Comments of a visitor', 'person and address', num(COMMENTS.limit), '429 `too_many_comments`, with when the next one can go', duration(COMMENTS.windowSeconds), 'SHW-2'),
+      row('One comment, and its picture', 'comment', `${num(PREVIEW_COMMENT_CHARS)} characters and ${bytes(PREVIEW_PICTURE_BYTES)}`, '422 `validation_failed`; the page makes the picture smaller first', '—', 'SHW-2'),
+      row('Time until an app that is started again must answer', 'start', duration(SILENT_MS / 1000), 'the page says that nothing answers; whoever may change the workspace starts it again', '—', 'SHW-2'),
     ],
   }
 }

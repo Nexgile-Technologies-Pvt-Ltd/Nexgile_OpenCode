@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SettingsMenuSelect, SettingsRadioGroup, SettingsRadioOption } from '@/components/settings'
+import { usePreviewsOffered } from '@/host'
 import { filesAreHere } from '@/lib/file-place'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useThreadsSettings } from '@/hooks/useThreadsSettings'
@@ -452,6 +453,13 @@ function LandingSetting({ landing, landingPrompt, onSave }: {
   )
 }
 
+/** SHW-2: where apps can be shared, a thread's pull request can say where its app is seen. */
+function PreviewSetting({ isOn, onChange }: { isOn: boolean; onChange: (isOn: boolean) => void }) {
+  const { t } = useTranslation()
+  if (!usePreviewsOffered()) return null
+  return <SwitchRow label={t('projectSettings.preview.label')} hint={t('projectSettings.preview.hint')} checked={isOn} onChange={onChange} testId="project-settings-preview" />
+}
+
 /** General's thread controls: models, quality and review, workflow and coordination. */
 export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -489,6 +497,7 @@ export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspa
       </Group>
       <Group title={t('projectSettings.presentation.workflow')} testId="project-settings-workflow">
         <LandingSetting landing={settings.landing} landingPrompt={settings.landingPrompt} onSave={save} />
+        <PreviewSetting isOn={settings.previewInPullRequest} onChange={(previewInPullRequest) => { void save({ previewInPullRequest }) }} />
         {/* A cloud workspace never stops for being idle while a thread works, whatever is chosen here */}
         {filesAreHere() && (
           <SwitchRow

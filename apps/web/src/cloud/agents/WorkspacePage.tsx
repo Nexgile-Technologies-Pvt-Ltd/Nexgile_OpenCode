@@ -65,6 +65,7 @@ import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { pullRequestReview } from '../review/PullRequestReview'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
+import { workspacePreviews } from '../previews/ShareApp'
 import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -389,6 +390,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const taskStarts = useMemo(() => hostTaskStarts({ orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
   // MCH-1: the machines that its threads have for themselves
   const ofThreads = useMemo(() => threadMachines({ client: platform, orgId: org.orgId, workspaceId }), [org.orgId, workspaceId])
+  // SHW-2: the apps that it shares
+  const previews = useMemo(() => workspacePreviews({ client: platform, orgId: org.orgId, orgName: org.name, isPersonal: org.personal, userId: memberId, workspaceId }), [memberId, org.orgId, org.name, org.personal, workspaceId])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -496,6 +499,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               useAnswerHandoffs={useAnswerHandoffs}
               taskStarts={taskStarts}
               threadMachines={ofThreads}
+              previews={previews}
             />
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}

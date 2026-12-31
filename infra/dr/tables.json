@@ -861,7 +861,16 @@
   "platform_settings": {
     "optional": true
   },
+  "preview_guest_passes": {
+    "optional": true
+  },
   "preview_passes": {
+    "optional": true
+  },
+  "preview_people": {
+    "optional": true
+  },
+  "preview_rules": {
     "optional": true
   },
   "previews": {

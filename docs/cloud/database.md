@@ -2380,6 +2380,10 @@ The base tables:
   are only planned has none. Expand only.
 - `0659_ai_dictation.sql` (EVR-3, [dictation.md](dictation.md)) adds where speech is turned into text to `org_ai_policies`: `dictation` (one of the
   shared connections, or only the browser; null while nobody chose), with a version of its own and the time of the choice. Expand only.
+- `0660_preview_sharing.sql` (SHW-2, [preview addresses](previews.md)) lets a preview be for named people (`preview_people`) or, with a password, for people without an account
+  (`preview_guest_passes`, which names nobody), and adds to `previews` the hash of that password, the branch, whether a pull request names the address, whether the workspace's
+  runner is still to be told so (`link_due`), how often the password let somebody in, and a number that counts the changes. `preview_rules` says how far the owners and editors of a
+  workspace may share, one row for an organisation that chose it. Expand only: new columns that may be empty or have a default, two checks that allow more, three new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

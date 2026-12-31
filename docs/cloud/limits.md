@@ -295,10 +295,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
+| `previews.apps` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/apps) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/previews) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
 | `previews.end` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
+| `previews.endMany` (POST /api/v1/orgs/:orgId/previews/end) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/previews) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
+| `previews.listAll` (GET /api/v1/orgs/:orgId/previews) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `previews.open` (POST /api/v1/me/previews/open) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-1 |
+| `previews.rules` (GET /api/v1/orgs/:orgId/preview-rules) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| `previews.saveRules` (PUT /api/v1/orgs/:orgId/preview-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| `previews.unlock` (POST /api/v1/previews/unlock) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| `previews.update` (PATCH /api/v1/orgs/:orgId/workspaces/:workspaceId/previews/:previewId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `push.arrived` (POST /api/v1/push/arrived) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EVR-1 |
 | `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `relay.body` (GET /api/v1/relay/orders/:orderId/body) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-9 |
@@ -335,6 +342,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.personGitPull` (POST /internal/v1/runner/person-git/pull) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitPush` (POST /internal/v1/runner/person-git/push) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitRead` (POST /internal/v1/runner/person-git/read) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
+| `runner.previews.create` (POST /internal/v1/runner/previews) | organisation | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-2 |
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.refresh` (POST /internal/v1/runner/refresh) | runner instance | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.register` (POST /internal/v1/runner/register) | runner instance | 5 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
@@ -2541,6 +2549,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.personGitPull` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.personGitPush` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.personGitRead` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
+| A request body of `runner.previews.create` | request | 1 MiB | — | 413 `payload_too_large` | SHW-2 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.repositoryWiki` | request | 1 MiB | — | 413 `payload_too_large` | WIS-3 |
@@ -2804,6 +2813,11 @@ An app that runs in a workspace, at an address of its own ([previews.md](preview
 | Short requests, and streams with WebSockets, to the app at once | app's sandbox | 24 and 36 | at once | requests wait for their turn; streams get 503 `busy` | SHW-1 |
 | Time until the app begins to answer | request | 2 min | — | 502 `no_answer` | SHW-1 |
 | Requests without a pass that is known | IP address | 3,000 | 1 min | 429 with `Retry-After` | SHW-1 |
+| People whom an address names | address | 50 | — | 400 `validation_failed` | SHW-2 |
+| Passwords that are tried, from everywhere | address | 200 | 1 hour | 429 `rate_limited` with `Retry-After` | SHW-2 |
+| Comments of a visitor | person and address | 20 | 1 hour | 429 `too_many_comments`, with when the next one can go | SHW-2 |
+| One comment, and its picture | comment | 2,000 characters and 1,500,000 bytes | — | 422 `validation_failed`; the page makes the picture smaller first | SHW-2 |
+| Time until an app that is started again must answer | start | 15 min | — | the page says that nothing answers; whoever may change the workspace starts it again | SHW-2 |
 
 ## Storage
 

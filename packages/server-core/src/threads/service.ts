@@ -124,6 +124,7 @@ import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { nobodyBehind, ThreadRunner, type PersonMessageExtra, type ThreadChatSend, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import { ThreadApps, type ThreadAppsDeps } from './apps'
+import { threadPreviewHost } from './preview-host'
 import type { TryOutBrowser } from './try-out'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/apps'
@@ -449,6 +450,7 @@ export class ThreadsService {
             this.watchProject(workspaceId, project.config.id)
             void this.prWatcher.poll(workspaceId, project.config.id, threadId)
           },
+          sharePreview: (app) => threadPreviewHost()?.(app),
           keepAwake: (on) => this.host.keepAwake?.(on),
           setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
           // THR-06: Verify threads / Second opinion before review, from the project's settings.

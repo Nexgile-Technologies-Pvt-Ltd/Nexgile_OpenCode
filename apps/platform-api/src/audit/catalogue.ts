@@ -61,6 +61,7 @@ import {
   RecommendedEntryId,
   KNOWLEDGE_CONNECTION_KINDS,
   PREVIEW_AUDIENCES,
+  PREVIEW_REACHES,
   PREVIEW_END_REASONS,
   PROJECT_COPY_PARTS,
   CLOUD_RUN_MODES,
@@ -1397,7 +1398,7 @@ export const AUDIT_ACTIONS = {
   'preview.created': {
     targetType: 'preview',
     details: z.strictObject({ workspace_id: Uuid, port: z.number().int().min(1024).max(65_535), audience: z.enum(PREVIEW_AUDIENCES), names_visitors: z.boolean(), days: Count }),
-    description: 'A person gave an app that runs in a workspace an address, for the whole organisation (org) or for the people of the workspace (workspace), for so many days (SHW-1).',
+    description: 'A person gave an app that runs in a workspace an address, for the people of the workspace (workspace), for named people (people), for the whole organisation (org), or for everybody with its password (public), for so many days (SHW-1, SHW-2).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', port: 3000, audience: 'org', names_visitors: false, days: 7 },
   },
   'preview.opened': {
@@ -1406,10 +1407,34 @@ export const AUDIT_ACTIONS = {
     description: 'A person came in at the address of a preview in a browser. What they do in the app is not written down.',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
+  'preview.changed': {
+    targetType: 'preview',
+    details: z.strictObject({ workspace_id: Uuid, audience: z.enum(PREVIEW_AUDIENCES), people: Count, names_visitors: z.boolean(), in_pull_request: z.boolean(), expires_at: z.iso.datetime(), new_password: z.boolean().optional() }),
+    description: 'A person changed who opens the address of a preview, for how long it works, whether the app learns the names of its visitors, or whether the address stands in the pull request. The details say how it is now; people: how many it names (SHW-2).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', audience: 'people', people: 2, names_visitors: false, in_pull_request: true, expires_at: '2027-01-07T10:00:00.000Z' },
+  },
+  'preview.unlocked': {
+    targetType: 'preview',
+    details: z.strictObject({ workspace_id: Uuid }),
+    description: 'Somebody without an account came in at the address of a preview with its password (SHW-2). Wrong passwords are counted and not written down.',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'preview.commented': {
+    targetType: 'preview',
+    details: z.strictObject({ workspace_id: Uuid, with_picture: z.boolean() }),
+    description: 'A visitor of a preview sent a comment to the chat that the app belongs to. Its words are in the chat alone (SHW-2).',
+    sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', with_picture: true },
+  },
+  'preview.rules_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ owners: z.enum(PREVIEW_REACHES), editors: z.enum(PREVIEW_REACHES), days: Count, ended: Count }),
+    description: 'An administrator changed how far the owners and the editors of workspaces may share an app, and for how many days. ended: addresses that went further and ended with it (SHW-2).',
+    sample: { owners: 'org', editors: 'workspace', days: 7, ended: 3 },
+  },
   'preview.ended': {
     targetType: 'preview',
     details: z.strictObject({ workspace_id: Uuid, reason: z.enum(PREVIEW_END_REASONS) }),
-    description: 'The address of a preview ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, or who made it may no longer change the workspace (creator_left).',
+    description: 'The address of a preview ended: by a person (person), or by itself: its time was over (expired), its chat (chat_deleted) or its workspace (workspace_deleted) was deleted, who made it may no longer change the workspace (creator_left), or the rules of the organisation do not allow it any more (rules).',
     sample: { workspace_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'person' },
   },
   'workspace.volume_deleted': {

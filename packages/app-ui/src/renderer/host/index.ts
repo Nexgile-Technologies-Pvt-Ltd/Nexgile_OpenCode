@@ -13,11 +13,11 @@
  */
 import { useSyncExternalStore, type ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
+import type { AppHost, HostAnswerHandoff, HostCapabilities, HostFeatureFlags, HostFeatureKey, HostMethodName, HostOrganisation, HostPreviews, HostPullRequestReviewProps, HostTaskStarts, HostThreadMachines, WorkspaceAccess } from './types'
 import type { ProviderHostKind } from '@config/provider-availability'
 import { setHostFilesPlatform } from '../lib/platform'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPullRequestReviewProps, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostAnswerHandoff, HostCapabilities, HostCapabilityFlag, HostFeatureFlags, HostFeatureKey, HostKind, HostLogger, HostMethodName, HostOrganisation, HostPreviews, HostPreviewsProps, HostPullRequestReviewProps, HostTaskRun, HostTaskStarts, HostThreadMachines, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -175,6 +175,17 @@ export function useTaskStarts(): HostTaskStarts | null {
 /** MCH-1: what draws the machine of a thread; undefined where threads have none. The host is set once, before the app mounts. */
 export function threadMachinesOfHost(): HostThreadMachines | undefined {
   return peekAppHost()?.threadMachines
+}
+
+/** SHW-2: what draws **Share** beside a running app; undefined on desktop. The host is set once, before the app mounts. */
+export function previewsOfHost(): HostPreviews | undefined {
+  return peekAppHost()?.previews
+}
+const neverOffered = () => false
+/** SHW-2: whether the apps of this workspace can be shared: a setting about that is hidden elsewhere. */
+export function usePreviewsOffered(): boolean {
+  const useIsOffered = previewsOfHost()?.useIsOffered ?? neverOffered
+  return useIsOffered()
 }
 
 /** The organisation a skill page publishes to on this host (SAG-03); undefined on desktop. */

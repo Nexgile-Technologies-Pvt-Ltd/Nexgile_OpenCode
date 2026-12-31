@@ -60,7 +60,11 @@ import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDr
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
-import { createRunnerPreviews, previewTokenVerifier, PREVIEW_CHATS_FILE } from './previews.ts'
+import { rememberedGitState } from './git-state.ts'
+import { PreviewApps, PREVIEW_APPS_FILE } from './preview-apps.ts'
+import { commentTaker, starterOf, type PreviewEngine } from './preview-starters.ts'
+import { createRunnerPreviews, previewTokenVerifier, projectOfRun, threadOfApp, PREVIEW_CHATS_FILE } from './previews.ts'
+import { redactText } from './telemetry/redact.ts'
 import { logEvent, onLogEvent, registerSecretValue, runnerLogger, type RunnerLogEvent } from './log.ts'
 import { incrementCounter, setGauge } from './runner-metrics.ts'
 import { captureConsole, debugFromEnv, engineLoggerFor } from './telemetry/logger.ts'
@@ -76,7 +80,7 @@ import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUN
 import { createPlatformApi } from './platform-api.ts'
 import { createRunFilms } from './run-films.ts'
 import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
-import { HOSTED_RUNNER_CONNECTION_SLUG, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
+import { HOSTED_RUNNER_CONNECTION_SLUG, RUNNER_PREVIEWS_ROUTE, RunnerPreviewResponse, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
@@ -556,6 +560,7 @@ const [
   { getWorkspaceByNameOrId, getLlmConnection, getLlmConnections, getDefaultLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
+  threadsPreviews,
   { specTaskRunsActive },
   { activeTaskRunCount },
   { setSchedulerPaused, nextCronRun },
@@ -604,6 +609,7 @@ const [
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
   import('@nexgile/server-core/handlers/rpc/threads-background'),
+  import('@nexgile/server-core/handlers/rpc/threads-previews'),
   import('@nexgile/server-core/handlers/rpc/specs'),
   import('@nexgile/server-core/handlers/rpc/task-runners'),
   import('@nexgile/shared/automations'),
@@ -1253,7 +1259,20 @@ if (metrics) {
 }
 
 // SHW-1: visitors' requests to the workspace's apps, which platform-api's previews door sends to the RPC port
+// SHW-2: the shared apps start again when a visitor comes, and what visitors write goes to the app's chat
+const previewEngine: PreviewEngine = { sessions: () => browserSessions, host: terminals.devServers, threads: threadsPreviews, threadOfApp, projectOfRun }
 const previews = createRunnerPreviews({
+  apps: new PreviewApps({
+    host: terminals.devServers,
+    starterOf: owner => starterOf(previewEngine, owner),
+    answers: (owner, port) => portRouter.answers(port, owner),
+    stoppedAt: owner => terminals.devServerStoppedAt(owner),
+    redact: redactText,
+    file: join(cfg.configDir, PREVIEW_APPS_FILE),
+  }),
+  gitOf: rememberedGitState(),
+  comment: commentTaker(previewEngine),
+  link: threadsPreviews.keepThreadPreview,
   verify: verifier.jwks && verifierCfg.tokenIssuer
     ? previewTokenVerifier({ jwks: verifier.jwks, issuer: verifierCfg.tokenIssuer, workspaceId: cfg.workspaceId, runnerId: cfg.runnerId })
     : null,
@@ -1271,6 +1290,11 @@ const previews = createRunnerPreviews({
     eventsFlusher?.kick()
   },
 })
+
+// SHW-2: a thread whose pull request is open gets an address for its app where its workstream says so; the platform decides by the organisation's rules
+threadsPreviews.setThreadPreviewHost(platformApi && session
+  ? async (app) => (await platformApi!.call({ method: 'POST', route: RUNNER_PREVIEWS_ROUTE, token: session!.token(), body: app, schema: RunnerPreviewResponse })).preview
+  : null)
 
 let refusedUpgrades = 0
 const verifyUpgrade = (req: IncomingMessage): boolean => {

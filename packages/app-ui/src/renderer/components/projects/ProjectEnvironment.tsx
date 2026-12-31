@@ -20,7 +20,9 @@ import type { LoadedProject, ProjectRunKind, ProjectRunStatus } from '@nexgile/s
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { previewsOfHost } from '@/host'
 import { confirmDelete } from '@/lib/confirm-delete'
+import { localPort } from '@/lib/local-port'
 import { cn } from '@/lib/utils'
 import {
   basePortProblem,
@@ -317,6 +319,7 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
     }
   }
 
+  const Share = previewsOfHost()?.Share
   const current = runs.find(r => r.running) ?? runs[0]
   let state: React.ReactNode = <span className="text-tertiary">{t('projectRun.idle')}</span>
   if (current?.running) {
@@ -376,6 +379,8 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
             )}
           </>
         )}
+        {/* SHW-2: the workstream's app, for others */}
+        {Share && current?.running && current.kind === 'run' && current.address && <Share port={localPort(current.address)} look="words" />}
         {current?.running && current.address && (
           <IconButton
             size="sm"

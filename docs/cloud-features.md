@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-990 channels.
+994 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 781 | 0 |
+| Served by runner | 785 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 144 | |
@@ -1407,13 +1407,17 @@ Works in the cloud:
 
 ### previews
 
-1 channels: 1 work.
+5 channels: 5 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `previews:describe` | Served by runner | platform services only | SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api's previews service (runner only). |
+| `previews:apps` | Served by runner | platform services only | SHW-2: every app that answers in the workspace, for the list to share one from, from platform-api's previews service (runner only). |
+| `previews:start` | Served by runner | platform services only | SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api's previews service (runner only). |
+| `previews:comment` | Served by runner | platform services only | SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api's previews service (runner only). |
+| `previews:link` | Served by runner | platform services only | SHW-2: puts the address of a shared app into the text of its thread's pull request and into its report, or takes it out, from platform-api's previews service (runner only). |
 
 ### workbench
 

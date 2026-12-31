@@ -859,8 +859,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'machine:load': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-1: how much of the processors, the memory and the disk of a thread\'s machine is in use, for its card, from platform-api\'s thread-machines service (runner only).' },
   'machine:thread': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-2: what a workspace asks of the machine of one of its threads (its chat, its files, its terminal), with the person and their role as the platform read them, from platform-api\'s thread-machines service (runner only).' },
   'machine:home': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'MCH-2: what the machine of a thread tells its workspace (its steps, its questions, its report), from platform-api\'s thread-machines service (runner only).' },
-  // previews (1): The app a preview address leads to (SHW-1), for platform-api only.
+  // previews (5): The apps that preview addresses lead to (SHW-1, SHW-2), for platform-api only.
   'previews:describe': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-1: which app of the workspace answers on a port, and whose it is, from platform-api\'s previews service (runner only).' },
+  'previews:apps': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: every app that answers in the workspace, for the list to share one from, from platform-api\'s previews service (runner only).' },
+  'previews:start': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: starts a shared app again as it was started before, when a visitor came and it does not run, from platform-api\'s previews service (runner only).' },
+  'previews:comment': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: gives what a visitor of a shared app wrote to the chat of the app, as a message from outside, from platform-api\'s previews service (runner only).' },
+  'previews:link': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SHW-2: puts the address of a shared app into the text of its thread\'s pull request and into its report, or takes it out, from platform-api\'s previews service (runner only).' },
 
   // workbench (11): The editor and explorer, confined like file:*.
   'workbench:readTextFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
