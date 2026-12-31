@@ -11,6 +11,7 @@ import { formatNumber } from '../../format'
 import { nameProps } from '../../shell/display'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { CopyProjectFields, CopyResult } from '../components/CopyProjectDialog'
@@ -175,6 +176,8 @@ function Divided({ org, project, client, division, onClose, onChanged }: DivideP
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const isGone = deleted >= ids.length
+  // the one design of a feature goes with it, also when the person did not have it copied
+  const loseDesigns = useSetFlag('specs.full_depth', org.orgId) && !withDesigns
   const main = useRef<HTMLButtonElement>(null)
   useEffect(() => main.current?.focus(), [isGone])
   const remove = async () => {
@@ -218,6 +221,7 @@ function Divided({ org, project, client, division, onClose, onChanged }: DivideP
         <div className="flex flex-col gap-2 text-label-sm" data-divided="ready">
           <p>{t('specs.room.divided.ready', { count: copiedOf(copy, 'features'), number: formatNumber(copiedOf(copy, 'features')), key })}</p>
           <p className="text-foreground/80">{t(mayDelete ? 'specs.room.divided.deleteText' : 'specs.room.divided.mayNot')}</p>
+          {mayDelete && loseDesigns && <p data-divided-designs="">{t('specs.room.divided.designsGo', { key })}</p>}
         </div>
       )}
       {(busy || (deleted > 0 && !isGone)) && <p role="status" className="text-label-sm" data-divided-deleted={deleted}>{t('specs.room.divided.deleted', { done: formatNumber(deleted), all: formatNumber(ids.length) })}</p>}

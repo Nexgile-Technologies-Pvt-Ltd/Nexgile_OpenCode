@@ -34964,6 +34964,7 @@
   "specs.room.divided.deleteText": "Specs, work items and their history stay in this project. What is deleted can be restored for 30 days.",
   "specs.room.divided.deleted": "{{done}} of {{all}} features are deleted here.",
   "specs.room.divided.deleting": "Deleting…",
+  "specs.room.divided.designsGo": "The designs of these features are deleted with them, and {{key}} does not have them: they were not copied.",
   "specs.room.divided.going": "{{going}} of {{all}} features go into the new project.",
   "specs.room.divided.gone": "They are deleted here, and {{key}} has them.",
   "specs.room.divided.legend": "What goes into the new project",

@@ -174,6 +174,9 @@ function startersOf(d: FactSource, settings: StarterSettings): string[] {
   }
 }
 
+/** Nobody wrote a word of their own in it. One with words of its own that still has places to fill in is not written either (`isWritten`), but somebody began it. */
+export const isUntouched = (d: FactSource, settings: StarterSettings): boolean => !hasOwnText(d.markdown, startersOf(d, settings))
+
 /** The facts of one text. Pure. */
 export function factsOf(d: FactSource, settings: StarterSettings): DocumentFacts {
   const own = hasOwnText(d.markdown, startersOf(d, settings))
