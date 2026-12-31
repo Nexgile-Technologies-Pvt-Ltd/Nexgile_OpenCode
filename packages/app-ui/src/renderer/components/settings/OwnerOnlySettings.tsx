@@ -28,6 +28,7 @@ export const WORKSPACE_SETTING_CHANNELS: Partial<Record<SettingsSubpage, string>
   'slash-commands': RPC_CHANNELS.plugins.COMMANDS_SET_RUN_SLASH_COMMAND,
   plugins: RPC_CHANNELS.plugins.SET_ENABLED,
   hooks: RPC_CHANNELS.hooks.SAVE,
+  'bring-setup': RPC_CHANNELS.setupImport.TAKE,
   artifacts: RPC_CHANNELS.artifacts.SET_SETTINGS,
   enterprise: RPC_CHANNELS.telemetry.SET_OTEL_SETTINGS,
   output: RPC_CHANNELS.output.CLEAR,

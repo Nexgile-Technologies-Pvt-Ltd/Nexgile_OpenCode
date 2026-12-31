@@ -16,12 +16,15 @@ export interface CollectOptions {
   workspaceRoot?: string;
   /** The repository on this computer, for what a tool keeps by folder */
   repositoryFolder?: string;
+  /** Only its name is known: it lies somewhere on this computer */
+  repository?: string;
 }
 
 /** Reads what is setup in the home folder and takes the keys out. Nothing is run, and nothing is sent: that does whoever asked. */
 export function collectHome(options: CollectOptions = {}): SetupHome {
   const homeDir = options.homeDir ?? homedir();
   const files: SetupHomeFile[] = [];
+  const there = { ...(options.repositoryFolder ? { folder: options.repositoryFolder } : {}), ...(options.repository ? { name: options.repository } : {}) };
   const seen = new Set<string>();
   const add = (source: Files, from: string, path: string): void => {
     if (seen.has(path) || files.length >= SETUP_HOME_FILES || !homeFileKind(path)) return;
@@ -32,7 +35,7 @@ export function collectHome(options: CollectOptions = {}): SetupHome {
     const size = source.size(from);
     if (homeFileKind(path) === 'name' || size > SETUP_FILE_BYTES) { files.push({ ...homeFile(path, new Uint8Array(0)), size, ...(size > SETUP_FILE_BYTES && homeFileKind(path) === 'text' ? { text: undefined, left: 'tooBig' as const } : {}) }); return; }
     const bytes = source.bytes(from);
-    if (bytes) files.push(homeFile(path, bytes));
+    if (bytes) files.push(homeFile(path, bytes, there));
   };
   const addFolder = (source: Files, from: string, path: string, isDeep = true): void => {
     const { files: inner, out } = source.walk(from, isDeep);
@@ -101,6 +104,7 @@ function noteOf(file: SetupHomeFile): SetupNote {
     case 'tooBig': return tooBig(file.size ?? SETUP_FILE_BYTES + 1, SETUP_FILE_BYTES);
     case 'leadsOut': return { key: 'leadsOut' };
     case 'signIn': return { key: 'signIn' };
+    case 'otherFolder': return { key: 'otherFolder' };
     case 'keyInside': return { key: 'keyInside' };
     case 'broken': return { key: 'broken', params: { reason: '' } };
     default: return { key: 'unknownFile' };

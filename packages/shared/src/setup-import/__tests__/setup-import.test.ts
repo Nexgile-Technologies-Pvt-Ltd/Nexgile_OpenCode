@@ -29,7 +29,7 @@ function computer(setup: Partial<MadeUpSetup> = {}): Computer {
   return { root, home, shop, config, context: { projectRoot: shop, homeDir: home, configDir: config, workspaceRoot: join(config, 'workspaces', 'one'), keys: KEYS, platform: 'linux' } };
 }
 const look = (context: SetupContext): SetupLook => lookAtSetup(context).look;
-const ticked = (items: SetupItem[]): SetupItem[] => items.filter(item => item.isTicked);
+const ticked = (items: SetupItem[]): SetupItem[] => items.filter(item => item.isTicked || (item.kind === 'hook' && item.state === 'new'));
 const taking = (context: SetupContext, items = ticked(look(context).items)) => takeSetup(context, items.map(({ id, print }) => ({ id, print })));
 const find = (found: SetupLook, name: string): SetupItem => {
   const items = found.items.filter(item => item.name === name);
@@ -146,6 +146,8 @@ describe.each(Object.keys(SETUPS) as Array<keyof typeof SETUPS>)('the files of %
     const line_ = JSON.stringify(sent);
     expect(line_).not.toMatch(/made-up-(?:key|token|secret)/);
     expect(line_).not.toContain('chat.jsonl');
+    // Notes and sources of another folder are nobody's business here: only their names are told
+    expect(line_).not.toMatch(/Not for the shop|notes-mcp/);
     const unpacked = unpackHome(JSON.parse(line_));
     made.push(unpacked.context.homeDir!);
     const there = look({ ...context, ...unpacked.context });
@@ -307,6 +309,19 @@ describe('corner cases', () => {
     expect(ticked(look(context).items)).toEqual([]);
   });
 
+  test('a name that would never answer here gets another one: the app\'s own commands, an agent beside a command, a device of Windows', async () => {
+    const agent = '---\nname: x\ndescription: d\n---\n\nYou';
+    const { context, config } = computer({ home: { '.claude/commands/import.md': 'I', '.claude/commands/review.md': 'R', '.claude/commands/con.md': 'C', '.claude/commands/docs.md': 'D', '.claude/agents/docs.md': agent, '.claude/agents/bugfix.md': agent, '.claude/agents/goal.md': agent } });
+    const { items } = look(context);
+    expect(items.map(item => `${item.kind} ${item.name} ${item.becomes!.split('/').at(-1)} ${item.notes.some(note => note.key === 'nameTaken')}`)).toEqual([
+      'command con con-claude.md true', 'command docs docs.md false', 'command import import-claude.md true', 'command review review.md false',
+      'agent bugfix bugfix-claude.md true', 'agent docs docs-claude.md true', 'agent goal goal-claude.md true',
+    ]);
+    await taking(context, items);
+    expect(look(context).items.map(item => item.state)).toEqual(items.map(() => 'same'));
+    expect(readdirSync(join(config, 'agents')).sort()).toEqual(['bugfix-claude.md', 'docs-claude.md', 'goal-claude.md']);
+  });
+
   test('names with 200 characters, umlauts, emoji, right-to-left letters and <b> are shown as they are', async () => {
     const names = ['x'.repeat(200), 'Prüfen äöü', '🚀 los', 'שלום', '<b>fett<_b>'];
     const { context, config } = computer({ home: Object.fromEntries(names.map(name => [`.claude/commands/${name}.md`, name])) });
@@ -390,9 +405,12 @@ describe('rights', () => {
 
   test('commands of a command run after a person has read them', async () => {
     const { context, config } = computer({ home: { '.claude/commands/a.md': 'See !`date`' } });
-    await taking(context);
-    const { id } = find(look(context), 'a');
-    await letCommandsRun(context, id);
+    const [off] = (await taking(context)).look.switchedOff;
+    expect(off).toMatchObject({ kind: 'command', scope: 'person', name: 'a', text: 'date' });
+    writeFileSync(join(config, 'commands/a.md'), readFileSync(join(config, 'commands/a.md'), 'utf-8').replace('date', 'rm -rf x'));
+    await expect(letCommandsRun(context, off!.id, off!.print)).rejects.toThrow('changed since you read it');
+    writeFileSync(join(config, 'commands/a.md'), readFileSync(join(config, 'commands/a.md'), 'utf-8').replace('rm -rf x', 'date'));
+    expect(await letCommandsRun(context, off!.id, off!.print)).toEqual([]);
     expect(readFileSync(join(config, 'commands/a.md'), 'utf-8').trim()).toBe('See !`date`');
     expect(find(look(context), 'a').state).toBe('same');
   });

@@ -33,14 +33,18 @@ export function readToml(text: string): Record<string, unknown> {
   }
 }
 
-/** Skill and command texts that hold a command of the shell: which, and the text with them switched off */
-function withoutRunning(text: string, notes: SetupNote[]): { text: string; runs: string[] } {
+/** What a skill or a command runs, word for word: the commands of the shell in its text, and those of its own hooks */
+export function whatRuns(text: string): string[] {
   const front = readFrontMatter(text);
-  const runs = [...new Set(maskShellCommands(front.body)?.spans.map(span => span.command) ?? [])];
-  const hooks = front.data.hooks && typeof front.data.hooks === 'object' ? commandsIn(front.data.hooks) : [];
-  if (!runs.length && !hooks.length) return { text, runs: [] };
-  notes.push({ key: 'commandsOff', params: { count: String(runs.length + hooks.length) } });
-  return { text: editFrontMatter(text, { add: { [SHELL_SWITCH]: false } }), runs: [...runs, ...hooks] };
+  return [...new Set(maskShellCommands(front.body)?.spans.map(span => span.command) ?? []), ...(front.data.hooks && typeof front.data.hooks === 'object' ? commandsIn(front.data.hooks) : [])];
+}
+
+/** The text with what it runs switched off */
+function withoutRunning(text: string, notes: SetupNote[]): { text: string; runs: string[] } {
+  const runs = whatRuns(text);
+  if (!runs.length) return { text, runs };
+  notes.push({ key: 'commandsOff', params: { count: String(runs.length) } });
+  return { text: editFrontMatter(text, { add: { [SHELL_SWITCH]: false } }), runs };
 }
 
 /** Every `command` in a tree of settings */

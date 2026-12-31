@@ -8,7 +8,7 @@
  * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
  * CWK-4 `work_item_thread.tried`; DOR-1 `outside_thread.changed`; SHW-1 `session.deleted`;
  * AUT-1 `task_start.changed`; PRQ-6 `session.committed`; AUT-5 `task_limits.reached` and `task_limits.changed`;
- * AUT-7 `workstream_goal.changed`; MCH-5
+ * AUT-7 `workstream_goal.changed`; CLI-9 `setup.taken`, `setup.keys_saved` and `setup.commands_allowed`; MCH-5
  * `containers.used` and `containers.changed`; CTL-13 `message_rule.hit`, and `side_service.changed` (MCH-6).
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
@@ -186,6 +186,9 @@ export const BrowserProjectFileChangedData = z.strictObject({
   path: CheckoutPath.optional(),
   contentHash: z.string().regex(/^[0-9a-f]{64}$/),
 })
+
+/** CLI-9: somebody took over what they had set up in other tools: how many of each kind (`command 4, hook 1`), never a name or a path */
+export const SetupTakenData = z.strictObject({ kinds: z.string().regex(/^[a-z]+ \d+(?:, [a-z]+ \d+)*$/).max(200) })
 
 // --- HND-02 ---------------------------------------------------------------------------------------------------------
 
@@ -501,6 +504,9 @@ export const RUNNER_EVENT_TYPES = {
   'browser_secret.deleted': BrowserSecretChangedData,
   'browser_project_file.approved': BrowserProjectFileChangedData,
   'browser_project_file.revoked': BrowserProjectFileChangedData,
+  'setup.taken': SetupTakenData,
+  'setup.keys_saved': z.strictObject({}),
+  'setup.commands_allowed': z.strictObject({}),
   'work_item_thread.changed': WorkItemThreadChangedData,
   'work_item_thread.steps': WorkItemThreadStepsData,
   'work_item_thread.tried': WorkItemThreadTriedData,

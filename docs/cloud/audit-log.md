@@ -43,7 +43,7 @@ await deps.auditSink.record(
   file names the table, and when platform-api imports the `@nexgile/shared/audit` barrel (which pulls in the desktop's
   session storage) instead of `@nexgile/shared/audit/chain`, `/csv` or `/types`.
 - **Runner events.** Actions that happen inside a workspace runner (RUN-05's `repository.trusted`, RUN-11's
-  `llm_connection.saved` and `llm_connection.deleted`, RUN-18's `browser_secret.*` and `browser_project_file.*`)
+  `llm_connection.saved` and `llm_connection.deleted`, RUN-18's `browser_secret.*` and `browser_project_file.*`, CLI-9's `setup.*`)
   arrive as PLT-15 runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
   `actor.type = 'runner'` and the person the event names. PLT-15's `createRunnerControl` wires it, with the
   activity sink, as its default sinks ([runner-control-channel.md](runner-control-channel.md#events)).
@@ -609,6 +609,9 @@ audit rows until retention or OPS-07 removes them.
 | `browser_secret.deleted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `test_account` |  | A member deleted the value of a cloud workspace's browser test account (RUN-18). |
 | `browser_project_file.approved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner approved a project's .nexgile/browser.json, so its sites open in the cloud browser for every member: the file's path in its repository and the SHA-256 the approval is bound to (RUN-18). |
 | `browser_project_file.revoked` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18). |
+| `setup.taken` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `kinds` |  | The owner of a cloud workspace took over what they had set up in other tools: how many instructions, commands, agents, skills, sources, hooks and rules for permission. Hooks, sources and commands arrive switched off (CLI-9). |
+| `setup.keys_saved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id` |  | The owner of a cloud workspace entered the keys of a source that was taken over. Neither the source nor a key is named (CLI-9). |
+| `setup.commands_allowed` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id` |  | The owner of a cloud workspace read the commands inside a command or a skill that was taken over, and lets them run (CLI-9). |
 | `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner, and it starts with the three writing-rules skills (SSK-2). |
 | `specs.project.copied` | `spec_project` | `project_id`, `source_project_id`, `parts`, `status`, `rest` |  | A spec project was made as a copy of another one (SPJ-1), or (`rest`) the rest of it was copied later: the project it was copied from, the parts that are there (documents, skills, templates, labels, phases, settings, automations) and whether that is every part asked for, or somebody kept it as it is. Never a name or a text. |
 | `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility, key or whether who speaks in a meeting is named changed (which fields; never their text). |

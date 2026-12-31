@@ -16,6 +16,15 @@ export type SentNotes = ReadonlyMap<string, SetupNote>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** The repository that the setup is for, on that computer: its folder, or only its name */
+export interface RepositoryThere { folder?: string; name?: string }
+const folderName = (path: string): string => path.replace(/[^A-Za-z0-9]/g, '-');
+export const isRepositoryFolder = (folder: string, there: RepositoryThere): boolean =>
+  (there.folder !== undefined ? folder === there.folder : there.name !== undefined && folder.replace(/\\/g, '/').split('/').at(-1) === there.name);
+/** `-home-ada-shop`: the name that one tool gives to the memory of a folder */
+export const isMemoryOfRepository = (name: string, there: RepositoryThere): boolean =>
+  (there.folder !== undefined ? name === folderName(there.folder) : there.name !== undefined && name.endsWith(`-${folderName(there.name)}`));
+
 /** Folders whose files are all wanted (a skill has pictures and scripts, a hook names its script) */
 const WHOLE = [...USER_SOURCES.skills.map(row => row.path), ...READ_IN_PLACE_AT_HOME.skills, `${OUR_FOLDER}/skills`, ...['.claude', '.cursor', '.codex', '.copilot', '.gemini'].map(folder => `${folder}/hooks`)];
 const WITH_ENDING: ReadonlyArray<{ path: string; ending: string }> = [
@@ -60,8 +69,10 @@ export function homePathOf(picked: string): string {
   return (isTop(parts[0]) ? parts : isTop(parts[1]) ? parts.slice(1) : parts).join('/');
 }
 
-/** A file as it is sent: without keys, or only its name with the reason */
-export function homeFile(path: string, bytes: Uint8Array): SetupHomeFile {
+/** A file as it is sent: without keys, or only its name with the reason. What belongs to another folder than `there` does not go along. */
+export function homeFile(path: string, bytes: Uint8Array, there: RepositoryThere = {}): SetupHomeFile {
+  const memory = MEMORY.exec(path)?.[1];
+  if (memory !== undefined && !isMemoryOfRepository(memory, there)) return { path, left: 'otherFolder' };
   if (homeFileKind(path) !== 'text') return { path, size: bytes.length, left: OTHER_PLACES.some(row => row.path === path && row.note === 'signIn') ? 'signIn' : 'unknown' };
   if (bytes.length > SETUP_FILE_BYTES) return { path, size: bytes.length, left: 'tooBig' };
   if (bytes.includes(0)) return { path, data: toBase64(bytes) };
@@ -69,7 +80,7 @@ export function homeFile(path: string, bytes: Uint8Array): SetupHomeFile {
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return { path, data: toBase64(bytes) }; }
   const isSettings = FILES.has(path) && /\.(?:jsonc?|toml)$/.test(path) || USER_SETTINGS.some(row => row.suffix && row.path !== '.codex/rules' && path.startsWith(`${row.path}/`) && path.endsWith(row.suffix));
   if (isSettings) {
-    try { return { path, text: withoutKeys(path, text) }; } catch { return { path, left: 'broken' }; }
+    try { return { path, text: withoutKeys(path, text, there) }; } catch { return { path, left: 'broken' }; }
   }
   return redactSecretsInText(text) === text ? { path, text } : { path, left: 'keyInside' };
 }
@@ -81,7 +92,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /** A settings file whose keys are gone. The servers keep the names of theirs, so that the page can ask for them. */
-function withoutKeys(path: string, text: string): string {
+function withoutKeys(path: string, text: string, there: RepositoryThere): string {
   const isToml = path.endsWith('.toml');
   const raw: unknown = isToml ? parseToml(text) : text.trim() ? JSON.parse(stripJsonComments(text)) : {};
   if (!isRecord(raw)) return JSON.stringify(clean(raw));
@@ -92,9 +103,10 @@ function withoutKeys(path: string, text: string): string {
     // What the tool keeps for itself in this file (accounts, counters, chats) stays there
     data = {
       ...(isRecord(raw.mcpServers) ? { mcpServers: raw.mcpServers } : {}),
-      projects: Object.fromEntries(Object.entries(isRecord(raw.projects) ? raw.projects : {}).flatMap(([folder, value]) => (isRecord(value) && isRecord(value.mcpServers) && Object.keys(value.mcpServers).length ? [[folder, { mcpServers: value.mcpServers }]] : []))),
+      projects: Object.fromEntries(Object.entries(isRecord(raw.projects) ? raw.projects : {}).flatMap(([folder, value]) => (isRecord(value) && isRecord(value.mcpServers) && Object.keys(value.mcpServers).length ? [[folder, { mcpServers: isRepositoryFolder(folder, there) ? value.mcpServers : Object.fromEntries(Object.keys(value.mcpServers).map(name => [name, {}])) }]] : []))),
     };
   }
+  if (isRecord(raw.locations)) data = { ...raw, locations: Object.fromEntries(Object.entries(raw.locations).map(([folder, value]) => [folder, isRepositoryFolder(folder, there) ? value : {}])) };
   if (path === `${OUR_FOLDER}/preferences.json`) data = typeof raw.notes === 'string' ? { notes: raw.notes } : {};
   const servers = serversIn(row?.format, data);
   const names = new Map(Object.entries(servers).map(([name, value]) => [value, named(tool, name, value)]));
@@ -140,7 +152,7 @@ function clean(value: unknown, instead: ReadonlyMap<unknown, unknown> = new Map(
 export function withinLimits(files: readonly SetupHomeFile[]): SetupHomeFile[] {
   let room = SETUP_HOME_BYTES;
   return files.slice(0, SETUP_HOME_FILES).map(file => {
-    const size = (file.text ?? file.data ?? '').length;
+    const size = file.data !== undefined ? Math.ceil(file.data.length * 0.75) : new TextEncoder().encode(file.text ?? '').length;
     if (size <= room) { room -= size; return file; }
     return { path: file.path, size, left: 'tooBig' };
   });

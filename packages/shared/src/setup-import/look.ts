@@ -15,6 +15,8 @@ import { readHooksJsonEntries } from '../hooks/jsonc-edit.ts';
 import { readKeybindingsText, resolveOverrides, stripJsonComments } from '../keybindings/format.ts';
 import { parseMcpConfig } from '../mcp-config/parse.ts';
 import { NEXGILE_GLOBAL_IGNORE_FILE_NAME, NEXGILE_IGNORE_FILE_NAME } from '../nexgile-project/paths.ts';
+import { isReservedAgentId } from '../custom-agents/builtin.ts';
+import { isWindowsDeviceName, reservedCommandName } from '../slash-commands/command-names.ts';
 import { IMPORT_TOOLS } from '../slash-commands/editor-commands.ts';
 import { ruleToSteering } from '../slash-commands/import-plan.ts';
 import { agentText, CannotConvert, convertAgent, convertCommand, convertSkill, readToml, serversOfAgent, type Converted } from './convert-files.ts';
@@ -23,7 +25,7 @@ import { claudeKeys, codexKeys, convertKeys, geminiKeys, openCodeKeys, type Give
 import { ruleOfApproval, ruleOfMode, ruleOfText, ruleOfToolName, rulesOfAddresses, rulesOfOpenCode, rulesOfOurs, rulesOfPermissions, rulesOfPolicies, rulesOfPrefixes, type ConvertedRule } from './convert-rules.ts';
 import { convertSource, serversIn } from './convert-sources.ts';
 import { Files, fingerprint } from './files.ts';
-import type { SentNotes } from './home-files.ts';
+import { isMemoryOfRepository, isRepositoryFolder, type RepositoryThere, type SentNotes } from './home-files.ts';
 import { readFrontMatter, textField } from './front-matter.ts';
 import { readSetupRecord, type SetupRecord } from './record.ts';
 import {
@@ -72,7 +74,6 @@ const NAMED_FILES = 200;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export const safeName = (name: string): string => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\.(?:md|mdc|txt|json|toml)$/i, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^[-._]+|-+$/g, '').slice(0, 64) || 'imported';
 /** The folder of a repository in the name of a folder: `/home/ada/shop` is `-home-ada-shop` */
-const folderName = (path: string): string => path.replace(/[^A-Za-z0-9]/g, '-');
 
 /** A name that people see, when the safe one had to leave letters out: two different names must not become one */
 function targetName(name: string): string {
@@ -102,6 +103,7 @@ class Look {
   private readonly configDir: string;
   private readonly platform: NodeJS.Platform;
   /** Places that an item of this look has already */
+  private readonly names = new Map<string, Set<string>>();
   private readonly claimed = new Map<string, { wanted: string; from: string }>();
   private readonly texts = new Map<string, { raw: Record<string, unknown>; isBroken: boolean }>();
   private readonly ids = new Map<string, number>();
@@ -119,7 +121,7 @@ class Look {
     const order = (entry: PlannedItem): number => SETUP_KINDS.indexOf(entry.item.kind) * 2 + (entry.item.scope === 'person' ? 1 : 0);
     const items = this.items.map((entry, index) => ({ entry, index })).sort((a, b) => order(a.entry) - order(b.entry) || a.index - b.index).map(({ entry }) => entry);
     return {
-      look: { items: items.map(entry => entry.item), ...(projectRoot ? { repository: basename(projectRoot) } : {}), home: homeDir ? (this.context.sent ? 'sent' : 'here') : 'none', waiting: [] },
+      look: { items: items.map(entry => entry.item), ...(projectRoot ? { repository: basename(projectRoot) } : {}), home: homeDir ? (this.context.sent ? 'sent' : 'here') : 'none', waiting: [], switchedOff: [] },
       planned: new Map(items.map(entry => [entry.item.id, entry])),
       record: this.record,
     };
@@ -159,9 +161,13 @@ class Look {
     const id = this.id(scope, found);
     const key = this.key(scope, id);
     const { record } = this;
+    const notes = [...(found.notes ?? [])];
+    if (!record.items[key] && !record.pending[key] && this.isNeverCalled(scope, found.kind, wish)) {
+      notes.push({ key: 'nameTaken', params: { name: wish } });
+      wish = `${wish}-${found.tool}`;
+    }
     const probe = make(wish);
     const wanted = this.wanted(probe);
-    const notes = [...(found.notes ?? [])];
 
     // Killed while it wrote: the file says how far it came
     const pending = record.pending[key];
@@ -203,7 +209,8 @@ class Look {
       }
     }
     if (!this.claimed.has(this.placeOf(plan))) this.claimed.set(this.placeOf(plan), { wanted, from });
-    const isTicked = (state === 'new' && !taken && found.rights !== 'more' && !notes.some(note => note.key === 'wasPrivate')) || state === 'changed';
+    if (found.kind === 'command' || found.kind === 'agent') this.namesIn(FOLDERS[found.kind]).add(this.nameIn(this.placeOf(plan)));
+    const isTicked = (state === 'new' && !taken && found.kind !== 'hook' && found.rights !== 'more' && !notes.some(note => note.key === 'wasPrivate')) || state === 'changed';
     this.push(scope, found, from, { id, state, isTicked, wanted, target: this.placeOf(plan), plan, notes });
   }
 
@@ -222,6 +229,25 @@ class Look {
         print: fingerprint(rest.state, rest.wanted, now ?? '-', rest.target).slice(0, 16),
       },
     });
+  }
+
+  /** Whether `/name` would answer with something else: the app's own commands come first, an agent answers before a command, and Windows keeps a few names for itself */
+  private isNeverCalled(scope: SetupScope, kind: SetupItem['kind'], name: string): boolean {
+    if (kind !== 'command' && kind !== 'agent' && kind !== 'skill') return false;
+    if (isWindowsDeviceName(name) || reservedCommandName(name, scope === 'person' && kind === 'command' ? 'global' : 'project')) return true;
+    return kind === 'command' ? isReservedAgentId(name) || this.namesIn('agents').has(name) : kind === 'agent' && (isReservedAgentId(name) || this.namesIn('commands').has(name));
+  }
+
+  /** The commands or agents that are here, in both places, with those of this look */
+  private namesIn(folder: 'agents' | 'commands'): Set<string> {
+    let here = this.names.get(folder);
+    if (!here) {
+      const { projectRoot } = this.context;
+      const folders = [join(this.configDir, folder), ...(projectRoot ? [join(projectRoot, '.nexgile', folder), ...(folder === 'commands' ? PROJECT_SOURCES.commands.filter(row => row.isHere).map(row => join(projectRoot, ...row.path.split('/'))) : [])] : [])];
+      here = new Set(folders.flatMap(path => { try { return readdirSync(path); } catch { return []; } }).map(file => file.replace(/(?:\.prompt)?\.\w+$/, '')));
+      this.names.set(folder, here);
+    }
+    return here;
   }
 
   /** The same under a free name beside what is there. A rule, a line or a key has one place only: there a tick puts theirs in the place of ours. */
@@ -708,7 +734,7 @@ class Place {
         for (const [folder, value] of isRecord(data.locations) ? Object.entries(data.locations) : []) {
           const approvals = isRecord(value) && Array.isArray(value.tool_approvals) ? value.tool_approvals : [];
           if (this.isRepository(folder)) this.permissions(tool, path, approvals.flatMap(ruleOfApproval));
-          else if (approvals.length) this.cannot({ tool, kind: 'permission', name: folder, path, part: folder }, { key: 'otherFolder', params: { folder } });
+          else this.cannot({ tool, kind: 'permission', name: folder, path, part: folder }, { key: 'otherFolder', params: { folder } });
         }
         left();
         return;
@@ -853,18 +879,19 @@ class Place {
 
   // -- Memory --------------------------------------------------------------------
 
+  private there(projectRoot: string, sent: SetupContext['sent']): RepositoryThere {
+    return sent ? { name: basename(projectRoot), ...(sent.repositoryFolder ? { folder: sent.repositoryFolder } : {}) } : { folder: projectRoot };
+  }
+
   /** Whether a folder on the other computer (or this one) is the repository that is looked at */
   private isRepository(folder: string): boolean {
     const { projectRoot, sent } = this.context;
-    if (!projectRoot) return false;
-    if (sent?.repositoryFolder) return folder === sent.repositoryFolder;
-    return sent ? folder.replace(/\\/g, '/').split('/').at(-1) === basename(projectRoot) : folder === projectRoot;
+    return projectRoot !== undefined && isRepositoryFolder(folder, this.there(projectRoot, sent));
   }
 
   private memory(tool: SetupTool): void {
     const { projectRoot, sent } = this.context;
-    const own = projectRoot ? folderName(sent?.repositoryFolder ?? projectRoot) : null;
-    const isOwn = (name: string): boolean => own !== null && (name === own || (sent !== undefined && !sent.repositoryFolder && name.endsWith(`-${folderName(basename(projectRoot!))}`)));
+    const isOwn = (name: string): boolean => projectRoot !== undefined && isMemoryOfRepository(name, this.there(projectRoot, sent));
     const read = (path: string, about: string): void => this.each(tool, 'memory', path, true, ['.md'], (file, name) => {
       const found: Found = { tool, kind: 'memory', name: `${about}/${name}`, path: file, notes: [{ key: 'memoryNotes' }] };
       const text = this.text(found);

@@ -66,8 +66,8 @@ exports[`the files of codex are taken over as the table of the guide says 1`] = 
 [x] source shop: new .nexgile/mcp.json {sourceOff}
 [ ] source docs: new ~/.nexgile-opencode/mcp.json (more) {sourceOff keysToEnter allTools}
 [x] source files: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter cwdLeft}
-[x] hook codex.sessionstart.1: new ~/.nexgile-opencode/hooks.json {hookOff}
-[x] hook codex.pretooluse.1: new ~/.nexgile-opencode/hooks.json {hookOff}
+[ ] hook codex.sessionstart.1: new ~/.nexgile-opencode/hooks.json {hookOff}
+[ ] hook codex.pretooluse.1: new ~/.nexgile-opencode/hooks.json {hookOff}
 [ ] permission sandbox_mode: workspace-write: same {readRule}
 [ ] permission approval_policy: never: same (fewer) {becomesAsk}
 [ ] permission sandbox_mode: danger-full-access: same (fewer) {becomesAsk}
@@ -95,9 +95,9 @@ exports[`the files of cursor are taken over as the table of the guide says 1`] =
 [x] skill charts: new ~/.nexgile-opencode/skills/charts
 [ ] source local: here {worksHere}
 [x] source design: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter}
-[x] hook cursor.stop.1: new .nexgile/hooks.json {hookOff otherInput}
-[x] hook cursor.afterfileedit.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
-[x] hook cursor.beforeshellexecution.1: new ~/.nexgile-opencode/hooks.json {hookOff matcherLeft otherInput}
+[ ] hook cursor.stop.1: new .nexgile/hooks.json {hookOff otherInput}
+[ ] hook cursor.afterfileedit.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
+[ ] hook cursor.beforeshellexecution.1: new ~/.nexgile-opencode/hooks.json {hookOff matcherLeft otherInput}
 [ ] hook cursor.afteragentthought.1: cannot {eventUnknown}
 [ ] permission approvalMode: unrestricted: same (fewer) {becomesAsk}
 [x] permission Write(**/*.lock): new ~/.nexgile-opencode/workspaces/one/permissions.json
@@ -122,7 +122,7 @@ exports[`the files of gemini are taken over as the table of the guide says 1`] =
 [x] source shop: new .nexgile/mcp.json {sourceOff cwdLeft}
 [x] source maps: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter askInstead}
 [x] source old: new ~/.nexgile-opencode/mcp.json {sourceOff}
-[x] hook gemini.beforetool.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
+[ ] hook gemini.beforetool.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
 [ ] hook gemini.beforemodel.1: cannot {eventUnknown}
 [ ] permission general.defaultApprovalMode: auto_edit: same (fewer) {becomesAsk}
 [x] permission google_web_search: new ~/.nexgile-opencode/workspaces/one/permissions.json
@@ -184,9 +184,9 @@ exports[`the files of copilot are taken over as the table of the guide says 1`] 
 [x] source board: new .nexgile/mcp.json {sourceOff keysToEnter}
 [x] source tracker: new ~/.nexgile-opencode/mcp.json {sourceOff}
 [x] source cloud: new ~/.nexgile-opencode/mcp.json {sourceOff keysToEnter}
-[x] hook copilot.stop.1: new .nexgile/hooks.json {hookOff}
-[x] hook copilot.pretooluse.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
-[x] hook copilot.erroroccurred.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
+[ ] hook copilot.stop.1: new .nexgile/hooks.json {hookOff}
+[ ] hook copilot.pretooluse.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
+[ ] hook copilot.erroroccurred.1: new ~/.nexgile-opencode/hooks.json {hookOff otherInput}
 [ ] permission defaultPermissionMode: allow-all: same (fewer) {becomesAsk}
 [x] permission https://bad.example.com/x: new ~/.nexgile-opencode/workspaces/one/permissions.json
 [x] permission docs.example.com: new ~/.nexgile-opencode/workspaces/one/permissions.json

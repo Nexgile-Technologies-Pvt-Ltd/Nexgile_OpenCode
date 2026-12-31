@@ -163,6 +163,10 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'steering:list', args: fx => [fx.wsId, fx.root] },
     { channel: 'steering:create', args: fx => [fx.wsId, fx.root, 'workspace', { name: 'smoke', inclusion: 'always', body: 'Answer briefly.' }] },
   ],
+  setupImport: [
+    { channel: 'setupImport:look', args: fx => [fx.wsId, fx.root] },
+    { channel: 'setupImport:take', args: fx => [fx.wsId, fx.root, []] },
+  ],
   steeringDocs: [{ channel: 'steeringDocs:generate', args: fx => [fx.wsId, fx.root] }],
   customAgents: [
     { channel: 'customAgents:list', args: fx => [fx.wsId, fx.root] },

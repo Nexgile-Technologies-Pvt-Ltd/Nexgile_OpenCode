@@ -103,7 +103,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'studio', 'studioLink',
     ],
     channels: [
-      'skills', 'plugins', 'mcpConfig', 'catalog', 'marketplaces', 'automations', 'hooks', 'steering', 'steeringDocs', 'customAgents', 'modes', 'memory',
+      'skills', 'plugins', 'mcpConfig', 'catalog', 'marketplaces', 'automations', 'hooks', 'setupImport', 'steering', 'steeringDocs', 'customAgents', 'modes', 'memory',
       'caching', 'agentIgnore', 'rtk', 'decisions', 'tools', 'coworkSpecs',
     ],
   },

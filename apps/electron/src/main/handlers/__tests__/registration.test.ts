@@ -149,6 +149,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     repositorySurvey,
     allWork,
     chatToCloud,
+    setupImport,
     chatToComputer,
     terminalProgram,
     workItems,
@@ -209,6 +210,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/repository-survey'),
     import('@nexgile/server-core/handlers/rpc/all-work'),
     import('@nexgile/server-core/handlers/rpc/chat-to-cloud'),
+    import('@nexgile/server-core/handlers/rpc/setup-import'),
     import('@nexgile/server-core/handlers/rpc/chat-to-computer'),
     import('@nexgile/server-core/handlers/rpc/terminal-program'),
     // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
@@ -259,6 +261,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...repositorySurvey.HANDLED_CHANNELS,
     ...allWork.HANDLED_CHANNELS,
     ...chatToCloud.HANDLED_CHANNELS,
+    ...setupImport.HANDLED_CHANNELS,
     ...chatToComputer.HANDLED_CHANNELS,
     ...terminalProgram.HANDLED_CHANNELS,
     ...workItems.HANDLED_CHANNELS,

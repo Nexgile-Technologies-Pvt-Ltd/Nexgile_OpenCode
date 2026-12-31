@@ -39,7 +39,7 @@ export const SETUP_NOTES = [
   // Permissions
   'becomesAsk', 'ruleUnknown', 'readRule', 'modeUnknown', 'forEveryFolder',
   // Keys of the keyboard
-  'keyTaken', 'keyChanged', 'keyUnknown', 'keyNoAction', 'keysInDesktop',
+  'keyTaken', 'keyChanged', 'keyUnknown', 'keyNoAction', 'nameTaken', 'keysInDesktop',
   // Memory
   'memoryNotes',
   // What there is nothing like here
@@ -94,6 +94,8 @@ export interface SetupLook {
   home: 'here' | 'sent' | 'none';
   /** Sources that were taken over and wait for their keys */
   waiting: SetupWaitingSource[];
+  /** Commands and skills that were taken over and whose own commands wait until somebody has read them */
+  switchedOff: SetupSwitchedOff[];
 }
 
 /** A source that was taken over, and the keys it had there */
@@ -104,7 +106,21 @@ export interface SetupWaitingSource {
   secrets: Array<SetupSecret & { isSet: boolean }>;
 }
 
-export interface SetupTaken { id: string; becomes: string }
+/** A command or a skill that runs something while it is read: it was taken over with that switched off */
+export interface SetupSwitchedOff {
+  id: string;
+  kind: 'command' | 'skill';
+  scope: SetupScope;
+  name: string;
+  path: string;
+  /** Word for word what would run */
+  text: string;
+  /** The file as it was read: what somebody lets run is what they saw */
+  print: string;
+}
+
+/** `source`: under which number its keys are entered */
+export interface SetupTaken { id: string; becomes: string; source?: string }
 export interface SetupProblem { id: string; reason: 'changed' | 'gone' | 'failed' | 'noRight'; detail?: string }
 export interface SetupTakeResult {
   taken: SetupTaken[];
@@ -125,7 +141,7 @@ export interface SetupHomeFile {
   data?: string;
   size?: number;
   /** Why the text is not here */
-  left?: 'tooBig' | 'leadsOut' | 'signIn' | 'keyInside' | 'unknown' | 'broken';
+  left?: 'tooBig' | 'leadsOut' | 'signIn' | 'keyInside' | 'otherFolder' | 'unknown' | 'broken';
 }
 
 /** A home folder that was sent: whose computer it was says how its paths are read */

@@ -17,14 +17,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1076 channels.
+1081 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 843 | 0 |
+| Served by runner | 847 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 168 | |
+| Not offered | 169 | |
 
 ### Planned, by issue
 
@@ -2195,6 +2195,25 @@ Not offered:
 | `cloudAccount:waitForCode` | How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in. |
 | `cloudAccount:addWorkspace` | Adds a cloud workspace to the desktop app's own workspace list (HND-05); the web app lists the organisation's workspaces itself. |
 | `cloudAccount:getGatewayToken` | The desktop app's token for its connection to a cloud workspace (HND-05); the web app connects with its session. |
+
+### setupImport
+
+5 channels: 4 work, 1 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `setupImport:look` | Served by runner | viewer and up | What the repository, or a home folder that the caller sends without its keys, has of other tools; it writes, runs and opens nothing. Paths only inside the workspace's folders (runner override). |
+| `setupImport:take` | Served by runner | owner and up, with `cowork.settings` | Settings for every member; the kinds of what is taken add their rights (`cloud-rights.ts`), and hooks, sources and commands arrive switched off. Paths only inside the workspace's folders (runner override). |
+| `setupImport:setKeys` | Served by runner | owner and up, with `cowork.settings` | The keys of a source that was taken over go into the credential store; no answer holds one. Paths only inside the workspace's folders (runner override). |
+| `setupImport:letRun` | Served by runner | owner and up, with `cowork.settings` and `cowork.terminal` | The commands inside a command or a skill that was taken over may run, as the owner read them; each still asks as before. Paths only inside the workspace's folders (runner override). |
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
+| `setupImport:collectHome` | The desktop app picks up the setup of its computer for a cloud workspace that is open in it; in the web app a person picks the folders. |
 
 ### chatToCloud
 

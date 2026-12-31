@@ -40,6 +40,9 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'browser_secret.deleted': { testAccount: 'staging.admin_2' },
   'browser_project_file.approved': { repository: 'acme/app', path: '.nexgile/browser.json', contentHash: 'a'.repeat(64) },
   'browser_project_file.revoked': { path: 'web/.nexgile/browser.json', contentHash: '0'.repeat(64) },
+  'setup.taken': { kinds: 'command 4, hook 1' },
+  'setup.keys_saved': {},
+  'setup.commands_allowed': {},
   'work_item_thread.changed': {
     runId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', threadId: 'thr_abc123', state: 'finished',
     pr: { url: 'https://github.com/acme/app/pull/7', number: 7, state: 'open' }, branch: 'nexgile/thread-abcd1234/nex-3-fix-login',

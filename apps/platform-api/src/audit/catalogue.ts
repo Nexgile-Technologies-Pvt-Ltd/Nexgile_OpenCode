@@ -2699,6 +2699,25 @@ export const AUDIT_ACTIONS = {
     description: "The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18).",
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c84', runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) },
   },
+  // CLI-9: "Bring your setup" in a cloud workspace (PLT-15 runner events). How many of each kind, never a name, a path or a key.
+  'setup.taken': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ kinds: z.string().max(200).optional() }),
+    description: 'The owner of a cloud workspace took over what they had set up in other tools: how many instructions, commands, agents, skills, sources, hooks and rules for permission. Hooks, sources and commands arrive switched off (CLI-9).',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: 'ri_1', kinds: 'command 4, hook 1' },
+  },
+  'setup.keys_saved': {
+    targetType: 'workspace',
+    details: RunnerEventDetails,
+    description: 'The owner of a cloud workspace entered the keys of a source that was taken over. Neither the source nor a key is named (CLI-9).',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c86', runner_instance_id: 'ri_1' },
+  },
+  'setup.commands_allowed': {
+    targetType: 'workspace',
+    details: RunnerEventDetails,
+    description: 'The owner of a cloud workspace read the commands inside a command or a skill that was taken over, and lets them run (CLI-9).',
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c87', runner_instance_id: 'ri_1' },
+  },
 
   // SPC-01: spec projects, members, connected repositories and specs (apps/platform-api/src/specs). The same event is
   // the project's activity row (spec_activity.data = details). Ids, codes and counts only: never a project, spec or

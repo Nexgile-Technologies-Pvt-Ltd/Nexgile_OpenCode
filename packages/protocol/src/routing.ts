@@ -498,6 +498,9 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
+  // setupImport — the home folder of this computer, for a workspace that has none (CLI-9)
+  RPC_CHANNELS.setupImport.COLLECT_HOME,
+
   // chatToCloud — a chat of this computer, its folder and this computer's Nexgile Cloud account (CLI-5)
   RPC_CHANNELS.chatToCloud.GET_OVERVIEW,
   RPC_CHANNELS.chatToCloud.LOOK,
@@ -874,6 +877,11 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.specs.CLOSE_TEST_RUN,
   RPC_CHANNELS.specs.AGENT_WEB_OPEN,
   RPC_CHANNELS.specs.TEST_ACCOUNTS_FILE,
+  // setupImport — reads the workspace's folder and writes its settings, where the workspace is (CLI-9)
+  RPC_CHANNELS.setupImport.LOOK,
+  RPC_CHANNELS.setupImport.TAKE,
+  RPC_CHANNELS.setupImport.SET_KEYS,
+  RPC_CHANNELS.setupImport.LET_RUN,
   // steering — files live in the project folder / config folder of the workspace's server
   RPC_CHANNELS.steering.LIST,
   RPC_CHANNELS.steering.GET,

@@ -6,7 +6,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import type { PermissionsConfigFile } from '../agent/mode-types.ts';
 import { samePermissionRule } from '../agent/core/permission-rules.ts';
 import { permissionsConfigCache } from '../agent/permissions-config.ts';
@@ -15,14 +15,15 @@ import { forgetIgnoreFile } from '../ignore/files.ts';
 import { stripJsonComments } from '../keybindings/format.ts';
 import { importKeybindings } from '../keybindings/storage.ts';
 import { readMcpServerSecrets, writeMcpServerSecrets, type McpSecretStore, type McpServerSecrets } from '../mcp-config/marketplace.ts';
-import { SHELL_SWITCH } from '../skills/skill-shell.ts';
+import { SHELL_SWITCH, isShellSwitchedOffIn } from '../skills/skill-shell.ts';
 import { atomicWriteFileSync } from '../utils/files.ts';
 import { resolveConfigDir } from '../config/paths.ts';
+import { whatRuns } from './convert-files.ts';
 import { fingerprint } from './files.ts';
 import { editFrontMatter } from './front-matter.ts';
 import { lookAtSetup, type Looked, type Plan, type PlannedItem, type SetupContext } from './look.ts';
 import { readSetupRecord, withSetupLock, writeSetupRecord, type SetupRecord } from './record.ts';
-import type { SetupChoice, SetupItem, SetupLook, SetupProblem, SetupTaken, SetupTakeResult, SetupWaitingSource } from './types.ts';
+import type { SetupChoice, SetupItem, SetupLook, SetupProblem, SetupSwitchedOff, SetupTaken, SetupTakeResult, SetupWaitingSource } from './types.ts';
 
 export interface TakeOptions {
   /** Whether the person may write this (a cloud workspace asks for a right for each kind) */
@@ -38,7 +39,7 @@ const sourceId = (file: string, name: string): string => `setup-${fingerprint(fi
 /** What a look says, with the sources that wait for a key */
 export async function lookWithSources(context: SetupContext, store?: McpSecretStore): Promise<Looked> {
   const looked = lookAtSetup(context);
-  return { ...looked, look: { ...looked.look, waiting: store ? await waitingSources(context, store) : [] } };
+  return { ...looked, look: { ...looked.look, waiting: store ? await waitingSources(context, store) : [], switchedOff: switchedOff(context) } };
 }
 
 export async function takeSetup(context: SetupContext, choices: readonly SetupChoice[], options: TakeOptions = {}): Promise<SetupTakeResult> {
@@ -52,7 +53,7 @@ export async function takeSetup(context: SetupContext, choices: readonly SetupCh
       const entry = planned.get(choice.id);
       if (!entry) problems.push({ id: choice.id, reason: 'gone' });
       // It was taken over a moment ago, in another window or with a second press
-      else if (entry.item.state === 'same' || entry.item.state === 'here') taken.push({ id: choice.id, becomes: entry.item.becomes ?? entry.item.from });
+      else if (entry.item.state === 'same' || entry.item.state === 'here') taken.push(takenOf(entry));
       else if (!entry.plan) problems.push({ id: choice.id, reason: 'gone' });
       else if (options.mayTake && !options.mayTake(entry.item)) problems.push({ id: choice.id, reason: 'noRight' });
       else if (entry.item.print !== choice.print) problems.push({ id: choice.id, reason: 'changed' });
@@ -66,7 +67,7 @@ export async function takeSetup(context: SetupContext, choices: readonly SetupCh
     const done = (entry: PlannedItem): void => {
       record.items[entry.key] = { wrote: entry.wanted, target: entry.target, at };
       delete record.pending[entry.key];
-      taken.push({ id: entry.item.id, becomes: entry.item.becomes ?? '' });
+      taken.push(takenOf(entry));
       if (entry.plan?.kind === 'source') {
         const { path, name, secrets } = entry.plan;
         if (secrets.length) record.sources[sourceId(path, name)] = { name, scope: entry.item.scope, file: path, secrets };
@@ -99,6 +100,8 @@ export async function takeSetup(context: SetupContext, choices: readonly SetupCh
     return { taken, problems, look: (await lookWithSources(context, options.store)).look };
   });
 }
+
+const takenOf = ({ item, plan }: PlannedItem): SetupTaken => ({ id: item.id, becomes: item.becomes ?? item.from, ...(plan?.kind === 'source' && plan.secrets.length ? { source: sourceId(plan.path, plan.name) } : {}) });
 
 /** A skill is a folder: it is made beside our skills and put in its place whole */
 function writeSkill(plan: Extract<Plan, { kind: 'skill' }>): void {
@@ -207,16 +210,31 @@ export async function setSourceKeys(context: SetupContext, id: string, values: R
   });
 }
 
-/** A person read the commands of a command or a skill, and lets them run from now on */
-export async function letCommandsRun(context: SetupContext, id: string): Promise<SetupLook> {
+/** Commands and skills that were taken over with commands of a shell in them, and that nobody has let run yet */
+export function switchedOff(context: SetupContext): SetupSwitchedOff[] {
   const configDir = context.configDir ?? resolveConfigDir();
-  return withSetupLock(configDir, () => {
-    const { planned, record } = lookAtSetup(context);
-    const entry = planned.get(id);
-    const plan = entry?.plan;
-    if (!entry || !plan || (plan.kind !== 'file' && plan.kind !== 'skill') || !record.items[entry.key]) throw new Error('This is no longer here.');
-    const path = plan.kind === 'skill' ? join(plan.path, 'SKILL.md') : plan.path;
-    write(path, editFrontMatter(read(path), { remove: [SHELL_SWITCH] }));
-    return lookAtSetup(context).look;
+  const own = context.projectRoot === undefined ? undefined : join(context.projectRoot, '.nexgile');
+  const out: SetupSwitchedOff[] = [];
+  for (const { target } of Object.values(readSetupRecord(configDir).items)) {
+    const scope = own !== undefined && isInFolder(target, own) ? 'repository' as const : isInFolder(target, configDir) ? 'person' as const : null;
+    if (!scope || target.includes('#')) continue;
+    const kind = target.endsWith('.md') ? 'command' as const : 'skill' as const;
+    const path = kind === 'skill' ? join(target, 'SKILL.md') : target;
+    const text = read(path);
+    if (isShellSwitchedOffIn(text)) out.push({ id: fingerprint(path).slice(0, 16), kind, scope, name: basename(target).replace(/\.md$/, ''), path, text: whatRuns(text).join('\n'), print: fingerprint(text).slice(0, 16) });
+  }
+  return out;
+}
+
+const isInFolder = (path: string, folder: string): boolean => { const inner = relative(folder, path); return inner !== '' && !inner.startsWith('..') && !isAbsolute(inner); };
+
+/** A person read the commands of a command or a skill, and lets them run from now on. `print` is that of the text they read. */
+export async function letCommandsRun(context: SetupContext, id: string, print: string): Promise<SetupSwitchedOff[]> {
+  return withSetupLock(context.configDir ?? resolveConfigDir(), () => {
+    const entry = switchedOff(context).find(item => item.id === id);
+    if (!entry) throw new Error('This is no longer here.');
+    if (entry.print !== print) throw new Error('This file has changed since you read it. Look at it again.');
+    write(entry.path, editFrontMatter(read(entry.path), { remove: [SHELL_SWITCH] }));
+    return switchedOff(context);
   });
 }
