@@ -88,9 +88,11 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'workbench': {
       const { image, network, repositories } = isFields(value.workbench) ? value.workbench : ({} as Fields)
       const sites = isFields(network) && Array.isArray(network.sites) ? network.sites.length : 0
+      const reaches = sites > 0 ? t('studio.canvas.workbench.sites', { count: sites }) : t('studio.canvas.workbench.packages')
+      const works = Array.isArray(repositories) && repositories.length > 0
       return t('studio.canvas.what.workbench', {
         image: textOf(image) ? word('image')(image as Json, speakerOf(t, titles)) : '…', time: durationWords(t, given('timeout')), money: mostMoney(t, value) ?? '…',
-        reaches: Array.isArray(repositories) && repositories.length > 0 && !isFields(network) ? t('studio.canvas.workbench.repositories') : !isFields(network) ? t('studio.canvas.workbench.closed') : sites > 0 ? t('studio.canvas.workbench.sites', { count: sites }) : t('studio.canvas.workbench.packages'),
+        reaches: !isFields(network) ? t(works ? 'studio.canvas.workbench.repositories' : 'studio.canvas.workbench.closed') : works ? t('studio.canvas.workbench.repositoriesAnd', { reaches }) : reaches,
       })
     }
     case 'read': return usedTitle(context, 'reads', given('read'))
