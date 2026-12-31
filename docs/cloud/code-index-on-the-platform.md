@@ -139,8 +139,8 @@ repository out in both cases, and **Build now** puts it back. The plan can limit
 default): then the ones that somebody added come first, after them the ones that were connected first, and the others are shown as over
 the limit.
 
-A repository that is disconnected, removed or given to nobody loses its files within a minute, and an organisation that is deleted loses
-all of them.
+A repository that is disconnected, removed or given to nobody loses its files within a minute. An organisation that is deleted loses all of
+them together with everything else that it has, when the days are over in which an owner can bring it back.
 
 ## How they are kept
 
@@ -185,6 +185,8 @@ commit and the age of each index, how many repositories were searched, and which
 - How fast it is: `apps/platform-api/test/load/code-index-load.ts` measures it, and `scripts/perf-report.ts` prints the table. On 31 December 2026, on
   4 cores with the settings as they are: words over 200 repositories of 400 files in 0.12 s (p95), and the first question to an index of 43 MB that
   lay in the storage only in 0.7 s (p95).
+- The first index of many: two repositories at a time, so 200 small ones that are connected together are ready after about 8 minutes. In the running
+  application a question over 202 repositories took 0.06 s (p95), the very first one 0.4 s.
 - How old it gets: a push to a repository of 12,000 files was found after 125 to 135 seconds, of which up to 120 are the pause between two builds of one
   repository (`apps/web/e2e/code-index-age.e2e.ts`, with a machine in Docker). The first index of it took 10 seconds, its graph 75 more.
 - An index holds 20,000 files, and more where the machine has the memory ([code-index.md](code-index.md)). Of a larger repository the page says how many were read, and each

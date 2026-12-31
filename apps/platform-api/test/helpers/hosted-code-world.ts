@@ -221,7 +221,7 @@ export async function hostedCodeWorld(tag: string, o: { runners?: Partial<Platfo
   const deps = { ...w.deps, runners, runnerCalls, flags, objects, objectStore: store, auditSink, logger: logs.logger, metrics } as unknown as AppDeps
   const worker: HostedCodeWorld['worker'] = (changes = {}) => {
     const env = hostedCodeEnvOf({ ...deps, quotas: deps.usage.quotas })
-    return { ...env, flagOn: (orgId) => env.flagOn(orgId) && (isOn.orgs === null || isOn.orgs.has(orgId)), ...changes }
+    return { ...env, flagOn: (orgId) => env.flagOn(orgId) && (isOn.orgs === null || isOn.orgs.has(orgId)), momentMs: 0, ...changes }
   }
   const env = worker()
   let n = 0

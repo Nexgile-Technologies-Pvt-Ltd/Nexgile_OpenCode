@@ -323,9 +323,9 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
   const change = await deps.db.withOrg(
     orgId,
     async (tx): Promise<AgentWorkspaceRepositoriesChange> => {
-      // Before the workspace, in the order of every start: the rules of the pools change under this lock
-      if (deps.machines) await lockOrgLimits(tx)
       await lockWorkspace(tx, workspaceId)
+      // After the workspace, in the order of every start: the rules of the pools change under this lock
+      if (deps.machines) await lockOrgLimits(tx)
       const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
       if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
       if (ws.kind !== 'specs_agent' || !ws.specProjectId) throw new ApiError('conflict', 'Only a project agent workspace follows its spec project\'s repositories.', { details: { reason: 'not_specs_agent' } })

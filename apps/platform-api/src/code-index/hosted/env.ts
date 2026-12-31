@@ -47,6 +47,8 @@ export interface HostedCodeEnv {
   limit(tx: OrgTx): Promise<number | null>
   /** Null: this installation runs no machines. */
   machines: HostedMachines | null
+  /** How long a look waits for what it has just asked of a machine, in real time (build.ts). */
+  momentMs?: number
 }
 
 type EnvDeps = Pick<AppDeps, 'db' | 'now' | 'logger' | 'auditSink' | 'metrics' | 'objects' | 'keys' | 'flags' | 'runnerCalls' | 'runners'> & { quotas: Pick<QuotaService, 'planOf'> }
