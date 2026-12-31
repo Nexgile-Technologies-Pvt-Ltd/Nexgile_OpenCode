@@ -1071,7 +1071,7 @@ describe('features that come after the history was read', () => {
     const anew = await feature(s, 'Search')
     await settle()
     expect(titled(await items(s), 'colour').feature?.id).toBe(anew)
-    expect((await contextOf(colour.id)).sort()).toEqual([search, anew].sort())
+    expect(await contextOf(colour.id)).toEqual([anew])
   })
 })
 

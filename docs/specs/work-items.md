@@ -472,6 +472,7 @@ feature, from when to when, and in which pull requests, commits and tickets it c
 - **Features without a page yet.** Right after a [run](recovery-runs.md) nobody has accepted a page, so the agent gets the features of the tree that somebody agreed to. What it puts
   under one of them stands there by its name. As soon as the project has a feature of that name, because its page is accepted or because somebody writes or renames one, the
   finished items go to it, and those that are work items already get it as their [Context](#context), unless they have a feature.
+  They keep no page back: **Undo** of the press that accepted the pages takes the pages away, and the items stand under the name again.
 - **Before the first time** the answer names the repositories that would be read, each `waiting`: with none of them there is nothing to start, and the page asks to connect one.
 - **What it costs.** The amount who starts it allows, 3 US dollars without another one. At the limit it pauses, with everything that is there, and goes on when
   somebody allows more. The answer gives an estimate for what is left.

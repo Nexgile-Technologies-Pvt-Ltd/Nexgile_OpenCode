@@ -48,7 +48,6 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   'parity_plans.new_feature_id': 'any',
   'parity_plans.old_feature_id': 'any',
   'parity_targets.feature_id': 'any',
-  'past_work_items.feature_id': 'any',
   'product_merge_rows.feature_id': 'any',
   'project_goals.document_id': 'any',
   'published_pages.document_id': 'any',
@@ -109,6 +108,8 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   'requirement_case_states.document_id': 'other',
   // a source that was added since, or that somebody confirmed or took away
   'requirement_sources.document_id': 'other',
+  // finished work that has the name of the feature goes to its page by itself (past-work/link-feature.ts): only who put it there by hand meant this page
+  'past_work_items.feature_id': 'other',
   // which tickets may be the reason of its rules: what a person said of one stays theirs
   'rule_reason_pairs.document_id': 'other',
   'rule_reason_rules.document_id': 'with',
@@ -236,7 +237,9 @@ export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysRea
           or exists (select 1 from spec_suggestions x where x.org_id = ${tx.orgId} and x.document_id = m.id)) as text,
         bool_or(exists (select 1 from spec_comment_threads t where t.org_id = ${tx.orgId} and t.document_id = m.id and (t.resolved_by is not null or t.settled_by is not null or t.asked_by is not null or t.rated_by is not null
             or exists (select 1 from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id and c.source <> 'agent')))) as comment,
-        bool_or(exists (select 1 from work_item_context_links x where x.org_id = ${tx.orgId} and x.document_id = m.id)
+        bool_or(exists (select 1 from work_item_context_links x where x.org_id = ${tx.orgId} and x.document_id = m.id
+            -- the finished items of the past come and go with the page; one that somebody works on again is work of today
+            and not exists (select 1 from past_work_items i join work_items w on w.org_id = i.org_id and w.id = i.work_item_id and w.from_past where i.org_id = x.org_id and i.work_item_id = x.item_id and i.feature_id = m.id))
           or exists (select 1 from ai_target_cases x where x.org_id = ${tx.orgId} and x.spec_id = m.spec_id)
           or exists (select 1 from plan_ticket_runs x where x.org_id = ${tx.orgId} and x.spec_id = m.spec_id)
           or exists (select 1 from plan_tickets x where x.org_id = ${tx.orgId} and x.spec_id = m.spec_id)
@@ -291,7 +294,7 @@ export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysRea
           or exists (select 1 from parity_plans x where x.org_id = ${tx.orgId} and x.new_feature_id = m.id)
           or exists (select 1 from parity_plans x where x.org_id = ${tx.orgId} and x.old_feature_id = m.id)
           or exists (select 1 from parity_targets x where x.org_id = ${tx.orgId} and x.feature_id = m.id)
-          or exists (select 1 from past_work_items x where x.org_id = ${tx.orgId} and x.feature_id = m.id)
+          or exists (select 1 from past_work_items x where x.org_id = ${tx.orgId} and x.feature_id = m.id and x.corrected_at > ${since})
           or exists (select 1 from product_merge_rows x where x.org_id = ${tx.orgId} and x.feature_id = m.id)
           or exists (select 1 from project_goals x where x.org_id = ${tx.orgId} and x.document_id = m.id)
           or exists (select 1 from published_pages x where x.org_id = ${tx.orgId} and x.document_id = m.id)
