@@ -34,6 +34,8 @@ describe('the prompt', () => {
     tree = named.features.map((f) => (f.code === 'RET' ? { ...f, approvedAt: '2027-01-01T00:00:00.000Z' } : f))
     expect(prompt(tree)).toContain('- ADM: "Admin tools" (left out, because "Not for customers"; 30 files)')
     expect(prompt(tree)).toContain('- BSK: "Cart" (named by a person; 12 files)')
+    const already = shop().map((f) => (f.code === 'BSK' ? { ...f, state: 'left_out' as const, reason: 'Shopping "basket"' } : f))
+    expect(prompt(already)).toContain(`- BSK: "Basket" (left out, because the pages of the project tell of it already: "Shopping 'basket'"; 12 files)`)
     expect(prompt(tree)).toContain('- RET: "Returns" (approved, stays as it is; 8 files)')
   })
   test('no text of the tree or the request ends its tag', () => {

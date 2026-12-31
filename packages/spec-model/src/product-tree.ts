@@ -440,7 +440,7 @@ function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChan
       return;
     }
     case 'leave_out': {
-      if (own.state === 'left_out') return void (change.reason !== undefined && change.reason !== own.reason && draft.set(own.id, { reason: change.reason }));
+      if (own.state === 'left_out') return void (change.reason !== undefined && change.reason !== own.reason && draft.set(own.id, { reason: change.reason }, 'left_out'));
       for (const f of draft.openBranch(own.id)) if (f.state === 'in') draft.set(f.id, f.id === own.id ? { state: 'left_out', reason: change.reason ?? null, leftWith: null } : { state: 'left_out', reason: null, leftWith: own.id }, 'left_out');
       return;
     }
@@ -476,6 +476,9 @@ export function changeTree<F extends ProductFeature>(features: readonly F[], cha
   }
   return { ok: true, features: inOrder(draft.all).map((o) => o.feature), touched: [...draft.touched], removed: draft.removed };
 }
+
+/** WLK-3: whether the program left a feature out, for pages tell of it already: its reason is the titles of these pages. */
+export const isWrittenAlready = (f: Pick<ProductFeature, 'state' | 'leftWith' | 'changed'>): boolean => f.state === 'left_out' && f.leftWith === null && !f.changed.includes('left_out') && !f.changed.includes('added');
 
 // ---- making a tree ----
 

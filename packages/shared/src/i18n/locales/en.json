@@ -34523,6 +34523,7 @@
   "specs.recovery.tree.leaveUnsent": "A change of the tree is not stored yet.",
   "specs.recovery.tree.left.all_one": "Show all {{number}}",
   "specs.recovery.tree.left.all_other": "Show all {{number}}",
+  "specs.recovery.tree.left.already": "written already. Its code did not change since the last run, and these pages tell of it: {{pages}}.",
   "specs.recovery.tree.left.andMore_one": "and {{number}} more",
   "specs.recovery.tree.left.andMore_other": "and {{number}} more",
   "specs.recovery.tree.left.count_one": "Of {{files}} file, {{inFeatures}} is in a feature, {{shared}} in a shared part and {{leftOut}} left out.",

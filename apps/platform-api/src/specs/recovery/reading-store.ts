@@ -16,6 +16,8 @@ export interface ReadingPart {
   /** Of the code: the files that the reader sees, and those beside them that nobody opens. */
   files?: string[]
   rest?: string[]
+  /** WLK-3: those of both that changed since the last run (written-before.ts). Absent: there was none, or nobody can say. */
+  changed?: string[]
   /** The files are shown whole, not as outlines. */
   isWhole?: boolean
   /** A half of a part whose answers could not be used: one more bad answer divides it again. */

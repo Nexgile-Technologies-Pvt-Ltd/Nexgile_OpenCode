@@ -1,7 +1,7 @@
 /** WHL-2: the tree of a product: its order and codes, each change with what it refuses, what no change may ever break, and the estimate. */
 import { describe, expect, test } from 'bun:test'
 import { ID_PREFIX_REGEX } from '../requirement-ids.ts'
-import { ASSUMED_TREE_RATES, branchesFor, branchOf, builtOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, isToWrite, partsOf, requirementsOf, TREE_MODEL_FACTORS, treeCount, treeEstimate, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
+import { ASSUMED_TREE_RATES, branchesFor, branchOf, builtOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, isToWrite, partsOf, requirementsOf, TREE_MODEL_FACTORS, treeCount, treeEstimate, isWrittenAlready, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
 
 let ids = 0
 const newId = () => `f${String(++ids).padStart(4, '0')}`
@@ -174,6 +174,23 @@ describe('changes', () => {
     const other = make(tree, { do: 'take_back', ...of(tree, 'Cancel an order') })
     expect(other.filter((f) => f.state === 'left_out').map((f) => [f.name, f.reason, f.leftWith])).toEqual([['Place an order', 'a page of its own', null], ['Give the money back', 'not now', null]])
     expect(named(back, 'Checkout and orders').changed).toEqual(['taken_back'])
+  })
+  test('what the program left out is written already, until a person or an agent has a word in it', () => {
+    const tree = shop().map((f) => (f.name === 'Basket' ? { ...f, state: 'left_out' as const, reason: 'Shopping basket' } : f));
+    const basket = (list: readonly ProductFeature[]) => isWrittenAlready(named(list, 'Basket'));
+    expect(basket(tree)).toBe(true);
+    // renamed it is still written already; with a reason of its own it is what a person says
+    expect(isWrittenAlready(named(make(tree, { do: 'rename', ...of(tree, 'Basket'), name: 'Cart' }), 'Cart'))).toBe(true);
+    const said = make(tree, { do: 'leave_out', ...of(tree, 'Basket'), reason: 'Not wanted' });
+    expect([basket(said), named(said, 'Basket').reason]).toEqual([false, 'Not wanted']);
+    const back = make(tree, { do: 'take_back', ...of(tree, 'Basket') });
+    expect([basket(back), named(back, 'Basket').state, named(back, 'Basket').reason]).toEqual([false, 'in', null]);
+    expect(basket(make(back, { do: 'leave_out', ...of(back, 'Basket') }))).toBe(false);
+    // one that a person added and left out again, and what goes with the feature above it
+    const more = make(tree, { do: 'add', parentId: null, name: 'Gift cards', sentence: '' });
+    expect(isWrittenAlready(named(make(more, { do: 'leave_out', ...of(more, 'Gift cards') }), 'Gift cards'))).toBe(false);
+    const family = make(tree, { do: 'leave_out', ...of(tree, 'Checkout and orders') });
+    expect(family.filter(isWrittenAlready).map((f) => f.name)).toEqual(['Basket']);
   })
   test('somebody else was faster, or it is gone, or a person approved it', () => {
     const tree = shop()

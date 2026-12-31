@@ -55,5 +55,6 @@ All of it happens in this order, and once more in another one: the customer, the
 | Somebody who wrote on a page while the program looked at its last change waited for the program, and the program for them. The database ended one of them, and a program that wrote got "unavailable" | The look takes its pages first, always in the same order |
 | From a requirement it took three presses to read what a customer had written | The theme in the connection map says it, up to three messages |
 | A run that somebody started within half a minute after a push read the code from before the push, and could say "Every feature has a page already" | A run asks the repository for its newest commit |
+| After twenty commits a second run with a real model called three features new, and only one was: the other two were paragraphs of pages that were there, under names of their own | A feature of which every file is as the last run read it, and stands behind a page, is left out as written already, with the names of these pages |
 | On a phone with 320 pixels the tabs of a page were 32 pixels wide | They grow to 44 where there is room |
 | When all of a page was decided, the button that closes the bar of the suggestions stood on a line of its own on a phone | It stands beside the words |

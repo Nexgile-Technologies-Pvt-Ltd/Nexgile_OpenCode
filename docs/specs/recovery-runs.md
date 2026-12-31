@@ -194,6 +194,19 @@ a few dollars ([measured](../../apps/platform-api/bench/product-tree/README.md))
    else than a document says, two documents say the opposite, a document promises what no code of the feature does, or the code has a limit that no document names. When
    this comparison does not work, the tree is there without it. A feature of which only documents speak shows that by itself: it has no files.
 
+**A second run says only what is new.** Its agents read all of the code again. They see your pages by their names, but they cut the product a little
+otherwise each time, so a paragraph of a page can come back under a name of its own. The server compares: a feature without a page is **left out as written already** when
+each of its files is as the last run read it, and pages tell of each of them. It stands in *Left out, and why* with the names of these pages, and in the report under *Described
+already*. *Take back in* writes a page of it after all. In doubt a feature stays in the tree:
+
+- one of its files is new or changed, also one that it only reads;
+- no page rests on one of its files, or the file belongs to a feature whose page was never written, or was deleted;
+- a document speaks of it that came after the last run, or asks for something that is not built;
+- one of its parts stays, or its repository cannot be compared, for example because its history was rewritten.
+
+The last run is the newest one that wrote pages: one that was stopped before somebody approved its tree does not count. With *Read files again that a document
+describes already* nothing is compared.
+
 **What is read of Knowledge.** Only files that everybody who reads the project may open, because everybody sees the tree. The tree says how many
 others the person who started the run could have opened, without a name. A file that was replaced or withdrawn, or that does not hold today, is not
 read, and what a draft says is planned and not there. Of your own files all are read as far as 1.2 million characters go; those of the organisation take at

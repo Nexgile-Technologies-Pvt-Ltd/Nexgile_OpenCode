@@ -9,7 +9,7 @@
  * - The names and sentences of a tree come from code and documents of others: they are data, wrapped as every Specs prompt wraps them.
  */
 import { answerJson } from './answer-json.ts';
-import { changeTree, inOrder, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from './product-tree.ts';
+import { changeTree, inOrder, isWrittenAlready, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeRefusal } from './product-tree.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
 export const TREE_ASK_LIMITS = {
@@ -48,7 +48,7 @@ const shown = (s: string, max: number = L.featureChars): string => escapeUntrust
 function featureLine(f: ProductFeature, level: number, places: number, isNew: boolean): string {
   const paths = f.places.filter((p) => !p.alsoRead);
   const marks = [
-    f.state === 'left_out' ? `left out${f.reason ? `, because "${shown(f.reason, 200)}"` : ''}` : '',
+    isWrittenAlready(f) ? `left out, because the pages of the project tell of it already: "${shown(f.reason ?? '', 200)}"` : f.state === 'left_out' ? `left out${f.reason ? `, because "${shown(f.reason, 200)}"` : ''}` : '',
     f.approvedAt === null ? '' : 'approved, stays as it is',
     f.changedBy === 'person' && (f.changed.includes('name') || f.changed.includes('added')) ? 'named by a person' : '',
     ...(isNew ? [f.later ? 'later, not in the first release' : 'first release', f.idea === undefined ? '' : 'an idea of the agent: no document asks for it'] : [`${f.files} files`]),
