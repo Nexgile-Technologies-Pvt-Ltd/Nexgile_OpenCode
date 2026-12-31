@@ -2,7 +2,7 @@
  * A whole night, counted (MSR-3): what rules count (`count.ts`) and what a second model judges (`judge.ts`), over one run
  * or several. The result is the JSON that the page of numbers (MSR-4) is made of.
  */
-import { claimsOf, concludedOn, countByRules, depthNumber, openQuestionsOf, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
+import { claimsOf, concludedOn, countByRules, depthNumber, openQuestionsOf, pagesWithClaims, readPages, runKeys, withoutStarters, type Counted, type DepthNumber, type Evidence } from './count.ts'
 import { ruleKey } from '../../packages/spec-model/src/feature-rules.ts'
 import { Asking, casesAskedOf, casesOfPage, casesOfSheet, counted, each, judgeMistakes, judgeReasons, judgeSentences, sample, SAMPLE_SIZE, type Judge, type SentenceJudgement } from './judge.ts'
 import { nearestPages } from './nearest.ts'
@@ -88,7 +88,7 @@ async function mistakeRows(asking: Asking, runs: readonly RunExport[], keys: rea
 
 async function sentenceRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], commit: string, size: number): Promise<{ unsupported: Row[]; guessed: Row[]; contradicted: Row[] }> {
   const drawn = sample(
-    runs.flatMap((run, r) => run.pages.flatMap((page) => claimsOf(page).map((s) => ({ run: keys[r]!, page, ...s })))),
+    runs.flatMap((run, r) => pagesWithClaims(run).flatMap((page) => claimsOf(page).map((s) => ({ run: keys[r]!, page, ...s })))),
     commit,
     size,
   )

@@ -10,6 +10,7 @@ import { hasCases } from '../../../packages/spec-model/src/cased-requirements.ts
 import { hasOwnText } from '../../../packages/spec-model/src/starter-text.ts'
 import { all } from '../all-pages.ts'
 import { SHOP_CODE_DIR, type ProductId } from '../material/places.ts'
+import { shopHistory } from '../material/shop-repository.ts'
 import { parseExport, type RunExport, type RunPage, type RunPart } from '../shape.ts'
 import { CannotRun, PRODUCT_OF, type RunState } from './state.ts'
 import type { World } from './world.ts'
@@ -145,8 +146,8 @@ function filesBelow(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).toSorted()
 }
 
-/** The shop's code as it was put into the made-up Git host. */
-const code = (): Material[] => filesBelow(SHOP_CODE_DIR).map((file) => ({ name: relative(SHOP_CODE_DIR, file), text: readFileSync(file, 'utf8') }))
+/** The shop's code as it was put into the made-up Git host, and its history: a page about the code says when and why something came. */
+const code = (): Material[] => [...filesBelow(SHOP_CODE_DIR).map((file) => ({ name: relative(SHOP_CODE_DIR, file), text: readFileSync(file, 'utf8') })), { name: 'history of the repository', text: shopHistory() }]
 
 async function tickets(): Promise<Material[]> {
   // it brings Playwright along
