@@ -97,6 +97,9 @@ export function connectedRepositoryOf(deps: Pick<AgentJobCheckoutDeps, 'reposito
   return null
 }
 
+/** Whether a job works or begins now. It is asked at each step of a clean-up and never copied: another job may begin while one goes on. */
+export type JobsAtWork = Pick<ReadonlySet<string>, 'has'>
+
 /** `ref_not_found` when the remote has no such ref, else `fetch_failed`: a code, never Git's text. */
 function fetchError(stderr: string): SpecAgentCheckoutError {
   return /couldn't find remote ref|not our ref|no such ref|unknown revision|invalid refspec/i.test(stderr) ? 'ref_not_found' : 'fetch_failed'
@@ -180,7 +183,7 @@ export async function removeAgentJobCheckout(deps: AgentJobCheckoutDeps, jobId: 
  * Removes what earlier jobs left (a runner stopped during a turn): every folder of `.agent-jobs` and every temporary
  * ref of a job not in `active`, in each connected checkout. Returns how many folders and refs went.
  */
-export async function sweepAgentJobCheckouts(deps: AgentJobCheckoutDeps, active: ReadonlySet<string>): Promise<number> {
+export async function sweepAgentJobCheckouts(deps: AgentJobCheckoutDeps, active: JobsAtWork): Promise<number> {
   let removed = 0
   const folder = join(deps.workspaceRoot, AGENT_JOB_CHECKOUT_FOLDER)
   let entries: string[] = []
@@ -221,7 +224,7 @@ export async function prepareAgentJobCheckout(
   deps: AgentJobCheckoutDeps,
   jobId: string,
   req: SpecAgentCheckoutRequest,
-  active: ReadonlySet<string> = new Set(),
+  active: JobsAtWork = new Set<string>(),
 ): Promise<PreparedAgentJobCheckout> {
   const problem = specAgentCheckoutProblem(req)
   if (problem) return { ok: false, error: 'ref_not_found', detail: `invalid_${problem}` }
@@ -243,7 +246,7 @@ export async function prepareAgentJobCheckout(
   if (!existsSync(join(repo, '.git'))) return { ok: false, error: 'ref_not_found', detail: 'no_clone' }
   const path = agentJobCheckoutPath(deps.workspaceRoot, jobId)
 
-  await sweepAgentJobCheckouts(deps, new Set([...active, jobId]))
+  await sweepAgentJobCheckouts(deps, { has: (id) => id === jobId || active.has(id) })
   // A retry of the same job (platform-api's queue delivers at least once) starts from nothing
   await removeAgentJobCheckout(deps, jobId, repo)
 

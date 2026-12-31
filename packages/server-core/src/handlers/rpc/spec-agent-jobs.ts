@@ -302,7 +302,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     let checkout: Extract<PreparedAgentJobCheckout, { ok: true }> | null = null
     let prompt = req.prompt
     if (req.checkout) {
-      const active = new Set([...running.keys(), ...starting.keys()])
+      const active = { has: (jobId: string) => running.has(jobId) || starting.has(jobId) }
       const prepared: PreparedAgentJobCheckout = checkouts
         ? await prepareAgentJobCheckout(checkouts, req.jobId, req.checkout, active)
         : { ok: false, error: 'ref_not_found', detail: 'no_repositories' }
