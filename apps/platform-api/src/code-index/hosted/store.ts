@@ -376,18 +376,18 @@ export async function saveRow(
   if (rows.length === 0) throw new ClaimLostError('another worker has this index')
 }
 
-/** Puts a new file in the place of the one before, whose object is answered. The claim must still hold: two builds never store both. */
-export async function putFile(tx: OrgTx, { row, claim }: { row: HostedRow; claim: string }, file: Omit<HostedFile, 'repositoryId'>): Promise<string | null> {
+/** Puts a new file in the place of the one before, which is answered. The claim must still hold: two builds never store both. */
+export async function putFile(tx: OrgTx, { row, claim }: { row: HostedRow; claim: string }, file: Omit<HostedFile, 'repositoryId'>): Promise<{ objectId: string | null; commit: string } | null> {
   const [held] = await tx.named('hosted_code.file_lock')`select 1 from hosted_code_indexes where org_id = ${tx.orgId} and repository_id = ${row.repositoryId} and claim = ${claim} for update`
   if (!held) throw new ClaimLostError('another worker has this index')
-  const [before] = await tx.named('hosted_code.file_before')<{ objectId: string | null }>`
-    select object_id as "objectId" from hosted_code_files where org_id = ${tx.orgId} and repository_id = ${row.repositoryId} and kind = ${file.kind}`
+  const [before] = await tx.named('hosted_code.file_before')<{ objectId: string | null; commit: string }>`
+    select object_id as "objectId", commit_sha as commit from hosted_code_files where org_id = ${tx.orgId} and repository_id = ${row.repositoryId} and kind = ${file.kind}`
   await tx.named('hosted_code.file_put')`
     insert into hosted_code_files as f (org_id, repository_id, kind, object_id, key_encrypted, commit_sha, version, files, files_total, bytes, pushed_at, built_at)
     values (${tx.orgId}, ${row.repositoryId}, ${file.kind}, ${file.objectId}, ${file.keyEncrypted}, ${file.commit}, ${file.version}, ${file.files}, ${file.filesTotal}, ${file.bytes}, ${file.pushedAt}, ${file.builtAt})
     on conflict (org_id, repository_id, kind) do update set object_id = excluded.object_id, key_encrypted = excluded.key_encrypted, commit_sha = excluded.commit_sha, version = excluded.version,
       files = excluded.files, files_total = excluded.files_total, bytes = excluded.bytes, pushed_at = excluded.pushed_at, built_at = excluded.built_at`
-  return before?.objectId ?? null
+  return before ?? null
 }
 
 /** How many builds the machine has at work now. */

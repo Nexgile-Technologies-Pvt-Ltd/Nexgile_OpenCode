@@ -65,6 +65,10 @@ export class CodeMachines {
     this.pushed.set(repositoryId, { commit, files: Object.keys(files).length, index: await indexOf(files, commit), graph })
     return commit
   }
+  /** The same commit with an index that was made elsewhere (test/load). */
+  replaceIndex(repositoryId: string, index: Buffer, files: number): void {
+    this.pushed.set(repositoryId, { ...this.pushed.get(repositoryId)!, index, files })
+  }
   empty(repositoryId: string): void {
     this.pushed.delete(repositoryId)
   }

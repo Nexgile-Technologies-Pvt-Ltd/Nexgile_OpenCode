@@ -28,7 +28,7 @@ import type { HostedCodeEnv } from './env.ts'
 import { sealKey } from './keys.ts'
 import { CODE_INDEX_CONTENT_TYPE } from './object-class.ts'
 import { KEY_BYTES, sealedSize, Sealer } from './seal.ts'
-import { atWorkIn, callNext, claimRow, ClaimLostError, dueRows, hasWork, keepClaim, keepUpload, putFile, saveRow, type HostedChanges, type HostedPlace, type HostedRow } from './store.ts'
+import { atWorkIn, callNext, claimRow, ClaimLostError, dueRows, hasWork, keepClaim, keepUpload, putFile, readFiles, saveRow, type HostedChanges, type HostedPlace, type HostedRow } from './store.ts'
 
 /** A worker that says nothing for so long is gone: another one takes the row. Longer than one call to the machine, or one part on its way into the storage. */
 export const CLAIM_MS = 60_000
@@ -274,6 +274,8 @@ async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAns
     if (left) await env.objects.dropServerUpload(left)
     left = null
   }
+  /** Nothing is left to make. */
+  let isWhole = kind === 'graph'
   const noted = () => ({ uploadId: left?.uploadId ?? null, uploadObjectId: left?.objectId ?? null })
   try {
     await inOrg(held, (tx, at) => keepClaim(tx, row.repositoryId, claim, later(at, CLAIM_MS)))
@@ -295,11 +297,13 @@ async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAns
         const before = await putFile(tx, held, {
           kind, objectId: object.id, keyEncrypted, commit: answer.commit, version: answer.version, files: answer.files, filesTotal: answer.filesTotal, bytes: answer.bytes, pushedAt: row.buildingAt, builtAt: at,
         })
-        if (before) await env.objects.delete(tx, orgId, before)
+        if (before?.objectId) await env.objects.delete(tx, orgId, before.objectId)
         const uploadGone = { uploadId: null, uploadObjectId: null }
-        if (kind === 'index') await saveRow(tx, held, { ...uploadGone, doing: 'graph', step: 'writing', ask: crypto.randomUUID(), buildingCommit: answer.commit, heardAt: at, error: null, tries: 0 }, at, at, { has: answer.commit })
+        // A machine that was at this commit already when it made the graph for the push before: only the index had to follow
+        if (before && before.commit !== answer.commit) isWhole ||= (await readFiles(tx, [row.repositoryId], 'graph'))[0]?.commit === answer.commit
+        if (!isWhole) await saveRow(tx, held, { ...uploadGone, doing: 'graph', step: 'writing', ask: crypto.randomUUID(), buildingCommit: answer.commit, heardAt: at, error: null, tries: 0 }, at, at, { has: answer.commit })
         else {
-          await saveRow(tx, held, { ...uploadGone, ...DONE, graphError: null }, null, at)
+          await saveRow(tx, held, { ...uploadGone, ...DONE, graphError: null }, null, at, kind === 'index' ? { has: answer.commit } : {})
           await callNext(tx, at)
         }
       },
@@ -323,8 +327,8 @@ async function store(held: Held, kind: CodePackKind, answer: Extract<CodePackAns
     event: 'hosted_code.stored', org_id: orgId, repository_id: row.repositoryId, kind, commit: answer.commit.slice(0, 12), files: answer.files, bytes: answer.bytes,
     ...(row.begunAt ? { seconds: Math.round((now - row.begunAt.getTime()) / 1000) } : {}), ...(row.buildingAt ? { age_seconds: Math.round((now - row.buildingAt.getTime()) / 1000) } : {}),
   })
-  if (kind === 'graph') await toSleep(held)
-  return kind === 'index'
+  if (isWhole) await toSleep(held)
+  return !isWhole
 }
 
 /** Takes the file piece by piece from the machine, seals it, and puts it into the storage in parts. Null: the machine has it no more, or it is not the one it named. */

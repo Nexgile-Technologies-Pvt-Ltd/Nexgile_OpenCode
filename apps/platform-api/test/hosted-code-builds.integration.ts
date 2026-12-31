@@ -9,7 +9,7 @@ import { CLAIM_MS, IN_A_MACHINE, SILENT_MS } from '../src/code-index/hosted/buil
 import { openKey } from '../src/code-index/hosted/keys.ts'
 import { hostedPush } from '../src/code-index/hosted/pushes.ts'
 import { openSegment, segmentAt, segmentsOf } from '../src/code-index/hosted/seal.ts'
-import { BETWEEN_BUILDS_MS, readFiles } from '../src/code-index/hosted/store.ts'
+import { askNow, BETWEEN_BUILDS_MS, readFiles } from '../src/code-index/hosted/store.ts'
 import { RunnerCallError } from '../src/modules/runners/call-runner.ts'
 import { objectKey } from '../src/modules/storage/keys.ts'
 import { away, hostedCodeWorld, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
@@ -216,6 +216,28 @@ describe('a push', () => {
     expect(await h.row(id)).toMatchObject({ state: 'ready', wanted_commit: null, wanted_at: null, due_at: null })
     await h.settle({ ms: BETWEEN_BUILDS_MS + 10_000, max: 200 })
     expect(new Set(h.code.of('pack').map((a) => a.request.ask)).size).toBe(asks)
+  })
+
+  test('while the graph is made, and the machine makes it of the new commit already: the index follows, and the graph is not made twice', async () => {
+    const { id } = await indexed()
+    h.w.clock.now += BETWEEN_BUILDS_MS
+    const first = await push(id, { ...FILES, 'a.ts': 'export const a = 1\n' })
+    h.code.says = (call) => (call.kind === 'pack' && call.request.kind === 'graph' ? { state: 'making', step: 'writing' } : null)
+    while ((await h.row(id))!.doing !== 'graph') await h.pass()
+    h.code.says = () => null
+    const second = await push(id, { ...FILES, 'a.ts': 'export const a = 2\n' })
+    await h.settle()
+    expect(await commits(id)).toEqual({ index: first.commit, graph: second.commit })
+    expect(await h.row(id)).toMatchObject({ state: 'ready', wanted_commit: second.commit })
+    h.code.asked.length = 0
+    await h.settle({ ms: BETWEEN_BUILDS_MS + 10_000, max: 200 })
+    expect(await commits(id)).toEqual({ index: second.commit, graph: second.commit })
+    expect(h.code.of('pack').filter((a) => a.request.kind === 'graph')).toEqual([])
+    expect(await h.row(id)).toMatchObject({ state: 'ready', step: null, doing: null, wanted_commit: null, due_at: null })
+    // Asked for by a person, both are made anew
+    await h.w.t.db.withOrg(A(), (tx) => askNow(tx, id, new Date(h.w.clock.now)))
+    await h.settle()
+    expect(h.code.of('pack').some((a) => a.request.kind === 'graph')).toBe(true)
   })
 
   test('that was taken back before it was built: the newest commit there is', async () => {

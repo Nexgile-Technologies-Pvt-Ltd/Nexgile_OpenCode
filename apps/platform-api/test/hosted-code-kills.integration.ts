@@ -76,7 +76,7 @@ async function answer(asked: Asked): Promise<Said> {
   // As far away as a machine is
   await Bun.sleep(Math.random() * 30)
   try {
-    if (asked.of === 'machine') return { value: await h.code.callRunner(asked.target as never, asked.channel, asked.args, {}) }
+    if (asked.of === 'machine') return { value: await h.code.callRunner(asked.target as never, asked.channel, asked.args, {} as never) }
     return { value: await (h.fake as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>)[asked.method]?.(...asked.args) }
   } catch (error) {
     return { error: { message: error instanceof Error ? error.message : 'error', ...(error instanceof RunnerCallError ? { reason: error.reason, detail: error.detail } : {}) } }
