@@ -490,7 +490,11 @@ async function checkPersonRate(env: CoworkThreadsEnv, tx: OrgTx, userId: string)
   const rate = personRateDecision(await personRunsLastHour(tx, userId, env.now()), env.now(), env.config.personRunsPerHour)
   if (rate.allowed) return
   refusedAt(env, tx.orgId, 'person_rate')
-  throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
+  const limit = env.config.personRunsPerHour
+  throw new ApiError('rate_limited', `One person may start ${limit} threads and cloud runs in an hour. The next one can start in ${Math.ceil(rate.retryAfterSeconds / 60)} min.`, {
+    headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+    details: { limitKey: 'cowork_threads.person_hour', limit, retryAfterSeconds: rate.retryAfterSeconds, resetsAt: new Date(env.now() + rate.retryAfterSeconds * 1000).toISOString() },
+  })
 }
 
 // ── start ───────────────────────────────────────────────────────────────────

@@ -3,7 +3,7 @@
  * it does what a door does, a call of the functions of `src/cowork/threads/service.ts`, and has no sign-in, so it is a program of the tests
  * and never a route. Run it from apps/platform-api with `--env-file=../../infra/.env.local`.
  *
- * It is a second copy of platform-api (its API role, on ports of its own) beside the one of the stack, whose worker takes the threads to their
+ * It is a second copy of platform-api (its API role, on free ports) beside the one of the stack, whose worker takes the threads to their
  * runners. Each line of its input is `{ "id": 1, "args": ["start", "<json>"] }`; each answer is `{ "id": 1, "code": 0, "out": "<json>" }`, with
  * `{ "refused": { code, status, message, details } }` for what a door is refused.
  */
@@ -14,7 +14,15 @@ import { ApiError } from '../../src/http/errors.ts'
 import { createLogger } from '../../src/observability/logger.ts'
 import { startPlatform } from '../../src/main.ts'
 
-const config = loadConfig({ ...process.env, PLATFORM_ROLE: 'api', PLATFORM_PORT: process.env.NEXGILE_DOOR_PORT ?? '0', PLATFORM_INTERNAL_PORT: process.env.NEXGILE_DOOR_INTERNAL_PORT ?? '0' })
+const env = process.env
+const config = loadConfig({
+  ...env,
+  PLATFORM_ROLE: 'api',
+  PLATFORM_PORT: '0',
+  PLATFORM_INTERNAL_PORT: '0',
+  // a runner that this copy asks for speaks with the copy of the stack
+  RUNNER_DOCKER_PLATFORM_URL: env.RUNNER_DOCKER_PLATFORM_URL || `http://host.docker.internal:${env.PLATFORM_INTERNAL_PORT || 8081}`,
+})
 const platform = await startPlatform(config, createLogger({ env: config.env, version: config.version, level: 'warn', format: 'json' }))
 
 type Asked = { caller: DoorCaller; threadId: string; input: never }
