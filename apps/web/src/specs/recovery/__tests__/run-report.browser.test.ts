@@ -347,8 +347,8 @@ describe.skipIf(fixture.isMissing)('the page of the report', () => {
       })
   }, 60_000)
 
-  test('it is not there once it was read and nothing waits, nor for who may not', async () => {
-    for (const past of ['read', 'refused'])
+  test('it is not there once it was read and nothing waits, nor for who may not, nor without code', async () => {
+    for (const past of ['read', 'refused', 'nocode'])
       await open(`?past=${past}`, async (page) => {
         await page.locator('[data-report-next-step="in-step"]').waitFor()
         expect(await page.evaluate(() => (window as unknown as InPage).service.calls.filter((c) => c.name === 'specs.pastWork.get').length)).toBe(1)

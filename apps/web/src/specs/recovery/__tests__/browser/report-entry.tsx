@@ -1,7 +1,7 @@
 /**
  * Browser fixture of ../run-report.browser.test.ts, and the page with the made-up report to look at: the page below its frame with a service in
  * memory, read by `ME` (`?me=<id>`: by somebody else). `?lines=1000`: a report of that size; `?as=viewer`, `?as=part`; `?early=budget`; `?empty`; `?order=guessed`;
- * `?new`: of a product without code; `?past=read`, `?past=refused`, `?reasons=compared`, `running`, `refused`; `?gone`: its run was deleted. `window.service` is the service.
+ * `?new`: of a product without code; `?past=read`, `?past=refused`, `?past=nocode`, `?reasons=compared`, `running`, `refused`; `?gone`: its run was deleted. `window.service` is the service.
  */
 import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
@@ -32,12 +32,13 @@ const first = {
 }
 const service = new ReportService(first)
 const PASTS: Record<string, ReportService['past']> = {
-  items: { reading: { state: 'done', pause: null }, items: { all: 1_249, takenOver: 9 }, allowed: ['start', 'correct', 'takeOver'] },
-  one: { reading: { state: 'stopped', pause: null }, items: { all: 1, takenOver: 0 }, allowed: ['start', 'correct', 'takeOver'] },
-  reading: { reading: { state: 'reading', pause: null }, items: { all: 12, takenOver: 0 }, allowed: ['stop'] },
-  paused: { reading: { state: 'paused', pause: 'budget' }, items: { all: 12, takenOver: 0 }, allowed: ['start', 'correct', 'takeOver'] },
-  read: { reading: { state: 'done', pause: null }, items: { all: 9, takenOver: 9 }, allowed: ['start'] },
-  refused: { reading: null, items: { all: 0, takenOver: 0 }, allowed: [] },
+  items: { reading: { state: 'done', pause: null }, repositories: [], items: { all: 1_249, takenOver: 9 }, allowed: ['start', 'correct', 'takeOver'] },
+  one: { reading: { state: 'stopped', pause: null }, repositories: [], items: { all: 1, takenOver: 0 }, allowed: ['start', 'correct', 'takeOver'] },
+  reading: { reading: { state: 'reading', pause: null }, repositories: [], items: { all: 12, takenOver: 0 }, allowed: ['stop'] },
+  paused: { reading: { state: 'paused', pause: 'budget' }, repositories: [], items: { all: 12, takenOver: 0 }, allowed: ['start', 'correct', 'takeOver'] },
+  read: { reading: { state: 'done', pause: null }, repositories: [], items: { all: 9, takenOver: 9 }, allowed: ['start'] },
+  refused: { reading: null, repositories: [{ fullName: 'acme/shop' }], items: { all: 0, takenOver: 0 }, allowed: [] },
+  nocode: { reading: null, repositories: [], items: { all: 0, takenOver: 0 }, allowed: ['start'] },
 }
 const past = PASTS[query.get('past') ?? '']
 if (past) service.past = past

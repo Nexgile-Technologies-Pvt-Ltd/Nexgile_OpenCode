@@ -140,7 +140,7 @@ export class ReportService {
   pages: PagesToTake = { projectId: treeId(0xa2), title: null, items: [pageToTake(1), pageToTake(2), pageToTake(3, { flag: { kind: 'contradicts', reason: 'said', anchor: null, text: 'x' } as PageToTake['flag'], flags: 1 })], more: 0, mayTake: true, whoMay: [], take: null }
   runs: RecoveryReportRun[] = [{ runId: RUN, createdAt: AT, endedAt: AT }, { runId: EARLIER, createdAt: '2026-12-12T09:00:00.000Z', endedAt: '2026-12-12T10:00:00.000Z' }]
   /** The finished work of the past (PAS-2): never read, and whether this person may let it be read. */
-  past: { reading: { state: string; pause: string | null } | null; items: { all: number; takenOver: number }; allowed: string[] } = { reading: null, items: { all: 0, takenOver: 0 }, allowed: ['start'] }
+  past: { reading: { state: string; pause: string | null } | null; repositories: Array<{ fullName: string }>; items: { all: number; takenOver: number }; allowed: string[] } = { reading: null, repositories: [{ fullName: 'acme/shop' }], items: { all: 0, takenOver: 0 }, allowed: ['start'] }
   /** Why the rules are as they are (SOU-5): how many were not compared yet, and whether this person may let them be. */
   reasons: { waiting: number; allowed: string[]; state?: string } = { waiting: 161, allowed: ['compare', 'decide'] }
   readonly calls: Array<{ name: string; body?: unknown }> = []
