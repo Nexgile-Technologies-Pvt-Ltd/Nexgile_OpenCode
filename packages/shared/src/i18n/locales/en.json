@@ -72408,6 +72408,8 @@
   "web.languages.person.label": "Language of the app",
   "web.languages.person.machine": "A machine translated this language, and nobody has read all of it yet. Some sentences may sound odd.",
   "web.languages.saved": "Saved.",
+  "web.languages.standard.changedMeanwhile": "Somebody else chose {{language}} meanwhile. Save again to put your choice in its place.",
+  "web.languages.standard.changedMeanwhileNone": "Somebody else chose the language of each person's browser meanwhile. Save again to put your choice in its place.",
   "web.languages.standard.help": "It counts for everybody in {{organisation}} who has chosen no language. Emails follow it too.",
   "web.languages.standard.label": "The app starts in",
   "web.languages.standard.none": "The language of each person's browser",

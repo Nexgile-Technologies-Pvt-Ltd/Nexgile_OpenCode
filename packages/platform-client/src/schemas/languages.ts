@@ -10,6 +10,8 @@ export type AppLanguageCode = z.infer<typeof AppLanguageSchema>
 /** The language that an organisation starts its people with; null: nobody chose one, and it is that of each person's browser. */
 export const OrgLanguage = z.strictObject({ language: AppLanguageSchema.nullable() })
 export type OrgLanguage = z.infer<typeof OrgLanguage>
+/** `was`: what whoever changes it saw. When it is another one by now, the answer is 409 `conflict` (`version_conflict`) and nothing changes; without it the last one counts. */
+export const SetOrgLanguage = OrgLanguage.extend({ was: AppLanguageSchema.nullable().optional() })
 
 /** Which languages count for the signed-in person. Absent while `cloud.languages` is off for them: everything is in English. */
 export const MyLanguages = z.strictObject({

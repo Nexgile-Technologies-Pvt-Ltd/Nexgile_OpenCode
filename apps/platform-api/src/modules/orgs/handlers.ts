@@ -355,7 +355,7 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
-        return { language: await store.setLanguage(orgScope(ctx).tx, actorOf(ctx), body.language) }
+        return { language: await store.setLanguage(orgScope(ctx).tx, actorOf(ctx), body.language, body.was) }
       },
     },
 

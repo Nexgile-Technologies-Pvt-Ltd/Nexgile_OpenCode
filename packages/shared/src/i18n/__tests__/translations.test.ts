@@ -7,7 +7,7 @@ import terms from '../terms.json'
 import { APP_LANGUAGE_CODES, APP_LANGUAGES, bestLanguage, isAppLanguage, TRANSLATED_LANGUAGES } from '../app-languages'
 import { getDateLocale } from '../date-locale'
 import { loadDateLocale } from '../date-locales'
-import { englishOf, goodTranslations, pluralForms, problemsOf } from '../translation-check'
+import { englishOf, goodTranslations, pluralForms, problemsOf, shownTexts } from '../translation-check'
 import { formsOf, hashOf, itemsOf, keyOf, MadeFrom } from '../translation-items'
 
 const problems = (english: string, text: unknown, more: Partial<Parameters<typeof problemsOf>[0]> = {}) => problemsOf({ key: 'a.b', english, text, language: 'de', ...more })
@@ -70,6 +70,12 @@ describe('a translation that is good', () => {
     expect(problems('The workspace is ready.', '「workspace」已就绪。', { language: 'zh-Hans' })).toEqual([])
     expect(problems('Name:', '이름:', { language: 'ko' })).toEqual([])
   })
+
+  it('with its own letters right after an address, but no other address', () => {
+    expect(problems('Enter https://gitlab.com.', 'https://gitlab.com을 입력하세요.', { language: 'ko' })).toEqual([])
+    expect(problems('See https://example.com/a.', 'https://example.com/aをご覧ください。', { language: 'ja' })).toEqual([])
+    expect(problems('See https://example.com/a.', 'https://example.org/aをご覧ください。', { language: 'ja' }).join()).toContain('addresses')
+  })
 })
 
 describe('a translation that is refused', () => {
@@ -106,6 +112,15 @@ describe('a translation that is refused', () => {
   it('Latin letters in a language that has its own', () => {
     for (const language of ['ja', 'ko', 'zh-Hans'] as const) expect(problems('Choose one more file here', 'Eine weitere Datei hier', { language }).join(' ')).toContain('not written in this language')
   })
+
+  it('says another role than the one that somebody has, or shows the note of the list of terms', () => {
+    const role = (text: string, english = 'Viewer') => problemsOf({ key: 'web.guests.role.viewer', english, text, language: 'es' }).join()
+    expect(role('Editor')).toContain('role')
+    expect(role('Viewer')).toBe('')
+    expect(role('Puede leer', 'Can read')).toBe('')
+    expect(problems('Skill', 'Skill (der)').join()).toContain('note for translators')
+    expect(problems('Write it (now)', 'Schreib es (die)')).toEqual([])
+  })
 })
 
 describe('plurals', () => {
@@ -140,6 +155,11 @@ describe('what the builds take', () => {
     const { good, problems: found } = goodTranslations(english, { a: 'Sichern', b: 'Hallo {{x}}', gone: 'Weg' }, 'de')
     expect(good).toEqual({ a: 'Sichern' })
     expect(found.map(({ key }) => key)).toEqual(['b', 'gone'])
+  })
+
+  it('is English where a sentence has another wording for some place and the language lacks it: its first wording says something else there', () => {
+    const english = { 'a.org': 'All of the organisation', 'a.org_personalSpace': 'All of your space', 'a.b': 'Save', 'a.b_personalSpace': 'Keep' }
+    expect(shownTexts(english, { 'a.org': 'Alles der Organisation' }, 'de')).toEqual({ 'a.org': 'Alles der Organisation', 'a.org_personalSpace': 'All of your space' })
   })
 })
 

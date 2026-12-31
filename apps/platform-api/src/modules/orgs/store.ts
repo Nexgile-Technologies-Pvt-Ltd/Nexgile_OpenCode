@@ -654,10 +654,12 @@ export class OrgStore {
     return knownLanguage(row.language)
   }
 
-  /** EVR-5: change it; `org.language_changed` when it changed. */
-  async setLanguage(tx: OrgTx, actor: Actor, language: AppLanguageCode | null): Promise<AppLanguageCode | null> {
+  /** EVR-5: change it; `org.language_changed` when it changed. `was`: what they saw; somebody else was faster when it is another one now. */
+  async setLanguage(tx: OrgTx, actor: Actor, language: AppLanguageCode | null, was?: AppLanguageCode | null): Promise<AppLanguageCode | null> {
     await tx.named('orgs.language_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
-    if ((await this.language(tx)) === language) return language
+    const now = await this.language(tx)
+    if (now === language) return language
+    if (was !== undefined && was !== now) throw new ApiError('conflict', undefined, { details: { reason: 'version_conflict' } })
     await tx.named('orgs.language_set')`
       update organizations set settings = case when ${language}::text is null then settings - 'language' else jsonb_set(settings, '{language}', to_jsonb(${language}::text), true) end where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.language_changed', { type: 'organization', id: tx.orgId }, { language })
