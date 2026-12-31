@@ -168,7 +168,7 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
         {running && mayDrive && (
           driving ? <Button variant="secondary" onClick={giveBack}>{t('cloud.screen.giveBack')}</Button>
             : driver.kind !== 'member' ? <Button onClick={takeOver}>{t('cloud.screen.takeOver')}</Button>
-              : owner ? <Button onClick={takeOver}>{t('cloud.browser.ownerTakeOver', { name: member })}</Button>
+              : owner ? <Button onClick={takeOver} className="max-w-full"><span className="truncate">{t('cloud.browser.ownerTakeOver', { name: member })}</span></Button>
                 : null
         )}
         {mayUse && screen.status !== 'too-small' && (
@@ -228,9 +228,10 @@ export function ScreenPanel({ dockId, sessionId, screen, leading, onClose }: {
             />
           </div>
           <div data-screen-line="" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.8125rem] text-secondary">
-            <p className="min-w-0 flex-1 basis-56">
+            <p className="min-w-0 flex-1 basis-56 wrap-anywhere">
+              <bdi>{programs || t('cloud.screen.noProgram')}</bdi>
               {[
-                programs || t('cloud.screen.noProgram'),
+                '',
                 t('cloud.screen.sizeOf', { width, height }),
                 ...(screen.memoryBytes ? [t('cloud.screen.memory', { count: megabytes(screen.memoryBytes) })] : []),
                 t('cloud.screen.endsAfter', { count: SCREEN_LIMITS.unusedMs / 60_000 }),

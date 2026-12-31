@@ -178,10 +178,14 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
       await expectNoSeriousViolations(page)
       await shot(page, `screen-${colorScheme}`)
     }
+    // A program names itself as it likes: long, without a space, from right to left, with <b>
+    const name = `Käße <b>10 € قهوة ${'kassenbuch'.repeat(18)}`
+    await inTerminal(page, `python3 -c "import tkinter; tkinter.Tk(className='${name}').mainloop()" &`)
+    await expect(panel(page).locator('[data-screen-line]')).toContainText(name)
     await page.setViewportSize(NARROW)
     await expect(picture(page)).toBeVisible()
     await expectNoSeriousViolations(page, { include: '[data-screen-panel]' })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'nothing sticks out to the side').toBe(true)
+    expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('[data-screen-panel], [data-screen-line]')].filter(part => part.scrollWidth > part.clientWidth).length), 'nothing sticks out to the side').toBe(0)
     await shot(page, 'screen-phone')
     await page.setViewportSize(WIDE)
 
