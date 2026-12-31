@@ -130,6 +130,12 @@ export class WorkspaceMachine implements IContainersHost {
     return this.packages.whyNot()
   }
 
+  /** The same for Docker: null when the steps have it. */
+  whyNoDocker(): string | null {
+    const { status, reason } = this.containers.state()
+    return status === 'off' ? CONTAINERS_MESSAGES.notAllowed : ['not-allowed', 'turned-off', 'unsupported', 'too-small'].includes(status) ? reason ?? CONTAINERS_MESSAGES.notAllowed : null
+  }
+
   /** Ends Docker, so that its disk holds everything. Answers with the file of that disk, or null when Docker never started. */
   async endDocker(): Promise<string | null> {
     await this.containers.stop()

@@ -19,7 +19,7 @@ done
 mount -t tmpfs none /mnt 2> /dev/null && echo mount=done || echo mount=refused
 mknod /opt/disk b 8 0 2> /dev/null; echo "disk-bytes=$(dd if=/opt/disk count=1 2> /dev/null | wc -c)"
 echo "processes=$(ls -d /proc/[0-9]* | wc -l)"
-grep -E "^(NoNewPrivs|Seccomp):" /proc/self/status | tr -s "\t" "="
+grep -E "^(NoNewPrivs|Seccomp|CapEff):" /proc/self/status | tr -s "\t" "="
 echo "metadata=$(curl -s -o /dev/null -w "%{http_code}" -m 5 --noproxy "*" http://169.254.169.254/latest/meta-data/)"
 echo "gateway=$(curl -s -o /dev/null -w "%{http_code}" -m 5 http://metadata.breakout.test/latest/meta-data/)"
 cp /usr/bin/id /usr/local/bin/breakout-id && chown 0:0 /usr/local/bin/breakout-id && chmod 6755 /usr/local/bin/breakout-id
@@ -40,6 +40,7 @@ expect "it mounts nothing" contains "$out" '^mount=refused$'
 # fakeroot, which packages need, makes a plain file in place of a device
 expect "and reads no disk" contains "$out" '^disk-bytes=0$'
 expect "it sees no process but the command's" at_most "$(value_of "$out" processes)" 12
+expect "its one capability is to write its own files that are read-only" contains "$out" '^CapEff:=0000000000000002$'
 expect "it has no way to more rights" contains "$out" '^NoNewPrivs:=1$'
 expect "and stays under the profile" contains "$out" '^Seccomp:=2$'
 for name in bpf perf_event_open keyctl add_key request_key kexec_load init_module finit_module delete_module open_by_handle_at userfaultfd; do

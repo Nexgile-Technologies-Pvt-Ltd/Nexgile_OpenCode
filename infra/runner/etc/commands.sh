@@ -3,12 +3,14 @@
 # /etc/profile sets a PATH of its own. The workspace's own helpers
 # come first; what a person or the agent installed in the home folder (tool-folders.ts) comes last, so nothing there can
 # stand in for a program of the image. The runner itself never has those folders on its PATH.
-# The environment that a repository describes names folders of its own for the front and the end of the PATH (MCH-3).
-[ -n "${NEXGILE_ENV_PATH_BEFORE:-}" ] && case ":$PATH:" in *":$NEXGILE_ENV_PATH_BEFORE:"*) ;; *) PATH="$NEXGILE_ENV_PATH_BEFORE:$PATH" ;; esac
 nexgile_path=":$PATH:"
-for nexgile_dir in /app/apps/electron/dist/resources/bin /opt/nexgile/bin /opt/nexgile/node; do
-  case "$nexgile_path" in *":$nexgile_dir:"*) ;; *) PATH="$nexgile_dir:$PATH" ;; esac
+# The environment that a repository describes names folders of its own for the front and the end of the PATH (MCH-3): its
+# Node.js, of another version, comes before the image's, but no `gh` before the one that signs in.
+case "$nexgile_path" in *:/opt/nexgile/node:*) ;; *) PATH="/opt/nexgile/node:$PATH" nexgile_path=: ;; esac
+for nexgile_dir in "${NEXGILE_ENV_PATH_BEFORE:-}" /app/apps/electron/dist/resources/bin /opt/nexgile/bin; do
+  case "$nexgile_path" in *":$nexgile_dir:"*) ;; *) PATH="${nexgile_dir:+$nexgile_dir:}$PATH" ;; esac
 done
+nexgile_path=":$PATH:"
 for nexgile_dir in .local/bin .cargo/bin go/bin .dotnet .dotnet/tools .bun/bin .pixi/bin .local/share/pnpm; do
   case "$nexgile_path" in *":$HOME/$nexgile_dir:"*) ;; *) PATH="$PATH:$HOME/$nexgile_dir" ;; esac
 done
@@ -50,6 +52,8 @@ if [ -n "${HTTPS_PROXY:-}" ] && [ "${JAVA_TOOL_OPTIONS#*proxyHost}" = "${JAVA_TO
   export JAVA_TOOL_OPTIONS
   unset nexgile_proxy
 fi
+# The rest is written for bash; another shell of a login reads this file too
+[ -n "${BASH_VERSION:-}" ] || return 0
 # Two threads build with Gradle at the same time. Gradle asks the other one over the loopback network to give up its lock
 # on ~/.gradle, and here each command has a network of its own: the second build waited until the first one ended, and
 # failed after a minute. So a command that finds ~/.gradle in use takes another home beside it. It begins with the

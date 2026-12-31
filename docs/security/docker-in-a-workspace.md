@@ -19,19 +19,21 @@ is in a container is treated as hostile, to the platform, to the workspace besid
 
 ## System packages
 
-`sudo`, `apt-get` and `dpkg` change the system folders of the workspace, `/data/system` on its volume. Every command of the workspace may do that: the agent's, a person's, and a script of any package that they
+`sudo`, `su`, `apt-get`, `dpkg` and the features of an [environment](../cloud/environments.md#features) change the system folders of the workspace, `/data/system` on its volume. Every command of the workspace may do that: the agent's, a person's, and a script of any package that they
 install. So these folders belong to the same trust as the checkouts, and nothing that must not be changed by a command may look into them.
 
 | Nr. | Nobody with `sudo` can | Held by | Test |
 |---|---|---|---|
-| 10 | get a right that the command did not have | user 0 of a user namespace, made by bubblewrap inside the command's own sandbox, under `no_new_privs`, the seccomp and the AppArmor profile of the runner; no socket and no program of the runner takes part | `system-smoke.ts` part 3, `infra/runner/breakout` (44) |
-| 11 | write anything but `/data/system` and what the command could write before, or see what is hidden from it | the mounts are the command's own with four folders added | the same |
+| 10 | get a right that the command did not have | user 0 of a user namespace, made by bubblewrap inside the command's own sandbox, under `no_new_privs`, the seccomp and the AppArmor profile of the runner; no socket and no program of the runner takes part. It has one capability, `CAP_DAC_OVERRIDE`, to write its own files that are read-only: in this namespace the kernel counts it for files of the workspace's user alone, who could change their mode as well | `system-smoke.ts` part 3, `infra/runner/breakout` (44) |
+| 11 | write anything but `/data/system` and what the command could write before, or see what is hidden from it | the mounts are the command's own with four folders and a home for root, all below `/data/system`, added | the same |
 | 12 | reach a host that the organisation did not allow | the network is the command's own; `apt-get` asks deb.debian.org through the workspace's proxy, and Debian's signatures are checked as everywhere | the same |
 | 13 | change what the runner, its Git or its helpers run | they are started without these folders (`WITHOUT_SECRETS` and `runnersOwn` in `sandbox-launcher.ts`) | `sandbox-launcher.test.ts` |
 | 14 | reach a session that is kept apart | such a session has the image's folders and no `sudo` | `system-tree.test.ts`, `files.test.ts` |
 | 15 | make the workspace useless for good | the runner looks at the folders and tries a command in them at each start; damaged ones are made anew from the image | `system-smoke.ts` part 7, `packages.test.ts` |
 
 What a package does with its scripts is what any command can do: read the project, and use the network that is open. It is no reason to trust a package more than a line that somebody pasted into the terminal.
+A feature of an environment is a script of somebody else too. It is fetched by a program of ours, which checks it against the digest of the registry or of the repository's lock file, and it gets none
+of the secrets that the build has. The sign-in to a private registry goes to the program that fetches, not to the feature (`feature-program.test.ts`, `build.test.ts`).
 What was installed in a build of an environment reaches every workspace that starts from it, as everything else that a build made.
 
 ## Who attacks, and how

@@ -98,9 +98,10 @@ $ sudo apt-get install -y libvips-dev postgresql-client
   the system folders become the workspace's own.
 - The settings of a workstream, Environment, name the packages; there they are added and removed as well. **Put back** gives the image's folders again.
 - For every new workspace, write them into the [environment](environments.md) of the repository: `packages: [libvips-dev]`. An agent that installs one
-  for a project should propose that.
+  for a project should propose that. Programs that Debian does not have come with [features](environments.md#features) of the open format.
 - `sudo` is not an administrator of the machine. It changes `/usr`, `/etc`, `/var` and `/opt` as the workspace sees them, and nothing else. A program that needs the kernel
-  (a file system, a network card, a service manager) does not work.
+  (a file system, a network card, a service manager) does not work. Its home folder is `/root`, which is the workspace's own too. `su` and `runuser` work in scripts, and lead from
+  `sudo` back to the workspace's user: there is no other.
 - **Servers** from packages do not start by themselves, since there is no `systemd`. A command starts them (`/usr/sbin/nginx -g 'daemon off;'`), or, better, a container.
   What a server leaves in `/run` is seen by the command that started it only.
 - When we give workspaces a newer image, the packages are installed again at the next start, in the background. Commands do not see them for that half minute. If one cannot be

@@ -10,6 +10,7 @@
  *
  * 1. Without the switch nothing is different: no `sudo`, and the system is read-only.
  * 2. `apt-get install`, `dpkg -i`, `sudo`: what is installed is there at once, also in a terminal that was open.
+ *    A feature of Dev Containers finds what an image build gives it, and commands write to its folders without `sudo`.
  * 3. A command with these rights gets out of nothing: not to the runner's files, not to a host that is not on the list.
  * 4. The settings install and remove. The network list says why a package cannot be fetched.
  * 5. The runner is killed while it installs (`--kills`, usually 3 times): the next command finishes it.
@@ -32,6 +33,23 @@ printf 'Package: acme-tool\\nVersion: 1.0\\nArchitecture: all\\nMaintainer: Eddi
 printf '/etc/acme.conf\\n' > DEBIAN/conffiles; echo workers=1 > etc/acme.conf
 printf '#!/bin/sh\\necho acme tool\\n' > opt/acme/tool; chmod 755 opt/acme/tool; ln -s /opt/acme/tool usr/bin/acme-tool
 cd /tmp; dpkg-deb --root-owner-group -b own acme-tool.deb > /dev/null`
+
+/** A feature of Dev Containers with what such scripts do: an owner for its files, archives of xz, the home folders, a folder that is read-only. */
+const FEATURE = '/data/system/var/.nexgile/features/1'
+const OWN_FEATURE = `mkdir -p ${FEATURE} && cd ${FEATURE} && echo '{"id":"acme","containerEnv":{"ACME_HOME":"/usr/local/acme","PATH":"/usr/local/acme/bin:\${PATH}"}}' > devcontainer-feature.json
+cat > install.sh << 'E'
+#!/bin/bash
+set -e
+echo "id $(id -u) home $HOME for $_REMOTE_USER $_REMOTE_USER_HOME version $VERSION"
+su "$_REMOTE_USER" -c 'echo "as $(id -u)"'; runuser -u "$_REMOTE_USER" -- id -u; sudo -u "$_REMOTE_USER" id -u
+mkdir -p /usr/local/acme/bin /tmp/x/deep ~/.root "$_REMOTE_USER_HOME/.acme" "/home/$_REMOTE_USER/.cargo"
+echo in > "/home/$_REMOTE_USER/.cargo/from-feature"
+echo '#!/bin/sh' > /usr/local/acme/bin/acme-feature; echo 'echo acme feature' >> /usr/local/acme/bin/acme-feature; chmod 755 /usr/local/acme/bin/acme-feature
+chown -R "$_REMOTE_USER" /usr/local/acme
+tar -cJf /tmp/a.tar.xz -C /usr/local acme && tar -xJf /tmp/a.tar.xz -C /tmp/x
+touch /tmp/x/deep/file && chmod -R a-w /tmp/x && rm -rf /tmp/x
+E
+chmod a-x install.sh; cd /; ACME_HOME=/usr/local/acme /opt/nexgile/libexec/system feature ${FEATURE} VERSION=2`
 
 /** What a command with the rights asks for, and what the answer has to hold. */
 const WAYS_OUT: Array<[what: string, command: string, says: RegExp]> = [
@@ -116,6 +134,11 @@ async function main(): Promise<number> {
     const service = await me!.run(two, 'readlink /run/docker.sock; mkdir -p /run/acme && echo up > /run/acme/state; sudo cat /run/acme/state')
     check(service.text === '/tmp/.nexgile-docker/shared/docker.sock\nup', 'a service has a place for its socket in /run, beside Docker\'s', service.text)
 
+    const feature = await me!.run(one, OWN_FEATURE, 60_000)
+    check(feature.text.replace(/\s+/g, ' ') === 'id 0 home /root for nexgile /data/home version 2 as 10001 10001 10001 Not kept, since commands write to the folders of tools in the home folder alone: ~/.acme', 'a feature of Dev Containers finds what it expects', feature.text)
+    const used = await me!.run(two, `/usr/local/acme/bin/acme-feature; echo mine > /usr/local/acme/mine && cat ~/.cargo/from-feature /usr/local/acme/mine; ls -d ${FEATURE} ~/.acme /usr/local/acme/; touch /usr/local/x`)
+    check(/^acme feature\nin\nmine\n([^\n]*No such file[^\n]*\n){2}\/usr\/local\/acme\/\n[^\n]*Read-only[^\n]*$/.test(used.text), 'commands write to its folders without `sudo`, and nothing is left of its installation', used.text)
+
     console.log('3. ways out')
     for (const [what, command, says] of WAYS_OUT) {
       const answer = await me!.run(two, command)
@@ -159,10 +182,10 @@ async function main(): Promise<number> {
     }
     build(same, 'RUN echo "echo version two" > /usr/local/bin/ours && chmod 755 /usr/local/bin/ours && echo two > /etc/ours.conf && rm /usr/local/bin/pnpx')
     build(other, 'RUN printf \'Package: of-the-image\\nStatus: install ok installed\\nMaintainer: A <a@acme.test>\\nArchitecture: all\\nVersion: 1\\nDescription: made up\\n\\n\' >> /var/lib/dpkg/status && touch /var/lib/dpkg/info/of-the-image.list /var/lib/dpkg/info/of-the-image.md5sums')
-    const look = 'ours; cat /etc/ours.conf; ls /usr/local/bin/pnpx; tree --version | head -1; acme-tool; my-tool; cat /etc/acme.conf /var/lib/acme/data; gcc -x c - -lsqlite3 -o /tmp/b <<< "int main(){return 0;}" && echo built'
+    const look = 'ours; cat /etc/ours.conf; ls /usr/local/bin/pnpx; tree --version | head -1; acme-tool; my-tool; /usr/local/acme/bin/acme-feature; cat /etc/acme.conf /var/lib/acme/data; gcc -x c - -lsqlite3 -o /tmp/b <<< "int main(){return 0;}" && echo built'
     await again(same)
     const newer = await me!.run(one, look)
-    check(/version two\ntwo\n[^\n]*No such file[^\n]*\ntree v[^]*acme tool\nmy tool\nworkers=9\nkept\n[^]*built$/.test(newer.text), 'with the same Debian packages: its own files are the new ones, and everything else is there', newer.text)
+    check(/version two\ntwo\n[^\n]*No such file[^\n]*\ntree v[^]*acme tool\nmy tool\nacme feature\nworkers=9\nkept\n[^]*built$/.test(newer.text), 'with the same Debian packages: its own files are the new ones, and everything else is there', newer.text)
     const at = now()
     await again(other)
     check(packages().status === 'working' || packages().names.length > 0, 'with others the packages are installed again', JSON.stringify(packages()))
@@ -171,7 +194,7 @@ async function main(): Promise<number> {
     await settled(240_000)
     measured.againMs = steps().findLast(step => step.step === 'again')?.ms
     const renewed = await me!.run(one, look)
-    check(/tree v[^]*acme tool\nmy tool\nworkers=9\nkept\n[^]*built$/.test(renewed.text) && JSON.stringify(packages().names) === '["acme-tool","fortune-mod","libsqlite3-dev","sl","tree"]', 'then everything is there', `${renewed.text} after ${Math.round(now() - at)} ms: ${JSON.stringify(packages())}`)
+    check(/tree v[^]*acme tool\nmy tool\nacme feature\nworkers=9\nkept\n[^]*built$/.test(renewed.text) && JSON.stringify(packages().names) === '["acme-tool","fortune-mod","libsqlite3-dev","sl","tree"]', 'then everything is there', `${renewed.text} after ${Math.round(now() - at)} ms: ${JSON.stringify(packages())}`)
 
     console.log('7. broken')
     await again(IMAGE, { NEXGILE_EGRESS_ALLOWED_DOMAINS: 'registry.npmjs.org' })
