@@ -25637,7 +25637,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "answers": {
-          "description": "With question, 2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words of quote), text: the new words, side: there to change the other document}",
+          "description": "With question, 2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words in quote, beside answers), text: the new words, side: there to change the other document}",
           "items": {
             "additionalProperties": {},
             "propertyNames": {
@@ -26186,7 +26186,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "items": {
             "properties": {
               "answers": {
-                "description": "2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words of quote), text: the new words, side: there to change the other document}",
+                "description": "2 or 3: {title: its button, change: keep (the text stays), replace, insert or delete (the words in quote, beside answers), text: the new words, side: there to change the other document}",
                 "items": {
                   "type": "object",
                 },

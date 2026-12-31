@@ -11,7 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { changedRuleId, replaceRuleIds } from '@nexgile/spec-model/feature-rule-ids'
-import { commentPlaceOf, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
+import { commentPlaceOf, flagQuoteOf, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
 import { namedOfPlace, placeOfInput, placeOfSource, type StoredPlace } from '../../specs/comment-kinds.ts'
 import { readLiveDocument } from '../../specs/collab/index.ts'
@@ -72,6 +72,11 @@ function refusal(flags: readonly NamedFlag[], refused: readonly Refused[]): McpT
   )
 }
 
+const quoteOf = (flag: NamedFlag, now: (text: string) => string): string | null => {
+  const quote = flagQuoteOf(flag)
+  return quote === undefined ? null : now(quote)
+}
+
 /** Whether lines that a rule of the same call rests on hold these: they were compared with the file for it. */
 const isCovered = (other: { repository?: string | undefined; path?: string | undefined; line?: number | undefined; endLine?: number | undefined }, evidence: readonly NamedEvidence[]) =>
   evidence.some((e) => e.path === other.path && (!other.repository || !e.repository || e.repository === other.repository) && other.line !== undefined && e.lineFrom <= other.line && (e.lineTo ?? e.lineFrom) >= (other.endLine ?? other.line))
@@ -128,7 +133,8 @@ export async function askedFlags(deps: McpToolDeps, ctx: McpToolContext, where: 
         wrong.push({ index, problem: found ? `the text has ${at} more than once: give each its own number.` : `the text has no ${at}: name a criterion or a rule by the id its line begins with, or a heading by its words.` })
         return null
       }
-      if (flag.quote !== undefined && !holdsQuote(textUnder(markdown, found), now(flag.quote))) wrong.push({ index, problem: `quote is not in ${found.id}: copy the words from there, or leave quote out for the whole line.` })
+      const quote = flagQuoteOf(flag)
+      if (quote !== undefined && !holdsQuote(textUnder(markdown, found), now(quote))) wrong.push({ index, problem: `quote is not in ${found.id}: copy the words from there, or leave quote out for the whole line.` })
       return found
     })
     const lookedUp = places.flatMap((place, index) => {
@@ -144,7 +150,7 @@ export async function askedFlags(deps: McpToolDeps, ctx: McpToolContext, where: 
     return {
       flags: flags
         .flatMap((flag, index): ProposalFlag[] => isWrong.has(index) ? [] : [{
-          anchor: stands[index]!.id, anchorText: stands[index]!.text, quote: flag.quote === undefined ? null : now(flag.quote), kind: flag.kind, says: now(flag.says), wrote: now(flag.wrote ?? ''), question: now(flag.question),
+          anchor: stands[index]!.id, anchorText: stands[index]!.text, quote: quoteOf(flag, now), kind: flag.kind, says: now(flag.says), wrote: now(flag.wrote ?? ''), question: now(flag.question),
           answers: (flag.answers ?? []).map((a) => ({ title: now(a.title), pro: now(a.pro ?? ''), con: now(a.con ?? ''), side: a.side ?? 'here', change: a.change, text: now(a.text ?? '') })),
           recommended: flag.recommended ?? null, other: kept[index]!,
         }])

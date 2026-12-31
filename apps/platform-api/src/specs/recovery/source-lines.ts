@@ -161,7 +161,7 @@ export function areaSourceLines(s: SourceList, opts: { questions: boolean }): st
     return [
       '## Where each criterion comes from',
       '',
-      'Every acceptance criterion names where it comes from, or the document is refused: `evidence` for the lines of code that do it, and `states` with `concluded` and the reason where no line says it and you followed it from several places.',
+      'Every acceptance criterion names where it comes from, or the document is refused: `evidence` for the lines of code that do it, and `states` with `concluded` and the reason where no line says it and you followed it from several places. What a requirement names does not count for its criteria: each has entries of its own, under the number that its line begins with.',
       '',
       ...flagLines(),
     ]
@@ -173,7 +173,7 @@ export function areaSourceLines(s: SourceList, opts: { questions: boolean }): st
     '',
     ...rulesOf(s),
     ...readingRules(s),
-    '- Every acceptance criterion names where it comes from, or the document is refused: `evidence` for the lines of code that do it, `sources` for the words of a file or a ticket that say the same (each word copied as it stands there, in its own language), and `states` with `concluded` and the reason where no line says it and you followed it from several places. A criterion with code and a source that agree has both.',
+    '- Every acceptance criterion names where it comes from, or the document is refused: `evidence` for the lines of code that do it, `sources` for the words of a file or a ticket that say the same (each word copied as it stands there, in its own language), and `states` with `concluded` and the reason where no line says it and you followed it from several places. A criterion with code and a source that agree has both. What a requirement names does not count for its criteria: each has entries of its own, under the number that its line begins with.',
     '- Where the code does something else than a source that counts, the criterion says what the code does with its evidence, and does not name that source as its own. Each such difference is a flag of the document at that criterion: what the source says, its name and its day, and what the code does. When two sources say different things and the code does what one of them says, the other is a flag as well.',
     `- What a source promises about the features of this area and no line of this area does gets no criterion and no section. Call ${NOTE_ONLY_ON_PAPER} once, after the documents, with all such promises: each in one sentence, with the file and its section or the ticket, and its words. Take only what counts and what you looked for in the code; a draft, an open ticket and what is set aside promise nothing. Leave out what clearly belongs to another part of the product: another answer of this run looks for it there.`,
     `- When the sources say nothing about a feature, say so once in its design document, and go on: never write that something is agreed because the code does it.${opts.questions ? ' A difference or a promise is no question for ask_questions, and neither is what is open at one line of a document: that is a flag there.' : ''}`,

@@ -559,6 +559,7 @@ worked on counts with its limit, so a run never spends **more than its budget an
 **With branches** each answer gets its share of what is left when it begins, at most the same 5 US dollars and at most what the branch has left of its own limit. When
 the shares would be smaller than a page of this run costs, fewer branches begin. An answer learns that its money is over only after a step that cost some more, so
 three percent of the budget and of the day's limit are given to nobody. A run stays below its budget that way, also when six answers end at the same moment.
+When the branches finished so far say that the budget will not reach for all of them, the page says it beside the estimate while the run still works.
 
 A model whose price Nexgile does not know is reported as 0 US dollars. The budget and the limits then hold nothing back, only the time
 and the tries of an area do. That is so for a model on a server of your own, until an owner or admin

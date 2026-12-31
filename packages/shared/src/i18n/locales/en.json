@@ -32052,6 +32052,7 @@
   "specs.recovery.facts.questions": "Questions",
   "specs.recovery.facts.range": "{{low}} to {{high}}",
   "specs.recovery.facts.readPages": "Read the pages and take them over",
+  "specs.recovery.facts.short": "This is more than the budget of {{budget}}. As it runs low, fewer areas are worked on at the same time, and the run pauses when it is spent.",
   "specs.recovery.facts.spent": "{{spent}}, no budget yet",
   "specs.recovery.facts.spentOf": "{{spent}} of {{budget}}",
   "specs.recovery.facts.timeLeft": "Time left",

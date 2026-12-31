@@ -373,7 +373,7 @@ async function askedDocument(
   // RPO-7.2: an area of a long recovery run is in one repository, which its answer does not have to name; a page of the system's design can be about several
   const area = place.turn.recovery?.area
   const inRepository = area && !area.page ? (area.repositoryId ?? undefined) : undefined
-  const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId, ...(inRepository ? { inRepository } : {}) }, evidence) : { checked: [], unchecked: 0 }
+  const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: place.org.id, projectId: place.projectId, ...(inRepository ? { inRepository } : {}) }, evidence, restsOnNothingYet) : { checked: [], unchecked: 0 }
   // SOU-2: what the sources of the page do not agree on goes with it, each at its line
   const flags = input.flags ?? []
   if (flags.length > 0 && input.type === 'note') throw new McpToolFailure('invalid_input', 'flags: a note has none. Say in its text what its sources do not agree on.')
@@ -404,6 +404,14 @@ async function askedDocument(
     },
     said: () => folderSaid + formSaid + (input.type === 'system_design' ? codeSpanPathsNote(given.markdown) : '') + sourcesSaid() + evidenceSaid() + (flagsKept ? flagsNote(flags.length) : flags.length > 0 && !given.change ? FLAGS_OFF_NOTE : ''),
     written: () => so,
+  }
+
+  /** WHL-3: what `askedSources` would refuse next, by the ids of the text as it came. */
+  function restsOnNothingYet(): string | null {
+    if (given.type !== 'feature' || !place.turn.recovery?.withSources || place.turn.recovery.isNew === true) return null
+    const places = sourceAnchorsOf(given.markdown, 'feature')
+    const idsOf = (written: readonly string[]) => new Set(written.flatMap((anchor) => resolveSourceAnchor(anchor, places)?.id ?? []))
+    return restsOnNothing(given.markdown, idsOf([...evidence.map((e) => e.rule), ...states.concluded.map((c) => c.rule)]), idsOf((given.sources ?? []).map((s) => s.anchor)))
   }
 
   /** TIM-1: the page that is there already and that this goes on with, or takes the place of. */

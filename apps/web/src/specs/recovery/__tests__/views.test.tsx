@@ -85,6 +85,15 @@ describe('where a run is', () => {
     expect(facts({ timeLeft: null })).not.toContain('Time left')
   })
 
+  test('a budget that the areas finished so far say will not reach is said while the run goes on (WHL-3)', () => {
+    const measured = (lowUsd: number, over: Partial<RecoveryRun> = {}) => facts({ budgetUsd: 3, estimate: { lowUsd, highUsd: 9, basis: 'measured', areas: 2 }, ...over })
+    const short = 'This is more than the budget of $3.00.'
+    expect(measured(3.32)).toContain(short)
+    expect(measured(3.32, { state: 'paused', pause: 'budget' })).toContain(short)
+    // it may reach, nobody has set one, nothing is measured yet, or the run is over
+    for (const text of [measured(3), measured(3.32, { budgetUsd: null }), measured(3.32, { state: 'stopped' }), measured(3.32, { state: 'done' }), facts({ budgetUsd: 3, estimate: { lowUsd: 5, highUsd: 60, basis: 'assumed', areas: 1 } })]) expect(text).not.toContain('This is more than the budget')
+  })
+
   test('the map of the system: found with the plan, looked for, drawn, or not, and what may be missing (DGN-1)', () => {
     const map = (over: Partial<NonNullable<RecoveryRun['map']>> = {}): NonNullable<RecoveryRun['map']> => ({ state: 'drawn', parts: 10, concluded: 0, suggested: 0, document: null, isDocumentNew: true, drawnAt: '2026-12-22T09:05:00.000Z', notRead: [], hidden: 0, broken: [], left: 0, gone: [], ...over })
     const shown = (over: Partial<RecoveryRun>) => render(createElement(RunFacts, { run: run(over), areas: [], mapHref: '/design', onReview: nothing }))

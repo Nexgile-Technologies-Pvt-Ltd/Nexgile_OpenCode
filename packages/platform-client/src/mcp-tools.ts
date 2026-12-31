@@ -2060,6 +2060,8 @@ const FlagAnswer = z
     change: z.enum(ANSWER_CHANGES),
     /** `there`: the change is for the words of the other place, a document. */
     side: z.enum(['here', 'there']).optional(),
+    /** WHL-3: the words that it changes, for an agent that names them here and not in the flag (`flagQuoteOf`). */
+    quote: z.string().trim().min(1).max(COMMENT_LIMITS.quoteExact).optional(),
     text: z.string().max(COMMENT_LIMITS.offerChars).optional(),
     pro: z.string().max(ANSWER_LIMITS.sideChars).optional(),
     con: z.string().max(ANSWER_LIMITS.sideChars).optional(),
@@ -2067,13 +2069,22 @@ const FlagAnswer = z
   .refine((a) => (a.change === 'keep' || a.change === 'delete') === !a.text?.trim(), { message: 'is for replace and insert, which need it', path: ['text'] })
   .refine((a) => a.side !== 'there' || a.change !== 'keep', { message: 'keep has no side', path: ['side'] })
 const FlagAnswers = z.array(inWords(FlagAnswer)).max(ANSWER_LIMITS.answers)
-const FLAG_ANSWER_WORDS = '{title: its button, change: keep (the text stays), replace, insert or delete (the words of quote), text: the new words, side: there to change the other document}'
+const FLAG_ANSWER_WORDS = '{title: its button, change: keep (the text stays), replace, insert or delete (the words in quote, beside answers), text: the new words, side: there to change the other document}'
+
+/**
+ * The words that the answers of a flag change: its own `quote`, or that of its answers. Most agents that see "replace" name the words beside it, and
+ * one that is refused for it sends its whole page again.
+ */
+export function flagQuoteOf(f: { quote?: string | undefined; answers?: ReadonlyArray<{ quote?: string | undefined; side?: string | undefined; change: string }> | undefined }): string | undefined {
+  return f.quote ?? f.answers?.find((a) => a.quote !== undefined && a.side !== 'there' && a.change !== 'keep')?.quote
+}
 
 /** What the answers to a flag need of it: words to change, a document to change instead, and one that is recommended. */
 function answersFit(f: { quote?: unknown; other?: { documentId?: string; quote?: string } | undefined; answers?: z.output<typeof FlagAnswers> | undefined; recommended?: number | undefined }, ctx: z.RefinementCtx): void {
   for (const [i, a] of (f.answers ?? []).entries()) {
     if (a.side === 'there' && (!f.other?.documentId || !f.other.quote)) ctx.addIssue({ code: 'custom', message: 'there needs other with a documentId and the quote to change', path: ['answers', i, 'side'] })
-    if (a.side !== 'there' && a.change !== 'keep' && f.quote === undefined) ctx.addIssue({ code: 'custom', message: 'changes words: give them as quote', path: ['answers', i, 'change'] })
+    if (a.side !== 'there' && a.change !== 'keep' && f.quote === undefined) ctx.addIssue({ code: 'custom', message: 'changes words: name them in quote, beside answers and not in one of them', path: ['answers', i, 'change'] })
+    if (a.quote !== undefined && a.side !== 'there' && a.change !== 'keep' && typeof f.quote === 'string' && a.quote !== f.quote) ctx.addIssue({ code: 'custom', message: 'names other words than quote: a flag is about one passage, so make two flags', path: ['answers', i, 'quote'] })
   }
   if (f.recommended !== undefined && f.recommended >= (f.answers?.length ?? 0)) ctx.addIssue({ code: 'custom', message: 'is not one of answers', path: ['recommended'] })
 }
@@ -2831,7 +2842,7 @@ const flagFits = (f: Pick<z.output<z.ZodObject<typeof NAMED_FLAG>>, 'kind' | 'ot
   const answers = f.answers ?? []
   if (f.other === undefined && (f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'twice')) ctx.addIssue({ code: 'custom', message: `is needed: ${f.kind} is about two places`, path: ['other'] })
   if (answers.length < 2 && (answers.length > 0 || f.kind === 'contradicts' || f.kind === 'differs' || f.kind === 'unclear')) ctx.addIssue({ code: 'custom', message: 'must be at least 2, so that a person has a choice', path: ['answers'] })
-  answersFit(f, ctx)
+  answersFit({ ...f, quote: flagQuoteOf(f) }, ctx)
 }
 const NamedFlag = z.strictObject(NAMED_FLAG).superRefine(flagFits)
 /** A flag for a page that another answer proposed: `page` is its name. */

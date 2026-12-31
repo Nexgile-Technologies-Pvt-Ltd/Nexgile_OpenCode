@@ -186,6 +186,8 @@ export function RunFacts({ run, isUnpriced = false, areas, mapHref = null, pages
         <Fact label={t('specs.recovery.facts.estimate')} data-recovery-estimate={estimate.basis}>
           {t('specs.recovery.facts.range', { low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })}
           <span className="block">{isCheck ? t(estimate.basis === 'measured' ? 'specs.recovery.check.measured' : 'specs.recovery.check.assumed') : estimate.basis === 'measured' ? t('specs.recovery.facts.measured', { count: estimate.areas, areas: formatNumber(estimate.areas) }) : t('specs.recovery.facts.assumed')}</span>
+          {/* WHL-3: why fewer are worked on than may be, before the run pauses */}
+          {!isCheck && worked && !over && estimate.basis === 'measured' && run.budgetUsd !== null && estimate.lowUsd > run.budgetUsd && <span className="block" data-recovery-short="">{t('specs.recovery.facts.short', { budget: usd(run.budgetUsd) })}</span>}
         </Fact>
       )}
       {model && <Fact label={t('specs.recovery.models.label')} data-recovery-how="">{model}</Fact>}
