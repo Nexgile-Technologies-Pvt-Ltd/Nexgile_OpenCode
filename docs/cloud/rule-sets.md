@@ -43,7 +43,7 @@ How far something is shared, from the smallest circle to the largest: nobody, th
 For an app of a workspace that is whom its address lets in ([previews.md](previews.md)). A chat of a specification needs "the workspace", a copy of a creation to send
 "named people", and publishing a creation "everybody".
 
-Who types in a terminal of the workspace is a person like any other: the terminal has the network and the secrets that the rules of everybody at it allow.
+Who types in a terminal of the workspace is a person like any other: the terminal has the network and the secrets that the rules of everybody at it allow. The same holds for [the editor in the browser](web-editor.md), which runs like a terminal of its one person.
 
 `mergeWhenReady` is about the switch in this product. Whoever turns on the same thing on the page of the Git server itself does that with their own rights there, and
 the rules of the protected branch decide.

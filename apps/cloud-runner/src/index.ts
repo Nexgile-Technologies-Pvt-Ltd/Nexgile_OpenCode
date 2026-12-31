@@ -1050,8 +1050,11 @@ if (sandboxForced) {
     env: { dropped, workspaceSecrets: () => getExtraCommandEnv(), pathDropped: () => (gitSandbox ? [gitSandbox.binDir] : []), replaced: { PLAYWRIGHT_BROWSERS_PATH: browsersFolder(cfg.homeDir), UV_PYTHON_INSTALL_DIR: pythonsFolder(cfg.homeDir) } },
     limitRun: () => wrapper.argv ?? [],
     // `portRouter` is made below; a command asks only once the runner serves
-    // CTL-6: whoever sits at a terminal of a chat brings the sets of rules of their groups
-    ...(rules ? { terminalRules: (sessionId) => rules.atTerminal(sessionId, terminals.peopleAt(sessionId)) } : {}),
+    // CTL-6: whoever sits at a terminal of a chat, or has the editor open, brings the sets of rules of their groups
+    ...(rules ? { terminalRules: (sessionId) => {
+      const editorOf = webEditors?.personOf(sessionId)
+      return rules.atTerminal(sessionId, editorOf ? [editorOf] : terminals.peopleAt(sessionId))
+    } } : {}),
     devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports: portRouter, sessionId, ownSockets, refused: refusedDevServers }),
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
