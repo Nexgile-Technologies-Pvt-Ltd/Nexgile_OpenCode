@@ -49,6 +49,8 @@ describe('the registry', () => {
       ['cloud.git_relay', false, '2027-06-20'],
       // PRQ-6: it keeps the access of people to their Git servers, so it is turned on for one organisation at a time
       ['cloud.person_commits', false, '2027-06-20'],
+      // PRQ-7: it changes who stands as the committer, so it is turned on for one organisation at a time
+      ['cloud.signed_commits', false, '2027-06-28'],
       ['cloud.private_network', false, '2027-06-27'],
       // CTL-4: it can keep a whole organisation out, so it is turned on for one after the other
       ['cloud.ip_list', false, '2027-06-28'],
@@ -1091,6 +1093,11 @@ describe('the registry', () => {
       'environments.update',
       'environments.workspaces.list',
       'fileTransfers.create',
+      'git.signing.add',
+      'git.signing.check',
+      'git.signing.get',
+      'git.signing.remove',
+      'git.signing.update',
       // SGN-2: what a guest calls (inviting one is `specs.guests.*`); ending an access and the lists are not gated
       'guest.changeRequests.decide',
       'guest.changeRequests.get',

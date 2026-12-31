@@ -118,6 +118,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes cowork_thread_callbacks cowork_thread_calls cowork_callback_hosts`,
   'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies workspace_containers`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
+  'the keys that sign commits, with the private halves encrypted': `commit_signing_keys`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
   'the addresses from which an organisation is reached, who came from another one, and the way back of an Owner': `org_address_lists org_address_ranges org_address_refusals org_address_ways_back`,
   'what is looked for in messages before a model gets them, and what was found, without the text; an excerpt has only signs where something was hidden, and is encrypted': `org_message_rules org_message_rules_for_all message_rule_hits`,

@@ -62,7 +62,7 @@ in the code the runner loads resolves from the production install
 | Docker | Engine and CLI 29.10.2, containerd 2.4.3 with its runc, Buildx 0.39.1, Compose 5.8.1, amd64 | `DOCKER_VERSION`, `CONTAINERD_VERSION`, `BUILDX_VERSION`, `COMPOSE_VERSION` and a SHA-256 for each | see "Docker" |
 | Linux for the small machine | 7.3.11, built in the image with the changes in `engine/linux` | `LINUX_VERSION`, `LINUX_SHA256` | see "Docker"; the build runs `linux --version` |
 | Go, which builds `apps/cloud-runner/engine` and is not in the image | 1.27.5 | `GO_VERSION`, `GO_SHA256` | the value on https://go.dev/dl/; the engine's modules are in its `go.sum` |
-| Debian packages | git 2.47.3, ripgrep 14.1.1, fd 10.2.0, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07), and to build projects gcc and g++ 14.2.0, make, jq, less, ps, zip, unzip, bzip2 and ICU 76 (for .NET) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
+| Debian packages | git 2.47.3, OpenSSH's client 10.0 (`ssh-keygen` checks the signatures of commits, PRQ-7; Git itself uses HTTPS only), ripgrep 14.1.1, fd 10.2.0, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07), and to build projects gcc and g++ 14.2.0, make, jq, less, ps, zip, unzip, bzip2 and ICU 76 (for .NET) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
 ### GitHub CLI
 

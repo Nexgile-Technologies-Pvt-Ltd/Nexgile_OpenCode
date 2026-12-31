@@ -2600,6 +2600,10 @@ The base tables:
   branch of an open pull request (`onto_base`), and the newest one that is there (`landed_commit`); `comment_command_repositories`, what is set for the commands of a
   repository; and `comment_commands`, one row for each comment that was a command, by its number on the code host, with the thread that it started and our answer. Both on the
   tenant convention with `guest_limit`; they go with their repository. Expand only: new tables, a column with a usual value and one that may be empty.
+- `0740_commit_signing_keys.sql` (PRQ-7, [signed commits](signed-commits.md)) adds `commit_signing_keys` on the tenant convention: the SSH keys that sign commits, an
+  organisation's (no person) or a member's own, with the private half encrypted and emptied once the key ended, from when and until when each signs, and what each Git server
+  said of it. A person reads their own over all their organisations, for the export. And `agent_commits.signature`, `signature_doubt` and `signature_tries`: how a commit
+  stands with that. Expand only: a new table, and columns that may be empty or have a usual value.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

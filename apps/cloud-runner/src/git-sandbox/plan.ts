@@ -285,8 +285,12 @@ export function planGitCall(call: GitCall, ctx: GitPlanContext): GitCallPlan {
     if (!covered(path) && bindable(path)) readable.add(path)
   }
 
-  const own = dirname(call.env.NEXGILE_GIT_CREDENTIAL_SOCKET ?? '')
-  if (ctx.sessionGitDir && dirname(own) === ctx.sessionGitDir && existsSync(own)) readable.add(own)
+  // The folder of a session's Git access, or the one of the runner's own commits, which only a setting names (PRQ-7)
+  for (const [name, value = ''] of Object.entries(call.env)) {
+    if (name !== 'NEXGILE_GIT_CREDENTIAL_SOCKET' && !name.startsWith('GIT_CONFIG_VALUE_')) continue
+    const own = dirname(value)
+    if (ctx.sessionGitDir && dirname(own) === ctx.sessionGitDir && existsSync(own)) readable.add(own)
+  }
 
   const action = subcommand === 'worktree' ? positionals(rest, WORKTREE_WITH_VALUE)[0] : undefined
   const offline = OFFLINE_SUBCOMMANDS.has(subcommand) || (subcommand === 'worktree' && !WORKTREE_ONLINE.has(action ?? ''))

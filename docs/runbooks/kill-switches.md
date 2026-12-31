@@ -315,6 +315,21 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   that a workspace already has.
 - **Back on**: `--allow-org <slug>` again. The next look (15 minutes) finds what was pushed to the default branches meanwhile.
 
+### cloud.signed_commits
+
+Not a kill switch: the rollout of signed commits (PRQ-7, [signed-commits.md](../cloud/signed-commits.md)), off by default. While it is on for an
+organisation, its Owners and Admins make a signing key under Settings, Git, or bring one, and every commit made in its workspaces is signed.
+
+- **To offer it**: to one organisation, `bun run admin flags set cloud.signed_commits --allow-org <slug> …`.
+- **When to take it away**: commits fail because their signature cannot be made, or they carry a wrong committer. `bun run admin flags kill cloud.signed_commits …`,
+  or `--remove-allow-org <slug>` for one organisation. Workspaces hear of it with their next heartbeat (15 seconds), and commits are made without a signature
+  from then on, as before.
+- **What people see**: the card "Signed commits" under Settings, Git, the column "Signed" of the last commits and the own keys under Account, Git accounts are not there.
+- **What keeps working**: every commit and push. Commits that were signed stay verified at the Git server. An organisation whose server takes only signed
+  commits cannot push meanwhile, which its people see as the server's own words.
+- **If a private key may have leaked**: it is encrypted in our database only and is in no workspace, log or answer. The organisation presses **Change the key**, with
+  the new one from now on, and takes the old public half away at the Git server; at GitLab it presses **Revoke**, which makes what the old key signed unverified.
+
 ### cloud.person_commits
 
 Not a kill switch: the rollout of commits and pull requests in the person's name (PRQ-6, [person-git-tokens.md](../security/person-git-tokens.md)), off by

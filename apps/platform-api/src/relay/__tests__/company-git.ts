@@ -66,6 +66,8 @@ export type Ask =
   /** A branch with this many megabytes that cannot be made smaller: its commit. */
   | { do: 'fill'; server: ServerName; repository: string; branch: string; megabytes: number }
   | { do: 'elsewhere' }
+  /** An account of GitLab with this address and this key for signing (PRQ-7). */
+  | { do: 'signer'; email: string; key: string }
 
 export interface Commented {
   /** Beside the lines: where each stands, and what its line says. */
@@ -257,6 +259,9 @@ if (import.meta.main) {
       return commit(dir, branch, files)
     },
     elsewhere: () => asksElsewhere,
+    signer({ email, key: signingKey }) {
+      gitlab.people.add({ id: 610, login: 'signer', name: 'Signer', email }).signingKeys.add(signingKey)
+    },
   }
   process.on('message', async ({ id, ask }: { id: number; ask: Ask }) => {
     const answer = await Promise.resolve().then(() => (done[ask.do] as (a: Ask) => unknown)(ask)).catch((err: Error) => ({ wrong: err.message }))

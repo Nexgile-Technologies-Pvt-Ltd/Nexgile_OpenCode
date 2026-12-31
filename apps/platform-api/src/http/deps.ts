@@ -23,6 +23,7 @@ import { identityProviderFor, type IdentityProvider } from '../modules/identity/
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { PersonGit } from '../modules/git/person/service.ts'
+import { CommitSigning } from '../modules/git/signing/service.ts'
 import { inTheInternet, madeUpAt } from '../modules/person-sources/development.ts'
 import { PersonSources } from '../modules/person-sources/service.ts'
 import { builtInClients } from '../modules/person-sources/ways.ts'
@@ -189,6 +190,8 @@ export interface AppDeps {
   git: GitServices
   /** PRQ-6: people's own accounts at Git servers, for commits in their name (modules/git/person/). */
   personGit: PersonGit
+  /** PRQ-7: the keys that sign commits. */
+  commitSigning: CommitSigning
   /** CTL-7: sources that people sign in to with their own account. */
   personSources: PersonSources
   /**
@@ -598,6 +601,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const personGit =
     overrides.personGit ??
     new PersonGit({ db, git, tokens: gitTokens, publicUrl: config.publicUrl, auditSink, flags, notifier, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), logger, now })
+  const commitSigning =
+    overrides.commitSigning ??
+    new CommitSigning({ people: personGit, flags, auditSink, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value), now })
   const personSources =
     overrides.personSources ??
     new PersonSources({
@@ -674,6 +680,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     keys,
     git,
     personGit,
+    commitSigning,
     personSources,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,

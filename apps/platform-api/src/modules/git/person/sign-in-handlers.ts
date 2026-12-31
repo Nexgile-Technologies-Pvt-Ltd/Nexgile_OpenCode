@@ -26,11 +26,11 @@ export const SIGN_INS_SAVED_PER_ORG_HOUR = 20
 
 export const metaOf = (ctx: RequestContext): Meta => ({ requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) })
 
-/** Who reads or changes this for the organisation (`git.installation.manage` was asked for before), while the feature is there for them. */
-export function managerHere(people: PersonGit, ctx: RequestContext, orgId: string): Who {
+/** Who reads or changes this for the organisation (`git.installation.manage` was asked for before), while the feature is there for them; null: whatever is switched off. */
+export function managerHere(people: PersonGit | null, ctx: RequestContext, orgId: string): Who {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   const who = { orgId, userId: ctx.principal.userId }
-  if (!people.isOn(who)) throw new ApiError('feature_disabled', 'Commits in the name of a person are turned off for now.', { details: { flag: PERSON_COMMITS_FLAG } })
+  if (people && !people.isOn(who)) throw new ApiError('feature_disabled', 'Commits in the name of a person are turned off for now.', { details: { flag: PERSON_COMMITS_FLAG } })
   ctx.responseHeaders.set('Cache-Control', 'no-store')
   return who
 }

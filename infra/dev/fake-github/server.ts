@@ -33,6 +33,7 @@ import { ensureFixtureRepos, git } from './repos.ts'
 import { reviewCommentJson, reviewsRoute } from './reviews.ts'
 import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
+import { devSigningRoute } from './signatures.ts'
 import { accessTokenRoute, applicationRoute, devPeopleRoute, type PersonTokenRoutes, type UserToken } from './person-tokens.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type CheckRun, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
@@ -649,6 +650,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (method === 'POST' && path === '/login/oauth/access_token') return accessTokenRoute(people(b), req, url)
     const application = await applicationRoute(people(b), req, seg)
     if (application) return application
+    const devSigning = await devSigningRoute(state.signatures, req, seg)
+    if (devSigning) return json(devSigning.body, devSigning.status)
     const devPeople = await devPeopleRoute(people(b), req, seg)
     if (devPeople) return devPeople
 

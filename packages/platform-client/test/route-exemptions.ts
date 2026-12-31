@@ -14,6 +14,7 @@ export const ROUTE_EXEMPTIONS: RouteRuleExemptions = {
     'me.notifications.read': "marks the person's own notifications read, of all their organisations or one (PLT-12)",
     'me.notificationPreferences.put': "the person's own switches, for one organisation or (orgId null) every one (PLT-12)",
     'me.connectionTries.start': 'the person who runs the product names the organisation, of which they are an Owner or Admin, in which a connection is tried (SWI-2)',
+    'me.gitSigning.add': 'the person names the one of their organisations that puts their name on commits, for which they add their own signing key (PRQ-7)',
     'me.gitAccounts.link': 'the person names the one of their organisations that puts their name on commits, for which they link their account at a Git server (PRQ-6)',
     'me.waysBack.send': 'the Owner names the one of their organisations whose own routes refuse them from this address (CTL-4)',
     'me.notificationPreferences.reset': "removes the person's own switches of one organisation, which then follows their setting for every one (WEB-15)",

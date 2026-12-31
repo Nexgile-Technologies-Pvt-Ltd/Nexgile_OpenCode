@@ -777,6 +777,9 @@
   "web_editor_profiles": {
     "optional": true
   },
+  "commit_signing_keys": {
+    "optional": true
+  },
   "agent_commits": {
     "optional": true
   },

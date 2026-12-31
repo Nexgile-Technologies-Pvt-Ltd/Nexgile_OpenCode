@@ -137,6 +137,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update git_person_apps set client_secret_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and client_secret_encrypted = ${r.value}`,
   },
   {
+    name: 'commit_signing_keys.private_key_encrypted',
+    label: 'commit-signing-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_commit_key_read')<SealedRow>`
+      select id::text as id, private_key_encrypted as value from commit_signing_keys
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(private_key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_commit_key_write')`
+      update commit_signing_keys set private_key_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and private_key_encrypted = ${r.value}`,
+  },
+  {
     name: 'person_source_sign_ins.tokens_encrypted',
     label: 'person-source-sign-in',
     read: (tx, before, after, limit) => tx.named('keys.sealed_person_source_read')<SealedRow>`

@@ -69,6 +69,7 @@ import {
   WorkspaceSecretsResponse,
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
+import { COMMIT_SIGNING_ROUTE, RunnerCommitSigning, RunnerCommitSigningRequest, RunnerSignature, RunnerSignRequest } from './commit-signing.ts'
 import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
@@ -437,6 +438,27 @@ export const RUNNER_ROUTES = {
     path: `/internal/v1/runner/${DATA_NOTE_ROUTE}`,
     body: RunnerDataPropose,
     response: RunnerDataProposed,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // PRQ-7: the signatures of commits (internal/commit-signing.ts).
+  'runner.commitSigning': defineRoute({
+    id: 'runner.commitSigning',
+    method: 'POST',
+    path: `/internal/v1/runner/${COMMIT_SIGNING_ROUTE}`,
+    body: RunnerCommitSigningRequest,
+    response: RunnerCommitSigning,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.commitSigningSign': defineRoute({
+    id: 'runner.commitSigningSign',
+    method: 'POST',
+    path: `/internal/v1/runner/${COMMIT_SIGNING_ROUTE}/sign`,
+    body: RunnerSignRequest,
+    response: RunnerSignature,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

@@ -685,6 +685,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'tracker_people.user_id',
     'user_git_identities.user_id',
     'person_git_accounts.user_id',
+    'commit_signing_keys.created_by',
+    'commit_signing_keys.user_id',
     'outside_action_accounts.user_id',
     'person_git_sign_ins.user_id',
     'person_source_sign_ins.user_id',

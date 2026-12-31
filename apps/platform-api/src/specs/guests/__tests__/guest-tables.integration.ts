@@ -43,6 +43,7 @@ const WITHOUT: Record<string, string> = {
   feature_join_rows: 'what joining two pages of a feature changed (DPH-7): read by the code that takes it back, together with `feature_joins`, which has the filter',
   git_person_apps: 'with which app people connect their account at a Git server (PRQ-6): only Settings, Git reads it, and it is closed to a guest',
   person_git_accounts: 'the account of a person at a Git server: the policy `person_reads` and every route show it to that person alone',
+  commit_signing_keys: 'the keys that sign commits (PRQ-7): the public halves are for every member of the organisation and closed to a guest, a person\'s own is on their page alone',
   person_git_sign_ins: 'a sign-in there that is under way: the same',
   push_messages: 'messages to the devices of a person: written in the transaction of what they tell of, read by the job that sends them',
   push_deliveries: 'where each of them went: the same',

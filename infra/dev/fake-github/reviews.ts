@@ -21,7 +21,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:n/delete-comment` `{ comment }`                | the comment is gone                        | `pull_request_review_comment` `deleted`   |
  */
 import type { DevPullsContext } from './dev-pulls.ts'
-import { mergeIntoBase } from './git-data.ts'
+import { mergeIntoBase, unverifiedFor } from './git-data.ts'
 import { git } from './repos.ts'
 import { authorJson, changedFilesJson, nodeId, pullJson, repoJson, type Bases } from './rest.ts'
 import type { Actor, FakeState, Pull, PullReview, Reaction, ReviewComment } from './state.ts'
@@ -191,6 +191,7 @@ export async function reviewsRoute(s: FakeState, actor: Actor, req: Request, ful
     const missing = (p.needs ?? 0) - [...latest.values()].filter((state) => state === 'APPROVED').length
     if (missing > 0) return no(`At least ${missing} approving review${missing === 1 ? ' is' : 's are'} required by reviewers with write access.`)
     if (s.mergeable(p) === 'CONFLICTING') return no('Pull Request has merge conflicts')
+    if (unverifiedFor(s, p.repo, p.base, s.headSha(p)).length > 0) return no('Repository rule violations found\n\nCommits must have verified signatures.\n\n')
     s.mergePull(p, {})
     p.mergeCommitSha = mergeIntoBase(s, p.repo, { ...p, headSha: p.frozenHeadSha! }, method) ?? p.mergeCommitSha
     return json({ sha: p.mergeCommitSha, merged: true, message: 'Pull Request successfully merged' })
