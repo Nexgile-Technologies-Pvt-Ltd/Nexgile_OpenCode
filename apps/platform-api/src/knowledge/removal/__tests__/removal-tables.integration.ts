@@ -93,7 +93,7 @@ const FROM_REPORTED = [
 ]
 
 /** Names and answers that go by themselves within days (removed-files.md names them). */
-const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders', 'relay_parts', 'relay_tunnel_parts', 'studio_runtime_orders', 'studio_tries', 'studio_try_steps', 'studio_try_said', 'studio_rounds', 'studio_round_talks', 'studio_wrong_looks', 'studio_improvements', 'spec_decision_undos', 'feedback_tests']
+const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'push_messages', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs', 'relay_orders', 'relay_parts', 'relay_tunnel_parts', 'studio_runtime_orders', 'studio_tries', 'studio_try_steps', 'studio_try_said', 'studio_rounds', 'studio_round_talks', 'studio_wrong_looks', 'studio_improvements', 'spec_decision_undos', 'feedback_tests']
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
@@ -110,6 +110,10 @@ const HOLDS_NONE: Record<string, string> = {
   'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states spec_impact_approvals lost_program_sessions`,
+  'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes`,
+  'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies`,
+  'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
+  'the phones and computers that get messages, and the keys for them': `push_devices push_deliveries push_keys push_settings`,
   'code and repositories': `studio_git_commits code_sort_repositories code_sort_files code_sort_pieces code_sort_jobs rule_verdict_jobs word_change_jobs code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files pull_request_reviews pull_request_review_findings`,
@@ -153,7 +157,7 @@ const HOLDS_NONE: Record<string, string> = {
   'a question for documents that are not here yet, which goes with its answer': `knowledge_source_asks`,
   'the addresses of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses feedback_mail_addresses knowledge_mails`,
   'the relays of a company: their names, their public keys, the sources that their own file names, and the marks of requests they sent': `relays relay_nonces`,
-  'what the code of a team needs, as the files of its repositories or a text of the organisation say, and what the builds of it printed, and no knowledge file': `environments environment_repositories environment_builds environment_build_log`,
+  'what the code of a team needs, as the files of its repositories or a text of the organisation say, and what the builds of it printed, and no knowledge file': `environments environment_builds environment_build_log`,
   'the machines that a company connects for its workspaces: their names, what they have, how busy they are, the public halves of their keys, and ids of ours that are to be deleted on one': `own_machines own_machine_keys own_machine_certificates own_machine_leftovers`,
   'the Runtimes of the agents that are connected with Studio: their names, their public keys, the ids of their areas, packages and agents, how many runs those had, how many wait for people, what each may use of a limit, and how their settings stood on each day': `studio_runtimes studio_runtime_use studio_runtime_nonces studio_runtime_numbers studio_runtime_agent_numbers studio_runtime_agents studio_runtime_areas studio_limit_shares studio_proof_days`,
   'the systems in the network of a company that its relays offer: their names and addresses, for which workspaces each is open, and who used which one how much': `relay_systems relay_system_uses`,
@@ -422,14 +426,14 @@ describe('what the report reads', () => {
     spec_phase_approvals: 'phase source step_id step_name contracts guest_domain signed_name',
     spec_phase_reopens: 'phase source cause phases step_name',
     spec_rule_changes: 'criterion_id action status source source_ref',
-    spec_agent_chats: 'context model_connection model_id',
+    spec_agent_chats: 'context model_connection model_id model_word',
     spec_agent_chat_messages: 'role status model',
-    depth_checks: 'began state reason counts sources_sha',
+    depth_checks: 'began state reason counts sources_sha model',
     depth_check_requirements: 'page_key anchor text_sha',
     spec_agent_chat_helpers: 'state reason',
     spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
     automation_pending_calls: 'tool status',
-    agent_jobs: 'kind target source status base_versions runner_session_id model model_word error_code base_commit',
+    agent_jobs: 'kind target source status base_versions runner_session_id model model_word answer_model error_code base_commit',
     work_items: 'status priority type requirement_ids blocked_source canceled_from task_ref order_key model_word',
     work_item_comments: 'source source_ref',
     spec_work_item_shared_chats: '',
@@ -576,11 +580,13 @@ describe('what the report reads', () => {
     uncovered_code: 'folder files first_commit',
     // hashes of lines and paths; the reason a person wrote is read
     release_fixes: 'branch also_on commit_sha change_key places answer main_commit outcome on_main_commit',
-    recovery_areas: 'repository_name name paths state commit_sha last_error words branch',
+    // the page that an area writes, by its kind and its names
+    recovery_areas: 'repository_name name paths state commit_sha last_error words branch page page_key page_name',
       // `models` and `away`: the names of models and connections
     recovery_runs: 'state pause error repositories kind model_word way report models away',
     recovery_report_lines: 'same_key costs weighed_by choice',
-    recovery_features: 'code places state changed changed_by',
+    // `idea`: why the agent thinks of a feature that no document asks for
+    recovery_features: 'code places state changed changed_by idea page_name',
     recovery_tree_changes: 'changed_by state error',
     // names and paths of files and documents; what an agent found in them is read
     recovery_readings: 'kind commit_sha part state error model',
