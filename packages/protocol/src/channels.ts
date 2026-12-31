@@ -128,6 +128,8 @@ export const RPC_CHANNELS = {
     IMPORT_TRANSFER: 'file:importTransfer',
     /** WEB-14 (cloud runner only): sends a workspace file to object storage for the browser to download; answers the transfer */
     EXPORT_TRANSFER: 'file:exportTransfer',
+    /** SHW-8 (cloud runner only): how much the workspace's disk still takes, and the largest file it takes */
+    TRANSFER_ROOM: 'file:transferRoom',
   },
   fs: {
     SEARCH: 'fs:search',
@@ -1733,6 +1735,10 @@ export const RPC_CHANNELS = {
     LIST_WORKSPACES: 'cloudAccount:listWorkspaces',
     /** The account's own sign-in at the address in force (the Open a cloud workspace step) */
     SIGN_IN: 'cloudAccount:signIn',
+    /** The account's sign-in with a code that the person types in a browser, on this computer or on another one (CLI-1) */
+    SIGN_IN_WITH_CODE: 'cloudAccount:signInWithCode',
+    /** How that sign-in stands; answers when it ends, or after a while */
+    WAIT_FOR_CODE: 'cloudAccount:waitForCode',
     /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
     ADD_WORKSPACE: 'cloudAccount:addWorkspace',
     /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */

@@ -314,6 +314,7 @@ actions:
     docs: &put https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-id-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     choices: { labels: label, addLabels: label, removeLabels: label }
@@ -354,6 +355,7 @@ actions:
     docs: *put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     choices: { board: board, list: list }
@@ -376,6 +378,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-idcard-customfields-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [*write, *see]
     input: { type: object, properties: { card: *card, more: { type: object, title: Fields of your own, properties: {} } }, required: [card, more] }
@@ -397,6 +400,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [*write, *see]
     input: *one
@@ -438,6 +442,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-actions/#api-actions-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [*write, *see]
     input: { type: object, properties: { comment: { type: string, title: Number of the comment, minLength: 1, maxLength: 30 } }, required: [comment] }
@@ -475,6 +480,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-checklists/#api-checklists-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [*write, *see]
     input: { type: object, properties: { card: *card, checklist: { type: string, title: Number of the checklist, minLength: 1, maxLength: 30 } }, required: [card, checklist] }
@@ -511,6 +517,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-id-checkitem-idcheckitem-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     input: { type: object, properties: { card: *card, checklist: *checklist, item: { type: string, title: "Item: its title or its number", minLength: 1, maxLength: 16384 }, isDone: { type: boolean, title: It is done }, title: { type: string, title: New title, minLength: 1, maxLength: 16384 }, due: { type: string, title: Due at, format: date-time, nullable: true }, person: { type: string, title: "Who does it: the name of an account, a name, or me", maxLength: 300, nullable: true } }, required: [card, item] }
@@ -529,6 +536,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-id-checkitem-idcheckitem-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [*write, *see]
     input: { type: object, properties: { card: *card, item: { type: string, title: Number of the item, minLength: 1, maxLength: 30 } }, required: [card, item] }
@@ -584,6 +592,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-id-attachments-idattachment-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [*write, *see]
     input: *one_file
@@ -695,6 +704,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-post
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: *change
     choices: { board: board, list: list }
@@ -822,6 +832,7 @@ actions:
     docs: &put_board https://developer.atlassian.com/cloud/trello/rest/api-group-boards/#api-boards-id-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     choices: { board: board }
@@ -984,6 +995,7 @@ actions:
     docs: &put_list https://developer.atlassian.com/cloud/trello/rest/api-group-lists/#api-lists-id-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     choices: { board: board, list: list, after: list }
@@ -1051,6 +1063,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-lists/#api-lists-id-moveallcards-post
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     choices: { board: board, list: list, toBoard: board, toList: list }
@@ -1094,6 +1107,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-labels/#api-labels-id-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *change
     choices: { board: board, label: label }
@@ -1118,6 +1132,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-labels/#api-labels-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *change
     choices: { board: board, label: label }
@@ -1169,6 +1184,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-customfields/#api-customfields-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *change
     choices: { board: board, field: field }
@@ -1213,6 +1229,7 @@ actions:
     docs: https://developer.atlassian.com/cloud/trello/rest/api-group-customfields/#api-customfields-id-options-idcustomfieldoption-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *change
     choices: { board: board, field: field }

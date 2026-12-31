@@ -381,6 +381,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `notifications.unsubscribe` (POST /api/v1/notifications/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `notifications.unsubscribe.describe` (POST /api/v1/notifications/unsubscribe/describe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `oauth.authorize` (GET /api/v1/oauth/authorize) | IP address | 300 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.device.open` (POST /api/v1/oauth/device) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | HND-06 |
+| `oauth.deviceAuthorization` (POST /api/v1/oauth/device_authorization) | IP address | 60 | 10 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.register` (POST /api/v1/oauth/register) | IP address | 200 | 1 hour | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.requests.decide` (POST /api/v1/oauth/requests/:requestId/decision) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
 | `oauth.requests.get` (GET /api/v1/oauth/requests/:requestId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-06 |
@@ -423,6 +425,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.exports.create` (POST /api/v1/orgs/:orgId/exports) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `orgs.exports.get` (GET /api/v1/orgs/:orgId/exports/:exportId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `orgs.exports.list` (GET /api/v1/orgs/:orgId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `orgs.fileLimit.get` (GET /api/v1/orgs/:orgId/settings/file-limit) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-8 |
+| `orgs.fileLimit.set` (PUT /api/v1/orgs/:orgId/settings/file-limit) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-8 |
 | `orgs.get` (GET /api/v1/orgs/:orgId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.home.get` (GET /api/v1/orgs/:orgId/home) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.create` (POST /api/v1/orgs/:orgId/invitations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -726,6 +730,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sharedChats.saveRules` (PUT /api/v1/orgs/:orgId/shared-chat-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
 | `sharedChats.say` (POST /api/v1/orgs/:orgId/shared-chats/:sharedChatId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
 | `sharedChats.take` (DELETE /api/v1/orgs/:orgId/shared-chats/:sharedChatId/people/:personId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.whom` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/whom) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
 | `skills.library.approve` (POST /api/v1/orgs/:orgId/skills/:skillId/versions/:version/approve) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `skills.library.bundle` (GET /api/v1/orgs/:orgId/skills/:skillId/versions/:version/bundle) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `skills.library.deprecate` (POST /api/v1/orgs/:orgId/skills/:skillId/deprecate) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
@@ -2600,6 +2605,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.rounds.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/rounds) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
 | `studio.rounds.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
 | `studio.rounds.talk` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/rounds/:roundId/talks/:place) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-4 |
+| `studio.rulePapers.addFile` (POST /api/v1/orgs/:orgId/studio/content-rules/papers/:set/files) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.archive` (GET /api/v1/orgs/:orgId/studio/content-rules/papers/:set/archive) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.delete` (DELETE /api/v1/orgs/:orgId/studio/content-rules/papers/:set/files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.file` (GET /api/v1/orgs/:orgId/studio/content-rules/papers/:set/files/:fileId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.page` (GET /api/v1/orgs/:orgId/studio/content-rules/papers/:set) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.setPoints` (PUT /api/v1/orgs/:orgId/studio/content-rules/papers/:set/files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
+| `studio.rulePapers.setState` (PUT /api/v1/orgs/:orgId/studio/content-rules/papers/:set/states/:point) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRD-3 |
 | `studio.runtimes.create` (POST /api/v1/orgs/:orgId/studio/runtimes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.delete` (DELETE /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studio.runtimes.get` (GET /api/v1/orgs/:orgId/studio/runtimes/:runtimeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -2987,6 +2999,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `messageRules.update` | request | 512 KiB | — | 413 `payload_too_large` | CTL-13 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
+| A request body of `oauth.deviceAuthorization` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
@@ -3185,6 +3198,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.registry.setValues` | request | 4 MiB | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.registry.takeValuesFile` | request | 5,657,944 bytes | — | 413 `payload_too_large` | LIB-1 |
 | A request body of `studio.releases.addReport` | request | 15 MiB | — | 413 `payload_too_large` | STU-8 |
+| A request body of `studio.rulePapers.addFile` | request | 50 MiB | — | 413 `payload_too_large` | GRD-3 |
 | A request body of `studio.skills.create` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.skills.write` | request | 16 MiB | — | 413 `payload_too_large` | LIB-2 |
 | A request body of `studio.tests.keepPast` | request | 15 MiB | — | 413 `payload_too_large` | EVL-4 |
@@ -3237,6 +3251,8 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | An app's OAuth sign-in, from its code exchange, refreshes included | sign-in | 90 days (`OAUTH_REFRESH_ABSOLUTE_DAYS`) | — | 400 `invalid_grant`: the app signs in again | HND-06 |
 | An OAuth authorization request waiting for the person | request | 10 min | — | the consent page says the request is gone | HND-06 |
 | An OAuth authorization code | code | 1 min, used once | — | 400 `invalid_grant`; a second use also ends the tokens the first gave | HND-06 |
+| A program that waits for a sign-in with a code | code | 10 min, used once | — | 400 `expired_token`: the program begins again; a second use of the device code also ends the tokens the first gave | CLI-1 |
+| How often a program asks whether its code was allowed | code | every 5 s | — | 400 `slow_down`, and 5 s more between two questions | CLI-1 |
 | Apps signed in as one person (live OAuth grants) | person | 50 | at once | the grant used least recently is revoked (`grant_limit`) | HND-06 |
 | Refused OAuth bearer tokens from one address | IP address | 30 | 1 min | the address's next OAuth bearer requests answer 429 `rate_limited` with `Retry-After` | HND-06 |
 | Organisations a person created and belongs to | person | 10 (`PLATFORM_MAX_ORGS_PER_USER`) | at once | 402 `quota_exceeded` (`details.limit`: `orgs_per_user`) | PLT-04 |
@@ -3261,6 +3277,7 @@ Each organisation's limits come from its plan with its own overrides on top (PLT
 | Repositories whose code index lies on the platform (`code_index.repositories.max`) | organisation | none on `default` | — | 402 `quota_exceeded` (`details.limitKey`: `code_index.repositories.max`): no index for the others, and their page says so; picked ones come first, then the ones that were connected first | PLT-11 |
 | How far past 100 % a monthly limit goes before running workspaces stop (`quota.grace_percent`) | organisation | 10 % on `default` | — | running workspaces stop 10 min after the final notice | PLT-11 |
 | Machines of its threads ([a machine for a thread](workspaces-and-runners.md#a-machine-for-a-thread)), those that wait to be deleted included | workspace | 20 | at once | the one that is over for the longest time is deleted for a new one; when none is over, 409 `conflict` (`too_many_thread_machines`) | MCH-1 |
+| One file that a person puts into a workspace, where the organisation chose no smaller limit (Settings, Workspaces) | file | 1,024 MiB (`PLATFORM_FILE_UPLOAD_MAX_MB`) | — | 413 `payload_too_large` (`details.maxBytes`) | SHW-8 |
 | Repositories of one workspace | workspace | 5 | — | 400 `validation_failed` | PLT-07 |
 | Hosts on the egress allow list | organisation | 200 | — | 400 `validation_failed` | RUN-09 |
 | The value of one secret | secret | 64 KiB | — | 400 `validation_failed` | PLT-09 |
@@ -3404,6 +3421,7 @@ One chat of a workspace, shared with people of the organisation ([share-a-chat.m
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
 | People and groups that a chat is shared with | chat | 50 | — | 422 `limit_reached` | SHW-4 |
+| People and groups that one search shows | request | 20 | — | the panel says that there are more; type more of the name | SHW-4 |
 | Chats that are shared at the same time | workspace | 200 | — | 422 `limit_reached` | SHW-4 |
 | How far away the day may be on which it ends | person or group | 366 days | — | 400 `validation_failed`; without a day it does not end by itself | SHW-4 |
 | Messages and steps in the copy | chat | 10,000 | — | the first ones are left out, and the page says so | SHW-4 |
@@ -3425,7 +3443,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `export` | object | 5 GiB, kept 7 days | — | 413 `payload_too_large` | OPS-07 |
 | One object of class `personal_export` | object | 5 GiB, kept 7 days | — | 413 `payload_too_large` | OPS-07 |
 | One object of class `dev_demo` (development and test only) | object | 1 MiB, kept 1 day | — | 413 `payload_too_large` | PLT-17 |
-| One object of class `workspace_upload` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
+| One object of class `workspace_upload` | object | 1 GiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `workspace_download` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `knowledge` | object | 50 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-02 |
 | One object of class `knowledge_recording` | object | 480 MiB, kept until deleted | — | 413 `payload_too_large` | DRD-14 |
@@ -3444,6 +3462,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 | One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |
 | One object of class `studio_try_file` | object | 20 MiB, kept 30 days | — | 413 `payload_too_large` | FIL-1 |
+| One object of class `studio_rule_paper` | object | 50 MiB, kept until deleted | — | 413 `payload_too_large` | GRD-3 |
 | One object of class `test_data_upload` | object | 50 MiB, kept 1 day | — | 413 `payload_too_large` | OLD-8 |
 | One object of class `test_data` | object | 200 MiB, kept until deleted | — | 413 `payload_too_large` | OLD-8 |
 | One object of class `run_film` | object | 32 MiB, kept until deleted | — | 413 `payload_too_large` | CWK-5 |
@@ -3777,7 +3796,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Folders of new code in `get_code_coverage`; files named for each | call | 50; 10 | — | the ones that wait longest first; `newCode.more` counts the rest | RPO-8 |
 | A file `read_code_file_as_rules` reads; one page of it in words; processes, decisions and rules it lists | call | 5 MiB; 40,000 characters; 300 | — | `too_large`; `next`, a cursor for the next page; `entriesTotal` counts the rest | CIX-8 |
 | Folders or files one `get_code_coverage` call asks the last change of | call | 15 | — | `invalid_input` | RPL-4 |
-| Sources one suggestion or proposed document of an agent names | call | 50 | — | `invalid_input`; nothing is written | TRC-1 |
+| Sources one suggestion or proposed document of an agent names | call | 200 | — | `invalid_input`; nothing is written | TRC-1 |
 | Pieces of code one suggestion or proposed document of an agent names as evidence, and the characters of their lines in all | call | 200; 200,000 | — | `invalid_input`; nothing is written | RUL-1 |
 | Rules one suggestion or proposed document of an agent gives a state, and the reason of one it concluded | call | 200; 300 characters | — | `invalid_input`; nothing is written | RUL-2 |
 | Rules that were not read in the code `read_spec_document` names | answer | 200 | — | the first are named, `total` counts all | RUL-2 |
@@ -4505,6 +4524,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Versions of these content rules that somebody writes at the same time | organisation | 1 | — | 409 `conflict` (`details.reason`: `has_draft`) | SAF-1 |
 | Characters of why a version of them is as it is, and of what the reviewer says | request | 2,000 | — | 400 `validation_failed` | SAF-1 |
 | Lines of a difference between two versions of them | answer | 500 | — | the answer says how many more there are | SAF-1 |
+| Files for an assessor, and their size together | assessment | 1,000 and 1 GiB | — | 422 `limit_reached` (`details.limit`: `studio_rule_papers` or `studio_rule_paper_bytes`) | GRD-3 |
+| Points that such a file shows | file | 1,000 | — | 400 `validation_failed` | GRD-3 |
+| Characters of why a control of a standard stands as somebody says | control | 2,000 | — | 400 `validation_failed` | GRD-3 |
 | Tests of real cases that wait for a person, and the size of one | project; test | 200; 1 MiB | — | Studio does not take it: the Runtime keeps it, says why, and sends it again | QUA-3 |
 | Such tests that were taken over or declined, and are kept | project | 500 | — | the oldest one goes. What was taken over stays in the project | QUA-3 |
 | Test reports whose numbers are kept for the trend, and the tests of one whose outcome is | project; report | 1,000; 10,000 | — | the numbers of the oldest report go, unless a release has it; of a larger report nobody can say which test began to fail | QUA-6 |

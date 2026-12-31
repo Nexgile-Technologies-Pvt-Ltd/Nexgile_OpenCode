@@ -417,7 +417,8 @@ organisation's own changes, and threads and tasks that finished or failed in wor
 ## Settings that are kept in code
 
 A program with an API token can read and write what these pages set ([settings through the API](settings-api.md)), while the switch
-`cloud.settings_api` is on. The audit log names the token of each change.
+`cloud.settings_api` is on. The audit log names the token of each change. With files of Terraform or OpenTofu a plan shows a change before
+it is made ([settings as code](settings-as-code.md)).
 
 ## Knowledge, Connections and Files nobody can read
 

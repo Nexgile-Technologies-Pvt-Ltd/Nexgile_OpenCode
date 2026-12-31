@@ -31,8 +31,8 @@ const LARGE = 10 * MB
 /** `51%`, and of a large one `68 of 96 MB · 40 s more`. */
 export function howFarText({ t, language }: Pick<Texts, 't' | 'language'>, { size, sent, secondsLeft }: Pick<SentFile, 'size' | 'sent' | 'secondsLeft'>): string {
   if (size < LARGE) return new Intl.NumberFormat(language, { style: 'percent' }).format(Math.floor((Math.min(sent, size) / size) * 100) / 100)
-  const mb = (bytes: number): number => Math.floor(bytes / 1e6)
-  return [t('sending.howFar', { sent: mb(sent), size: mb(size) }), secondsLeft !== null && timeLeft(t, secondsLeft)].filter(Boolean).join(' · ')
+  // the size as it stands beside the name, and never more there than there is
+  return [t('sending.howFar', { sent: Math.floor(sent / 1e6), size: Math.round(size / 1e6) }), secondsLeft !== null && timeLeft(t, secondsLeft)].filter(Boolean).join(' · ')
 }
 /** In steps in which nobody sees it jump. */
 const timeLeft = (t: Texts['t'], seconds: number): string => (seconds <= 90 ? t('sending.left.seconds', { count: Math.max(1, Math.ceil(seconds / 5)) * 5 }) : t('sending.left.minutes', { count: Math.ceil(seconds / 60) }))

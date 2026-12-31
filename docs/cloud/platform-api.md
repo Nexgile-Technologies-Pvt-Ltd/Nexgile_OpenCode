@@ -310,6 +310,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (or `_FILE`) | unset | Comma-separated earlier keys, still accepted after a rotation; remove each 90 days after it was replaced, but not while there are [signatures](../specs/signatures.md) sealed with it: a check could not say then whether their record was changed |
 | `PLATFORM_SSE_MAX` | `10000` | Open notification streams one instance holds; past it a new stream answers 503 |
 | `PLATFORM_PUSH_TEST_ORIGIN` | unset; refused in `staging` and `production` | The origin of the made-up push service of the tests ([on-the-phone.md](on-the-phone.md)): a device with an address there is taken as if it were at a browser maker's push service |
+| `PLATFORM_FILE_UPLOAD_MAX_MB` | `1024` | 1–1024; the largest file, in MiB, that a person may put into a workspace. An organisation can choose less in its settings ([files-in-the-browser.md](files-in-the-browser.md#large-files)) |
 | `PLATFORM_EMAIL_MAX_PER_MINUTE` | `600` | Emails the deployment sends a minute at most (1–100000); the rest wait for the next minute. The limit per organisation (1,000 an hour) is fixed ([notifications.md](notifications.md), "Limits") |
 | `PLATFORM_EMAIL_MAX_PER_PERSON_HOUR` | `20` | Emails one person gets in an hour; the rest wait for a digest. Only a developer's stack may have another number (10,000 there, because its browser tests share a few test people) |
 | `SPECS_COLLAB_ALLOWED_ORIGINS` | `PLATFORM_ALLOWED_ORIGINS` | Comma-separated origins the collaboration socket (SPC-02) accepts in `Origin`; any other closes it with 4401 |
@@ -735,7 +736,7 @@ Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{r
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,
-`db_disk_full`, `db_unavailable`, `db_pool_replaced`, `db_plans_anew`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
+`db_disk_full`, `db_unavailable`, `db_pool_replaced`, `db_plans_anew`, `db_plan_anew`, `db_system` (debug), `migrations_newer`, `worker_started`, `worker_stopped`, `job_failed`,
 `job_dead`, `job_lock_lost`, `job_finish_failed`, `worker_poll_failed`, `worker_poll_recovered`, `retention_sweep`,
 `idempotency_cleanup`. Idempotency events: `idempotency_replayed` and `idempotency_taken_over` (route id, principal
 kind and `idempotency_hash`, a short SHA-256 of the key; never the key or a body), `idempotency_overtaken` (an attempt that

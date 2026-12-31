@@ -27,6 +27,8 @@ import { REFUSALS } from '../modules/own-machines/wire/messages.ts'
 import {
   CHAT_ROOM_WHO,
   AUDIT_LOOK_KINDS,
+  RULE_CONTROL_STATES,
+  RULE_EVIDENCE_GRADES,
   CODE_FINDING_SAID_STATES,
   CODE_FINDING_SEVERITIES,
   CODE_SEARCH_SCOPES,
@@ -1037,6 +1039,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ language: z.string().max(12).nullable() }),
     description: 'The language in which the app starts for people of the organisation who chose none was set, or taken back to that of their browser (EVR-5).',
     sample: { language: 'de' },
+  },
+  'org.file_limit_changed': {
+    targetType: ORG,
+    details: z.strictObject({ mb: z.int().min(1).nullable(), was_mb: z.int().min(1).nullable() }),
+    description: 'The largest file that a person may put into a workspace was changed, in MiB; null is what the installation allows (SHW-8).',
+    sample: { mb: 200, was_mb: null },
   },
   // MCH-5: Docker and system packages in the workspaces (src/containers)
   'org.containers_changed': {
@@ -9435,6 +9443,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ sets: z.array(z.string().max(40)).max(20), from: z.iso.date(), to: z.iso.date(), format: z.enum(['pdf', 'csv', 'zip', 'json']), number: Count }),
     description: 'A person, or a program with their token, saved the report about the ready sets of rules for a time, for an auditor. `number`: the version of the content rules that held at its end. `zip`: with the numbers of every day.',
     sample: { sets: ['soc2', 'pci-dss'], from: '2026-11-01', to: '2026-11-30', format: 'zip', number: 9 },
+  },
+  // GRD-3: the papers that an assessor asks for. The reason for a state stands in no row.
+  'studio.rules.state_given': {
+    targetType: 'organization',
+    details: z.strictObject({ set: z.string().max(40), point: z.string().max(40), state: z.enum(RULE_CONTROL_STATES), evidence: z.enum(RULE_EVIDENCE_GRADES).nullable(), before: z.enum(RULE_CONTROL_STATES).nullable() }),
+    description: 'A person said how it stands with a control of a standard, for an assessor. `evidence`: how good the proof is. `before`: the state until then, null when nobody had said one.',
+    sample: { set: 'ism', point: 'ISM-0393', state: 'effective', evidence: 'good', before: null },
+  },
+  'studio.rules.paper_added': {
+    targetType: 'organization',
+    details: z.strictObject({ set: z.string().max(40), file: Uuid, bytes: Count, digest: z.string().max(64).regex(/^[0-9a-f]{64}$/), points: Count }),
+    description: 'A person added a file for an assessor. `digest`: the SHA-256 of its bytes, as it stands in the archive. Its name stands in no row.',
+    sample: { set: 'irap', file: '01934f5e-7a1b-7c3d-8e9f-000000000f01', bytes: 48_213, digest: 'a'.repeat(64), points: 1 },
+  },
+  'studio.rules.paper_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ set: z.string().max(40), file: Uuid, points: Count, before: Count }),
+    description: 'A person said which points a file for an assessor shows: so many now, and so many before.',
+    sample: { set: 'irap', file: '01934f5e-7a1b-7c3d-8e9f-000000000f01', points: 12, before: 1 },
+  },
+  'studio.rules.paper_deleted': {
+    targetType: 'organization',
+    details: z.strictObject({ set: z.string().max(40), file: Uuid, digest: z.string().max(64).regex(/^[0-9a-f]{64}$/) }),
+    description: 'A person deleted a file for an assessor.',
+    sample: { set: 'irap', file: '01934f5e-7a1b-7c3d-8e9f-000000000f01', digest: 'a'.repeat(64) },
+  },
+  'studio.rules.papers_saved': {
+    targetType: 'organization',
+    details: z.strictObject({ set: z.string().max(40), file: Uuid.nullable(), files: Count, states: Count }),
+    description: 'A person, or a program with their token, saved the papers for an assessor: one file, or everything as an archive (`file` is null) with so many files and so many states of controls.',
+    sample: { set: 'irap', file: null, files: 41, states: 96 },
   },
   'studio.signing.key_set': {
     targetType: 'organization',

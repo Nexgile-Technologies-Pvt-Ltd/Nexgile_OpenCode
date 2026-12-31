@@ -54,7 +54,9 @@ test('a table of 3 GB: the page leads from the file that is too large to the lin
   await take(page, '../wages.csv')
   await expect(inset(page, 'Measurements')).toContainText('This file lies outside of the folder from which this area takes files.')
   // the letter may be no larger than a megabyte, and a link gets around nothing
-  await field(page, 'Letter').getByRole('button', { name: 'Hand in a link: Letter' }).click()
+  // the button is gone, and the keyboard is where the person goes on
+  await field(page, 'Letter').getByRole('button', { name: 'Hand in a link: Letter' }).press('Enter')
+  await expect(path(page, 'Letter')).toBeFocused()
   await take(page, 'Hall 2/measurements.csv', 'Letter')
   await expect(field(page, 'Letter').getByRole('listitem')).toContainText('This file has 3.2 GB. At most 1 MB are taken here.')
   await field(page, 'Letter').getByRole('button', { name: 'Take out “measurements.csv”' }).click()
@@ -196,6 +198,7 @@ test('in a conversation, a file comes by its link too', async ({ browser, bench 
   await bench.tell('store', {})
   const { page } = await atWork(bench, context, { area: 'pithead' })
   await page.getByRole('button', { name: 'Hand in a link' }).click()
+  await expect(path(page, 'Files')).toBeFocused()
   await take(page, 'Hall 2/measurements.csv', 'Files')
   await expect(page.getByRole('list', { name: 'Files' }).getByRole('listitem')).toContainText('Stays in Store · Plans')
   await expectAccessible(page)

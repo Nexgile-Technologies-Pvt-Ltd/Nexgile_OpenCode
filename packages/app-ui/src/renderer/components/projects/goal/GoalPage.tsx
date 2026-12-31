@@ -288,7 +288,7 @@ function Values({ file, steps }: { file: GoalFile; steps: GoalSteps }) {
 }
 
 const PrLink = ({ pr }: { pr: NonNullable<GoalPoint['pr']> }) => (
-  <a href={pr.url} target="_blank" rel="noopener noreferrer" className="text-accent underline decoration-1 underline-offset-2">#{pr.number}</a>
+  <a href={pr.url} target="_blank" rel="noopener noreferrer" className="-my-1 inline-flex min-h-6 min-w-6 items-center text-accent underline decoration-1 underline-offset-2">#{pr.number}</a>
 )
 
 // ─── What was tried ─────────────────────────────────────────────────────────

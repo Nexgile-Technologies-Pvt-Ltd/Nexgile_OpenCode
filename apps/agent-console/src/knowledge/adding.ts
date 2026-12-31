@@ -4,6 +4,7 @@
  * answers in one step. A file that nobody can read holds up no other one.
  */
 import { ApiError, type Answer, type Client, DISK_FULL } from '../api/client.ts'
+import { wait } from '../api/follow-stream.ts'
 import { type FileLimits, type FileProblem, FilesOnTheirWay, isOnItsWay } from '../files/sending.ts'
 import type { NamedClass } from '../classes/words.ts'
 import type { Connection } from '../state/connection.ts'
@@ -126,7 +127,7 @@ export class BaseDesk {
   private before: readonly Arrived[]
 
   constructor(options: BaseDeskOptions) {
-    this.options = { storage: () => globalThis.sessionStorage, pause, ...options }
+    this.options = { storage: () => globalThis.sessionStorage, pause: wait, ...options }
     const { client, connection, area, base } = options
     const params = { area, base }
     this.files = new FilesOnTheirWay({
@@ -508,16 +509,4 @@ export function desksOf({ client, connection }: Pick<BaseDeskOptions, 'client' |
     })
   }
   return desks
-}
-
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms)
-    function done(): void {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    signal.addEventListener('abort', done)
-  })
 }

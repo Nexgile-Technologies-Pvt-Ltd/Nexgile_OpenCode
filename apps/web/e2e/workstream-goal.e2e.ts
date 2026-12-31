@@ -351,7 +351,8 @@ test('nothing that an agent does changes the goal: not a command that was allowe
   await expect(planned).toContainText(en('projectGoal.planned.waitsForPerson'), { timeout: 120_000 })
   const read = () => inRunner(goals.workspace.id, `cat "$(find /data -path '*/projects/${slug}/threads/goal.json' | head -1)"`)
   await planned.getByRole('button', { name: title }).click()
-  await expect(page.getByText('Only a person changes the goal.').first()).toBeVisible({ timeout: 90_000 })
+  // Its thread opens beside the page
+  await expect(page.getByText('I am done.').filter({ visible: true })).toBeVisible({ timeout: 90_000 })
   for (const words of ['it was not written', 'it was not moved', 'Read-only file system', 'No file tool changes that']) expect(heard).toContain(words)
   expect((JSON.parse(read()) as GoalFile).goal).toMatchObject({ title: BUILD.title, target: 10, version: 1, state: 'active' })
 })

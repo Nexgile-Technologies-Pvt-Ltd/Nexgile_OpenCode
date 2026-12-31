@@ -11,6 +11,7 @@
     "./transport": "./src/transport/index.ts",
     "./transport/client": "./src/transport/client-entry.ts",
     "./runtime": "./src/runtime/index.ts",
+    "./runtime/shipped-tools": "./src/runtime/shipped-tools.ts",
     "./handlers": "./src/handlers/index.ts",
     "./bootstrap": "./src/bootstrap/index.ts",
     "./bootstrap/engine-endpoint": "./src/bootstrap/engine-endpoint.ts",

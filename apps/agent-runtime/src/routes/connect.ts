@@ -20,6 +20,8 @@ const attempts = new Attempts(
   // without `whose`: begun by a program from before accounts of areas, during an upgrade
   z.object({ state: z.string(), verifier: z.string(), whose: z.enum(['person', 'area']).default('person'), area: z.string(), connection: z.string(), person: z.string(), to: z.string().nullable(), at: z.number() }),
 )
+/** What Microsoft says when only an administrator may agree. Only its number is read: the page shows no words out of an address. https://learn.microsoft.com/entra/identity-platform/reference-error-codes */
+const ADMIN_FIRST = /^AADSTS9009[45]\b/
 /** A page of the console to come back to: a path below this Runtime. */
 export const To = z.object({ to: z.string().optional() })
 export const ConnectionPath = z.object({ area: z.string(), connection: z.string().max(200) })
@@ -127,6 +129,7 @@ export const connectRoutes = [
       const foreign = await access.problemOfAnswer(area, connection, iss)
       if (foreign !== null) return page('wrong', ctx, whose, again, { cookies, reason: foreign })
       if (error !== undefined || code === undefined) {
+        if (ADMIN_FIRST.test(new URL(request.url).searchParams.get('error_description') ?? '')) return page('admin', ctx, whose, again, { cookies })
         const isDown = error === 'temporarily_unavailable' || error === 'server_error'
         const isDenied = error === undefined || error === 'access_denied'
         return page(isDown ? 'down' : isDenied ? 'denied' : 'wrong', ctx, whose, again, { cookies, ...(isDenied ? {} : { reason: `The service sent the browser back with ${/^[a-z_]{1,60}$/.test(error!) ? error : 'an error'}.` }) })

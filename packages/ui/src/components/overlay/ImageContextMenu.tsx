@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactElement } from 'react'
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { usePlatform, type ImageContextAction, type ImageContextSource } from '../../context/PlatformContext'
+import { useTranslation } from 'react-i18next'
 
 /** The same image actions in chat, the composer, and image previews. */
 export function ImageContextMenu({ children, image, onNavigateAway }: {
@@ -8,15 +9,16 @@ export function ImageContextMenu({ children, image, onNavigateAway }: {
   image: ImageContextSource
   onNavigateAway?: () => void
 }) {
+  const { t } = useTranslation()
   const { onImageContextAction, fileManagerName, revealLabel } = usePlatform()
   if (!onImageContextAction) return children
 
   const actions: [ImageContextAction, string][] = [
-    ['open-tab', 'Open image in new tab'],
-    ['add-to-chat', 'Add to chat'],
-    ['copy', 'Copy image'],
-    ['reveal', revealLabel ?? `Open in ${fileManagerName || 'Explorer'}`],
-    ['download', 'Download a copy'],
+    ['open-tab', t('preview.image.openImageInNewTab')],
+    ['add-to-chat', t('preview.image.addToChat')],
+    ['copy', t('preview.image.copyImage')],
+    ['reveal', revealLabel ?? t('preview.image.openIn', { manager: fileManagerName || 'Explorer' })],
+    ['download', t('preview.image.downloadACopy')],
   ]
 
   return (

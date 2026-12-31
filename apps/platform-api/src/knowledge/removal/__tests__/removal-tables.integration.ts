@@ -102,7 +102,7 @@ const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'n
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
-  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
+  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_device_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
@@ -141,6 +141,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what no agent of the organisation may take in or give out: rules and lists of words that a person writes, encrypted, and no knowledge file': `studio_content_rules`,
   'how emails of the organisation look: colours, a logo and HTML that a person writes, and no knowledge file': `studio_mail_designs studio_mail_design_versions studio_mail_fronts`,
   'texts that a person keeps as examples for these rules, encrypted, and no knowledge file': `studio_rule_examples`,
+  'how it stands with the controls of a standard, with the reasons of people, encrypted, and which files show it to an assessor, which are files of their own and no knowledge file': `studio_control_states studio_paper_files`,
   'cases that a person writes or takes over to set the scores of a step right, encrypted, and no knowledge file': `studio_class_cases studio_class_measurements`,
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,
   'whether an answer of a try of a draft was right, with its question and what a person wrote about it, encrypted, and no knowledge file': `studio_answer_marks`,

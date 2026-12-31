@@ -20,8 +20,20 @@ export function notAFeature(name: string): string {
   return `${said}is not one of ${AREA_FEATURES.join(', ')}${isFeature(meant) ? `. Write "${meant}"` : ''}`
 }
 
+type WithFeatures = { id: string; features: readonly AreaFeature[] }
+/**
+ * The areas of the settings by their names. Whatever goes round all areas asks for each of them, so a walk through the list for each question would
+ * take the square of their number. The list of a program stays as it is, and what an area has is read from it each time.
+ */
+const named = new WeakMap<readonly WithFeatures[], ReadonlyMap<string, WithFeatures>>()
+const byName = (areas: readonly WithFeatures[]): ReadonlyMap<string, WithFeatures> => {
+  const known = named.get(areas) ?? new Map(areas.map((area) => [area.id, area]))
+  named.set(areas, known)
+  return known
+}
+
 /** Whether an area has a part. An area that the settings do not name has none. */
-export const hasFeature = ({ areas }: { areas: ReadonlyArray<{ id: string; features: readonly AreaFeature[] }> }, area: string, feature: AreaFeature): boolean => areas.find(({ id }) => id === area)?.features.includes(feature) ?? false
+export const hasFeature = ({ areas }: { areas: readonly WithFeatures[] }, area: string, feature: AreaFeature): boolean => byName(areas).get(area)?.features.includes(feature) ?? false
 
 /** Any of these parts lets an area put several connections under one name of a package (docs/agents/connection-choices.md). */
 export const WITH_CHOICES: readonly AreaFeature[] = ['connections', 'mcp']

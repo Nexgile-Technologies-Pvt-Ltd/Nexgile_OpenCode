@@ -82,14 +82,14 @@ const service = workflow('service', {
   input: {
     contact: text({ title: 'How we reach them', minLength: 1, maxLength: 200 }),
     message: text({ title: 'What they write', minLength: 1, maxLength: 5000 }),
-    talk: optional(text({ title: 'What was said before', maxLength: 100_000 })),
+    talk: text({ title: 'What was said before', maxLength: 100_000 }),
   },
   deadline: '7d',
 }, (w) => {
   w.ask('answer', {
     title: 'Answer them',
     to: role('service'),
-    question: `Somebody on the website wants a person. You reach them here: ${w.input.contact}\n\n${w.input.message}\n`,
+    question: `Somebody on the website wants a person. You reach them here: ${w.input.contact}\n\n${w.input.message}\n\nWhat was said before:\n\n${w.input.talk}\n`,
     form: [{ id: 'what', label: 'What did you do?', kind: 'choice', required: true, options: [{ value: 'answered', label: 'I have answered' }, { value: 'spam', label: 'It was no real question' }] }],
     deadline: '2d',
     standIn: HEAD,

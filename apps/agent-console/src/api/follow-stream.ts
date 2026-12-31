@@ -115,8 +115,10 @@ export function follow<Event extends Numbered>(source: Source<Event>, after: num
   return () => closing.abort()
 }
 
-const wait = (ms: number, signal: AbortSignal): Promise<void> =>
+/** So long, or until `signal` ends it. It never rejects. */
+export const wait = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {
+    if (signal.aborted) return resolve()
     const end = (): void => {
       clearTimeout(timer)
       signal.removeEventListener('abort', end)

@@ -118,8 +118,8 @@ export function useOpenWork(): (item: WorkItem, showsChanges?: boolean) => Promi
       setTabs(before => ({ ...before, [slug]: 'chat' }))
       void api.threads.markRead(workspace.id, slug, [id]).catch(() => {})
       navigate(routes.view.projects(slug))
-    } catch {
-      toast.error(t('allWork.notOpened'))
+    } catch (error) {
+      toast.error(t('allWork.notOpened'), { description: error instanceof Error ? error.message : undefined })
     }
   }, [workspaces, activeWorkspaceId, onSelectWorkspace, onRefreshWorkspaces, setPanes, setTabs, t])
 }

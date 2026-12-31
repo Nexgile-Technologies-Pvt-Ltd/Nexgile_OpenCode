@@ -161,4 +161,6 @@ export interface DbObserver {
   onPoolReplaced?(pool: 'app' | 'system' | 'ping' | 'listen', why: WhyReplaced): void
   /** A statement with a kept plan took far too long, so for a while the statements of Specs are planned anew (kept-plans.ts). */
   onPlansAnew?(name: string, durationMs: number): void
+  /** One statement was late with its kept plan and is much faster when it is planned for its values, so that is what it gets from here on. */
+  onPlanAnew?(name: string, keptMs: number, anewMs: number): void
 }

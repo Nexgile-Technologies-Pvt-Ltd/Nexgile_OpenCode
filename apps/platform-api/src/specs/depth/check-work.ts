@@ -26,7 +26,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { besideOf } from './check-beside.ts'
 import { checkDepth, type DepthPorts, type DepthWork, type PageNow } from './check-course.ts'
 import type { DepthCheckEnv } from './check-env.ts'
-import { decidedOn, readPage, writePage } from './check-pages.ts'
+import { concludeOnPage, decidedOn, readPage, writePage } from './check-pages.ts'
 import { askInDocument } from './check-queue.ts'
 import { sourcesToRead, type Cited, type SourcesRead } from './check-sources.ts'
 import {
@@ -241,6 +241,11 @@ function portsOf(env: DepthCheckEnv, job: CheckJob, round: Round, turns: JobTurn
         await keepRequirements(tx, now, page, some.map((r) => ({ ...r, course: withPeople(r.course) })), new Date(env.now()))
         await changeCheck(tx, now, { counts: countsOf(await requirementsOf(tx, now.id), now.pages.length, now.counts.added) })
       }),
+    async conclude(key, criteria) {
+      const now = await inOrg('at_work', (tx) => atWork(tx, job))
+      const page = pageOf(now, key)
+      if (page) await concludeOnPage(env, { orgId, userId, check: now, page }, criteria)
+    },
     async othersNotes() {
       for (;;) {
         const turn = await inOrg('turn_to_read', async (tx) => turnToRead(tx, await atWork(tx, job), sources.sha, new Date(env.now())))

@@ -77,7 +77,7 @@ The check asks for a proof when the [business map](business-map.md) marks a fiel
 
 ### Handing over to a person
 
-`hand_over` names a workflow of the package. Somebody who wants a person writes a message and says how to reach them, and one case of this workflow begins. What the case does is up to the workflow: ask somebody of the help desk, write into a channel of the company, or book something after an approval. `contact`, `message` and `talk` are fields of its input, all of them free texts. With `talk` the case also gets what was said before.
+`hand_over` names a workflow of the package. Somebody who wants a person writes a message and says how to reach them, and one case of this workflow begins. What the case does is up to the workflow: ask somebody of the help desk, write into a channel of the company, or book something after an approval. `contact`, `message` and `talk` are fields of its input, all of them free texts. With `talk` the case also gets what was said before, "Nothing." when `required` names the field and nobody has said a word yet. Whoever answers a step of the kind `ask` reads only its `question`, so write `${input.talk}` into it, or they begin with a customer who has to tell everything once more.
 
 ## Opening one
 
@@ -219,12 +219,13 @@ Measured with the smallest size of the [guide to sizes](sizing.md): one program,
 | Messages, all with a whole answer | 400 in two minutes | 256 in 45 seconds | 500 |
 
 - **About six answers in a second are what one processor gives.** With 100 visitors who all write as fast as they may, the first word came after 8 seconds. Nothing was lost or refused. PostgreSQL took nearly half of the processor, so [give it one of its own](sizing.md) first.
+- **The budget of the day is a limit of its own.** While an answer is written, the most that it may cost (`budget` of the agent) is set aside. With 10 dollars in a day and at most 0.10 dollars for an answer, 100 are written at the same time; with 2 dollars for an answer it is 5. Whoever writes in that moment reads that many people write and that they should send it once more.
 - **Employees feel it too.** Visitors use the same program as the talks and cases of everybody else. `forAll` limits what visitors take of it in a day. When you expect many hundred at the same time, give them a Runtime of their own.
 - **Measure your own machine** with `bun run scripts/measure-visitors.ts` in `apps/agent-runtime`. What it needs stands at its beginning.
 
 ## What the check refuses
 
-[Agents that people talk with](checks.md#agents-that-people-talk-with) lists every code with an example. In short: `PUBLIC_FOR_OTHERS`, `PUBLIC_HAS_MORE`, `PUBLIC_TOOL`, `PUBLIC_WITHOUT_PROOF`, `PUBLIC_PROOF`, `PUBLIC_HAND_OVER` and `VISITOR_DECIDES` are errors, `PUBLIC_MAYBE_PERSONAL` and `PUBLIC_WORDS_MISSING` are warnings.
+[Agents that people talk with](checks.md#agents-that-people-talk-with) lists every code with an example. In short: `PUBLIC_FOR_OTHERS`, `PUBLIC_HAS_MORE`, `PUBLIC_TOOL`, `PUBLIC_WITHOUT_PROOF`, `PUBLIC_PROOF`, `PUBLIC_HAND_OVER` and `VISITOR_DECIDES` are errors, `PUBLIC_MAYBE_PERSONAL`, `PUBLIC_TALK_NOT_SHOWN` and `PUBLIC_WORDS_MISSING` are warnings.
 
 ## In code
 

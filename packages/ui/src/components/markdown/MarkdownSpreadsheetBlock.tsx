@@ -169,14 +169,14 @@ export function MarkdownSpreadsheetBlock({ code, className }: MarkdownSpreadshee
               rows: Array.isArray(raw.rows) ? raw.rows : [],
             })
           } else {
-            setFileError('File does not contain valid spreadsheet data')
+            setFileError(t('markdownBlocks.fileDoesNotContainValidSpreadsheet'))
           }
         } catch {
-          setFileError('Failed to parse data file as JSON')
+          setFileError(t('markdownBlocks.failedToParseDataFileAs'))
         }
       })
       .catch((err) => {
-        setFileError(err instanceof Error ? err.message : 'Failed to read data file')
+        setFileError(err instanceof Error ? err.message : t('markdownBlocks.failedToReadDataFile'))
       })
       .finally(() => setFileLoading(false))
   }, [spec?.src, onReadFile])

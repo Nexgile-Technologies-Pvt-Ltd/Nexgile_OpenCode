@@ -142,6 +142,7 @@ actions:
     docs: https://docs.stripe.com/api/customers/update
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [customer_write, customer_read]
     input:
@@ -176,6 +177,7 @@ actions:
     docs: https://docs.stripe.com/api/customers/delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [customer_write, customer_read]
     input: *one_customer
@@ -263,6 +265,7 @@ actions:
     docs: https://docs.stripe.com/api/charges/update
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [charge_write, charge_read]
     input:
@@ -343,6 +346,7 @@ actions:
     docs: https://docs.stripe.com/api/refunds/create
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: key
     right: [charge_write, charge_read]
     input:
@@ -379,6 +383,7 @@ actions:
     docs: https://docs.stripe.com/api/refunds/cancel
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: [charge_write, charge_read]
     input: { type: object, properties: { refund: *in_refund }, required: [refund] }

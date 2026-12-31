@@ -754,7 +754,7 @@ setTurnTimeLimit(cfg.maxTurnMinutes * 60_000)
 logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.env.NEXGILE_RUNNER_MAX_TURN_MINUTES ? 'NEXGILE_RUNNER_MAX_TURN_MINUTES' : 'default' })
 // WEB-14: files larger than one message, through object storage and the internal API (none without the platform)
 const fileTransfers = platformApi && session
-  ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, backoffMs: 500 * cfg.timeScale })
+  ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, room: () => disk.room(), recordsDir: join(cfg.configDir, 'file-imports'), backoffMs: 500 * cfg.timeScale })
   : null
 // CLI-5: chats that people move here from their computers, and their folders that belong to no connected repository. They come to the workspace, never to the machine of a thread
 const movedFolders = new MovedFolders(cfg.configDir)
@@ -975,6 +975,8 @@ try {
   engineWorkspaceId = engineWorkspace.id
   logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
   github?.attachEngine(githubHostHooks)
+  // SHW-8: what an upload left half done when the runner stopped
+  void fileTransfers?.settle(engineWorkspace.id).catch(error => logEvent('runner.file_transfers_settle_failed', { reason: (error as Error).name }, 'warn'))
   // RUN-12: runner_threads{state}, read from the projects' threads.json at each export (never starts the threads service)
   if (metrics) {
     const [{ readThreadsIndex, threadState }, { loadWorkspaceProjects }] = await Promise.all([import('@nexgile/shared/threads'), import('@nexgile/shared/projects')])

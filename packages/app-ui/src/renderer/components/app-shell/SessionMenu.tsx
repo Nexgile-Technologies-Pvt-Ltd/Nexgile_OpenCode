@@ -37,10 +37,12 @@ import {
   Brain,
   GitBranchPlus,
   FolderPlus,
+  UserPlus,
 } from 'lucide-react'
 import { useSetAtom } from 'jotai'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { useCanShareChat, useOpenChatShare } from '@/hooks/useChatShare'
 import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { continueChatAsProjectRequestAtom, moveChatToThreadRequestAtom } from '@/atoms/project-page'
 import { useMenuComponents } from '@/components/ui/menu-context'
@@ -128,6 +130,8 @@ export function SessionMenu({
   const openToCloud = useOpenChatToCloud()
   const toComputer = useAskedToComputer(item)
   const askToComputer = useAskToComputer()
+  const canShare = useCanShareChat(item)
+  const openShare = useOpenChatShare()
 
   // Get menu components from context (works with both DropdownMenu and ContextMenu)
   const { MenuItem, Separator, Sub, SubTrigger, SubContent } = useMenuComponents()
@@ -154,6 +158,14 @@ export function SessionMenu({
         <MenuItem onClick={() => askToComputer(toComputer)} data-testid="session-menu-to-computer">
           <ArrowDownToLine className="h-3.5 w-3.5" />
           <span className="flex-1">{t('chat.toComputer.title')}</span>
+        </MenuItem>
+      )}
+
+      {/* With people of the organisation, to read or to write (SHW-4): a cloud workspace only */}
+      {canShare && (
+        <MenuItem onClick={() => openShare(sessionId)} data-testid="session-menu-share">
+          <UserPlus className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('chat.share.title')}</span>
         </MenuItem>
       )}
 

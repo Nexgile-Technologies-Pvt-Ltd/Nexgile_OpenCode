@@ -64,13 +64,15 @@ export interface SharedAppHostExtras {
   sourceSignIns?: AppHost['sourceSignIns']
   /** WIS-4: the databases that its chats ask (`cloud/data/host-databases.tsx`). */
   databases?: AppHost['databases']
+  /** SHW-4: sharing one of its chats (`cloud/shared/host-chat-shares.tsx`). */
+  chatShares?: AppHost['chatShares']
   /** CTL-6: the rules that hold in it, and what makes them so (`rule-sets/host-rules.tsx`). */
   rules?: AppHost['rules']
   /** CLI-8: the way to the list of all work (`cloud/all-work/waiting.ts`). */
   allWork?: AppHost['allWork']
 }
 
-export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
+export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uploads'>, extras: SharedAppHostExtras = {}): AppHost {
   const endpointHosts = extras.devEndpointHosts ?? devEndpointHosts()
   return {
     api: host.api,
@@ -96,8 +98,10 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.publishing ? { publishing: extras.publishing } : {}),
     ...(extras.computer ? { computer: extras.computer } : {}),
     ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
+    ...(host.uploads ? { fileUploads: host.uploads } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     ...(extras.databases ? { databases: extras.databases } : {}),
+    ...(extras.chatShares ? { chatShares: extras.chatShares } : {}),
     ...(extras.rules ? { rules: extras.rules } : {}),
     ...(extras.allWork ? { allWork: extras.allWork } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)

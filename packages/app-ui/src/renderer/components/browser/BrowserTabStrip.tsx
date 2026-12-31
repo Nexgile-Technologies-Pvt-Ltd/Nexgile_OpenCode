@@ -33,6 +33,7 @@ import { BrowserTabBadge } from './BrowserTabBadge'
 import type { BrowserInstanceInfo } from '../../../shared/types'
 import { getHostname } from './utils'
 import { navigate, routes } from '@/lib/navigate'
+import { useTranslation } from 'react-i18next'
 
 const DEFAULT_MAX_VISIBLE_BADGES = 3
 
@@ -47,6 +48,7 @@ export function BrowserTabStrip({
   instancesOverride,
   maxVisibleBadges = DEFAULT_MAX_VISIBLE_BADGES,
 }: BrowserTabStripProps) {
+  const { t } = useTranslation()
   // Filter the badge strip to the workspace currently in focus.
   const { activeWorkspaceId } = useAppShellContext()
   const allInstances = useAtomValue(browserInstancesAtom)
@@ -220,8 +222,8 @@ export function BrowserTabStrip({
     const targetSessionId = instance.boundSessionId ?? instance.ownerSessionId
     const canOpenSession = !!targetSessionId
     const openSessionLabel = instance.agentControlActive
-      ? 'Open Session Using this Window'
-      : 'Open Session Which Used this Window'
+      ? t('browser.tab.openSessionUsingThisWindow')
+      : t('browser.tab.openSessionWhichUsedThisWindow')
 
     return (
       <>
@@ -230,7 +232,7 @@ export function BrowserTabStrip({
           onSelect={() => focusBrowserWindow(instance)}
         >
           <Monitor className="h-3.5 w-3.5" />
-          Show Browser Window
+          {t('browser.tab.showBrowserWindow')}
         </StyledDropdownMenuItem>
 
         <StyledDropdownMenuItem
@@ -249,7 +251,7 @@ export function BrowserTabStrip({
           onSelect={() => terminateBrowserWindow(instance)}
         >
           <XCircle className="h-3.5 w-3.5" />
-          Terminate Browser
+          {t('browser.tab.terminateBrowser')}
         </StyledDropdownMenuItem>
       </>
     )
@@ -290,7 +292,7 @@ export function BrowserTabStrip({
           <StyledDropdownMenuContent align="end" minWidth="min-w-64">
             {overflow.map((instance) => {
               const hostname = getHostname(instance.url)
-              const displayLabel = instance.title.trim() || hostname || 'Local File'
+              const displayLabel = instance.title.trim() || hostname || t('browser.tab.localFile')
               return (
                 <DropdownMenuSub key={instance.id}>
                   <StyledDropdownMenuSubTrigger>

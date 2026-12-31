@@ -216,6 +216,43 @@ describe('plans', () => {
       await db.close()
     }
   }, 30_000)
+
+  test('one statement that is late with its kept plan is planned for its values from its next run on, when that helps, and the others of its transaction are not', async () => {
+    const said: Array<[string, number, number]> = []
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1, observer: { onPlanAnew: (name, kept, anew) => said.push([name, kept, anew]) } })
+    try {
+      const mode = (tx: Tx) => tx.named('test.mode')<{ mode: string }>`select current_setting('plan_cache_mode') as mode`.then(([row]) => row!.mode)
+      // late unless it is planned for its values, as the real ones are
+      const helped = (tx: Tx) => tx.named('test.helped')<{ mode: string }>`select current_setting('plan_cache_mode') as mode from pg_sleep(case current_setting('plan_cache_mode') when 'force_custom_plan' then 0 else 0.2 end)`.then(([row]) => row!.mode)
+      const busy = (tx: Tx) => tx.named('test.busy')<{ mode: string }>`select current_setting('plan_cache_mode') as mode from pg_sleep(0.2)`.then(([row]) => row!.mode)
+      const inTx = <T>(fn: (tx: Tx) => Promise<T>, name = 'route.specs.pages.read') => db.withOrg(ORG_A.id, fn, { name })
+      const [KEPT, ANEW] = ['force_generic_plan', 'force_custom_plan']
+      // all at once: what waited for the late one was not late itself. The first run on a connection does not count, two late ones do
+      for (let i = 0; i < 3; i++) expect(await inTx((tx) => Promise.all([mode(tx), helped(tx), mode(tx)]))).toEqual([KEPT, KEPT, KEPT])
+      expect(said).toEqual([])
+      expect(await inTx((tx) => Promise.all([mode(tx), helped(tx), mode(tx), helped(tx), mode(tx)]))).toEqual([KEPT, ANEW, KEPT, ANEW, KEPT])
+      expect(said).toEqual([['test.helped', expect.any(Number), expect.any(Number)]])
+      expect(said[0]![1]).toBeGreaterThanOrEqual(190)
+      expect(said[0]![2]).toBeLessThan(100)
+      // in every transaction of Specs, one after the other too; where PostgreSQL chooses itself nothing is set
+      expect(await inTx(async (tx) => [await helped(tx), await mode(tx)], 'authz.specs.pages.read')).toEqual([ANEW, KEPT])
+      expect(await inTx(async (tx) => [await helped(tx), await mode(tx)], 'route.orgs.audit.list')).toEqual(['auto', 'auto'])
+      // a transaction that chose plans for its values has them after it too
+      expect(await inTx(async (tx) => (await tx.sql`select set_config('plan_cache_mode', 'force_custom_plan', true)`, [await helped(tx), await mode(tx)]))).toEqual([ANEW, ANEW])
+
+      // one that takes its time with any plan is tried once, and left in peace
+      expect(await inTx(async (tx) => [await busy(tx), await busy(tx), await busy(tx), await busy(tx), await busy(tx), await mode(tx)])).toEqual([KEPT, KEPT, KEPT, ANEW, KEPT, KEPT])
+      expect(said).toHaveLength(1)
+
+      // one that fails says nothing about its plan, and its transaction is over as before
+      const fails = (tx: Tx) => tx.named('test.fails')`select 1 / (length(pg_sleep(0.2)::text) * 0)`
+      for (let i = 0; i < 4; i++) await expect(inTx(fails)).rejects.toThrow()
+      expect(await inTx(mode)).toBe(KEPT)
+      expect(said).toHaveLength(1)
+    } finally {
+      await db.close()
+    }
+  }, 30_000)
 })
 
 describe('outage', () => {

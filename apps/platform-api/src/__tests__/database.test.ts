@@ -86,6 +86,12 @@ describe('db observer', () => {
     createDbObserver(createDbMetrics(new MetricsRegistry()), logger).onPlansAnew!('specs.rule_certainty.checkable', 12_433.4)
     expect(entries()).toEqual([expect.objectContaining({ level: 'warn', event: 'db_plans_anew', query: 'specs.rule_certainty.checkable', duration_ms: 12_433 })])
   })
+
+  test('that one statement gets a plan for its values from here on is said with its name and both times', () => {
+    const { logger, entries } = createCapturingLogger()
+    createDbObserver(createDbMetrics(new MetricsRegistry()), logger).onPlanAnew!('specs.home.stage_requirements', 1_748.6, 36.2)
+    expect(entries()).toEqual([expect.objectContaining({ level: 'info', event: 'db_plan_anew', query: 'specs.home.stage_requirements', kept_ms: 1_749, anew_ms: 36 })])
+  })
 })
 
 describe('database errors in requests', () => {

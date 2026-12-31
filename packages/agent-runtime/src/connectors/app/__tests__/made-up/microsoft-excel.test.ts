@@ -83,7 +83,7 @@ describe('adding rows', () => {
       row('0042', [{ column: 'amount', number: '1234.50' }, { column: 'C', date: '2027-03-30' }, { column: 'Paid', yesNo: false }]),
       row('4713', [{ column: 'Due', moment: '2027-03-30T14:30:00Z' }]),
     ] })
-    expect([added.output, added.notes]).toEqual([{ rows: 2, table: 'Payments', sheet: 'Sheet1' }, []])
+    expect([added.output, added.notes]).toEqual([{ rows: 2, table: 'Payments', sheet: 'Sheet1', added: [{ row: 3, state: expect.any(String) }, { row: 4, state: expect.any(String) }] }, []])
     // the table over there showed its days as numbers, and ours are days all the same
     expect(await rowsOf()).toEqual(['1: Invoice | Amount | Due | Paid', '2: 4711 | 120 | 46000 | true', '3: 0042 | 1234.5 | 2027-03-30 | false', '4: 4713 |  | 2027-03-30T16:30:00'])
     expect(await raw()).toEqual([HEAD, ['4711', 120, 46_000, true], ['0042', 1234.5, 46_476, false], ['4713', '', 46_476.6875, '']])
@@ -136,10 +136,11 @@ describe('adding rows', () => {
   test('goes above a row of sums, and into a table without a head', async () => {
     const table = (more: JsonObject) => answers({
       '/workbook/tables': { value: [{ name: 'Payments', ...more }] }, '/tables/Payments/range': { address: 'Sheet1!B3:C6' }, '/tables/Payments/columns': { value: [{ name: 'Column1' }, { name: 'Column2' }] },
-      '/tables/Payments/rows': {}, ...Object.fromEntries(['B3:C3', 'B3:C4', 'B4:C5', 'B5:C6', 'B4:C4', 'B4:C6'].map((area) => [`/range(address='${area}')`, { formulas: [['x', 1]], values: [['x', 1]], numberFormat: [['General', 'General']] }])),
+      '/tables/Payments/rows': {}, ...Object.fromEntries(['B3:C3', 'B3:C4', 'B4:C5', 'B5:C6', 'B4:C4', 'B4:C6', 'B5:C5', 'B6:C6'].map((area) => [`/range(address='${area}')`, { formulas: [['x', 1]], values: [['x', 1]], numberFormat: [['General', 'General']], valueTypes: [['String', 'Double']] }])),
     })
     table({ showHeaders: true, showTotals: true })
-    await w.done('add-rows', { file: 'List.xlsx', rows: [cells({ column: 'C', number: '1' })] })
+    // the last row above the sums is the new one, and its place is what takes it away again
+    expect((await w.done('add-rows', { file: 'List.xlsx', rows: [cells({ column: 'C', number: '1' })] })).output).toMatchObject({ added: [{ row: 5 }] })
     expect(w.asked.some((one) => decodeURIComponent(one).endsWith("range(address='B4:C5')"))).toBeTrue()
     table({ showHeaders: false, showTotals: false })
     w.asked.length = 0
@@ -159,7 +160,7 @@ describe('once', () => {
   const added = ['4712 |  | 2027-03-30', '4712 |  | 2027-03-30', '4713 | 0.1']
   test('after a broken line, wherever it broke, also when two rows are the same', async () => {
     const runs = await w.broken('add-rows', async () => { await book({ Payments: [HEAD, ['4711', 1]] } as never); return input }, async (output, where) => {
-      expect([where, (await rowsOf({ fromRow: 3 })).map((one) => one.slice(3)), output]).toEqual([where, added, { rows: 3, table: 'Payments', sheet: 'Sheet1' }])
+      expect([where, (await rowsOf({ fromRow: 3 })).map((one) => one.slice(3)), output]).toEqual([where, added, { rows: 3, table: 'Payments', sheet: 'Sheet1', added: [3, 4, 5].map((at) => ({ row: at, state: expect.any(String) })) }])
     })
     expect(runs).toBeGreaterThanOrEqual(14)
   }, 60_000)

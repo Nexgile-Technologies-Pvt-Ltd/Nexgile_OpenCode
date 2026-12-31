@@ -98,7 +98,7 @@ describe('the Dockerfile of each image', () => {
     const folders = [...new Set(programs.flatMap((p) => [p, ...workspaceFoldersLoadedBy(p)]))]
     expect(importsLeftOut(folders, ignore)).toEqual([])
     const isOut = leftOutBy(ignore)
-    expect(['apps/platform-api/src/studio/tests/routes.ts', 'apps/platform-api/src/http/__tests__/app.test.ts', 'apps/platform-api/src/config.test.ts', 'apps/platform-api/test/helpers/db.ts', 'infra/tests/image-rules.test.ts', 'docs/agents/runtime.md', 'docs/agents/expressions.md', 'node_modules/x/index.js'].map(isOut)).toEqual([false, true, true, true, true, true, false, true])
+    expect(['apps/platform-api/src/studio/tests/routes.ts', 'apps/platform-api/src/http/__tests__/app.test.ts', 'apps/platform-api/src/config.test.ts', 'apps/platform-api/test/helpers/db.ts', 'infra/tests/image-rules.test.ts', 'docs/agents/runtime.md', 'docs/agents/expressions.md', 'node_modules/x/index.js', 'CLAUDE.md', 'packages/shared/CLAUDE.md'].map(isOut)).toEqual([false, true, true, true, true, true, false, true, true, true])
     // What broke the image on main: Studio keeps its saved tests in a folder called tests, and the service stopped at its first import.
     expect(importsLeftOut(['apps/platform-api'], ignore.replace('!**/src/**/tests/\n', ''))).toContain('apps/platform-api/src/handlers.ts imports apps/platform-api/src/studio/tests/routes.ts, which .dockerignore leaves out')
     // It reads the sources of every package that a program loads: 7 seconds on GitHub's machine, right after the images were built.

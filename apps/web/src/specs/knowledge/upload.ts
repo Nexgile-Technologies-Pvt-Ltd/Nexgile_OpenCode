@@ -1,6 +1,6 @@
 /** What a file is before it is added to a place of knowledge, and why one cannot be. How files are sent is in `adding/line.ts`. */
 import type { PlatformClient } from '@nexgile/platform-client'
-import type { PutOptions, UploadFile } from '../../host/files/large-files'
+import type { PutOptions, UploadFile } from '../../host/files/signed-request'
 
 /** Why a picked file is refused before anything is sent. */
 export type KnowledgePickReason = 'type' | 'empty' | 'name' | 'count' | 'imageSize'

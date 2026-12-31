@@ -17,6 +17,7 @@ import type { PermissionMode } from '../../../shared/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import { AUTOMATIONS_LOAD_ISSUES_KEY, type AutomationLoadIssue } from '@nexgile/shared/protocol'
 import { DEFAULT_WEBHOOK_METHOD } from './constants'
+import i18n from 'i18next'
 
 // ============================================================================
 // Automation System Types (mirrored from packages/shared/src/automations/types.ts)
@@ -323,51 +324,52 @@ export interface TestResult {
 // Human-Friendly Display Names
 // ============================================================================
 
-/** Maps internal event names to user-friendly labels */
+/** Maps internal event names to the keys of user-friendly labels */
 export const EVENT_DISPLAY_NAMES: Record<AutomationTrigger, string> = {
   // App events
-  LabelAdd:             'Label Added',
-  LabelRemove:          'Label Removed',
-  LabelConfigChange:    'Label Settings Changed',
-  PermissionModeChange: 'Permission Changed',
-  FlagChange:           'Flag Changed',
-  TodoStateChange:      'Task Updated',
-  SessionStatusChange:  'Status Changed',
-  SchedulerTick:        'Scheduled',
+  LabelAdd:             'automations.event.LabelAdd',
+  LabelRemove:          'automations.event.LabelRemove',
+  LabelConfigChange:    'automations.event.LabelConfigChange',
+  PermissionModeChange: 'automations.event.PermissionModeChange',
+  FlagChange:           'automations.event.FlagChange',
+  TodoStateChange:      'automations.event.TodoStateChange',
+  SessionStatusChange:  'automations.event.SessionStatusChange',
+  SchedulerTick:        'automations.event.SchedulerTick',
 
   // Agent events
-  PreToolUse:           'Before Tool Runs',
-  PostToolUse:          'After Tool Runs',
-  PostToolUseFailure:   'When Tool Fails',
-  Notification:         'Notification',
-  UserPromptSubmit:     'Message Sent',
-  SessionStart:         'Session Started',
-  SessionEnd:           'Session Ended',
-  Stop:                 'Agent Stopped',
-  SubagentStart:        'Sub-agent Started',
-  SubagentStop:         'Sub-agent Stopped',
-  PreCompact:           'Before Memory Cleanup',
-  PermissionRequest:    'Permission Requested',
-  Setup:                'Initial Setup',
+  PreToolUse:           'automations.event.PreToolUse',
+  PostToolUse:          'automations.event.PostToolUse',
+  PostToolUseFailure:   'automations.event.PostToolUseFailure',
+  Notification:         'automations.event.Notification',
+  UserPromptSubmit:     'automations.event.UserPromptSubmit',
+  SessionStart:         'automations.event.SessionStart',
+  SessionEnd:           'automations.event.SessionEnd',
+  Stop:                 'automations.event.Stop',
+  SubagentStart:        'automations.event.SubagentStart',
+  SubagentStop:         'automations.event.SubagentStop',
+  PreCompact:           'automations.event.PreCompact',
+  PermissionRequest:    'automations.event.PermissionRequest',
+  Setup:                'automations.event.Setup',
 }
 
 export function getEventDisplayName(event: AutomationTrigger): string {
-  return EVENT_DISPLAY_NAMES[event] ?? event
+  const key = EVENT_DISPLAY_NAMES[event]
+  return key ? i18n.t(key) : event
 }
 
-/** Maps permission mode values to user-friendly labels */
+/** Maps permission mode values to the keys of user-friendly labels */
 export const PERMISSION_DISPLAY_NAMES: Record<PermissionMode, string> = {
-  'safe':      'Plan',
-  'ask':       'Manual',
-  'accept-edits': 'Edit automatically',
+  'safe':      'mode.explore',
+  'ask':       'mode.askToEdit',
+  'accept-edits': 'mode.acceptEdits',
   // Runs unattended: what its reviewer flags is blocked, not asked
-  'guarded':   'Auto',
-  'allow-all': 'Bypass permissions',
+  'guarded':   'mode.guarded',
+  'allow-all': 'mode.execute',
 }
 
 export function getPermissionDisplayName(mode?: PermissionMode): string {
-  if (!mode) return 'Plan'
-  return PERMISSION_DISPLAY_NAMES[mode] ?? mode
+  const key = PERMISSION_DISPLAY_NAMES[mode ?? 'safe']
+  return key ? i18n.t(key) : mode!
 }
 
 // ============================================================================
@@ -443,12 +445,12 @@ function deriveAutomationName(event: string, matcher: AutomationsConfigMatcher):
   if (!isKnownAction(firstAction)) return getEventDisplayName(event as AutomationTrigger)
 
   if (firstAction.type === 'webhook') {
-    const label = `Webhook ${firstAction.method ?? DEFAULT_WEBHOOK_METHOD} ${firstAction.url}`
+    const label = i18n.t('automations.events.webhook', { DEFAULT_WEBHOOK_METHOD: firstAction.method ?? DEFAULT_WEBHOOK_METHOD, url: firstAction.url })
     return label.length > 40 ? label.slice(0, 40) + '...' : label
   }
 
   if (firstAction.type === 'script') {
-    const label = `Script ${firstAction.script}`
+    const label = i18n.t('automations.events.script', { script: firstAction.script })
     return label.length > 40 ? label.slice(0, 40) + '...' : label
   }
 
@@ -466,7 +468,7 @@ function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatche
     // Once: its own time, never the cron's next yearly match
     const tz = matcher.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
     const formatted = new Date(matcher.runAt).toLocaleString(shownLocale('en-US'), { dateStyle: 'medium', timeStyle: 'short', timeZone: tz })
-    return `Once: ${formatted}`
+    return i18n.t('automations.events.once', { formatted })
   }
   if (matcher.cron) {
     // Turned off, it runs at no time: its rhythm instead of a "Next run" that never comes
@@ -482,15 +484,15 @@ function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatche
         minute: '2-digit',
         timeZone: tz,
       })
-      return `Next run: ${formatted} (${tzCity})`
+      return i18n.t('automations.events.nextRun', { formatted, tzCity })
     }
     const tz = matcher.timezone ? ` (${matcher.timezone})` : ''
-    return `Cron: ${matcher.cron}${tz}`
+    return i18n.t('automations.events.cron', { cron: matcher.cron, tz })
   }
   if (matcher.matcher) {
-    return `Matches: ${matcher.matcher}`
+    return i18n.t('automations.events.matches', { matcher: matcher.matcher })
   }
-  return `On ${getEventDisplayName(event as AutomationTrigger)}`
+  return i18n.t('automations.events.on', { AutomationTrigger: getEventDisplayName(event as AutomationTrigger) })
 }
 
 /** Key that ties a load issue to the row it describes: raw event name + index in that event's list. */

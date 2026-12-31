@@ -295,7 +295,8 @@ test(`${KILLS} kills while files come and are read: nothing is lost, and every r
       }
       await until(`${name} is ready`, async () => (await again(shop, 'GET', `${AREA}/files/${id}`)).body.state === 'ready', 90_000)
       const { status, body } = await again(shop, 'POST', `${AREA}/workflows/take-in/runs`, { input: { order: crypto.randomUUID(), paper: id } }, crypto.randomUUID())
-      expect([status, body.error]).toEqual([201, undefined])
+      // 200: the run had begun, and the answer went down with the program
+      expect([status === 200 ? 201 : status, body.error]).toEqual([201, undefined])
       runs.push({ run: body.runId, name })
     }))
   }

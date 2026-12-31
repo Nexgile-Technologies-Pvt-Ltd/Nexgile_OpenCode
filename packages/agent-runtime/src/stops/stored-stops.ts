@@ -18,7 +18,17 @@ export interface StoredStopsOptions {
 
 /** The stop that holds for this now, inside a transaction of the area. */
 export async function stopIn(tx: AreaTx, question: StopQuestion): Promise<Stop | null> {
-  const stops = (await listOpenStops(tx)).map(toStop)
+  return amongStops(tx, (await listOpenStops(tx)).map(toStop), question)
+}
+
+/** Those of these runs of the area for which a stop holds now. Without one it is a single question, however many runs there are. */
+export async function stoppedRunsIn(tx: AreaTx, runIds: Iterable<string>): Promise<Set<string>> {
+  const [stops, stopped] = [(await listOpenStops(tx)).map(toStop), new Set<string>()]
+  if (stops.length > 0) for (const runId of new Set(runIds)) if (await amongStops(tx, stops, { areaId: tx.area, runId })) stopped.add(runId)
+  return stopped
+}
+
+async function amongStops(tx: AreaTx, stops: readonly Stop[], question: StopQuestion): Promise<Stop | null> {
   const { runId } = question
   // Nearly always there is no stop, and one question is enough
   const asksAround = runId !== undefined && stops.some(({ covers }) => covers === 'run' || covers === 'workflow' || covers === 'release' || covers === 'agent')

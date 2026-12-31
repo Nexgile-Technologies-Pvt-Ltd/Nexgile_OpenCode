@@ -177,6 +177,11 @@ describe('what a piece of work brought', () => {
     // It was broken before this work came: its own effect is still told
     const broken = { not: { why: 'changed_measure' as const, files: ['ci/duration.sh'] } }
     expect(verdictOf(goal(), value(12, broken), value(10, broken)).verdict).toBe('better')
+    // What it broke besides is its own
+    const tests = (isKept: boolean) => ({ guards: [{ name: 'Number of tests', value: isKept ? 4 : 3, from: 4, isKept }] })
+    expect(verdictOf(goal(), value(12, { ...broken, ...tests(true) }), value(8, { ...broken, ...tests(false) }))).toEqual({ before: 12, after: 8, verdict: 'guard', guard: 'Number of tests' })
+    expect(verdictOf(goal(), value(12, { ...broken, ...tests(false) }), value(8, { ...broken, ...tests(false) })).verdict).toBe('better')
+    expect(verdictOf(goal(), value(12, broken), value(8, { not: { why: 'changed_measure', files: ['ci/duration.sh', 'ci/count.sh'] } }))).toEqual({ before: 12, after: 8, verdict: 'changed_measure', files: ['ci/count.sh'] })
   })
   test('the best value never is one that does not count', () => {
     expect(bestValue(goal(), [value(12), value(11), value(2, { not: { why: 'guard', guard: 'x' } })])?.value).toBe(11)

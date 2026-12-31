@@ -27,6 +27,7 @@ import {
 import type { LoadedSkill } from '../../shared/types'
 import { SkillEditAction } from './skill-info/SkillEditAction'
 import { SkillPublishSection } from './skill-info/SkillPublishSection'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 
 interface SkillInfoPageProps {
   skillSlug: string
@@ -186,7 +187,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
             />
             {skill.metadata.description && (
               <p className="mt-4 text-label leading-relaxed text-secondary [overflow-wrap:anywhere]">
-                {skill.metadata.description}
+                {builtIn(skill.metadata.description)}
               </p>
             )}
           </div>

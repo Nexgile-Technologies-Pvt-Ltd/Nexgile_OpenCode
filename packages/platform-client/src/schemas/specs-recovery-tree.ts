@@ -504,6 +504,8 @@ export const RecoveryStart = z.strictObject({
   hasPages: z.boolean(),
   /** That of the project's documents, in which all of it is written, whatever language the sources have. */
   language: z.enum(SPEC_LANGUAGES),
+  /** That of what people added, when it is another one (WLK-1). */
+  sourcesLanguage: z.enum(SPEC_LANGUAGES).optional(),
   /** Why the project's agent cannot work now; null: it can. */
   agent: z.enum(AGENT_NOT_READY_REASONS).nullable(),
   /** Whether the installation has machines for workspaces, in which the agents read the code. */

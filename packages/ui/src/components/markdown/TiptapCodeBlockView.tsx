@@ -10,6 +10,7 @@ import { Check, ChevronDown, Copy } from 'lucide-react'
 import { SimpleDropdown, SimpleDropdownItem } from '../ui/SimpleDropdown'
 import { TiptapHoverActions, TiptapHoverActionButton } from './TiptapHoverActions'
 import { cn } from '../../lib/utils'
+import i18n from 'i18next'
 
 interface TiptapCodeBlockViewProps {
   node: ProseMirrorNode
@@ -70,7 +71,7 @@ function buildLanguageOptions(): CodeLanguageOption[] {
   return [
     {
       value: null,
-      label: 'Plain text',
+      label: i18n.t('markdownBlocks.plainText'),
       searchTerms: ['plain', 'text', 'txt'],
     },
     ...ordered.map((value) => ({
@@ -92,7 +93,7 @@ function getLanguageLabel(language: string | null | undefined): string {
   const normalized = normalizeLanguage(language)
   const found = CODE_LANGUAGE_OPTIONS.find((option) => option.value === normalized)
   if (found) return found.label
-  return normalized ?? 'Plain text'
+  return normalized ?? i18n.t('markdownBlocks.plainText')
 }
 
 /**

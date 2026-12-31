@@ -46,9 +46,9 @@ export function systemWithFields(settings: { app?: unknown }): { app: string; ch
   return { app: open.app.id, choices: Object.keys(open.app.choices ?? {}) }
 }
 
-/** What people read of a connection: "Google Workspace (team-mail)". A system that is no ready one has only the name of the connection. */
+/** What people read of a connection: "Google Workspace (team-mail)", and "Google Workspace" of the one that is called as the system. A system that is no ready one has only the name of the connection. */
 export const calledTo = (connection: string, { app }: { app?: unknown }): string =>
-  typeof app === 'string' && Object.hasOwn(APPS, app) ? `${APPS[app]!.name} (${connection})` : connection
+  typeof app === 'string' && Object.hasOwn(APPS, app) ? (connection === app ? APPS[app]!.name : `${APPS[app]!.name} (${connection})`) : connection
 
 /** What the connection needs and this access may not do, by the catalogue. Null: nothing, or nobody can say. */
 export function rightsLacking(settings: { app?: unknown }, granted: string | null): Lacking | null {

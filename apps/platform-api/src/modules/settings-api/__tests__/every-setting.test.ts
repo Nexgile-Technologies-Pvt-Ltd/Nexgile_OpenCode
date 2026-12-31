@@ -4,12 +4,15 @@
  * makes this fail; so does a new page of the settings that nobody says anything about.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { API_TOKEN_SCOPES, ROUTES, SETTINGS_KIND_NAMES, type RouteId } from '@nexgile/platform-client'
 import { SETTINGS_VALUES, settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { SETTING_REQUESTS, settingChangedBy } from '@nexgile/platform-client/schemas/settings-requests'
 import { SETTINGS_GUIDE, settingsGuide } from '../../../../scripts/settings-kinds.ts'
+import { PROVIDER, providerFiles, providerKinds, providerPages, type Shape } from '../../../../scripts/settings-provider.ts'
+import { pathsWithWords } from '../kinds/field-words.ts'
 import { DRIVERS } from '../kinds/index.ts'
 import { ELSEWHERE, KIND_WORDS, NOT } from '../kinds/words.ts'
 import { OUTSIDE } from './outside.ts'
@@ -153,6 +156,31 @@ describe('every setting of an organisation', () => {
 
   test('the lists of the guide are those of the code (run: cd apps/platform-api && bun scripts/settings-kinds.ts)', () => {
     expect(readFileSync(SETTINGS_GUIDE, 'utf8') === settingsGuide()).toBe(true)
+  })
+
+  test('the provider for Terraform and OpenTofu, and its pages, are written from the code of today (run: cd apps/platform-api && bun scripts/settings-provider.ts)', () => {
+    const files = providerFiles()
+    expect([...files].filter(([path, text]) => !existsSync(join(PROVIDER, path)) || readFileSync(join(PROVIDER, path), 'utf8') !== text).map(([path]) => path)).toEqual([])
+    expect(providerPages().filter((path) => !files.has(path))).toEqual([])
+  })
+
+  test('each field that the provider has is said in words, and no words are left of a field that is gone', () => {
+    // a field without words makes providerKinds throw, and names it
+    const asked = new Set<string>()
+    const kinds = providerKinds((kind, path) => asked.add(`${kind} ${path}`))
+    expect(kinds.map((k) => k.kind)).toEqual([...SETTINGS_KIND_NAMES])
+    expect(SETTINGS_KIND_NAMES.flatMap((kind) => pathsWithWords(kind).map((path) => `${kind} ${path}`)).filter((is) => !asked.has(is))).toEqual([])
+    // and each is one sentence that begins with a capital letter, without the point that the provider puts there
+    const odd: string[] = []
+    const walk = (kind: string, shape: Shape): void => {
+      for (const f of shape.fields ?? []) {
+        if (!/^[A-Z`][^]*\.$/.test(f.words) || /\.\.$/.test(f.words)) odd.push(`${kind}.${f.as}: ${f.words}`)
+        walk(`${kind}.${f.as}`, f)
+      }
+      if (shape.of) walk(kind, shape.of)
+    }
+    for (const k of kinds) walk(k.name, { type: 'object', fields: k.fields })
+    expect(odd).toEqual([])
   })
 
   test('a scope that another route needs is one that a token can have', () => {

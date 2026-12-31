@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
+import { AUDIT_OVERVIEW_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_PAPERS_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -88,7 +88,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   mdl: { about: 'More models: more makers of models, and what an agent does when one fails. Studio proposes the model of an agent, with its reason and its price. The Console of a Runtime leads to the chat of Studio with the models that somebody compares there.', routes: Object.keys(STUDIO_MODEL_CHOICE_ROUTES), enforcedIn: 'studio/tries/place.ts (the way from the models of a Runtime to the chat)' },
   saf: {
     about: 'Safe content: rules for texts that hold for everybody. While it is off, nobody writes content rules for the organisation, no Runtime hears of a new version, and each one keeps the version that it has.',
-    routes: [...Object.keys(STUDIO_CONTENT_RULES_ROUTES), ...Object.keys(STUDIO_RULE_TRY_ROUTES), ...Object.keys(STUDIO_RULE_MEASURE_ROUTES), ...Object.keys(STUDIO_RULE_SETS_ROUTES), ...Object.keys(STUDIO_RULES_PERIOD_ROUTES)],
+    routes: [...Object.keys(STUDIO_CONTENT_RULES_ROUTES), ...Object.keys(STUDIO_RULE_TRY_ROUTES), ...Object.keys(STUDIO_RULE_MEASURE_ROUTES), ...Object.keys(STUDIO_RULE_SETS_ROUTES), ...Object.keys(STUDIO_RULES_PERIOD_ROUTES), ...Object.keys(STUDIO_RULE_PAPERS_ROUTES)],
     enforcedIn: 'studio/content-rules/for-runtimes.ts (what a connected Runtime hears)',
   },
   qua: {
@@ -307,6 +307,18 @@ export const FLAGS = [
     expires: '2027-06-28',
     gates: { routes: ['commentCommands.repositories.list', 'commentCommands.repositories.update'] },
     enforcedIn: '`commandsOn` of cowork/commands (webhooks.ts: no comment is taken; job.ts: one that waits does nothing). `cloud.start_outside` stops it too',
+  },
+  {
+    key: 'cloud.terminal_program',
+    description:
+      'The terminal program (CLI-1), an agent on a person\'s own computer: the page of the account with the download of `nexgile` and how to sign in with it, and its sign-in with a code that somebody types in the browser. Off: no page, the authorization server names no such sign-in and refuses it. The program on a computer works without this, and one that signed in stays signed in.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    enforcedIn: 'modules/oauth/device.ts (whoever has an organisation in which it is on), and the account page of the web app',
   },
   {
     key: 'cloud.task_starts',
@@ -681,7 +693,7 @@ export const FLAGS = [
     needsAi: true,
     created: '2026-12-31',
     expires: '2027-06-28',
-    gates: { routes: ['sharedChats.ofChat', 'sharedChats.look', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.open', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.say', 'sharedChats.answer'] },
+    gates: { routes: ['sharedChats.ofChat', 'sharedChats.look', 'sharedChats.whom', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.open', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.say', 'sharedChats.answer'] },
     enforcedIn: 'cowork/shares/runner.ts, for what the runners send and get (runner.sharedChats.*); sharedChats.list, take, end and the rules work whatever this says; the web app through useFlag',
   },
   {

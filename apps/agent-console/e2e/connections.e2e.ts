@@ -131,6 +131,7 @@ test('an action in full: its fields, its limits, what a second request does, and
   await expect(page).toHaveURL(/connection=with-key&action=make-task/)
   await expect(chosen('Make a task').getByRole('heading', { name: 'Make a task' })).toBeFocused()
   await expect(chosen('Make a task')).toContainText('The same request twice does it once.')
+  await expect(chosen('Make a task')).toContainText('“Delete a task” takes it back.')
   await expect(chosen('Make a task')).toContainText('The settings of the area can hold project to a list. They do not yet.')
   await expect(chosen('Make a task')).toContainText('one of: urgent, high, medium, normal')
   await expect(chosen('Make a task').getByRole('link', { name: 'What Todoist says about it' })).toHaveAttribute('href', /^https:\/\/developer\.todoist\.com\//)
@@ -140,6 +141,9 @@ test('an action in full: its fields, its limits, what a second request does, and
   await looksRight(page)
   await page.goBack()
   await expect(chosen('Find tasks')).toBeVisible()
+  await expect(chosen('Find tasks')).not.toContainText('takes it back')
+  await main(page).getByRole('link', { name: 'Delete a task' }).click()
+  await expect(chosen('Delete a task')).toContainText('Nothing takes it back. What it removes is gone for good.')
 
   await page.getByRole('combobox', { name: 'Connection' }).selectOption('few')
   await expect(page).toHaveURL(/connection=few/)

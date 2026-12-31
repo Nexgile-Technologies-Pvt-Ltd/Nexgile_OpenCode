@@ -173,7 +173,7 @@ describe('in the checks', () => {
   })
 
   test('a word behind "account" or "user" is no user name, also where the sentence ends', async () => {
-    const plain = 'Find the new account yourself. Ask the user first... Der Benutzer wartet. Does the account exist?'
+    const plain = 'Find the new account yourself. Ask the user first... Der Benutzer wartet. Does the account exist? The user didn\'t answer, and the user doesn’t know why.'
     expect((await all(plain)).value as string).toBe(plain)
     expect((await all('The user jnguyen17. Der Benutzer petra_z- ist weg.')).value as string).toBe('The user [user 1 kfzqt]. Der Benutzer [user 2 kfzqt]- ist weg.')
   })

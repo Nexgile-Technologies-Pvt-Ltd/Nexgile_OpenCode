@@ -1,6 +1,6 @@
 /** The signs that stand in the place of hidden values: `[email 1 kfzqt]` (CTL-13). Browser-safe: no Node dependencies. */
 
-/** What a sign says of its value, and the kind that this is in the record and in `chat.hidden.kind.*`. As `LABELS` of `@nexgile/agent-runtime` writes them (cloud-runner `message-rules/__tests__/signs.test.ts`). */
+/** What a sign says of its value, and the kind that this is in the record and in `chat.hidden.kind.*`. As `LABELS` of `@nexgile/agent-runtime` writes them (cloud-runner `message-rules/__tests__/calls.test.ts`). */
 export const SIGN_KINDS = {
   card: 'card', iban: 'iban', ssn: 'us_ssn', email: 'email', phone: 'phone', key: 'secret', own: 'own', person: 'name', address: 'address', birthdate: 'birth_date', user: 'user_name', taxid: 'tax_id',
   idnumber: 'national_id', healthid: 'health_id', passport: 'passport', licence: 'driving_licence', plate: 'number_plate', bank: 'bank_code', ip: 'ip_address', mac: 'mac_address', place: 'location',
@@ -28,5 +28,7 @@ export function signPieces(text: string): (string | SignInText)[] {
   if (at < text.length) pieces.push(text.slice(at))
   return pieces
 }
+/** For a line that names something, as the title of a chat: `Write to […] please`. */
+export const withoutSigns = (text: string): string => signPieces(text).map((piece) => (typeof piece === 'string' ? piece : '[…]')).join('')
 /** Each sign once. One of before a restart counts too: what it stood for nobody knows any more. */
 export const signsOf = (text: string): string[] => [...new Set(signPieces(text).flatMap((piece) => (typeof piece === 'string' ? [] : [piece.sign])))]

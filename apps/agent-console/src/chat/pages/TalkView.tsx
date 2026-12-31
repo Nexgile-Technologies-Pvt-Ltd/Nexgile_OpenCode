@@ -203,8 +203,12 @@ function useScrolling(messages: TalkState['messages']) {
   const isAtEnd = useRef(true)
   const height = useRef<number | null>(null)
   useEffect(() => {
+    let last = window.scrollY
+    // the page can have grown before the browser tells of the way to its old end: only who goes up leaves the end
     const look = (): void => {
-      isAtEnd.current = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80) isAtEnd.current = true
+      else if (window.scrollY < last) isAtEnd.current = false
+      last = window.scrollY
     }
     window.addEventListener('scroll', look, { passive: true })
     return () => window.removeEventListener('scroll', look)

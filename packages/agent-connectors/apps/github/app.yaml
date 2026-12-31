@@ -632,6 +632,7 @@ actions:
     docs: &update https://docs.github.com/en/rest/issues/issues#update-an-issue
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writes
     choices: { repo: repo, labels: label, kind: kind, status: status, milestone: milestone }
@@ -669,6 +670,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/labels#add-labels-to-an-issue
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writes
     choices: { repo: repo, add: label, remove: label }
@@ -763,6 +765,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/comments#delete-an-issue-comment
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writes
     choices: { repo: repo }
@@ -783,6 +786,7 @@ actions:
     docs: https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: &codes [ "contents:write", *meta]
     choices: { repo: repo }
@@ -814,6 +818,7 @@ actions:
     docs: https://docs.github.com/en/rest/repos/contents#delete-a-file
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: *codes
     choices: { repo: repo }
@@ -911,6 +916,7 @@ actions:
     docs: https://docs.github.com/en/rest/git/commits#create-a-commit
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: *codes
     choices: { repo: repo }
@@ -1121,6 +1127,7 @@ actions:
     docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: ["pull_requests:write", "issues:write", "contents:read", *meta]
     choices: { repo: repo, labels: label, addLabels: label, milestone: milestone }
@@ -1205,6 +1212,7 @@ actions:
     docs: https://docs.github.com/en/rest/pulls/pulls#update-a-pull-request-branch
     changes: true
     undo: null
+    no_way_back: history
     repeat: look
     right: ["pull_requests:write", "contents:write", *meta]
     choices: { repo: repo }
@@ -1337,6 +1345,7 @@ actions:
     docs: https://docs.github.com/en/rest/pulls/comments#delete-a-review-comment-for-a-pull-request
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *onlypulls
     choices: { repo: repo }
@@ -1360,6 +1369,7 @@ actions:
     docs: https://docs.github.com/en/rest/pulls/reviews#create-a-review-for-a-pull-request
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: *onlypulls
     choices: { repo: repo }
@@ -1546,6 +1556,7 @@ actions:
     docs: https://docs.github.com/en/rest/releases/releases#update-a-release
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writesfiles
     choices: { repo: repo }
@@ -1580,6 +1591,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }]
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writesfiles
     choices: { repo: repo }
@@ -1633,6 +1645,7 @@ actions:
     docs: https://docs.github.com/en/rest/releases/assets#delete-a-release-asset
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writesfiles
     choices: { repo: repo }
@@ -1659,6 +1672,7 @@ actions:
     asks_first: [{ because: public }]
     shows: what-is-published
     undo: null
+    no_way_back: sent
     repeat: look
     right: *writesfiles
     choices: { repo: repo }
@@ -1825,6 +1839,7 @@ actions:
     changes: true
     asks_first: [{ because: starts }]
     undo: null
+    no_way_back: one_way
     repeat: look
     right: &writesruns ["actions:write", *meta]
     choices: { repo: repo, workflow: workflow }
@@ -1881,6 +1896,7 @@ actions:
     docs: https://docs.github.com/en/rest/actions/workflow-runs#cancel-a-workflow-run
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: *writesruns
     choices: { repo: repo }
@@ -1905,6 +1921,7 @@ actions:
     changes: true
     asks_first: [{ because: public, when: { field: isPublic, is: [true] } }]
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: &administers ["administration:write", *meta]
     input:
@@ -1933,6 +1950,7 @@ actions:
     docs: https://docs.github.com/en/rest/repos/repos#update-a-repository
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *administers
     choices: { repo: repo }
@@ -1996,6 +2014,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/labels#create-a-label
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: *writes
     choices: { repo: repo }
@@ -2024,6 +2043,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/milestones#create-a-milestone
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: *writes
     choices: { repo: repo }
@@ -2061,6 +2081,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/milestones#update-a-milestone
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writes
     choices: { repo: repo, milestone: milestone }
@@ -2156,6 +2177,7 @@ actions:
     docs: https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writes
     choices: { repo: repo }
@@ -2348,6 +2370,7 @@ actions:
     docs: *talks
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *writestalks
     choices: { repo: repo }
@@ -2540,6 +2563,7 @@ actions:
     changes: true
     asks_first: [{ because: deletes }]
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: *writesprojects
     choices: { repo: repo }
@@ -2561,6 +2585,7 @@ actions:
     docs: *projects
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *writesprojects
     choices: { repo: repo }

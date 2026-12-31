@@ -12,6 +12,7 @@ import { updateThreads, type ProjectChatEntry } from '@nexgile/shared/threads'
 import { waitsForBudget } from '@nexgile/shared/threads/state'
 import { MIA, until, World } from './goal-world.test-support'
 import { GoalChangedMeanwhile } from './goal-rounds'
+import { updateGoal } from './goal-store'
 
 let dir: string
 let world: World
@@ -310,6 +311,45 @@ describe('approvals and people', () => {
     world.service.coordinator.cardAction('ws', world.projectId, card.id, { action: 'start_all' } as never, ['person:ada'])
     await world.settled()
     expect(world.threads.map(({ goal, title }) => [title, goal?.round])).toEqual([['One', 1], ['Two', 1]])
+  })
+
+  it('a suggestion that waits is not started while the goal is paused, or without money, and the person is told why', async () => {
+    world.project({ threadSettings: { startPolicy: 'propose' } } as never, 'Careful')
+    world.script = async (_text, tools) => {
+      await tools.proposeThreads!({ operation: 'post', threads: [{ key: 'one', title: 'One', task: 'x' }] } as never)
+      return 'One thread is ready to start.'
+    }
+    await world.set({ weeklyUsd: 1 })
+    const card = world.chat.find(entry => entry.kind === 'suggested_threads')!
+    const press = async (): Promise<string> => {
+      const before = world.chat.length
+      const thrown = await Promise.resolve().then(() => world.service.coordinator.cardAction('ws', world.projectId, card.id, { action: 'start_all' } as never, ['person:ada'])).then(() => '', (error: Error) => error.message)
+      await world.settled()
+      return [thrown, ...world.chat.slice(before).map(entry => JSON.stringify(entry))].join('\n')
+    }
+    await world.act('pause')
+    expect(await press()).toContain('The goal is paused')
+    await world.act('resume')
+    updateGoal(world.root, world.slug, world.goal.goal.id, draft => { draft.week!.rounds = 1 })
+    expect(await press()).toContain('money of the goal is used')
+    expect(world.threads).toEqual([])
+    // Once the goal is over it is a thread as any other
+    await world.act('end')
+    await press()
+    expect(world.threads.map(({ title, goal }) => [title, goal])).toEqual([['One', undefined]])
+  })
+
+  it('the coordinator starts nothing more for a goal that a person ends while it thinks', async () => {
+    let refused = ''
+    world.script = async (_text, tools) => {
+      const { id } = world.goal.goal
+      updateGoal(world.root, world.slug, id, draft => { draft.goal.state = 'over' })
+      refused = await Promise.resolve(tools.startThread({ title: 'One', task: 'x' })).then(() => 'it started', (error: Error) => error.message)
+      return 'I begin with one.'
+    }
+    await world.set()
+    expect(refused).toContain('This goal is over')
+    expect(world.threads).toEqual([])
   })
 
   it('at most two pieces of work are under way, and no plan or attempts', async () => {

@@ -511,7 +511,7 @@ function openPerson(): void {
     make('h2', {}, words('person')),
     make('label', { htmlFor: 'contact' }, words('person.contact')), make('p', { id: 'contact-how' }, words('person.contact.how')), contact,
     make('label', { htmlFor: 'message' }, words('person.message')), message,
-    all.size > 0 && make('p', {}, words('person.talk')),
+    face.takesTalk && all.size > 0 && make('p', {}, words('person.talk')),
     says,
     make('div', { className: 'line' }, go, back),
   )

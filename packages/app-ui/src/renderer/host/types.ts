@@ -288,6 +288,16 @@ export interface HostPublishing {
   open(creationId: string): void
 }
 
+/** SHW-4: **Share** for one chat of this workspace, with people of the organisation who have no place in it. Only the platform knows them, so the host draws it. */
+export interface HostChatShares {
+  /** A React hook: whether the person may share this chat now, or end what is shared of it. Without a chat: no. */
+  useIsOffered(chatId: string | undefined): boolean
+  /** With whom, and what leaves the workspace. `isWorking`: the chat's agent works, so there are new steps at any moment. */
+  Panel: ComponentType<{ chatId: string; isWorking: boolean }>
+  /** Who reads it now; nothing while nobody does. */
+  Reading: ComponentType<{ chatId: string }>
+}
+
 /**
  * CLI-6: **Go on on my computer** for a chat of this workspace. A browser cannot bring a chat by itself: the host's question opens the desktop app with a link,
  * and says what to do without one.
@@ -368,6 +378,81 @@ export interface HostAllWork {
   open(goesToNext: boolean): void
 }
 
+/** How far a file is on its way into the workspace (SHW-8). */
+export interface FileUpload {
+  id: string
+  name: string
+  /** The folder that it is added to. */
+  folder: string
+  size: number
+  /** `waits`: for a place in the line, or for the person; `checking`: the storage looks at it; `importing`: the workspace takes it. */
+  step: 'waits' | 'hashing' | 'sending' | 'checking' | 'importing' | 'done'
+  /** While hashing and sending. */
+  percent: number
+  /** Bytes that have arrived. */
+  sent: number
+  /** The part that is on its way, of all; 0: it does not go in parts. */
+  part: number
+  parts: number
+  isPaused: boolean
+  isLineGone: boolean
+  /** After a cut: how long nothing got through, and which parts went a second time. */
+  note: { seconds: number; again: readonly number[] } | null
+  /** This browser has no copy of it: the person chooses it again. */
+  needsFile: boolean
+  problem: FileUploadProblem | null
+  /** Its path, once it is there: another name than its own when that one was taken. */
+  addedAs: string | null
+  /** Another tab of this browser sends it. */
+  isInOtherTab: boolean
+}
+
+export interface FileUploadProblem {
+  reason: string
+  canRetry: boolean
+  limitBytes?: number
+  /** The limit is the organisation's own. */
+  isOrgLimit?: boolean
+  freeBytes?: number
+  reference?: string
+  /** What the person reads. */
+  words?: string
+}
+
+/** What is said before a file is sent. */
+export interface FileUploadRoom {
+  /** The largest file here. */
+  maxBytes: number
+  /** The largest file wherever the organisation chose none. */
+  mostBytes: number
+  isOrgLimit: boolean
+  /** What the workspace's disk still takes; null when that is not known. */
+  freeBytes: number | null
+}
+
+export interface FileUploadsState {
+  /** False until it is known, and in a workspace of a version that puts no files into folders. */
+  canAdd: boolean
+  room: FileUploadRoom | null
+  uploads: readonly FileUpload[]
+}
+
+export interface HostFileUploads {
+  subscribe(listener: () => void): () => void
+  /** The same object until something changes. */
+  state(): FileUploadsState
+  /** Asks the workspace how much room there is. */
+  refreshRoom(): Promise<void>
+  add(folder: string, files: readonly File[]): void
+  pause(id: string): void
+  goOn(id: string): void
+  /** Takes it off the list; what was sent of it goes. */
+  remove(id: string): void
+  retry(id: string): void
+  /** The same file again, for one that `needsFile`. */
+  choose(id: string, file: File): void
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -443,10 +528,14 @@ export interface AppHost {
   computer?: HostComputer
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
   webEditor?: HostWebEditor
+  /** SHW-8: adding files from the person's computer to the folders of the workspace. Not set on desktop, whose folders are the computer's own. */
+  fileUploads?: HostFileUploads
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** SHW-4: sharing one of its chats. Not set on desktop, and not for a personal space, where there is nobody to share with. */
+  chatShares?: HostChatShares
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
   rules?: HostRules
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */

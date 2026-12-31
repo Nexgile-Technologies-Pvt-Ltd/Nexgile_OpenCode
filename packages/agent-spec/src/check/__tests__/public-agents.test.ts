@@ -101,6 +101,18 @@ describe('an agent for people without an account', () => {
     expect(over('{ workflow: service, contact: contact, message: message, talk: talk }', swap('workflows/service.yaml', 'talk: { type: string, title: What was said before, maxLength: 100000 }', 'talk: { type: integer }'))).toEqual(['PUBLIC_HAND_OVER chat.public.hand_over.talk'])
   })
 
+  test('whoever answers sees what was said before', () => {
+    const QUESTION = '      What was said before:\n\n      ${input.talk}\n'
+    const by = (instead: string) => found(swap('workflows/service.yaml', QUESTION, instead))
+    expect(by('')).toEqual(['PUBLIC_TALK_NOT_SHOWN steps.0.question'])
+    expect(by('      ${input.talks}\n')).toContain('PUBLIC_TALK_NOT_SHOWN steps.0.question')
+    expect(by('      ${customer.input.talk}\n')).toContain('PUBLIC_TALK_NOT_SHOWN steps.0.question')
+    expect(by('      ${text(input)}\n')).not.toContain('PUBLIC_TALK_NOT_SHOWN steps.0.question')
+    expect(by('      ${"Before: " + input.talk}\n')).not.toContain('PUBLIC_TALK_NOT_SHOWN steps.0.question')
+    // the window does not promise it where the case does not get it
+    expect(found(swap('workflows/service.yaml', QUESTION, ''), swap(HELP, 'message: message, talk: talk }', 'message: message }'), swap('workflows/service.yaml', 'required: [contact, message, talk]', 'required: [contact, message]'))).toEqual([])
+  })
+
   test('the workflow that hears of them starts with a button', () => {
     expect(found(swap('workflows/service.yaml', '{ id: by-hand, kind: manual }', '{ id: by-hand, kind: api }'))).toContain('PUBLIC_HAND_OVER chat.public.hand_over.workflow')
   })

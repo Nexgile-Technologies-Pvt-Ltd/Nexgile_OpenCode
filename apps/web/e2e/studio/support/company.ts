@@ -146,5 +146,7 @@ export async function openConsole(browser: Browser, place: Place, name: string):
   await page.getByRole('button', { name: /sign in/i }).or(page.getByRole('link', { name: /sign in/i })).first().click()
   await page.getByText(name).first().click()
   await page.waitForURL(`${place.address}/**`)
+  // The start goes on to a page of an area by itself, and Firefox gives up a `goto` that begins before that
+  await page.getByRole('heading', { level: 1 }).first().waitFor()
   return page
 }

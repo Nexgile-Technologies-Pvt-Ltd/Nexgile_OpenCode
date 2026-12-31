@@ -3018,7 +3018,7 @@ function AppShellContent({
                     </span>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="max-w-[220px]">
-                    Scheduling requires your machine to be running. It can be locked, but must be powered on.
+                    {t('appShell.schedulingRequiresYourMachineToBe')}
                   </TooltipContent>
                 </Tooltip>
               ) : undefined}
@@ -3475,7 +3475,7 @@ function AppShellContent({
             side="bottom"
             align="start"
             secondaryAction={{
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${activeWorkspace.rootPath}/statuses/config.json`,
             }}
             {...getEditConfig('edit-statuses', activeWorkspace.rootPath)}
@@ -3495,7 +3495,7 @@ function AppShellContent({
             side="bottom"
             align="start"
             secondaryAction={{
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${activeWorkspace.rootPath}/labels/config.json`,
             }}
             {...(() => {
@@ -3531,7 +3531,7 @@ function AppShellContent({
             side="bottom"
             align="start"
             secondaryAction={{
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${activeWorkspace.rootPath}/views.json`,
             }}
             {...getEditConfig('edit-views', activeWorkspace.rootPath)}
@@ -3604,7 +3604,7 @@ function AppShellContent({
             side="bottom"
             align="start"
             secondaryAction={{
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${activeWorkspace.rootPath}/labels/config.json`,
             }}
             {...(() => {

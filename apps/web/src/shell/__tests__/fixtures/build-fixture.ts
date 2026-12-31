@@ -4,7 +4,7 @@
  * that reaches `@nexgile/platform-client` and `@nexgile/ui` fails to resolve their relative
  * imports, while the same build in its own process succeeds.
  *
- * The workspace page (WEB-05) and the page that keeps it (WorkspaceAppPage) mount the shared app, whose modules use Vite's `?url` and `?worker` imports that
+ * The workspace page (WEB-05), the page that keeps it (WorkspaceAppPage) and the messages of a shared chat (SHW-4) mount the shared app, whose modules use Vite's `?url` and `?worker` imports that
  * `Bun.build` cannot read; the fixtures swap that route's page anyway, so the build gets a stub in its place. The
  * Knowledge page's PDF preview (KB-1.3, a lazy chunk) names pdf.js's worker with `?url`: the build gets an empty address
  * for each `?url` import (no fixture draws a PDF, and none dictates: EVR-3 names a worker and a worklet so). The legal
@@ -27,7 +27,7 @@ const built = await Bun.build({
   plugins: [{
     name: 'stub-workspace-page',
     setup(build) {
-      build.onResolve({ filter: /\/(?:cloud\/agents\/WorkspacePage|WorkspaceAppPage)$/ }, args => ({ path: args.path, namespace: 'workspace-page-stub' }))
+      build.onResolve({ filter: /\/(?:cloud\/agents\/WorkspacePage|WorkspaceAppPage|SharedChatTranscript)$/ }, args => ({ path: args.path, namespace: 'workspace-page-stub' }))
       build.onLoad({ filter: /.*/, namespace: 'workspace-page-stub' }, () => ({ contents: 'export default function WorkspacePage() { return null }\nexport function WorkspaceCreationPage() { return null }', loader: 'js' }))
     },
   }, {

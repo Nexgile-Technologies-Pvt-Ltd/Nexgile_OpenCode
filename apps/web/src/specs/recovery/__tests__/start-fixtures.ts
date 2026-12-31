@@ -31,6 +31,8 @@ export const STARTS = {
   /** Pages of an earlier run that nobody took over. */
   waiting: { ...START, waiting: { runId: treeId(0xd8), pages: 1_037 } },
   new: { ...START, repositories: [], read: [DESCRIPTION, ...DOCUMENTS], language: 'de', hasMachines: false },
+  /** A brief in German in a project whose documents are written in English. */
+  otherLanguage: { ...START, repositories: [], read: [DESCRIPTION, ...DOCUMENTS], sourcesLanguage: 'de', hasMachines: false },
   nothing: { ...START, repositories: [], hasSource: false },
   noAgent: { ...START, agent: 'no_default_connection' },
   noMachines: { ...START, hasMachines: false },

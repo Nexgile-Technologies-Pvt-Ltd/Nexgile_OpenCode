@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, the variants of a table (STP-2), what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, TIM-1's card of longer work, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), the content rules of a company (SAF-1), and what was not right about an answer (DAT-6), and the limits of a unit (BLD-10), what stands beside a chat that is tried (TLK-1), the try of a connection with a real account (SWI-2), the report of a long run (WHL-5), what becomes of a file that is being added with many others (EAS-4), how an answer out of documents was found (KNW-6), and the files about the findings of agents and the test of a message about them (EVA-8), what stands above the audit log (SEE-6), the better texts for tools (TOL-3), and the words about a database that a chat can ask (WIS-4) and an answer that is kept (WIS-5), what an agent of Studio may read on the web, and the file of the checks of public code (SCN-7)", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, the variants of a table (STP-2), what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, TIM-1's card of longer work, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), the content rules of a company (SAF-1), and what was not right about an answer (DAT-6), and the limits of a unit (BLD-10), what stands beside a chat that is tried (TLK-1), the try of a connection with a real account (SWI-2), the report of a long run (WHL-5), what becomes of a file that is being added with many others (EAS-4), how an answer out of documents was found (KNW-6), and the files about the findings of agents and the test of a message about them (EVA-8), what stands above the audit log (SEE-6), the better texts for tools (TOL-3), and the words about a database that a chat can ask (WIS-4) and an answer that is kept (WIS-5), what an agent of Studio may read on the web, the file of the checks of public code (SCN-7), and the texts that are data (EVR-5)", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -127,6 +127,7 @@ describe("prefix registry", () => {
       expect(typeof (enMessages as Record<string, unknown>)[key]).toBe("string");
     }
     expect(DYNAMIC_KEYS).toEqual({
+      "builtIn.*": "packages/shared/src/i18n/built-in.ts",
       "cloud.cowork.direct.*": "apps/web/src/cloud/agents/DirectChatHeader.tsx",
       "specs.editor.toolbar.*": "apps/web/src/specs/editor/DocumentActions.tsx",
       "specs.agent.chat.progress.sum.*": "apps/web/src/specs/agent/chat/progress.ts",
@@ -328,6 +329,15 @@ describe("prefix registry", () => {
       "studio.contentRules.marks.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.marks.then.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.memory.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.papers.csv.*": "apps/platform-api/src/studio/content-rules/papers-archive.ts",
+      "studio.contentRules.papers.evidence.*": "apps/platform-api/src/studio/content-rules/papers-archive.ts",
+      "studio.contentRules.papers.filter.*": "apps/web/src/studio/content-rules/papers/PapersPage.tsx",
+      "studio.contentRules.papers.part.*": "apps/web/src/studio/content-rules/papers/PapersPage.tsx",
+      "studio.contentRules.papers.pdf.*": "apps/platform-api/src/studio/content-rules/papers-pdf.ts",
+      "studio.contentRules.papers.point.*": "apps/platform-api/src/studio/content-rules/papers-archive.ts",
+      "studio.contentRules.papers.readme.*": "apps/platform-api/src/studio/content-rules/papers-archive.ts",
+      "studio.contentRules.papers.state.*": "apps/platform-api/src/studio/content-rules/papers-archive.ts",
+      "studio.contentRules.papers.tab.*": "apps/web/src/studio/content-rules/papers/PapersPage.tsx",
       "studio.contentRules.runs.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.clouds.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.personal.*": "apps/web/src/studio/content-rules/PersonalPage.tsx",
@@ -344,6 +354,7 @@ describe("prefix registry", () => {
       "studio.contentRules.reach.problem.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.contentRules.review.not.*": "apps/web/src/studio/content-rules/Draft.tsx",
       "studio.contentRules.sets.can.*": "packages/agent-spec/src/content-rules/sets/points.ts",
+      "studio.contentRules.sets.exceptionOf.*": "apps/platform-api/src/studio/content-rules/period-json.ts",
       "studio.contentRules.sets.facts.*": "packages/agent-spec/src/content-rules/sets/fact-words.ts",
       "studio.contentRules.sets.laws.by.*": "apps/web/src/studio/content-rules/laws.ts",
       "studio.contentRules.sets.laws.tab.*": "apps/web/src/studio/content-rules/LawsPage.tsx",

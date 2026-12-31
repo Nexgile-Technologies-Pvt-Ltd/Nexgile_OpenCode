@@ -66,6 +66,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   secrets: async () => ({ create: { name: `NPM_TOKEN_${++made}`, kind: 'env', value: guardedValue() }, change: { value: guardedValue(), shareWithWorkspaces: true } }),
   network: async () => ({ id: 'org', change: { allowedHosts: ['packages.example.com', '*.example.org'].sort() } }),
   containers: async () => ({ id: 'org', change: (is) => ({ isOn: !is.isOn }) }),
+  'file-limit': async () => ({ id: 'org', change: { mb: 200 } }),
   previews: async () => ({ id: 'org', change: { owners: 'org', days: 3 } }),
   'published-pages': async () => ({ id: 'org', change: { reach: 'people', days: 30 } }),
   'shared-chats': async () => ({ id: 'org', change: { most: 'read' } }),

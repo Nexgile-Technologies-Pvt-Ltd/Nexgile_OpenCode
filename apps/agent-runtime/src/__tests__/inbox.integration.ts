@@ -43,7 +43,7 @@ describe('the list', () => {
       { kind: 'question', id: question, title: 'Which address is right?', effect: null, amount: null, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), goesAt: null, isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', subject: null, isTest: false, isTalk: false },
       { kind: 'approval', id: later, title: 'Book the refund', effect: 'final', amount: { value: '800.00', currency: 'EUR' }, role, standInAsked: false, askedAt: expect.any(String), until: expect.any(String), goesAt: null, isOwn: false, hasSaidYes: false, run, caseKey: 'INV-list', subject: null, isTest: false, isTalk: false },
     ])
-    expect((await get(mia, '/inbox/count')).body).toEqual({ waiting: 2, later: 0, unknown: 0 })
+    expect((await get(mia, '/inbox/count')).body).toEqual({ waiting: 2, yours: 2, later: 0, unknown: 0 })
   })
 
   test('calls a run that another one has started by what it is about, on every page of the inbox', async () => {

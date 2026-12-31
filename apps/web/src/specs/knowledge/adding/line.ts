@@ -34,14 +34,14 @@ import {
 import { activeLanguage } from '../../../format'
 import { FileGone } from '../../../host/files/file-gone'
 import { hashInWorker } from '../../../host/files/hash'
-import { SignedPutError, xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
+import { SignedPutError, xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
 import { codeOf, detailNumber, isHandledBySession, retryAfterOf, statusOf } from '../../../shell/errors'
 import type { SpecsProblem } from '../../specs-errors'
 import { canRetry, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeContentTypeOf, knowledgeProblem, sizeWords, stillWorking } from '../model'
 import { isBeingWrittenDown, recordingTypeOf, refusedFileProblem } from '../recordings-model'
 import { bytesOf, PICK_KEYS, type KnowledgeUploadDeps, type PickedFile } from '../upload'
 import { forEach } from './for-each'
-import { sendInParts } from './parts'
+import { sendInParts } from '../../../host/files/parts'
 import type { Picked } from './pick'
 
 /** Files that get an address with one request, and the bytes before the last of them: an address is good for 15 minutes. */

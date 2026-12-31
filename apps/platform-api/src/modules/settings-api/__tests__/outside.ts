@@ -17,7 +17,7 @@ import { group, project, repository, type Sample } from './samples.ts'
 import { ctx, everything, create as make, member, w } from './settings-world.ts'
 
 /** The keys of the made-up systems; `next` takes the place of the first. The world looks for them at the end in every answer, log, job and row of the audit log. */
-export const KEYS = { gitlab: guardedValue(), next: guardedValue(), people: guardedValue(), figma: guardedValue(), wiki: guardedValue(), sonar: guardedValue(), application: guardedValue(), otherApplication: guardedValue() } as const
+export const KEYS = { gitlab: guardedValue(), next: guardedValue(), people: guardedValue(), figma: guardedValue(), wiki: guardedValue(), sonar: guardedValue(), application: guardedValue(), otherApplication: guardedValue(), examples: guardedValue() } as const
 let gitlab: FakeGitLab
 let server: SourceServer
 
@@ -34,6 +34,8 @@ export async function outsideDeps(world: OrgsWorld): Promise<Partial<AppDeps>> {
   gitlab.addProject({ id: 8001, path: 'app', groupId: 77 })
   gitlab.addProject({ id: 8002, path: 'people', groupId: 77 })
   gitlab.addToken(KEYS.people, { kind: 'project', targetId: 8002, scopes: ['read_api', 'read_repository', 'write_repository'] })
+  gitlab.addProject({ id: 8003, path: 'examples', groupId: 77 })
+  gitlab.addToken(KEYS.examples, { kind: 'project', targetId: 8003, scopes: ['read_api', 'read_repository', 'write_repository'] })
   for (const token of [KEYS.gitlab, KEYS.next]) gitlab.addToken(token, { kind: 'project', targetId: 8001, scopes: ['read_api', 'read_repository', 'write_repository'] })
   gitlab.people.oauth.register({ clientId: 'an-application', secret: KEYS.application, redirectUris: [], scopes: ['api'] })
   gitlab.people.oauth.register({ clientId: 'another-application', secret: KEYS.otherApplication, redirectUris: [], scopes: ['api'] })

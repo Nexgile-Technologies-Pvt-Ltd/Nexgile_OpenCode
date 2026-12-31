@@ -43,7 +43,7 @@ const NOT_THERE: Readonly<Record<string, readonly string[]>> = {
   apollo: ['read-mobile-phone'], 'box-program': ['read-file-facts', 'read-file'], github: ['read-release-file', 'read-artifact'], 'github-server': ['read-release-file', 'read-artifact'],
   'microsoft-365': ['find-row', 'read-chart-as-picture', 'row-added'], successfactors: ['read-request'], workday: ['read-request'],
   // Telegram keeps an answer for a day, and nobody has asked anything here
-  telegram: ['read-poll', 'read-choice'],
+  telegram: ['read-poll', 'read-choice'], 'telegram-group': ['read-poll', 'read-choice'],
 }
 
 const world = await copyWorld()
@@ -95,6 +95,10 @@ describe.each(Object.keys(APPS).sort())('%s', (id) => {
     expect(changes.filter(({ state, why }) => state !== 'not_tried' || why !== 'not_allowed')).toEqual([])
     expect(reads.filter(({ state }) => state === 'differs').map(({ name: action, differences }) => [action, differences])).toEqual([])
     expect(reads.filter(({ state, name: action }) => state !== 'works' && !NOT_FOR[name]?.(action)).map(({ name: action, why }) => `${action}: ${why}`)).toEqual((NOT_THERE[name] ?? []).map((action) => `${action}: thing_missing`))
+  }, 20_000)
+  test.each(Object.entries(COPIES).filter(([name, { system = name }]) => system === id).map(([name]) => name))('%s: a check that only reads, where people have worked and no check was before, finds no difference', async (name) => {
+    const { results } = await world.asItIs(name, { recorder, copy: copyOf(await COPY_RECORDS[id]!()) })
+    expect(results.filter(({ state }) => state === 'differs').map(({ name: action, differences }) => [action, differences])).toEqual([])
   }, 20_000)
   test('nothing of the catalogue is left out', () => {
     const all = [...Object.keys(app.actions).map((name) => `action ${name}`), ...Object.keys(app.starts ?? {}).map((name) => `start ${name}`), ...Object.keys(app.choices ?? {}).map((name) => `choice ${name}`)]

@@ -33,6 +33,7 @@ The page knows what it can find out by itself and asks only the rest (`GET …/r
 | Code | the repository, when there is one | which of them, when there are several. The code of an [old system](old-systems.md) is not ticked |
 | Documents of Knowledge | what cannot be read, and why; what the project says of itself, for a product without code | which of them it leaves out |
 | Tickets that are copied ([Jira](jira.md), [Azure Boards](azure-boards.md), [GitHub and GitLab](github-gitlab-issues.md)) | how many of each tracker. The agents look up those that belong to a page | nothing |
+| Language | the one in which all of it is written, that of the [project's documents](templates.md) | when the files, or what people wrote for the product, are in another one: whether to write in that (**Write in German**), from whoever runs the project only |
 | What it is for | nothing | our product, or an old system that is replaced: that one goes on at [the page of old systems](old-systems.md) |
 | What it may cost | what reading costs without a limit | a budget, from the project's owners and admins only |
 | How strong the models are | nothing | only when the project [has a choice](#which-model-does-what) |
@@ -787,6 +788,9 @@ The cost of every answer, as its workspace reports it, those that failed, were s
 ended with questions included. A workspace says it while it works, so when it is gone in the middle of an answer, or the
 service was started again, what it said last counts. When it never said anything, the limit of that answer does. An area may cost 5 US dollars for each try (`SPECS_RECOVERY_AREA_MAX_COST_USD`), and what is being
 worked on counts with its limit, so a run never spends **more than its budget and one area's limit**.
+
+**While it reads** the limit of an answer can be all that the run has left. When the workspace of one is gone and it never said what it cost, three times the
+dearest part that the run has read so far counts for it, at least 5 cents and never more than its limit. While no part is read yet, its limit counts.
 
 **With branches** each answer gets its share of what is left when it begins, at most the same 5 US dollars and at most what the branch has left of its own limit. When
 the shares would be smaller than a page of this run costs, fewer branches begin. An answer learns that its money is over only after a step that cost some more, so

@@ -36,9 +36,31 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => name !== 'key_password' || !(way === 'service_account' || isKeyMadeThere(app, way as SignInWay))) : []),
   }
 }
+
+/** What a release does in a system that the area does not have yet, and whose account it wants. */
+export interface Needed {
+  access: string | null
+  actions: readonly string[]
+  starts: readonly string[]
+}
+export function neededIn(query: URLSearchParams): Needed | null {
+  const listOf = (name: string): string[] => (query.get(name) ?? '').split(',').filter((id) => id !== '')
+  const needed = { access: query.get('access'), actions: listOf('actions'), starts: listOf('starts') }
+  return needed.actions.length + needed.starts.length > 0 ? needed : null
+}
+/** An agent with an account of its own begins with the one for the area, where an administrator agrees once. */
+function wayFor({ signIn }: Form, usual: string, access: string | null): string {
+  const ways = signIn.map(({ way }) => way)
+  if (access === 'person') return ways.includes('person') ? 'person' : usual
+  return access === 'itself' && usual === 'person' ? (ways.includes('area') ? 'area' : (ways.find((way) => way !== 'person') ?? usual)) : usual
+}
 /** Where a smaller key opens some of the actions, a connection begins with these. */
-export function draftForApp(form: Form, app: AppDescription): Draft {
+export function draftForApp(form: Form, app: AppDescription, needed: Needed | null = null): Draft {
   const draft: Draft = { ...emptyDraft(form), more: { app: app.id } }
+  if (needed) {
+    const known = (ids: readonly string[], all: object): Set<string> => new Set(ids.filter((id) => Object.hasOwn(all, id)))
+    return withRules({ ...draft, way: wayFor(form, draft.way, needed.access) }, { actions: known(needed.actions, app.actions), starts: known(needed.starts, app.starts ?? {}) })
+  }
   const first = openedByFirst(app)
   return first === null ? draft : withRules(draft, { actions: new Set(first), starts: new Set() })
 }

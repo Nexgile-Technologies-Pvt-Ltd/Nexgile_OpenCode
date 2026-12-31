@@ -30,7 +30,7 @@ Everything that the branch has up to its version, and that the other one does no
   changes one of them, it is asked again.
 - **What went over before is known.** Studio knows of each version which branch has it, also by way of a third branch, so nothing comes twice, and a place that somebody decided is not asked again.
 - **The entries of the [business map](business-map.md) keep what people approved.** An entry that comes over as it was approved is approved in the other branch too. One that changes on the way waits for its person again.
-- **[Test sets](test-sets.md) and [marked cases of a step](scores.md#are-the-scores-right) come along**, with their locks and with what people decided about them. Each of them comes once, also by way of a third branch. When people decided about the same case in both branches, the other branch keeps its own word. A set that somebody deleted over there does not come again.
+- **[Test sets](test-sets.md) and [marked cases of a step](scores.md#are-the-scores-right) come along**, with their locks and with what people decided about them. Each of them comes once, also by way of a third branch. When people decided about the same case in both branches, the other branch keeps its own word. A set that somebody deleted over there does not come again. A mark that somebody takes away again, and another decision of the past that is added to a case, stay in their branch.
 
 When the other branch has everything already, there is nothing to bring, and the answer says so.
 

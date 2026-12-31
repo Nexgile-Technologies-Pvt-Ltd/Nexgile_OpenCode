@@ -37,7 +37,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   'me.push.get': ACCOUNT, 'me.push.settings.set': ACCOUNT, 'me.push.devices.add': ACCOUNT, 'me.push.devices.end': ACCOUNT, 'me.push.devices.try': ACCOUNT, 'push.arrived': SIGNED,
   'me.waysBack.send': ASKS, 'me.waysBack.use': ASKS,
   'flags.me': ACCOUNT, 'legal.required': ACCOUNT, 'legal.accept': ACCOUNT,
-  'me.oauthGrants.list': ACCOUNT, 'me.oauthGrants.revoke': ACCOUNT, 'oauth.requests.get': APPS, 'oauth.requests.decide': APPS,
+  'me.oauthGrants.list': ACCOUNT, 'me.oauthGrants.revoke': ACCOUNT, 'oauth.requests.get': APPS, 'oauth.requests.decide': APPS, 'oauth.device.open': APPS,
   // who runs the product
   'me.given.list': OPERATOR, 'me.given.get': OPERATOR, 'me.given.compare': OPERATOR, 'me.given.decide': OPERATOR, 'me.given.takeDown': OPERATOR, 'me.given.answer': OPERATOR,
   'me.hosted.list': OPERATOR, 'me.hosted.get': OPERATOR, 'me.hosted.explain': OPERATOR, 'me.hosted.announce': OPERATOR, 'me.hosted.withdraw': OPERATOR, 'me.hosted.doors': OPERATOR, 'me.hosted.look': OPERATOR,
@@ -46,7 +46,7 @@ export const OTHER_ROUTES: Record<string, string> = {
   // signing in
   'auth.signIn': SIGN_IN, 'auth.callback': SIGN_IN, 'auth.methods': SIGN_IN, 'auth.email.start': SIGN_IN, 'auth.email.verify': SIGN_IN, 'sso.auth.discover': SIGN_IN, 'sso.auth.start': SIGN_IN, 'sso.auth.samlMetadata': SIGN_IN,
   'sso.auth.oidcCallback': `${SIGN_IN}: from another address it ends on the organisation's page, which says so`, 'sso.auth.samlAcs': SIGN_IN, 'sso.auth.samlContinue': `${SIGN_IN}: as sso.auth.oidcCallback`,
-  'oauth.serverMetadata': APPS, 'oauth.resourceMetadataMcp': APPS, 'oauth.resourceMetadataApi': APPS, 'oauth.resourceMetadataGateway': APPS, 'oauth.register': APPS, 'oauth.authorize': APPS, 'oauth.token': APPS, 'oauth.revoke': APPS,
+  'oauth.serverMetadata': APPS, 'oauth.resourceMetadataMcp': APPS, 'oauth.resourceMetadataApi': APPS, 'oauth.resourceMetadataGateway': APPS, 'oauth.register': APPS, 'oauth.authorize': APPS, 'oauth.token': APPS, 'oauth.revoke': APPS, 'oauth.deviceAuthorization': APPS,
   // everybody
   'health.live': PUBLIC, 'health.ready': PUBLIC, 'openapi.get': PUBLIC, 'keys.jwks': PUBLIC, 'waitlist.join': PUBLIC,
   'legal.subprocessors.subscribe': PUBLIC, 'legal.subprocessors.confirm': PUBLIC, 'legal.subprocessors.unsubscribe': PUBLIC, 'notifications.unsubscribe': SIGNED, 'notifications.unsubscribe.describe': SIGNED,

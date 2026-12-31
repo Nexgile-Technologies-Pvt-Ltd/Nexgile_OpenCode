@@ -219,6 +219,96 @@ const deleteRow: AppFunction = async (parts) => {
   })
 }
 
+/** What a step has added, as its answer says it. The number is the one of then: others may have sorted the table since, or deleted a row above. */
+interface Added { row: number; state: string }
+const addedIn = (value: Json | undefined): Added[] => objects(value).map(({ row, state }) => ({ row: Number(row) - 1, state: String(state) }))
+/** Where the rows stand now, one place for each. Null: no row is as this one was added. Two rows with the same in them are the same for everybody who reads the table. */
+async function placesNow(book: Asking, body: Area, added: readonly Added[]): Promise<Array<number | null>> {
+  const [top, bottom] = [Math.max(body.top, Math.min(...added.map(({ row }) => row))), Math.min(body.bottom, Math.max(...added.map(({ row }) => row)))]
+  const places = new Map<string, number[]>()
+  const look = async (part: Area): Promise<void> => {
+    const states = await Promise.all((await seenAll(book, part)).map((row) => versionOf(lineOf(row))))
+    for (const [at, state] of states.entries()) places.set(state, [...(places.get(state) ?? []), part.top + at])
+  }
+  const isNear = top <= bottom && heightOf(body) * widthOf(body) > MOST_CELLS
+  if (isNear) await look({ ...body, top, bottom })
+  const take = (): Array<number | null> => {
+    const free = new Map([...places].map(([state, rows]) => [state, [...rows]]))
+    // whoever still stands where it was is that one, and the others are looked for among the rest
+    const found = added.map(({ row, state }) => { const rows = free.get(state); const at = rows?.indexOf(row) ?? -1; return at < 0 ? null : rows!.splice(at, 1)[0]! })
+    return found.map((row, at) => row ?? free.get(added[at]!.state)?.shift() ?? null)
+  }
+  const near = isNear ? take() : added.map(() => null)
+  if (!near.includes(null)) return near
+  places.clear()
+  await look(body)
+  return take()
+}
+/** Rows that lie one below the other go together: the last ones first, so that the others keep their numbers. */
+function blocksOf(rows: readonly number[]): Array<{ top: number; bottom: number }> {
+  const blocks: Array<{ top: number; bottom: number }> = []
+  for (const row of rows.toSorted((a, b) => b - a)) {
+    const last = blocks.at(-1)
+    if (last?.top === row + 1) last.top = row
+    else blocks.push({ top: row, bottom: row })
+  }
+  return blocks
+}
+const listed = (rows: readonly number[]): string => `${rows.length === 1 ? 'row' : 'rows'} ${some(rows.map((row) => String(row + 1)))}`
+
+/** `left`: "1" for each row that still had to go before the try, `going`: those that it took out, `count`: how many rows the table had then. */
+interface Known { left: string; going: string; count: number }
+const marked = (all: string, rows: readonly number[], as: '0' | '1'): string => [...all].map((one, at) => (rows.includes(at) ? as : one)).join('')
+const withMark = (all: string, mark: '0' | '1'): number[] => [...all].flatMap((one, at) => (one === mark ? [at] : []))
+/** Which rows still have to go after a try whose answer nobody has heard. Null: nobody can say it. */
+function leftAfter({ left, going, count }: Known, isThere: (at: number) => boolean, now: { count: number; isBare: boolean }): string | null {
+  const [gone, tried] = [withMark(left, '0'), withMark(going, '1')]
+  const there = tried.filter(isThere)
+  // Excel can forget what was done in a session that has ended by itself. Then the table is as long as it was before
+  if (there.length === tried.length) return gone.length > 0 && gone.every(isThere) && now.count >= count + gone.length ? marked(left, gone, '1') : left
+  // they go together or not at all. Excel keeps an empty row in a table that has lost its last one
+  return there.length === 0 && (now.count < count || (count === 1 && now.isBare)) ? marked(left, tried, '0') : null
+}
+const takeRowsAway: AppFunction = async (parts) => {
+  const { input } = parts
+  const all = addedIn(input.added)
+  return inSession(parts, async (book) => {
+    let known = book.known as unknown as Known | null
+    for (let left = '1'.repeat(all.length); ; known = null) {
+      const { name, sheet, body } = await tableIn(book, input.table)
+      const count = heightOf(body)
+      const isBare = count === 1 && isEmpty((await seenAt(book, body))[0]!)
+      // those that have to go come first, when a colleague has added a row with the same in it
+      const inOrder = [...withMark(known?.left ?? left, '1'), ...withMark(known?.left ?? left, '0')]
+      const places = isBare ? [] : await placesNow(book, body, inOrder.map((at) => all[at]!))
+      const placeOf = new Map(inOrder.map((at, index) => [at, places[index] ?? null]))
+      if (known !== null) {
+        const after = leftAfter(known, (at) => placeOf.get(at) !== null, { count, isBare })
+        if (after === null) throw new NotYet(`${GONE}, so nobody can say whether the rows are taken out already.`)
+        left = after
+      }
+      const waiting = withMark(left, '1')
+      if (waiting.length === 0) return { table: name, sheet, rows: all.length }
+      const missing = waiting.filter((at) => placeOf.get(at) === null)
+      if (missing.length > 0) {
+        const which = `${missing.length === 1 ? 'one of these rows' : `${missing.length} of these rows`} since, or has taken ${missing.length === 1 ? 'it' : 'them'} out: ${listed(missing.map((at) => all[at]!.row))}`
+        // before the first one goes, all of them were there as they were added
+        if (left.includes('0')) throw new NotYet(`Some of the rows are taken out. Somebody has changed ${which}.`)
+        throw new ChangedThere(`Somebody has changed ${which}. So all of them stay.`)
+      }
+      const { top, bottom } = blocksOf(waiting.map((at) => placeOf.get(at)!))[0]!
+      // the first row of a table that loses all of them goes by itself: a table keeps one place for a row
+      const from = top === body.top && bottom === body.bottom && bottom > top ? top + 1 : top
+      const going = waiting.filter((at) => placeOf.get(at)! >= from && placeOf.get(at)! <= bottom)
+      await book.writeDown({ left, going: marked('0'.repeat(all.length), going, '1'), count })
+      if (from === bottom) await change(book, 'DELETE', '/tables/{table}/rows/{row}', { sheet, values: { table: name, row: String(from - body.top) } })
+      else await change(book, 'POST', "/worksheets/{sheet}/range(address='{cells}')/delete", { sheet, values: { sheet, cells: cellsOf({ ...body, top: from, bottom }) }, body: { shift: 'Up' } })
+      left = marked(left, going, '0')
+      if (!left.includes('1')) return { table: name, sheet, rows: all.length }
+    }
+  })
+}
+
 // ── Columns ───────────────────────────────────────────────────────────────────────────
 
 /** The name of a column stands in a cell, and Excel takes no two of the same in one table. */
@@ -528,7 +618,7 @@ const deleteTableKeepCells: AppFunction = async (parts) => inSession(parts, asyn
 })
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
-  'find-row': findRow, 'change-row': changeRow, 'delete-row': deleteRow, 'add-column': addColumn, 'delete-column': deleteColumn, 'sort-table': sortTable, 'filter-table': filterTable, 'clear-table-filter': clearFilter,
+  'find-row': findRow, 'change-row': changeRow, 'delete-row': deleteRow, 'take-rows-away': takeRowsAway, 'add-column': addColumn, 'delete-column': deleteColumn, 'sort-table': sortTable, 'filter-table': filterTable, 'clear-table-filter': clearFilter,
   'make-table': makeTable, 'change-table': changeTable, 'put-table-back': putTableBack, 'delete-table-keep-cells': deleteTableKeepCells,
 }
 export const SHOW: Readonly<Record<string, Show>> = { 'row-that-goes': shownRow, 'column-that-goes': shownColumn }

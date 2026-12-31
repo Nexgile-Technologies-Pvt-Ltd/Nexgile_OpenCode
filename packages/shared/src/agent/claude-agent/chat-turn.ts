@@ -1668,9 +1668,9 @@ This is a branched conversation. All prior messages in this conversation are par
           type: 'typed_error',
           error: isCwdCause ? {
             code: 'sdk_cwd_missing',
-            title: 'Branch source unavailable on this machine',
+            title: 'Branch source unavailable',
             message:
-              "The folder this branched session was forked from doesn't exist on this machine. " +
+              "The folder this branched session was forked from doesn't exist here. " +
               'This typically happens after importing a session from another workspace. ' +
               'Retrying will start a fresh fork from a summary of the parent conversation.',
             details: [

@@ -203,7 +203,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
         </ul>
       )}
       <Said className="text-label break-words empty:hidden">{note}</Said>
-      {desk && rules && (isLinking || wantsLink(own, limits)) && <OpenPage page={LINK} area={area} links={rules.links} of={t('chat.files')} isOff={isSending || own.length >= MOST_FILES} classOf={desk.files.classOf} onTaken={(there: LinkedFile) => setKeys((before) => [...before, desk.files.addLinked(there, limits)])} />}
+      {desk && rules && (isLinking || wantsLink(own, limits)) && <OpenPage page={LINK} area={area} links={rules.links} of={t('chat.files')} isOff={isSending || own.length >= MOST_FILES} isAsked={isLinking} classOf={desk.files.classOf} onTaken={(there: LinkedFile) => setKeys((before) => [...before, desk.files.addLinked(there, limits)])} />}
       <div data-drop={desk ? '' : undefined} className={`rounded-xl border bg-paper has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-1 has-[textarea:focus-visible]:outline-focus ${isOver ? 'border-accent bg-fill-selected' : 'border-control'}`}>
         <label htmlFor={id} className="sr-only">
           {t('chat.write', { agent })}

@@ -10,7 +10,7 @@ const MB = 1024 * 1024;
 /** A pick of files (Add files…, and a session's output). */
 export const LIBRARY_FILE_LIMITS = {
   files: 100,
-  fileBytes: 480 * MB,
+  fileBytes: 1024 * MB,
   totalBytes: 2048 * MB,
 } as const;
 
@@ -31,7 +31,7 @@ export function libraryTooManyFilesMessage(): string {
 
 /** The Library's words for a file over the per-file limit (`file` is a path or a name). */
 export function libraryFileTooBigMessage(file: string): string {
-  return `${file} is larger than ${LIBRARY_FILE_LIMITS.fileBytes / MB} MB, the most one file can be.`;
+  return `${file} is larger than ${LIBRARY_FILE_LIMITS.fileBytes / MB / 1024} GB, the most one file can be.`;
 }
 
 /** The Library's words for a pick over the total limit. */

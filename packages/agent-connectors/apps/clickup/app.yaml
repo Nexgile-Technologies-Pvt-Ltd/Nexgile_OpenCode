@@ -311,6 +311,7 @@ actions:
     docs: https://developer.clickup.com/reference/updatetask
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *free
     choices: { state: state }
@@ -346,6 +347,7 @@ actions:
     docs: https://developer.clickup.com/docs/move-a-task-to-a-new-list
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *free
     choices: { list: list, state: state }
@@ -367,6 +369,7 @@ actions:
     docs: https://developer.clickup.com/reference/setcustomfieldvalue
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: *free
     input: { type: object, properties: { task: *task, more: { type: object, title: "The field and its value", properties: {} } }, required: [task, more] }
@@ -426,6 +429,7 @@ actions:
     docs: https://developer.clickup.com/reference/deletetask
     changes: true
     undo: null
+    no_way_back: bin
     repeat: look
     right: *free
     input: *one
@@ -465,6 +469,7 @@ actions:
     docs: https://developer.clickup.com/reference/deletecomment
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *free
     input: { type: object, properties: { task: *task, comment: { type: string, title: Number of the comment, minLength: 1, maxLength: 30 } }, required: [task, comment] }
@@ -500,6 +505,7 @@ actions:
     docs: https://developer.clickup.com/reference/deleteattachment
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: *free
     input: *one_file

@@ -10,6 +10,8 @@
  * GET  /api/v1/oauth/authorize                         oauth.authorize             302 to the consent page, the client or the error page
  * POST /api/v1/oauth/token                             oauth.token                 code exchange and refresh (form body)
  * POST /api/v1/oauth/revoke                            oauth.revoke                RFC 7009 (form body), always 200
+ * POST /api/v1/oauth/device_authorization              oauth.deviceAuthorization   RFC 8628 (form body): a program without a browser asks for a code
+ * POST /api/v1/oauth/device                            oauth.device.open           the person types the code of the program (session, CSRF)
  * GET  /api/v1/oauth/requests/:requestId               oauth.requests.get          the consent page's request (session)
  * POST /api/v1/oauth/requests/:requestId/decision      oauth.requests.decide       Allow or Cancel (session, CSRF)
  * GET  /api/v1/me/oauth-grants                         me.oauthGrants.list         Connected apps: the person's grants (session)
@@ -73,7 +75,28 @@ export const OAUTH_PATHS = {
   token: '/api/v1/oauth/token',
   register: '/api/v1/oauth/register',
   revoke: '/api/v1/oauth/revoke',
+  deviceAuthorization: '/api/v1/oauth/device_authorization',
 } as const
+
+/** The switch of the terminal program (CLI-1): its page, and its sign-in with a code. */
+export const TERMINAL_PROGRAM_FLAG = 'cloud.terminal_program'
+
+/** `grant_type` of a sign-in with a code (RFC 8628 §3.4). */
+export const DEVICE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:device_code'
+
+/** What a code is written with: no vowels, so that it is never a word, and nothing that looks like a digit (RFC 8628 §6.1). */
+export const DEVICE_USER_CODE_SIGNS = 'BCDFGHJKLMNPQRSTVWXZ'
+export const DEVICE_USER_CODE_LENGTH = 8
+const USER_CODE = new RegExp(`^[${DEVICE_USER_CODE_SIGNS}]{${DEVICE_USER_CODE_LENGTH}}$`)
+
+/** The code that somebody typed, whatever spaces, dashes and small letters it has; null when it can be none. */
+export function deviceUserCode(typed: string): string | null {
+  const code = typed.normalize('NFKC').toUpperCase().replace(/[\s\p{Pd}._]/gu, '')
+  return USER_CODE.test(code) ? code : null
+}
+
+/** The code as people read it: `WDJB-MJHT`. */
+export const shownDeviceUserCode = (code: string): string => `${code.slice(0, DEVICE_USER_CODE_LENGTH / 2)}-${code.slice(DEVICE_USER_CODE_LENGTH / 2)}`
 
 const Url = z.string().min(1).max(2048)
 
@@ -92,8 +115,10 @@ export const OAuthAuthorizationServerMetadata = z.strictObject({
   token_endpoint: Url,
   registration_endpoint: Url,
   revocation_endpoint: Url,
+  /** Named while `cloud.terminal_program` is on for anybody here (RFC 8628 §4). */
+  device_authorization_endpoint: Url.optional(),
   response_types_supported: z.array(z.literal('code')).length(1),
-  grant_types_supported: z.array(z.enum(['authorization_code', 'refresh_token'])).max(2),
+  grant_types_supported: z.array(z.enum(['authorization_code', 'refresh_token', DEVICE_GRANT_TYPE])).max(3),
   code_challenge_methods_supported: z.array(z.literal('S256')).length(1),
   token_endpoint_auth_methods_supported: z.array(z.literal('none')).length(1),
   revocation_endpoint_auth_methods_supported: z.array(z.literal('none')).length(1),
@@ -129,8 +154,8 @@ export type OAuthRegisteredClient = z.infer<typeof OAuthRegisteredClient>
 /** Most redirect URIs one client may register. */
 export const OAUTH_MAX_REDIRECT_URIS = 10
 
-/** The web app's pages of the flow (same origin as the API): the consent page and the error page. */
-export const OAUTH_WEB_PATHS = { consent: '/oauth/consent', error: '/oauth/error' } as const
+/** The web app's pages of the flow (same origin as the API): the consent page, the error page, and where the code of a program is typed. */
+export const OAUTH_WEB_PATHS = { consent: '/oauth/consent', error: '/oauth/error', device: '/oauth/device' } as const
 
 /**
  * Why the error page is shown instead of sending the browser back to the client (a client or redirect URI that cannot
@@ -157,6 +182,22 @@ export const OAuthAuthorizeQuery = z.object({
   resource: z.union([Text(2048), z.array(Text(2048)).max(10)]).optional(),
 })
 export type OAuthAuthorizeQuery = z.infer<typeof OAuthAuthorizeQuery>
+
+/** What a program without a browser gets (RFC 8628 §3.2): a code for itself, and one for the person to type. */
+export const OAuthDeviceAuthorization = z.strictObject({
+  device_code: z.string().min(1).max(200),
+  user_code: z.string().min(1).max(20),
+  verification_uri: Url,
+  verification_uri_complete: Url,
+  expires_in: z.number().int().min(1),
+  interval: z.number().int().min(1),
+})
+export type OAuthDeviceAuthorization = z.infer<typeof OAuthDeviceAuthorization>
+
+/** The code as somebody typed it. */
+export const OAuthDeviceOpen = z.strictObject({ userCode: z.string().trim().min(1).max(40) })
+/** The request that the consent page asks about. */
+export const OAuthDeviceOpened = z.strictObject({ requestId: Id })
 
 /** A token answer (RFC 6749 §5.1): opaque bearer tokens, never stored by the server in the clear. */
 export const OAuthTokenResponse = z.strictObject({
@@ -197,6 +238,17 @@ export const OAuthConsentRequest = z.strictObject({
    */
   coworkIn: z.array(z.string().max(200)).max(COWORK_IN_MAX).optional(),
   resources: z.array(z.enum(OAUTH_RESOURCE_PATHS)).min(1).max(OAUTH_RESOURCE_PATHS.length),
+  /**
+   * A sign-in with a code (RFC 8628): whoever began it is not in this browser, so the page asks every time, and says what is known of them.
+   * `isHere`: the program asked from the address that this browser has; null when the two can not be compared.
+   */
+  device: z.strictObject({
+    userCode: z.string().min(1).max(20),
+    askedFrom: z.string().max(64).nullable(),
+    isHere: z.boolean().nullable(),
+    askedAt: Timestamp,
+    program: z.string().max(200).nullable(),
+  }).optional(),
   /** A first-party client whose live grant covers the request: the page allows it without asking. */
   covered: z.boolean(),
   expiresAt: Timestamp,
@@ -325,6 +377,24 @@ export const OAUTH_ROUTES = {
     maxBodyBytes: 8192,
     response: z.union([z.strictObject({}), OAuthErrorBody]),
     ...PUBLIC_DOCUMENT,
+  }),
+  'oauth.deviceAuthorization': defineRoute({
+    id: 'oauth.deviceAuthorization',
+    method: 'POST',
+    path: OAUTH_PATHS.deviceAuthorization,
+    rawBody: FORM,
+    maxBodyBytes: 8192,
+    response: z.union([OAuthDeviceAuthorization, OAuthErrorBody]),
+    ...PUBLIC_DOCUMENT,
+  }),
+  'oauth.device.open': defineRoute({
+    id: 'oauth.device.open',
+    method: 'POST',
+    path: '/api/v1/oauth/device',
+    body: OAuthDeviceOpen,
+    response: OAuthDeviceOpened,
+    auth: 'session',
+    scope: 'user',
   }),
   'oauth.requests.get': defineRoute({
     id: 'oauth.requests.get',

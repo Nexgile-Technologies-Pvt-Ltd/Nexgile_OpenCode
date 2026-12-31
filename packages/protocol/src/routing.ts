@@ -493,6 +493,8 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   // cloudAccount — the cloud workspaces this computer's Nexgile Cloud account may open, read with its `/api` token (HND-05)
   RPC_CHANNELS.cloudAccount.LIST_WORKSPACES,
   RPC_CHANNELS.cloudAccount.SIGN_IN,
+  RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
+  RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
 
@@ -644,6 +646,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // WEB-14: files larger than one message, through object storage (served by the cloud runner only)
   RPC_CHANNELS.file.IMPORT_TRANSFER,
   RPC_CHANNELS.file.EXPORT_TRANSFER,
+  RPC_CHANNELS.file.TRANSFER_ROOM,
 
   // fs — workspace filesystem
   RPC_CHANNELS.fs.SEARCH,

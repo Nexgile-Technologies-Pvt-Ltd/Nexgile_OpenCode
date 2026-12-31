@@ -1250,6 +1250,10 @@ export interface ElectronAPI {
   listCloudWorkspaces(): Promise<import('@nexgile/shared/cloud/types').CloudWorkspaceList>
   /** The cloud account's own sign-in, before opening a cloud workspace (HND-05) */
   signInToCloudAccount(): Promise<import('@nexgile/shared/cloud/types').CloudAccountSignInResult>
+  /** The cloud account's sign-in with a code that is typed in any browser, at this address or the one in force (CLI-1) */
+  signInToCloudWithCode(address?: string): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
+  /** How that sign-in stands: answers when it ends, or after a while */
+  waitForCloudCode(): Promise<import('@nexgile/shared/cloud/types').CloudCodeSignIn>
   /** Adds a cloud workspace to this computer's list (HND-05) */
   addCloudWorkspace(choice: import('@nexgile/shared/cloud/types').CloudWorkspaceChoice): Promise<Workspace>
   /** CLI-5: a chat of this computer goes on in the cloud. The desktop app only: on its own server these are not there */

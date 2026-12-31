@@ -29,7 +29,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, KEY_IS_FREE, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, isInDepth, KEY_IS_FREE, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -228,7 +228,9 @@ test('each button leads to the exact control in one press, or to the document wi
   await leadsTo('documents', `${base}/knowledge`, page.locator('[data-knowledge-home] [data-piece-action="main"]'))
   // no Git server is connected to the organisation yet: that comes first
   await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repositories-settings] [data-git-settings-link]'))
-  await leadsTo('requirement', `${base}/new`, page.locator('[data-change-form] textarea'))
+  // WLK-1: of a product that is new the first requirement comes from the plan that the agent makes with this person
+  if (await isInDepth(team)) await leadsTo('requirement', base, page.locator('button[data-get-started]'))
+  else await leadsTo('requirement', `${base}/new`, page.locator('[data-change-form] textarea'))
   const begins: ReadonlyArray<[ProjectFirstStep, string, Locator]> = [
     ['design', `${base}/design`, page.locator('[data-map-empty] [data-piece-action="main"]')],
     ['work_items', `${base}/items`, page.locator('[data-place-empty] [data-piece-action="main"]')],
@@ -1124,16 +1126,27 @@ test('all six in a new project, from the first document to the pull request that
     const project = (await clientOf(team).call('specs.projects.list', { params: { orgId: org.id }, query: {} })).items[0]!
 
     // 1. a document
+    // asked for before the button is there: a key right after the question opens a window that the browser does not hand over yet
+    const chooser = page.waitForEvent('filechooser', { timeout: 60_000 })
     await goOn('documents', page.locator('[data-knowledge-home] [data-piece-action="main"]'))
-    const chooser = page.waitForEvent('filechooser', { timeout: 15_000 })
     await page.keyboard.press('Enter')
     await (await chooser).setFiles({ name: 'basket.md', mimeType: 'text/markdown', buffer: Buffer.from('# The basket\n\nBuyers lose it when they sign in.\n') })
     // 2. the code
-    await goOn('code', page.locator('[data-repository-select]'))
-    await page.locator('[data-repository-select]').selectOption({ index: 1 })
-    await page.locator('[data-connect-button]').click()
-    // 3. what to build
-    await goOn('requirement', page.locator('[data-change-form] textarea'))
+    const connectCode = async () => {
+      await goOn('code', page.locator('[data-repository-select]'))
+      await page.locator('[data-repository-select]').selectOption({ index: 1 })
+      await page.locator('[data-connect-button]').click()
+    }
+    // 3. what to build. WLK-1: of a product that is new it comes before the code, from a plan or, as here, by hand
+    const inDepth = await isInDepth(team)
+    if (inDepth) {
+      await goOn('requirement', page.locator('button[data-get-started]'))
+      await page.locator('[data-new-change-door]').click()
+      await page.locator('[data-change-form] textarea').click({ timeout: 45_000 })
+    } else {
+      await connectCode()
+      await goOn('requirement', page.locator('[data-change-form] textarea'))
+    }
     await page.keyboard.type('Buyers should keep their basket when they sign in.')
     await page.getByRole('button', { name: en('specs.newChange.ways.write') }).click()
     await expect(page.locator('[data-spec-page]')).toBeVisible({ timeout: 60_000 })
@@ -1148,6 +1161,7 @@ test('all six in a new project, from the first document to the pull request that
       await pasteHtml(page, html)
     }
     await writes('<h1>Requirements</h1><h2>Introduction</h2><p>Buyers keep their basket.</p><h3>Requirement 1: Keep it</h3><p>As a buyer, I want to keep my basket, so that I can come back.</p>')
+    if (inDepth) await connectCode()
     // 4. the design: the agent's box has the first sentence, and the person writes it
     await expect(next).toHaveAttribute('data-first-step', 'design', { timeout: 30_000 })
     await next.locator('[data-first-step-go]').click()

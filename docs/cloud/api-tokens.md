@@ -119,8 +119,8 @@ service token is refused on `/mcp`.
 
 No scope lets a token approve a phase, decide a change request or restore a version: a person does that, signed in.
 
-The pages under **Settings** have routes of their own for a token: [settings through the API](settings-api.md). The routes that the pages
-themselves use stay session-only.
+The pages under **Settings** have routes of their own for a token: [settings through the API](settings-api.md), which
+[the provider for Terraform and OpenTofu](settings-as-code.md) uses too. The routes that the pages themselves use stay session-only.
 
 Every other route is session-only and answers 401 to a bearer token. That includes:
 - sign-out and sessions;

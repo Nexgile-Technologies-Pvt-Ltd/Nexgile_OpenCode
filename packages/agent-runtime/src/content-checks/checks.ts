@@ -416,7 +416,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     }
     const saidWords = find.shapes ? (request.personalWords ?? []).filter(({ is }) => asked.has(is)) : []
     const placesOfSaid = placesOfWords(saidWords)
-    const readable = new Readable(policy.readable)
+    const readable = new Readable(policy.readable, policy.readableAlone)
     const others = request.isBeginning || request.isAgain || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
     const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)

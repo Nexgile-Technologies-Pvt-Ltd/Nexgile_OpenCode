@@ -135,16 +135,20 @@ export class MessageRulesInChats implements MessageRulesInForce {
     for (const all of [this.done, this.asked, this.held]) for (const key of all.keys()) if (key.startsWith(`${sessionId} `)) all.delete(key)
   }
 
-  /** One line for each rule and kind of each thing, however many texts it has. */
+  /** One line for each rule and kind of each thing, however many texts it has: an answer often holds the same words twice, for the model and for the chat. */
   private writeDown(sessionId: string, checked: readonly CheckedHere[], rules: MessageRulesHere, from: TextFrom): void {
     const hits = new Map<string, HitHere>()
+    const different = new Map<string, Set<string>>()
     const person = writerOf(from)
     for (const { found } of checked) {
       for (const { rule, name, kind, did, count, ids, excerpt } of found) {
         this.o.book.isNew(sessionId, rule, ids)
         const id = hitId(sessionId, rule, kind, did, from.of)
         const before = hits.get(id)
-        if (before) before.count += count
+        const known = different.get(id) ?? new Set()
+        different.set(id, known)
+        for (const one of ids) known.add(one)
+        if (before) before.count = Math.max(before.count, known.size)
         else hits.set(id, {
           id, sessionId, ruleId: rule, ruleName: name || (rules.rules.find((one) => one.id === rule)?.name ?? ''), kind: kind as MessageFoundKind, count, outcome: OUTCOMES[did], place: from.place, ...(excerpt !== undefined && { excerpt }), ...(person && { person }),
         })

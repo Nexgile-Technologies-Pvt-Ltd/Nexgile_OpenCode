@@ -48,8 +48,8 @@ const clock = { now: () => w.clock.now(), waitUntil: (_time: Date, signal?: Abor
 const contentWith = (policy?: Json) => createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: w.keys }), policyOf: () => parseContentPolicy(policy) })
 
 /** The search, whoever reads for it, and the memory, as the program puts them together. */
-function world({ model = madeUpVectorModel(), isOn = true, pgvector = hasVector, withinMs, forVendor = async (_area, what) => what, stopped = () => false, policy }: {
-  model?: VectorModel | null; isOn?: boolean; pgvector?: boolean; withinMs?: number; forVendor?: ConstructorParameters<typeof QuestionVectors>[0]['forVendor']; stopped?: () => boolean; policy?: Json
+function world({ model = madeUpVectorModel(), isOn = true, pgvector = hasVector, withinMs, forVendor = async (_area, what) => what, stopped = () => false, closed = [], policy }: {
+  model?: VectorModel | null; isOn?: boolean; pgvector?: boolean; withinMs?: number; forVendor?: ConstructorParameters<typeof QuestionVectors>[0]['forVendor']; stopped?: () => boolean; closed?: readonly string[]; policy?: Json
 } = {}) {
   const now = { model, isPaused: false }
   const [without, away, errors]: [OnlyWords[], string[], unknown[]] = [[], [], []]
@@ -59,7 +59,7 @@ function world({ model = madeUpVectorModel(), isOn = true, pgvector = hasVector,
     hasPgvector: async () => pgvector, onWithout: (_area, why) => without.push(why),
   })
   const reader = new MemoryReader({
-    store, clock, areas: () => ['finance'], modelOf: () => now.model, isStopped: async () => stopped(), isPaused: () => now.isPaused, forVendor: (area, text, of) => forVendor(area, text, of),
+    store, clock, classes: { closedRuns: async () => new Set(closed) }, areas: () => ['finance'], modelOf: () => now.model, isStopped: async () => stopped(), isPaused: () => now.isPaused, forVendor: (area, text, of) => forVendor(area, text, of),
     onAway: (_area, problem) => { now.isPaused = true; away.push(problem.message) }, onError: (_area, err) => errors.push(err),
   })
   const options: AgentMemoryOptions = { store, clock, content: contentWith(policy), keys: w.keys, search, onWritten: () => reader.ring() }
@@ -387,6 +387,22 @@ describe('reading entries for the search', () => {
     await one.read()
     expect(model.calls).toHaveLength(calls)
     expect((await find(one, 'refund')).entries.map(({ text, by }) => [text, by]).sort()).toEqual([['A refund for Ada.', 'both'], ['A secret refund.', 'words'], ['A strange refund.', 'words'], ['A usual refund.', 'both']])
+  })
+
+  test.each([[false, [false, true]], [true, [true, true]]])('what a case with a class has left goes to no model elsewhere, and to one here it does (model here: %p) (GRD-3)', async (isHere, has) => {
+    const other = await w.newRun()
+    const model = madeUpVectorModel({ isHere })
+    const one = world({ model, closed: [other.runId] })
+    await keep(one, 'C-1', 'A refund of a case with a class.', { of: other })
+    await keep(one, 'C-1', 'A usual refund.')
+    await one.read()
+    expect((await rows()).map((row) => row.has)).toEqual(has)
+    expect(JSON.stringify(model.calls).includes('with a class')).toBe(isHere)
+    // nobody asks for it again and again
+    const calls = model.calls.length
+    await one.read()
+    expect(model.calls).toHaveLength(calls)
+    expect(one.errors).toEqual([])
   })
 
   test('an area that somebody has stopped gives no text to a model', async () => {

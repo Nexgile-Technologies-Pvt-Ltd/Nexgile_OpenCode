@@ -671,6 +671,10 @@
     "optional": true,
     "counts": false
   },
+  "oauth_device_codes": {
+    "optional": true,
+    "counts": false
+  },
   "oauth_grants": {
     "optional": true
   },
@@ -2447,6 +2451,12 @@
     "optional": true
   },
   "studio_rule_examples": {
+    "optional": true
+  },
+  "studio_control_states": {
+    "optional": true
+  },
+  "studio_paper_files": {
     "optional": true
   },
   "studio_decision_tables": {

@@ -19,6 +19,8 @@ import { LatexBlock } from './extensions/LatexBlock'
 import { RichBlockInteractions } from './extensions/RichBlockInteractions'
 import { cn } from '../../lib/utils'
 import { htmlHasText } from '../../lib/copied-files'
+import { useTranslation } from 'react-i18next'
+import i18n from 'i18next'
 import 'katex/dist/katex.min.css'
 import './tiptap-editor.css'
 import './extensions/animated-task-item.css'
@@ -125,9 +127,9 @@ async function readFileAsDataUrl(file: File): Promise<string> {
     reader.onload = () => {
       const result = reader.result
       if (typeof result === 'string') resolve(result)
-      else reject(new Error('Failed to read file as data URL'))
+      else reject(new Error(i18n.t('markdownBlocks.failedToReadFileAsData')))
     }
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read file'))
+    reader.onerror = () => reject(reader.error ?? new Error(i18n.t('markdownBlocks.failedToReadFile')))
     reader.readAsDataURL(file)
   })
 }
@@ -224,7 +226,7 @@ export interface TiptapMarkdownEditorProps {
 export function TiptapMarkdownEditor({
   content,
   onUpdate,
-  placeholder = 'Write something...',
+  placeholder: placeholderProp,
   label,
   className,
   editable = true,
@@ -233,6 +235,8 @@ export function TiptapMarkdownEditor({
   autoFocus = false,
   onReady,
 }: TiptapMarkdownEditorProps) {
+  const { t } = useTranslation()
+  const placeholder = placeholderProp ?? t('markdownBlocks.writeSomething')
   const onUpdateRef = React.useRef(onUpdate)
   onUpdateRef.current = onUpdate
   const onReadyRef = React.useRef(onReady)

@@ -72,7 +72,8 @@ platform-api hears of a push from the Git host's webhook (`code_index.hosted_pus
   the new ones are complete, so a question never meets half an index.
 - **Many pushes, one build.** Pushes that come while a build runs are answered by one more build of the newest commit.
 - **Nothing depends on a process.** Each step stands in a row of the database. When platform-api or the machine goes away, another worker
-  goes on a minute later from the same step, and nothing is stored twice.
+  goes on a minute later from the same step, and nothing is stored twice. What the one before had on its way into the storage is dropped
+  (`hosted-code-kills.integration.ts` kills three copies of the program at random places while pushes come).
 
 When a build fails, the files of the commit before stay and are searched. It is tried again after 2 minutes, 10 minutes, 1 hour,
 6 hours, and then each day. The errors of the table above stand on the page, and these of the platform's own:
@@ -175,4 +176,7 @@ commit and the age of each index, how many repositories were searched, and which
 - `hosted_code_builds_total` counts the builds by how they ended, `hosted_code_build_seconds` measures them, and
   `hosted_code_age_seconds` measures the time from the push to the file that can be searched.
 - `hosted_code_searches_total` and `hosted_code_search_seconds` do the same for questions, by kind (`words`, `names`, `uses`, `file`).
+- How fast it is: `apps/platform-api/test/load/code-index-load.ts` measures it, and `scripts/perf-report.ts` prints the table. On 31 December 2026, on
+  4 cores with the settings as they are: words over 200 repositories of 400 files in 0.12 s (p95), and the first question to an index of 43 MB that
+  lay in the storage only in 0.7 s (p95).
 - The log lines `hosted_code.*` name ids, sizes, short commits and codes, never a name, a path or a word of the code.

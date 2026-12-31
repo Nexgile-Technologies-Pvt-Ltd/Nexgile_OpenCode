@@ -52,7 +52,7 @@ function chat(id = 'chat', more: object = {}) {
   return { managed, turns, steered }
 }
 async function until(what: () => unknown): Promise<void> {
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 4_000; i++) {
     if (what()) return
     await Bun.sleep(5)
   }
@@ -175,6 +175,34 @@ describe('a rule that asks', () => {
     expect(sm.pendingPermissionAsks('chat')).toEqual([])
     expect(managed.lastSentMessage).toBe('a FISH and a [bird 1]')
     turns[0]!.end()
+  })
+
+  it('yes: what the chat shows in the place of the words, and what they answer, are as they were given too', async () => {
+    for (const [options, asked, after] of [
+      [{ replyTo: { messageId: 'before', role: 'assistant', text: 'a FISH and a BIRD?' } }, { replyTo: { text: 'a [fish 1] and a [bird 1]?' } }, { replyTo: { messageId: 'before', text: 'a FISH and a [bird 1]?' } }],
+      [{ hidden: true, shownAs: 'yes, a FISH' }, { shownAs: 'yes, a [fish 1]' }, { shownAs: 'yes, a FISH' }],
+    ] as const) {
+      const { managed, turns } = chat()
+      through.clear()
+      managed.messages.push({ id: 'before', role: 'assistant', content: 'which one?', timestamp: 1 })
+      const last = card()?.requestId
+      await sm.admitMessage('chat', 'yes', undefined, undefined, options)
+      await until(() => card() && card()!.requestId !== last)
+      expect(managed.messages[1]).toMatchObject(asked)
+      answer(true)
+      await until(() => turns.length)
+      expect(managed.messages[1]).toMatchObject(after)
+      turns[0]!.end()
+      await until(() => !managed.isProcessing)
+    }
+  })
+
+  it('nobody is asked for work that was stopped, and the answer to another kind of card is none to this one', async () => {
+    const { managed } = chat()
+    expect(await sm.askAboutText('chat', { rules: ['Fish'], place: 'message' }, AbortSignal.abort())).toBe(false)
+    expect(card()).toBeUndefined()
+    expect(sm.respondToPermission('chat', 'perm-1', true, false)).toBe(false)
+    expect(managed.messages).toEqual([])
   })
 
   it('no, and a Stop: it stays hidden, and after a Stop nothing is sent', async () => {

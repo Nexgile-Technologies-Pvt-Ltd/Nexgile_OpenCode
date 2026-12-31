@@ -28,9 +28,9 @@
  * Without `--out`, `--check` only checks and writes nothing.
  *
  * The cloud entries (OPS-14, #475): `--entry apps/platform-api`, `apps/cloud-runner`, `apps/web`, `apps/relay` (SRC-10), `apps/own-machine` (MCH-9),
- * `apps/agent-runtime` and `apps/agent-console` (AFD-2).
+ * `apps/terminal` (CLI-1), `apps/agent-runtime` and `apps/agent-console` (AFD-2).
  *
- *   bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/own-machine --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check
+ *   bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/own-machine --entry apps/terminal --entry apps/agent-runtime --entry apps/agent-console --entry sdks/python --check
  *   bun scripts/licenses/collect.ts --entry apps/platform-api --out /licenses     (infra/Dockerfile.api)
  *
  * An image's list is the production dependency tree of what its Dockerfile installs (CLOUD_ENTRIES); `--out` writes
@@ -912,6 +912,8 @@ export interface CloudEntry {
    * infra/Dockerfile.runner `--filter nexgile-code --filter @nexgile/cloud-runner --filter @nexgile/pi-agent-server`.
    */
   walk: string[]
+  /** The programs of binaries.json that ship too; the images' own programs are in their SBOM */
+  programs?: string[]
   /** The web app's bundle metafile (apps/web/vite-plugins/third-party-licenses.ts writes it during the build) */
   bundleMeta?: string
 }
@@ -923,6 +925,8 @@ export const CLOUD_ENTRIES: Record<string, CloudEntry> = {
   'apps/relay': { label: 'the relay', walk: ['apps/relay'] },
   // MCH-9: the program (apps/own-machine/scripts/build.ts) that a customer runs on machines of their own, so that workspaces run there
   'apps/own-machine': { label: 'the program for own machines', walk: ['apps/own-machine'] },
+  // CLI-1: `nexgile`, the program for the terminal (apps/terminal/scripts/build.ts), with the engine, the Agent SDK, CodeGraph and three programs
+  'apps/terminal': { label: 'the program for the terminal', walk: ['apps/terminal', 'packages/pi-agent-server', '.'], programs: ['bun', 'uv', 'ripgrep'] },
   // AFD-2, SHP-1: the image of the agent Runtime (infra/Dockerfile.agent-runtime), which a customer runs in their own cloud. It holds the
   // built files of the Console too
   'apps/agent-runtime': { label: 'the agent Runtime', walk: ['apps/agent-runtime', 'apps/agent-console'] },
@@ -1002,7 +1006,9 @@ export function collectCloudLicences(options: CloudCollectOptions): CollectResul
     }
   }
   try {
-    located.push(...insideEntries(root, options.binariesFile ?? join(root, 'scripts', 'licenses', 'binaries.json'), located))
+    const binariesFile = options.binariesFile ?? join(root, 'scripts', 'licenses', 'binaries.json')
+    located.push(...insideEntries(root, binariesFile, located))
+    if (spec.programs) located.push(...binaryEntries(root, binariesFile).filter(program => spec.programs!.includes(program.name)))
   } catch (error) {
     errors.push((error as Error).message)
   }

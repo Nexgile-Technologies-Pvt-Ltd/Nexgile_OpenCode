@@ -1,7 +1,7 @@
 /** The fields of a knowledge base: its name, who answers for it, and who may do what. For a new one and for one that is there. */
 import { useId, useState, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import type { TextKey, Texts } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -75,6 +75,9 @@ export function AsOneFields({ area, written: { labels, examples }, wrong, onChan
 /** On the last line of the list of roles. No role is called like this. */
 const OTHER = '+'
 
+/** `people` null: not heard yet. */
+const roleWords = (t: Texts['t'], role: string, people: number | null): string => (people === null ? role : people === 0 ? t('bases.form.role.nobody', { role }) : t('bases.form.role', { role, count: people }))
+
 export function OwnerField({ written: { owner }, wrong, choices: { roles }, onChange, hint, isOff = false }: SettingsFieldsProps & { hint?: string; isOff?: boolean }) {
   const { t } = useTexts()
   const [isOther, setOther] = useState(false)
@@ -96,7 +99,7 @@ export function OwnerField({ written: { owner }, wrong, choices: { roles }, onCh
             {owner === '' && !isOther && <option value="">{t('bases.form.choose')}</option>}
             {known.map(({ role, people }) => (
               <option key={role} value={role}>
-                {people === null ? role : t('bases.form.role', { role, count: people })}
+                {roleWords(t, role, people)}
               </option>
             ))}
             <option value={OTHER}>{t('bases.form.otherRole')}</option>
@@ -138,7 +141,7 @@ export function RolesField({ field, label, hint, chosen, without, choices: { rol
             <li key={role}>
               <label className={LINE}>
                 <input type="checkbox" checked={chosen.includes(role)} onChange={({ target: { checked } }) => onChoose(checked ? [...chosen, role] : chosen.filter((one) => one !== role))} className="size-4 shrink-0" />
-                <span className="min-w-0 wrap-anywhere">{people === null ? role : t('bases.form.role', { role, count: people })}</span>
+                <span className="min-w-0 wrap-anywhere">{roleWords(t, role, people)}</span>
               </label>
             </li>
           ))}

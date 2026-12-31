@@ -69,7 +69,7 @@ export function Classes({ rules, edit, slug }: CardProps & { slug?: string }) {
       {edit && left.length > 0 && (
         <SecondaryButton onClick={() => setOpen('new')} className={`${SMALL_BUTTON} inline-flex items-center gap-1.5 self-start`} data-rules-add="class"><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.contentRules.classes.add')}</SecondaryButton>
       )}
-      {slug !== undefined && <ShellLink href={studioContentRulesPath(slug)} className={`${LINK} self-start`} data-rules-to="classes">{t('studio.contentRules.classes.toRules')}</ShellLink>}
+      {slug !== undefined && <ShellLink href={studioContentRulesPath(slug)} className={`${LINK} inline-flex min-h-6 items-center self-start max-md:min-h-11`} data-rules-to="classes">{t('studio.contentRules.classes.toRules')}</ShellLink>}
       {edit && open && <ClassDialog rule={open === 'new' ? null : open} rules={rules} edit={edit} onClose={() => setOpen(null)} />}
     </Card>
   )

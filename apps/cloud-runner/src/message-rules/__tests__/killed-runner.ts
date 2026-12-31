@@ -39,7 +39,8 @@ interface Kept { messages: Record<string, string>; results: Record<string, strin
 const chatFile = (chat: string) => join(dir, `${chat}.json`)
 const kept = (chat: string): Kept => (existsSync(chatFile(chat)) ? (JSON.parse(readFileSync(chatFile(chat), 'utf8')) as Kept) : { messages: {}, results: {} })
 const agentFile = (chat: string) => join(dir, 'agent', `${chat}.jsonl`)
-interface Line { role: 'user' | 'tool'; of: string; content: string }
+/** As the engine for all models writes it down; to a model a result goes as `tool`. */
+interface Line { role: 'user' | 'toolResult'; of: string; content: string }
 /** A line that a kill cut off is none. */
 const linesOf = (chat: string): Line[] => (existsSync(agentFile(chat)) ? readFileSync(agentFile(chat), 'utf8').split('\n').flatMap((line) => { try { return [JSON.parse(line) as Line] } catch { return [] } }) : [])
 const agentWrites = (chat: string, line: Line) => {
@@ -48,7 +49,7 @@ const agentWrites = (chat: string, line: Line) => {
 }
 
 async function askModel(chat: string): Promise<void> {
-  const messages = linesOf(chat).map(({ role, content }) => ({ role, content }))
+  const messages = linesOf(chat).map(({ role, content }) => ({ role: role === 'user' ? role : 'tool', content }))
   const body = new TextEncoder().encode(JSON.stringify({ model: 'm', messages })).buffer
   const pass = await here.look({ sessionId: chat, method: 'POST', body, encoding: null }, new AbortController().signal)
   if (pass?.state === 'refused') throw new Error(pass.message)
@@ -77,11 +78,11 @@ async function turn(chat: string, { id, text, command }: Given): Promise<void> {
   const call = { tool: 'Bash', id: command.id, input: { command: command.id } }
   if (command.isFailed) {
     // The engine writes this down before anybody can change it
-    agentWrites(chat, { role: 'tool', of: command.id, content: command.output })
+    agentWrites(chat, { role: 'toolResult', of: command.id, content: command.output })
     chatNow.results[command.id] = await keptUnderRules(chat, call, command.output)
   } else {
     const { stdout } = await resultUnderRules(chat, call, { stdout: command.output }, { asks: true })
-    agentWrites(chat, { role: 'tool', of: command.id, content: stdout })
+    agentWrites(chat, { role: 'toolResult', of: command.id, content: stdout })
     chatNow.results[command.id] = stdout
   }
   atomicWriteJson(chatFile(chat), chatNow)

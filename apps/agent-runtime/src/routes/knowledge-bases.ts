@@ -492,9 +492,12 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages. For an administrator, a builder, and the owner of a base.',
     params: z.object({ area: z.string() }),
-    answer: z.object({ /** `people` 0: a base names the role, and nobody has it now. */ roles: z.array(z.object({ role: z.string(), people: z.int() })), packages: z.array(z.object({ name: z.string(), title: z.string() })) }),
+    answer: z.object({ /** `people` 0: a base or the settings of the area name the role, and nobody has it now, or nobody of them has signed in yet. */ roles: z.array(z.object({ role: z.string(), people: z.int() })), packages: z.array(z.object({ name: z.string(), title: z.string() })) }),
     async handle({ runtime, area, caller }) {
-      const roles = await asked(runtime.bases.choices(area, askerOf(caller, area)))
+      const used = await asked(runtime.bases.choices(area, askerOf(caller, area)))
+      // a person has their roles from their first sign-in on, and the bases of a new area are made before that
+      const later = Object.keys(runtime.settings.areas.find(({ id }) => id === area)!.roles).filter((role) => !used.some((one) => one.role === role))
+      const roles = [...used, ...later.map((role) => ({ role, people: 0 }))].toSorted((a, b) => (a.role < b.role ? -1 : 1))
       const packages = new Map((await runtime.releases.inUse(area)).map(({ manifest: { name, title } }) => [name, title]))
       return { roles, packages: [...packages].map(([name, title]) => ({ name, title })).toSorted((a, b) => (a.name < b.name ? -1 : 1)) }
     },

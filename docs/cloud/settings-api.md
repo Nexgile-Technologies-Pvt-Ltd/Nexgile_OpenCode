@@ -135,6 +135,8 @@ bun scripts/settings-file.ts write acme.json --managed
   gone, for example when the people came: what stands already is no change.
 - Take the address of the organisation (`slug`) out of a file for another one, and put the ids of projects and workspaces there into it.
 
+Whoever has files of Terraform or OpenTofu takes [the provider](/guides/settings-as-code) instead: it plans, applies and remembers what it made.
+
 ## Kept in code
 
 A program that sends `managedByCode: true` says that the setting is kept in code. The page then says so beside it, with the name of the token
@@ -207,6 +209,7 @@ Scopes: `settings_network:read` and `settings_network:write`.
 | `network` | The hosts that workspaces may reach | read, change | nothing | nothing |
 | `network-systems` | For whom a system behind a relay is open (several) | read, change | nothing | The systems are written in the file of the relay. |
 | `containers` | Whether agents may use containers in a workspace, and how large these may be | read, change | nothing | nothing |
+| `file-limit` | The largest file that a person may put into a workspace, in MB | read, change | nothing | nothing |
 | `previews` | How far people may share an app that runs in a workspace | read, change | nothing | nothing |
 | `published-pages` | How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model | read, change | nothing | nothing |
 | `shared-chats` | How far people may share a single chat with others of the organisation: to read, to write in, or not at all | read, change | nothing | nothing |
@@ -363,4 +366,6 @@ right, scope, checks and limits. `run.ts` is the same for all kinds: comparing, 
 **A new setting** needs a kind. `__tests__/every-setting.test.ts` fails when a route that changes something for the organisation is neither
 named by a kind nor by `kinds/words.ts` with the reason why only a person does it. The new kind then gets a sample in `__tests__/samples.ts`,
 and the tests of rights, scopes, secrets and `check` go over it by themselves. The lists above are written by
-`cd apps/platform-api && bun scripts/settings-kinds.ts`.
+`cd apps/platform-api && bun scripts/settings-kinds.ts`. The same kinds are the resources of [the provider for Terraform and
+OpenTofu](/guides/settings-as-code): each field gets its words in `kinds/field-words.ts`, the resource an example, and
+`bun scripts/settings-provider.ts` writes the rest.

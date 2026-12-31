@@ -9,8 +9,9 @@ import { CLAIM_MS, IN_A_MACHINE, SILENT_MS } from '../src/code-index/hosted/buil
 import { openKey } from '../src/code-index/hosted/keys.ts'
 import { hostedPush } from '../src/code-index/hosted/pushes.ts'
 import { openSegment, segmentAt, segmentsOf } from '../src/code-index/hosted/seal.ts'
-import { BETWEEN_BUILDS_MS, readFiles } from '../src/code-index/hosted/store.ts'
+import { askNow, BETWEEN_BUILDS_MS, readFiles } from '../src/code-index/hosted/store.ts'
 import { RunnerCallError } from '../src/modules/runners/call-runner.ts'
+import { objectKey } from '../src/modules/storage/keys.ts'
 import { away, hostedCodeWorld, type HostedCodeWorld } from './helpers/hosted-code-world.ts'
 
 let h: HostedCodeWorld
@@ -200,6 +201,45 @@ describe('a push', () => {
     expect(await commits(id)).toEqual({ index: second.commit, graph: second.commit })
   })
 
+  test('while a build runs that finds its commit already: it has been answered with it, and nothing is built twice', async () => {
+    const { id } = await indexed()
+    h.w.clock.now += BETWEEN_BUILDS_MS
+    const first = await push(id, { ...FILES, 'a.ts': 'export const a = 1\n' })
+    while ((await h.row(id))!.ask === null) await h.pass()
+    h.code.known.add(first.commit)
+    // The machine reads the newest commit there is when it is asked for an older one
+    const second = await push(id, { ...FILES, 'a.ts': 'export const a = 2\n' })
+    expect((await h.row(id))).toMatchObject({ building_commit: first.commit, wanted_commit: second.commit })
+    await h.settle()
+    expect(await commits(id)).toEqual({ index: second.commit, graph: second.commit })
+    const asks = new Set(h.code.of('pack').map((a) => a.request.ask)).size
+    expect(await h.row(id)).toMatchObject({ state: 'ready', wanted_commit: null, wanted_at: null, due_at: null })
+    await h.settle({ ms: BETWEEN_BUILDS_MS + 10_000, max: 200 })
+    expect(new Set(h.code.of('pack').map((a) => a.request.ask)).size).toBe(asks)
+  })
+
+  test('while the graph is made, and the machine makes it of the new commit already: the index follows, and the graph is not made twice', async () => {
+    const { id } = await indexed()
+    h.w.clock.now += BETWEEN_BUILDS_MS
+    const first = await push(id, { ...FILES, 'a.ts': 'export const a = 1\n' })
+    h.code.says = (call) => (call.kind === 'pack' && call.request.kind === 'graph' ? { state: 'making', step: 'writing' } : null)
+    while ((await h.row(id))!.doing !== 'graph') await h.pass()
+    h.code.says = () => null
+    const second = await push(id, { ...FILES, 'a.ts': 'export const a = 2\n' })
+    await h.settle()
+    expect(await commits(id)).toEqual({ index: first.commit, graph: second.commit })
+    expect(await h.row(id)).toMatchObject({ state: 'ready', wanted_commit: second.commit })
+    h.code.asked.length = 0
+    await h.settle({ ms: BETWEEN_BUILDS_MS + 10_000, max: 200 })
+    expect(await commits(id)).toEqual({ index: second.commit, graph: second.commit })
+    expect(h.code.of('pack').filter((a) => a.request.kind === 'graph')).toEqual([])
+    expect(await h.row(id)).toMatchObject({ state: 'ready', step: null, doing: null, wanted_commit: null, due_at: null })
+    // Asked for by a person, both are made anew
+    await h.w.t.db.withOrg(A(), (tx) => askNow(tx, id, new Date(h.w.clock.now)))
+    await h.settle()
+    expect(h.code.of('pack').some((a) => a.request.kind === 'graph')).toBe(true)
+  })
+
   test('that was taken back before it was built: the newest commit there is', async () => {
     const { id } = await indexed()
     h.w.clock.now += BETWEEN_BUILDS_MS
@@ -362,6 +402,57 @@ describe('when something fails', () => {
     expect((await h.files(id)).map((f) => f.object_state)).toEqual(['ready', 'ready'])
     await h.settle({ ms: 20_000 })
     expect(await commits(id)).toEqual({ index: commit, graph: commit })
+  })
+
+  test('the storage is away while something of before lies in it: that is dropped when it is back', async () => {
+    const { id, commit: before } = await indexed()
+    h.w.clock.now += BETWEEN_BUILDS_MS
+    const { commit } = await push(id, { 'e.ts': 'export const e = 1\n' })
+    const no = async () => { throw new Error('the storage does not answer') }
+    let isAway = false
+    const flaky = {
+      ...h.env.objects,
+      finishServerUpload: () => { isAway = true; return no() },
+      dropServerUpload: (ref: Parameters<typeof h.env.objects.dropServerUpload>[0]) => (isAway ? no() : h.env.objects.dropServerUpload(ref)),
+      beginServerUpload: (input: Parameters<typeof h.env.objects.beginServerUpload>[0]) => (isAway ? no() : h.env.objects.beginServerUpload(input)),
+    } as never
+    const env = h.worker({ objects: flaky })
+    for (let i = 0; i < 30; i++) await h.pass(env)
+    const { upload_id: uploadId, upload_object_id: objectId } = (await h.row(id))!
+    expect(await h.row(id)).toMatchObject({ step: 'storing', upload_id: expect.any(String) })
+    expect(await commits(id)).toEqual({ index: before, graph: before })
+    await h.settle({ ms: 20_000 })
+    expect(await commits(id)).toEqual({ index: commit, graph: commit })
+    expect(await h.row(id)).toMatchObject({ upload_id: null, upload_object_id: null })
+    expect(h.store.completeMultipart('objects', objectKey({ class: 'code_index', orgId: A(), id: objectId }), uploadId, 1)).rejects.toThrow()
+  })
+
+  test('a worker that is killed after it joined a file and before its row: the file goes, and is stored once more', async () => {
+    const { id } = await h.repository(A())
+    const commit = await h.code.push(id, FILES)
+    await h.sweep()
+    let joined = ''
+    const killed = h.worker({
+      objects: {
+        ...h.env.objects,
+        finishServerUpload: async ({ objectId, uploadId, partCount }: Parameters<typeof h.env.objects.finishServerUpload>[0]) => {
+          joined = objectKey({ class: 'code_index', orgId: A(), id: objectId })
+          await h.store.completeMultipart('objects', joined, uploadId, partCount)
+          return new Promise<never>(() => {})
+        },
+      } as never,
+    })
+    for (let i = 0; i < 20 && !joined; i++) await Promise.race([h.pass(killed), Bun.sleep(400)])
+    expect(await h.store.head('objects', joined)).not.toBeNull()
+    h.w.clock.now += CLAIM_MS + 1_000
+    await h.settle()
+    expect(await commits(id)).toEqual({ index: commit, graph: commit })
+    expect(await h.store.head('objects', joined)).toBeNull()
+    expect(await h.objects(A())).toBe(2)
+    // What has its row is no longer the upload's: told to drop it, the storage keeps it
+    const [file] = await h.files(id)
+    await h.env.objects.dropServerUpload({ orgId: A(), class: 'code_index', objectId: file!.object_id, uploadId: crypto.randomUUID() })
+    expect(await h.store.head('objects', objectKey({ class: 'code_index', orgId: A(), id: file!.object_id }))).not.toBeNull()
   })
 
   test('a worker that ends while it has the row: another one goes on after a minute, and it stores nothing any more', async () => {

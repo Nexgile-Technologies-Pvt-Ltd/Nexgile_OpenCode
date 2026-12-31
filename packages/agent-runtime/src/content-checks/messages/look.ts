@@ -27,6 +27,7 @@ export interface FoundByRule {
   rule: string
   kind: ContentKind
   then: LookAction
+  /** How many different values. */
   count: number
   /** The first of them, word for word. It is for an excerpt that the organisation wants, and for whoever tries a rule on a text of their own. */
   first: string
@@ -55,6 +56,16 @@ export interface ReadyRules {
 export const stricter = <A extends LookAction>(a: A, b: A): A => (LOOK_ACTIONS.indexOf(a) >= LOOK_ACTIONS.indexOf(b) ? a : b)
 const isStricter = (a: LookAction, b: LookAction): boolean => a !== b && stricter(a, b) === a
 
+/**
+ * The names of the product, of the engines and models that it runs with, and the addresses in the line that an agent writes under a commit: they stand in the instructions of
+ * every agent, and none of them says anything about a person. Alone they stay readable; "Claude Dupont" is a name like every other one.
+ */
+const OF_THE_PRODUCT = [
+  'Nexgile', 'Nexgile Code', 'Nexgile OpenCode', 'Anthropic', 'Claude', 'Claude Code', 'Claude Opus', 'Claude Sonnet', 'Claude Haiku', 'Claude Fable', 'noreply@nexgile.com', 'noreply@anthropic.com',
+  // whom the guides that ship with an agent tell people to write to
+  'support@nexgile.com', 'security@nexgile.com',
+]
+
 /** `exceptions`: names, addresses, mailboxes (`@example.com` for all of a domain) and phone numbers that everybody may read. */
 export function readyRules(rules: readonly LookRule[], exceptions: readonly string[] = []): ReadyRules {
   const ofKind = new Map<ContentShape, LookRule>()
@@ -73,7 +84,7 @@ export function readyRules(rules: readonly LookRule[], exceptions: readonly stri
   }
   const places = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, ofKind.get(kind)?.then ?? 'let_through'])) as ContentPolicy['places']['to_model']
   return {
-    policy: { ...NOTHING_ASKED, places: { ...NOTHING_ASKED.places, to_model: places }, own, readable: exceptions, secretsByName: true },
+    policy: { ...NOTHING_ASKED, places: { ...NOTHING_ASKED.places, to_model: places }, own, readable: exceptions, readableAlone: OF_THE_PRODUCT, secretsByName: true },
     ofKind,
     own: new Map(rules.map((rule) => [rule.id, rule])),
   }
@@ -177,7 +188,7 @@ export async function lookAt(text: string, options: LookOptions): Promise<Looked
   }
   if (answer.gaps.some(({ kind }) => kind === 'own_check_failed')) gaps.add('pattern')
 
-  type Finds = Map<string, Omit<FoundByRule, 'keys'> & { keys: Set<string> }>
+  type Finds = Map<string, Omit<FoundByRule, 'keys' | 'count'> & { keys: Set<string> }>
   const found: Finds = new Map()
   const passed: Finds = new Map()
   const asked = new Set<string>()
@@ -187,9 +198,8 @@ export async function lookAt(text: string, options: LookOptions): Promise<Looked
     const id = `${rule.id} ${kind}`
     const known = finds.get(id)
     if (known) {
-      known.count++
       known.keys.add(key)
-    } else finds.set(id, { rule: rule.id, kind, then: rule.then, count: 1, first: words, keys: new Set([key]) })
+    } else finds.set(id, { rule: rule.id, kind, then: rule.then, first: words, keys: new Set([key]) })
   }
   for (const one of seen) {
     const { rule, key } = one
@@ -202,7 +212,7 @@ export async function lookAt(text: string, options: LookOptions): Promise<Looked
     then = then === 'pass' ? rule.then : stricter(then, rule.then)
     note(found, one)
   }
-  const listed = (finds: Finds): FoundByRule[] => [...finds.values()].map((one) => ({ ...one, keys: [...one.keys] }))
+  const listed = (finds: Finds): FoundByRule[] => [...finds.values()].map((one) => ({ ...one, count: one.keys.size, keys: [...one.keys] }))
   const text_ = letThrough.size === 0 ? answer.value : await signs.putBack(answer.value, (key) => letThrough.has(key))
   return { then, text: text_, found: listed(found), passed: listed(passed), gaps: [...gaps], asked: [...asked] }
 }

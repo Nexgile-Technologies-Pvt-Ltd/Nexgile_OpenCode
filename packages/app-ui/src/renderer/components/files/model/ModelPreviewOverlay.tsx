@@ -225,13 +225,13 @@ export function ModelPreviewOverlay({ filePath, onClose, readFile, hasChat, them
       const address = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()
         reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(reader.error ?? new Error(t('preview.model.pictureFailed')))
+        reader.onerror = () => reject(reader.error)
         reader.readAsDataURL(picture)
       })
       // It says itself why it did not work
       if (await onImageContextAction('add-to-chat', { src: address, name: `${name.replace(/\.[^.]+$/, '')}.png` })) toast.success(t('preview.model.pictureAdded'))
-    } catch {
-      toast.error(t('preview.model.pictureFailed'))
+    } catch (error) {
+      toast.error(t('preview.model.pictureFailed'), { description: error instanceof Error ? error.message : undefined })
     } finally {
       setIsTaking(false)
     }

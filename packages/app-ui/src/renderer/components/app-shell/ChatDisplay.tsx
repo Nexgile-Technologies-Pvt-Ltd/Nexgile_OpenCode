@@ -70,6 +70,7 @@ import {
 } from "@nexgile/ui"
 import { MemoizedAuthRequestCard } from "@/components/chat/AuthRequestCard"
 import { ArtifactCards } from "@/components/artifacts/ArtifactCard"
+import { ReadingAlong } from "@/components/chat-share/ShareChatPane"
 import { savedArtifactCards, withSavedCards } from "@/components/artifacts/save-as-artifact-model"
 import { artifactsAtom } from "@/atoms/artifacts"
 import { handOffReply, replyDraftsAtom, withReplyDraft } from "@/atoms/reply-drafts"
@@ -1047,7 +1048,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     setOverlayState({
       type: 'markdown',
       content: message.content,
-      title: 'Message Preview',
+      title: t('chatView.messagePreview'),
     })
   }, [session])
 
@@ -1358,7 +1359,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     if (isInputDisabled || disableSend || connectionUnavailable) {
       toast.error(t('toast.cannotSendRightNow'), {
-        description: 'Sending is currently disabled for this session.',
+        description: t('chatView.sendingIsCurrentlyDisabledForThis'),
       })
       return
     }
@@ -1486,7 +1487,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
         return {
           type: 'admin_approval',
           data: {
-            appName: pendingPermission.appName || pendingPermission.toolName || 'System action',
+            appName: pendingPermission.appName || pendingPermission.toolName || t('chatView.systemAction'),
             reason: pendingPermission.reason || pendingPermission.description,
             impact: pendingPermission.impact,
             command: pendingPermission.command || '',
@@ -2089,7 +2090,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             })
                           } catch (error) {
                             toast.error(t('toast.couldNotSaveHighlight'), {
-                              description: error instanceof Error ? error.message : 'Unknown error',
+                              description: error instanceof Error ? error.message : t('common.unknownError'),
                             })
                             throw error
                           }
@@ -2104,7 +2105,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             })
                           } catch (error) {
                             toast.error(t('toast.couldNotRemoveHighlight'), {
-                              description: error instanceof Error ? error.message : 'Unknown error',
+                              description: error instanceof Error ? error.message : t('common.unknownError'),
                             })
                           }
                         }}
@@ -2119,7 +2120,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             })
                           } catch (error) {
                             toast.error(t('toast.couldNotUpdateHighlight'), {
-                              description: error instanceof Error ? error.message : 'Unknown error',
+                              description: error instanceof Error ? error.message : t('common.unknownError'),
                             })
                             throw error
                           }
@@ -2162,7 +2163,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                           setOverlayState({
                             type: 'markdown',
                             content: markdown,
-                            title: 'Turn Details',
+                            title: t('chatView.turnDetails'),
                           })
                         }}
                         onOpenActivityDetails={(activity) => {
@@ -2264,6 +2265,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     />
                   )
                 })()}
+                {/* Who has the shared chat open now (SHW-4) */}
+                <ReadingAlong sessionId={session.id} />
                 {/* Scroll Anchor: For auto-scroll to bottom */}
                 <div ref={messagesEndRef} />
               </div>
@@ -2403,7 +2406,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
           isOpen={true}
           onClose={handleCloseOverlay}
           cards={overlayCards}
-          title={overlayState.activity.displayName || overlayState.activity.toolName || 'Activity'}
+          title={overlayState.activity.displayName || overlayState.activity.toolName || t('chatView.activity')}
           theme={isDark ? 'dark' : 'light'}
           onOpenUrl={onOpenUrl}
           onOpenFile={onOpenFile}

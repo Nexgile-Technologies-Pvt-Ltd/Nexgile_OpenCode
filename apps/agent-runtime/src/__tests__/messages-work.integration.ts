@@ -46,7 +46,7 @@ const FILES: Record<string, string> = Object.fromEntries([
   entry('whose-chat', 'bot', 'read-chat'),
   entry('tell', 'chat', 'send-message', { key: ['${run.caseId}', '${input.text}'], check: IN_CHANNEL, ...ASKS }),
   entry('post', 'chat', 'send-message', { key: ['${run.caseId}', '${input.text}'], check: IN_CHANNEL, ...FREE }),
-  entry('note', 'bot', 'send-message', { key: ['${run.caseId}', '${input.text}'], check: { read: 'whose-chat', expect: '${output.chat} == ${input.chat}' }, ...FREE, limit: { count_of: 'actions', max: 3, per: 'day', for: 'area' } }),
+  entry('note', 'bot', 'send-message', { key: ['${run.caseId}', '${input.text}'], check: { read: 'whose-chat', expect: '${output.chat} == ${input.chat}' }, effect: 'final', undo: null, ...FREE, limit: { count_of: 'actions', max: 3, per: 'day', for: 'area' } }),
   entry('offer', 'dates', 'make-link', { key: ['${run.caseId}', '${input.type}'], check: { read: 'kinds', expect: 'contains(pick(${output}, "type"), ${input.type})' }, ...FREE }),
   ['tests/comes-back.yaml', JSON.stringify({ id: 'comes-back', title: 'An order is ready', workflow: 'ready', input: { case: 'one', text: 'Hello' }, must: true, expect: { actions: [{ action: 'tell', times: 1 }] } })],
   agent('desk', ['read:kinds', 'read:free-times', 'read:booked', 'read:guests', 'read:messages', 'action:tell', 'action:post', 'action:note', 'action:offer'], { text: TEXT }),

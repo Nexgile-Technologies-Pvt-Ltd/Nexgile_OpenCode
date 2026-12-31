@@ -50,6 +50,14 @@ export function nextOf(steps: Steps, isNew = false): ProjectFirstStep | null {
   const isBegun = !open.includes('code') && FIRST_STEP_GROUPS[1]!.steps.some((step) => !open.includes(step))
   return open.find((step) => !(isBegun && step === 'documents')) ?? open[0] ?? null
 }
+/**
+ * WLK-1: the agent plans a product here that nobody built yet: it offers to, or it began. The steps are read again while the page is open and
+ * the offer (`plan`) is not, so that they say when it is over: somebody has begun the first page without a plan.
+ */
+export const isNewProduct = ({ steps, next }: Pick<ProjectFirstSteps, 'steps' | 'next'>, plan: { offer: boolean; run: object | null } | null): boolean => {
+  const isDone = (step: ProjectFirstStep) => steps.some((one) => one.step === step && one.done)
+  return plan !== null && steps.length > 0 && !isDone('code') && (plan.run !== null || (plan.offer && !isDone('requirement') && next.requirement === null))
+}
 /** What was open in `before` and is done now, in the order of the steps. */
 export const newlyDone = (before: Steps, now: Steps): ProjectFirstStep[] =>
   now.filter((one) => one.done && before.some((was) => was.step === one.step && !was.done)).map((one) => one.step)

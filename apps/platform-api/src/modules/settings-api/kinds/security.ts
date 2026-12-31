@@ -84,6 +84,15 @@ export const security = [
     },
     set: (c, value, was) => c.call('orgs.containers.set', { body: { ...value, version: was.seen as number } }),
   }),
+  only('file-limit', {
+    read: 'orgs.fileLimit.get',
+    write: 'orgs.fileLimit.set',
+    async get(c) {
+      const { mb, mostMb } = await c.call('orgs.fileLimit.get')
+      return { value: { mb }, about: { mostMb }, seen: mb }
+    },
+    set: (c, value, was) => c.call('orgs.fileLimit.set', { body: { ...value, was: was.seen as number | null } }),
+  }),
   only('previews', {
     read: 'previews.rules',
     write: 'previews.saveRules',

@@ -862,6 +862,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.own.makeSecretMore': 'team',
   // A kind of personal data: the name of a firm that stands in a text
   'studio.contentRules.signs.organisation': 'otherSpace',
+  'studio.contentRules.papers.notYours': 'team',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
   // no version of the rules can be approved in a personal space, so no set works there and no report is made

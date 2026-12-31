@@ -265,7 +265,7 @@ the agent works in the chat they fold to one line; a card that stops the person,
 | **N criteria have no test** | the requirements are agreed, are being built, or have an active test case already, and no active test case checks these criteria. A requirement that is "not now" is left out | **Draft the tests** opens the agent with the request filled in; nothing is sent |
 | **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
 | **N sources changed** | a page, a phase or a decision that this [one-page summary](one-page-summary.md) rests on is another one now, or is gone | **Bring it up to date** lets the agent suggest what is different |
-| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about. A changed value that was only put into the design ([value-changes.md](value-changes.md)) does not take the card away while something else in the requirements is newer than the design | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
+| **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about; or, while nothing of a feature is built, its page has [another rule than when its design was written](features.md#how-a-feature-works-inside). A changed value that was only put into the design ([value-changes.md](value-changes.md)) does not take the card away while something else in the requirements is newer than the design | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
 | **N work items were begun with other words** | work items of the spec that somebody began, or finished, name requirements that [say something else since](work-items.md#when-a-requirement-changes) | **Open SHOP-4**, or **See the items** for the list of them; there **It still fits** or a new state settles each |
 | **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked. Cases without an answer keep it from nothing: the card says how many there are | **Approve** for whoever may approve it, **Ask for approval** for everybody else |
 
@@ -318,6 +318,11 @@ have a page looked at with **Fill the gaps** under "Is it complete?" in the Agen
 The writing agent then closes what they found, with a new criterion, with the words of the page that say it already, or with the reason why none is needed, and
 the first reader looks again at what is new. A rule of the page that holds for everything ("of two changes the first is saved") answers its case for each requirement.
 That happens three times at most.
+
+Last, on a page of a feature that is still a card, the agent holds each criterion that names a source against all sources once more. A writer goes one step further than the
+source in about one of five without saying so: the brief says "reminded after three working days", and the criterion says from which day they count. Such a criterion
+stays as it is and keeps its source, and is marked as **concluded**, with what the sources say and what they leave open. So a person sees what is still theirs to decide. A
+criterion that this check wrote because it follows from another one of the page says that too. What a person decided is not looked at.
 
 **What becomes of it.**
 

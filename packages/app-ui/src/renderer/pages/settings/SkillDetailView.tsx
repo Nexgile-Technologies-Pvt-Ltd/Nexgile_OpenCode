@@ -26,6 +26,7 @@ import type {
   SkillPreviewWarning,
   SkillsMarketplaceError,
 } from '@nexgile/shared/skills/marketplace/types'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 
 export function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')} MB`
@@ -162,7 +163,7 @@ export function SkillDetailView({ skill: catalogSkill, detail, loading, onBack, 
           )}
           {badges}
         </div>
-        {skill.description && <p className="m-0 text-label text-foreground">{skill.description}</p>}
+        {skill.description && <p className="m-0 text-label text-foreground">{builtIn(skill.description)}</p>}
         <Button
           variant="ghost"
           size="sm"

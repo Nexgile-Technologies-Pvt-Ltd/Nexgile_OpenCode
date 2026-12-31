@@ -434,6 +434,16 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_rule_examples set example_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and example_encrypted = ${r.value}`,
   },
   {
+    // GRD-3: why a control of a standard stands as somebody said
+    name: 'studio_control_states.reason_encrypted',
+    label: 'studio-control-state',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_control_states_read')<SealedRow>`
+      select law || ':' || point as id, reason_encrypted as value from studio_control_states
+      where org_id = ${tx.orgId} and law || ':' || point > ${after} and substring(reason_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_control_states_write')`
+      update studio_control_states set reason_encrypted = ${next} where org_id = ${tx.orgId} and law || ':' || point = ${r.id} and reason_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_runtime_orders.order_encrypted',
     label: 'studio-order',
     read: (tx, before, after, limit) => tx.named('keys.sealed_order_read')<SealedRow>`

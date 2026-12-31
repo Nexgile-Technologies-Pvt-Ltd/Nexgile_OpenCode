@@ -444,6 +444,7 @@ With `specs.full_depth` (DGN-3) this text says more, and what is not settled fir
 
 - It begins with **Not settled yet**: each open [flag](comments.md#flags) of the feature with its question, what the code does today and what changes when it is decided the other way. A point that the answer
   says nothing about stands there too, with the words that nobody has looked at it yet. An update after a finished spec adds the points that came since then, and leaves the paragraphs that are there.
+  A value that was changed in the design ("10 seconds" for "5 seconds") makes no new question of a paragraph, and a decision still finds it.
 - Its sections are those of [the designs that a long run writes](recovery-runs.md#the-designs-of-the-features).
 - The agent reads which feature stands above this one and which are parts of it. The design of a feature with parts says what they share, links each, and tells the way of none.
 - **Without any code**, a feature that somebody has written gets a proposal: each choice with two or three ways, what speaks for and against each, and one that is recommended. Without a word in the
@@ -490,12 +491,19 @@ that wait. What a person rejected is not proposed again. The design names the pa
 | The document is there, but it has no text yet | Nobody wrote in it, and no suggestion waits |
 | The agent is working on it | A run is queued or at work |
 | 2 finished specs are not in it yet | A spec with a design was finished, no run read it, and nobody changed the design since |
+| The requirements of the feature were changed after it was written | With `specs.full_depth`, while nothing of the feature is built: its page has a new rule, or one that says something else. A value that alone changed has [a way of its own](value-changes.md) |
 | 3 suggestions of the agent wait in it | They wait for a person |
 | It is up to date | None of these |
 
 A design that is out of date has a card, **The design is out of date**, which names the newest of those specs and why the agent did not read it
 (the reasons are [those of a feature](#not-updated-automatically)). **Bring it up to date** starts a run for all of them. A person who changes
 the text of the design after the finish has brought it up to date by hand.
+
+While nothing of the feature is built, the card names the day on which the requirements were changed. **Bring it up to date** gives the agent
+the lines that are new, that say something else and that are gone, with the design and the page as they are; it reads no code. What it
+suggests stands on the design, and the rest of the design keeps its words. Once the agent has read the page, or somebody has written in the
+design, the card is gone, also when every suggestion was rejected, until the page changes again. Whoever may not start the agent gets
+**Read what changed**, with the page then and now beside each other.
 
 The switches are those of the feature updates: `specs.feature_updates` for the runs after a finish, `specs.agent_drafting` for every run. A
 retired feature keeps its design, and no run changes it. With the switch `specs.full_depth` the design is retired, deleted and restored with its feature;

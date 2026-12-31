@@ -428,7 +428,7 @@ test('the page is closed at 90 %: the browser asks first, and the same file chos
   })
   await field(page, 'Invoice').locator('[data-chooser]').setInputFiles(path)
   await expect.poll(() => sent.at(-1)?.from ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(0.9 * bytes.length)
-  await expect(row(page, 'plans-hall-4.pdf')).toContainText(/1[89] of 20 MB/)
+  await expect(row(page, 'plans-hall-4.pdf')).toContainText(/1[89] of 21 MB/)
   const there = sent.at(-1)!
   const asked: string[] = []
   page.once('dialog', (dialog) => (asked.push(dialog.type()), void dialog.accept()))

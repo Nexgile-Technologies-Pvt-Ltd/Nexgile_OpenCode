@@ -213,6 +213,18 @@ describe('the front of the editor', () => {
     expect(await it.next('changed')).toMatchObject({ files: {}, extensions: { 'golang.go': null, 'old.version': null } })
   }, 20_000)
 
+  test('takes only the files and names that a profile may hold, whatever comes with it', async () => {
+    const it = await front({ profile: {
+      files: { 'settings.json': 'mine', 'argv.json': 'no', '../../outside.json': 'no', 'snippets/../../up.json': 'no', 'keybindings.json': 5 },
+      extensions: { 'no name; rm': { version: '1.0.0', name: 'x' }, 'golang.go': { version: '../1', name: 'Go' }, 'gone.away': { version: '1.0.0', name: 'Gone' } },
+    } })
+    expect((await it.next('brought')).missing).toEqual(['gone.away'])
+    const user = join(it.home, 'data', 'User')
+    expect(readFileSync(settings(it), 'utf8')).toBe('mine')
+    for (const path of [join(user, 'argv.json'), join(user, '..', '..', 'outside.json'), join(user, 'snippets'), join(user, '..', 'up.json'), join(user, 'keybindings.json')]) expect(existsSync(path)).toBe(false)
+    expect(it.news.filter(({ event }) => event === 'extensions').flatMap(({ extensions }) => (extensions as { id: string }[]).map(({ id }) => id)).filter((id) => id !== 'gone.away')).toEqual([])
+  }, 20_000)
+
   test('loses nothing when two workspaces changed the same file', async () => {
     const home = join(dir, 'home-two')
     const first = await front({ home, profile: { files: { 'settings.json': 'one', 'keybindings.json': 'keys' }, extensions: { 'golang.go': { version: '1.0.0', name: 'Go' } } } })

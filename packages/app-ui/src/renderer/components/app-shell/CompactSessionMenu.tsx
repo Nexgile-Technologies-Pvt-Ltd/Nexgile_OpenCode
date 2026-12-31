@@ -53,9 +53,11 @@ import {
   SquareTerminal,
   Tag,
   Trash2,
+  UserPlus,
 } from 'lucide-react'
 
 import { useCanGoToCloud, useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { useCanShareChat, useOpenChatShare } from '@/hooks/useChatShare'
 import { useAskedToComputer, useAskToComputer } from '@/hooks/useChatsToComputer'
 import { cn } from '@/lib/utils'
 import {
@@ -165,6 +167,8 @@ export function CompactSessionMenu({
   const openToCloud = useOpenChatToCloud()
   const toComputer = useAskedToComputer(item)
   const askToComputer = useAskToComputer()
+  const canShare = useCanShareChat(item)
+  const openShare = useOpenChatShare()
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
@@ -271,6 +275,7 @@ export function CompactSessionMenu({
               onSendToWorkspace={closeAfter(onSendToWorkspace)}
               onGoToCloud={canGoToCloud ? closeAfter(() => openToCloud(item.id)) : undefined}
               onGoToComputer={toComputer ? closeAfter(() => askToComputer(toComputer)) : undefined}
+              onShare={canShare ? closeAfter(() => openShare(item.id)) : undefined}
               onOpenStatusSub={() => setView('status')}
               onOpenLabelsSub={() => setView('labels')}
               memoryEnabled={actions.memoryEnabled}
@@ -337,6 +342,7 @@ interface RootPaneProps {
   onSendToWorkspace?: () => void
   onGoToCloud?: () => void
   onGoToComputer?: () => void
+  onShare?: () => void
   onOpenStatusSub: () => void
   onOpenLabelsSub: () => void
   memoryEnabled: boolean
@@ -374,6 +380,7 @@ function RootPane({
   onSendToWorkspace,
   onGoToCloud,
   onGoToComputer,
+  onShare,
   onOpenStatusSub,
   onOpenLabelsSub,
   memoryEnabled,
@@ -417,6 +424,7 @@ function RootPane({
       )}
       {onGoToCloud && <Row icon={<ArrowUpToLine className="h-4 w-4" />} label={t('chat.toCloud.title')} onTap={onGoToCloud} />}
       {onGoToComputer && <Row icon={<ArrowDownToLine className="h-4 w-4" />} label={t('chat.toComputer.title')} onTap={onGoToComputer} />}
+      {onShare && <Row icon={<UserPlus className="h-4 w-4" />} label={t('chat.share.title')} onTap={onShare} />}
 
       <Separator />
 

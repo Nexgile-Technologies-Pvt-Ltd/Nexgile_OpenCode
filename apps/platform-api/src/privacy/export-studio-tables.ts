@@ -895,6 +895,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, revision, chars, beginning, beginning_number, added_by, added_at, changed_by, changed_at from studio_rule_examples
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // the reasons are encrypted: studio-control-states.jsonl has them (studio/content-rules/privacy.ts)
+  studio_control_states: {
+    columns: ['org_id', 'law', 'point', 'state', 'evidence', 'edition', 'revision', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_control_states')<Row>`
+      select org_id, law, point, state, evidence, edition, revision, changed_by, changed_at from studio_control_states
+      where org_id = ${tx.orgId} and (${id(after, 'law')}::text is null or (law, point) > (${id(after, 'law')}::text, ${id(after, 'point')}::text)) order by law, point limit ${limit}`,
+  },
+  // the files themselves are under objects/studio_rule_paper/
+  studio_paper_files: {
+    columns: ['org_id', 'id', 'law', 'points', 'revision', 'added_by', 'added_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_paper_files')<Row>`
+      select org_id, id, law, points, revision, added_by, added_at from studio_paper_files
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   // BLD-2: what a model said in its words is the answer of the order, and stands in no table
   studio_model_tries: {
     columns: ['id', 'org_id', 'set_id', 'kind', 'project_id', 'project_version', 'agent', 'work', 'runtime', 'area', 'role', 'model', 'state', 'tests', 'passed', 'runs', 'cost_usd', 'ms', 'level', 'message', 'created_by', 'created_at', 'ended_at'],

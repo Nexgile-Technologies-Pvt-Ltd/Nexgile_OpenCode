@@ -57,6 +57,8 @@ export interface Asked {
   isPackage?(requestKey: string): boolean
   /** The title of a job in the plan of a step. */
   titleOfJob?(planKey: string, job: string): string | undefined
+  /** The action that got this receipt. */
+  actionOf?(receipt: string): EventOf<'action.asked'> | undefined
   /** What a file of the run is called. */
   nameOfFile?(id: string): string | undefined
 }
@@ -485,7 +487,9 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more, request && maySeeValues(view.values) ? searchFact(request.tool.id, receipt, words) : null)
       if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
       if (request && request.undoes !== null) {
-        const undone = words.quoted(request.undoes)
+        const first = asked.actionOf?.(request.undoes)
+        // a run can have done the same more than once, so the receipt stays beside the name
+        const undone = first ? `${words.tool(first.tool)} (${request.undoes})` : words.quoted(request.undoes)
         return say('good', actor.kind === 'person' ? sentence('runs.story.undoneBy', { who: words.person(actor.id), tool, undone, receipt }) : sentence('runs.story.undone', { tool, undone, receipt }), ...more)
       }
       return say('good', sentence('before' in event && event.before ? 'runs.story.actionDoneBefore' : 'runs.story.actionDone', { tool, receipt }), ...more)

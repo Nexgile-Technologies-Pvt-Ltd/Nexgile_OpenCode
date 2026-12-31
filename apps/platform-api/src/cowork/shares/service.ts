@@ -16,7 +16,7 @@ import type { OrgTx } from '@nexgile/db'
 import {
   mayThere, SHARED_CHAT_LIMITS, type SharedChat, type SharedChatAnswerRequest, SharedChatAnswerResult, type SharedChatCan, type SharedChatEntries, type SharedChatEntriesQuery,
   type SharedChatGiveRequest, type SharedChatHides, type SharedChatList, type SharedChatLook, type SharedChatOfChat, type SharedChatOpened, type SharedChatPerson, type SharedChatRule, type SharedChatRules, type SharedChatRulesRequest,
-  type SharedChatSayRequest, type SharedChatSayResult, type SharedChatWhich,
+  type SharedChatSayRequest, type SharedChatSayResult, type SharedChatWhich, type SharedChatWhom,
 } from '@nexgile/platform-client'
 import { type SharedChatAskedLook, SharedChatLooked, type SharedChatRunnerAnswer, SharedChatTaken, type SharedChatWords } from '@nexgile/platform-client/internal'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -30,7 +30,7 @@ import { ruleSetsOn } from '../../modules/rule-sets/switch.ts'
 import { placeFor } from '../../modules/runners/access.ts'
 import { type RunnerCallError, RunnerCallError as CallError } from '../../modules/runners/call-runner.ts'
 import {
-  allChats, chatsOver, countChange, countOfWorkspace, countWords, deleteChat, deletePerson, dropFiles, dropPeopleOver, dropWordsOfOthers, findOfChat, findOne, givers, idOf, insertChat, isInOrg, keepWords, kindOf,
+  allChats, chatsOver, countChange, countOfWorkspace, countWords, deleteChat, deletePerson, dropFiles, dropPeopleOver, dropWordsOfOthers, findOfChat, findOne, findWhom, givers, idOf, insertChat, isInOrg, keepWords, kindOf,
   listChats, lockWorkspace, noteReading, nowOf, onlyReading, peopleOf, placeOf, putPerson, readCopy, readersOf, readRule, sharedChatJson, type SharedChatRow, type SharedPlace, takeAllOf, tellReaders, waitingWords, wakersOf, wordsDone,
   writeHides, writeRule,
 } from './store.ts'
@@ -116,6 +116,13 @@ export async function ofChat(deps: SharesDeps, tx: OrgTx, by: Mover, { workspace
   const chat = await findOfChat(tx, workspaceId, chatId)
   const share = chat && (await json(tx, chat, at))
   return { share: share && share.people.length > 0 ? share : null, most: await mostFor(tx, workspaceId, by.userId) }
+}
+
+/** With whom it can be shared. Whoever may not share it finds nobody. */
+export async function whom(tx: OrgTx, by: Mover, { workspaceId }: OfChat, words: string): Promise<SharedChatWhom> {
+  await mayShare(tx, workspaceId, by)
+  if ((await mostFor(tx, workspaceId, by.userId)) === 'nobody') return { found: [], hasMore: false }
+  return findWhom(tx, words, by.userId)
 }
 
 const stillStarting = () => new ApiError('unavailable', 'The workspace is still starting. Try again in a moment.', { details: { reason: 'workspace_starting' } })

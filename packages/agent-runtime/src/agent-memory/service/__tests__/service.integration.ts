@@ -183,6 +183,17 @@ describe('the rules of the area', () => {
     expect([bodies.includes('Who writes from'), bodies.includes('mia@acme.test')]).toEqual([true, false])
   })
 
+  test('what a run of a case with a class has kept does not go there, and stays here (GRD-3)', async () => {
+    const [closed, open] = [await place(), await place()]
+    const keepOf = (of: MemoryPlace, text: string) => one.memory.remember(of, { text, replaces: null, keepMs: 90 * DAY_MS, requestKey: `service-${++count}`, observationIds: [], personalReads: [] })
+    await world({ closed: () => [closed.scope.runId] })
+    await one.connect()
+    expect([(await keepOf(closed, 'Of a case with a class.')).kind, (await keepOf(open, 'Of a usual one.')).kind]).toEqual(['kept', 'kept'])
+    await one.round()
+    expect([one.there(), await counts(), one.errors]).toEqual([['Of a usual one.'], { there: 1, stays: 1 }, []])
+    expect(JSON.stringify(one.made.service.asked)).not.toContain('with a class')
+  })
+
   test('in an area that somebody has stopped nothing is sent, and what is to be deleted still is', async () => {
     let isStopped = false
     await world({ isStopped: () => isStopped })

@@ -8,6 +8,7 @@
 import { Cron } from 'croner'
 import { nextCronTime } from '@nexgile/shared/automations/cron-next'
 import { hostNow } from '@nexgile/ui/host-clock'
+import i18n from 'i18next'
 
 /**
  * Format a timestamp as a compact relative time string (e.g. "3m", "2h", "5d").
@@ -20,7 +21,7 @@ export function formatShortRelativeTime(timestamp: number): string {
   const hours = Math.floor(diff / 3600000)
   const days = Math.floor(diff / 86400000)
 
-  if (seconds < 60) return 'Just now'
+  if (seconds < 60) return i18n.t('automations.when.justNow')
   if (minutes < 60) return `${minutes}m ago`
   if (hours < 24) return `${hours}h ago`
   return `${days}d ago`
@@ -83,7 +84,7 @@ export function weekdayNames(dow: string): string | null {
  */
 export function describeCron(cron: string): string {
   const parts = cron.trim().split(/\s+/)
-  if (parts.length !== 5) return 'Invalid schedule'
+  if (parts.length !== 5) return i18n.t('automations.when.invalidSchedule')
 
   const [minute, hour, dom, month, dow] = parts as [string, string, string, string, string]
   const whole = parts.join(' ')
@@ -91,9 +92,9 @@ export function describeCron(cron: string): string {
   const days = dow === '1-5' ? 'Weekdays' : dow === '0,6' || dow === '6,0' ? 'Weekends' : weekdayNames(dow)
 
   if (hour === '*') {
-    const often = minute === '*' || minute === '*/1' ? 'Every minute'
-      : /^\*\/\d+$/.test(minute) ? `Every ${minute.slice(2)} minutes`
-      : plain(minute, 59) ? `Every hour at :${minute.padStart(2, '0')}`
+    const often = minute === '*' || minute === '*/1' ? i18n.t('automations.when.everyMinute')
+      : /^\*\/\d+$/.test(minute) ? i18n.t('automations.when.everyMinutes', { slice: minute.slice(2) })
+      : plain(minute, 59) ? i18n.t('automations.when.everyHourAt', { padStart: minute.padStart(2, '0') })
       : null
     if (!often || dom !== '*' || month !== '*') return whole
     if (dow === '*') return often
@@ -102,10 +103,10 @@ export function describeCron(cron: string): string {
   if (!plain(minute, 59) || !plain(hour, 23) || month !== '*') return whole
   const time = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`
   if (dom === '*') {
-    if (dow === '*') return `Daily at ${time}`
-    return days ? `${days} at ${time}` : `At ${time} (weekday: ${dow})`
+    if (dow === '*') return i18n.t('automations.when.dailyAt', { time })
+    return days ? `${days} at ${time}` : i18n.t('automations.when.atWeekday', { time, dow })
   }
-  return plain(dom, 31) && dow === '*' ? `Monthly on day ${dom} at ${time}` : whole
+  return plain(dom, 31) && dow === '*' ? i18n.t('automations.when.monthlyOnDayAt', { dom, time }) : whole
 }
 
 /**

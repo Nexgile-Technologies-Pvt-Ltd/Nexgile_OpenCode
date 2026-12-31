@@ -9,6 +9,9 @@
  * extension included. Empty files, contents that decode to nothing and files over the limit are
  * refused before anything is written; a write that fails part way removes what it wrote.
  *
+ * With `folder` the file goes into that folder of the workspace instead, under its own name (SHW-8,
+ * `files-place.ts`); there an empty file is a file like any other.
+ *
  * Uploads stay until the person deletes them or the workspace goes (PLT-07, OPS-07): chats refer to
  * their files by path, so nothing sweeps them. A project's Library copies the file and gives the
  * upload up (`projects/workspace-uploads.ts`).
@@ -17,6 +20,8 @@ import { mkdir as fsMkdir, realpath as fsRealpath, rm as fsRm, writeFile as fsWr
 import { randomUUID } from 'node:crypto'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { sanitizeAssetFilename, WORKSPACE_UPLOADS_DIR } from '@nexgile/shared/projects'
+import { CodedError } from '@nexgile/shared/protocol'
+import { folderFileName, openFolder, placeNew } from './files-place'
 
 /** The uploads folder, relative to the workspace root (RUN-10's `readUserAttachment` override reads only here). */
 export { WORKSPACE_UPLOADS_DIR }
@@ -30,6 +35,8 @@ export interface WorkspaceUploadInput {
   /** The file's bytes, base64 */
   base64: string
   lastModified?: number
+  /** A folder of the workspace that the file is added to (SHW-8); without it the file goes to the uploads */
+  folder?: string
 }
 
 export type WorkspaceUploadErrorCode = 'bad_input' | 'empty' | 'too_large' | 'outside_workspace' | 'write_failed'
@@ -126,5 +133,30 @@ export async function writeWorkspaceUpload(root: string, input: unknown, options
     const code = (error as NodeJS.ErrnoException).code
     throw new WorkspaceUploadError('write_failed', `Could not write the upload${code ? ` (${code})` : ''}`, error)
   }
+  return { path, bytes: bytes.length }
+}
+
+/**
+ * Adds one file to a folder of the workspace, under its own name or the next free one (`files-place.ts`), and answers its
+ * path and size. A write that fails part way leaves nothing behind.
+ */
+export async function addFileToFolder(input: unknown, options: { maxBytes: number; allowedDirs: string[] }): Promise<{ path: string; bytes: number }> {
+  const { name, base64 } = readInput(input)
+  if (base64.length > Math.ceil(options.maxBytes / 3) * 4 + 4) throw new WorkspaceUploadError('too_large', `The file is larger than ${options.maxBytes} bytes`)
+  const bytes = Buffer.from(base64, 'base64')
+  if (bytes.length === 0 && base64.length > 0) throw new WorkspaceUploadError('bad_input', 'The file\'s contents decode to nothing')
+  if (bytes.length > options.maxBytes) throw new WorkspaceUploadError('too_large', `The file is larger than ${options.maxBytes} bytes`)
+  const folder = await openFolder((input as { folder?: unknown }).folder, options.allowedDirs)
+  const path = await placeNew(folder, folderFileName(name), async target => {
+    try {
+      await fsWriteFile(target, bytes, { flag: 'wx' })
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'EEXIST') throw error
+      await fsRm(target, { force: true }).catch(() => {})
+      if (code === 'ENOSPC' || code === 'EDQUOT') throw new CodedError('DISK_FULL', 'The disk has no room for the file', { reason: 'disk_full' })
+      throw new WorkspaceUploadError('write_failed', `Could not write the file${code ? ` (${code})` : ''}`, error)
+    }
+  })
   return { path, bytes: bytes.length }
 }

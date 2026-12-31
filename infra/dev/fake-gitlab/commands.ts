@@ -146,7 +146,7 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
     project: {
       takes: '{ project: <path>, group?: <path of its group, acme/platform>, projects?: <number of made-up ones>, rename?, defaultBranch?, visibility?, archived?, remove? }: a project with one commit, or changes one',
       run(i) {
-        if (i.projects) return gitlab().addProjects(groupOf(i.group ?? 'acme/platform').id, i.projects, Math.max(20_000, ...gitlab().projects.keys()) + 1)
+        if (i.projects) return gitlab().addProjects(groupOf(i.group ?? 'acme/platform').id, i.projects, Math.max(20_001, gitlab().freeProjectId()))
         const known = [...gitlab().projects.values()].find(p => gitlab().fullPath(p.id).toLowerCase() === String(i.project).toLowerCase())
         if (i.remove) {
           const gone = projectOf(i.project)
@@ -154,7 +154,7 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
           return void gitlab().projects.delete(gone.id)
         }
         const path = String(need(i.project, 'project'))
-        const project = known ?? gitlab().addProject({ id: Math.max(5000, ...gitlab().projects.keys()) + 1, path: path.split('/').at(-1)!, groupId: groupOf(i.group ?? path.split('/').slice(0, -1).join('/')).id, defaultBranch: i.defaultBranch ?? 'main' })
+        const project = known ?? gitlab().addProject({ id: gitlab().freeProjectId(), path: path.split('/').at(-1)!, groupId: groupOf(i.group ?? path.split('/').slice(0, -1).join('/')).id, defaultBranch: i.defaultBranch ?? 'main' })
         if (!known) gitlab().seedRepository(project.id)
         // The bare repository has the path as its folder
         if (i.rename) {

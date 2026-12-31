@@ -244,7 +244,7 @@ guest and somebody with a part of the project do not see them.
   everybody within five seconds. A step that is undone, for example because the only file was deleted, opens again.
 - **Go on** stands beside the next step, which is the first one that is open. You may do the steps in another order. With `specs.full_depth`, while the agent can
   [plan a product with you](#start-with-the-agent) that is new, **Connect your code** is next only before the first build, and **Write a requirement** leads to
-  **Start planning** on the home (WLK-1).
+  **Start planning** on the home (WLK-1). When somebody begins the first page without that plan, the order is the usual one again, at once and in every window.
 - **The first sentence in the agent's box** is yours to change. Nothing is sent before you press Send.
 - **The code and the agent's AI model belong to the organisation**, so two ways lead through its settings: **Connect GitHub or another Git
   server**, and the AI connection. **Back to the project** above those pages leads back to the page you came from, also after the trip

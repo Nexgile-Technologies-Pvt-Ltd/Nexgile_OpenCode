@@ -14,7 +14,6 @@ import { codeTo, LampWorld, lampsIn, openLamps, soon, Visitor } from './visitors
 
 setDefaultTimeout(90_000)
 const HOUR = 3_600_000
-const DAY = 24 * HOUR
 
 const ends: Array<() => Promise<unknown>> = []
 afterEach(async () => {
@@ -57,6 +56,16 @@ test.each([
   expect(days).toEqual([{ day: evening.slice(0, 10), count: 3 }, { day: next.slice(0, 8) + String(Number(evening.slice(8, 10)) + 1).padStart(2, '0'), count: 2 }])
 })
 
+/** What is over is deleted once in an hour. A program that was at it when the clock was moved does it an hour later, so the time goes on here. */
+async function hoursLater(what: string, clock: MovedClock, ask: () => Promise<boolean>): Promise<void> {
+  let tries = 0
+  await soon(what, async () => {
+    if (await ask()) return true
+    if (++tries % 100 === 0) clock.goTo(new Date(clock.now().getTime() + HOUR))
+    return null
+  })
+}
+
 test('a talk goes after the days that the administrator has said, and then nothing is left of its visitor', async () => {
   const { t, clock, program } = await shopOpen('2027-01-04T08:00:00Z', { keepDays: 2 })
   const [nora, omar] = [new Visitor(() => program), new Visitor(() => program)]
@@ -68,12 +77,12 @@ test('a talk goes after the days that the administrator has said, and then nothi
   expect(late).toBe(early)
   expect((await nora.ask('GET', `/talks/${talk}`)).status).toBe(200)
   clock.goTo(new Date('2027-01-06T09:30:00Z'))
-  await soon('the talk of Nora is gone', async () => ((await nora.ask('GET', `/talks/${talk}`)).status === 404 ? true : null))
+  await hoursLater('the talk of Nora is gone', clock, async () => (await nora.ask('GET', `/talks/${talk}`)).status === 404)
   expect((await omar.ask('GET', `/talks/${early}`)).body.messages).toHaveLength(2)
-  await soon('Nora is gone', async () => ((await t.owner`select count(*)::int as n from public_visitors`)[0].n === 1 ? true : null))
+  await hoursLater('Nora is gone', clock, async () => (await t.owner`select count(*)::int as n from public_visitors`)[0].n === 1)
   clock.goTo(new Date('2027-01-09T08:00:00Z'))
   const left = async () => (await t.owner`select (select count(*) from public_visitors)::int as visitors, (select count(*) from public_talks)::int as talks, (select count(*) from conversations)::int as conversations`)[0]
-  await soon('everything is gone', async () => (Object.values(await left()).every((n) => n === 0) ? true : null))
+  await hoursLater('everything is gone', clock, async () => Object.values(await left()).every((n) => n === 0))
   // the same browser comes back as somebody new
   expect((await nora.talk('Here I am')).answer).toBe('Good morning.')
 })

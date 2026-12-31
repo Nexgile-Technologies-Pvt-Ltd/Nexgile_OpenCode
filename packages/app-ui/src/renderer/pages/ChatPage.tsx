@@ -53,8 +53,11 @@ import { resolveEffectiveConnectionSlug, isSessionConnectionUnavailable } from '
 import { TaskUpdateStatusBar } from '@/components/app-shell/update-status/TaskUpdateStatusBar'
 import { AnswerSourcePanel, type AnswerSource } from '@/components/answer-source/AnswerSourcePanel'
 import { attachedDocument, documentKind } from '@/components/answer-source/document-text'
+import { ShareChatPane } from '@/components/chat-share/ShareChatPane'
 import { ChatToCloudPane } from '@/components/chat-to-cloud/ChatToCloudPane'
+import { chatSharePaneAtom } from '@/atoms/chat-share'
 import { chatToCloudPaneAtom } from '@/atoms/chats-to-cloud'
+import { useCanShareChat } from '@/hooks/useChatShare'
 import { useCanGoToCloud } from '@/hooks/useChatsToCloud'
 import { ArtifactSidePanel } from '@/components/artifacts/ArtifactSidePanel'
 import { ArtifactPanelContext } from '@/components/artifacts/artifact-open'
@@ -226,7 +229,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         if (!cancelled) setLivePlan(previous => ({
           messageId: planPreviewMessageId,
           content: previous?.messageId === planPreviewMessageId ? previous.content : undefined,
-          error: 'The plan file could not be read. Showing the last available version; retrying automatically.',
+          error: t('chatView.thePlanFileCouldNotBe'),
         }))
       } finally {
         // Poll only the open plan; no overlapping reads or global file watcher to steal.
@@ -358,8 +361,17 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     setToCloudPane(null)
     focusComposer()
   }, [setToCloudPane, focusComposer])
+  // Sharing the chat (SHW-4) in the same place; the pane of a project's thread has a view of its own for it
+  const [sharePane, setSharePane] = useAtom(chatSharePaneAtom)
+  const canShare = useCanShareChat(sessionMeta)
+  const shareOpen = sharePane === sessionId && canShare && !hideHeader && !toCloudOpen
+  const closeShare = React.useCallback(() => {
+    setSharePane(null)
+    focusComposer()
+  }, [setSharePane, focusComposer])
+  const titledPaneOpen = toCloudOpen || shareOpen
   React.useEffect(() => {
-    if (!toCloudOpen) return
+    if (!titledPaneOpen) return
     closeBrowserDock()
     closeSourceControl()
     closeArtifactPanel()
@@ -367,15 +379,16 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     setSpecPreview(null)
     setPlanPreview(null)
     setAnswerSource(null)
-  }, [toCloudOpen, closeBrowserDock, closeSourceControl, closeArtifactPanel])
+  }, [titledPaneOpen, closeBrowserDock, closeSourceControl, closeArtifactPanel])
   const otherSidePane = browserDockOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
   React.useEffect(() => { if (otherSidePane) setAnswerSource(null) }, [otherSidePane])
   // One that is opened after it takes its place
   const otherPaneBefore = React.useRef(otherSidePane)
   React.useEffect(() => {
     if (otherSidePane && !otherPaneBefore.current && toCloudOpen) setToCloudPane(null)
+    if (otherSidePane && !otherPaneBefore.current && shareOpen) setSharePane(null)
     otherPaneBefore.current = otherSidePane
-  }, [otherSidePane, toCloudOpen, setToCloudPane])
+  }, [otherSidePane, toCloudOpen, setToCloudPane, shareOpen, setSharePane])
   const shownAnswerSource = answerSource?.sessionId === sessionId && !otherSidePane ? answerSource : null
 
   // A pane that goes above or below the transcript on a chat page under 720px (the row turns to a column)
@@ -388,7 +401,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // is a column there; otherwise it is drawn on top of the transcript, above the chat box
   // (SessionDetailsPanel `overlay`, through ChatDisplay's `transcriptOverlay`). There it hides text:
   // while it only says "No steps yet" it waits for the button.
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState || !!shownAnswerSource || toCloudOpen
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState || !!shownAnswerSource || titledPaneOpen
   // The row of the transcript and its side panes (state: it mounts once the chat has loaded)
   const [rowEl, setRowEl] = React.useState<HTMLDivElement | null>(null)
   const [sessionDetailsChoice, setSessionDetailsChoice] = useAtom(sessionDetailsOpenAtom)
@@ -501,7 +514,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     setMessagesRetrying(false)
 
     if (shouldForceInitialMessagesReload && autoForcedReloadSessionRef.current === sessionId) {
-      setMessagesLoadError('Session messages are not available')
+      setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
       return () => {
         cancelled = true
       }
@@ -519,7 +532,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     loadPromise
       .then((loadedSession) => {
         if (!cancelled && !loadedSession) {
-          setMessagesLoadError('Session messages are not available')
+          setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
         }
       })
       .catch((error: unknown) => {
@@ -540,7 +553,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
     try {
       const loadedSession = await forceMessagesReload(sessionId)
       if (!loadedSession) {
-        setMessagesLoadError('Session messages are not available')
+        setMessagesLoadError(t('chatView.sessionMessagesAreNotAvailable'))
       }
     } catch (error) {
       setMessagesLoadError(formatSessionLoadFailure(error))
@@ -1088,6 +1101,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       {toCloudOpen && activeWorkspaceId && (
         <ChatToCloudPane key={sessionId} sessionId={sessionId} workspaceId={activeWorkspaceId} isProcessing={turnProcessing} onClose={closeToCloud} />
       )}
+      {shareOpen && <ShareChatPane key={sessionId} sessionId={sessionId} isWorking={turnProcessing} onClose={closeShare} />}
       {/* `/btw` side questions (MSH-09), beside the transcript */}
       {btwPaneOpen && <BtwPane sessionId={sessionId} />}
       {/* The session's browser, docked beside the transcript (title bar globe); in a project thread's
@@ -1096,7 +1110,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         <LiveDock sessionId={sessionId} onClose={closeBrowserDock} followPlace={!!transcriptTop} onPageArea={handleBrowserPageArea} />
       )}
       {shownImage && (
-        <section aria-label="Image side panel" data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
+        <section aria-label={t('chatView.imageSidePanel')} data-image-preview-dock className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col border-l border-subtle bg-background @max-[719px]/chatpage:order-first @max-[719px]/chatpage:h-3/5 in-data-compact:h-full! @max-[719px]/chatpage:shrink @max-[719px]/chatpage:w-full @max-[719px]/chatpage:min-w-0 @max-[719px]/chatpage:border-l-0 @max-[719px]/chatpage:border-b">
           <ImagePreviewOverlay key={shownImage.filePath} isOpen embedded filePath={shownImage.filePath} title={shownImage.title} loadDataUrl={loadPreviewImage} onClose={closeImagePreview} />
         </section>
       )}

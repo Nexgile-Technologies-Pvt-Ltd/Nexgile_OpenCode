@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os'
 import { join as joinPath, resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { searchUrlProblem, SPEC_AGENT_WEB_SEARCH_URL_DEFAULT } from '@nexgile/shared/specs/agent-web'
-import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName } from '@nexgile/platform-client'
+import { PLAIN_RESOURCE_CLASS_NAMES, type PlainResourceClassName, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { parseCidr } from './http/safe-fetch.ts'
 import { KNOWLEDGE_ENV, knowledgeConfigOf, type KnowledgeConfig } from './knowledge/config.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
@@ -279,6 +279,7 @@ export interface PlatformConfig {
   jobs: JobsConfig
   identity: IdentityConfig
   orgs: OrgsConfig
+  fileTransfers: FileTransfersConfig
   audit: AuditConfig
   keys: KeysConfig
   /** The GitHub App (PLT-05): where GitHub is, and the App's settings (null until all of them are set). */
@@ -513,6 +514,12 @@ export interface NotificationsConfig {
    * http://127.0.0.1:4190 (EVR-1). Messages for phones go to its addresses too, beside those of the browsers' own push services.
    */
   pushTestOrigin: string | null
+}
+
+/** Files between a person's browser and a workspace (WEB-14, SHW-8). */
+export interface FileTransfersConfig {
+  /** PLATFORM_FILE_UPLOAD_MAX_MB: the largest file that a person may put into a workspace, in MiB (default and most 1024). An organisation can choose less. */
+  uploadMaxMb: number
 }
 
 export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
@@ -1407,6 +1414,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_EMAIL_FROM',
   'PLATFORM_EMAIL_REPLY_TO',
   'PLATFORM_EMAIL_DIR',
+  'PLATFORM_FILE_UPLOAD_MAX_MB',
   'PLATFORM_EMAIL_MAX_PER_MINUTE',
   'PLATFORM_EMAIL_MAX_PER_PERSON_HOUR',
   'PLATFORM_UNSUBSCRIBE_KEY',
@@ -1754,6 +1762,7 @@ const EnvSchema = z.object({
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
   PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
+  PLATFORM_FILE_UPLOAD_MAX_MB: int(1, WORKSPACE_UPLOAD_MAX_BYTES / 1024 / 1024).default(WORKSPACE_UPLOAD_MAX_BYTES / 1024 / 1024),
   PLATFORM_EMAIL_MAX_PER_MINUTE: int(1, 100_000).default(600),
   PLATFORM_EMAIL_MAX_PER_PERSON_HOUR: int(1, 100_000).default(EMAILS_PER_PERSON_HOUR),
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
@@ -3405,6 +3414,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
     identity,
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
+    fileTransfers: { uploadMaxMb: e.PLATFORM_FILE_UPLOAD_MAX_MB },
     audit: { retentionDays: e.PLATFORM_AUDIT_RETENTION_DAYS, activityRetentionDays: e.PLATFORM_ACTIVITY_RETENTION_DAYS },
     keys,
     github,
@@ -3563,6 +3573,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     signin_allowed_email_domains: config.identity.allowedEmailDomains,
     staff_email_domains: config.identity.staffEmailDomains,
     max_orgs_per_user: config.orgs.maxOrgsPerUser,
+    file_upload_max_mb: config.fileTransfers.uploadMaxMb,
     default_max_members: config.orgs.defaultMaxMembers,
     audit_retention_days: config.audit.retentionDays,
     activity_retention_days: config.audit.activityRetentionDays,

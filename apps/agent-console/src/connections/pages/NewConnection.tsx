@@ -9,7 +9,7 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
-import { onePath } from '../address.ts'
+import { cameFrom, onePath } from '../address.ts'
 import { kindName } from '../kind-names.ts'
 import { kindMore, systemName } from '../kinds.ts'
 import { freeName, useTaken } from '../names.ts'
@@ -24,17 +24,19 @@ export function useNew({ area, me }: Shared): Omit<EditProps, 'form' | 'start'> 
   const { address } = useConsole()
   const { known, settings, proposals } = useSettings(area, me, () => {})
   const taken = useTaken(area.id, settings)
-  return { area, me, held: null, name: null, settings, taken, proposals, at: known.at, refresh: () => void known.refresh(), onSaved: (name) => address.go(onePath(area.id, name)) }
+  return { area, me, held: null, name: null, settings, taken, proposals, at: known.at, refresh: () => void known.refresh(), onSaved: (name) => address.go(onePath(area.id, name, '', cameFrom(area.id, address.query())?.back)) }
 }
 
 interface OfKindProps extends Shared {
   kind: string
   /** Of a ready system, with the name that people call it. */
   app: { id: string; name: string } | null
+  /** The name that a release has for it. */
+  wanted?: string | null
   above: ReactNode
 }
 
-export function OfKind({ area, me, kind, app, above }: OfKindProps) {
+export function OfKind({ area, me, kind, app, wanted = null, above }: OfKindProps) {
   const { t } = useTexts()
   const shared = useNew({ area, me })
   const forms = useAnswer('connections.forms', { params: { area: area.id } })
@@ -45,7 +47,7 @@ export function OfKind({ area, me, kind, app, above }: OfKindProps) {
   return (
     <Page title={kind === 'http' ? t('connect.new') : t('connect.new.of', { kind: app?.name ?? kindName(t, kind) })} of={t('connections.title')} above={above} known={forms}>
       {more && <About>{t(more)}</About>}
-      {form && <FormOf {...shared} form={form} app={app?.id ?? null} {...(kind !== 'http' && { proposed: freeName(kind, shared.taken) })} />}
+      {form && <FormOf {...shared} form={form} app={app?.id ?? null} {...((kind !== 'http' || wanted !== null) && { proposed: freeName(wanted ?? kind, shared.taken) })} />}
     </Page>
   )
 }

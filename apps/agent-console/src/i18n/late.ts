@@ -131,6 +131,7 @@ export const LATE = [
   'newParts',
   'oldKinds',
   'onPaper',
+  'outside',
   'outside.always',
   'outside.design',
   'outside.domain',

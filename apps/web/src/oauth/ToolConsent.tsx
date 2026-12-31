@@ -4,19 +4,20 @@
  *
  * Where nothing of it is turned on for the person, there is nothing to allow: the page says so, and only sends the tool away.
  */
-import type { RefObject } from 'react'
+import { Fragment, type RefObject } from 'react'
 import { Check, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { OAuthConsentRequest, OAuthScope } from '@nexgile/platform-client'
-import { formatList } from '../format'
+import { formatList, formatRelative } from '../format'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { apart, nameProps } from '../shell/display'
 import { useEverySpaceWording } from '../shell/space-wording'
 import { OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, scopeGroups } from './consent'
 
 /** What a person has to know of an app before they allow it. */
-export function AboutApp({ request: { client, redirectHost, loopbackOnly }, email }: { request: Pick<OAuthConsentRequest, 'client' | 'redirectHost' | 'loopbackOnly'>; email: string | null | undefined }) {
+export function AboutApp({ request: { client, redirectHost, loopbackOnly, device }, email }: { request: Pick<OAuthConsentRequest, 'client' | 'redirectHost' | 'loopbackOnly' | 'device'>; email: string | null | undefined }) {
   const { t } = useTranslation()
+  if (device) return <AboutDevice device={device} email={email} />
   return (
     <>
       <p className="font-medium" data-oauth-client-verified={client.verified ? 'true' : 'false'}>
@@ -25,6 +26,38 @@ export function AboutApp({ request: { client, redirectHost, loopbackOnly }, emai
       {client.host && <p data-oauth-client-host="">{t('web.oauth.consent.clientHost', { host: client.host })}</p>}
       <p data-oauth-redirect-host="">{t('web.oauth.consent.redirectHost', { host: redirectHost })}</p>
       {loopbackOnly && <Notice tone="info">{t('web.oauth.consent.loopbackWarning')}</Notice>}
+      {email && <p className="text-foreground/70" data-oauth-email="">{t('web.oauth.consent.signedInAs', { email })}</p>}
+    </>
+  )
+}
+
+/**
+ * A sign-in with a code (CLI-1): whoever began it may sit elsewhere, and may have talked the person into it. So the page shows what is known of them,
+ * and says what an answer gives away. What the program calls itself is its own word.
+ */
+function AboutDevice({ device: { userCode, askedFrom, isHere, askedAt, program }, email }: { device: NonNullable<OAuthConsentRequest['device']>; email: string | null | undefined }) {
+  const { t, i18n } = useTranslation()
+  const rows = [
+    { id: 'code', label: t('web.oauth.device.code'), value: <strong className="font-mono text-label tracking-widest" dir="ltr">{userCode}</strong> },
+    ...(program ? [{ id: 'program', label: t('web.oauth.device.program'), value: apart(nameProps(program).children) }] : []),
+    { id: 'when', label: t('web.oauth.device.when'), value: formatRelative(askedAt, undefined, { locale: i18n.language }) },
+    {
+      id: 'from', label: t('web.oauth.device.from'),
+      value: askedFrom === null ? t('web.oauth.device.fromUnknown') : isHere === null ? askedFrom : t(isHere ? 'web.oauth.device.fromHere' : 'web.oauth.device.fromElsewhere', { address: askedFrom }),
+    },
+  ]
+  return (
+    <>
+      <p>{t('web.oauth.device.compare')}</p>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1" data-oauth-device-from={isHere === null ? 'unknown' : isHere ? 'here' : 'elsewhere'}>
+        {rows.map(({ id, label, value }) => (
+          <Fragment key={id}>
+            <dt className="text-foreground/70">{label}</dt>
+            <dd className="wrap-anywhere" data-oauth-device-fact={id}>{value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <Notice tone="info">{t('web.oauth.device.onlyYours')}</Notice>
       {email && <p className="text-foreground/70" data-oauth-email="">{t('web.oauth.consent.signedInAs', { email })}</p>}
     </>
   )

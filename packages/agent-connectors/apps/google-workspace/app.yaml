@@ -256,6 +256,7 @@ actions:
     docs: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.drafts/delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     right: https://www.googleapis.com/auth/gmail.compose
     input: { type: object, properties: { draft: { type: string, title: Number of the draft, maxLength: 100 }, person: *person }, required: [draft] }
@@ -273,6 +274,7 @@ actions:
     docs: https://developers.google.com/workspace/gmail/api/guides/sending
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: *mail_write
     input:
@@ -301,6 +303,7 @@ actions:
     docs: https://developers.google.com/workspace/gmail/api/guides/threads
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: *mail_write
     input:
@@ -509,6 +512,7 @@ actions:
     docs: https://developers.google.com/workspace/calendar/api/v3/reference/events/patch
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: *events_write
     record: "event/{event}"
@@ -541,6 +545,7 @@ actions:
     docs: https://developers.google.com/workspace/calendar/api/v3/reference/events/delete
     changes: true
     undo: null
+    no_way_back: sent
     repeat: key
     right: *events_write
     record: "event/{event}"
@@ -776,6 +781,7 @@ actions:
     docs: https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/delete
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *drive_write
     input: { type: object, properties: { file: *file_number, permission: { type: string, title: Number of the right, maxLength: 200 }, mail: { type: string, format: email, title: "Or the mail address of who has it" }, person: *person }, required: [file] }
@@ -868,6 +874,7 @@ actions:
     docs: https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/request#appendcellsrequest
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: key
     right: &sheet_write https://www.googleapis.com/auth/spreadsheets
     input:
@@ -963,6 +970,7 @@ actions:
     docs: https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/request#updatecellsrequest
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *sheet_write
     input: { type: object, properties: { file: *sheet, tab: *tab, cells: *old_cells, headRow: *head_row, person: *person }, required: [file, cells] }
@@ -1168,6 +1176,7 @@ actions:
     docs: *bin
     changes: true
     undo: null
+    no_way_back: bin
     repeat: key
     right: https://www.googleapis.com/auth/drive.file
     input: *one_file
@@ -1345,6 +1354,7 @@ actions:
     docs: *docs_change
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *docs_write
     right_too: *drive_read
@@ -1596,6 +1606,7 @@ actions:
     docs: https://developers.google.com/workspace/docs/api/how-tos/images
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *made_docs
     right_too: *drive_read
@@ -1810,6 +1821,7 @@ actions:
     docs: *docs_comments
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *docs_write
     bounds: *only_these
@@ -1828,6 +1840,7 @@ actions:
     docs: *docs_comments
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *docs_write
     bounds: *only_these
@@ -1866,6 +1879,7 @@ actions:
     docs: https://developers.google.com/workspace/docs/api/how-tos/suggestions
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *docs_write
     bounds: *only_these
@@ -2029,6 +2043,7 @@ actions:
     docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/patch
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *tasks_write
     input: { type: object, properties: { task: *task_number, before: *task_before, person: *person }, required: [task, before] }
@@ -2099,6 +2114,7 @@ actions:
     docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasks/move
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *tasks_write
     input: { type: object, properties: { task: *task_number, before: *place_before, person: *person }, required: [task, before] }
@@ -2167,6 +2183,7 @@ actions:
     docs: https://developers.google.com/workspace/tasks/reference/rest/v1/tasklists/delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     right: *tasks_write
     input: { type: object, properties: { list: { type: string, title: Number of the list, maxLength: 1024 }, person: *person }, required: [list] }

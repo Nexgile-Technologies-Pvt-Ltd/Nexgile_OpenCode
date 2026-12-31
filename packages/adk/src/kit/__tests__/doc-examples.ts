@@ -446,7 +446,7 @@ export const repairer = agent('repairer', { role: 'You are a careful developer.'
 export const goodReply = judge('good-reply', { question: 'How good is the answer to this letter?', scale: { levels: ['Bad', 'It helps a little', 'It helps', 'Good', 'Very good', 'Nothing can be better'] }, goodFrom: 4 })
 
 /** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
-export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file(), repository: 'text' }, deadline: '10d' }, (w) => {
+export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text', file: file(), prices: file(), repository: 'text' }, deadline: '10d' }, (w) => {
   // @example workflow.ts StepBuilder.agent
   const facts = w.agent('read-letter', reader, { letter: w.input.letter }, { retry: { attempts: 2, wait: '10s', errors: 'any_error' } })
   // @end
@@ -516,8 +516,9 @@ export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key:
   w.data('order', (data) => {
     // @example workflow.ts ResultBuilder.rows
     const lines = data.rows('lines', w.input.file, { part: { heading: 'Part number' }, pieces: { heading: 'Pieces', type: 'whole' } }, { sheet: 'Order' })
+    const prices = data.rows('prices', w.input.prices, { part: {}, price: { type: 'decimal' } }, { where: { part: lines.pick('part') } })
     // @end
-    return { lines }
+    return { lines, prices }
   })
   const delivery = w.read('delivery', getDelivery, { deliveryId: facts.output.invoiceId })
   // @example workflow.ts StepBuilder.script

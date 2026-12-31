@@ -283,7 +283,7 @@ const Row = memo(function Row({ row, isStop, isMenuOpen, tick, mayChange, isNew,
             {f.name}
           </span>
           {f.sentence && (
-            <span className="min-w-0 flex-1 basis-40 text-secondary wrap-anywhere @md/tree:basis-0 @md/tree:[container:sentence/inline-size]">
+            <span className="min-w-0 flex-1 basis-56 text-secondary wrap-anywhere @md/tree:basis-0 @md/tree:[container:sentence/inline-size]">
               <span dir="auto" title={f.sentence} className="block @md/tree:truncate @md/tree:@max-[3rem]/sentence:hidden" data-tree-sentence="">{f.sentence}</span>
             </span>
           )}

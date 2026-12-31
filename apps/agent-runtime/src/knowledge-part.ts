@@ -190,7 +190,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     measurements: new Measurements({ store, clock, outside: indexes, there, modelOf, ring }),
     facts,
     sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there, origin: `${origin}${path}` }, pages: { clock, fetch: network.fetch, gates, reader: pageReader, browsers, isStopped }, ring: () => reader.ring(), onChange }),
-    notices: new NoticeDoor({ store, clock, isOn: (area) => areas().includes(area), ring: () => reader.ring(), log }),
+    notices: new NoticeDoor({ store, clock, isOn, ring: () => reader.ring(), log }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: {
       name: 'knowledge',

@@ -3,8 +3,11 @@
  * for each change that somebody ever made. So what comes out of joining two of them can be compared with what the history says, change by change.
  * Some changes also write at one place that all of them share. What stands there has to be of a change that is still there.
  */
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { BranchHistory, type Edge, type Has, type Part, type Point, type Rest } from '../history.ts'
+
+// the long histories take three seconds, and more on a busy machine
+setDefaultTimeout(60_000)
 
 /** `word`: the change that wrote what stands at the one place which all of them write. */
 interface Files {

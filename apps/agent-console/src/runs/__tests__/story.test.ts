@@ -147,6 +147,12 @@ describe('a run from its start to its end', () => {
     ])
   })
 
+  test('what somebody took back has its name and its receipt, and only the receipt where nobody can say what it was', () => {
+    const told = (events: readonly RunEvent[]) => tell(views(events)).filter((line) => line.includes('took back')).map((line) => line.trim())
+    const back = [{ ...asked('undo:R-1', 'book', 'action:cancel-refund'), undoes: 'R-1' } as RunEvent, done('undo:R-1', 'R-2')]
+    expect(told([...REFUND, ...back])).toEqual([expect.stringContaining('took back “Refund to the customer” (R-1)')])
+    expect(told(back)).toEqual([expect.stringContaining('took back “R-1”')])
+  })
   test('an action that the package can take back says its receipt, until somebody has taken it back', () => {
     const receiptOf = (more: readonly RunEvent[], undo = ['book-refund']) => storyOf(views([...REFUND, ...more]), wordsFor('en', views(REFUND), { ...NAMES, undo })).flatMap((item) => (item.kind === 'line' && item.receipt !== undefined ? [[item.text, item.receipt]] : []))
     const booked = ['“Refund to the customer” was done. Receipt: R-1.', 'R-1']

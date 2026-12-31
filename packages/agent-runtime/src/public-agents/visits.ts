@@ -76,6 +76,8 @@ export interface PublicFace {
   look: { color: string | null; sign: string | null }
   privacy: string | null
   canHandOver: boolean
+  /** Whether the person who is asked then gets what was said before. */
+  takesTalk: boolean
   /** So many days what is said is kept after the last message. */
   keepDays: number
   mostLetters: number
@@ -159,6 +161,8 @@ const REASONS: Partial<Record<TalkRefusal, VisitRefusal>> = {
   no_such_agent: 'gone', no_such_conversation: 'over', ended: 'over', too_many_messages: 'over', empty: 'empty', too_long: 'too_long', content_refused: 'content', busy: 'later', not_failed: 'over',
 }
 const WHO = { en: ['Visitor', 'Agent'], de: ['Besucher', 'Agent'] } as const
+/** For a workflow that wants the field: somebody can ask for a person before they have said a word. */
+const NOTHING_SAID = { en: 'Nothing.', de: 'Nichts.' } as const
 
 export class PublicVisits {
   private readonly digests: ReturnType<typeof keyedDigests>
@@ -183,7 +187,7 @@ export class PublicVisits {
       sites: row.byWindow ? row.sites : [], byLink: row.byLink, version: pkg.manifest.version,
       face: {
         state, name: words.name, greeting: words.greeting, data: words.data, questions: words.questions ?? [], closed: words.closed ?? null, otherWay: words.other_way ?? null, language, languages: languagesOfPublic(open),
-        look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
+        look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, takesTalk: open.hand_over?.talk !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
       },
     }
   }
@@ -371,7 +375,8 @@ export class PublicVisits {
     const solved = visitor ? null : await this.mayBegin(visit.areaId, come, riddle)
     if (typeof solved === 'object' && solved !== null) return solved
     const language = languageFor(agent.chat.public, visit.languages)
-    const talk = to.talk !== undefined && conversation !== null ? await this.talkSoFar(visit.areaId, row, conversation, language, lettersOf(pkg, to.workflow, to.talk)) : ''
+    const so = to.talk !== undefined && conversation !== null ? await this.talkSoFar(visit.areaId, row, conversation, language, lettersOf(pkg, to.workflow, to.talk)) : ''
+    const talk = so === '' && to.talk !== undefined && pkg.workflows[to.workflow]?.input.required?.includes(to.talk) ? NOTHING_SAID[language] : so
     try {
       const started = await this.deps.starts.start({
         areaId: visit.areaId, workflow: to.workflow, package: row.package, by: { kind: 'person', id: row.personId }, idempotencyKey: `${who}:${key}`,

@@ -48,6 +48,7 @@ import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { skillsSourceProblemText } from './skills-source-problem-text'
 import { skillsUpdateCheckProblems } from './skills-update-check'
 import { SOURCE_NAMES, type MarketplaceSkillInstallScope } from '@nexgile/shared/skills/marketplace/types'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import type {
   MarketplaceInstallScope,
   MarketplaceInstallState,
@@ -168,7 +169,7 @@ function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => vo
             </Badge>
           )}
         </span>
-        {skill.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{skill.description}</span>}
+        {skill.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{builtIn(skill.description)}</span>}
         <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-tertiary" data-testid="skills-marketplace-source">
           {[
             skill.author ? t('skillsMarketplace.byAuthor', { author: skill.author }) : null,
@@ -217,7 +218,7 @@ function InstalledRow({ skill }: { skill: LoadedSkill & { source: MarketplaceSki
           <span className={settingsUI.label}>{skill.metadata.name}</span>
           <Badge>{skill.source === 'plugin' && skill.pluginName ? t('skillsMarketplace.scope.pluginNamed', { name: skill.pluginName }) : t(SCOPE_LABEL_KEYS[skill.source])}</Badge>
         </span>
-        {skill.metadata.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{skill.metadata.description}</span>}
+        {skill.metadata.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{builtIn(skill.metadata.description)}</span>}
         <span className="mt-0.5 block truncate font-mono text-caption text-tertiary" title={skill.path}>{skill.path}</span>
       </span>
     </button>

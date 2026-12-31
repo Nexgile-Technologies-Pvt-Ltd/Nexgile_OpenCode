@@ -9,6 +9,7 @@ import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useLoaded } from '../../settings/components/use-loaded'
+import { AddSomebody } from '../components/AddSomebody'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LINK_ACTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -28,11 +29,13 @@ export interface SendPagesDialogProps {
   pages: readonly PageToTake[]
   /** They are of a long run, which everybody in the project may read, and not of a chat of the person's own. */
   ofRun?: boolean
+  /** Where somebody is added to the project, for whoever may do that. */
+  addHref?: string | null
   onSend(to: string | null, pages: readonly PageToTake[]): Promise<void>
   onClose(): void
 }
 
-export function SendPagesDialog({ client, orgId, projectId, pages, ofRun = false, onSend, onClose }: SendPagesDialogProps) {
+export function SendPagesDialog({ client, orgId, projectId, pages, ofRun = false, addHref, onSend, onClose }: SendPagesDialogProps) {
   const { t } = useTranslation()
   const people = useLoaded(projectId, () => client.call('specs.sentPages.people', { params: { orgId, projectId } }))
   const flagged = pages.filter((p) => p.flags > 0 && !isWithAnother(p))
@@ -84,7 +87,7 @@ export function SendPagesDialog({ client, orgId, projectId, pages, ofRun = false
     >
       {people.state.status === 'loading' && <SkeletonRows rows={1} label={t('specs.takeOver.send.loading')} />}
       {people.state.status === 'error' && <SpecsProblemNotice problem={sendProblem(people.state.error)} onRetry={people.reload} />}
-      {isNobodyThere && <p className="text-label-sm wrap-anywhere" data-send-nobody="">{t('specs.takeOver.send.nobodyThere')}</p>}
+      {isNobodyThere && <p className="text-label-sm wrap-anywhere" data-send-nobody="">{t('specs.takeOver.send.nobodyThere')}<AddSomebody href={addHref} /></p>}
       {people.state.status === 'ready' && !isNobodyThere && (
         <label className="flex min-w-0 flex-col gap-1.5">
           <span className="text-label-sm font-medium">{t('specs.takeOver.send.to')}</span>

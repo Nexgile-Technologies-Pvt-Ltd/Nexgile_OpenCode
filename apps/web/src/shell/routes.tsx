@@ -78,6 +78,7 @@ export type ShellRouteName =
   | 'specs'
   | 'studio'
   | 'oauthConsent'
+  | 'oauthDevice'
   | 'oauthError'
   | 'feedbackForm'
   | 'legal'
@@ -309,6 +310,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'studio', pattern: '/o/:orgSlug/studio/*', page: StudioArea, signIn: true, area: 'studio', flag: 'studio.enabled', flagOffByDefault: true },
   // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
+  { name: 'oauthDevice', pattern: '/oauth/device', page: lazy(() => import('../oauth/DevicePage')), signIn: true, area: 'auth' },
   { name: 'oauthError', pattern: '/oauth/error', page: lazy(() => import('../oauth/OAuthErrorPage')), signIn: false, area: 'auth' },
   // SAG-05: a project's public feedback form, signed out (a form that needs a sign-in asks for it on the page)
   { name: 'feedbackForm', pattern: '/f/:orgId/:token', page: lazy(() => import('../specs/feedback/PublicFormPage')), signIn: false, area: 'specs' },

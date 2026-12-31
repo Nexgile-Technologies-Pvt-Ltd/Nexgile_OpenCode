@@ -137,17 +137,18 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
   )
 }
 
-/** How the base stands, and on its sources what somebody comes for: more documents, or another place from which they come. */
+/** How the base stands, and on its sources what somebody comes for: more documents, or another place from which they come. An empty one names that place too, beside its files. */
 function Actions({ area, base, tab, part, state: { tone, text } }: { area: string; base: OneBase; tab: Tab; part: string; state: ReturnType<typeof stateOf> }) {
   const { t } = useTexts()
   const pill = <Pill tone={tone}>{text}</Pill>
-  if (tab !== 'sources' || part !== '' || standsOutside(base)) return pill
+  const isEmpty = tab === '' && base.latest === 0
+  if ((tab !== 'sources' && !isEmpty) || part !== '' || standsOutside(base)) return pill
   return (
     <div className="flex flex-wrap items-center gap-2">
       {pill}
-      {base.may.change && <LinkButton to={basePath(area, base.id)}>{t('bases.add')}</LinkButton>}
+      {base.may.change && !isEmpty && <LinkButton to={basePath(area, base.id)}>{t('bases.add')}</LinkButton>}
       {base.may.set && (
-        <LinkButton look="main" to={sourcePath(area, base.id, 'new')}>
+        <LinkButton look={isEmpty ? 'usual' : 'main'} to={sourcePath(area, base.id, 'new')}>
           <Icon name="plus" className="size-4" />
           {t('bases.addSource')}
         </LinkButton>

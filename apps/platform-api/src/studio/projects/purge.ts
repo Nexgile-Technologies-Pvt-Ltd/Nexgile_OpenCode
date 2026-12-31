@@ -402,6 +402,16 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_rule_examples where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_rule_examples where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    table: 'studio_control_states', rows: 500,
+    go: (tx, rows) => tx.named('studio.org.purge_control_states')`
+      delete from studio_control_states where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_control_states where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_paper_files', rows: 500,
+    go: (tx, rows) => tx.named('studio.org.purge_paper_files')`
+      delete from studio_paper_files where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_paper_files where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     // each up to a few megabytes, with its signed file
     table: 'studio_content_rules', rows: 10,
     go: (tx, rows) => tx.named('studio.org.purge_content_rules')`

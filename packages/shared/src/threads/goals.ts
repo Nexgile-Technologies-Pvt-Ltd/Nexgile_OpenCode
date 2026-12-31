@@ -462,12 +462,17 @@ export function outcomeNow(file: Pick<GoalFile, 'goal' | 'rounds' | 'values'>, n
   return stillRounds(file) >= STILL_ROUNDS_MAX ? 'no_change' : null
 }
 
+/** A value that does not count for another reason may have broken a guard too: `not` names one reason only. */
+const brokenGuards = ({ guards = [], not }: GoalValue): string[] => [...guards.flatMap(({ name, isKept }) => (isKept ? [] : [name])), ...(not?.why === 'guard' ? [not.guard ?? ''] : [])]
+
 /** What became of a piece of work that is merged: the value before it and the one after it. */
 export function verdictOf(goal: Pick<Goal, 'way'>, before: GoalValue, after: GoalValue): Pick<GoalTry, 'before' | 'after' | 'verdict' | 'files' | 'guard'> {
   const values = { before: before.value, after: after.value }
-  // What was broken before is not this one's fault
-  if (after.not?.why === 'changed_measure' && before.not?.why !== 'changed_measure') return { ...values, verdict: 'changed_measure', ...(after.not.files ? { files: after.not.files } : {}) }
-  if (after.not?.why === 'guard' && before.not?.why !== 'guard') return { ...values, verdict: 'guard', ...(after.not.guard ? { guard: after.not.guard } : {}) }
+  // What was broken before is not this one's fault; what it broke besides is
+  const files = (after.not?.files ?? []).filter(file => !before.not?.files?.includes(file))
+  if (after.not?.why === 'changed_measure' && (before.not?.why !== 'changed_measure' || files.length > 0)) return { ...values, verdict: 'changed_measure', ...(files.length > 0 ? { files } : {}) }
+  const broken = brokenGuards(after).find(name => !brokenGuards(before).includes(name))
+  if (broken !== undefined) return { ...values, verdict: 'guard', ...(broken ? { guard: broken } : {}) }
   return { ...values, verdict: changeOf(goal, before.value, after.value) }
 }
 

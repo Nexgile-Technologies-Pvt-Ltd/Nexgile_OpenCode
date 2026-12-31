@@ -42,6 +42,8 @@ describe('the registry', () => {
       ['cloud.start_outside', false, '2027-06-28'],
       // DOR-9: commands in the comments of pull requests, off until the owner turns it on
       ['cloud.comment_commands', false, '2027-06-28'],
+      // CLI-1: the terminal program, off until the owner turns it on
+      ['cloud.terminal_program', false, '2027-06-28'],
       // AUT-1: off until the test walk of #2299
       ['cloud.task_starts', false, '2027-06-20'],
       // DOR-7: off until its steps on #2294 are done
@@ -1292,7 +1294,7 @@ describe('the registry', () => {
       'security.sources.add', 'security.sources.change', 'security.sources.list', 'security.sources.project', 'security.sources.projects', 'security.sources.read', 'security.sources.remove',
       'settingsApi.change', 'settingsApi.check', 'settingsApi.create', 'settingsApi.delete', 'settingsApi.get', 'settingsApi.kinds', 'settingsApi.list', 'settingsApi.managed', 'settingsApi.unmark',
       // SHW-4: one chat, shared; the list, ending it and the rules are not gated
-      'sharedChats.answer', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.look', 'sharedChats.ofChat', 'sharedChats.open', 'sharedChats.say',
+      'sharedChats.answer', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.look', 'sharedChats.ofChat', 'sharedChats.open', 'sharedChats.say', 'sharedChats.whom',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

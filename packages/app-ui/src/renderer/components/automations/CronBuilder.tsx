@@ -29,13 +29,13 @@ interface CronPreset {
 }
 
 const PRESETS: CronPreset[] = [
-  { label: 'Every minute',       cron: '* * * * *',     description: 'Runs every minute' },
-  { label: 'Every 15 min',       cron: '*/15 * * * *',  description: 'Runs every 15 minutes' },
-  { label: 'Every hour',         cron: '0 * * * *',     description: 'At the top of every hour' },
-  { label: 'Daily at midnight',  cron: '0 0 * * *',     description: 'Once a day at 00:00' },
-  { label: 'Daily at 9am',       cron: '0 9 * * *',     description: 'Once a day at 09:00' },
-  { label: 'Weekdays at 9am',    cron: '0 9 * * 1-5',   description: 'Monday–Friday at 09:00' },
-  { label: 'Monthly on 1st',     cron: '0 0 1 * *',     description: 'First day of each month at 00:00' },
+  { label: 'cronBuilder.preset.minute',       cron: '* * * * *',     description: 'cronBuilder.preset.minuteHint' },
+  { label: 'cronBuilder.preset.quarter',       cron: '*/15 * * * *',  description: 'cronBuilder.preset.quarterHint' },
+  { label: 'cronBuilder.preset.hour',         cron: '0 * * * *',     description: 'cronBuilder.preset.hourHint' },
+  { label: 'cronBuilder.preset.midnight',  cron: '0 0 * * *',     description: 'cronBuilder.preset.midnightHint' },
+  { label: 'cronBuilder.preset.morning',       cron: '0 9 * * *',     description: 'cronBuilder.preset.morningHint' },
+  { label: 'cronBuilder.preset.weekdays',    cron: '0 9 * * 1-5',   description: 'cronBuilder.preset.weekdaysHint' },
+  { label: 'cronBuilder.preset.monthly',     cron: '0 0 1 * *',     description: 'cronBuilder.preset.monthlyHint' },
 ]
 
 // ============================================================================
@@ -50,16 +50,16 @@ interface FieldDef {
 }
 
 const FIELDS: FieldDef[] = [
-  { label: 'Minute', min: 0, max: 59 },
-  { label: 'Hour', min: 0, max: 23 },
-  { label: 'Day', min: 1, max: 31 },
-  { label: 'Month', min: 1, max: 12, options: [
+  { label: 'cronBuilder.field.minute', min: 0, max: 59 },
+  { label: 'cronBuilder.field.hour', min: 0, max: 23 },
+  { label: 'cronBuilder.field.day', min: 1, max: 31 },
+  { label: 'cronBuilder.field.month', min: 1, max: 12, options: [
     { value: '1', label: 'Jan' }, { value: '2', label: 'Feb' }, { value: '3', label: 'Mar' },
     { value: '4', label: 'Apr' }, { value: '5', label: 'May' }, { value: '6', label: 'Jun' },
     { value: '7', label: 'Jul' }, { value: '8', label: 'Aug' }, { value: '9', label: 'Sep' },
     { value: '10', label: 'Oct' }, { value: '11', label: 'Nov' }, { value: '12', label: 'Dec' },
   ]},
-  { label: 'Weekday', min: 0, max: 6, options: [
+  { label: 'cronBuilder.field.weekday', min: 0, max: 6, options: [
     { value: '0', label: 'Sun' }, { value: '1', label: 'Mon' }, { value: '2', label: 'Tue' },
     { value: '3', label: 'Wed' }, { value: '4', label: 'Thu' }, { value: '5', label: 'Fri' },
     { value: '6', label: 'Sat' },
@@ -74,7 +74,7 @@ function problemText(problem: CronProblem, t: TFunction): string {
   if (problem.kind === 'parts') return t('automations.cron.needsParts')
   if (problem.kind === 'never') return t('automations.cron.neverRuns')
   const field = FIELDS[problem.field]!
-  return t('automations.cron.badField', { field: field.label, value: problem.value, min: field.min, max: field.max })
+  return t('automations.cron.badField', { field: t(field.label), value: problem.value, min: field.min, max: field.max })
 }
 
 // ============================================================================
@@ -88,10 +88,11 @@ interface CronFieldProps {
 }
 
 function CronField({ field, value, onChange }: CronFieldProps) {
+  const { t } = useTranslation()
   return (
     <label className="flex flex-col gap-1">
       <span className="text-label-sm font-medium text-tertiary">
-        {field.label}
+        {t(field.label)}
       </span>
       <input
         type="text"
@@ -169,7 +170,7 @@ export function CronBuilder({
       {/* Layer 1: Common Schedules */}
       <div className="space-y-2">
         <h4 className="text-label font-semibold text-foreground">
-          Common Schedules
+          {t('cronBuilder.commonSchedules')}
         </h4>
         <div className="flex flex-wrap gap-1.5">
           {PRESETS.map((preset) => (
@@ -185,7 +186,7 @@ export function CronBuilder({
                   : 'text-secondary inset-ring inset-ring-border hover:bg-fill-hover hover:text-foreground'
               )}
             >
-              {preset.label}
+              {t(preset.label)}
             </button>
           ))}
         </div>
@@ -194,7 +195,7 @@ export function CronBuilder({
       {/* Layer 2: Custom Schedule */}
       <div className="space-y-2">
         <h4 className="text-label font-semibold text-foreground">
-          Custom Schedule
+          {t('cronBuilder.customSchedule')}
         </h4>
         <div className="grid grid-cols-5 gap-2">
           {FIELDS.map((field, i) => (
@@ -211,7 +212,7 @@ export function CronBuilder({
       {/* Layer 3: Advanced */}
       <div className="space-y-2">
         <h4 className="text-label font-semibold text-foreground">
-          Advanced
+          {t('cronBuilder.advanced')}
         </h4>
         <input
           type="text"
@@ -244,7 +245,7 @@ export function CronBuilder({
         {/* Next runs */}
         {nextRuns.length > 0 && !validationError && (
           <div className="space-y-1">
-            <span className="text-label-sm text-tertiary">Next runs:</span>
+            <span className="text-label-sm text-tertiary">{t('cronBuilder.nextRuns')}</span>
             <div className="flex flex-col gap-0.5">
               {(() => {
                 const spansYears = nextRuns.length > 1 && nextRuns[0].getFullYear() !== nextRuns[nextRuns.length - 1].getFullYear()

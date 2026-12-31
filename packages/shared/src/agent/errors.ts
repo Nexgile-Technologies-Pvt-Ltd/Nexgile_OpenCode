@@ -58,9 +58,10 @@ export interface AgentError {
 }
 
 /**
- * Error definitions with user-friendly messages and recovery actions
+ * Error definitions with user-friendly messages and recovery actions. The app shows these texts through `builtIn` (`shared/i18n/built-in.ts`), in the language of
+ * the person who reads them.
  */
-const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalError' | 'details'>> = {
+export const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalError' | 'details'>> = {
   invalid_api_key: {
     title: 'Invalid API Key',
     message: 'Your API key was rejected. It may be invalid or expired.',
@@ -207,8 +208,8 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
   },
   // CTL-13: always with the sentence of the workspace that held it back, which says what helps
   message_rules: {
-    title: "Held back by your organisation's rules",
-    message: 'The rules of your organisation look at every text before a model gets it. This request stayed in the workspace.',
+    title: 'Held back by a rule for messages',
+    message: 'Every text is checked against the rules for messages before a model gets it. This request stayed in the workspace.',
     actions: [
       { key: 'r', label: 'Retry', action: 'retry' },
     ],
@@ -283,9 +284,9 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
     retryDelayMs: 1000,
   },
   sdk_cwd_missing: {
-    title: 'Branch source unavailable on this machine',
+    title: 'Branch source unavailable',
     message:
-      "The folder this branched session was forked from doesn't exist on this machine. " +
+      "The folder this branched session was forked from doesn't exist here. " +
       'This typically happens after importing a session from another workspace. ' +
       'Retrying will start a fresh fork from a summary of the parent conversation.',
     actions: [

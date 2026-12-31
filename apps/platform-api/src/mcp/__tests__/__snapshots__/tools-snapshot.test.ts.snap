@@ -26283,7 +26283,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             ],
             "type": "object",
           },
-          "maxItems": 50,
+          "maxItems": 200,
           "type": "array",
         },
         "states": {
@@ -27168,7 +27168,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             ],
             "type": "object",
           },
-          "maxItems": 50,
+          "maxItems": 200,
           "type": "array",
         },
         "specType": {

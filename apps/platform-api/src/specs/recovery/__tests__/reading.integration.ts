@@ -659,6 +659,26 @@ describe('a project that is there already', () => {
       expect((await sources()).at(-1)).toEqual(['Welcome.md', 'not_read', 'waiting'])
     })
 
+    test('WLK-1: what people added is in another language than the documents of the project: the start says which, by the files, and without any by what was written for the product', async () => {
+      const s = await scene()
+      const said = async () => (({ language, sourcesLanguage }) => [language, sourcesLanguage ?? null])((await startOf(s)).start!)
+      expect(await said(), 'nobody can tell').toEqual(['en', null])
+      await w.t.admin`update spec_projects set description = 'Die Kunden bestellen das Brot am Tag vorher und holen es mit einer Nummer ab.' where id = ${s.projectId}`
+      expect(await said()).toEqual(['en', 'de'])
+      const file = await paper(s, 'Brief.md', 'Customers order the bread the day before.')
+      const inLanguage = (code: string) => w.t.admin`update knowledge_files set languages = array[${code}] where id = ${file}`
+      await inLanguage('en')
+      expect(await said()).toEqual(['en', null])
+      await inLanguage('fr')
+      expect(await said()).toEqual(['en', 'fr'])
+      // no document can be written in it, so there is nothing to offer
+      await inLanguage('es')
+      expect(await said()).toEqual(['en', null])
+      await inLanguage('de')
+      await w.t.admin`update spec_projects set settings = jsonb_set(settings, '{requirementsStandard}', '{"language":"de"}'::jsonb) where id = ${s.projectId}`
+      expect(await said()).toEqual(['de', null])
+    })
+
     test('a document and a source that are left out: no agent is given a word of them, the tree says why, and a newer version is left out too', async () => {
       const s = await scene(APP)
       const [stays, out] = [await paper(s, 'Handbook.md', 'Customers send an order back within 14 days.'), await paper(s, 'Old plan.md', `An old plan about ${SECRET}.`)]
@@ -1396,6 +1416,22 @@ describe('going on', () => {
     ok(await act(s, id, 'continue'), RecoveryRun)
     await settleLater()
     expect(await get(s, id)).toMatchObject({ state: 'planned', budgetUsd: 10, spentUsd: 2.25 })
+  })
+
+  test('an agent whose machine is lost before it says what it cost: the run goes on, and counts three times its dearest part for it (WLK)', async () => {
+    const s = await scene(SERVICE, WEB, APP)
+    limit.orgConcurrentJobs = 1
+    // with its limit counted, the second answer would take all that the run has left
+    script = (_, nth) => {
+      if (nth !== 1) return undefined
+      setTimeout(() => runner.end('specs:agentJobFinished'), 1)
+      return { jobId: 'nobody hears this one' }
+    }
+    const id = await readAll(s, { budgetUsd: 5 })
+    await settleLater()
+    const run = await get(s, id)
+    expect(run).toMatchObject({ state: 'planned', pause: null })
+    expect(run.spentUsd).toBe(0.25 * (requests.length - 1) + 0.75)
   })
 
   test('without a budget a reading has a limit of its own', async () => {

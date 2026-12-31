@@ -29,7 +29,7 @@ import { ownRolesSetting } from './own-roles.ts'
 import { PoolGate } from './pool-gate.ts'
 import { ANSWER_GRACE_MS, askWhetherThere, orSilent, ReplaceablePool, type SilenceWatch } from './pool.ts'
 import { currentlyLeftOut, currentModel, currentPrivateArea, currentReader } from './reader.ts'
-import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryObserver, type QueryWatch } from './sql-tag.ts'
+import { createFragmentTag, createSqlTag, QUERY_NAME, type QueryObserver, type QueryPlans, type QueryWatch } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
 export type DbEnv = 'development' | 'test' | 'staging' | 'production'
@@ -159,11 +159,46 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     },
   })
 
-  const makeTx = (raw: SQL, name: string, watch: QueryWatch, isAlone = false): Tx => {
-    const told = !isAlone && plans.keeps(name) ? watchPlans(raw, watch) : observer
+  /** The server's number for the connection of a transaction: known with its first answer. */
+  const connections = new WeakMap<SQL, number>()
+  /** Plans a statement for its values that answers late with its kept plan, and nothing else of the transaction. */
+  const planOne = (raw: SQL, watch: QueryWatch): QueryPlans => {
+    const set = (query: PromiseLike<unknown>) => {
+      watch.asked()
+      const isSet = () => watch.answered()
+      // as a statement of the tag, so that they go out one after the other
+      Promise.resolve(query).then(isSet, isSet)
+    }
+    // the connection answers one after the other: what waits for another one has begun when that one was answered
+    let lastAnswer = 0
     return {
-      sql: createSqlTag(raw, name, told, watch),
-      named: (n: string) => createSqlTag(raw, n, told, watch),
+      asks(statement) {
+        const isAnew = plans.isAnew(statement)
+        if (isAnew) set(raw`select set_config('app.plans', current_setting('plan_cache_mode'), true), set_config('plan_cache_mode', 'force_custom_plan', true)`)
+        const asked = performance.now()
+        return {
+          sent() {
+            if (isAnew) set(raw`select set_config('plan_cache_mode', current_setting('app.plans'), true)`)
+          },
+          answered(statementName, failed) {
+            const now = performance.now()
+            const ms = now - Math.max(asked, lastAnswer)
+            lastAnswer = now
+            const keptMs = failed ? null : plans.answered(statement, { ms, wasAnew: isAnew, connection: connections.get(raw) })
+            if (keptMs !== null) observer?.onPlanAnew?.(statementName, keptMs, ms)
+          },
+        }
+      },
+    }
+  }
+
+  const makeTx = (raw: SQL, name: string, watch: QueryWatch, isAlone = false): Tx => {
+    const keeps = !isAlone && plans.keeps(name)
+    const told = keeps ? watchPlans(raw, watch) : observer
+    const one = keeps ? planOne(raw, watch) : undefined
+    return {
+      sql: createSqlTag(raw, name, told, watch, one),
+      named: (n: string) => createSqlTag(raw, n, told, watch, one),
       fragment: createFragmentTag(raw),
     }
   }
@@ -294,9 +329,9 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
           watch.answered()
           try {
             // it goes out with the first question of `fn`, which PostgreSQL answers after it: one way there and back less. If it fails, so does what follows
-            const isSet = watch.ask(raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${plans.modeOf(name)}, true),
+            const isSet = watch.ask(raw`select pg_backend_pid() as connection, set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('app.private_reader', ${areasSetting(privateAreas)}, true), set_config('app.own_roles', ${ownRolesSetting([orgId, guest?.orgId])}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true), set_config('plan_cache_mode', ${plans.modeOf(name)}, true),
               case when current_setting('app.lets_go', true) is distinct from ${String(letGoMs)} then concat(${letGoPart(raw, letGoMs)}, set_config('app.lets_go', ${String(letGoMs)}, false)) end`)
-            isSet.catch(() => {})
+            isSet.then((rows) => connections.set(raw, (rows as Array<{ connection: number }>)[0]!.connection), () => {})
             let value: T
             try {
               if (guest) await watch.ask(raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`)

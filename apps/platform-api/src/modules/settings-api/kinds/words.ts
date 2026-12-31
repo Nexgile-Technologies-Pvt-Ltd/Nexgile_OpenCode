@@ -35,6 +35,7 @@ export const KIND_WORDS: Readonly<Record<SettingsKind, { title: string; why?: st
   network: { title: 'The hosts that workspaces may reach' },
   'network-systems': { title: 'For whom a system behind a relay is open', why: 'the systems are written in the file of the relay' },
   containers: { title: 'Whether agents may use containers in a workspace, and how large these may be' },
+  'file-limit': { title: 'The largest file that a person may put into a workspace, in MB' },
   previews: { title: 'How far people may share an app that runs in a workspace' },
   'published-pages': { title: 'How far people may publish what was made in a workspace, for how long, and whether a published page may ask a model' },
   'shared-chats': { title: 'How far people may share a single chat with others of the organisation: to read, to write in, or not at all' },
@@ -134,7 +135,7 @@ export const NOT: readonly NotByCode[] = [
     page: null,
     why: 'the people in charge of Studio set it there, and for much of it a second person signs. A program works in Studio with the scopes studio:read and studio:write',
     routes: [],
-    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.ways.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
+    starts: ['studio.units.', 'studio.runtimes.', 'studio.hosted.', 'studio.trial.', 'studio.contentRules.', 'studio.rulePapers.', 'studio.ways.', 'studio.signing.', 'studio.giving.', 'studio.given.', 'studio.builders.', 'studio.findings.', 'studio.registry.', 'studio.skills.', 'studio.readySkills.', 'studio.judges.', 'studio.decisionTables.', 'studio.store.', 'studio.texts.'],
   },
   { name: 'How the emails of Studio look', page: 'mail-designs', why: 'a second person signs a design before it is used', routes: ['studio.mailDesigns.create', 'studio.mailDesigns.delete', 'studio.mailDesigns.save', 'studio.mailDesigns.discard', 'studio.mailDesigns.goBack', 'studio.mailDesigns.test', 'studio.mailDesigns.use', 'studio.mailDesigns.sign', 'studio.mailDesigns.withdraw', 'studio.mailDesigns.allowFront', 'studio.mailDesigns.removeFront'] },
   {

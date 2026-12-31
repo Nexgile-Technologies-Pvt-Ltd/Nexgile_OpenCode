@@ -104,7 +104,7 @@ export async function useKeyOfEnv(api: EngineApi, configDir: string, env: Record
   return wanted[0] ?? null
 }
 
-const slugOf = (provider: Provider): string => `${provider.id}-terminal`
+export const slugOf = (provider: Provider): string => `${provider.id}-terminal`
 
 /** A model server that no list knows: one of the own network, or on this computer. */
 export interface OwnAddress {

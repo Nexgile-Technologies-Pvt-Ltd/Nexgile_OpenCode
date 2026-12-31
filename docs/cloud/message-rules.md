@@ -39,10 +39,14 @@ Before each call to a model, in every chat, thread and automation of a workspace
 - what a person writes, and what they attach
 - what is read from files
 - the results of commands and of sources
-- what the agent brings along itself: its instructions, its notes and what was said before
+- what the agent has from you and from its own work: your own instructions, modes, skills and notes, the tools of your sources, and what was said before
 
 The [quick chat](#in-the-quick-chat) is checked too, and so is [what Nexgile asks a model by itself](#what-nexgile-asks-a-model-by-itself). The checks run in your workspace itself, so a text with something to hide does not travel for it. Only two kinds of rules ask
 somebody else: a subject asks a model, and your own service is asked by Nexgile. Both get the text after everything that the other rules hide was taken out.
+
+What Nexgile and the engine tell a model themselves is no message of anybody and stays as it is: the instructions of the agent and of the built-in modes, and what
+its own tools say about themselves. Where you changed the text of a built-in mode, your text is looked at. The names of Nexgile, Claude and Anthropic stay readable where
+they stand alone, and so do the addresses in the line that an agent writes under a commit.
 
 **Nothing goes on that nobody could look at.** Where the rules of a workspace are not known yet, where a request cannot be read, and where the check itself
 fails, the request stays in the workspace and the agent says why. Names take more memory than anything else. When a workspace has too little of it left, a
@@ -105,7 +109,7 @@ without a workspace. Each question to it is looked at first:
 ### What is not seen
 
 - **Pictures.** Nobody reads what stands in them. A file that a rule names is stopped by its name, a picture too.
-- What is written so that nobody would recognise it, such as a number in words, or a name in a code of your own.
+- What is written so that nobody would recognise it, such as a number in words, a name in a code of your own, or a number of which each message has a half.
 - A password that nothing says is one: "sign in as admin / …", or one made of words alone where it does not stand behind `PASSWORD=`. Own words find it.
 - What the model answers. It can only write what it got, or what it made up. When the answer goes back to a model with the next message, it is looked at.
 - Words that came to a model before the rule was made.
@@ -120,7 +124,7 @@ without a workspace. Each question to it is looked at first:
 
 ## The record
 
-**What the rules found** says for each find which rule it was, how much, what came of it, where, in whose work and when. It is kept for 90 days, and it holds no
+**What the rules found** says for each find which rule it was, how many different values, what came of it, where, in whose work and when. It is kept for 90 days, and it holds no
 words unless you asked for them. Who makes, changes or deletes a rule stands in the audit log, without the words that the rule looks for.
 
 ## Your own checking service
@@ -187,7 +191,8 @@ After **New secret** both secrets sign for a day, so that you can change it with
 - A call of a tool is looked at before it runs. In a changed file the values stand again where the agent has signs, when that file has them already; a sign goes
   into no command, no search and no source, and into no file that never had its value.
 - An agent writes down for itself what happened in a chat, in files beside the workspace. About a second after each turn the workspace looks at what is new in
-  them, and takes out what a rule holds back.
+  them, and takes out what a rule holds back. The instructions and tools that the engine for all models writes down there stay as it wrote them, because it
+  compares them with today's; the request that brings them to a model is looked at like every other.
 - Which value a sign stands for is known in the memory of that thread and nowhere else. What is kept in `message-rules.json` beside the workspace, so that each find
   is written down once, are digests that only this workspace can make. A new line of the record stands there too until it is on its way, without what was found.
 - A subject and an own service are asked through the platform (`apps/cloud-runner/src/message-rules/asks.ts`,

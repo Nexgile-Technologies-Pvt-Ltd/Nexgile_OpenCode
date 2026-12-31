@@ -8,6 +8,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { MessageFoundKind, MessageOutcome, MessagePlace } from '@nexgile/platform-client'
+import { byOrigin } from '@nexgile/shared/message-rules'
 import type { AskedRequest } from '../key-proxy/proxy.ts'
 import { type MessageRulesHere, NOT_KNOWN_YET } from '../rules/index.ts'
 import { unpacked } from '../spending/request.ts'
@@ -94,17 +95,20 @@ export class MessageGate {
     return made === read.body ? null : { state: 'other', body: new TextEncoder().encode(JSON.stringify(made)) }
   }
 
-  /** The texts of a chat as a model may read them. Null: nobody can say it now. `person`: whose they are, where there is no chat. */
+  /** The texts of a chat as a model may read them; the lines that Nexgile itself wrote stay as they are. Null: nobody can say it now. `person`: whose they are, where there is no chat. */
   async clean(texts: readonly BodyText[], sessionId: string | null, signal: AbortSignal, person?: string): Promise<string[] | null> {
     const rules = this.o.rulesOf(sessionId)
     if (rules === null) return texts.map(({ text }) => text)
     if (rules === NOT_KNOWN_YET) return null
     const stands = this.stands.get(sessionId ?? '')
     const given = stands ? texts.map((one) => ({ ...one, text: stands.get(digestOf(one.text)) ?? one.text })) : texts
-    const looked = await this.texts(given, rules, sessionId, signal)
+    const parts = given.map((one) => (one.origin === 'result' ? [{ ...one, isOurs: false }] : byOrigin(one.text).map((part) => ({ ...one, ...part }))))
+    const theirs = parts.flat().filter(({ isOurs }) => !isOurs)
+    const looked = await this.texts(theirs, rules, sessionId, signal)
     if (!looked) return null
-    this.writeDown(looked, given, rules, sessionId, person)
-    return given.map((one, i) => said(one, looked[i]!, rules))
+    this.writeDown(looked, theirs, rules, sessionId, person)
+    let at = 0
+    return parts.map((some) => some.map((part) => (part.isOurs ? part.text : said(part, looked[at++]!, rules))).join('\n'))
   }
 
   /** From now on `next` goes on in this chat wherever `text` stands. */

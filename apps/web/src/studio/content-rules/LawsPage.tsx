@@ -15,7 +15,7 @@ import { CARD, SECTION_TITLE } from '../layout'
 import { studioContentRulesPath } from '../paths'
 import { isFound, keptOf, missingOf, type PointNow, pointsNow, proofLines, shareOf } from './laws'
 import { Classes } from './Classes'
-import { type CardProps, Choice } from './parts'
+import { Card, type CardProps, Choice } from './parts'
 import { AnswerDialog, Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
@@ -27,11 +27,13 @@ export interface LawsProps extends CardProps {
   sets: SetsSeen
   /** Null: the first one that is on, or the first of all. */
   set: LawSetId | null
+  /** The person may read the audit log, and so the papers for an assessor. */
+  mayReport?: boolean
 }
 
 const BARS = { most: 'bg-success', some: 'bg-[color:var(--info-solid)]', few: 'bg-destructive' } as const
 
-export function LawsPage({ rules, edit, page, slug, sets, set }: LawsProps) {
+export function LawsPage({ rules, edit, page, slug, sets, set, mayReport = false }: LawsProps) {
   const open = set ?? setsInUse(rules as WrittenRules)[0] ?? LAW_SET_IDS[0]
   return (
     <div className="flex min-w-0 flex-col gap-4" data-laws="" data-seen={sets.seen ? '' : undefined}>
@@ -42,6 +44,7 @@ export function LawsPage({ rules, edit, page, slug, sets, set }: LawsProps) {
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
         <Missing key={open} id={open} rules={rules} edit={edit} page={page} slug={slug} sets={sets} />
         <div className="flex min-w-0 flex-col gap-4">
+          {mayReport && (open === 'irap' || open === 'ism') && <ToPapers slug={slug} />}
           <Classes rules={rules} edit={null} slug={slug} />
           <Together rules={rules} />
           <ReadBy id={open} rules={rules} slug={slug} />
@@ -49,6 +52,17 @@ export function LawsPage({ rules, edit, page, slug, sets, set }: LawsProps) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** The way to what an assessor asks for (GRD-3), beside the two sets that it is about. */
+function ToPapers({ slug }: { slug: string }) {
+  const { t } = useTranslation()
+  return (
+    <Card title={t('studio.contentRules.papers.card')} name="papers">
+      <p className="text-label-sm text-secondary">{t('studio.contentRules.papers.card.about')}</p>
+      <ShellLink href={studioContentRulesPath(slug, { view: 'papers' })} className={`${LINK} inline-flex min-h-6 items-center self-start max-md:min-h-11`} {...{ 'data-laws-to-papers': '' }}>{t('studio.contentRules.papers.open')}</ShellLink>
+    </Card>
   )
 }
 

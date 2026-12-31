@@ -331,7 +331,7 @@ export class BaseKeeper {
     if (missing.length > 0 && goesOn === null) return { kind: 'pictures' }
     for (let at = 0; at < missing.length; at += PICTURES_AT_ONCE) {
       if (at > 0 && (await this.parts.isStopped(areaId))) return { kind: 'later' }
-      for (const page of await pictures.read(owner, { id: file.id, bytes, papers }, missing.slice(at, at + PICTURES_AT_ONCE), signal, goesOn!)) known.set(page.page, page)
+      for (const page of await pictures.read(owner, { id: file.id, bytes, papers }, missing.slice(at, at + PICTURES_AT_ONCE), signal, { onKept: goesOn! })) known.set(page.page, page)
     }
     const { scans: _, about, files, papers: __, days: ___, ...read } = whole ?? { kind: 'unreadable' as const, why: 'scan' as const, about: { holds: {}, noticed: [] } }
     const all: Pick<ReadPages, 'read'> = { read: async (_owner, _file, pages) => pages.flatMap((page) => known.get(page) ?? []) }

@@ -269,6 +269,23 @@ describe('a press', () => {
     expect(log.slice(-2)).toEqual([`draft:${WORDS}`, 'send'])
   })
 
+  test('while the skills are read the box does not have the words yet, so a second Enter that reaches it sends nothing without the skill', async () => {
+    const { chat, log } = fakeChat()
+    const seen: string[] = []
+    const skills = {
+      load: async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+        seen.push(chat.state().draft)
+      },
+      snapshot: () => ({ status: 'ready' as const, skills: [GET_STARTED] }),
+    }
+    const opened: string[] = []
+    expect(await startGetStarted({ orgId: ORG, projectId: aProject(), words: WORDS, chat, skills, watch: watchOpen(), openDrawer: () => opened.push(chat.state().draft) })).toBe('sent')
+    expect([seen, opened]).toEqual([[''], ['']])
+    expect(log).toEqual(['open:null', `draft:${WORDS}`, 'skill:get-started', 'send'])
+  })
+
   test('a refused send leaves the words in the box (the drawer says why)', async () => {
     const { chat } = fakeChat({ sends: false })
     expect(await startGetStarted({ orgId: ORG, projectId: aProject(), words: WORDS, chat, skills: fakeSkills([GET_STARTED]).source, watch: watchOpen(), openDrawer: () => {} })).toBe('filled')
@@ -334,6 +351,13 @@ describe('the view the home and the drawer share', () => {
     answers.push(Object.assign(new Error('off'), { status: 404 }))
     await home.refresh()
     expect(home.snapshot()).toBeNull()
+    // whoever waits to know whether there is a plan hears the end of the first read, also when it failed
+    const broken = createWorkflowViewStore({ call: async () => { throw new Error('offline') } } as unknown as Parameters<typeof workflowViewStoreFor>[0], ORG, aProject())
+    const told: boolean[] = []
+    broken.subscribe(() => told.push(broken.isRead()))
+    expect(broken.isRead()).toBe(false)
+    await broken.refresh()
+    expect([told, broken.snapshot()]).toEqual([[true], null])
     // two reads at once: the later one wins even when the earlier answers last
     const pending: Array<(v: SpecWorkflowView) => void> = []
     const slow = { call: () => new Promise<SpecWorkflowView>((resolve) => pending.push(resolve)) } as unknown as Parameters<typeof workflowViewStoreFor>[0]

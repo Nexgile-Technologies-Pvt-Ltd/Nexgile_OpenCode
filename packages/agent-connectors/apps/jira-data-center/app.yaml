@@ -377,6 +377,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-issueidorkey-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [*write, *read, *people]
     choices: { priority: priority, components: component }
@@ -419,6 +420,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-issueidorkey-transitions-post
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [*write, *read, *people]
     choices: { to: state }
@@ -512,6 +514,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-issueidorkey-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [*write, *read]
     input: { type: object, properties: { issue: *issue }, required: [issue] }
@@ -530,6 +533,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-issueidorkey-comment-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [*write, *read]
     input: { type: object, properties: { issue: *issue, comment: { type: string, title: Number of the comment, maxLength: 20 } }, required: [issue, comment] }
@@ -548,6 +552,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-attachment/#api-api-2-attachment-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [*write, *read]
     input: { type: object, properties: { issue: { type: string, title: "Key of the issue with the file. Needed when the connection works only in some projects", maxLength: 100 }, file: *file }, required: [file] }
@@ -808,6 +813,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-sprint/#api-agile-1-0-sprint-sprintid-post
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: ["read:board-scope:jira-software", "read:board-scope.admin:jira-software", "read:project:jira", "read:issue-details:jira", "read:sprint:jira-software", "write:sprint:jira-software"]
     choices: { board: board, sprint: sprint }
@@ -844,6 +850,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-sprint/#api-agile-1-0-sprint-sprintid-post
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     asks_first: [{ because: team }]
     shows: sprint-that-begins
@@ -868,6 +875,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-sprint/#api-agile-1-0-sprint-sprintid-post
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     asks_first: [{ because: team }]
     shows: sprint-at-its-end
@@ -918,6 +926,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-sprint/#api-agile-1-0-sprint-sprintid-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     asks_first: [{ because: deletes }]
     shows: sprint-with-issues
@@ -942,6 +951,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-sprint/#api-agile-1-0-sprint-sprintid-issue-post
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: ["read:board-scope:jira-software", "read:board-scope.admin:jira-software", "read:project:jira", "read:issue-details:jira", "read:sprint:jira-software", "write:sprint:jira-software", "read:jira-work"]
     choices: { board: board, sprint: sprint }
@@ -972,6 +982,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-backlog/#api-agile-1-0-backlog-issue-post
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: ["write:board-scope:jira-software", "read:jira-work"]
     input: { type: object, properties: { issues: *issues }, required: [issues] }
@@ -1088,6 +1099,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issuelink/#api-api-2-issuelink-linkid-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: ["write:jira-work", "read:jira-work"]
     input: { type: object, properties: { issue: *issue, link: { type: string, title: "Number of the link, such as 10021 or page-10021", maxLength: 40 } }, required: [issue, link] }
@@ -1169,6 +1181,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-issueidorkey-worklog-id-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: ["write:jira-work", "read:jira-work", "read:jira-user"]
     input:
@@ -1199,6 +1212,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-issueidorkey-worklog-id-delete
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: ["write:jira-work", "read:jira-work", "read:jira-user"]
     input: { type: object, properties: { issue: *issue, log: *log, estimate: *estimate }, required: [issue, log] }
@@ -1282,6 +1296,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-issueidorkey-notify-post
     changes: true
     undo: null
+    no_way_back: sent
     repeat: never
     unseen: true
     asks_first: [{ because: many }]
@@ -1312,6 +1327,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-issue/#api-api-2-issue-bulk-post
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: ["write:jira-work", "read:jira-work", "read:jira-user"]
     choices: { project: project }
@@ -1416,6 +1432,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-version/#api-api-2-version-post
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: ["manage:jira-project", "read:jira-work"]
     choices: { project: project }
@@ -1446,6 +1463,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-version/#api-api-2-version-id-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: ["manage:jira-project", "read:jira-work"]
     choices: { project: project, version: version }
@@ -1511,6 +1529,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-version/#api-api-2-version-id-put
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: ["manage:jira-project", "read:jira-work"]
     choices: { project: project, version: version }
@@ -1606,6 +1625,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-project/#api-api-2-project-post
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     asks_first: [{ because: team }]
     right: ["manage:jira-configuration", "read:jira-work", "read:jira-user"]
@@ -1646,6 +1666,7 @@ actions:
     docs: https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-project/#api-api-2-project-projectidorkey-put
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     asks_first: [{ because: rights, when: { field: lead, given: true } }]
     right: ["manage:jira-project", "read:jira-work", "read:jira-user"]

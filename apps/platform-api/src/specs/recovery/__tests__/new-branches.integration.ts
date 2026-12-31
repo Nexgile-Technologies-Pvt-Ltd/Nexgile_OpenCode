@@ -250,6 +250,32 @@ describe('the pages of a product without code (WHL-7)', () => {
     expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { failed: 0 } })
   })
 
+  // a real model named 62 sources for 59 criteria, was told that a page has at most 50, and called 26 criteria its own conclusions that the brief says
+  test('a long page keeps the source of each of its seventy criteria', async () => {
+    const ids = await made([{ code: 'ONE' }])
+    for (const name of PAGES) await has(ids, name, `# Page\n\nWhat a person wrote on ${name}.\n`)
+    b.ok(await b.approve(ids))
+    const numbers = Array.from({ length: 7 }, (_, r) => r + 1)
+    const criteria = numbers.flatMap((r) => Array.from({ length: 10 }, (_, c) => `AC-ONE-00${r}.${c + 1}`))
+    b.agent.script = async (t) => {
+      if (t.kind === 'designs') return writesAll()(t)
+      await t.work(1, 0.05)
+      const taken = await t.propose({
+        title: t.left[0]!.title,
+        markdown: `## Overview\n\nWhat it does.\n\n## Requirements\n\n${numbers.map((r) => `### REQ-ONE-00${r}: Part ${r} of it\n\n**User Story:** As a clerk, I want part ${r}, so that I have it.\n\n#### Acceptance Criteria\n\n${criteria.slice(0, 10).map((_, c) => `${c + 1}. WHEN a clerk does step ${c + 1} of part ${r} THEN THE system SHALL show it.`).join('\n')}`).join('\n\n')}\n`,
+        sources: criteria.map((anchor) => ({ anchor, written: 'page:problem', quote: 'What a person wrote on problem.' })),
+      })
+      if (taken.isError) throw new Error(said(taken))
+      t.end()
+    }
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    const page = (await b.documents(ids)).find((d) => d.kind === 'feature')!
+    const [card] = (await b.w.t.admin`select p -> 'sources' as sources, p -> 'concludedCount' as concluded from spec_agent_chat_messages m, jsonb_array_elements(m.proposals) p where m.id = ${page.messageId}`) as Array<{ sources: Array<{ anchor: string }>; concluded: number | null }>
+    expect(card!.concluded).toBeNull()
+    expect(card!.sources.map((s) => s.anchor)).toEqual(criteria)
+  })
+
   test('DGN-3: how a feature could work is a proposal with choices: what nobody decided stands first, and no answer reads code for it', async () => {
     const ids = await made([{ code: 'ONE' }, { code: 'TWO' }])
     for (const name of PAGES) await has(ids, name, `# Page\n\nWhat a person wrote on ${name}.\n`)

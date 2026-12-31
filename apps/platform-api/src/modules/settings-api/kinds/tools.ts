@@ -49,7 +49,7 @@ const knowledge = (k: Knowledge): Found<SettingsValue<'knowledge-connections'>> 
     isPaused: k.state === 'paused',
   },
   about: { state: k.state, account: k.account, signIn: k.credential, lastCheckedAt: k.lastCheckedAt, problem: k.lastErrorCode, sources: k.sourceCount, files: k.fileCount, offers: (k.tools ?? []).map((t) => t.name), updatedAt: k.updatedAt },
-  stamp: k.credential,
+  stamp: k.updatedAt,
 })
 const forms = new Map(KnowledgeConnectionCreateBody.options.map((form) => [form.shape.kind.value as string, form.shape as Record<string, unknown>]))
 

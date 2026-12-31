@@ -5689,7 +5689,7 @@ export class ThreadRunner {
    * THR-19: copies the files a thread's report delivered into the project's Library, with its id
    * and title. Only files where it works (its worktree, else its folder), or that its session's tools
    * made (the session's folder, and what its browser kept: a recording, a download), of at most
-   * 480 MB; any other is left out and logged. Never fails the report.
+   * 1 GB; any other is left out and logged. Never fails the report.
    */
   private deliverToLibrary(project: LoadedProject, threadId: string, files: readonly string[]): ThreadDeliveredCopy[] {
     const { workspaceRootPath: root, config } = project

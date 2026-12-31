@@ -23,7 +23,8 @@ const installation = (i: Installation): Found<SettingsValue<'git-connections'>> 
     credentialExpiresAt: i.connection?.tokenExpiresAt ?? null,
     createdAt: i.createdAt,
   },
-  stamp: i.connection?.validatedAt ?? null,
+  // not the day of the last validation: that is every day another one, without anybody's change
+  stamp: i.connection?.rotatedAt ?? null,
 })
 
 type SignIn = RouteResponse<Routes['git.signIns.list']>['servers'][number]

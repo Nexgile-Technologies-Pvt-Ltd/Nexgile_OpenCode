@@ -197,6 +197,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
       program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : { goodbyeMs: GOODBYE_MS }) })
     } catch (err) {
       if (told.aborted) return 0
+      // it names its setting, which can be about a certificate too: that of a proxy or of the store of files, and not that of the database
+      if (err instanceof SettingsError) throw err
       // a part of it may be the first that finds no free connection, and its library says so in its own words
       throw openingError(err, 'the start of the program')
     }

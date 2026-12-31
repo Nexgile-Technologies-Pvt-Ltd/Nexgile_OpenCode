@@ -246,6 +246,7 @@ A read searches in it exactly as in other documents ([knowledge.md](knowledge.md
   | `not_open` | The base does not name this package under `agents` | No |
   | `not_approved` | A read wants to decide by it, and no approved version is there | Yes. Until its owner has approved one, the agent finds nothing by which it may decide, and says so |
   | `not_for_them` | People with one of the `roles` may write to an agent of the package, or start a workflow of it, that searches here with their rights (`access: person`), and they may not search in the base | Yes. It answers these people from none of the documents, until somebody lets them search |
+  | `not_in_all` | The package searches in several bases as one, and people with one of the `roles` may search in others of them, and not in this one | Yes. It answers these people from the others alone. That is right for a base that they shall not read |
 
   With `not_there`, `roles` are those who will need the right. On the page of the release an administrator finds a link for each of these cases: it opens the form for the new base with its technical name and these people filled in, or the form under **Who may** with them marked. An active agent that some people ask in vain also stands under **Agents** with this problem.
 

@@ -2,7 +2,7 @@
  * The results of a step `data` while somebody writes them on a page (FLW-3): what the check says about each one, and what comes out of it with
  * the values of a try. It is the calculation of the Runtime (`../data-step`), so the page never shows something else than a run would give.
  */
-import { calculateResults, partsOfResult, resultsAtOnce, type ResultPath, type OnlyRows, rowsOnly, type RowsRead, type RowsWanted } from '../data-step/index.ts'
+import { calculateResults, ONLY_A_RUN, partsOfResult, resultsAtOnce, type ResultPath, type OnlyRows, rowsOnly, type RowsRead, type RowsWanted } from '../data-step/index.ts'
 import { evaluate, hashKeysIn, type CheckedExpression, type Expr, type ExprType, type ExprValues, type Json } from '../expr/index.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { workflowOf } from '../hints/half-written.ts'
@@ -143,7 +143,12 @@ export function resultsNow(files: PackageFiles, file: string, path: StepPath, { 
     return rows
   }
   const onItsWay = new Set<string>()
-  const outcome = resultsAtOnce(calculateResults({ id: step.id, results: right }, (at) => expressionAt([...path, ...at])!, known, (name, { message }) => { if (!onItsWay.has(name)) failed(name, message) }), rowsOf)
+  // which rows are wanted hangs on others that only a run has (`where`), so the same holds for these
+  const whyNot = (name: string, { code, message }: { code: string; message: string }): string => {
+    const result = right[name]!
+    return code === 'missing' && typeof result === 'object' && 'rows_of' in result && !exampleOf(name) ? ONLY_A_RUN : message
+  }
+  const outcome = resultsAtOnce(calculateResults({ id: step.id, results: right }, (at) => expressionAt([...path, ...at])!, known, (name, problem) => { if (!onItsWay.has(name)) failed(name, whyNot(name, problem)) }), rowsOf)
   if (!outcome.ok) return found
   for (const name of Object.keys(right)) {
     const value = outcome.value[name]

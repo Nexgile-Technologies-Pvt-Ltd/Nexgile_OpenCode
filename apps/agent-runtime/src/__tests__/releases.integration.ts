@@ -61,7 +61,7 @@ test('a build server installs a release and does it again; an operator sets the 
       id: expect.any(String), package: 'refund', version: '2.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), signer: 'Test', signedAt: '2026-12-20T10:00:00.000Z', releasedBy: 'person:mia@acme.test', state: 'installed', stateReason: null,
       installedAt: expect.any(String), installedBy: { id: server.id, name: 'operator of finance' }, bytes: file.length, isActive: false, activated: null, before: null,
     },
-    missingConnections: ['ledgerly'], missingModels: [], missingReserves: ['reserve'], missingAccess: [{ kind: 'agent', id: 'letter-reader' }, { kind: 'workflow', id: 'refund', title: 'Refund a customer', connections: ['ledgerly'] }].map((one) => expect.objectContaining({ package: 'refund', ...one })), missingAsks: null,
+    missingConnections: ['ledgerly'], missingSystems: [{ connection: 'ledgerly', kind: 'http', access: 'itself' }], missingModels: [], missingReserves: ['reserve'], missingAccess: [{ kind: 'agent', id: 'letter-reader' }, { kind: 'workflow', id: 'refund', title: 'Refund a customer', connections: ['ledgerly'] }].map((one) => expect.objectContaining({ package: 'refund', ...one })), missingAsks: null,
   })
   expect(await call(program, server, 'POST', at, file)).toMatchObject({ status: 200, body: first.body })
 

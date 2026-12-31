@@ -334,7 +334,7 @@ export function SessionItem({
       ) : hasMatch ? (
         <span
           className="inline-flex h-[18px] min-w-6 items-center justify-center rounded-xs px-1 text-caption tabular-nums bg-info-tint text-info"
-          title={`Matches found (${nextHotkey} next, ${prevHotkey} prev)`}
+          title={t('sessionFilter.matchesFoundNextPrev', { nextHotkey, prevHotkey })}
         >
           {chatMatchCount}
         </span>

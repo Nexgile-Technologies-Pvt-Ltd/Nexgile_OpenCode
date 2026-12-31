@@ -1662,7 +1662,7 @@ export function ResponseCard({
         <>
           {planPreviewDock && messageId ? (
             <>
-              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? 'Refreshing the plan…'}</p>}
+              {previewChanged && <p role="status" className="px-4 pb-3 text-label-sm">{planPreviewDock.error ?? t('turnCard.plan.refreshingThePlan')}</p>}
               <div hidden={previewChanged}><PlanDocumentReview key={messageId} storageKey={`nexgile:plan-review:${sessionId}:${messageId}`}
                 open={planReviewOpen} onClose={() => setPlanReviewOpen(false)}
                 toolbar={<>{planExitFooter}{planDecision && <button type="button" data-plan-exit-choice="refine" aria-expanded={planReviewOpen} onClick={() => setPlanReviewOpen(open => !open)} className="rounded-md bg-fill-hover px-2.5 py-1.5 text-label">{t('plan.exit.review')}</button>}</>}
@@ -1673,7 +1673,7 @@ export function ResponseCard({
             </>
           ) : previewChanged ? (
             <p role="status" className="px-4 pb-3 text-label-sm text-secondary">
-              {planPreviewDock?.error ?? 'The plan has changed. Review controls will return when the updated plan is presented.'}
+              {planPreviewDock?.error ?? t('turnCard.plan.thePlanHasChangedReviewControls')}
             </p>
           ) : (
             <>

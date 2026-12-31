@@ -219,13 +219,13 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
           : { label: t('specs.alerts.workBehind.see'), href: rewordedItemsPath(place.slug, place.key, ctx.specId), data: { 'data-alert-read': '' } }
       }
       case 'design_behind': {
-        if (alert.because === 'finished_specs') {
-          if (entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }
-          return place && alert.spec && leadsTo(specPath(place.slug, place.key, alert.spec.slug, 'design'))
-        }
         const { source } = alert
+        // the design of a feature is brought up to date by one press; what it is older than leads who may not
+        if ((alert.because === 'finished_specs' || source?.kind === 'feature') && entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }
+        if (alert.because === 'finished_specs') return place && alert.spec && leadsTo(specPath(place.slug, place.key, alert.spec.slug, 'design'))
         if (!source) return null
-        const text = new URL(documentAddress(window.location, source.kind)).pathname
+        if (source.kind === 'feature' && !(place && source.name)) return null
+        const text = source.kind === 'feature' ? ownDocPath(place!.slug, place!.key, { kind: 'feature', name: source.name! }) : new URL(documentAddress(window.location, source.kind)).pathname
         return leadsTo(source.versionId === null ? text : docChangesHref(text, source.versionId))
       }
       case 'summary_behind':

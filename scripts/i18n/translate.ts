@@ -12,11 +12,11 @@
  * wrong goes back with the reason, three times, and is then left out: the page shows English there. A text that somebody corrected by hand stays until its English changes.
  */
 import { parseArgs } from 'node:util'
-import en from '../../packages/shared/src/i18n/locales/en.json'
 import terms from '../../packages/shared/src/i18n/terms.json'
 import { APP_LANGUAGES, TRANSLATED_LANGUAGES, type TranslatedLanguage } from '../../packages/shared/src/i18n/app-languages'
 import { problemsOf } from '../../packages/shared/src/i18n/translation-check'
 import { formsOf, hashOf, itemsOf, keyOf, type Item, type MadeFrom, type Messages } from '../../packages/shared/src/i18n/translation-items'
+import { collectBuiltInWords } from './built-in-words'
 import { readLocale, readMadeFrom, writeLocale, writeMadeFrom } from './files'
 import { askJson, MODELS, Usage, type Model } from './model'
 import { scopeOf } from './scope'
@@ -162,6 +162,8 @@ export async function translate(language: TranslatedLanguage, items: readonly It
   const messages = around.readLocale(language)
   const nowOf = (item: Item, forms: readonly string[]): Forms => Object.fromEntries(forms.flatMap((form) => { const text = messages[keyOf(item, form)]; return text === undefined ? [] : [[form, text]] }))
   const works = items.map((item): Work => { const forms = formsOf(item, language); return { item, forms, now: options.again ? {} : nowOf(item, forms), reasons: [] } })
+  // a text that no translation was good enough for, and that a person then wrote
+  if (!options.again) for (const { item, forms, now } of works) if (madeFrom.get(language, item.key) === null && forms.every((form) => now[form] !== undefined)) madeFrom.set(language, item.key, hashOf(item))
   const isOld = ({ item, forms, now }: Work) => options.again || forms.some((form) => now[form] === undefined) || madeFrom.get(language, item.key) !== hashOf(item)
   const todo = works.filter((work) => options.keys.test(work.item.key) && (options.secondLook || isOld(work))).slice(0, options.limit)
   // what English no longer has
@@ -242,7 +244,8 @@ if (import.meta.main) {
     console.error(`Name a language (${TRANSLATED_LANGUAGES.join(', ')}, or all) and models of ${Object.keys(MODELS).join(', ')}.`)
     process.exit(2)
   }
-  const english = en as Messages
+  collectBuiltInWords({ isCheck: values['dry-run'] })
+  const english = readLocale('en')
   const { keys, placeOf } = scopeOf(english)
   PLACES = placeOf
   const items = itemsOf(english, keys)

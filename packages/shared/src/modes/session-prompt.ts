@@ -10,7 +10,8 @@
 import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-project/paths.ts';
 import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
 import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '@nexgile/spec-model/spec-agent-prompt';
-import { COORDINATOR_MODE_SLUG, getAllModes, isPlanningModeSlug, modesWith, resolveSessionMode } from './builtin.ts';
+import { ours } from '../message-rules/own-texts.ts';
+import { COORDINATOR_MODE_SLUG, DEFAULT_MODES, getAllModes, isPlanningModeSlug, modesWith, resolveSessionMode } from './builtin.ts';
 import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
 import { readModeRules } from './mode-sources.ts';
 import { resolveConfigDir } from '../config/paths.ts';
@@ -123,6 +124,17 @@ export function modeRulesFor(mode: ModeConfig, ctx: ModePromptContext): string {
   return readModeRules(mode.slug, { projectRoot, configDir: resolveConfigDir(), projectTrusted });
 }
 
+let areModesRemembered = false;
+/** The built-in modes as we wrote them, for the rules for messages (CTL-13): a text that somebody changed, and a mode of their own, is not ours. */
+function rememberBuiltInModes(): void {
+  if (areModesRemembered) return;
+  areModesRemembered = true;
+  for (const mode of DEFAULT_MODES) ours(resolvePromptPlaceholders(`${getModePromptSection(mode)}${getModeSwitchNotice(mode)}`));
+  ours(getModesListSection(DEFAULT_MODES));
+  ours(getThreadModesSection(DEFAULT_MODES));
+  ours(getDesignSystemSection({ lookup: { problems: [] } }));
+}
+
 /** This app's additions to a mode's instructions. */
 export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): ModePromptExtras {
   const notes: string[] = [];
@@ -146,6 +158,7 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
     });
     if (check) notes.push(getBrowserCheckSection(check));
   }
+  for (const note of notes) ours(resolvePromptPlaceholders(note));
   const designSystem = designSystemNote(mode, ctx);
   if (designSystem) notes.push(designSystem);
   return { appNotes: notes, globalInstructions: loadGlobalModeInstructions(), modeRules: modeRulesFor(mode, ctx) };
@@ -172,6 +185,7 @@ function designSystemNote(mode: ModeConfig, ctx: ModePromptContext): string | un
 
 /** The system-prompt section of a session's mode. */
 export function getSessionModePromptSection(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
+  rememberBuiltInModes();
   const customModes = loadSessionModesFor(ctx);
   const mode = resolveSessionMode(modeSlug, customModes);
   // The shipped files' paths in place of their placeholders, over the whole section (role,
@@ -233,6 +247,7 @@ export function modesListFor(mode: ModeConfig, customModes: readonly ModeConfig[
 
 /** The one-time notice for the first message after a session's mode changed. */
 export function getSessionModeSwitchNotice(modeSlug: string | null | undefined, ctx: ModePromptContext): string {
+  rememberBuiltInModes();
   const mode = resolveSessionModeIn(modeSlug, ctx);
   return resolvePromptPlaceholders(getModeSwitchNotice(mode, modePromptExtras(mode, ctx)));
 }
