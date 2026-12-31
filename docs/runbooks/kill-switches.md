@@ -3609,6 +3609,20 @@ does not need `cloud.previews`.
   extensions stay, and are there when it is back.
 - **`cloud.terminal` off** ends the editors too, because one can start programs in them.
 
+### cloud.page_edits
+
+Off by default until the owner turns it on (`set cloud.page_edits --enabled true`, or `--allow-org <slug>` for some organisations). It also needs
+`cloud.browser_tool`. The guide: [Change a page by hand](../cloud/page-edits.md).
+
+- **When**: the changes on a page disturb what people test there, or an agent writes something else into the code than what was shown.
+- **Command and back on**: `set cloud.page_edits --enabled false`, or `set cloud.page_edits --deny-org <slug>` for one organisation, then
+  `set cloud.page_edits --enabled true`. It counts at the next flag read (10 seconds) on platform-api, on the runners at their next heartbeat, and in an
+  open page within a minute.
+- **What people see**: **Select element** puts the element into the message box, as it did before. The panel beside the page and the list above the message
+  box are gone. The channels answer `FEATURE_DISABLED`, and the agent's browser tool has no `check-edits`.
+- **What keeps working**: the Browser panel with everything else. Nothing is lost in the code: a change by hand was never written there. What is still on an
+  open page goes when the page is loaded again.
+
 ### cloud.prompt_hints
 
 - **For one organisation**: `bun run admin flags set cloud.prompt_hints --enabled true --allow-org <slug> …`

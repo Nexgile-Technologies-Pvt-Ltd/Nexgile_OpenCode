@@ -889,6 +889,15 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           emulation: (action) => bpm.browserEmulationAsync(sid, browserSession, action),
           redactSecrets: (text) => bpm.redactBrowserSecretsAsync(sid, text),
           pageTool: (request) => bpm.browserPageToolAsync(sid, browserSession, request),
+          ...(bpm.checkPageEdits && {
+            pageEdits: {
+              onPage: async () => {
+                const own = (await listWindows()).find(one => (one.boundSessionId ?? one.ownerSessionId) === sid && (one.browserSession || DEFAULT_BROWSER_SESSION) === browserSession)
+                return own ? bpm.pageEditsOnPage?.(own.id) ?? 0 : 0
+              },
+              check: async () => bpm.checkPageEdits!(await resolveSessionBrowserInstance('browser_check_edits')),
+            },
+          }),
         }
       }
       sessionLog.info('[browser-pane] BPF registering browserPaneFns', { sessionId: sid })

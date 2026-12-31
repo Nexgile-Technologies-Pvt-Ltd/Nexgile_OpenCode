@@ -79,6 +79,8 @@ describe('the registry', () => {
       // SHW-1: addresses for the apps of workspaces, off until the owner has their domain
       ['cloud.previews', false, '2027-06-20'],
       ['cloud.web_editor', false, '2027-06-28'],
+      // SHW-5: a page changed by hand, off until the owner turns it on
+      ['cloud.page_edits', false, '2027-06-28'],
       // CLI-5: a chat goes on in the cloud, off until the plan "Cowork without gaps" (#2293) is done
       ['cloud.handoff', false, '2027-06-25'],
       ['cloud.push', false, '2027-06-28'],
@@ -1291,6 +1293,10 @@ describe('the registry', () => {
       'workspaces.line.ask',
     ])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
+      'browser-pane:edit-page': 'cloud.page_edits',
+      'browser-pane:edit-pictures': 'cloud.page_edits',
+      'browser-pane:look-at-element': 'cloud.page_edits',
+      'browser-pane:page-edits': 'cloud.page_edits',
       'containers:add-packages': 'cloud.containers',
       'containers:remove-packages': 'cloud.containers',
       'containers:reset': 'cloud.containers',

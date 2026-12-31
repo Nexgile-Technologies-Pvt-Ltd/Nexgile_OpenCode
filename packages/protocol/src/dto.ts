@@ -1755,6 +1755,8 @@ export interface BrowserInstanceInfo {
   stepsRevision?: number
   /** How many steps the step rail lists (BRW-05). */
   stepCount?: number
+  /** Changes by hand on the page (SHW-5): the number of their list, which goes up with each change of it, and how many there are. */
+  pageEdits?: { rev: number; count: number }
   /** The page's open dialog, file chooser or field picker, shown as a card (BRW-11). */
   pageCard?: import('./browser-page-cards').BrowserPageCard
   /** A GIF or video recording of this browser runs (BRW-08). */

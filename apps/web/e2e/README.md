@@ -270,6 +270,9 @@ the workspace's screen, repairs the wrong label it finds there and shows a film 
 whose test needs PostgreSQL, which it starts with `docker` in the workspace. The test then runs the repaired function with other
 values. The workspace needs an image of PostgreSQL that it can pull.
 
+`page-edits-real.nightly.e2e.ts` also runs the same way: twenty changes by hand on the page of a made-up shop, in four kinds of
+projects, which the model writes into the code. At least 18 must be the same on the page afterwards. It prints its calls and tokens.
+
 ## The idea-to-code eval
 
 The suites above say whether each part works. This run says how good the whole product is: it takes one idea through

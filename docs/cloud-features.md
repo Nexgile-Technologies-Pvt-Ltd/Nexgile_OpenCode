@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1046 channels.
+1050 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 817 | 0 |
+| Served by runner | 821 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 164 | |
@@ -1535,7 +1535,7 @@ Not offered:
 
 ### browserPane
 
-41 channels: 41 work.
+45 channels: 45 work.
 
 Works in the cloud:
 
@@ -1555,6 +1555,10 @@ Works in the cloud:
 | `browser-pane:pick-element` | Served by runner | editor and up, with `cowork.browser.use` | Select an element: the caller's next click in the live view picks it; not while another member has the browser. |
 | `browser-pane:cancel-pick` | Served by runner | editor and up, with `cowork.browser.use` | Ends the element pick; not while another member has the browser. |
 | `browser-pane:element-at` | Served by runner | editor and up, with `cowork.browser.use` | The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:look-at-element` | Served by runner | editor and up, with `cowork.browser.use` | Changes by hand (`cloud.page_edits`): the values, words and place in the code of an element that was changed. Not while another member has the browser. SHW-5. |
+| `browser-pane:page-edits` | Served by runner | editor and up, with `cowork.browser.use` | The changes by hand of a browser (`cloud.page_edits`), kept in the chat's folder. Hidden from the others while a member signs in (after the agent asked them to). SHW-5. |
+| `browser-pane:edit-page` | Served by runner | editor and up, with `cowork.browser.use` | Shows the changes by hand on the page, and only there (`cloud.page_edits`); a list that somebody else changed meanwhile is refused with theirs. Not while another member has the browser. SHW-5. |
+| `browser-pane:edit-pictures` | Served by runner | editor and up, with `cowork.browser.use` | The page without and with the changes by hand, for the message to the agent (`cloud.page_edits`). Not while another member has the browser. SHW-5. |
 | `browser-pane:capture-for-annotate` | Served by runner | editor and up, with `cowork.browser.use` | A screenshot of the page to annotate. Hidden from the others while a member signs in (after the agent asked them to). |
 | `browser-pane:list` | Served by runner | viewer and up | Every browser of the runner (one workspace per runner). |
 | `browser-pane:navigate` | Served by runner | editor and up, with `cowork.browser.use` | Through the runner's network rules. Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |

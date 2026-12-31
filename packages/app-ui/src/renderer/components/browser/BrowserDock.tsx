@@ -82,6 +82,9 @@ import {
 } from '@nexgile/shared/protocol'
 import type { FileAttachment } from '../../../shared/types'
 import { AnnotateBar, AnnotateCanvas, composeAnnotatedImage, type AnnotationDraft } from './BrowserAnnotate'
+import { ElementEditor } from './ElementEditor'
+import { PAGE_EDITS_FEATURE, PageEditsCard, pageEditingOfBrowser } from './PageEditsCard'
+import { pngAttachment } from './png-attachment'
 import { toolbarTipPadding } from './utils'
 
 /** An annotation in progress: the picture, its page and the marks so far. */
@@ -91,17 +94,6 @@ interface AnnotateState {
   items: AnnotationDraft[]
   active?: number
   sending: boolean
-}
-
-/** A PNG for the chat composer, with the thumbnail the composer shows. */
-async function pngAttachment(name: string, base64: string): Promise<FileAttachment> {
-  let thumbnailBase64: string | undefined
-  try {
-    thumbnailBase64 = (await window.electronAPI.generateThumbnail(base64, 'image/png')) ?? undefined
-  } catch {
-    // Optional, as for a pasted picture
-  }
-  return { type: 'image', path: name, name, mimeType: 'image/png', base64, size: Math.floor(base64.length * 3 / 4), thumbnailBase64 }
 }
 
 /**
@@ -669,13 +661,28 @@ export function BrowserDock(props: BrowserDockProps) {
     const attachments = picked.imageBase64 ? [await pngAttachment('browser-element.png', picked.imageBase64)] : []
     sendToComposer(formatBrowserFeedback(t('browser.feedback.heading'), { element: picked.element, url: picked.url, hasImage: !!picked.imageBase64 }), attachments)
   }
+  // Change it by hand (SHW-5): a small panel beside the page; its list stands above the message box, on a phone in the panel
+  const isEditingOn = useFeatureOn(PAGE_EDITS_FEATURE)
+  const mayEdit = useRoleAllows(RPC_CHANNELS.browserPane.EDIT_PAGE)
+  const mayEditPage = isEditingOn && mayEdit && !switchedOff
+  const [pickedElement, setPickedElement] = React.useState<{ id: string; picked: BrowserPickResult } | null>(null)
+  const pageEditing = mayEditPage && dock.active ? pageEditingOfBrowser(dock.active) : null
+  const sendPageEdits = (text: string, attachments: FileAttachment[]) => {
+    appShell?.onSendMessage(sessionId, text, attachments)
+    toast.success(t('browser.feedback.sent'))
+  }
   const startPicking = async () => {
     const id = dock.active
     if (!id || picking) return
     setPicking(id)
     try {
-      const picked = await window.electronAPI.browserPane.pickElement(id)
-      if (picked) await sendPickToChat(picked)
+      const picked = await window.electronAPI.browserPane.pickElement(id, mayEditPage ? { edit: true } : undefined)
+      // A host of before answers without what can be changed: the element goes to the chat, as it did
+      if (picked?.look) {
+        setPickedElement({ id, picked })
+        setStepsOpen(false)
+        pageEditingOfBrowser(id).open(picked.look)
+      } else if (picked) await sendPickToChat(picked)
     } catch (error) {
       toast.error(t('browser.picker.failed', { error: error instanceof Error ? error.message : String(error) }))
     } finally {
@@ -833,7 +840,7 @@ export function BrowserDock(props: BrowserDockProps) {
   const mayUseTools = !watchOnly && !switchedOff
   const phoneTools = [
     ...(mayUseTools ? [
-      { key: 'browser.toolbar.selectElement' as const, icon: <MousePointerClick className="size-4" />, disabled: !!annotate || !!picking, run: () => { void startPicking() } },
+      { key: mayEditPage ? 'browser.edits.select' as const : 'browser.toolbar.selectElement' as const, icon: <MousePointerClick className="size-4" />, disabled: !!annotate || !!picking, run: () => { void startPicking() } },
       { key: 'browser.toolbar.annotate' as const, icon: <PenLine className="size-4" />, disabled: !!annotate, run: () => { void startAnnotate() } },
       { key: 'browser.workflow.record' as const, icon: <Circle className="size-4" />, disabled: isRecording, run: () => { void startRecording('workflow') } },
       { key: 'browser.journey.record' as const, icon: <FlaskConical className="size-4" />, disabled: isRecording, run: () => { void startRecording('test') } },
@@ -910,7 +917,7 @@ export function BrowserDock(props: BrowserDockProps) {
         {!watchOnly && !switchedOff && (<>
         {!isPhone && (<>
         <PaneButton
-          label={t('browser.toolbar.selectElement')}
+          label={t(mayEditPage ? 'browser.edits.select' : 'browser.toolbar.selectElement')}
           onClick={() => { if (picking) cancelPicking(); else void startPicking() }}
           disabled={!dock.active || !!annotate}
           pressed={!!picking}
@@ -1111,7 +1118,7 @@ export function BrowserDock(props: BrowserDockProps) {
       {picking && (
         <div role="status" data-browser-picking="" className="flex h-8 shrink-0 items-center gap-2 border-b border-subtle bg-accent-tint px-3 text-[0.8125rem] text-foreground">
           <MousePointerClick className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">{t('browser.picker.hint')}</span>
+          <span className="min-w-0 flex-1 truncate">{t(mayEditPage ? 'browser.edits.pick' : 'browser.picker.hint')}</span>
           <button type="button" onClick={cancelPicking} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
             {t('common.cancel')}
           </button>
@@ -1191,6 +1198,19 @@ export function BrowserDock(props: BrowserDockProps) {
             />
           )}
         </div>
+        {pageEditing && !annotate && (
+          <ElementEditor
+            editing={pageEditing}
+            onClose={() => { void pageEditing.close() }}
+            onOpenPlace={(file, line) => openFileInWorkbench(projectFolder ? `${projectFolder}/${file}` : file, line ? { line, column: 1 } : undefined)}
+            onToChat={pickedElement?.id === dock.active ? () => {
+              void sendPickToChat(pickedElement.picked)
+              if (pageEditing.now().list.edits.length === 0) void pageEditing.close()
+            } : undefined}
+          >
+            {isPhone && <PageEditsCard editing={pageEditing} onSend={sendPageEdits} className="mb-0 mt-3" />}
+          </ElementEditor>
+        )}
         {stepsOpen && dock.active && (
           <BrowserStepRail steps={activeSteps} onOpenArtifact={openStepArtifact} onClose={() => setStepsOpen(false)} />
         )}

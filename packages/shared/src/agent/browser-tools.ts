@@ -23,6 +23,7 @@ import type { BrowserRecordingAction, BrowserRecordingResult } from '@nexgile/pr
 import type { BrowserEmulationAction, BrowserEmulationResult } from '@nexgile/protocol/browser-devices';
 import { browserScreenshotResult, type BrowserModelVision } from './browser-screenshot-result.ts';
 import type { BrowserPageToolRequest, BrowserPageToolResult } from '@nexgile/protocol/browser-page-tools';
+import type { PageEditCheck } from '@nexgile/protocol/page-edits';
 
 // Tool result type - matches MCP CallToolResult content blocks
 type ToolResult = {
@@ -257,6 +258,11 @@ export interface BrowserPaneFns {
    * such tools (the user's Chrome through the extension).
    */
   pageTool?: (request: BrowserPageToolRequest) => Promise<BrowserPageToolResult>;
+  /**
+   * Changes by hand (SHW-5, `check-edits`): how many of a person's are on the page and not in the code, and whether the page of the code has the ones
+   * that they sent to the chat last (null: none were sent). Missing where nobody changes a page by hand.
+   */
+  pageEdits?: { onPage(): Promise<number>; check(): Promise<PageEditCheck[] | null> };
 }
 
 // ============================================================================

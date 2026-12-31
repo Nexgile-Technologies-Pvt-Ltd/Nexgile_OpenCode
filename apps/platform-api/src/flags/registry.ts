@@ -635,6 +635,19 @@ export const FLAGS = [
     enforcedIn: 'modules/previews/door.ts and handlers.ts (previews.open), for the addresses of the kind editor, and the runner, through the heartbeat (apps/cloud-runner/src/web-editor/way.ts); webEditor.forget works whatever this says',
   },
   {
+    key: 'cloud.page_edits',
+    description:
+      "A page changed by hand in the Browser panel (SHW-5): after Select element a small panel changes the element's words, size, weight, colours, spaces, width, corner and place on the page, and only there. The list goes to the chat, and the agent writes it into the code. Off: Select element puts the element into the message box, as before, and the agent has no `check-edits`.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { rpcChannels: [C.browserPane.LOOK_AT_ELEMENT, C.browserPane.PAGE_EDITS, C.browserPane.EDIT_PAGE, C.browserPane.EDIT_PICTURES] },
+    enforcedIn: 'the channel gates above, and the runner, through the heartbeat (apps/cloud-runner/src/handlers.ts and browser.ts: a pick answers without what can be changed, and the browser tool has no check-edits)',
+  },
+  {
     key: 'cloud.handoff',
     description:
       'A chat goes from the desktop app into a workspace and on there, with its folder, its commits and its changes (CLI-5), and back (CLI-6); and one list shows the chats and threads of the computer and of every cloud workspace (CLI-8). Off by default; it is turned on for one organisation at a time. While it is off the desktop app does not offer it, nothing can be sent, and what is on its way is not made into a chat (it is deleted after a day); no page names the list, and the runners tell nothing for it. Chats that moved before stay as they are.',

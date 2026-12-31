@@ -40,6 +40,7 @@ import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './
 import { runnerOverrides } from './overrides.ts'
 import { registerProviderPolicyHandler, type ProviderChannelOptions } from './providers/channels.ts'
 import { registerFileTransferHandlers, type FileTransfers } from './file-transfers.ts'
+import { isFeatureDisabled, PAGE_EDITS_FEATURE } from './disabled-features.ts'
 import { registerRunnerBrowserSettingsHandlers, type BrowserSettingsOverrideOptions } from './browser-settings.ts'
 import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } from './browser-workflows.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
@@ -172,7 +173,7 @@ export function registerRunnerHandlers(
   })
   // RUN-14: the Browser panel (no windows: dock, undock and focus do nothing) and the live view, on the
   // same guard as every other channel (input and set-view-size need editor; the rest as the table says)
-  registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG })
+  registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG, isPageEditsOn: () => !isFeatureDisabled(PAGE_EDITS_FEATURE) })
   registerBrowserLiveViewHandlers(guarded, options.browser)
   // MCH-7: the workspace's screen, on the same guard (its state and picture need viewer, the rest editor)
   registerScreenHandlers(guarded, options.screen ?? noScreen())
