@@ -152,8 +152,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   knowledge_facts: ({ reads }) => Object.values(reads).some(({ call }) => 'ask_facts' in call),
   // a ready connection, a server of Git repositories, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app' || kind === 'git') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
-  // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)
-  flows: (pkg) => usesOthers(pkg),
+  // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md). Or it encrypts and signs (docs/agents/protect.md)
+  flows: (pkg) => usesOthers(pkg) || protects(pkg),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
   // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)
@@ -175,6 +175,11 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
 }
 const usesOthers = (pkg: AgentPackage): boolean =>
   otherCalls(pkg).length > 0 || [...Object.values(pkg.workflows), ...Object.values(pkg.agents)].some(({ open_to }) => open_to !== undefined) || Object.keys(pkg.agents).some((id) => levelsOf(pkg.agents, id) > 2)
+const protects = ({ workflows }: AgentPackage): boolean => {
+  let found = false
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'protect'))
+  return found
+}
 const writesFiles = ({ agents, workflows }: AgentPackage): boolean => {
   if (Object.values(agents).some(({ write_files }) => write_files !== undefined)) return true
   let found = false

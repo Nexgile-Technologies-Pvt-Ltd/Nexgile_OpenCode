@@ -27,8 +27,24 @@ export const CONTENT_SHAPES = [
 /** Found by a small model that runs beside the Runtime, in its own process. Where it cannot run, no text of an area that asks for one goes on. */
 export const CONTENT_MEANINGS = ['name', 'address', 'user_name'] as const satisfies ReadonlyArray<(typeof CONTENT_SHAPES)[number]>
 export type ContentShape = (typeof CONTENT_SHAPES)[number]
-export const CONTENT_KINDS = [...CONTENT_SHAPES, 'own'] as const
+/** What the rules can find. */
+export type FoundKind = ContentShape | 'own'
+/**
+ * What a step `protect` has opened with a key of the area (STP-1). No rule finds it: the step says that it is one. Agents get the true value of what is
+ * `readable`, and of `opened` the sign.
+ */
+export const CONTENT_OPENED = ['opened', 'readable'] as const
+export type ContentOpened = (typeof CONTENT_OPENED)[number]
+export const isOpened = (kind: ContentKind): kind is ContentOpened => (CONTENT_OPENED as readonly ContentKind[]).includes(kind)
+export const CONTENT_KINDS = [...CONTENT_SHAPES, 'own', ...CONTENT_OPENED] as const
 export type ContentKind = (typeof CONTENT_KINDS)[number]
+/**
+ * What `reveal` puts back for the work itself: for a business system, a function or a script of the package, a condition, a rule and a file. A key or a token
+ * never comes back. Without these kinds, what a step has opened stays its sign.
+ */
+export const KINDS_FOR_WORK: readonly ContentKind[] = CONTENT_KINDS.filter((kind) => kind !== 'secret')
+/** What it puts back for a program that an agent starts: of what a step has opened, only what the package lets agents read. */
+export const KINDS_FOR_AGENTS: readonly ContentKind[] = KINDS_FOR_WORK.filter((kind) => kind !== 'opened')
 
 /**
  * What an area does with a kind in a place.
@@ -90,7 +106,7 @@ export type ContentGapKind = (typeof CONTENT_GAPS)[number]
 
 /** What was found, how many and where, never the value itself: it goes into the record. */
 export interface ContentFinding {
-  kind: ContentKind
+  kind: FoundKind
   /** The name of the area's own rule, or of the server of the company that wants it hidden; there for the kind `own` alone. */
   by?: string
   rule: ContentRule
@@ -269,6 +285,13 @@ export interface ContentRequest<T extends Json = Json> extends ContentOf {
   modelLabels?: readonly string[]
   /** No server of the company is asked: it is a part of what it was asked about already, or a header of a call, which it must not see. */
   onlyHere?: boolean
+  /** It was looked at as a whole already, with a value in the place of a sign, and this is for what is kept: no server and no model is asked once more, and nothing judges it. */
+  isAgain?: boolean
+  /**
+   * What the system was given before it said this, with the signs in it. A value that a step has opened, and that comes back from there, gets its sign again:
+   * `{ booked: 5200 }`. No rule would find it.
+   */
+  sent?: Json
 }
 
 export interface ContentAnswer<T extends Json = Json> {
@@ -370,7 +393,8 @@ export interface ContentChecks {
 
   /**
    * Puts the true values back in the place of their signs, for an action that needs them, or for a condition or rule of a workflow, which
-   * decides about the value and not about its sign. Never for a model. A key or a token is not put back unless `kinds` names `secret`.
+   * decides about the value and not about its sign. Never for a model. A key or a token is not put back unless `kinds` names `secret`, and what a step
+   * has opened only with `KINDS_FOR_WORK`. A number that was opened is a number again.
    *
    * - Repeat: the same result.
    * - Restart: the signs of a case stay.
@@ -379,12 +403,23 @@ export interface ContentChecks {
   reveal<T extends Json>(request: { areaId: string; caseId: string; value: T; kinds?: readonly ContentKind[] }): Promise<RevealedValue<T>>
 
   /**
+   * Keeps what a step has opened with a key, and gives a sign for each: `[opened 1 kfzqt]`. No rule of the area is asked: `check` looks at a value when it
+   * comes in, and when it leaves. Without this method: nothing can be opened here.
+   *
+   * - Repeat: the same value in the same case gets the same sign.
+   * - Restart: the signs of a case stay.
+   * - Cancel: there is nothing to end.
+   */
+  keepOpened?(of: { areaId: string; caseId: string; values: ReadonlyArray<{ value: string | number | boolean; kind: ContentOpened }> }): Promise<string[]>
+
+  /**
    * The signs of what the case hides and what stands in these texts all the same, in another spelling too: for what strangers read, such as the
-   * words of a search. A check of the texts alone can miss a name that it found in a letter, where more stood beside it.
+   * words of a search. A check of the texts alone can miss a name that it found in a letter, where more stood beside it. A short word that a step has
+   * opened counts only when its sign stands in `sent`: "Germany" may stand in a file that was opened, and everybody may write it.
    *
    * - Repeat: the same result, as long as the case has its values.
    * - Restart: call it again.
    * - Cancel: there is nothing to end.
    */
-  knownIn(request: { areaId: string; caseId: string; value: Json }): Promise<string[]>
+  knownIn(request: { areaId: string; caseId: string; value: Json; sent?: Json }): Promise<string[]>
 }

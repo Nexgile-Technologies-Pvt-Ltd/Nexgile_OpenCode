@@ -2,10 +2,10 @@
  * The places of made-up values while a test is made out of a real case (QUA-3). A text holds a mark there, and a list says what stands behind it:
  * so whoever looks through the test sees each place, and a value that a person replaces by hand moves no other one.
  */
-import { CONTENT_KINDS, type Json } from '../contracts/index.ts'
+import { CONTENT_SHAPES, type Json } from '../contracts/index.ts'
 
 /** What was replaced. `id`: the number of a customer, an order or a letter. `date`: all of them moved together. `by_hand`: a person said so. */
-export const REPLACED_KINDS = [...CONTENT_KINDS, 'id', 'date', 'by_hand'] as const
+export const REPLACED_KINDS = [...CONTENT_SHAPES, 'own', 'id', 'date', 'by_hand'] as const
 export type ReplacedKind = (typeof REPLACED_KINDS)[number]
 
 export interface Piece {

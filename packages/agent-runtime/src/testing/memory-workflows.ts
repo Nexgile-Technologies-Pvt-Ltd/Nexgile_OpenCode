@@ -11,6 +11,7 @@ import { spelled } from '../ledger/key.ts'
 import { chooseOthers } from '../others/index.ts'
 import { sameCall } from '../runs/inner-runs.ts'
 import { MadeUpPictures } from '../pictures/index.ts'
+import type { ProtectKeys } from '../protect/index.ts'
 import type { Store } from '../store/index.ts'
 import { ManualClock, turn } from './manual-clock.ts'
 import type { MemoryBases } from './memory-bases.ts'
@@ -24,6 +25,7 @@ import { MemoryRules } from './memory-rules.ts'
 import { MemoryCaseFiles } from './memory-files.ts'
 import { MadeUpAgentMemory } from './made-up-agent-memory.ts'
 import { MadeUpKeptValues } from './made-up-kept-values.ts'
+import { MadeUpProtectKeys } from './made-up-protect-keys.ts'
 import { MemorySourceAnswers } from './memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from './memory-teams.ts'
 import { MemoryWrittenFiles } from './memory-written-files.ts'
@@ -34,6 +36,8 @@ export interface MemoryWorkflowsOptions {
   models?: ModelClient
   functions?: Functions['call']
   hashKeys?: HashKeys
+  /** The keys of steps that encrypt and sign. Left out: each name has the made-up one of the tests. */
+  protectKeys?: ProtectKeys
   /** What runs the scripts of the package. Left out: there is no box here. `isAllowed`: whether an administrator has turned it on; yes when nothing is said. */
   boxes?: AskedBoxes & { isAllowed?: () => boolean }
   content?: Partial<ContentChecks>
@@ -132,6 +136,7 @@ export class MemoryWorkflows {
       stops: options.stops ?? { covering: async () => null },
       ...(options.tries && { tries: options.tries }),
       ...(options.hashKeys && { hashKeys: options.hashKeys }),
+      protectKeys: options.protectKeys ?? new MadeUpProtectKeys(pkg),
       rights: this.rights,
       budgets: this.budgets,
       sources: this.sources,

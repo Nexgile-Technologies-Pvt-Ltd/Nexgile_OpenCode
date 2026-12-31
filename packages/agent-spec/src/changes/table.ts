@@ -981,6 +981,24 @@ export const STEP: Shape = {
         deadline: time(neutral, optional),
         on_failure,
       }),
+      // whoever has another key can open it, and what was open before can be hidden from then on
+      protect: step({
+        do: value(unclear),
+        way: value(unclear),
+        key: value(unclear),
+        more_keys: { as: 'set', one: gives(), optional: true },
+        value: { as: 'expression', risk: unclear },
+        fields: { as: 'set', one: unclear, whole: unclear, optional: true },
+        signature: { as: 'expression', risk: unclear, optional: true },
+        sign_with: value(guards(), optional),
+        signed_by: value(guards(), optional),
+        layout: { as: 'group', optional: true, risk: neutral, shape: { name: 'step.layout', fields: { as: value(neutral, optional), order: value(neutral, absent(['nonce', 'text', 'tag'])) } } },
+        bound_to: value(guards(), optional),
+        output: { as: 'data', in: 'output', optional: true },
+        agents_may_read: value(agentsRead, optional),
+        file_name: { as: 'text', risk: neutral, optional: true },
+        on_failure,
+      }),
       code: step({ connection: value(unclear), function: value(unclear), version: value(unclear), output: { as: 'data', in: 'output' }, ...working }),
       workflow: step({
         workflow: value(unclear),
@@ -997,6 +1015,12 @@ export const STEP: Shape = {
       end: step({ result: value(), state: value(neutral, absent('done')), message: optionalText }),
     },
   },
+}
+/** All of it, some of it by name, or nothing. */
+function agentsRead(...[before, after, around]: Parameters<RiskRule>): ReturnType<RiskRule> {
+  const named = (value: Json | undefined) => (Array.isArray(value) ? value : [])
+  if (Array.isArray(before) && Array.isArray(after)) return after.every((one) => before.includes(one)) ? 'safer' : 'riskier'
+  return more(level((value) => (value === true ? 2 : named(value).length > 0 ? 1 : 0)))(before, after, around)
 }
 /** Which kinds of steps guard, and which can change something. The rest is between them. */
 const STEP_LEVELS: Readonly<Record<string, number>> = { ask: 0, rule: 0, action: 2, 'keep-in-knowledge': 2, workflow: 2 }
@@ -1283,6 +1307,7 @@ const TEST: Shape = {
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     events: value(neutral, { ...optional, covers: ['step', 'brings', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
+    protect: value(neutral, { ...optional, covers: ['at', 'do', 'of', 'way', 'key', 'more_keys', 'sign_with', 'fields', 'layout', 'layout.as', 'layout.order', 'bound_to'] }),
     // the same case for more variants or for fewer, and another right answer in one of them
     variants: value(neutral, { ...optional, covers: ['in', 'but', 'but.state', 'but.output'] }),
     recorded: value(neutral, { ...optional, covers: ['read', 'action', 'function', 'with', 'gave', 'refused', 'refused.code', 'refused.message', 'after'] }),

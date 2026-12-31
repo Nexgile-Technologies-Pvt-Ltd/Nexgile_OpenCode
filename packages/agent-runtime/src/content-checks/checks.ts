@@ -11,6 +11,7 @@ import {
   CONTENT_KINDS,
   CONTENT_MARKS,
   CONTENT_MEANINGS,
+  CONTENT_OPENED,
   CONTENT_PLACES,
   CONTENT_SHAPES,
   type Checked,
@@ -21,6 +22,7 @@ import {
   type ContentGapKind,
   type ContentHarm,
   type ContentKind,
+  type FoundKind,
   type ContentMarkKind,
   type ContentOf,
   type ContentPlace,
@@ -30,6 +32,8 @@ import {
   type PersonalFields,
   type PersonalWord,
   type CheckFinding,
+  type ContentOpened,
+  isOpened,
   type ContentMark,
   HARM_LEVELS,
   type HarmFinding,
@@ -62,6 +66,7 @@ import { type ContentPolicy, kindsNotKept } from './policy.ts'
 import { Readable } from './readable.ts'
 import { settledOfAnswer } from './settled-answer.ts'
 import { putValues, signsIn, withoutForeignSigns } from './signs.ts'
+import { holdsOpened, openedIn, openedOf, SAYS_SOMETHING, withMoreFound, withSignsOf } from './opened.ts'
 import { standsIn } from './stands-in.ts'
 import { placesOfWords } from './words-there.ts'
 
@@ -90,16 +95,17 @@ export interface SeenText {
   values: ReadonlyArray<{ kind: ContentShape; value: string; words: string }>
   own: ReadonlyArray<{ name: string; value: string }>
   /** What servers of the company want hidden. */
-  servers?: ReadonlyArray<{ name: string; kind: ContentKind; value: string }>
+  servers?: ReadonlyArray<{ name: string; kind: FoundKind; value: string }>
 }
 
 /** What people read when a server of the company did not answer and nothing goes on without it. */
 const AWAY = 'it could not be reached, and the area lets nothing go on without it.'
-const REVEALED_KINDS: readonly ContentKind[] = CONTENT_KINDS.filter((kind) => kind !== 'secret')
+/** Whoever wants more says so: what a step has opened is for the work itself alone (`KINDS_FOR_WORK`). */
+const REVEALED_KINDS: readonly ContentKind[] = CONTENT_KINDS.filter((kind) => kind !== 'secret' && !isOpened(kind))
 
 /** What a sign takes the place of. */
 interface Hidden {
-  kind: ContentKind
+  kind: FoundKind
   start: number
   end: number
   value: string
@@ -317,6 +323,19 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
   }
 
   async function check<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>> {
+    const answer = await checkSigned(request, signal)
+    const { areaId, caseId, place, value, sent, hides } = request
+    // A sign of an opened value says nothing of what is in it: what leaves is looked at with the true ones too. Its value stays the one with the signs.
+    if (place === 'to_system' && !hides && answer.verdict !== 'refuse' && holdsOpened(value)) {
+      const { value: open } = await reveal({ areaId, caseId, value: value as Json, kinds: CONTENT_OPENED })
+      return withMoreFound(answer, await checkSigned({ ...request, value: open as Json, onlyHere: true }, signal))
+    }
+    if (sent !== undefined && holdsOpened(sent)) return { ...answer, value: withSignsOf(await values.valuesOf({ areaId, caseId }, openedIn(sent)), answer.value as Json, OUTSIDE_PLACES.has(place)) as Checked<T> }
+    return answer
+  }
+
+
+  async function checkSigned<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>> {
     signal?.throwIfAborted()
     const { areaId, caseId, place, value } = request
     const policy = await policyOf(areaId, request)
@@ -324,24 +343,24 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const rules = hides ? { ...LETS_ALL_THROUGH, ...allWith(hides, 'hide') } : refuses.length > 0 ? { ...policy.places[place], ...allWith(refuses, 'refuse') } : policy.places[place]
     const allowed = new Set(request.allowed)
     // what they are shown is written down too, so nobody is shown what is kept nowhere
-    const shown = new Set<ContentKind>(request.forPerson ? policy.shownToPeople.filter((kind) => !policy.notKept.includes(kind)) : [])
-    const goesThrough = (kind: ContentKind) => kind !== 'own' && (rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind)) || shown.has(kind))
+    const shown = new Set<FoundKind>(request.forPerson ? policy.shownToPeople.filter((kind) => !policy.notKept.includes(kind)) : [])
+    const goesThrough = (kind: FoundKind) => kind !== 'own' && (rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind)) || shown.has(kind))
     /** What the rules of the area do with it here; the ones that let it through find nothing. */
     const own = hides ? [] : policy.own.filter((rule) => rule.places[place] !== 'let_through' && !(rule.places[place] === 'ask' && allowed.has(`own:${rule.name}`)))
     const isHiddenBy = (rule: ContentRule) => rule !== 'note'
     const asked = new Set(request.onlyOwn ? [] : CONTENT_SHAPES.filter((kind) => !goesThrough(kind)))
     const find: Find = {
-      shapes: request.onlyOwn !== true, asked, byMeaning: CONTENT_MEANINGS.some((kind) => asked.has(kind)), own, work: new OwnWork(), byHarm: !hides && (request.isBeginning ? holdsForHarm : looksForHarm)(policy.harm, place),
+      shapes: request.onlyOwn !== true, asked, byMeaning: CONTENT_MEANINGS.some((kind) => asked.has(kind)), own, work: new OwnWork(), byHarm: !hides && !request.isAgain && (request.isBeginning ? holdsForHarm : looksForHarm)(policy.harm, place),
       signs: new Set(CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through'))),
     }
     const saidWords = find.shapes ? (request.personalWords ?? []).filter(({ is }) => asked.has(is)) : []
     const placesOfSaid = placesOfWords(saidWords)
     const readable = new Readable(policy.readable)
-    const others = request.isBeginning || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
+    const others = request.isBeginning || request.isAgain || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
     const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)
 
-    const found = new Places<ContentKind>()
+    const found = new Places<FoundKind>()
     /** What servers of the company want hidden: beside the rules of the area, one of which can have the same name. */
     const hidden = new Places<'own'>()
     const marks = new Places<ContentMarkKind>()
@@ -459,7 +478,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     await inTurns(walk(value, '', 0), turns)
     for (const { kind, by } of request.marks ?? []) marks.add(kind, '', 1, by)
 
-    const isKept = (kind: ContentKind): boolean => !policy.notKept.some((one) => one === kind)
+    const isKept = (kind: FoundKind): boolean => !policy.notKept.some((one) => one === kind)
     const hide = async () => {
       const wanted: ValueToHide[] = []
       for (const { hits } of pieces) for (const hit of hits) wanted.push({ kind: hit.kind, key: sameValueKey(hit), value: keptValue(hit), isKept: isKept(hit.kind) })
@@ -525,7 +544,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
 
     const table = tableOf(policy)
     const findings = [
-      ...found.list(CONTENT_KINDS).map(({ kind, by, count, paths }): ContentFinding => {
+      ...found.list([...CONTENT_SHAPES, 'own']).map(({ kind, by, count, paths }): ContentFinding => {
         const written = kind === 'own' ? own.find(({ name }) => name === by)! : null
         const [severity, follows] = [written ? written.severity : policy.severity?.of[kind], written && followOfOwn(written, place, table)]
         return { kind, ...(by !== undefined && { by }), rule: kind === 'own' ? written!.places[place] : rules[kind], count, paths, ...(severity && { severity }), ...(follows && { follows }) }
@@ -574,10 +593,21 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       putValues(text, ({ sign, kind }) => {
         const real = kinds.includes(kind) ? known.get(sign) : undefined
         ;(real === undefined ? unknown : revealed).push({ path, sign })
-        return real
+        return real !== undefined && isOpened(kind) ? String(openedOf(real)) : real
       })
-    const out = await inTurns(mapTexts(value, '', withValues), turns)
+    /** What was opened is the value that it was, such as a number, when nothing stands beside its sign. */
+    const whole = (text: string, path: string): Json | undefined => {
+      const [sign, more] = signsIn(text)
+      if (!sign || more || !isOpened(sign.kind) || sign.start !== 0 || sign.end !== text.length || !kinds.includes(sign.kind) || !known.has(sign.sign)) return undefined
+      revealed.push({ path, sign: sign.sign })
+      return openedOf(known.get(sign.sign)!)
+    }
+    const out = await inTurns(mapTexts(value, '', withValues, whole), turns)
     return { value: out as Checked<T>, revealed, unknown }
+  }
+
+  function keepOpened({ areaId, caseId, values: all }: CaseRef & { values: ReadonlyArray<{ value: string | number | boolean; kind: ContentOpened }> }): Promise<string[]> {
+    return values.signsFor({ areaId, caseId }, all.map(({ value, kind }) => ({ kind, key: JSON.stringify(value), value: JSON.stringify(value) })))
   }
 
   async function withoutNotKept<T extends Json>({ value, ...of }: ContentOf & { value: T }, signal?: AbortSignal): Promise<T> {
@@ -607,16 +637,21 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return settledOfAnswer(text, { policy: await policyOf(of.areaId, of), outside, areaId: of.areaId })
   }
 
-  async function knownIn({ areaId, caseId, value }: CaseRef & { value: Json }): Promise<string[]> {
-    const known = await values.allOf({ areaId, caseId })
-    if (known.size === 0) return []
+  async function knownIn({ areaId, caseId, value, sent }: CaseRef & { value: Json; sent?: Json }): Promise<string[]> {
+    const wasSent = new Set(sent === undefined ? [] : openedIn(sent))
+    const known = [...(await values.allOf({ areaId, caseId }))].flatMap(([sign, hidden]) => signsIn(sign).slice(0, 1).flatMap(({ kind }): Array<{ sign: string; kind: ContentKind; value: string }> => {
+      if (!isOpened(kind)) return [{ sign, kind, value: hidden }]
+      const is = String(openedOf(hidden))
+      return wasSent.has(sign) || is.length >= SAYS_SOMETHING ? [{ sign, kind, value: is }] : []
+    }))
+    if (known.length === 0) return []
     const turns = new Turns()
     const texts: string[] = []
     await inTurns(mapTexts(value, '', (text) => (texts.push(text), text)), turns)
-    return [...known].flatMap(([sign, hidden]) => signsIn(sign).slice(0, 1).flatMap(({ kind }) => (texts.some((text) => standsIn(text, { kind, value: hidden })) ? [sign] : [])))
+    return known.flatMap(({ sign, ...hidden }) => (texts.some((text) => standsIn(text, hidden)) ? [sign] : []))
   }
 
-  return { check, reveal, knownIn, withoutNotKept, looksAtAnswers, sourcesRule, fitRules, settledTo: settledIn }
+  return { check, reveal, keepOpened, knownIn, withoutNotKept, looksAtAnswers, sourcesRule, fitRules, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */
@@ -681,9 +716,9 @@ async function hideMore(
   values: HiddenValues,
   ref: CaseRef,
   texts: readonly string[],
-  more: ReadonlyArray<{ kind: ContentKind; text: number; start: number; end: number }>,
-  isKept: (kind: ContentKind) => boolean,
-  hidden: (value: { kind: ContentKind; text: number }) => void,
+  more: ReadonlyArray<{ kind: FoundKind; text: number; start: number; end: number }>,
+  isKept: (kind: FoundKind) => boolean,
+  hidden: (value: { kind: FoundKind; text: number }) => void,
 ): Promise<string[]> {
   const out = [...texts]
   for (const [index, all] of Map.groupBy(more, ({ text }) => text)) {
@@ -746,18 +781,18 @@ class Fields {
   }
 }
 
-/** The value with every text and every name of a field changed by `change`. */
-function* mapTexts(node: Json, path: string, change: (text: string, path: string) => string, depth = 0): Generator<void, Json> {
+/** The value with every text and every name of a field changed by `change`. `whole`: what a text becomes that is no name of a field, when it is not left to `change`. */
+function* mapTexts(node: Json, path: string, change: (text: string, path: string) => string, whole?: (text: string, path: string) => Json | undefined, depth = 0): Generator<void, Json> {
   yield
-  if (typeof node === 'string') return change(node, path)
+  if (typeof node === 'string') return whole?.(node, path) ?? change(node, path)
   if (typeof node !== 'object' || node === null) return node
   if (depth >= DEPTH_MAX) throw new RangeError('the value has too many levels')
   if (Array.isArray(node)) {
     const items: Json[] = []
-    for (const [i, item] of node.entries()) items.push(yield* mapTexts(item, pointer(path, i), change, depth + 1))
+    for (const [i, item] of node.entries()) items.push(yield* mapTexts(item, pointer(path, i), change, whole, depth + 1))
     return items
   }
   const fields = new Fields()
-  for (const [key, item] of Object.entries(node)) fields.add(change(key, path), yield* mapTexts(item, pointer(path, key), change, depth + 1))
+  for (const [key, item] of Object.entries(node)) fields.add(change(key, path), yield* mapTexts(item, pointer(path, key), change, whole, depth + 1))
   return fields.value
 }
