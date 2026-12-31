@@ -6,6 +6,7 @@ import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { ApiError, type Answer, type CallOptions, type Client, DISK_FULL } from '../api/client.ts'
 import type { NamedClass } from '../classes/words.ts'
 import type { Connection } from '../state/connection.ts'
+import type { Begun } from './begun.ts'
 
 /** What a field takes. */
 export interface FileLimits {
@@ -43,8 +44,10 @@ export interface SentFile {
   sent: number
   /** For so many seconds it is still on its way, by how quick its last pieces were. Null: nobody can say it yet. */
   secondsLeft: number | null
-  /** The line or the session was gone, and the file has gone on behind so many bytes. */
+  /** The line, the session or the page was gone, and the file has gone on behind so many bytes. */
   wentOnAt: number | null
+  /** A part of it was here before this page was. */
+  isFromBefore: boolean
   /** The number for the input of the run. */
   id: string | null
   /** By its content. Null: nobody has looked yet. */
@@ -99,6 +102,8 @@ export interface FilesOnTheirWayOptions {
   isReadyWhenWhole?: boolean
   /** What looks into a file, which may come later than the page. */
   look?(): Promise<typeof import('./look-into.ts')>
+  /** Where the tab remembers what is on its way, for the time after the page was closed. */
+  storage?(): Pick<Storage, 'getItem' | 'setItem'>
   /** What a test does not wait for. */
   pause?(ms: number, signal: AbortSignal): Promise<void>
   now?(): number
@@ -130,13 +135,15 @@ export class FilesOnTheirWay {
   private begins: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<() => void>()
   private count = 0
-  private readonly options: Required<Omit<FilesOnTheirWayOptions, 'classOf'>>
+  private readonly options: Required<Omit<FilesOnTheirWayOptions, 'classOf' | 'storage'>>
+  /** Null: nobody has looked into a file yet, or whoever takes them remembers by itself what is there. */
+  private begun: Begun | null = null
   readonly classOf: () => NamedClass['id'] | undefined
 
-  constructor({ classOf, ...options }: FilesOnTheirWayOptions) {
+  constructor({ classOf, storage, ...options }: FilesOnTheirWayOptions) {
     this.classOf = classOf ?? (() => undefined)
     this.options = { look, pause, now: () => performance.now(), ways: forRun(options.client, options.area, classOf), isReadyWhenWhole: false, ...options }
-    void this.options.look().catch(() => {})
+    void this.options.look().then(({ begunIn }) => (this.begun = options.ways ? null : begunIn(options.area, this.classOf, storage)), () => {})
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -168,7 +175,7 @@ export class FilesOnTheirWay {
 
   private begin(file: File, size: number, limits: FileLimits): string {
     const key = `file ${++this.count}`
-    this.put({ key, file, limits, name: file.name, size, changedAt: file.lastModified, state: 'waits', isNoRoom: false, sent: 0, secondsLeft: null, wentOnAt: null, pace: null, id: null, type: null, hasPassword: false, lookedBy: null, linked: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
+    this.put({ key, file, limits, name: file.name, size, changedAt: file.lastModified, state: 'waits', isNoRoom: false, sent: 0, secondsLeft: null, wentOnAt: null, isFromBefore: false, pace: null, id: null, type: null, hasPassword: false, lookedBy: null, linked: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
     return key
   }
 
@@ -181,6 +188,7 @@ export class FilesOnTheirWay {
     others.delete(key)
     this.files = others
     this.tell()
+    this.begun?.forget(file.file)
     // one that a run has begun with stays: the Runtime says so. One that nobody deletes goes by itself after a day
     if (file.id !== null && file.state !== 'refused') this.options.ways.drop(file.id).catch(() => {})
     this.next()
@@ -194,14 +202,18 @@ export class FilesOnTheirWay {
   /** A run has begun with them, so they belong to it now. `keys`: only these. */
   handOver(keys: Iterable<string> = this.files.keys()): void {
     const others = new Map(this.files)
-    for (const key of keys) others.delete(key)
+    for (const key of keys) {
+      const file = others.get(key)
+      if (file) this.begun?.forget(file.file)
+      others.delete(key)
+    }
     this.files = others
     this.tell()
   }
 
   /** What the Runtime said about it when the run should have begun. */
   refuse(key: string, problem: FileProblem): void {
-    this.change(key, { state: 'refused', problem })
+    this.end(key, problem)
   }
 
   /** Goes on now, and does not wait until it does so by itself. */
@@ -263,7 +275,14 @@ export class FilesOnTheirWay {
     while (!signal.aborted) {
       const { id, sent, state } = this.files.get(key)!
       try {
-        if (id === null) {
+        const before = id === null ? (this.begun?.take(file, this.files.values()) ?? null) : null
+        if (before !== null) {
+          const there = await this.begun!.still(file, before, () => ways.get(before, { signal, timeoutMs: PIECE_MS }))
+          if (there === null) continue
+          wasAway = true
+          this.change(key, { isFromBefore: there.received > 0 })
+          this.heard(key, there)
+        } else if (id === null) {
           const begin = this.begins.then(() => (signal.aborted ? null : ways.begin({ name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) })))
           // one that is taken out holds up nobody, also while its request is still on the way
           this.begins = Promise.race([begin.catch(() => {}), new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))])
@@ -271,6 +290,7 @@ export class FilesOnTheirWay {
           if (begun === null) return
           // it was taken out meanwhile
           if (signal.aborted) return void ways.drop(begun.id).catch(() => {})
+          this.begun?.keep(file, begun.id)
           this.heard(key, begun)
         } else if (state === 'looks') {
           if (!this.isAsking) {
@@ -318,7 +338,7 @@ export class FilesOnTheirWay {
         isKnown = false
         wasAway = !isNoRoom
         piece = Math.max(Math.floor(piece / 2), PIECE.least)
-        this.change(key, { state: 'broken', isNoRoom, secondsLeft: null })
+        this.change(key, { state: 'broken', isNoRoom, isFromBefore: false, secondsLeft: null })
         await this.back(key, wait)
         wait = Math.min(wait * 2, LONGEST_WAIT_MS)
         if (!signal.aborted) this.change(key, { state: 'sends' })
@@ -364,6 +384,8 @@ export class FilesOnTheirWay {
   }
 
   private end(key: string, problem: FileProblem, requestId: string | null = null): void {
+    const file = this.files.get(key)
+    if (file) this.begun?.forget(file.file)
     this.change(key, { state: 'refused', problem, requestId })
   }
 

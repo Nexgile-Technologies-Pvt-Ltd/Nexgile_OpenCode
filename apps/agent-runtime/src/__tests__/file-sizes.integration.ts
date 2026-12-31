@@ -7,10 +7,12 @@ import { ALL_ON } from './all-parts.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { activate } from './orders.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { until } from './test-runs.ts'
 
 const AREA = '/api/v1/areas/finance'
 const FIELDS = `    invoice: { type: string, format: file, title: Invoice, max_bytes: 104857600 }
     papers: { type: array, maxItems: 30, items: { type: string, format: file } }
+    boxes: { type: array, maxItems: 40, items: { type: string, format: file } }
 `
 const START = '- { id: by-hand, kind: manual, open_to: [role:clerk] }\n  - { id: from-shop, kind: api }\n  - { id: archived, kind: event, proof: access_key }'
 
@@ -99,6 +101,25 @@ describe('an area for large files', () => {
     expect(saidOf(await event(100 * MB, 61 * MB))).toEqual([REFUSED, 'input_wrong', expect.stringMatching(/^papers\.[01]: files_too_large$/)])
     expect(saidOf(await start({ invoice: one, papers: [one] }))).toEqual([201])
   }, 90_000)
+
+  test('takes 40 files of 12 MB for one start, and with one more they are too many bytes', async () => {
+    expect((await change({ file: 100, start: 500 })).status).toBe(200)
+    const boxes: string[] = []
+    // three at a time, as the Console does it
+    await Promise.all([0, 1, 2].map(async (first) => {
+      for (let at = first; at < 40; at += 3) boxes[at] = await given(12 * MB)
+    }))
+    expect(saidOf(await start({ boxes, invoice: await given(21 * MB) }))).toEqual([400, 'input_wrong', expect.stringContaining('files_too_large')])
+    const { status, body: begun } = await start({ boxes, invoice: await given(20 * MB) })
+    expect(status).toBe(201)
+    // a worker takes it in a moment
+    const inRecord = async (): Promise<number> => {
+      const { events } = (await call(program, olga, 'GET', `${AREA}/runs/${begun.runId}/events`)).body
+      return new Set(events.filter(({ event }: any) => event.type === 'file.given').map(({ event }: any) => event.file)).size
+    }
+    await until('each file stands in the record', async () => (await inRecord()) === 41)
+    expect((await change({ file: 100, start: 160 })).status).toBe(200)
+  }, 120_000)
 
   test('takes 50 MB again when the change is taken back, also of a file that lies here already', async () => {
     const large = await given(60 * MB)

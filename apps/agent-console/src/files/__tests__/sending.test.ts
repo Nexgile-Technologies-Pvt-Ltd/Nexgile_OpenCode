@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ApiError, type Client, Unreachable } from '../../api/client.ts'
 import { limitsOf, wantsLink } from '../FileField.tsx'
-import { FilesOnTheirWay, isOnItsWay, type SentFile } from '../sending.ts'
+import { FilesOnTheirWay, type FilesOnTheirWayOptions, isOnItsWay, type SentFile } from '../sending.ts'
 
 const PDF = '%PDF-1.7\n'
 const MB = 1024 * 1024
@@ -16,8 +16,14 @@ interface There {
   pieces: Uint8Array[]
 }
 
+type Kept = () => Pick<Storage, 'getItem' | 'setItem'>
+const kept = (): Kept & { all: Map<string, string> } => {
+  const all = new Map<string, string>()
+  return Object.assign(() => ({ getItem: (name: string) => all.get(name) ?? null, setItem: (name: string, value: string) => void all.set(name, value) }), { all })
+}
+
 /** A Runtime that takes files. `before` can break a request, and `after` its answer. */
-function runtime({ look }: { look?: () => Promise<never> } = {}) {
+function runtime({ look, storage }: { look?: () => Promise<never>; storage?: Kept } = {}) {
   const there = new Map<string, There>()
   const calls: Array<{ id: string; file?: string; from?: number; size?: number }> = []
   const made = {
@@ -81,8 +87,9 @@ function runtime({ look }: { look?: () => Promise<never> } = {}) {
       made.atOnce -= 1
     }
   }) as unknown as Client
-  const files = new FilesOnTheirWay({
-    client, area: 'finance', now: () => made.clock, ...(look && { look }),
+  /** A page of its own, and `area`: of another area. */
+  const page = (more: Partial<FilesOnTheirWayOptions> = {}): FilesOnTheirWay => new FilesOnTheirWay({
+    client, area: 'finance', now: () => made.clock, ...(look && { look }), ...(storage && { storage }), ...more,
     connection: { get: () => made.state, onBack: (listener) => (made.back.add(listener), () => made.back.delete(listener)) },
     pause: async (ms, signal) => {
       made.waits.push(ms)
@@ -93,7 +100,7 @@ function runtime({ look }: { look?: () => Promise<never> } = {}) {
       })
     },
   })
-  return Object.assign(made, { files })
+  return Object.assign(made, { files: page(), page })
 }
 
 /** Waits until this holds. */
@@ -546,4 +553,92 @@ test('a field takes a link to a larger file when it takes the largest files ther
   expect(limitsOf({ ...RULES, links: [] }, field(100 * MB)).mostOfLink).toBeUndefined()
   const large = { problem: 'too_large', linked: null, size: 412 * MB } as SentFile
   expect([wantsLink([large], limitsOf(RULES)), wantsLink([large], limitsOf(RULES, field(5 * MB))), wantsLink([large], limitsOf({ ...RULES, links: [] })), wantsLink([{ ...large, problem: 'virus' }], limitsOf(RULES))]).toEqual([true, false, false, false])
+})
+
+describe('a page that was closed while a file was on its way', () => {
+  const chosen = () => new File([PDF, new Uint8Array(3 * MB)], 'plans.pdf', { type: 'application/pdf', lastModified: 1_798_700_000_000 })
+  /** Closes the page after so many pieces: nothing more goes from it, and nobody has taken the file out. */
+  async function closedAfter(pieces: number, storage: Kept) {
+    const it = runtime({ storage })
+    const sent = (): number => it.calls.filter(({ id }) => id === 'files.go_on').length
+    it.after = () => {
+      // its next piece never gets an answer
+      if (sent() === pieces) it.holds['files.go_on'] = new Promise(() => {})
+      return null
+    }
+    it.files.add(chosen(), LIMITS)
+    await until(() => sent() > pieces)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    it.after = () => null
+    it.holds = {}
+    it.calls.length = 0
+    return it
+  }
+  test('goes on with what is there when somebody chooses the same file again, and says so', async () => {
+    const it = await closedAfter(3, kept())
+    const there = it.received('file-1')
+    const files = it.page()
+    const seen = new Set<number | null>()
+    files.subscribe(() => one(files).isFromBefore && seen.add(one(files).wentOnAt))
+    files.add(chosen(), LIMITS)
+    await ended(files)
+    expect(one(files)).toMatchObject({ state: 'ready', id: 'file-1' })
+    expect(it.calls.slice(0, 2)).toEqual([{ id: 'files.get', file: 'file-1' }, { id: 'files.go_on', file: 'file-1', from: there, size: 256 * 1024 }])
+    expect(it.calls.some(({ id }) => id === 'files.begin')).toBe(false)
+    expect(seen).toContain(there)
+    expect(await whole(it.there.get('file-1')!.pieces)).toBe(await whole([new Uint8Array(await chosen().arrayBuffer())]))
+  })
+  test('begins anew with a file that was changed, in another area, with another class, twice in one page, and when the Runtime has nothing any more', async () => {
+    const of = async (change: (it: Awaited<ReturnType<typeof closedAfter>>) => { files: FilesOnTheirWay; file?: File }) => {
+      const it = await closedAfter(2, kept())
+      const { files, file = chosen() } = change(it)
+      files.add(file, LIMITS)
+      await ended(files)
+      return [one(files).state, one(files).id, one(files).isFromBefore]
+    }
+    const anew = ['ready', 'file-2', false]
+    expect(await of((it) => ({ files: it.page(), file: new File([PDF, new Uint8Array(3 * MB)], 'plans.pdf', { type: 'application/pdf', lastModified: 1_798_700_000_001 }) }))).toEqual(anew)
+    expect(await of((it) => ({ files: it.page({ area: 'support' }) }))).toEqual(anew)
+    expect(await of((it) => ({ files: it.page({ classOf: () => 'secret' }) }))).toEqual(anew)
+    expect(await of((it) => {
+      it.before = (call) => (call.id === 'files.get' && call.file === 'file-1' ? no(404, 'not_found', 'file_unknown') : null)
+      return { files: it.page() }
+    })).toEqual(anew)
+    const it = await closedAfter(2, kept())
+    const files = it.page()
+    files.add(chosen(), LIMITS)
+    files.add(chosen(), LIMITS)
+    await ended(files)
+    expect([...files.get().values()].map(({ id, state }) => [id, state])).toEqual([['file-1', 'ready'], ['file-2', 'ready']])
+  })
+  test('forgets a file that was taken out, that a run has begun with, or that was refused, and keeps no more than 100', async () => {
+    const storage = kept()
+    const it = runtime({ storage })
+    const stored = (): unknown[] => JSON.parse([...storage.all.values()][0] ?? '[]') as unknown[]
+    const key = it.files.add(chosen(), LIMITS)
+    await ended(it.files)
+    expect([...storage.all]).toEqual([['nexgile-console.sending.finance', JSON.stringify([[`plans.pdf/${3 * MB + PDF.length}/1798700000000/`, 'file-1']])]])
+    it.files.remove(key)
+    expect(stored()).toEqual([])
+    it.files.add(chosen(), LIMITS)
+    await ended(it.files)
+    it.files.handOver()
+    expect(stored()).toEqual([])
+    it.finds = () => ({ state: 'refused', problem: { code: 'virus', text: '' } })
+    it.files.add(chosen(), LIMITS)
+    await ended(it.files)
+    expect(stored()).toEqual([])
+    it.finds = () => ({ state: 'ready' })
+    for (let at = 0; at < 101; at++) it.files.add(pdf(100, `invoice-${at}.pdf`), LIMITS)
+    await ended(it.files)
+    expect(stored()).toHaveLength(100)
+  })
+  test('a tab that may keep nothing, or that holds something else there, sends the file from its beginning', async () => {
+    for (const storage of [() => { throw new Error('Forbidden') }, () => ({ getItem: () => '{"a":1}', setItem: () => { throw new Error('Full') } })] satisfies Kept[]) {
+      const it = runtime({ storage })
+      it.files.add(chosen(), LIMITS)
+      await ended(it.files)
+      expect(one(it.files)).toMatchObject({ state: 'ready', id: 'file-1', isFromBefore: false })
+    }
+  })
 })

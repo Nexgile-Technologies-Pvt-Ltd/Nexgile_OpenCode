@@ -242,7 +242,7 @@ const READER_AREAS = ['lens', 'loupe', 'prism', 'monocle', 'spyglass', 'telescop
 // and those of the files that a run has written (#2025), each for a test of its own
 const WRITTEN_AREAS = ['scribe', 'quill', 'inkwell', 'blotter', 'typeset', 'galley', 'proof', 'errata', 'outbox', 'courier', 'showroom', 'counting-house', 'back-office', 'stockroom', 'pocket-390', 'pocket-320', 'slow-lane']
 /** Where a person says how large files can be. */
-const LARGE_FILES = ['planroom', 'speedroom']
+const LARGE_FILES = ['planroom', 'speedroom', 'nightroom']
 const FILE_AREAS = [...LARGE_FILES, 'silo', 'vault', 'cellarage', 'hangar', 'depot', 'arcade', 'annex', 'garage', 'granary', ...PHOTO_AREAS, ...READER_AREAS, ...WRITTEN_AREAS, 'loft']
 BOOKING_AREAS.push(...FILE_AREAS)
 const scanner = await testClamd()

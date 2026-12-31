@@ -195539,7 +195539,7 @@
     "/api/v1/areas/{area}/files-space": {
       "get": {
         "operationId": "files.space",
-        "summary": "How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.",
+        "summary": "How many files the area has, how much room they take and may take, how large one may be and what it takes to read one, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.",
         "description": "Needs the role operator or auditor or administrator in the area. Only where the area has the part \"files\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -195772,6 +195772,63 @@
                       ],
                       "additionalProperties": false
                     },
+                    "reading": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "pdf",
+                              "scan",
+                              "word",
+                              "excel",
+                              "csv",
+                              "powerpoint",
+                              "zip",
+                              "email"
+                            ]
+                          },
+                          "memory": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "pages": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "inside": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "memory",
+                          "pages",
+                          "inside"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "links": {
                       "type": "object",
                       "properties": {
@@ -195847,6 +195904,7 @@
                     "found",
                     "time",
                     "sizes",
+                    "reading",
                     "links",
                     "timeZone"
                   ],

@@ -410,6 +410,66 @@ test('100 MB over a line of 50 Mbit/s are there in under 25 seconds, and the bar
   await clean(page, 'plans-hall-3.pdf')
 })
 
+test('the page is closed at 90 %: the browser asks first, and the same file chosen again goes on there', async ({ context, bench }, info) => {
+  const path = info.outputPath('plans-hall-4.pdf')
+  const bytes = Buffer.alloc(20 * MB)
+  for (let at = 0; at < bytes.length; at += 1000) bytes.writeUInt32BE(at, at)
+  pdf().buffer.copy(bytes)
+  await mkdir(info.outputDir, { recursive: true })
+  await writeFile(path, bytes)
+  const page = await open(bench, context, 'nightroom')
+  await page.getByLabel('order').fill('D-9')
+  // the ninth tenth is there, and the next piece never gets an answer
+  const sent: Array<{ file: string; from: number }> = []
+  await context.route(/\/files\/file-[^/]+\?from=/, async (route: Route) => {
+    const at = new URL(route.request().url())
+    sent.push({ file: at.pathname.split('/').at(-1)!, from: Number(at.searchParams.get('from')) })
+    if (sent.at(-1)!.from < 0.9 * bytes.length) return route.continue()
+  })
+  await field(page, 'Invoice').locator('[data-chooser]').setInputFiles(path)
+  await expect.poll(() => sent.at(-1)?.from ?? 0, { timeout: 30_000 }).toBeGreaterThanOrEqual(0.9 * bytes.length)
+  await expect(row(page, 'plans-hall-4.pdf')).toContainText(/1[89] of 20 MB/)
+  const there = sent.at(-1)!
+  const asked: string[] = []
+  page.once('dialog', (dialog) => (asked.push(dialog.type()), void dialog.accept()))
+  await page.reload()
+  expect(asked).toEqual(['beforeunload'])
+  await context.unrouteAll({ behavior: 'ignoreErrors' })
+
+  // slowly, so that somebody can read it
+  let letOn = (): void => {}
+  const read = new Promise<void>((resolve) => (letOn = resolve))
+  const after: typeof sent = []
+  await context.route(/\/files\/file-[^/]+\?from=/, async (route: Route) => {
+    const at = new URL(route.request().url())
+    if (after.push({ file: at.pathname.split('/').at(-1)!, from: Number(at.searchParams.get('from')) }) === 2) await read
+    return route.continue()
+  })
+  await settled(page)
+  await page.getByLabel('order').fill('D-9')
+  await field(page, 'Invoice').locator('[data-chooser]').setInputFiles(path)
+  await expect(row(page, 'plans-hall-4.pdf')).toContainText(`A part of it was here already. It went on at ${Math.floor(there.from / 1e6)} MB.`)
+  await expectAccessible(page)
+  letOn()
+  await clean(page, 'plans-hall-4.pdf')
+  expect(after[0]).toEqual(there)
+  await startButton(page).click()
+  await expect(page).toHaveURL(/\/runs\//, { timeout: 30_000 })
+  const { given } = await begun(page, bench, 'nightroom')
+  expect(given[0].file).toBe(there.file)
+  const content = await page.request.get(`${bench.address}/api/v1/areas/nightroom/files/${given[0].file}/content`)
+  expect(Buffer.compare(await content.body(), bytes)).toBe(0)
+  // a run has it, so whoever chooses it once more hands in another one; and once nothing is on its way, the page goes without a question
+  await page.goto(`${bench.address}/areas/nightroom/starts/orders.returns.desk`)
+  await settled(page)
+  await field(page, 'Invoice').locator('[data-chooser]').setInputFiles(path)
+  await clean(page, 'plans-hall-4.pdf')
+  expect(after.at(-1)!.file).not.toBe(there.file)
+  page.once('dialog', (dialog) => (asked.push(dialog.type()), void dialog.accept()))
+  await page.reload()
+  expect(asked).toHaveLength(1)
+})
+
 test('the session ends in the middle, and somebody presses "Try again"; the program for viruses is away, and the run waits for it', async ({ context, bench }) => {
   const page = await open(bench, context, 'depot')
   await page.getByLabel('order').fill('E-1')
