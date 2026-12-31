@@ -481,6 +481,10 @@ The numbers were set again once, on 31 December 2026. Specs had got a calmer loo
 larger rows, and the owner of the product chose to keep it. Since then most pages begin 6 pixels further down than the plan
 asked for, and Knowledge and Skills show 12 and 11 rows where the targets were 20 and 18.
 
+Where `specs.full_depth` is on, each page may have one control more: the search that finds everything stands in the header (EAS-5), and the
+trees of the documents have none any more. The pages that the plan "Specs in full depth" (#2219) made new say their own numbers in `depth` of their
+row: the features, whose list has a line above it with what is there and what is open (EAS-1), and the text of a spec, which says how complete it is.
+
 The functions are in `apps/web/e2e/specs/support/measure.ts`, for the test of a single screen too: `firstTextLine`,
 `controlsAbove`, `overflow`, `pressesTo`, `rowsShown`, and `openStill`, which opens a page and waits until every answer is
 there. A message in the corner is closed before a page is measured; a notice that is part of the page is counted. The run
