@@ -124,7 +124,7 @@ export function AddressListCard({ orgId, list, save }: { orgId: string } & ListA
         </div>
       )}
     >
-      <span role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-address-said="">{said ?? ''}</span>
+      <span role="status" className={said || isBusy ? 'text-label-sm text-secondary' : 'sr-only'} data-address-said="">{isBusy ? t('web.settings.network.saving') : said ?? ''}</span>
       <ProblemNotice problem={problem} inline />
       <Entries list={list} locale={locale} onOpen={openDialog} />
       <YouAre list={list} onAdd={add} />

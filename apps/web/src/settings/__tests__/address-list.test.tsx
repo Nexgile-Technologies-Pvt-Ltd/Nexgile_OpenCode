@@ -159,5 +159,5 @@ test('each refusal of the platform says what to do, and never the word "conflict
   expect(words('conflict', { reason: 'changed_meanwhile' })).toStartWith('Somebody else changed the list a moment ago.')
   expect(words('conflict', { reason: 'locks_you_out', address: '203.0.113.9' })).toBe('This would lock you out: you are at 203.0.113.9, which is in no range for people. Add it first.')
   expect(words('conflict', { reason: 'locks_you_out', address: null })).toBe('This would lock you out: nobody can see from which address you come.')
-  expect(words('conflict', { reason: 'group_without_range', groups: ['tokens', 'service_tokens'] })).toBe('This would refuse everybody of tokens and service tokens: no range is for them. Add one, or tick them under “From anywhere”.')
+  expect(words('conflict', { reason: 'group_without_range', groups: ['tokens', 'service_tokens'] })).toBe('No range is for tokens and service tokens, so all of them would be refused. Add one, or tick them under “From anywhere”.')
 })

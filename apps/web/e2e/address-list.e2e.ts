@@ -6,7 +6,8 @@
  *   puts them into the list, and turns it on. An Editor and a Viewer see nothing of the page.
  * - Whoever is refused reads from where they came and whom to ask, in the middle of their work too, with what they had typed. Back in the office
  *   the page is back. An Owner comes back with the link of their email, once.
- * - A list that would lock its writer out is not saved, what somebody else changed meanwhile is told, and no answer keeps what was typed.
+ * - A list that would lock its writer out is not saved, what somebody else changed meanwhile is told, and no answer, a slow one or a sign-in that ends
+ *   keeps what was typed.
  * - By keyboard alone at 360 px, in light and dark, and with 1,000 ranges.
  */
 import type { Page } from '@playwright/test'
@@ -17,6 +18,7 @@ import { askFrom, goTo } from './support/elsewhere.ts'
 import { pressUntilFocused } from './support/keys.ts'
 import { gotoReady } from './support/load.ts'
 import { mailMessage, mailTo } from './support/notifications.ts'
+import { signInAs, signInEnds } from './support/people.ts'
 import { percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { en } from './support/session-checks.ts'
@@ -285,6 +287,38 @@ test('what somebody else changed meanwhile is told, and a failure keeps what was
   await expect(said(page)).toHaveText(words('said.saved'))
   await expect(card(page).locator('img')).toHaveCount(0)
   expect((await onPhone(page)).wide).toEqual([])
+
+  // a slow answer: it says that it saves, and pressed twice it is one request
+  let sent = 0
+  let answer!: () => void
+  const held = new Promise<void>((resolve) => { answer = resolve })
+  await page.route(put, async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    sent += 1
+    await held
+    return route.fallback()
+  })
+  await mode(page, 'watch').click()
+  await expect(said(page)).toHaveText(en('web.settings.network.saving'))
+  await mode(page, 'watch').click({ force: true })
+  answer()
+  await expect(said(page)).toHaveText(words('said.watch'))
+  expect(sent).toBe(1)
+  await page.unroute(put)
+
+  // the sign-in ends: nothing is saved, and after a new one the words are there again
+  const typed = '192.0.2.128/25 Warehouse\n2001:db8:77::/48 Depot'
+  await card(page).locator('[data-address-add]').click()
+  await entry(page).locator('[data-address-range]').fill(typed)
+  await signInEnds(page, entry(page).locator('[data-address-save]'))
+  await signInAs(page, team.owner.email, settings(team))
+  await expect(page.locator('[data-kept-typing] [data-kept-words]')).toHaveText([typed])
+  await page.locator('[data-kept-small]').click()
+  await card(page).locator('[data-address-add]').click()
+  await expect(entry(page).locator('[data-address-range]')).toHaveValue(typed)
+  await entry(page).locator('[data-address-save]').click()
+  await expect(row(page, 'Depot')).toBeVisible()
+  await expect(page.locator('[data-kept-typing]')).toHaveCount(0)
 })
 
 test.describe('on a phone', () => {
@@ -328,12 +362,17 @@ test.describe('on a phone', () => {
     const many = Array.from({ length: 999 }, (_, i) => ({ range: `10.${i >> 8}.${i & 255}.0/24`, name: `Site ${String(i).padStart(3, '0')}`, for: ['people' as const] }))
     await save(team, { entries: [OFFICE, ...many] })
     const times: number[] = []
-    for (let i = 0; i < 5; i++) {
-      await page.reload()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    for (let i = 0; i < 10; i++) {
+      await page.locator('[data-settings-nav="general"]').click()
+      await expect(card(page)).toHaveCount(0)
+      const from = Date.now()
+      await page.locator('[data-settings-nav="sign-in-data"]').click()
       await expect(row(page, 'Office')).toBeVisible()
-      times.push(await page.evaluate(() => performance.now()))
+      times.push(Date.now() - from)
     }
-    test.info().annotations.push({ type: 'page with 1,000 ranges, ms', description: times.map(Math.round).join(', ') })
+    test.info().annotations.push({ type: 'page with 1,000 ranges, ms', description: times.join(', ') })
+    expect(percentile(times, 95)).toBeLessThan(1_000)
     await expect(card(page).locator('[data-address-found="1000"]')).toBeVisible()
     await expect(card(page).locator('[data-address-add]')).toBeDisabled()
     const search = card(page).getByRole('searchbox', { name: words('search') })
