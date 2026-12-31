@@ -90,6 +90,10 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     // it stands beside the call, where somebody looks for it
     case 'model.thought':
       return false
+    // how the lists for the model were written is for whoever looks at what it costs
+    case 'lists.sent':
+    case 'lists.read':
+      return false
     // that an answer had to be written twice changes nothing for whoever reads the story
     case 'model.level':
       return event.by !== 'again'

@@ -673,6 +673,7 @@ const AGENT: Shape = {
     skills: { as: 'set', one: neutral, optional: true },
     // the order counts, so the list is one value
     always_read: value(neutral, optional),
+    lists: { as: 'group', optional: true, shape: { name: 'agent.lists', fields: { as: value(neutral, optional), input: value(neutral, optional), tools: value(neutral, optional), knowledge: value(neutral, optional), answer: value(neutral, optional) } } },
     prompts: { as: 'items', covers: ['read', 'with'], like: (prompt) => prompt.read as string, one: neutral, optional: true },
     memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)), propose: { as: 'group', optional: true, shape: { name: 'agent.memory.propose', fields: {
       kinds: { as: 'set', one: neutral },

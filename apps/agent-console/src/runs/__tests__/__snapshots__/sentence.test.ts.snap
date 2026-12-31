@@ -2463,6 +2463,30 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"lists.sent: The model read 1 list for “Letter reader”, with about 6,410 tokens instead of 14,980 as JSON.
+    (plain)"
+,
+  
+"lists.sent: The model read 3 lists for “Letter reader”, with about 14,980 tokens.
+    (plain)"
+,
+  
+"lists.sent: The model read 3 lists for “Letter reader”, with about 6,410 tokens instead of 14,980 as JSON.
+    (plain)"
+,
+  
+"lists.sent: The model read 1 list for “Letter reader”, with about 14,980 tokens.
+    (plain)"
+,
+  
+"lists.read: The answer of “Letter reader” came in the short form, and was read and checked like JSON.
+    (plain)"
+,
+  
+"lists.read: The answer of “Letter reader” was not written as the short form has to be. The model was asked again.
+    (plain)"
+,
+  
 "model.thought: The model thought before it answered.
     (plain)
     What it thought: Ada Example asks for her money."
@@ -5800,6 +5824,30 @@ exports[`every event has a sentence in every language de 1`] = `
 ,
   
 "model.called: Das Modell model-a (models) hat geantwortet, weil das Limit von model-a (house) aufgebraucht war.
+    (plain)"
+,
+  
+"lists.sent: Das Modell hat für „Letter reader“ 1 Liste gelesen, mit etwa 6.410 Tokens statt 14.980 als JSON.
+    (plain)"
+,
+  
+"lists.sent: Das Modell hat für „Letter reader“ 3 Listen gelesen, mit etwa 14.980 Tokens.
+    (plain)"
+,
+  
+"lists.sent: Das Modell hat für „Letter reader“ 3 Listen gelesen, mit etwa 6.410 Tokens statt 14.980 als JSON.
+    (plain)"
+,
+  
+"lists.sent: Das Modell hat für „Letter reader“ 1 Liste gelesen, mit etwa 14.980 Tokens.
+    (plain)"
+,
+  
+"lists.read: Die Antwort von „Letter reader“ kam in der kurzen Form und wurde gelesen und geprüft wie JSON.
+    (plain)"
+,
+  
+"lists.read: Die Antwort von „Letter reader“ war nicht so geschrieben, wie es die kurze Form verlangt. Das Modell wurde noch einmal gefragt.
     (plain)"
 ,
   

@@ -11,7 +11,7 @@ import { SHAPES_BY_CHOICE } from '@nexgile/agent-spec/content-rules'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, isAppCall, LIST_PLACES, listFormAt, modelLabelsOf, needsApproval, OWN_KINDS, type Read, scriptsOfWork, walkSteps, type Workbench } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -163,7 +163,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   // a ready connection, a server of Git repositories, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app' || kind === 'git') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
   // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)
-  flows: (pkg) => usesOthers(pkg),
+  // or its agents get lists in a short form (docs/agents/short-lists.md)
+  flows: (pkg) => usesOthers(pkg) || Object.values(pkg.agents).some(({ lists }) => LIST_PLACES.some((place) => listFormAt(lists, place) !== 'json')),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
   // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)

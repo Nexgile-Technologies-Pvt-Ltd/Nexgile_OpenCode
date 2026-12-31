@@ -6,15 +6,17 @@
 
 import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
 import { formats } from '@earendil-works/pi-schema/formats'
-import { checkData, type DataSchema, TEXT_FORMATS, type TextFormat } from '@nexgile/agent-spec/schema'
+import { checkData, type DataSchema, type ListForm, TEXT_FORMATS, type TextFormat } from '@nexgile/agent-spec/schema'
+import { type ReadList, readShort } from '@nexgile/agent-spec/short-table'
 import { DEPTH_MAX, isTooDeep } from '../content-checks/depth.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Json } from '../contracts/index.ts'
 
-export type AnswerProblem = 'empty' | 'not_json' | 'several_answers' | 'wrong_shape'
+export type AnswerProblem = 'empty' | 'not_json' | 'not_short' | 'several_answers' | 'wrong_shape'
 
 export type AnswerReading =
-  | { ok: true; value: Json }
+  /** `lists`: it came in the short form (STP-4), with these lists in it. */
+  | { ok: true; value: Json; lists?: ReadList[] }
   | { ok: false; problem: AnswerProblem; message: string }
 
 /** At most this many schema errors go back to the model: more do not help it, and each costs tokens. */
@@ -44,16 +46,24 @@ export function schemaErrors(validator: Validator, value: unknown): string[] {
   return lines
 }
 
-/** `shape` is what the schema was made from, when there is one: it also refuses an amount below its minimum. */
-export function readAnswer(text: string, validator: Validator, shape?: DataSchema): AnswerReading {
+/**
+ * `shape` is what the schema was made from, when there is one: it also refuses an amount below its minimum. `form`: how a list may stand in the
+ * answer. JSON is always taken, and an answer in the short form goes through the same checks.
+ */
+export function readAnswer(text: string, validator: Validator, shape?: DataSchema, form: ListForm = 'json'): AnswerReading {
   const body = withoutFence(text.trim())
   if (body === '') {
-    return { ok: false, problem: 'empty', message: 'The answer was empty. Answer with one JSON value.' }
+    return { ok: false, problem: 'empty', message: form === 'json' ? 'The answer was empty. Answer with one JSON value.' : 'The answer was empty. Answer with one value that fits the JSON Schema.' }
   }
   let value: Json
   try {
     value = JSON.parse(body) as Json
   } catch (error) {
+    const short = form === 'json' || !isShort(body) ? null : readShort(body, shape ? { plain: (written, path) => plainAt(shape, written, path) } : {})
+    if (short?.ok) return checkedAnswer(shape ? withoutEmpty(shape, short.value) : short.value, validator, shape, short.lists)
+    if (short) {
+      return { ok: false, problem: 'not_short', message: `The answer is not written as the short form has to be: ${short.why}. Write the whole answer again, in the short form or as JSON, without any text before or after it.` }
+    }
     if (startsWithSeveralValues(body)) {
       return {
         ok: false,
@@ -69,6 +79,10 @@ export function readAnswer(text: string, validator: Validator, shape?: DataSchem
         'Answer with the JSON value alone, without any text before or after it.',
     }
   }
+  return checkedAnswer(value, validator, shape)
+}
+
+function checkedAnswer(value: Json, validator: Validator, shape?: DataSchema, lists?: ReadList[]): AnswerReading {
   // a schema that lets everything through says nothing about it
   const errors = isTooDeep(value) ? [`the answer: has more than ${DEPTH_MAX} lists and objects in each other`] : schemaErrors(validator, value)
   if (errors.length === 0 && shape) errors.push(...shapeErrors(shape, value))
@@ -79,7 +93,31 @@ export function readAnswer(text: string, validator: Validator, shape?: DataSchem
       message: `The answer does not fit the output schema:\n${errors.map((line) => `- ${line}`).join('\n')}`,
     }
   }
-  return { ok: true, value }
+  return { ok: true, value, ...(lists && { lists }) }
+}
+
+/** Whether a text that is no JSON begins as the short form does: with a name and its colon, or with the head of a list. */
+const isShort = (body: string): boolean => /^(?!\{|\[\D)[^\n]*:(?:\s|$)/.test(body)
+
+/** What a word without quotes is where the shape asks for a text: that text, and no number of it. Undefined: what it looks like. */
+function plainAt(shape: DataSchema, written: string, path: readonly (string | number)[]): Json | undefined {
+  return written !== 'null' && partOf(shape, path)?.type === 'string' ? written : undefined
+}
+const partOf = (shape: DataSchema, path: readonly (string | number)[]): DataSchema | undefined =>
+  path.reduce<DataSchema | undefined>((at, part) => (at?.type === 'array' ? at.items : at?.type === 'object' && Object.hasOwn(at.properties, part) ? at.properties[part] : undefined), shape)
+
+/** A line of a table has a place for each field, so an entry says with null that it does not have one. As JSON, it leaves the field out. */
+function withoutEmpty(shape: DataSchema, value: Json): Json {
+  if (Array.isArray(value)) return shape.type === 'array' ? value.map((one) => withoutEmpty(shape.items, one)) : value
+  if (typeof value !== 'object' || value === null || shape.type !== 'object') return value
+  const { properties, required = [] } = shape
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([name, one]) => {
+      const inside = Object.hasOwn(properties, name) ? properties[name]! : null
+      if (one === null && inside && !required.includes(name)) return []
+      return [[name, inside ? withoutEmpty(inside, one) : one]]
+    }),
+  )
 }
 
 function shapeErrors(shape: DataSchema, value: Json): string[] {

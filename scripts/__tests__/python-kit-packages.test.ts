@@ -111,6 +111,8 @@ test.skipIf(!uv).each([
   ['opening-hours', 'tests/packages/opening_hours.py'],
   // a question that the web answers, and news, pictures and videos
   ['customs-news', 'tests/packages/customs_news.py'],
+  // an agent that reads long lists in a short form
+  ['open-invoices', 'tests/packages/open_invoices.py'],
   ['service-answers', 'tests/packages/service_answers.py'],
   // decision tables in which several rows may fit
   ['delays', 'tests/packages/delays.py'],

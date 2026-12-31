@@ -2224,7 +2224,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
-| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
+| `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
 | `division_by_zero` | Something is divided by zero. | `decimal(${input.amount}) / 0 > 500` | This divides by zero. At "approval.when" in ontology/actions/book-refund.yaml: divide by something else than zero. |
@@ -2828,6 +2828,30 @@ be reached, or where it says nothing.
 
 - **The check says:** Every sentence of the agent "letter-reader" needs a source, and its answer has no field with a text.
 - **Repair:** Take "sources" out in line 32 of agents/letter-reader.yaml, or give "output" in agents/letter-reader.yaml a field with a text, such as "reason".
+
+<!-- end -->
+
+## Lists in a short form
+
+With `lists`, long lists stand in what a model reads with their names once: [Long lists in a short form](short-lists.md).
+
+<!-- codes: lists -->
+
+### NO_LIST_IN_ANSWER
+
+**A warning.** The file of an agent says how lists stand in its answer, and its answer has none. Only a list of objects gets shorter in the short form. This line does nothing, and a reader could think that it does.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   required: [amount, reason]
+-lists: { as: itself, answer: table }
++lists: { as: itself }
+ budget:
+```
+
+- **The check says:** The answer of the agent "letter-reader" has no list of objects, and "lists.answer" says how one stands in it.
+- **Repair:** Take "answer" out in line 32 of agents/letter-reader.yaml.
 
 <!-- end -->
 

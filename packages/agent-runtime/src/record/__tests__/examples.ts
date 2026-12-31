@@ -32,6 +32,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'file.reading_asked', v: 1, file: 'file-1', level: 'everything', page: null, pages: 12 },
   { type: 'file.piece_corrected', v: 1, file: 'file-1', page: 2, piece: 3, kind: 'handwriting', was: { kind: 'handwriting', text: '2 pieces nissing' }, now: { kind: 'handwriting', text: '2 pieces missing' } },
   { type: 'file.shown', v: 1, step: 'check-order', file: 'file-1', pages: [1, 2], unread: [2], covered: 3 },
+  {
+    type: 'lists.sent', v: 1, step: 'check-order', lists: [{ place: 'tools', source: 'read list-invoices', setting: 'itself', rows: 214, form: 'table', tokens: 6410, asJson: 14980 }], of: 2, tokens: 6502, asJson: 15072, savedUsd: '0.021', order: ['id', 'day', 'status', 'total'],
+  },
+  { type: 'lists.read', v: 1, step: 'check-order', setting: 'table', lists: [{ field: 'decisions', rows: 12 }], isRead: true },
   { type: 'step.started', v: 1, step: 'check-order', kind: 'agent' },
   { type: 'step.finished', v: 1, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem, observationIds: ['observation-1'] },
   { type: 'step.finished', v: 2, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem: said, observationIds: ['observation-1'] },

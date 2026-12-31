@@ -440,6 +440,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
       return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
     }
+    case 'lists.sent': {
+      const { of: count, tokens, asJson } = event
+      const [read, json] = [words.number(String(tokens)), words.number(String(asJson))]
+      return say('plain', sentence(tokens < asJson ? 'runs.story.listsSentShort' : 'runs.story.listsSent', { count, agent: words.agent('id' in actor ? actor.id : ''), tokens: read, json }))
+    }
+    case 'lists.read':
+      return say('plain', sentence(event.isRead ? 'runs.story.listsRead' : 'runs.story.listsNotRead', { agent: words.agent('id' in actor ? actor.id : '') }))
     case 'model.thought':
       return say('plain', sentence('runs.story.modelThought'), fact('runs.fact.thought', event.text === null && view.values === 'shown' ? words.t('runs.story.modelThoughtHeld') : event.text), event.isCut ? fact('runs.fact.thoughtCut', words.t('runs.story.modelThoughtCut')) : null)
     case 'model.level': {

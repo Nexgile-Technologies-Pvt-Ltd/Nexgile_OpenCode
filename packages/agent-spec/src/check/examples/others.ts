@@ -976,6 +976,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
   },
   {
+    code: 'NO_LIST_IN_ANSWER', name: 'an-amount-in-the-short-form', base: 'refund', at: { file: READER, path: 'lists.answer' },
+    changes: [swap(READER, 'budget:\n', 'lists: { as: itself, answer: table }\nbudget:\n')],
+    repair: [swap(READER, 'lists: { as: itself, answer: table }', 'lists: { as: itself }')],
+  },
+  {
     code: 'TEXT_IN_BOTH_LISTS', name: 'always-and-when-needed', base: 'refund', at: { file: READER, path: 'skills[0]' },
     changes: [swap(READER, 'skills:\n  - refund-letters\n', 'skills:\n  - refund-letters\nalways_read: [refund-letters]\n')],
     repair: [swap(READER, 'skills:\n  - refund-letters\nalways_read', 'always_read')],

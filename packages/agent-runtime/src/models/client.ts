@@ -26,7 +26,7 @@ import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
 import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { CallWatch, RequestWatch } from './measure.ts'
-import { costOf, highestCostOf, inProportion, type ModelPrices, savedOf, thinkingCostOf } from './prices.ts'
+import { costOf, costOfMore, highestCostOf, inProportion, type ModelPrices, savedOf, thinkingCostOf } from './prices.ts'
 import { leadsElsewhere } from './repair.ts'
 import { withoutPictures, withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
@@ -444,17 +444,18 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** One request to one vendor, and how long it took. */
   async function once(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, asking: Asking): Promise<ModelAnswer> {
     const begun = parts.clock.now()
-    if (!parts.measures?.(request.areaId)) return send(request, chosen, values, tries, about, asking, begun, null)
-    const watch = new RequestWatch(begun)
+    const watch = parts.measures?.(request.areaId) ? new RequestWatch(begun) : null
     const before = tries.length
-    const answer = await send(request, chosen, values, tries, about, asking, begun, watch)
-    const { usage, costUsd } = answer
+    const sent = await send(request, chosen, values, tries, about, asking, begun, watch)
+    const { usage, costUsd } = sent
     const { prices } = chosen
     /** The vendor can have charged less than its list says, and then a part of it was less too. */
     const partOf = (part: Decimal): Decimal => {
       const counted = costOf(prices!, usage!, begun)
       return costUsd === null || costUsd === counted ? part : inProportion(part, counted, costUsd)
     }
+    const answer = request.shorterBy === undefined || usage === null ? sent : { ...sent, shorterUsd: prices && partOf(costOfMore(prices, usage, request.shorterBy, begun)) }
+    if (watch === null) return answer
     const measured = watch.ends({
       text: answer.kind === 'answer' ? answer.message.text : '',
       thinkingUsd: tokens => (prices && usage ? partOf(thinkingCostOf(prices, usage, tokens, begun)) : null),

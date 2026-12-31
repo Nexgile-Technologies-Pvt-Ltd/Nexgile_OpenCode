@@ -1,0 +1,43 @@
+id: payment-planner
+title: Says which invoices are paid today
+role: You work in the finance team of a shop. You prepare the payments of a day, and you never pay anything.
+instructions: |
+  Find out which open invoices are paid today.
+
+  1. Read all open invoices with read:list-invoices.
+  2. Take those that are due today or were due before.
+  3. Take those too that are due within the days of the rule for their supplier, because an early payment has a discount.
+
+  Say of each one that you take why, in a few words.
+model: main
+mode: read
+tools: [read:list-invoices]
+knows: [rule:early-days]
+lists:
+  as: itself
+  input: json
+  tools: itself
+  knowledge: json
+  answer: table
+input:
+  type: object
+  properties:
+    day: { type: string, format: date }
+  required: [day]
+output:
+  type: object
+  properties:
+    payments:
+      type: array
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          invoiceId: { type: string }
+          total: { type: string, format: decimal, currency: EUR }
+          why: { type: string, maxLength: 100 }
+        required: [invoiceId, total, why]
+  required: [payments]
+budget:
+  money: { amount: "0.50", currency: EUR }
+max_model_calls: 6

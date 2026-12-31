@@ -365,6 +365,12 @@ timeout: 5m
 | `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, as in the data: 1234.50 and 2026-12-28. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
+| `lists` |  | fields | How lists stand in what the model reads: as JSON, or in a short form that needs fewer tokens. For all places, or for one of them. Only the text for the model is another one: what is kept and shown stays as it is. Without it, everything is JSON. |
+| `lists.as` |  | `json`, `table`, `itself` | "json": as JSON, with the names of the fields at every entry. "table": in a short form, with the names once and one line for each entry. "itself": the short form for lists of similar objects with more than ten entries, and JSON for all others. |
+| `lists.input` |  | `json`, `table`, `itself` | Only for what a step gives to the agent. Without it, "as" holds. |
+| `lists.tools` |  | `json`, `table`, `itself` | Only for what its tools and helpers answer. Without it, "as" holds. |
+| `lists.knowledge` |  | `json`, `table`, `itself` | Only for the objects and rules of the package that it is told about. Without it, "as" holds. |
+| `lists.answer` |  | `json`, `table`, `itself` | Only for its own answer. "table" asks the model for the short form, "itself" lets it choose, and "json" takes nothing but JSON. Either is read back and checked against "output". Without it, "as" holds, and the model may choose. |
 | `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |

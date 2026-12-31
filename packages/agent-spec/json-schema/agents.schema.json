@@ -648,6 +648,58 @@
           "description": "The shape of the answer. An answer of another shape is refused.",
           "$ref": "#/$defs/ObjectData"
         },
+        "lists": {
+          "type": "object",
+          "properties": {
+            "as": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "\"json\": as JSON, with the names of the fields at every entry. \"table\": in a short form, with the names once and one line for each entry. \"itself\": the short form for lists of similar objects with more than ten entries, and JSON for all others."
+            },
+            "input": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "Only for what a step gives to the agent. Without it, \"as\" holds."
+            },
+            "tools": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "Only for what its tools and helpers answer. Without it, \"as\" holds."
+            },
+            "knowledge": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "Only for the objects and rules of the package that it is told about. Without it, \"as\" holds."
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "json",
+                "table",
+                "itself"
+              ],
+              "description": "Only for its own answer. \"table\" asks the model for the short form, \"itself\" lets it choose, and \"json\" takes nothing but JSON. Either is read back and checked against \"output\". Without it, \"as\" holds, and the model may choose."
+            }
+          },
+          "additionalProperties": false,
+          "description": "How lists stand in what the model reads: as JSON, or in a short form that needs fewer tokens. For all places, or for one of them. Only the text for the model is another one: what is kept and shown stays as it is. Without it, everything is JSON."
+        },
         "sources": {
           "type": "object",
           "properties": {

@@ -29,6 +29,7 @@ import { rulesBehind } from '../content-checks/judged/words.ts'
 import { allowedOf, askedRole, type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { ShownFile } from './pictures.ts'
+import type { SentList } from './short-lists.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import type { HearsWaits } from './tool-step.ts'
 
@@ -37,6 +38,8 @@ export interface CheckedRequest {
   note: ContentNote
   /** Which pages of files it holds as pictures, and the most tokens that one of them counts. */
   shown?: ShownFile[]
+  /** Which lists it holds, and how each of them is written there (STP-4). */
+  lists?: SentList[]
   pictureTokens?: number
 }
 

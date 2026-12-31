@@ -156,7 +156,7 @@ describe('the examples of the methods of an expression', () => {
   const types = { input: typeOfData(objectOf(INPUT)) }
   // most examples are a condition; these methods give a text, a list or a value that somebody else wrote, and their example shows just that
   const GIVES: Record<string, string> = {
-    'TextExpr.asJson': 'unknown', 'TextExpr.base64Encoded': 'text', 'TextExpr.urlEncoded': 'text', 'TextExpr.hashed': 'text', 'IntegerExpr.writtenIn': 'text', 'DecimalExpr.writtenIn': 'text',
+    'TextExpr.asJson': 'unknown', 'TextExpr.asShortRows': 'unknown', 'ListExpr.asShortTable': 'text', 'TextExpr.base64Encoded': 'text', 'TextExpr.urlEncoded': 'text', 'TextExpr.hashed': 'text', 'IntegerExpr.writtenIn': 'text', 'DecimalExpr.writtenIn': 'text',
     'DateExpr.written': 'text', 'TimeExpr.written': 'text', 'ListExpr.sorted': 'list', 'ListExpr.sortedBy': 'list', 'ListExpr.joined': 'text', 'ListExpr.mergedWith': 'list', 'ListExpr.flattened': 'list', 'ListExpr.asCsv': 'text',
   }
 
@@ -164,7 +164,7 @@ describe('the examples of the methods of an expression', () => {
     const all = [...code.matchAll(/^(?:export )?interface ([A-Za-z]+)(?:<[^{]*>)? (?:extends [^{]+ )?\{$/gm)].map((match) => match[1]!).filter((name) => name === 'Any' || name.endsWith('Expr'))
     // these two have no methods: a value without a schema, and the type that all of them share
     expect(all.filter((name) => !INTERFACES.includes(name)).sort()).toEqual(['AnyExpr', 'UnknownExpr'])
-    expect(methods.length).toBe(96)
+    expect(methods.length).toBe(98)
   })
 
   test('every method has one entry in the file of the examples, in the order of the interfaces', () => {
