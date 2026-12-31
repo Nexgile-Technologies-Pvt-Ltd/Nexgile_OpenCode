@@ -82,21 +82,21 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
       )}
       {mayDecide && set.cases.ready + set.locked > 0 && <LockForm client={client} params={params} set={set} onLocked={(words) => { onSay(words); onChanged() }} />}
       {(total >= FEW || search !== '') && <CaseSearch search={search} onSearch={onSearch} found={search === '' ? null : (found?.[shown] ?? null)} notSearched={mayDecide ? 0 : set.locked} />}
-      {total > 0 && <CaseLists lists={lists} open={shown} counts={counts} found={search === '' ? null : found} words="studio.tests.cases.list" hrefOf={(name) => hrefOf({ set: set.id, list: name, search })} onOpen={() => onSay(null)} />}
+      {total > 0 && <CaseLists lists={lists} open={shown} counts={counts} found={search === '' ? null : found} words={(one) => `studio.tests.cases.list.${one}`} hrefOf={(name) => hrefOf({ set: set.id, list: name, search })} onOpen={() => onSay(null)} />}
       {total > 0 && <CaseCards key={shown} client={client} params={params} heading={heading} set={set} fields={fields} list={shown} search={search} onFound={setFound} mayDecide={mayDecide} version={version} onChanged={onChanged} onSay={onSay} />}
       {isDeleting && <DeleteSet client={client} params={params} set={set} total={total} onClose={() => setDeleting(false)} onDeleted={onDeleted} />}
     </>
   )
 }
 
-/** The lists of a set, each with how many cases it has, or how many a search has found there. `words`: the names of the lists, by their key. */
-export function CaseLists({ lists, open, counts, found, words, hrefOf, onOpen }: { lists: readonly CaseList[]; open: CaseList; counts: Readonly<Record<CaseList, number>>; found: Cases['found']; words: 'studio.tests.cases.list' | 'studio.tests.runs.list'; hrefOf(list: CaseList): string; onOpen(): void }) {
+/** The lists of a set, each with how many cases it has, or how many a search has found there. `words`: the whole key of a list's name, so that the build finds it in the page that needs it. */
+export function CaseLists({ lists, open, counts, found, words, hrefOf, onOpen }: { lists: readonly CaseList[]; open: CaseList; counts: Readonly<Record<CaseList, number>>; found: Cases['found']; words(list: CaseList): string; hrefOf(list: CaseList): string; onOpen(): void }) {
   const { t } = useTranslation()
   return (
     <nav aria-label={t('studio.tests.cases.lists')} className="flex min-w-0 flex-wrap gap-1">
       {lists.map((name) => (
         <ShellLink key={name} href={hrefOf(name)} onClick={onOpen} aria-current={name === open ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === open ? 'bg-fill-selected' : ''}`} data-case-list={name}>
-          {t(`${words}.${name}`, { number: formatNumber(found?.[name] ?? counts[name]) })}
+          {t(words(name), { number: formatNumber(found?.[name] ?? counts[name]) })}
         </ShellLink>
       ))}
     </nav>
