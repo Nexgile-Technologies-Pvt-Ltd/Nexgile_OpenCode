@@ -197,6 +197,9 @@ the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not starte
   and Ctrl+Home (Cmd+Up) for one that starts it. A line that blinks shows where the next words go. In every other
   document the two keys go to its last and its first words (below the front matter, if it has some); with Shift they
   select up to there.
+- Ctrl+Up and Ctrl+Down (Option+Up and Option+Down on macOS) go to the beginning and the end of the paragraph, heading
+  or criterion, and pressed there to those of the one before or after; with Shift they select up to there. A comment or
+  a sign such as **No test** in it does not stop them.
 - Enter at the end of a task opens the next one with the next free id (after 2.1 comes 2.2); Tab makes it a sub-task
   of the task above (2.2 becomes 2.1.1) and Shift+Tab moves it back up a level. The `_Depends:_` lines of other tasks that
   name it get its new number, and it waits for its own parent no more.

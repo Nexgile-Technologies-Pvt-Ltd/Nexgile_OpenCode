@@ -7,7 +7,7 @@ import { describe, expect, it } from 'bun:test'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
-import { toDocumentEdge, toTextEdge } from '../document-edges.ts'
+import { toDocumentEdge, toParagraphEdge, toTextEdge } from '../document-edges.ts'
 import { N } from '../nodes.ts'
 import { specSchema } from '../schema.ts'
 
@@ -81,5 +81,35 @@ describe('the caret beside a block that keeps it', () => {
     expect(selected(go('end', true))).toBe('words')
     expect(selected(go('start', true))).toBe('Title|Last ')
     expect(go('start', true).selection.head).toBeLessThan(go('start', true).selection.anchor)
+  })
+
+  it('the keys of a paragraph go to its beginning and its end, then to the paragraph beside it; with Shift the selection grows to there', () => {
+    const doc = specSchema('steering').nodeFromJSON(parseSpecMarkdown('---\ninclusion: always\n---\n\n# Title\n\n1. WHEN one THEN two\n2. WHEN three THEN four\n\nLast words\n', 'steering').doc)
+    const at = (words: string) => {
+      let found = -1
+      doc.descendants((node, pos) => { if (node.isText && node.text!.includes(words)) found = pos + node.text!.indexOf(words) })
+      return found
+    }
+    const pressed = (from: string, edge: 'start' | 'end', times: number, extend = false) => {
+      let state = EditorState.create({ doc })
+      state = state.apply(state.tr.setSelection(TextSelection.create(doc, at(from))))
+      for (let i = 0; i < times; i++) expect(toParagraphEdge(edge, { extend })(state, (tr) => (state = state.apply(tr)))).toBe(true)
+      return state
+    }
+    const around = ({ selection: { $head } }: EditorState) => `${$head.parent.textContent.slice(0, $head.parentOffset)}|${$head.parent.textContent.slice($head.parentOffset)}`
+    expect([1, 2, 3, 4].map((times) => around(pressed('four', 'start', times)))).toEqual(['|WHEN three THEN four', '|WHEN one THEN two', '|Title', '|Title'])
+    expect([1, 2, 3, 4].map((times) => around(pressed('one', 'end', times)))).toEqual(['WHEN one THEN two|', 'WHEN three THEN four|', 'Last words|', 'Last words|'])
+    const marked = (state: EditorState) => state.doc.textBetween(state.selection.from, state.selection.to, '|')
+    expect([1, 2].map((times) => marked(pressed('four', 'start', times, true)))).toEqual(['WHEN three THEN ', 'WHEN one THEN two|WHEN three THEN '])
+    expect([1, 2].map((times) => marked(pressed('two', 'end', times, true)))).toEqual(['two', 'two|WHEN three THEN four'])
+    const back = pressed('four', 'start', 1, true).selection
+    expect(back.head).toBeLessThan(back.anchor)
+  })
+
+  it('in code the keys stay the browser\'s: a line of it is a paragraph there', () => {
+    const doc = docOf('```\none\ntwo\n```\n')
+    const state = EditorState.create({ doc, selection: TextSelection.create(doc, 6) })
+    expect(toParagraphEdge('start')(state)).toBe(false)
+    expect(toParagraphEdge('end')(EditorState.create({ doc, selection: new GapCursor(doc.resolve(doc.content.size)) }))).toBe(false)
   })
 })
