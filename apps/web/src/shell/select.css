@@ -36,6 +36,9 @@
 
       @media (pointer: coarse) {
         &:is(.pointer-coarse\:h-11, .pointer-coarse\:min-h-11) { --select-line: 2.625rem; }
+
+        /* On the pages of Specs every field is so high for a finger (thumb.css), whatever its own height says */
+        :is(.specs-thumb, .specs-over > :not(#root)) &:not(.h-11, .page-bar *, .spec-editor-content *, p > *) { --select-line: 2.625rem; }
       }
 
       &[data-cell-edit] {
@@ -111,7 +114,7 @@
 
       &[data-cell-edit] {
         padding-inline-end: 1.5rem;
-        line-height: 1.875rem;
+        line-height: var(--select-line, 1.875rem);
 
         &::picker-icon {
           inset-inline-end: .5rem;
