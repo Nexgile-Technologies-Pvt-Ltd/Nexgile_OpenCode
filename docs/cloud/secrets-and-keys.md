@@ -96,7 +96,7 @@ person uses them is in [organisation-settings.md](organisation-settings.md#secre
 
 | Route | Method and path | Action |
 |---|---|---|
-| `secrets.org.list` | `GET /api/v1/orgs/:orgId/secrets` | `secret.org.manage` (owner, admin) |
+| `secrets.org.list` | `GET /api/v1/orgs/:orgId/secrets` | `secret.org.read` (owner, admin, and the right "See names of secrets" of an [own role](roles.md)); `valueHint` is null without `secret.org.manage` |
 | `secrets.org.put` | `PUT /api/v1/orgs/:orgId/secrets/:name` | `secret.org.manage` |
 | `secrets.org.delete` | `DELETE /api/v1/orgs/:orgId/secrets/:name` | `secret.org.manage` |
 | `secrets.workspace.list` | `GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets` | `workspace.secret.manage` (resource grant of the workspace owner, PLT-07) |

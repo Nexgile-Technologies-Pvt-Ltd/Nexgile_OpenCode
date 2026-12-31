@@ -2,7 +2,7 @@
  * Secrets of an organisation and of a workspace (PLT-09 step 4). Values are write-only: every answer carries metadata
  * and a `valueHint` (the last 4 characters of a value of at least 16) at most, never the value.
  *
- * GET    /api/v1/orgs/:orgId/secrets                                    secrets.org.list         secret.org.manage
+ * GET    /api/v1/orgs/:orgId/secrets                                    secrets.org.list         secret.org.read; the last signs of a value only with secret.org.manage
  * PUT    /api/v1/orgs/:orgId/secrets/:name                              secrets.org.put          secret.org.manage
  * DELETE /api/v1/orgs/:orgId/secrets/:name                              secrets.org.delete       secret.org.manage
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets            secrets.workspace.list   workspace.secret.manage

@@ -399,7 +399,8 @@ on for an organisation, a thread in a workspace can get a machine of its own ([t
 Not a kill switch: the rollout of roles that an organisation puts together itself (CTL-3, [the guide](../cloud/roles.md)), off by default. While it is
 on for an organisation, Settings has the page **Roles**, and the rights of an own role count for whoever has it.
 
-- **To offer it**: to one organisation, `bun run admin flags set cloud.own_roles --enabled true --allow-org <slug> …`.
+- **To offer it**: to one organisation, `bun run admin flags set cloud.own_roles --enabled true --allow-org <slug> …`. Do it when its workspaces have
+  started with an image that knows the roles (built after 31 December 2026): in an older one an agent still merges for whoever may write to it.
 - **When to take it away**: somebody can do more than their roles say, or people of an organisation with own roles are refused what they may do
   (`authz_denied_total` goes up there). `bun run admin flags kill cloud.own_roles …`, or `--remove-allow-org <slug>` for one organisation.
 - **What people see**: the page Roles and "What may this person do?" are gone, and the routes answer 403 `feature_disabled`. Everybody has what their

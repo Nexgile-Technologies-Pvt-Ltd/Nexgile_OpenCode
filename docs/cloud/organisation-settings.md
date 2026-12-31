@@ -226,6 +226,8 @@ it** on the Workspaces page.
 - **Stored encrypted, never shown again.** After you save a secret nobody can read it back, in the web app or through
   the API. The table shows its name, kind, the last four characters of a value of 16 characters or more (`••••3456`, or
   only `••••`), when it was changed and last used, and when it expires.
+- **Who may only see which secrets there are** (the right **See names of secrets** of an [own role](roles.md)) has the page without
+  the buttons and without those four characters.
 - **Names** are environment variable names: capital letters, digits and `_`, not starting with a digit, at most 128
   characters. Letters you type become capitals. Names the platform sets in workspaces cannot be used: those starting
   with `NEXGILE_`, `GH_`, `GITHUB_`, `GIT_`, `BUN_` or `LD_`, and `PATH`, `HOME` and `NODE_OPTIONS`.

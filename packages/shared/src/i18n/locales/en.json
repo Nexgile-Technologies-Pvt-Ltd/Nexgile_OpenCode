@@ -75255,6 +75255,7 @@
   "web.settings.secrets.deletedWithWorkspace": "This workspace's own secrets are deleted with it, when its files are deleted (7 days after the workspace is deleted, unless your administrator set another time). A workspace restored before then keeps them.",
   "web.settings.secrets.deleting": "Deleting…",
   "web.settings.secrets.description": "Manage tokens and credentials for your organisation’s cloud workspaces.",
+  "web.settings.secrets.descriptionRead": "See which tokens and credentials the cloud workspaces get. The values are never shown, and whoever has the right “Manage secrets” changes them.",
   "web.settings.secrets.description_personalSpace": "Manage tokens and credentials for the cloud workspaces of your personal space.",
   "web.settings.secrets.empty": "No secrets yet",
   "web.settings.secrets.emptyHint": "Add a deploy token or a package registry credential to use it without pasting it into chat.",

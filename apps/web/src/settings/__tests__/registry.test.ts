@@ -184,7 +184,7 @@ describe("the web app's pages (pages/index.ts)", () => {
 
   test('Secrets: order 45 and secret.org.manage (owners and admins), as step 6 registers it', () => {
     const def = orgSettingsRegistry.page('secrets')!
-    expect([def.titleKey, def.order, def.action]).toEqual(['web.settings.secrets.title', 45, 'secret.org.manage'])
+    expect([def.titleKey, def.order, def.action]).toEqual(['web.settings.secrets.title', 45, 'secret.org.read'])
     expect(ORG_ROLES.filter(role => pageAllowed(def, { role }))).toEqual(['owner', 'admin'])
   })
 
