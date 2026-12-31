@@ -220,7 +220,7 @@ export const IncidentTestMessage = z.strictObject({ ok: z.boolean(), problem: z.
 export const INCIDENT_STATES = ['waiting', 'looking', 'needs_you', 'reported', 'not_looked', 'failed'] as const
 export type IncidentState = (typeof INCIDENT_STATES)[number]
 export const INCIDENT_WHYS = [
-  ...INCIDENT_PROBLEMS, 'over_before', 'day_full', 'agent_off', 'agent_gone', 'stopped', 'no_report', 'thread_failed', 'thread_budget',
+  ...INCIDENT_PROBLEMS, 'over_before', 'day_full', 'paused', 'agent_off', 'agent_gone', 'stopped', 'no_report', 'thread_failed', 'thread_budget',
 ] as const
 export type IncidentWhy = (typeof INCIDENT_WHYS)[number]
 export const INCIDENT_REPAIR_STATES = ['asked', 'working', 'needs_you', 'ready', 'merged', 'closed', 'no_change', 'failed'] as const

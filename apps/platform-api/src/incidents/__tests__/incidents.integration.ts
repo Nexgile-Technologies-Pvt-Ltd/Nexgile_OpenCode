@@ -405,6 +405,51 @@ describe('when nobody can look', () => {
     expect(await threads()).toHaveLength(2)
   })
 
+  test('**Pause all automations** stops the thread that looks and lets nothing begin, also not by hand; after that the same alarm is looked into', async () => {
+    await i.agent()
+    const { thread, incident } = await looking('Errors')
+    after = () => db()`update organizations set automations_paused_at = null, automations_paused_by = null where id = ${i.A}`
+    expect((await i.ask(i.P.dana, 'POST', '/automations/pause')).status).toBe(403)
+    expect((await threads())[0]).toMatchObject({ state: 'working' })
+    const paused = await i.ask(i.P.owner, 'POST', '/automations/pause')
+    expect(paused.body).toMatchObject({ canceledRuns: 1 })
+    expect((await i.ask(i.P.owner, 'POST', '/automations/pause')).body).toMatchObject({ canceledRuns: 0 })
+    expect(await i.jobs()).toEqual([])
+    expect((await threads()).map(({ id, state }) => [id, state])).toEqual([[thread, 'stopped']])
+    expect(await i.get(incident)).toMatchObject({ state: 'failed', why: 'stopped' })
+
+    await i.alarm({ name: 'Slow', service: 'search' })
+    expect(await i.jobs()).toEqual([])
+    const [second] = (await i.list()).items
+    expect(second).toMatchObject({ state: 'not_looked', why: 'paused' })
+    expect(i.texts().filter((text) => text.includes('the automations of the organisation are paused'))).toHaveLength(1)
+    // it comes and goes: that nobody looks stands there once, and is told once
+    for (const state of ['resolved', 'firing', 'resolved', 'firing'] as const) {
+      i.t.w.clock.now += 120_000
+      await i.alarm({ name: 'Slow', service: 'search', state })
+      expect(await i.jobs()).toEqual([])
+    }
+    expect(events(await i.get(second!.id)).filter((kind) => kind === 'not_looked')).toHaveLength(1)
+    expect(i.texts().filter((text) => text.includes('are paused'))).toHaveLength(1)
+    expect((await i.ask(i.P.dana, 'POST', `/incidents/${second!.id}/look`)).status).toBe(202)
+    expect(await i.jobs()).toEqual([])
+    expect(await i.get(second!.id)).toMatchObject({ state: 'not_looked', why: 'paused' })
+    // what is new for the thread of before starts nothing either
+    await i.alarm({ name: 'Errors', state: 'resolved' })
+    i.t.w.clock.now += 60_000
+    await i.alarm({ name: 'Errors' })
+    expect(await i.jobs()).toEqual([])
+    expect(await threads()).toHaveLength(1)
+
+    expect((await i.ask(i.P.owner, 'POST', '/automations/resume')).status).toBe(200)
+    i.t.w.clock.now += 120_000
+    await i.alarm({ name: 'Slow', service: 'search', state: 'resolved' })
+    i.t.w.clock.now += 60_000
+    await i.alarm({ name: 'Slow', service: 'search' })
+    expect(await i.jobs()).toEqual([])
+    expect(await i.get(second!.id)).toMatchObject({ state: 'looking', why: null })
+  })
+
   test('it ends without a report: the reason is on the page and in the channel; somebody lets it look again', async () => {
     await i.agent()
     const { thread, incident } = await looking()

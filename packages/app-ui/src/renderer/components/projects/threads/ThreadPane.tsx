@@ -54,6 +54,7 @@ import { ThreadColorStripe } from './ProjectOverview'
 import { ThreadCardChecks } from './ThreadChecks'
 import { ThreadStartedLine } from './ThreadStarted'
 import { ThreadBudgetLine, ThreadWaitsLine } from './ThreadWaits'
+import { ThreadIncident } from './ThreadIncident'
 import { ThreadOutside } from './ThreadOutside'
 import { TextWithCode } from './TextWithCode'
 import { ThreadAsks, ThreadQuestion } from './ThreadAsks'
@@ -263,6 +264,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       <ThreadStartedLine thread={thread} />
       {/* DOR-1: who started it from outside the app, the words that came, and the way back. */}
       <ThreadOutside thread={thread} />
+      {/* AUT-6: what it found out about its alarm. */}
+      <ThreadIncident thread={thread} />
       {/* THR-10: what it waits for; its spend, and Approve / Deny at its budget. */}
       <ThreadWaitsLine thread={thread} threads={threads} ways />
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}

@@ -48,7 +48,7 @@ const FROM = (tx: OrgTx) => tx.fragment`incidents i join spec_projects o on o.or
 
 const rowJson = (i: Listed): IncidentRow => ({
   id: i.id, number: i.number, title: i.report?.title ?? shownWords(i.title), project: { id: i.projectId, key: i.projectKey, name: i.projectName }, service: i.service, environment: i.environment, severity: i.severity, tool: i.tool,
-  isStorm: i.isStorm, state: i.state, why: i.why, beganAt: i.beganAt.toISOString(), lastAlarmAt: i.lastAlarmAt.toISOString(), overAt: i.overAt?.toISOString() ?? null, times: i.times, alarms: i.alarms,
+  isStorm: i.isStorm, state: i.state, why: i.state === 'not_looked' || i.state === 'failed' ? i.why : null, beganAt: i.beganAt.toISOString(), lastAlarmAt: i.lastAlarmAt.toISOString(), overAt: i.overAt?.toISOString() ?? null, times: i.times, alarms: i.alarms,
   found: i.report?.found ?? null, cause: i.report?.causes[0]?.what ?? null, repair: i.repairState,
 })
 

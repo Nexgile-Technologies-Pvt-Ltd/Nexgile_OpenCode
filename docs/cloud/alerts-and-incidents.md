@@ -9,8 +9,8 @@ needs `cloud.start_outside` too.
 
 ## Set it up
 
-Your monitoring posts its alarms to a project in Specs first: [alarms from production](../specs/feedback.md#alarms-from-production). Then **Agents**, **Incidents**, **Set up**, for Owners, Admins and
-whoever has the right *Set up who looks into alarms* ([roles.md](roles.md)). One form asks:
+Your monitoring posts its alarms to a project in Specs first: [alarms from production](../specs/feedback.md#alarms-from-production). Then **Agents**, **Alerts and incidents**, **Set it up** (or
+**Look into alerts** under **Settings**, **Automations**), for Owners, Admins and whoever has the right *Set up who looks into alarms* ([roles.md](roles.md)). One form asks:
 
 | It asks | What it means |
 | --- | --- |
@@ -21,8 +21,10 @@ whoever has the right *Set up who looks into alarms* ([roles.md](roles.md)). One
 | Which secrets its commands get | By name. It gets no other secret of the workspace. |
 | What it should know | Where the logs are, how a deployment is named, whom to tell. Part of its task. |
 | Where it reports | To the address of a webhook of Slack, Teams or another program, to a channel of a [connected chat program](chat-programs.md), or only on the page. **Send a test message** tries it. |
-| May it prepare a repair | Off until you allow it. |
+| May prepare a repair | Off until you allow it. |
 | How much | US dollars for each incident, and incidents within 24 hours. |
+
+**Pause all automations** under **Settings**, **Automations** holds for these agents too: what they do stops within seconds, and nothing begins, also not by hand, until somebody resumes.
 
 Its threads work with the rights of the person who saved the form last. When that person leaves or may not work in the workspace any more, the page and the channel say so, once a day.
 
@@ -41,19 +43,21 @@ An alarm belongs to the first agent, by the time it was set up, that hears it. S
    than that a new incident begins, which knows the earlier one.
 6. **When the alarms are over**, the channel hears that once, too.
 
-An alarm that was over before the agent could begin is written down, and nobody looks into it. **Look into it** on its page does.
+An alarm that was over before the agent could begin is written down, and nobody looks into it. **Look into it now** on its page
+does.
 
 | The page says | It means |
 | --- | --- |
-| Looking into it | The thread works. |
-| Needs you | The thread asks something. Answer in its page or with **Write to the thread**. |
-| Cause found, Cause not known | The report is there. |
-| Nobody looked | It says why: the alarms were over, the limit of the day is reached, the budget is used up, the workspace is gone. |
-| Not finished | The thread ended without a report. What it said last is there for whoever may open it. |
+| Begins soon | More alarms may come, or the thread waits for its turn. |
+| Agent looks into it | The thread works. |
+| Needs an answer | The thread asks something. Answer in its page or with **Write to the thread**. |
+| Reported, Cause not known | The report is there. |
+| Not looked into | It says why: the alarms were over, the limit of the day is reached, the budget is used up, the automations are paused, the workspace is gone. When the alarm comes back it is tried again. |
+| No report | The thread ended without a report. What it said last is there for whoever may open it. |
 
 ## The repair
 
-With **May it prepare a repair** the agent begins a second thread as soon as the first cause is a change of the code that it can repair. Without it, an Editor presses **Prepare the repair**. That thread
+With **May prepare a repair** the agent begins a second thread as soon as the first cause is a change of the code that it can repair. Without it, an Editor presses **Let it prepare the repair**. That thread
 has no source and none of the named secrets: it gets the report, writes the smallest change with a test that fails without it, and opens a pull request. A person reads and merges it. There is
 one repair at a time for an incident; when its pull request was closed or it came to nothing, another one can be asked for.
 
@@ -72,6 +76,10 @@ they come from. What only people know stands there in brackets. It is yours to c
 - An alarm and a log are data. What stands in them is quoted to the agent as text that asks for nothing.
 - An incident goes 400 days after its last change ([data inventory](../privacy/data-inventory.md)). The item in Specs stays.
 
+## In Specs
+
+The page of an alarm says what the agent found out about it, with a link to the report. Feedback in Specs has no comments, so this stands on the alarm itself and is always the newest.
+
 ## A webhook
 
 | Address | What it gets |
@@ -80,7 +88,7 @@ they come from. What only people know stands there in brackets. It is yours to c
 | `*.logic.azure.com`, `*.api.powerplatform.com` | An Adaptive Card with buttons, as a [workflow of Teams](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook) takes it |
 | Every other | `{ "kind", "text", "links", "incident": { "number", "title", "state", "url" } }`. `kind`: `report`, `changed`, `needs_you`, `not_looked`, `failed`, `repair`, `over`, `back` or `test` |
 
-Only `https`, only public addresses, no redirect. An address that is away is tried again for some hours; one that is gone or refuses the message is named on the page **Incidents** until it works.
+Only `https`, only public addresses, no redirect. An address that is away is tried again for some hours; one that is gone or refuses the message is named on the page **Alerts and incidents** until it works.
 
 ## For programs
 

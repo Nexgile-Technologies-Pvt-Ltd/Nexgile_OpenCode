@@ -39,8 +39,9 @@ async function goesOn(tx: OrgTx, incident: IncidentDbRow, now: Date): Promise<In
     await enqueueSay(tx, incident.id, incident.says + 1)
     return incident
   }
-  if (incident.state === 'waiting' || (incident.state === 'not_looked' && incident.why !== 'over_before')) return incident
-  const after = await saveIncident(tx, incident, { state: 'waiting', why: null, round: incident.round + 1 }, now)
+  if (incident.state === 'waiting') return incident
+  // what stood in the way may be over: `why` stays until then, so that the same reason is not written down again
+  const after = await saveIncident(tx, incident, { state: 'waiting', round: incident.round + 1 }, now)
   await enqueueBegin(tx, after.id, after.round)
   return after
 }

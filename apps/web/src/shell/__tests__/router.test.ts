@@ -58,6 +58,8 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/acme/agents/security', 'security', { orgSlug: 'acme', '*': '' }],
   ['/o/acme/agents/searches', 'searches', { orgSlug: 'acme', '*': '' }],
   ['/o/acme/agents/searches/00000000-0000-4000-8000-000000000001', 'searches', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001' }],
+  ['/o/acme/agents/incidents', 'incidents', { orgSlug: 'acme', '*': '' }],
+  ['/o/acme/agents/incidents/set-up/00000000-0000-4000-8000-000000000001', 'incidents', { orgSlug: 'acme', '*': 'set-up/00000000-0000-4000-8000-000000000001' }],
   ['/o/acme/agents/wiki', 'wiki', { orgSlug: 'acme', '*': '' }],
   ['/o/acme/agents/wiki/00000000-0000-4000-8000-000000000001/start-here', 'wiki', { orgSlug: 'acme', '*': '00000000-0000-4000-8000-000000000001/start-here' }],
   ['/o/acme/agents/pull-requests', 'pullRequests', { orgSlug: 'acme', '*': '' }],

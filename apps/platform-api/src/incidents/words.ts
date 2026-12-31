@@ -22,6 +22,7 @@ const WHY: Readonly<Record<IncidentWhy, string>> = {
   channel_gone: 'the channel is gone',
   over_before: 'it was over before the agent began',
   day_full: 'the agent looked into as many incidents today as it may',
+  paused: 'the automations of the organisation are paused',
   agent_off: 'the agent is switched off',
   agent_gone: 'the agent was removed',
   stopped: 'somebody stopped it',

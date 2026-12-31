@@ -11,6 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AlarmMerge, IncidentProblem, IncidentReport, IncidentWhy } from '@nexgile/platform-client'
+import { readOrgPause } from '../automations/store.ts'
 import { sendMessage, startThread, type DoorCaller, type StartThreadInput } from '../cowork/threads/service.ts'
 import { codeOfServices, serviceKey } from '../feedback/alarms/parts.ts'
 import { TOOL_NAMES } from '../feedback/alarms/view.ts'
@@ -56,9 +57,11 @@ const waitOf = (error: unknown): number | null => {
 /** Nobody looks: written on the incident and the agent, and told, but the same reason not more than once in a day. */
 async function notLooked(tx: OrgTx, env: IncidentsEnv, incident: IncidentDbRow, why: IncidentWhy, now: Date): Promise<void> {
   const after = await saveIncident(tx, incident, { state: 'not_looked', why }, now)
+  // an alarm that comes and goes while the reason stays is written down and told once, not each time
+  if (incident.why === why) return
   await writeEvents(tx, incident.id, [{ kind: 'not_looked', at: now, data: { why } }])
   if (why === 'over_before' || why === 'agent_off') return
-  if (incident.agentId && why !== 'day_full') await noteProblem(tx, incident.agentId, why as IncidentProblem, now)
+  if (incident.agentId && why !== 'day_full' && why !== 'paused') await noteProblem(tx, incident.agentId, why as IncidentProblem, now)
   const [told] = await tx.named('incidents.told_why')<{ n: number }>`
     select 1 as n from incident_messages m join incidents i on i.org_id = m.org_id and i.id = m.incident_id
     where m.org_id = ${tx.orgId} and m.kind = 'not_looked' and i.agent_id = ${incident.agentId} and i.why = ${why} and i.id <> ${incident.id} and m.wanted_at > ${new Date(now.getTime() - 24 * HOUR_MS)} limit 1`
@@ -152,6 +155,8 @@ const callerOf = async (tx: OrgTx, env: Pick<IncidentsEnv, 'publicUrl'>, inciden
 async function reasonNot(tx: OrgTx, incident: IncidentDbRow, agent: AgentRow | null, now: Date): Promise<IncidentWhy | null> {
   if (!agent) return 'agent_gone'
   if (!agent.isOn) return 'agent_off'
+  // the page Automations promises whoever pauses there that nothing begins by itself, and nothing by hand
+  if (await readOrgPause(tx)) return 'paused'
   if (incident.overAt) return 'over_before'
   if (!agent.actsFor) return 'no_person'
   if (!agent.workspaceId) return 'no_workspace'
@@ -229,7 +234,7 @@ export async function say(env: IncidentsEnv, orgId: string, incidentId: string):
     async (tx) => {
       const incident = await readIncident(tx, incidentId)
       const agent = await readAgent(tx, incident?.agentId ?? null)
-      if (!incident || !agent?.isOn || !agent.actsFor) return null
+      if (!incident || !agent?.isOn || !agent.actsFor || (await readOrgPause(tx))) return null
       const news = await newsOf(tx, incidentId)
       if (news.length === 0) return null
       // it waits for an answer, and this is none: it hears of it when it goes on
@@ -321,6 +326,7 @@ export async function beginRepair(env: IncidentsEnv, orgId: string, incidentId: 
       const userId = incident.repairBy ?? (isAllowed ? agent.actsFor : null)
       if (!userId) return no(isAllowed ? 'no_person' : 'agent_off')
       const [repositoryId] = incident.repositoryIds
+      if (incident.repairBy === null && (await readOrgPause(tx))) return no('paused')
       if (!isRepairable(incident.report) || !repositoryId) return no('no_repository')
       return { caller: await callerOf(tx, env, incident, userId), title: incident.report.title, text: reportText(incident.report), workspaceId: incident.repairBy === null ? (agent?.workspaceId ?? null) : null, timeZone: agent?.timeZone ?? 'UTC', repositoryId }
     },
