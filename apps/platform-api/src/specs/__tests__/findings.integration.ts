@@ -26,6 +26,8 @@ import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { coworkThreadsEnvOf } from '../../cowork/threads/env.ts'
+import { configureCoworkThreads } from '../../cowork/threads/service.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { SECURITY_FINDINGS_OFF } from '../../mcp/tools/report-security-finding.ts'
 import { issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
@@ -179,10 +181,13 @@ beforeAll(async () => {
   const agentEnv = agentChatEnvOf(api.deps)
   env = { ...agentEnv, config: { ...agentEnv.config, personJobsPerHour: 100_000 }, now: () => w.clock.now, startTurn: () => undefined, stopTurn: async () => undefined }
   configureAgentChat(env)
+  // as main.ts does: the list of threads is a read of the organisation too
+  configureCoworkThreads(coworkThreadsEnvOf(w.deps))
 }, 120_000)
 
 afterAll(async () => {
   configureAgentChat(null)
+  configureCoworkThreads(null)
   const logs = [...(w?.lines ?? []), ...apps.flatMap((a) => a.lines)].join('\n')
   const audit = ((await w.t.admin`select details::text as t from audit_events`) as Array<{ t: string }>).map((r) => r.t).join('\n')
   const activity = ((await w.t.admin`select data::text as t from spec_activity`) as Array<{ t: string }>).map((r) => r.t).join('\n')
