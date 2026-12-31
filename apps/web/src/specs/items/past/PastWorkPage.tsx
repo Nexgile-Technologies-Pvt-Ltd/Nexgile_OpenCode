@@ -61,7 +61,9 @@ function PastWorkView({ org, project, client }: ViewProps) {
   const past = state.status === 'ready' ? state.data : null
   const may = (action: PastWork['allowed'][number]) => past?.allowed.includes(action) ?? false
   const left = useLoaded(`past-left:${project.id}`, () => client.call('specs.pastWork.leftToBuild', { params }))
-  const years = useLoaded(`past-years:${project.id}`, () => client.call('specs.pastWork.years', { params, query: { tz: browserTimeZone() ?? 'UTC' } }))
+  const hasItems = past !== null && past.items.all + past.items.takenOut > 0
+  // Before the first reading there are no years, and the service would answer that the past work is not there
+  const years = useLoaded(`past-years:${project.id}:${hasItems}`, async () => (hasItems ? client.call('specs.pastWork.years', { params, query: { tz: browserTimeZone() ?? 'UTC' } }) : { years: [] }))
   const { features, ask } = useFeatureChoices(client, params)
   const [{ show, start }, setAddress] = useInAddress(readAddress, (value, search) => keepSheet(writeChoices(search, NO_CHOICE, value)))
   const setShow = (next: PastShow) => setAddress({ show: next, start: '' })
@@ -186,7 +188,6 @@ function PastWorkView({ org, project, client }: ViewProps) {
 
   const waiting = past ? toTakeOver(past) : 0
   const hasRead = past !== null && past.reading !== null
-  const hasItems = past !== null && past.items.all + past.items.takenOut > 0
   const own: OwnInBar = {
     fact: hasRead && past.works.all > 0 ? t('specs.pastWork.fact', { count: past.works.all, number: formatNumber(past.works.all, { locale }) }) : null,
     action: waiting > 0 && may('takeOver') && {
