@@ -134,18 +134,28 @@ export interface FixThread {
   workspaceId: string
   runnerProjectSlug: string | null
   runnerThreadId: string | null
+  endedAt: Date | null
 }
 
 export async function fixesOf(tx: OrgTx, threadIds: readonly string[]): Promise<Map<string, FixThread>> {
   if (threadIds.length === 0) return new Map()
   const rows = await tx.named('review.fixes')<Omit<FixThread, 'error'> & { errorCode: NonNullable<CoworkThread['error']>['code'] | null; errorMessage: string | null }>`
-    select t.id, t.state, t.workspace_id as "workspaceId", o.slug as "orgSlug", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId", t.error_code as "errorCode", t.error_message as "errorMessage",
+    select t.id, t.state, t.workspace_id as "workspaceId", o.slug as "orgSlug", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId", t.ended_at as "endedAt", t.error_code as "errorCode", t.error_message as "errorMessage",
       case when t.pr_url is null then null else json_build_object('url', t.pr_url, 'number', t.pr_number, 'state', coalesce(t.pr_state, 'open'), 'checks', coalesce(t.pr_checks, 'none')) end as "pullRequest"
     from cowork_threads t join organizations o on o.id = t.org_id where t.org_id = ${tx.orgId} and t.id = any(${[...new Set(threadIds)]}::uuid[])`
   return new Map(rows.map(({ errorCode, errorMessage, ...t }) => [t.id, { ...t, error: errorCode && hasEnded(t) ? { code: errorCode, message: errorMessage ?? '' } : null }]))
 }
 
 export const fixJson = (t: FixThread, publicUrl: string) => ({ threadId: t.id, state: t.state, link: linkOf(t, publicUrl), pullRequest: t.pullRequest })
+
+/** The report of a thread is there before its pull request is found: for so long the card waits for it, before it says that nothing was changed. */
+const PULL_REQUEST_FOLLOWS_MS = 60_000
+
+/** For the card, which asks again while an agent works. */
+export function fixOnCard(t: FixThread, publicUrl: string, now = Date.now()): ReturnType<typeof fixJson> {
+  const isWaitedFor = t.state === 'finished' && !t.pullRequest && t.endedAt !== null && now - t.endedAt.getTime() < PULL_REQUEST_FOLLOWS_MS
+  return { ...fixJson(t, publicUrl), ...(isWaitedFor ? { state: 'working' as const } : {}) }
+}
 
 /** Once in each process that changes threads: our answer on the host follows the thread. */
 export function watchFixes(): () => void {

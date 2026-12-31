@@ -4,7 +4,9 @@
  * 1. An owner turns on **Review pull requests** for a repository in Settings, Git; the switch says so after a reload, and an editor only reads it.
  * 2. A thread changes a file and pushes; the owner presses Create PR. The review begins by itself in a workspace of its own, and nobody typed a command.
  * 3. The card of the pull request in Cowork says how much was found. Its list shows each finding with its lines, the proposed change and what the owner can do.
- * 4. **Not a problem** closes one of them, here and at GitHub. A commit that repairs the other one turns it into "Solved in …", and the check gets green.
+ * 4. **Fix this** sends an agent to the worst one: a thread in a workspace starts from the branch of the pull request and offers its repair as a pull request into that
+ *    branch, which stays as it is until a person merges.
+ * 5. **Not a problem** closes one of them, here and at GitHub. A commit that repairs the other one turns it into "Solved in …", and the check gets green.
  *
  * With the switch `cloud.auto_review` off, Settings has no column and the card no part of it.
  */
@@ -19,11 +21,14 @@ import { en } from './support/session-checks.ts'
 import { allowFakeGithubFavicon, createReadyWorkspace, deleteWorkspaces, shareModel } from './support/workspace.ts'
 
 const FLAG = 'cloud.auto_review'
+/** **Fix this** is a thread from outside, behind the switch of those. */
+const OUTSIDE = 'cloud.start_outside'
 const PATH = 'src/greet.ts'
 const BEFORE = 'return `Hello, ${name}!`'
 const BROKEN = 'return `Hello, ${name.trim()}!`'
 const REPAIRED = "return `Hello, ${name?.trim() || 'world'}!`"
 const TITLE = 'Greet without spaces'
+const FIX_TITLE = 'Greet the world when a name is missing'
 
 const gitPage = (org: TestOrg) => `/o/${org.slug}/settings/git`
 const reviewSwitch = (page: Page, repo: string) => page.getByRole('switch', { name: en('web.settings.git.review.switchOf', { name: repo }) })
@@ -40,6 +45,18 @@ function model() {
     if (results === 1) return { toolCalls: [{ name: bash, arguments: { command: `git add -A && git commit -m "${TITLE}" && ${SHOW_BRANCH}` } }] }
     if (results === 2) return { toolCalls: [{ name: bash, arguments: { command: landingPush(body) } }] }
     if (results === 3) return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'Names lose the spaces around them.', did: `Changed ${PATH}.` } }] }
+    return { content: 'Reported.' }
+  }
+  /** The agent that repairs a finding: it starts from the branch of the reviewed pull request, which its task names. */
+  const repair = (body: { messages?: Array<{ role?: string }> }, base: string, report: string): FakeTurn => {
+    const [edit, bash] = [offeredToolName(body, /(^|_)edit$/)!, offeredToolName(body, /(^|_)bash$/)!]
+    const results = (body.messages ?? []).filter((m) => m?.role === 'tool').length
+    if (results === 0) asked.push('repair')
+    if (results === 0) return { toolCalls: [{ name: edit, arguments: { path: PATH, edits: [{ oldText: BROKEN, newText: REPAIRED }] } }] }
+    if (results === 1) return { toolCalls: [{ name: bash, arguments: { command: `git add -A && git commit -m "${FIX_TITLE}" && ${SHOW_BRANCH}` } }] }
+    if (results === 2) return { toolCalls: [{ name: bash, arguments: { command: landingPush(body) } }] }
+    if (results === 3) return { toolCalls: [{ name: bash, arguments: { command: `gh pr create --base ${base} --head "$(${SHOW_BRANCH})" --title "${FIX_TITLE}" --body "Repairs what the review found."` } }] }
+    if (results === 4) return { toolCalls: [{ name: report, arguments: { outcome: 'finished', summary: 'A missing name greets the world.', did: `Changed ${PATH}.` } }] }
     return { content: 'Reported.' }
   }
   const respond = (body: unknown): FakeTurn | undefined => {
@@ -70,6 +87,8 @@ function model() {
     }
     const startThread = offeredToolName(body, /start_thread$/)
     const report = offeredToolName(body, /report_to_project$/)
+    const base = /starting from the branch `([^`]+)`[\s\S]*Repair what the automatic review found/.exec(JSON.stringify(body))?.[1]
+    if (report && base) return repair(body as { messages?: Array<{ role?: string }> }, base, report)
     if (report) return thread(body as { messages?: Array<{ role?: string }> }, report)
     if (startThread) {
       if (started || lastMessageRole(body) !== 'user' || !personSaid(body).includes(TITLE)) return { content: 'NO_REPLY' }
@@ -121,7 +140,7 @@ test.describe('the automatic review', () => {
 
   test('@slow a pull request of a thread is reviewed by itself, and its card shows what was found, what is no problem and what a commit solved', async ({ page, org, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {
     test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
-    test.setTimeout(600_000)
+    test.setTimeout(900_000)
     allowFakeGithubFavicon(consoleGuard)
     requestGuard.allow('https://host.docker.internal:4112')
     const agents = model()
@@ -170,6 +189,22 @@ test.describe('the automatic review', () => {
       await expect(part.locator('[data-finding-give]')).toHaveCount(0)
       await expectNoSeriousViolations(page)
 
+      // with them, an agent repairs the worst one in a workspace, and offers the repair to the people of the pull request
+      const branch = (await fakeGithub.pullRequests(repo)).find((p) => p.number === number)!.head
+      await setFlag(OUTSIDE, '--enabled', 'true', '--allow-org', org.slug)
+      await page.reload()
+      await part.locator('[data-review-show]').click()
+      await worst.locator('[data-finding-give]').click()
+      const fix = worst.locator('[data-finding-fix]')
+      await expect(fix).toHaveAttribute('data-finding-fix', 'finished', { timeout: 240_000 })
+      expect(agents.asked.filter((a) => a === 'repair')).toHaveLength(1)
+      const offered = (await fakeGithub.pullRequests(repo)).filter((p) => p.title === FIX_TITLE)
+      expect(offered.map((p) => [p.base.ref, p.state])).toEqual([[branch.ref, 'open']])
+      await expect(fix.getByRole('link').first()).toHaveAttribute('href', new RegExp(`/${repo}/pull/${offered[0]!.number}$`))
+      // nobody but a person merges: the branch of the pull request is as it was, and its finding stays open
+      expect((await fakeGithub.pullRequests(repo)).find((p) => p.number === number)!.head.sha).toBe(branch.sha)
+      await expect(worst).toHaveAttribute('data-finding-status', 'open')
+
       await note.locator('[data-finding-close]').click()
       await expect(note).toHaveAttribute('data-finding-status', 'closed')
       await expect(note).toBeFocused()
@@ -180,8 +215,7 @@ test.describe('the automatic review', () => {
       await expect(worst).toContainText(/Solved in [0-9a-f]{7}/)
       await expect(part).toContainText(en('cloud.review.nothing'))
       await expect(note).toHaveAttribute('data-finding-status', 'closed')
-      const branch = (await fakeGithub.pullRequests(repo)).find((p) => p.number === number)!.head.ref
-      await expect.poll(async () => (await fakeGithub.checkRuns(repo, branch)).filter((c) => c.name === 'Nexgile review').map((c) => c.conclusion)).toEqual(['success'])
+      await expect.poll(async () => (await fakeGithub.checkRuns(repo, branch.ref)).filter((c) => c.name === 'Nexgile review').map((c) => c.conclusion)).toEqual(['success'])
 
       // the switch of the product goes off: the card is as it was before
       await setFlag(FLAG, '--remove-allow-org', org.slug)
@@ -190,6 +224,7 @@ test.describe('the automatic review', () => {
       await expect(part).toHaveCount(0)
     } finally {
       await setFlag(FLAG, '--remove-allow-org', org.slug)
+      await setFlag(OUTSIDE, '--remove-allow-org', org.slug)
       await deleteWorkspaces(org)
     }
   })
