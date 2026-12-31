@@ -1368,6 +1368,8 @@ describe('browser build', () => {
       './connect-snippets': './src/connect-snippets.ts',
       // DOR-3: the tools for threads of Cowork, which only the server reads
       './cowork-mcp-tools': './src/cowork-mcp-tools.ts',
+      // what the cloud refuses, for programs that load the client only when they ask the cloud (CLI-1): it needs zod only
+      './errors': './src/errors.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',
       // a newer cloud's answers, read by the web app and the desktop app: it needs zod's types only
