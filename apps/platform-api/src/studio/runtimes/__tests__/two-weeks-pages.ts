@@ -144,7 +144,11 @@ export async function walk(steps: readonly Step[]): Promise<string[]> {
       const wider = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth')
       if (wider > 0) say(`it is ${wider} pixels wider than the window`)
       for (const one of await accessibility(page, axe)) say(one)
-      if (process.env.TWO_WEEKS_PICTURES) await page.screenshot({ path: join(process.env.TWO_WEEKS_PICTURES, `${step.name}.${window}.png`.replaceAll(/[^\w.]+/g, '-')), fullPage: true })
+      if (!process.env.TWO_WEEKS_PICTURES) continue
+      // the picture, and in words what a screen reader finds there, in its order
+      const file = join(process.env.TWO_WEEKS_PICTURES, `${step.name}.${window}`.replaceAll(/[^\w.]+/g, '-'))
+      await page.screenshot({ path: `${file}.png`, fullPage: true })
+      await Bun.write(`${file}.txt`, await page.locator('main').first().ariaSnapshot())
     }
     await context.close()
   }
