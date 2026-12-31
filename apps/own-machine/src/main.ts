@@ -358,7 +358,7 @@ export async function main(args: readonly string[]): Promise<number> {
     }
   } catch (err) {
     if (args.includes('run') || args.includes('work')) consoleLog.warn('program.cannot_work', errorWords(err))
-    else if (err instanceof Refused) bad(err.code === 'validation_failed' ? `${err.message} Make a new one on the page "Your own machines".` : err.message)
+    else if (err instanceof Refused) bad(err.field === 'key' ? `${err.message} Make a new one on the page "Your own machines".` : err.message)
     else if (err instanceof Problem || err instanceof NoWay) bad(err.message)
     else bad(err instanceof Error ? `${err.name}: ${err.message.split('\n')[0]}` : 'It failed.')
     return err instanceof Problem ? HOPELESS : 1

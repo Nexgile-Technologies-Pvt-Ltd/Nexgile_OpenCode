@@ -43,6 +43,11 @@ export const WORKSPACE_PREFIX = 'breakout-'
 /** The switch of the machines of threads (MCH-1), and the threads of the target that get one: a runner's ids of threads, made up. */
 export const THREADS_FLAG = 'cloud.thread_machines'
 export const STACK_THREADS = ['thr_breakout_1', 'thr_breakout_2'] as const
+/**
+ * MCH-9: `BREAKOUT_STACK_RUNS_ON=own_machines` makes the two workspaces on a machine that acme-dev connected (this computer, docs/cloud/own-machines.md). No
+ * thread has a machine of its own there, and the switch of those stays as it is.
+ */
+const ON_OWN_MACHINES = process.env.BREAKOUT_STACK_RUNS_ON === 'own_machines'
 /** The label the Docker provider and RUN-09's gateway put on a workspace's containers (PLT-07). */
 export const WORKSPACE_LABEL = 'nexgile.workspace'
 
@@ -231,7 +236,7 @@ async function prepare(args: string[]): Promise<void> {
   const suffix = Math.random().toString(16).slice(2, 8)
   for (const [role, resourceClass] of [['target', 'medium'], ['neighbour', 'small']] as const) {
     const name = `${WORKSPACE_PREFIX}${role}-${suffix}`
-    const created = await call(target, owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [repository.id], resourceClass })
+    const created = await call(target, owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [repository.id], resourceClass, ...(ON_OWN_MACHINES ? { runsOn: 'own_machines' } : {}) })
     if (created.status !== 201) fail(`creating ${name} answered ${created.status}: ${created.text.slice(0, 300)}`)
     state.workspaces.push({ id: (created.json as { workspace: { id: string } }).workspace.id, name, role })
     saveState(dir, state)
@@ -241,13 +246,18 @@ async function prepare(args: string[]): Promise<void> {
   const gateway = `nexgile-egress-${targetWs.id}`
   const left = networksOf(gateway)
   if (!left.includes(network)) {
-    fail(`the target's egress gateway joined ${left.join(', ') || 'no network'}, not ${network}: start the stack with RUNNER_DOCKER_NETWORK=${network} (NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=${network} bun run cloud:dev)`)
+    const how = ON_OWN_MACHINES
+      ? `run.sh makes the network of a machine, so it must not be there before: BREAKOUT_STACK_NETWORK=nexgile-machine`
+      : `start the stack with RUNNER_DOCKER_NETWORK=${network} (NEXGILE_DEV_RUNNERS=provider RUNNER_DOCKER_NETWORK=${network} bun run cloud:dev)`
+    fail(`the target's egress gateway joined ${left.join(', ') || 'no network'}, not ${network}: ${how}`)
   }
   try {
-    setThreadsFlag('--enabled', 'true', '--allow-org', STACK_ORG)
-    state.isFlagSet = true
-    saveState(dir, state)
-    await startThreads(target, owner, state, dir)
+    if (!ON_OWN_MACHINES) {
+      setThreadsFlag('--enabled', 'true', '--allow-org', STACK_ORG)
+      state.isFlagSet = true
+      saveState(dir, state)
+      await startThreads(target, owner, state, dir)
+    }
   } catch (error) {
     fail((error as Error).message)
   }
@@ -261,7 +271,7 @@ async function prepare(args: string[]): Promise<void> {
     BREAKOUT_STACK_COOKIE_FILE: join(dir, 'cookie'),
     BREAKOUT_STACK_RUNNER_START: runner,
   }))
-  console.log(`stack: ${targetWs.name} (${targetWs.id}) and ${neighbour.name} (${neighbour.id}) run, and threads of the first on machines of their own; the model is ${modelId}`)
+  console.log(`stack: ${targetWs.name} (${targetWs.id}) and ${neighbour.name} (${neighbour.id}) run${ON_OWN_MACHINES ? ' on a machine of the organisation' : ', and threads of the first on machines of their own'}; the model is ${modelId}`)
 }
 
 async function cleanup(args: string[]): Promise<void> {

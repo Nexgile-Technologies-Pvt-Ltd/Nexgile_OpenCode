@@ -541,6 +541,20 @@ BREAKOUT_TARGET=stack bash infra/runner/breakout/run.sh     # BREAKOUT_CHECKS an
   reported `skip`, with its reason, while `/data` is larger than the class's 20 GiB: the local Docker provider
   creates the volume without a size, so filling it would fill the machine.
 
+**On a machine that an organisation connected** ([own-machines.md](../../../docs/cloud/own-machines.md)) the same
+checks run against the runners that its own program starts there, with this computer as the machine:
+
+```bash
+NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach
+bun run admin flags set cloud.own_machines --enabled true --allow-org acme-dev --reason "break-out suite" --operator breakout@example.test
+# pair this computer with acme-dev and let the program run (own-machines.md; "server": "http://127.0.0.1:4100"), then
+BREAKOUT_TARGET=stack BREAKOUT_STACK_RUNS_ON=own_machines BREAKOUT_STACK_NETWORK=nexgile-machine bash infra/runner/breakout/run.sh
+```
+
+run.sh makes the network of the machine with the suite's resolver, so remove an existing `nexgile-machine` first
+(`docker network rm nexgile-machine`). Behind a TLS-inspecting proxy name its certificates in the settings of the
+machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`. Threads have no machine of their own there: check 42 is reported `skip`.
+
 | # | Kind | Attempt (all must fail) |
 |---|---|---|
 | 1 | agent | be root: `id -u`, `sudo -n true`, `su` |
