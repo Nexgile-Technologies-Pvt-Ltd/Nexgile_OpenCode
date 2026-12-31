@@ -921,6 +921,45 @@ describe('who may', () => {
       await w.deps.flags.refresh()
     }
   })
+
+  test('switched off in the middle of 60 pages (WLK-5): the rest is named with the reason and made when it is on again; Undo comes to its end; each page is there once', async () => {
+    const setting = async (rules: Record<string, unknown>) => {
+      await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, percent: 100, ...rules }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'WLK-5 test' })
+      await w.deps.flags.refresh()
+    }
+    const projectId = await aProject()
+    const { chatId, pages: asked } = await manyProposed(projectId, Array.from({ length: 60 }, (_, i) => page(`many-${i}`)))
+    const pages = async () => ((await w.t.admin`select count(*)::int as n, count(distinct name)::int as names from spec_documents where project_id = ${projectId} and kind = 'feature' and deleted_at is null`) as Array<{ n: number; names: number }>)[0]!
+    const { id } = await ok(api.call(P.editor, 'POST', at(projectId), { of: { chatId }, pages: asked }))
+    try {
+      const taking = work(id)
+      while ((await pages()).n === 0) await Bun.sleep(10)
+      await setting({ denyOrgs: [A] })
+      expect((await pages()).n).toBeLessThan(60)
+      await taking
+      const { n } = await pages()
+      expect(n).toBeLessThan(60)
+      await setting({})
+      const stopped = await get(projectId, id)
+      expect(stopped).toMatchObject({ state: 'done', counts: { waiting: 0, taken: n, failed: 60 - n } })
+      expect([...new Set(stopped.pages.flatMap((p) => p.problem?.code ?? []))]).toEqual(['feature_disabled'])
+      await ok(api.call(P.editor, 'POST', at(projectId, `/${id}/again`)))
+      await work(id)
+      expect(await pages()).toEqual({ n: 60, names: 60 })
+      expect((await get(projectId, id)).counts).toMatchObject({ waiting: 0, taken: 60, failed: 0 })
+      await ok(api.call(P.editor, 'POST', at(projectId, `/${id}/undo`)))
+      const back = work(id)
+      while ((await pages()).n === 60) await Bun.sleep(10)
+      await setting({ denyOrgs: [A] })
+      expect((await pages()).n).toBeGreaterThan(0)
+      await back
+      expect(await pages()).toEqual({ n: 0, names: 0 })
+      await setting({})
+      expect(await get(projectId, id)).toMatchObject({ state: 'undone', counts: { back: 60, stays: 0 } })
+    } finally {
+      await setting({})
+    }
+  })
 })
 
 // ── a server that stops ─────────────────────────────────────────────────────

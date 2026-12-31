@@ -2478,22 +2478,23 @@ describe('Triage feedback (FB-3)', () => {
 
   test("FDB-1: its runs are chats on the quick model of the project's connection; on a connection without one they stay on the default", async () => {
     const { p, a } = await triaging()
-    const modelOf = async (chatId: string) => ((await w.t.admin`select model_connection as connection, model_id as model from spec_agent_chats where id = ${chatId}`) as Array<{ connection: string | null; model: string | null }>)[0]!
+    const modelOf = async (chatId: string) => ((await w.t.admin`select model_connection as connection, model_id as model, model_word as word from spec_agent_chats where id = ${chatId}`) as Array<{ connection: string | null; model: string | null; word: string | null }>)[0]!
     const next = async () => {
       await feedbackItem(p.id, 'Stuck on the payment step', STUCK)
       await deliver()
       return started((await runsOf(a.id)).at(-1)!.id)
     }
     const plain = await next()
-    // the default is named in the answer's request where a word stands for a model (TIM-2), and left to the runtime elsewhere
-    expect([await modelOf(plain.chatId), plain.turn.req.model ?? 'deepseek-chat']).toEqual([{ connection: null, model: null }, 'deepseek-chat'])
+    // the chat keeps the word (TIM-2), so that a new model behind it comes by itself; the request names what it stands for now
+    const byWord = { connection: null, model: null, word: 'quick' }
+    expect([await modelOf(plain.chatId), plain.turn.req.model]).toEqual([byWord, 'deepseek-chat'])
     await shareAiConnection(w.app(), P.owner, A, { slug: 'fdb-quick', asDefault: false })
     await w.t.admin`update org_ai_connections set models = ${{ m: ['big-model', 'big-model-mini'] }}::jsonb -> 'm', default_model = 'big-model' where org_id = ${A} and slug = 'fdb-quick'`
     const [before] = (await w.t.admin`select slug from org_ai_connections c where org_id = ${A} and slug = (select default_connection_slug from org_ai_policies where org_id = ${A})`) as Array<{ slug: string }>
     await setDefaultAiConnection(w.app(), P.owner, A, 'fdb-quick')
     try {
       const run = await next()
-      expect(await modelOf(run.chatId)).toEqual({ connection: 'fdb-quick', model: 'big-model-mini' })
+      expect(await modelOf(run.chatId)).toEqual(byWord)
       expect([run.turn.req.model, run.turn.req.llmConnection]).toEqual(['big-model-mini', expect.stringMatching(/fdb-quick$/)])
     } finally {
       await setDefaultAiConnection(w.app(), P.owner, A, before!.slug)
