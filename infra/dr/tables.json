@@ -2302,6 +2302,18 @@
   "cowork_tasks": {
     "optional": true
   },
+  "data_connection_people": {
+    "optional": true
+  },
+  "data_connections": {
+    "optional": true
+  },
+  "data_questions": {
+    "optional": true
+  },
+  "data_tables": {
+    "optional": true
+  },
   "environments": {
     "optional": true
   },

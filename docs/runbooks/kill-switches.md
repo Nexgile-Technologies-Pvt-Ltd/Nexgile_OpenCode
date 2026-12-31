@@ -3386,6 +3386,19 @@ where `cloud.ai` is.
 - **What keeps working**: everything else. A question that is with a model at that moment is still answered and saved; the run then stands still and goes on
   when the switch is on again. Pushes meanwhile are not noted: the next one brings the pages up to date, or **Write it again**. The pages stay.
 
+### cloud.data_agent
+
+Off by default until the owner turns it on (`set cloud.data_agent --enabled true`, or `--allow-org <slug>` for some organisations).
+
+- **When**: the [databases that a chat can ask](../cloud/data-connections.md) give what nobody may see, their questions cost a customer more than the limits
+  say, or their jobs (`data.check`, `data.due`) make the database slow.
+- **Command and back on**: `set cloud.data_agent --enabled false`, or `set cloud.data_agent --deny-org <slug>` for one organisation, then
+  `set cloud.data_agent --enabled true`. It counts at the next flag read (10 seconds). To stop one connection only, pause it under Settings, Data.
+- **What people see**: Data is not in Settings, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`, and a chat is not
+  offered the tools that ask a database.
+- **What keeps working**: everything else. A question that runs at that moment ends by itself, within a minute and a half. Connections, their secrets and their
+  record stay, and nothing is checked until the switch is on again.
+
 ### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
 
 Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no

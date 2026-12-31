@@ -57,6 +57,7 @@ import { OWN_ROLE_ROUTES } from './schemas/own-roles.ts'
 import { NETWORK_ROUTES } from './schemas/private-network.ts'
 import { PERSON_SOURCE_ROUTES } from './schemas/person-sources.ts'
 import { RELAY_ROUTES } from './schemas/relay.ts'
+import { DATA_CONNECTION_ROUTES } from './schemas/data-connections.ts'
 import { REPOSITORY_WIKI_ROUTES } from './schemas/repository-wiki.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { REVIEW_ROUTES } from './schemas/reviews.ts'
@@ -260,6 +261,7 @@ export const ROUTES = {
   ...REPOSITORY_ROUTES,
   ...REVIEW_ROUTES,
   ...REPOSITORY_WIKI_ROUTES,
+  ...DATA_CONNECTION_ROUTES,
   ...WORKSPACE_ROUTES,
   ...WORKSPACE_LINE_ROUTES,
   ...TASK_START_ROUTES,

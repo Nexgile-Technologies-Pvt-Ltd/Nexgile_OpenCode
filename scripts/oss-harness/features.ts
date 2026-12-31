@@ -38,10 +38,10 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Connecting code: Git hosts, uploads, templates, specs in a repository',
     pages: [
       'cloud/connect-a-repository', 'cloud/github-app', 'cloud/git-hosts', 'cloud/azure-devops', 'cloud/bitbucket', 'cloud/bitbucket-server', 'cloud/gitlab', 'cloud/git-server',
-      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'specs/repository', 'specs/repository-templates',
+      'cloud/git-relay', 'cloud/code-upload', 'cloud/repository-wiki', 'cloud/data-connections', 'specs/repository', 'specs/repository-templates',
     ],
     routes: [
-      'git', 'repositories', 'wiki', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
+      'git', 'repositories', 'wiki', 'data', 'webhooks', 'relay', 'specs.repositories', 'specs.codeRepositories', 'specs.codeUploads', 'specs.repositoryTemplates',
       'specs.repositoryCreations', 'specs.repoStatus', 'specs.imports', 'specs.exports', 'specs.archives', 'specs.downloads',
     ],
     channels: ['git', 'sourceControl'],

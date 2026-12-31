@@ -54,6 +54,8 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `automations.pause` | Pause automations | Stop all automations of the organisation, and let them go on |  | admin |
 | `knowledge.connect` | Connect document systems | Connect the places where documents are kept, and pause or remove them |  | admin |
 | `knowledge.erase` | Erase knowledge for good | Delete a document with every copy of it |  | admin |
+| `data.ask` | Ask databases | Ask the databases of the organisation that are open for one, in a chat |  | admin, editor |
+| `data.manage` | Connect databases | Connect databases and warehouses, and say what of them may be seen, by whom and how much | `data.ask` | admin |
 | `skills.publish` | Publish skills | Put a skill or a new version into the library |  | admin, editor |
 | `skills.review` | Review skills | Approve or refuse skills, and change the rules of the library |  | admin |
 | `studio.build` | Build in Studio | Make projects, agents and tests in Studio, and share them |  | admin, editor |

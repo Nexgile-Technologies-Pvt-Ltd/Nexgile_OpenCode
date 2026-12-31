@@ -36,6 +36,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'billing.webhook',
       'company.lookup',
       'connection_tries',
+      'data.due',
       'db.server_stats',
       'drift.differences',
       'email.send',

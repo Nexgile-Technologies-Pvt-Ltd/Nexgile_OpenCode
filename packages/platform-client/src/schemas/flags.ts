@@ -56,6 +56,8 @@ export const FLAG_KEYS = [
   'cloud.private_network',
   // WIS-3: a wiki for each repository that keeps itself up to date
   'cloud.repository_wiki',
+  // WIS-4: databases and warehouses that a chat can ask
+  'cloud.data_agent',
   'cloud.thread_machines',
   'specs.enabled',
   'specs.coediting',

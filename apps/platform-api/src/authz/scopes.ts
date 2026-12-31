@@ -69,6 +69,8 @@ export const SCOPES = {
   'machines:write': ['machine.read', 'machine.manage'],
   // WIS-3: the wikis of repositories; whoever may see a repository may read its wiki (wiki/access.ts)
   'wiki:read': ['repo.list'],
+  // WIS-4: the databases that a chat can ask, what is in them, and the record of the questions; only those that are open for the person of the token
+  'data:read': ['data.ask'],
   // CTL-3: the organisation's own roles, and who has them
   'roles:write': ['role.manage'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>

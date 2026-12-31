@@ -51,9 +51,11 @@ export const RIGHTS = {
   'specs.projects.create': { group: 'specs', actions: ['specs.project.create'], takes: ['specs.work'] },
   'specs.manage': { group: 'specs', actions: ['specs.manage'], takes: ['specs.work'] },
   'automations.pause': { group: 'specs', actions: ['automations.pause'] },
-  // knowledge and skills
+  // knowledge, data and skills
   'knowledge.connect': { group: 'knowledge', actions: ['knowledge.connect'] },
   'knowledge.erase': { group: 'knowledge', actions: ['knowledge.erase'] },
+  'data.ask': { group: 'knowledge', actions: ['data.ask'] },
+  'data.manage': { group: 'knowledge', actions: ['data.manage'], takes: ['data.ask'] },
   'skills.publish': { group: 'knowledge', actions: ['skills.publish'] },
   'skills.review': { group: 'knowledge', actions: ['skills.review'] },
   // Studio

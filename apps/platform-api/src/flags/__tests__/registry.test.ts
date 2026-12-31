@@ -58,6 +58,8 @@ describe('the registry', () => {
       ['cloud.push', false, '2027-06-28'],
       // EVR-6: a hint for a first message that leaves out something important
       ['cloud.prompt_hints', false, '2027-06-28'],
+      // WIS-4: databases that a chat can ask, off until the owner turns it on
+      ['cloud.data_agent', false, '2027-06-28'],
       // WIS-3: the wiki of a repository, off until the owner turns it on
       ['cloud.repository_wiki', false, '2027-06-27'],
       // MCH-1: threads on machines of their own, off until the owner turns it on
@@ -941,6 +943,20 @@ describe('the registry', () => {
       'codeSearches.settings',
       'codeSearches.start',
       'codeSearches.stop',
+      // WIS-4: databases that a chat can ask
+      'data.ask',
+      'data.check',
+      'data.create',
+      'data.delete',
+      'data.estimate',
+      'data.get',
+      'data.list',
+      'data.question',
+      'data.questions',
+      'data.table',
+      'data.tables',
+      'data.update',
+      'data.workspaceQuestions',
       'environments.build',
       'environments.builds.get',
       'environments.builds.list',

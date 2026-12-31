@@ -493,6 +493,19 @@ export const FLAGS = [
     enforcedIn: 'the web app alone (apps/web/src/host/feature-flags.ts for a chat in a workspace, WebPromptHint and DirectChat for the boxes outside of one): there is no route behind it',
   },
   {
+    key: 'cloud.data_agent',
+    description:
+      'Databases and warehouses of the organisation that a chat can ask (WIS-4): Snowflake, BigQuery, Databricks, Amazon Redshift, PostgreSQL and SQL Server under Settings, Data. The platform asks them, reading only, with limits, hidden columns and a record of every question; a workspace gets rows and never the password. Off: nothing can be connected, asked or read there, a chat has no tools for it, and no database is called; the connections stay.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    needsAi: true,
+    created: '2026-12-31',
+    expires: '2027-06-28',
+    gates: { routes: ['data.list', 'data.create', 'data.get', 'data.update', 'data.delete', 'data.check', 'data.tables', 'data.table', 'data.ask', 'data.estimate', 'data.questions', 'data.question', 'data.workspaceQuestions'] },
+    enforcedIn: 'the route gates above, data-connections/runner-routes.ts (a chat is told of none and can ask none) and data-connections/jobs.ts (nothing is checked or read)',
+  },
+  {
     key: 'cloud.repository_wiki',
     description:
       'A wiki for each repository, written by the agent, that keeps itself up to date (WIS-3): pages that say what the code is, how its parts work together, how to start and test it and where to begin, with the lines behind each sentence; after a push the pages whose lines changed are written again. Off: no page can be read or written, no thread or program is given one, and nothing is asked of a model; the pages stay.',

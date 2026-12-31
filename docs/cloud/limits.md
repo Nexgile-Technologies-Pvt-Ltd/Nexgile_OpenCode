@@ -72,6 +72,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `codeSearches.settings` (PUT /api/v1/orgs/:orgId/code-searches/repositories/:repositoryId/:search) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.start` (POST /api/v1/orgs/:orgId/code-searches) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
 | `codeSearches.stop` (POST /api/v1/orgs/:orgId/code-searches/:searchId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-2 |
+| `data.ask` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.check` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.create` (POST /api/v1/orgs/:orgId/data-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.delete` (DELETE /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.estimate` (POST /api/v1/orgs/:orgId/data-connections/:connectionId/estimates) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.get` (GET /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.list` (GET /api/v1/orgs/:orgId/data-connections) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.question` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions/:questionId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.questions` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.table` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/table) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.tables` (GET /api/v1/orgs/:orgId/data-connections/:connectionId/tables) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.update` (PATCH /api/v1/orgs/:orgId/data-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
+| `data.workspaceQuestions` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/data-questions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | WIS-4 |
 | `environments.build` (POST /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.builds.get` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds/:number) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
 | `environments.builds.list` (GET /api/v1/orgs/:orgId/environments/:environmentId/builds) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-3 |
@@ -3769,6 +3782,26 @@ WIS-3 ([repository-wiki.md](repository-wiki.md)): the pages that the agent write
 | The size of `.nexgile/wiki.yaml` | file | 64 KiB | — | it is not read, and the page says so | WIS-3 |
 | The text of a page that a person changes | page | 60,000 characters and 60 headings | — | 400 `validation_failed` | WIS-3 |
 | Folders and patterns to leave out | repository | 50 | — | 400 `validation_failed` | WIS-3 |
+
+## Databases that a chat can ask
+
+WIS-4 ([data-connections.md](data-connections.md)): an Owner or Admin sets the limits of each connection between the smallest and the largest one here.
+
+| What | Per | Limit | Window | Over it | Owner |
+|---|---|---|---|---|---|
+| Connections | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `data_connections`) | WIS-4 |
+| What one question may read, by the estimate of the database | connection | 10 GB; 1 MB to 100 TB can be set | — | the question is not asked, and stands in the record with `bytes` | WIS-4 |
+| What one person may read | connection and person | 20 GB; 1 MB to 100 TB can be set | 1 day (UTC) | the question is not asked, and stands in the record with `day` | WIS-4 |
+| How long the database works on one question | connection | 60 s; 5 to 60 s can be set | — | the database stops it, and the record says `time` | WIS-4 |
+| How long a question waits for a database that has to wake up, on top of that | question | 1 min | — | the same | WIS-4 |
+| Rows of an answer | connection | 1,000; 1 to 10,000 can be set | — | the first ones are given, and it is said that there are more | WIS-4 |
+| Questions at the same time | connection and person | 3 | — | the question is not asked, and stands in the record with `too_many_at_once` | WIS-4 |
+| Questions at the same time | connection and instance | 6 | — | the others wait up to 20 s | WIS-4 |
+| The length of a statement | question | 50,000 characters | — | 400 `validation_failed` | WIS-4 |
+| Tables and views that are read of a database | connection | 10,000 | — | the others cannot be asked, and the page says so | WIS-4 |
+| Rules for hidden columns | connection | 500 | — | 400 `validation_failed` | WIS-4 |
+| Schemas and single tables that may be seen | connection | 500 and 2,000 | — | 400 `validation_failed` | WIS-4 |
+| How long the record of the questions is kept | question | 180 days | — | it is deleted | WIS-4 |
 
 ## Studio
 

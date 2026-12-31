@@ -338,6 +338,9 @@ import { registerLookAround } from './studio/improve/looking.ts'
 import { improveEnv } from './studio/improve/routes.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioSkillSourceJobs } from './studio/skills/from/jobs.ts'
+import { dataEnv } from './data-connections/env.ts'
+import { registerDataJobs } from './data-connections/jobs.ts'
+import { registerDataExportParts } from './data-connections/privacy.ts'
 import { WIKI_FLAG, wikiEnv } from './wiki/env.ts'
 import { registerWikiJobs } from './wiki/jobs.ts'
 import { registerWikiExportParts } from './wiki/privacy.ts'
@@ -1349,6 +1352,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // LIB-1: the agents of other platforms are asked for their cards
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
+    // WIS-4: the databases that a chat can ask: their checks, and what is over
+    registerDataJobs(registry, () => dataEnv(deps))
     // WIS-3: the wikis of repositories: a run, a few minutes at a time, and every half a minute what is due
     registerWikiJobs(registry, () => ({ ...wikiEnv(deps), audit: deps.auditSink }))
     const removeWikiGit = registerWikiGit({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(WIKI_FLAG, { orgId }) })
@@ -1447,6 +1452,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEnvironmentsPrivacy(deps.git, () => environments)
     // WIS-3: the wikis of repositories, and the parts of pages that a person wrote
     registerWikiExportParts(deps.git)
+    // WIS-4: the databases that a chat can ask, and what a person asked them
+    registerDataExportParts()
     // SCP-6, QAL-4: what the person answered to questions, and what they said while a project was planned
     registerQuestionAnswersExportPart()
     registerPlanWordsExportPart()

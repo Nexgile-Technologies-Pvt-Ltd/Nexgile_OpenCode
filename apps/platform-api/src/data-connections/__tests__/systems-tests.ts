@@ -1,0 +1,124 @@
+/** WIS-4 (#2366): what is asked of every kind of database, over the routes of the platform: the made-up warehouses here (systems.integration.ts), a real SQL Server in sqlserver.container.ts. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { SystemShop } from '../../../../../packages/agent-runtime/src/connectors/sql/__tests__/systems-world.ts'
+import { DATA_FORMS, type DataConnection, type DataConnectionBody, type DataSystem, type DataWay } from '@nexgile/platform-client'
+import { WAYS, WHOLE_ROWS } from '../statement/__tests__/ways.ts'
+import { type DataWorld, dataWorld } from './data-world.ts'
+
+export type AnyShop = Pick<SystemShop, 't' | 'q' | 'types' | 'run' | 'connections' | 'close'> & { grant(table: string): Promise<unknown>; makeSchema(name: string): Promise<unknown> }
+export interface SystemWorld {
+  x: DataWorld
+  shop: AnyShop
+  sales: DataConnection
+  body(over?: Partial<DataConnectionBody>): DataConnectionBody
+}
+
+/** What a page sends for a connection of the library's own tests. */
+export function bodyOf({ settings, password }: { settings: object; password: string }, name: string): DataConnectionBody {
+  const { system, sign_in: said, ...all } = settings as { system: DataSystem; sign_in?: DataWay }
+  const form = DATA_FORMS[system].ways.find(({ way }) => way === said) ?? DATA_FORMS[system].ways[0]!
+  const known = new Set([...DATA_FORMS[system].fields, ...form.fields].map((field) => field.name).concat('tls', 'port'))
+  const first = form.secret[0]!.name
+  const isSeveral = form.way === 'key_pair'
+  return {
+    name, system, way: form.way, settings: Object.fromEntries(Object.entries(all).filter(([key]) => known.has(key))) as DataConnectionBody['settings'],
+    secret: isSeveral && password.startsWith('{') ? (JSON.parse(password) as Record<string, string>) : { [first]: password },
+  }
+}
+
+export function systemTests(title: DataSystem, open: () => Promise<{ shop: AnyShop; close(): Promise<void> }>, more?: (world: () => SystemWorld) => void): void {
+  describe(title, () => {
+    let world: SystemWorld
+    let end: () => Promise<void>
+    /** Names without quotes are written so in the catalogue. */
+    const up = (name: string) => (title === 'snowflake' ? name.toUpperCase() : name)
+    let count = 0
+
+    beforeAll(async () => {
+      const [x, { shop, close }] = await Promise.all([dataWorld(), open()])
+      end = async () => { await x.close(); await shop.close(); await close() }
+      const { t, q, types } = shop
+      await shop.makeSchema(up('sales'))
+      const make = async (name: string, columns: Array<[string, string]>, rows: string[]) => {
+        await shop.run(`create table ${t(up(`sales.${name}`))} (${columns.map(([column, type]) => `${q(up(column))} ${type}`).join(', ')})`)
+        await shop.run(`insert into ${t(up(`sales.${name}`))} (${columns.map(([column]) => q(up(column))).join(', ')}) values ${rows.map((row) => `(${row})`).join(', ')}`)
+        await shop.grant(up(`sales.${name}`))
+      }
+      await make('customers', [['id', types.int], ['name', types.text], ['email', types.text], ['phone', types.text], ['city', types.text]], [1, 2, 3, 4].map((n) => `${n}, 'Customer ${n}', 'hidden-${n}@acme.test', '+49 30 555000${n}', '${n % 2 === 0 ? 'Berlin' : 'Bonn'}'`))
+      await make('orders', [['id', types.int], ['customer_id', types.int], ['total', types.amount]], [1, 2, 3, 4, 5, 6].map((n) => `${n}, ${1 + (n % 4)}, ${n}.50`))
+      await shop.run(`create view ${t(up('sales.contact_list'))} as select ${q(up('id'))}, ${q(up('email'))} as ${q(up('contact'))} from ${t(up('sales.customers'))}`)
+      await shop.grant(up('sales.contact_list'))
+      const body = (over: Partial<DataConnectionBody> = {}) => ({ ...bodyOf(shop.connections.warehouse!, `${title} ${++count}`), ...over })
+      const sales = await x.connected(body(), { seen: { schemas: [up('sales')], tables: [] }, hidden: [{ schema: null, table: null, column: 'email', shown: 'nothing' }, { schema: 'SALES', table: 'Customers', column: 'PHONE', shown: 'last_four' }] })
+      world = { x, shop, sales, body }
+    }, 120_000)
+    afterAll(() => end?.(), 60_000)
+
+    test('is checked: the account can only read, and its tables are there', async () => {
+      const { x, sales } = world
+      expect(sales.proof!.steps.filter(({ state }) => state === 'no')).toEqual([])
+      expect({ state: sales.state, onlyReads: sales.proof!.onlyReads }).toEqual({ state: 'ready', onlyReads: true })
+      expect(sales.account!.length).toBeGreaterThan(2)
+      const { items } = await x.call(x.P.editor, 'GET', `${x.at(sales.id)}/tables`, undefined, 200)
+      expect((items as Array<{ schema: string; name: string; hidden: number }>).map(({ schema, name, hidden }) => `${schema}.${name} ${hidden}`.toLowerCase())).toEqual(['sales.customers 2', 'sales.orders 0'])
+      const { text } = await x.api.call(x.P.admin, 'GET', x.at(sales.id))
+      for (const value of Object.values(world.body().secret)) if (value.length > 8) expect(text).not.toContain(value.slice(0, 40))
+    })
+
+    test('gives rows, with the numbers of the record', async () => {
+      const { x, sales } = world
+      const { answer, ...question } = await x.ask(sales.id, 'select id, total from sales.orders where id <= 2 order by id', x.P.editor, { title: 'Two' })
+      expect(answer?.rows.map((row) => row.map(Number)), question.message ?? '').toEqual([[1, 1.5], [2, 2.5]])
+      expect(answer!.columns.map(({ name }) => name.toLowerCase())).toEqual(['id', 'total'])
+      expect(question).toMatchObject({ state: 'ok', rows: 2, tables: [up('sales.orders')] })
+      expect(question.statedBytes).toBeGreaterThan(0)
+      expect(await x.ask(sales.id, 'select sum(total) as total from orders o join customers c on c.id = o.customer_id where c.city = \'Berlin\'')).toMatchObject({ state: 'ok', rows: 1 })
+    })
+
+    test('shows a hidden column in no way', async () => {
+      const { x, sales } = world
+      const bad: string[] = []
+      const states: Record<string, number> = {}
+      for (const [name, statement] of Object.entries({ ...WAYS, ...WHOLE_ROWS })) {
+        const { state, answer, message, reason } = await x.ask(sales.id, statement, x.P.owner)
+        const text = JSON.stringify([answer, message])
+        if (/hidden-\d|\+49 30|0 5550/.test(text)) bad.push(`${name}: ${text.slice(0, 300)}`)
+        states[state === 'ok' ? 'ok' : `${reason}`] = (states[state === 'ok' ? 'ok' : `${reason}`] ?? 0) + 1
+      }
+      expect(bad).toEqual([])
+      // most say no, and those that leave the column out answer
+      expect(states.ok).toBeGreaterThan(5)
+      expect(states.hidden_column).toBeGreaterThan(12)
+      const { answer } = await x.ask(sales.id, 'select * from customers order by id')
+      expect(answer!.columns.map(({ name }) => name.toLowerCase())).toEqual(['id', 'name', 'phone', 'city'])
+      expect(answer!.rows[0]![2]).toMatch(/0001$/)
+      expect(await x.ask(sales.id, 'select contact from contact_list')).toMatchObject({ state: 'refused', reason: 'look_at_view', answer: null })
+    }, 60_000)
+
+    test('is not asked for more than the limits, and never for a change', async () => {
+      const { x, shop, sales } = world
+      for (const statement of ['delete from orders', 'drop table orders', 'insert into orders (id) values (9)', 'select id from orders; delete from orders', 'update orders set total = 0']) {
+        expect([statement, (await x.ask(sales.id, statement)).state]).toEqual([statement, 'refused'])
+      }
+      expect(Number(Object.values((await shop.run(`select count(*) as n from ${shop.t(up('sales.orders'))}`))[0]!)[0])).toBe(6)
+      await x.change(sales.id, { limits: { ...sales.limits, rows: 2 } })
+      expect((await x.ask(sales.id, 'select id from orders order by id')).answer).toMatchObject({ isCut: true, rows: { length: 2 } })
+      await x.change(sales.id, { limits: sales.limits })
+    })
+
+    test('with a wrong secret says that the account was refused', async () => {
+      const { x, body } = world
+      const given = body()
+      const [name] = Object.keys(given.secret) as [string]
+      // a key has a form, so another one of the same form; anything else is a word
+      if (title === 'snowflake' || title === 'bigquery') return
+      const { connection } = await x.call(x.P.admin, 'POST', x.at(), { ...given, secret: { ...given.secret, [name]: 'not-the-one' } }, 201)
+      await x.work()
+      const { state, proof } = await x.get(connection.id)
+      expect([state, proof!.steps.find((step) => step.state === 'no')?.name]).toEqual(['failing', 'sign_in'])
+      expect(JSON.stringify(proof)).not.toContain('not-the-one')
+    }, 30_000)
+
+    more?.(() => world)
+  })
+}

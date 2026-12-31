@@ -2420,6 +2420,10 @@ The base tables:
   repository is searched for by itself; `code_searches`, one search with its commit, its step, who holds it, its limit and what it cost; and `code_search_parts`, the pieces that
   agents read, with their answers, which go after a month. They go with the repository. `workspaces.kind` may be `search_agent`, by a wider check that is validated
   after it is added. Expand only: new tables.
+- `0674_data_connections.sql` (WIS-4, [databases that a chat can ask](data-connections.md)) adds four tables on the tenant convention: `data_connections`, one row for each
+  database with its account, its secret encrypted with the organisation's key, what of it may be seen and what a question may take; `data_connection_people`, who may ask it
+  where it is not everybody; `data_tables`, the names of its tables, views and columns as they were read last, and no value; and `data_questions`, the record of what was
+  asked, for 180 days and without the rows. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

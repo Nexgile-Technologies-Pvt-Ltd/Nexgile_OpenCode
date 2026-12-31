@@ -62857,6 +62857,7 @@
   "web.apiTokens.revoke.confirm": "Revoke token",
   "web.apiTokens.revoke.title": "Revoke “{{name}}”?",
   "web.apiTokens.scopes.auditRead": "Read and export the audit log.",
+  "web.apiTokens.scopes.dataRead": "Read which databases chats can ask, with the names of their tables and columns, and what the person of this token asked them.",
   "web.apiTokens.scopes.directorySync": "Add, change and switch off the people and groups of your company’s directory, and nothing else. This token is made under Single sign-on.",
   "web.apiTokens.scopes.feedbackWrite": "Send feedback to the Specs feedback inboxes this token can see (for a product's own feedback form or support tool).",
   "web.apiTokens.scopes.knowledgeRead": "Read and search the knowledge files this token can see.",

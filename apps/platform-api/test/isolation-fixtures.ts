@@ -377,6 +377,29 @@ async function aWiki(ctx: TwoOrgContext): Promise<{ repositoryId: string; page: 
     values (${section}, ${ctx.orgA.id}, ${pageId}, 0, ${`Secret part ${n}`}, 'What only A knows.', true, ${ctx.members.A.admin.userId}, ${now})`
   return { repositoryId: repo.repoId, page, section, ids: [repo.repoId, repo.fullName, page, section] }
 }
+/** A database of A that a chat can ask (WIS-4), with a table and a question in its record. Its secret is never opened here: B's calls are refused before. */
+async function aDatabase(ctx: TwoOrgContext) {
+  const [id, question] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const [name, table] = [`secret-sales-${++n}`, `secret_table_${n}`]
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into data_connections (org_id, id, name, system, way, settings, secret_encrypted, secret_set_at, seen, max_seconds, max_rows, max_bytes, person_day_bytes, proof, proven_at, created_by, created_at, updated_at)
+    values (${ctx.orgA.id}, ${id}, ${name}, 'postgresql', 'password', ${`{"host": "secret-${n}.example.com", "database": "sales", "user": "reader"}`}::text::jsonb, ${crypto.getRandomValues(new Uint8Array(48))}, ${now}, ${'{"schemas": ["public"], "tables": []}'}::text::jsonb, 60, 1000, 1000000000, 1000000000,
+      ${`{"at": "${now.toISOString()}", "onlyReads": true, "steps": [], "version": null, "warnings": []}`}::text::jsonb, ${now}, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`insert into data_tables (org_id, connection_id, schema_name, name, kind, columns, state) values (${ctx.orgA.id}, ${id}, 'public', ${table}, 'table', '[]'::jsonb, 'seen')`
+  await ctx.world.t.admin`
+    insert into data_questions (org_id, id, connection_id, connection_name, user_id, title, statement, state, asked_at, seen_at)
+    values (${ctx.orgA.id}, ${question}, ${id}, ${name}, ${ctx.members.A.admin.userId}, ${`Secret question ${n}`}, ${`select 1 from ${table}`}, 'ok', ${now}, ${now})`
+  return { id, question, table, ids: [id, name, question, table] }
+}
+const dataFixture = (input: (database: Awaited<ReturnType<typeof aDatabase>>) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
+  setup: async (ctx) => {
+    const database = await aDatabase(ctx)
+    const { params: more, ...rest } = input(database)
+    const params = { connectionId: database.id, ...more }
+    return { input: { params: { orgId: A(ctx), ...params }, ...rest }, ids: database.ids, mixed: { params: { orgId: B(ctx), ...params }, ...rest } }
+  },
+})
 /** A route of that wiki; asked with B's own organisation the repository is not there. */
 const wikiFixture = (input: (wiki: Awaited<ReturnType<typeof aWiki>>) => { page?: true; query?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture => ({
   setup: async (ctx) => {
@@ -6456,6 +6479,27 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
 
   // WIS-3: the wiki of a repository
+  'data.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aDatabase(ctx)).ids }) },
+  'data.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'B was here', system: 'postgresql', way: 'password', settings: { host: 'db.example.com', database: 'b', user: 'b' }, secret: { password: 'made-up' } } }, ids: [] }) },
+  'data.get': dataFixture(),
+  'data.update': dataFixture(() => ({ body: { expectedVersion: 1, name: 'B was here' } })),
+  'data.delete': dataFixture(),
+  'data.check': dataFixture(),
+  'data.tables': dataFixture(),
+  'data.table': dataFixture(({ table }) => ({ query: { schema: 'public', name: table } })),
+  'data.ask': dataFixture(({ table }) => ({ body: { title: 'What A has', statement: `select * from ${table}` } })),
+  'data.estimate': dataFixture(({ table }) => ({ body: { statement: `select * from ${table}` } })),
+  'data.questions': dataFixture(),
+  // the workspace is A's; the question in it is of a database of A
+  'data.workspaceQuestions': {
+    setup: async (ctx) => {
+      const [database, ws] = [await aDatabase(ctx), await aWorkspace(ctx)]
+      await aAccess(ctx, ws.id, ctx.members.A.viewer.userId, 'viewer')
+      await ctx.world.t.admin`update data_questions set workspace_id = ${ws.id} where id = ${database.question}`
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [...database.ids, ws.id], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'data.question': dataFixture(({ question }) => ({ params: { questionId: question } })),
   'wiki.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aWiki(ctx)).ids }) },
   'wiki.org.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'wiki.org.put': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { expectedVersion: 0, isAutomatic: false, monthlyUsd: 1 } }, ids: [] }) },

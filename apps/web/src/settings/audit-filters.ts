@@ -61,6 +61,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'privacy',
   'specs',
   'wiki',
+  'data',
   'work_item',
   'role',
   'runner',

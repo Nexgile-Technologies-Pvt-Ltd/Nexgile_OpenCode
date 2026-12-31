@@ -39,6 +39,11 @@ import {
   AGENT_CHAT_PROPOSAL_KINDS,
   AGENT_WORK_ENDS,
   AGENT_CHAT_TARGET_TYPES,
+  DATA_LIMITS,
+  DATA_QUESTION_STATES,
+  DATA_REASONS,
+  DATA_SYSTEMS,
+  DATA_WAYS,
   AGENT_LIMIT_NAMES,
   BUDGET_PERIODS,
   BUDGET_SCOPES,
@@ -656,6 +661,9 @@ const AiSlug = z.string().max(40).regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
 export const STUDIO_WRITERS_MAX = 100
 const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_MAX).nullable()
 /** CTL-3: the name of an own role, and rights by their names in packages/platform-client/src/schemas/rights.ts. */
+/** WIS-4: how people call a database that chats can ask, and what of it a person can change. */
+const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
+const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const RoleRights = z.array(z.string().max(100)).max(500)
 const BUDGET_NUMBERS = z.strictObject({ period: z.enum(BUDGET_PERIODS), amount_usd: z.number().min(0).nullable(), warn_percent: z.number().int() })
@@ -7317,6 +7325,37 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ role: RoleName, kind: z.enum(ROLE_HOLDER_KINDS), from: Uuid }),
     description: 'Somebody took a role of the organisation away from a person, a group, a group of the directory or a service token (`from`).',
     sample: { role: 'Reviewer', kind: 'group', from: '01a2273d-97a2-7000-9e62-918f72541c95' },
+  },
+  // WIS-4: the databases that a chat can ask (docs/cloud/data-connections.md). The name that people gave the connection, ids and numbers; never an address, an account, a statement or a value.
+  'data.connection_created': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, system: z.enum(DATA_SYSTEMS), way: z.enum(DATA_WAYS), relay: z.boolean() }),
+    description: 'A person connected a [database that a chat can ask](data-connections.md): which kind, how it signs in, and whether a relay calls it. Never its address, its account or its secret.',
+    sample: { connection: 'sales', system: 'snowflake', way: 'key_pair', relay: false },
+  },
+  'data.connection_updated': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, fields: z.array(z.enum(DATA_FIELDS)).max(DATA_FIELDS.length) }),
+    description: 'A person changed such a connection: which of its parts, for example where it is (`place`), its secret, what may be seen, what is hidden, the limits, or who may ask.',
+    sample: { connection: 'sales', fields: ['hidden', 'people'] },
+  },
+  'data.connection_deleted': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, system: z.enum(DATA_SYSTEMS) }),
+    description: 'A person deleted such a connection, with its secret. The record of its questions stays until its days are over.',
+    sample: { connection: 'sales', system: 'snowflake' },
+  },
+  'data.connection_checked': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, only_reads: z.boolean(), problem: z.string().max(60).nullable() }),
+    description: 'A check of it found something else than the one before (actor `system`): whether its account can only read, and the code of what is wrong.',
+    sample: { connection: 'sales', only_reads: true, problem: null },
+  },
+  'data.asked': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, question: Uuid, state: z.enum(DATA_QUESTION_STATES), reason: z.enum(DATA_REASONS).nullable(), workspace: Uuid.nullable(), rows: z.number().int().min(0).nullable(), bytes: z.number().min(0).nullable() }),
+    description: 'A person asked such a database, in a chat or on a page: what became of it, how many rows it gave and how much it read. The statement is in the record of the connection under the same id, never here; the rows are nowhere.',
+    sample: { connection: 'sales', question: '01a2273d-97a2-7000-9e62-918f72541c96', state: 'ok', reason: null, workspace: '01a2273d-97a2-7000-9e62-918f72541c97', rows: 12, bytes: 81_000_000 },
   },
   // WIS-3: the wiki of a repository (docs/cloud/repository-wiki.md). Ids, addresses of pages, numbers and names of fields; never the text of a page.
   'wiki.write_requested': {

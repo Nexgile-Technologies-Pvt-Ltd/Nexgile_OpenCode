@@ -1647,6 +1647,11 @@ describe('private Git hosts (PLT-06)', () => {
       expect(problems({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: bad }).join('\n')).toContain(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${bad}" is not a CIDR`)
     }
     expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
+    // WIS-4: the same for the databases that a chat can ask
+    expect(loadConfig({}).dataHosts.allowPrivateAddresses).toEqual([])
+    const both = loadConfig({ PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: '10.1.0.0/16, ::1/128' })
+    expect([both.dataHosts.allowPrivateAddresses, both.gitHosts.allowPrivateAddresses, redactedConfig(both).data_allow_private_addresses]).toEqual([['10.1.0.0/16', '::1/128'], [], ['10.1.0.0/16', '::1/128']])
+    expect(problems({ PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: 'db.internal' }).join('\n')).toContain('PLATFORM_ALLOW_PRIVATE_DATA_HOSTS: "db.internal" is not a CIDR')
   })
 
   test('the made-up Azure DevOps (RPO-3), Bitbucket (RPO-4) and open Git hosts (BLD-7) are for development and tests: refused in staging and production, and only an http address', () => {
