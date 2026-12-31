@@ -29,6 +29,7 @@ At most twenty addresses of one workspace work at once. How much one address may
 ### What works as on your own machine
 
 Pages, forms, uploads and downloads of any size, streams, event streams, WebSockets, hot reload, redirects, cookies, a sign-in of the app itself, and service workers.
+A WebSocket over which nothing is said for an hour stays open.
 The app is asked as if it were opened at `http://localhost:<port>`, so its own checks of the host and of the origin pass without a setting. Redirects and headers that
 name `localhost:<port>` become the preview's address. Text inside a page is not changed: an app that writes `http://localhost:5173` into its pages or scripts must use
 an address without a host, such as `/api`, or read the address from the header `X-Nexgile-Preview-Address`.
