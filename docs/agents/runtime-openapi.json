@@ -252863,6 +252863,12 @@
                         "start": {
                           "type": "boolean"
                         },
+                        "startWith": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "talk": {
                           "type": "boolean"
                         },
@@ -252872,6 +252878,7 @@
                       },
                       "required": [
                         "start",
+                        "startWith",
                         "talk",
                         "makeKey"
                       ],

@@ -111,6 +111,18 @@ describe('the agent as a tool', () => {
     await client.close()
   })
 
+  test('begins one conversation when the same call comes again after a lost answer, with the header Idempotency-Key', async () => {
+    const key = await keyFor('tool')
+    world.script = () => 'Good morning.'
+    const say = async (message: string, name: string): Promise<{ conversation: string; turn: number }> => {
+      const { status, body } = await call(w.program, key, 'POST', `${AREA}/agents/helpdesk/refunds/mcp`, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'refunds', arguments: { message } } }, { accept: 'application/json, text/event-stream', 'idempotency-key': name })
+      expect(status).toBe(200)
+      return (typeof body === 'string' ? JSON.parse(/^data: (\{.*)$/m.exec(body)![1]!) : body).result.structuredContent
+    }
+    const first = await say('Hello again', 'call-1')
+    expect(await say('Hello again', 'call-1')).toEqual(first)
+    expect((await say('Hello again', 'call-2')).conversation).not.toBe(first.conversation)
+  })
   test('goes on in no conversation with another agent, of somebody else, or that is not there', async () => {
     const { client, use } = await toolOf(await keyFor('tool'))
     const tom = new Talker(() => w.program, await addPerson(w.program, 'Tom', { finance: ['employee'] }))

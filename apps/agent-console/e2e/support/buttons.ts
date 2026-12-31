@@ -12,6 +12,7 @@ import { endCheck, endProof, type LastCheck, type LastProof, PROVED, type Proved
 import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
 import { connectGraph, newGraph, READS, typed, typeGraph, worksWell } from './graphs.ts'
+import { own, parcel } from './flows.ts'
 import { type GivenIndex, INDEX_AREA, testedWell, typeIndex, typeProject, type AtGoogle } from './indexes.ts'
 import { settled } from './settled.ts'
 import { madeSite, readSite, SITE_AREA, type SiteOfBase } from './sites.ts'
@@ -904,6 +905,36 @@ async function askedOf(bench: Bench, context: BrowserContext, isOn: boolean) {
     },
   })
   return { ...opened, id, title, caller, asked: (): Promise<any> => opened.get('asked') }
+}
+
+/** The page with ready code (TLK-3) for a workflow of its own, or for the help desk. */
+async function codeOf(bench: Bench, context: BrowserContext, { isAgent = false, way = 'wait', roles = ['operator'], first = false }: { isAgent?: boolean; way?: string; roles?: string[]; /** Somebody has let others ask in this area already. */ first?: boolean }) {
+  const area = isAgent ? 'lexicon' : 'syntax'
+  const name = unique('Send')
+  const flow = isAgent ? null : await own(bench, parcel(), { name })
+  if (isAgent) await bench.tell('helpDesk', { area })
+  const opened = await at(bench, context, area, `${flow ? flow.path : 'agents/helpdesk/refunds'}/code?way=${way}`, roles, {
+    async first(send) {
+      if (!first && !isAgent) return
+      const asked = async (): Promise<any> => (await context.request.get(`${bench.address}/api/v1/areas/${area}/asked`)).json()
+      const { on, version } = await asked()
+      if (!on) await send('POST', 'asked/switch', { on: true, seen: version, reason: 'First' })
+      const agent = isAgent ? (await asked()).offers.find((one: { kind: string; name: string }) => one.kind === 'agent' && one.name === 'refunds') : null
+      if (agent && !agent.on) await send('POST', 'asked/offers', { kind: 'agent', package: 'helpdesk', name: 'refunds', on: true, callers: [], seen: agent.version, reason: 'First' })
+    },
+  })
+  await expect(main(opened.page).getByRole('region', { name: 'The example', exact: true })).toBeVisible()
+  return { ...opened, flow, name }
+}
+/** "Try it here", with words of the person that a run or a conversation is found by. */
+async function tryOf(bench: Bench, context: BrowserContext, isAgent: boolean, way: string): Promise<Opened> {
+  const { page, get, flow } = await codeOf(bench, context, { isAgent, way, roles: isAgent ? ['employee', 'administrator'] : ['operator'] })
+  await main(page).getByRole('button', { name: 'Use your own values' }).click()
+  const written = (): Locator => main(page).getByLabel(isAgent ? 'What is said to the agent' : 'receiver', { exact: true })
+  const words = unique('When do you open, please')
+  await written().fill(words)
+  const count = async (): Promise<number> => (isAgent ? (await get('conversations')).conversations.filter(({ title }: { title: string }) => title.includes(words)).length : (await get(`runs?workflow=${flow!.id}`)).runs.length)
+  return { page, written, words, button: () => main(page).getByRole('button', { name: 'Try it here' }), shows: () => expect(main(page).getByRole('link', { name: isAgent ? 'Open the conversation' : 'Open the run' })).toBeVisible({ timeout: 20_000 }), count }
 }
 
 /** An agent of another platform that takes a key (#2059), with its page open. `isThere`: it is saved already. */
@@ -2663,6 +2694,31 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(turn()).toBeChecked(), count: async () => (await asked()).offers.find(({ name }: { name: string }) => name === id).version }
     },
   },
+  'a workflow that is opened for programs beside its code': {
+    route: 'asked.change',
+    hears: /^“Send-.+” is open for programs now\./,
+    async open(bench, context) {
+      const { page, get, flow } = await codeOf(bench, context, { way: 'a2a', roles: ['administrator'], first: true })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Open it for programs' }), 'Reason, for the record', 'Open it')
+      return { page, ...form, shows: () => expect(main(page).getByRole('button', { name: 'Copy', exact: true })).toBeVisible(), count: async () => ((await get('asked')).offers.find(({ name }: { name: string }) => name === flow!.id).on ? 1 : 0) }
+    },
+  },
+  'a key for an example': {
+    route: 'access_keys.create',
+    hears: /^The key of “|^The key was made, but the answer with it got lost/,
+    async open(bench, context) {
+      const { page, get, name } = await codeOf(bench, context, { roles: ['administrator'] })
+      const card = main(page).getByRole('region', { name: 'Make a key', exact: true })
+      const written = (): Locator => card.getByLabel('How long the key works')
+      await written().selectOption('30')
+      await settled(page)
+      return { page, written, words: '30', button: () => card.getByRole('button', { name: 'Make it' }), shows: says(page, /^The key of “|^The key was made, but the answer with it got lost/), count: async () => (await get('access-keys')).keys.filter((key: { name: string }) => key.name === `${name}: Start and wait`).length }
+    },
+  },
+  'a try of a workflow beside its code': { route: 'runs.start', hears: /^The answer is there\./, isToldBySecond: true, open: (bench, context) => tryOf(bench, context, false, 'wait') },
+  'a try of a workflow as a tool': { route: 'ready_tool.workflow', hears: /^The answer is there\./, isToldBySecond: true, open: (bench, context) => tryOf(bench, context, false, 'mcp') },
+  'a try of an agent beside its code': { route: 'conversations.begin', hears: /^The answer is there\./, isToldBySecond: true, open: (bench, context) => tryOf(bench, context, true, 'wait') },
+  'a try of an agent as a tool': { route: 'ready_tool.agent', hears: /^The answer is there\./, isToldBySecond: true, open: (bench, context) => tryOf(bench, context, true, 'mcp') },
   'an agent of another platform that is removed': {
     route: 'settings.back',
     hears: /^“freight-.*” is removed\./,

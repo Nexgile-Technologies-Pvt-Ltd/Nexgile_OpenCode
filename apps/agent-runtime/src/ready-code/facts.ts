@@ -8,7 +8,7 @@ import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
 import { MAY_START, rolesOf, seesAllRuns } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
-import { mayStart, mayTalk } from './grant.ts'
+import { mayStart, mayTalk, startByHand } from './grant.ts'
 
 /** So many people are named for whoever may not do it themselves. */
 const MOST_NAMED = 5
@@ -50,7 +50,7 @@ export interface ReadyFacts extends ReadyName {
   /** What the package of an agent gives people to begin with, in its own words. */
   examples: readonly string[]
   /** What the caller themselves may do here. */
-  may: { start: boolean; talk: boolean; makeKey: boolean }
+  may: { start: boolean; /** The start by hand that is for them. Null: there is none. */ startWith: string | null; talk: boolean; makeKey: boolean }
   /** Who can make a key or give a role: the names of administrators, for whoever is none. */
   administrators: string[]
 }
@@ -121,7 +121,7 @@ export async function factsFor(runtime: Runtime, area: string, of: ReadyName, ca
     },
     tool: toolUrlOf(settings, area, of), webhookHosts: seesAllRuns(caller, area) ? hosts.sort() : null, hasFiles: has('files'), hasChat: isAgent && has('chat') && pkg.agents[id]!.chat !== undefined,
     examples: isAgent ? (pkg.agents[id]!.chat?.examples ?? []) : [],
-    may: { start: caller.kind === 'person' ? workflow !== null && mayStart(roles, pkg, id) : MAY_START.some((role) => roles.has(role)), talk: isAgent && mayTalk(roles, pkg, id), makeKey: isAdministrator },
+    may: { start: caller.kind === 'person' ? workflow !== null && mayStart(roles, pkg, id) : MAY_START.some((role) => roles.has(role)), startWith: (caller.kind === 'person' && workflow && startByHand(roles, pkg, id)) || null, talk: isAgent && mayTalk(roles, pkg, id), makeKey: isAdministrator },
     administrators: people.map((one) => one.name),
   }
 }

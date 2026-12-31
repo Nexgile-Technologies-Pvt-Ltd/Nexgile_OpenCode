@@ -8,7 +8,7 @@ import { mayRepeat } from '../runs/may-repeat.ts'
 import { isHere, type ConsolePageProps } from './index.ts'
 
 /** Whoever opens a run by a link needs neither a list nor an action, and whoever compares two needs the page of neither. */
-const RUN = { path: 'runs/run', load: async () => (await withLateTexts(import('../runs/pages/RunPage.tsx'), 'agents', 'agents.stop', 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.head', 'runs.memory', 'runs.problem', 'runs.proof', 'runs.scored', 'runs.sentences', 'runs.story', 'severity', 'runs.tags')).RunPage }
+const RUN = { path: 'runs/run', load: async () => (await withLateTexts(import('../runs/pages/RunPage.tsx'), 'agents', 'agents.stop', 'inbox.problem', 'inside', 'runs.budget', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.head', 'runs.memory', 'runs.problem', 'runs.proof', 'runs.scored', 'runs.sentences', 'runs.story', 'runs.tags', 'severity')).RunPage }
 const LIST = { path: 'runs/list', load: async () => (await import('../runs/pages/RunList.tsx')).RunList }
 const ACTION = { path: 'runs/action', load: async () => (await withLateTexts(import('../runs/pages/ActionPage.tsx'), 'content.kind', 'inbox.problem', 'runs.fact', 'runs.head', 'runs.problem', 'undo')).ActionPage }
 /** Only for areas that have the part `runs`, so the others need not load it. */
@@ -16,7 +16,7 @@ const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import(
 const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem', 'runs.steps')).ComparePage }
 
 /** Only an operator repeats a run. */
-const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem', 'runs.steps', 'sending', 'starts.form')).RepeatPage }
+const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'repeat', 'runs.budget', 'runs.fact', 'runs.problem', 'runs.steps', 'sending', 'starts.form')).RepeatPage }
 
 export function Runs(props: ConsolePageProps) {
   const { area, me, rest } = props

@@ -31740,6 +31740,7 @@ export interface ApiRoutes {
       examples: Array<string>
       may: {
         start: boolean
+        startWith: string | null
         talk: boolean
         makeKey: boolean
       }

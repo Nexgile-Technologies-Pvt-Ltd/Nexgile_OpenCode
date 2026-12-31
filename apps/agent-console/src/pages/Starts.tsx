@@ -9,12 +9,15 @@ import type { ReactNode } from 'react'
 import type { Answer } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
 import { roleName } from '../inbox/words.ts'
+import { READY_CODE } from '../ready-code/page.ts'
+import { CODE, codeOfStart, mayUseCode, startIn } from '../ready-code/place.ts'
+import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { StartByHand } from '../starts/pages/StartByHand.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
 import { FIELD } from '../ui/field.ts'
-import { LinkButton } from '../ui/Link.tsx'
+import { Link, LinkButton } from '../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../ui/ListForm.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
@@ -24,8 +27,8 @@ import { momentIn } from '../ui/time.ts'
 import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './index.ts'
 
 /** Whoever starts something by hand needs neither of them. */
-const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'schedules', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
-const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'schedules', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused')).BySystems }
+const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'runs.budget', 'schedules', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
+const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'runs.budget', 'schedules', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused')).BySystems }
 
 type Start = Answer<'starts.list'>['starts'][number]
 
@@ -42,7 +45,19 @@ const hasWords = ({ workflow, workflowTitle, package: from, name, title, app }: 
 const KINDS = { all: null, hand: ['manual'], clock: ['schedule'], systems: ['api', 'app', 'event'], others: ['api', 'app'] } as const satisfies Record<string, ReadonlyArray<Start['kind']> | null>
 type Shown = keyof typeof KINDS
 
-export function Starts({ area, me, rest: [id] }: ConsolePageProps) {
+export function Starts({ area, me, rest: [id, part] }: ConsolePageProps) {
+  const { t } = useTexts()
+  const start = id !== undefined && part === CODE ? startIn(id) : null
+  if (start) {
+    if (!mayUseCode(area)) return <NoSuchPage />
+    const { package: name, workflow, trigger } = start
+    return (
+      <OpenPage
+        page={READY_CODE} key={`${id}/${CODE}`} area={area} me={me} of={{ kind: 'workflow' as const, package: name, name: workflow }} trigger={trigger} here={codeOfStart(area.id, id!)}
+        back={trigger === null ? { to: areaPath(area.id, 'starts'), words: t('starts.title') } : { to: areaPath(area.id, 'starts', id!) }}
+      />
+    )
+  }
   const seesAll = seesAllRuns(area.roles)
   const hasClock = seesAll && isHere({ feature: 'schedules' }, area)
   const hasAddresses = seesAll && isHere({ feature: 'event_addresses' }, area)
@@ -125,9 +140,16 @@ function ByWorkflow({ area, starts, level = 2 }: Pick<ConsolePageProps, 'area'> 
   const Heading = `h${level}` as const
   return [...Map.groupBy(starts, (start) => `${start.package}.${start.workflow}`)].map(([id, starts]) => (
     <section key={id} aria-labelledby={`starts-${id}`} className="mb-6 max-w-3xl">
-      <Heading id={`starts-${id}`} className="mb-2 text-label-lg font-semibold break-words">
-        {t('starts.workflow', { workflow: visible(starts[0]!.workflowTitle ?? starts[0]!.workflow), package: starts[0]!.package })}
-      </Heading>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <Heading id={`starts-${id}`} className="min-w-0 text-label-lg font-semibold break-words">
+          {t('starts.workflow', { workflow: visible(starts[0]!.workflowTitle ?? starts[0]!.workflow), package: starts[0]!.package })}
+        </Heading>
+        {mayUseCode(area) && (
+          <Link to={codeOfStart(area.id, id)} aria-label={t('starts.code.of', { workflow: visible(starts[0]!.workflowTitle ?? starts[0]!.workflow) })} className="inline-flex min-h-6 items-center text-label underline underline-offset-2 pointer-coarse:min-h-11">
+            {t('starts.code')}
+          </Link>
+        )}
+      </div>
       <ul className="divide-y divide-subtle rounded-lg border bg-paper">
         {starts.map((start) => (
           <OneStart key={start.id} start={start} form={start.isForYou ? areaPath(area.id, 'starts', start.id) : null} seesAll={seesAllRuns(area.roles)} level={level} />

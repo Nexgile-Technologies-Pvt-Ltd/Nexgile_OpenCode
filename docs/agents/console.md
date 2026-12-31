@@ -545,6 +545,10 @@ With `mcp`, the same people see the MCP servers that agents of the area use (`co
 
 The page **For programs** (`areas/<area>/programs`) is there when the area has the part [`programs`](programs.md). Administrators, operators and auditors see how another program follows runs, which addresses the Runtime calls, for which events, and how the last call to each went. More than ten addresses have a search. `programs/<id>` is one address, and `programs/calls` lists what was sent and what waits, 50 at a time. Administrators and operators send a test, and send a call once more. Administrators add an address or allow a host, change it, switch it off and on, give it another secret and remove it, each time with a reason. A secret is shown once: when the answer with it got lost, the page says that nobody has it, and that a new one is needed.
 
+### Use it from a program
+
+With the part `programs`, each agent on the list and on its own page, each workflow and each start under **Starts**, and each conversation has the link **Use it from a program** (its address is that of the page it is on, with `/code` at the end). The page has ready code for this one agent or workflow in cURL, Python, TypeScript, Java and C#, a key that can do only this, and a try beside it. [Ready code](ready-code.md#the-page-use-it-from-a-program) describes it.
+
 ### gRPC
 
 Where the settings turn on the [gRPC interface](grpc.md), the page has the card **gRPC**. `areas/<area>/programs/grpc` has the file from which a program makes its client, an example in Go, Java, C# and Python, how the interface stands in the settings, which programs of the area are joined to an access key, and each call beside the request that it is in REST. Without the setting, the page says how to turn it on, and no other page leads to it.
