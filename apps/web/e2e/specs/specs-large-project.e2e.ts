@@ -387,6 +387,7 @@ test('@perf BIG-1: 1,000 features and 1,000 designs: every page opens in under a
       for (let i = 0; i < 5; i++) opened.push(await openedIn(page, address))
       console.log(openingLine(name, opened))
       expect.soft(percentile(opened.map((o) => o.largest), 0.5), `${name}, by its address`).toBeLessThan(1_500)
+      expect.soft(percentile(opened.map((o) => o.whole), 0.5), `${name}, all of it, by its address`).toBeLessThan(3_000)
     }
 
     // inside of the app, as people go from page to page
@@ -438,7 +439,7 @@ test('@perf BIG-1: 1,000 features and 1,000 designs: every page opens in under a
   expect(Math.max(...heaps), 'megabytes of the page').toBeLessThan(300)
 })
 
-/** Goes to an address without loading the app again, as Back and Forward do; milliseconds until the text of the page changed for the last time. */
+/** Goes to an address without loading the app again, as Back and Forward do; milliseconds until the text of the page changed for the last time, with every question answered. */
 function goTo(page: Page, address: string): Promise<number> {
   return page.evaluate(async (address) => {
     const root = document.getElementById('root')!
@@ -446,7 +447,8 @@ function goTo(page: Page, address: string): Promise<number> {
     window.history.pushState(null, '', address)
     window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
     let [was, last] = [root.textContent, start]
-    while (performance.now() - last < 700 && performance.now() - start < 15_000) {
+    const { __opened: seen } = window as unknown as { __opened: { waits: number } }
+    while ((performance.now() - last < 700 || seen.waits > 0) && performance.now() - start < 15_000) {
       await new Promise(requestAnimationFrame)
       if (root.textContent === was) continue
       was = root.textContent

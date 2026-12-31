@@ -1,6 +1,6 @@
 /**
  * How long a page takes that is opened by its address, with a cold app: when its largest part was drawn (Largest Contentful Paint), when
- * its text was all there, and its slowest answer. Call `watchOpening` once for a page of the browser, then `openedIn` for each address.
+ * its text was all there, and its slowest answer. A page is there when nothing that it asked for is still on its way. Call `watchOpening` once for a page of the browser, then `openedIn` for each address.
  */
 import type { Page } from '@playwright/test'
 
@@ -12,10 +12,20 @@ export interface Opened {
   slowest: { path: string; took: number }
 }
 
-/** Runs in the page from its first moment on: keeps when the largest part was drawn and when the text changed last. */
+/** Runs in the page from its first moment on: keeps when the largest part was drawn, when the text changed last, and how many questions to the API wait. */
 function watch(): void {
-  const seen = { largest: 0, whole: 0 }
+  const seen = { largest: 0, whole: 0, waits: 0 }
   Object.assign(window, { __opened: seen })
+  const { fetch } = window
+  // a stream of events is there with its first bytes
+  window.fetch = Object.assign(async (...asked: Parameters<typeof fetch>) => {
+    seen.waits++
+    try {
+      return await fetch(...asked)
+    } finally {
+      seen.waits--
+    }
+  }, fetch)
   // the app has more parts than the 250 files that a browser remembers
   performance.setResourceTimingBufferSize(2_000)
   new PerformanceObserver((list) => {
@@ -37,10 +47,10 @@ export const watchOpening = (page: Page): Promise<unknown> => page.addInitScript
 
 export async function openedIn(page: Page, address: string): Promise<Opened> {
   await page.goto(address)
-  // the text stood still for a second and a half, and something is there
+  // the text stood still for a second and a half, something is there, and every question has its answer
   await page.waitForFunction(() => {
-    const seen = (window as unknown as { __opened: { largest: number; whole: number } }).__opened
-    return seen.largest > 0 && seen.whole > 0 && performance.now() - seen.whole > 1_500
+    const seen = (window as unknown as { __opened: { largest: number; whole: number; waits: number } }).__opened
+    return seen.largest > 0 && seen.whole > 0 && seen.waits === 0 && performance.now() - seen.whole > 1_500
   }, null, { timeout: 60_000 })
   return page.evaluate(() => {
     const { largest, whole } = (window as unknown as { __opened: { largest: number; whole: number } }).__opened

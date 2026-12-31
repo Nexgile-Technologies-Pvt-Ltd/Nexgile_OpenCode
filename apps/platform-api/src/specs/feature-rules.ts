@@ -239,8 +239,9 @@ const FORM_WORDS = '(user[[:space:]-]+story|acceptance[[:space:]]+criteria|nutze
  * Whether a feature's rules are not read up to its text (`d`: its row): it has a newer revision, or rows without a key (RUL-2). Or a
  * release that does not know requirements in full depth read a page that has some (DPH-1), as the one before does while this one starts.
  */
-export const BEHIND = (tx: OrgTx) => tx.fragment`(d.rules_revision is distinct from d.revision or (d.rules_form_revision is not null and d.rules_form_revision <> d.revision) or exists (
+export const BEHIND = (tx: OrgTx) => tx.fragment`(${OLDER_ROWS(tx)} or exists (
   select 1 from feature_rules k where k.org_id = d.org_id and k.document_id = d.id and k.gone_at is null and (k.text_key is null or (k.kind is null and d.markdown ~* ${FORM_WORDS}))))`
+const OLDER_ROWS = (tx: OrgTx) => tx.fragment`d.rules_revision is distinct from d.revision or (d.rules_form_revision is not null and d.rules_form_revision <> d.revision)`
 
 /** Rows as `matchFeatureRules` compares them: each criterion with the place of its requirement in the list. */
 function matchable(rows: ReadonlyArray<FeatureRuleRow>, words: (row: FeatureRuleRow) => string): RuleMatchInput[] {
@@ -264,10 +265,18 @@ async function formedLines(tx: OrgTx, documentId: string, rows: readonly Feature
   return came ? movedToNewForm(tx, documentId) : { moves: [], keyOf: wordingKey }
 }
 
-/** Bring every feature of a project up to its text that is not: before its rules are counted (RUL-2). */
+/**
+ * Bring every feature of a project up to its text that is not: before its rules are counted (RUL-2). `BEHIND` for all of them at once: the rules
+ * of the project are read once, and the words of a page are looked for once and not for each of its rules (BIG-1).
+ */
 export async function syncProjectRules(tx: OrgTx, projectId: string, at: Date): Promise<void> {
   const rows = await tx.named('specs.feature_rules.project_behind')<{ id: string }>`
-    select d.id from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and ${BEHIND(tx)} order by d.id`
+    with old as materialized (
+      select k.document_id, bool_or(k.text_key is null) as "hasNoKey" from feature_rules k
+      where k.org_id = ${tx.orgId} and k.project_id = ${projectId} and k.gone_at is null and (k.text_key is null or k.kind is null) group by k.document_id)
+    select d.id from spec_documents d left join old on old.document_id = d.id
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null
+      and (${OLDER_ROWS(tx)} or old."hasNoKey" or (old.document_id is not null and d.markdown ~* ${FORM_WORDS})) order by d.id`
   const read = await readFirstRules(tx, projectId, rows.map((r) => r.id), at)
   for (const { id } of rows) if (!read.has(id)) await syncFeatureRules(tx, id, at)
 }
