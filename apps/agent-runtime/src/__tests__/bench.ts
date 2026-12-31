@@ -1433,6 +1433,25 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`analyze knowledge_source_pages`
     return {}
   },
+  /** As if the system of this source could not reach the Runtime, until somebody asks again. */
+  async notReached({ area, source }: { area: string; source: string }) {
+    const [watch] = await installation.owner`update knowledge_source_watches w set state = 'none', why = 'not_reached', since = now(), next_at = now() + interval '1 hour'
+      from knowledge_source_news n where n.area_id = ${area} and n.source_id = ${source}::uuid and w.area_id = n.area_id and w.id = n.watch_id and w.state = 'arrive' returning w.id`
+    return { isSet: watch !== undefined }
+  },
+  /** As if every system had been asked for notices three minutes ago: only then somebody knows that no first word comes. */
+  async noticesWaited({ area }: { area: string }) {
+    await installation.owner`update knowledge_source_channels set asked_at = asked_at - interval '3 minutes', made_at = made_at - interval '3 minutes' where area_id = ${area} and begun_at is null`
+    await installation.owner`update knowledge_source_watches set next_at = '-infinity', since = since - interval '3 minutes' where area_id = ${area} and state = 'asked'`
+    return {}
+  },
+  /** The last reading of a source, so many times more, each a minute after the one before, as if there had been as many changes. */
+  async longNews({ area, source, count }: { area: string; source: string; count: number }) {
+    const again = await installation.owner`insert into knowledge_readings select (jsonb_populate_record(null::knowledge_readings, to_jsonb(r) || jsonb_build_object('number', r.number + i, 'begun_at', r.begun_at + i * interval '1 minute' - ${count}::int * interval '1 minute', 'started_at', r.started_at + i * interval '1 minute' - ${count}::int * interval '1 minute', 'ended_at', r.ended_at + i * interval '1 minute' - ${count}::int * interval '1 minute', 'changed_at', r.changed_at + i * interval '1 minute' - ${count}::int * interval '1 minute'))).*
+      from (select * from knowledge_readings where area_id = ${area} and source_id = ${source}::uuid order by number desc limit 1) r, generate_series(1, ${count}::int) i returning number`
+    await installation.owner`analyze knowledge_readings`
+    return { readings: again.length }
+  },
   /** So many knowledge bases, with nothing in them. */
   async bases({ area, count }: { area: string; count: number }) {
     return drawnOnce(`bases of ${area}`, async () => {

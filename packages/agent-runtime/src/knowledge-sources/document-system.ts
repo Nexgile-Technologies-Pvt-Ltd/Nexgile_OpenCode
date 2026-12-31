@@ -3,6 +3,7 @@
  * and why one could not be asked. The connectors know how to sign in and to call (`../connectors/document-systems`), and the program hands them over, so nothing here calls a business system.
  */
 import type { SourceReader } from '@nexgile/document-systems/connector'
+import type { NoticesOfSystem } from '@nexgile/document-systems/notices'
 import type { PlacesOfSystem } from '@nexgile/document-systems/places'
 import { ConnectionProblem } from '@nexgile/document-systems/problems'
 import type { AskedNodeStore } from '@nexgile/document-systems/source-tree'
@@ -42,12 +43,14 @@ export interface OpenSystem {
   kindOf(place: string, settings: Record<string, unknown>): string
   /** `settings`: what `places.choose` has given. */
   reader(settings: unknown, nodes: NodesOfSource): SourceReader
+  /** Asks the system to say when something was changed (KNW-7). Null: it says nothing by itself. */
+  notices(): NoticesOfSystem | null
   /** Why a call was refused, for whoever looks after the connection. Null: nothing is wrong with it, or nobody has asked yet. */
   problem(): SystemProblem | null
 }
 export interface OpensSystems {
   /** Rejects with a `SystemProblem`, or with what says why the settings cannot be read. */
-  open(areaId: string, connection: string, given?: { signal?: AbortSignal }): Promise<OpenSystem>
+  open(areaId: string, connection: string, given?: { signal?: AbortSignal; /** Nobody chooses a place: where they were some hours ago is good enough, and a refusal looks for them anew. */ isByItself?: boolean }): Promise<OpenSystem>
 }
 
 /**

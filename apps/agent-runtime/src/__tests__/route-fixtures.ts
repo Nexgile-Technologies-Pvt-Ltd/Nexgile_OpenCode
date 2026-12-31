@@ -888,6 +888,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the same for the address of a connection: app-starts.integration.ts
   'events.take_of_connection': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/connection-events/nowhere.to-dos', body: { event_name: 'item:completed' } }) },
   // an agent of another platform calls with the word of its task: other-agents.integration.ts
+  // nobody has asked for notices there: source-news.integration.ts has real ones
+  'notices.sharepoint': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/notices/sharepoint?area=finance', body: { value: [] } }) },
+  'notices.drive': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/notices/drive?area=finance', body: {} }) },
   'other_agents.called': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/agent-calls/finance.00000000-0000-4000-8000-000000000000', body: {} }) },
   'asked.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/asked') },
   'asked.callers': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/asked/callers') },
@@ -1312,6 +1315,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // nobody has taken out a page there
   'knowledge_bases.take_page_again': { who: 'any_role', status: 404, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/take-again', { address: NO_SITE }) },
   'knowledge_bases.source_readings': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/readings?limit=5') },
+  'knowledge_bases.source_news': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/news?limit=5') },
+  // it reads a website, and none sends notices: source-news.integration.ts has a document system
+  'knowledge_bases.ask_for_notices': { who: 'any_role', status: 400, onlyFor: ['administrator'], saysNo: true, request: async (program) => ofSource(await sameSource(program), '/notices', {}) },
   'knowledge_bases.people': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/people?search=mia` }) },
   // no run of these tests searches in a base: knowledge-questions.integration.ts has those
   'knowledge_bases.search_of_run': { who: 'any_role', status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/searches/r-1` }) },

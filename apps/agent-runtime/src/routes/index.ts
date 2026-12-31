@@ -62,6 +62,7 @@ import { modelConnectionRoutes } from './model-connections.ts'
 import { modelMakerRoutes } from './model-makers.ts'
 import { modelRoutes } from './models.ts'
 import { newPartRoutes } from './new-parts.ts'
+import { noticeRoutes } from './notices.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { mailDesignRoutes } from './mail-designs.ts'
 import { outsideRoutes } from './outside.ts'
@@ -172,6 +173,7 @@ export const ROUTES: readonly Route[] = [
   ...knowledgeFactRoutes,
   ...wholeFactRoutes,
   ...knowledgeSourceRoutes,
+  ...noticeRoutes,
   ...memoryRoutes,
   ...memoryActivityRoutes,
   ...memoryHealthRoutes,

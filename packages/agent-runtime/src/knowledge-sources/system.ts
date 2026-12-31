@@ -7,7 +7,7 @@
  * - Whoever goes on after a program was killed goes on with the next page, and with the next file.
  */
 import { type KindWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
-import { ConnectorError, type SourceReader } from '@nexgile/document-systems/connector'
+import { ConnectorError, type ShortQuestion, type SourceReader } from '@nexgile/document-systems/connector'
 import { BusyProblem, ConnectionProblem } from '@nexgile/document-systems/problems'
 import type { OpensSystems, OpenSystem } from './document-system.ts'
 import type { Clock, JsonObject } from '../contracts/index.ts'
@@ -15,7 +15,7 @@ import type { Sealer } from '../content-checks/seal.ts'
 import { type Files, MOST_OF_A_FILE, nameOfPage } from '../files/index.ts'
 import {
   type AreaTx, beginListing, closedFiles, dropNodes, dropOldFolders, type FileGiver, type FileToAsk, filesThere, filesToAskRights, filesOfOldGroups, filesToRead, type FileToRead, foldersOfSource, getBase, getListing, getSource, holdReading, markShared, keepReadFiles, type ListingRow, markerOfSource, openToAll, pagesBesideBase, type ReadOfFile,
-  saveFileRead, saveListed, type SealedMarker, type SourceRow, type Store, storeNodes, takePagesAgain, type WantedFile, wantFiles,
+  saveFileRead, saveListed, type SealedMarker, setMark, type SourceRow, type Store, storeNodes, takePagesAgain, type WantedFile, wantFiles,
 } from '../store/index.ts'
 import { PASSING } from './choosing.ts'
 import { eachAtOnce, GivenUp, endingOf, type Ended, LONGEST_READING_MS, Rest, Taken, type Work } from './ending.ts'
@@ -92,7 +92,7 @@ class SystemReading {
     if (!source) throw new Taken()
     this.source = source
     this.settings = systemOf(source.settings)
-    this.system = await this.asked(() => this.parts.systems.open(areaId, this.settings.connection, { signal }))
+    this.system = await this.asked(() => this.parts.systems.open(areaId, this.settings.connection, { signal, isByItself: true }))
     // somebody has made the connection one to another system
     if (this.system.system !== source.kind) throw new GivenUp('connection', null)
     await this.list()
@@ -183,6 +183,7 @@ class SystemReading {
     let row = await this.inArea('listing', (tx) => getListing(tx, this.source.id, reading.number))
     if (row?.isListed) return
     const reader = this.readerNow()
+    if (!row && reader.short) await this.keepMark(reader.short)
     row ??= await this.beginning(reading.fromNew ? null : await this.inArea('marker', (tx) => markerOfSource(tx, this.source.id)))
     for (let beginnings = 1; ; ) {
       await this.goesOn()
@@ -218,6 +219,19 @@ class SystemReading {
       if (next === null) throw new TypeError('A listing that goes on says where.')
       row = { ...row, marker: next }
     }
+  }
+
+  /** Where things are before anybody lists them: what is changed while this goes on is newer than that. */
+  private async keepMark(short: ShortQuestion): Promise<void> {
+    if (!this.source.atOnce) return
+    let mark: string | null = null
+    try {
+      mark = await short.mark({ signal: AbortSignal.any([this.work.signal, AbortSignal.timeout(READ_WITHIN_MS)]) })
+    } catch {
+      // the listing says better what is wrong
+      this.work.signal.throwIfAborted()
+    }
+    await this.inArea('mark', (tx) => setMark(tx, this.source.id, mark === null ? null : this.sealed(mark)))
   }
 
   private sealed(marker: string): SealedMarker {

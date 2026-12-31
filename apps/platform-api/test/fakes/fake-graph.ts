@@ -25,6 +25,7 @@
  *   `{site}/_api/web/sitegroups/getbyid({id})/users`, for a token of `https://{host}/.default`. SharePoint takes such a
  *   token only when the app signed in with a certificate, and only with a permission of SharePoint's own
  *   (`sharePointPermissions`).
+ * - **Notices:** subscriptions to a library or a list (`fake-graph-notices.ts`, `graph.notices`).
  * - **Writing:** an upload session, a new file and a changed name, for an app that may write; 403 for one that may not.
  *
  * What Microsoft's pages leave open is marked `Not documented` where it is decided here.
@@ -32,6 +33,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import { assertionHolds } from './certificate.ts'
 import { siteContent, type SiteContent } from './fake-graph-lists.ts'
+import { type FakeGraphNotices, graphNotices } from './fake-graph-notices.ts'
 import { graphPeople, type FakeGraphPeople, type FileOfLibrary, type PersonClaims } from './fake-graph-people.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
@@ -244,6 +246,8 @@ export interface FakeGraph extends SourceFake {
   revokeTokens(): void
   /** What people do and see with their own accounts. */
   readonly asPerson: FakeGraphPeople
+  /** Who is told when something was changed. */
+  readonly notices: FakeGraphNotices
   /** The app that signed in for this request, or the documented refusal; `audience`: another host than Graph's. */
   signedIn(request: SourceRequest, audience?: string): FakeGraphApp | SourceAnswer
   /** Whether `$expand=listItem(…)` is answered; otherwise it is refused with 400. */
@@ -298,6 +302,18 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
 
   const system: FakePerson = { id: guidOf('person:system'), name: 'System Account', email: `system@${tenantName}`, signInName: `system@${tenantName}`, guest: false, enabled: true }
 
+  /** Names in an address may be encoded: the sender's own way of writing them stays. */
+  const refusalOf = (clientId: string, resource: string): SourceAnswer | null => {
+    const [, drive, site, list] = /^\/(?:drives\/([^/]+)\/root|sites\/([^/]+)\/lists\/([^/]+))$/.exec(resource) ?? []
+    // "subscriptions on a folder other than the root are supported only for OneDrive personal"
+    if (drive === undefined && site === undefined) return graphError(400, 'ValidationError', `Resource '${resource}' is not supported.`, now())
+    const at = drive === undefined ? [...sites.values()].find((one) => one.id === site) : (drives.get(drive)?.site as SiteState | undefined)
+    if (!at || (list !== undefined && !at.content.has(list))) return graphError(404, 'itemNotFound', 'The resource could not be found.', now())
+    const app = apps.get(clientId.toLowerCase())
+    return app && roleOn(app, at) ? null : graphError(403, 'accessDenied', 'Access denied', now())
+  }
+  const notices = graphNotices({ now, tenantId, error: (status, code, message) => graphError(status, code, message, now()), refusal: refusalOf })
+
   // ── libraries ────────────────────────────────────────────────────────────
 
   interface LibraryState extends FakeLibrary {
@@ -348,6 +364,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const changed = (item: Item) => {
       item.seq = ++lib.seq
       lib.feed.push({ seq: item.seq, item, shared: false })
+      notices.changed(`/drives/${id}/root`)
     }
     const find = (path: string): Item => {
       let at: Item | undefined = root
@@ -509,6 +526,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         item.grants = grants
         item.sharedSeq = ++lib.seq
         lib.feed.push({ seq: item.sharedSeq, item, shared: true })
+        notices.changed(`/drives/${id}/root`, { rights: true })
       },
       expireMarkers(code = 'resyncChangesApplyDifferences') {
         lib.markerFrom = lib.markerCount
@@ -529,7 +547,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const at = hostOf(clean)
     const id = `${at},${guidOf(`site:${clean}`)},${guidOf(`web:${clean}`)}`
     const address = `https://${at}${clean === '/' ? '' : clean}`
-    const content = siteContent({ id, address }, { now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf, permissionsJson: (grants, of) => (grants ?? siteGrants(name)).map((grant, i) => permissionJson(site, b64(`${of}:${i}`), grant)) })
+    const content = siteContent({ id, address }, { changed: (list) => notices.changed(`/sites/${id}/lists/${list}`), now, graph: GRAPH, iso, guidOf, system, identity, error: (status, code, message, headers) => graphError(status, code, message, now(), headers), listOf, permissionsJson: (grants, of) => (grants ?? siteGrants(name)).map((grant, i) => permissionJson(site, b64(`${of}:${i}`), grant)) })
     const site: SiteState = {
       id, path: clean, name, address, content, list: content.list, page: content.page, closePages: content.closePages, grants: new Map(), libs: [], siteGroups: [], people: [], createdAt: now(),
       grant(clientId, role) {
@@ -1118,6 +1136,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
 
   const fake: FakeGraph = {
     asPerson,
+    notices,
     tenantId,
     tenantName,
     answersListItems: true,
@@ -1132,6 +1151,8 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       if (isAnswer(found)) return found
       if (found.claims.idtyp === 'user') return asPerson.answer(request, found.claims)
       const { app } = found
+      const asked = /^\/v1\.0\/subscriptions(\/[^/]+)?$/.exec(request.url.pathname)
+      if (asked) return notices.answer(request, app.clientId, asked[1] ?? '')
       const m = /^\/v1\.0\/(sites|drives|groups|users)(\/.*)?$/.exec(request.url.pathname)
       if (!m) return graphError(400, 'BadRequest', `Resource not found for the segment '${request.url.pathname.split('/')[2] ?? ''}'.`, now())
       const rest = m[2] ?? ''

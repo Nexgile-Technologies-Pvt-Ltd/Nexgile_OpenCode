@@ -30,7 +30,7 @@ import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { BaseSearching, GroupDesk, GroupMeasurements, GroupSearching, KnowledgeBases, KnownQuestions, Measurements } from '@nexgile/agent-runtime/knowledge-bases'
 import type { FactGraphDesk, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
-import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
+import type { KnowledgeSources, NoticeDoor } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { ToolHandler } from '@nexgile/agent-runtime/ready-tool'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
@@ -327,6 +327,8 @@ export interface Runtime {
   readonly factsChangedThere: FactGraphDesk
   /** The websites and the places in document systems that they read again by themselves. */
   readonly sourcesOfBases: KnowledgeSources
+  /** Where document systems say that something was changed in what a source reads (KNW-7). */
+  readonly notices: NoticeDoor
   /** SharePoint, Google Drive, Confluence and Notion, with the accounts of the connections. */
   readonly documentSystems: Pick<DocumentSystemsOfAreas, 'connectionsOf'>
   /** The connection with Nexgile Studio. Null: the settings name none. */

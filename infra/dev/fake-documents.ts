@@ -47,7 +47,7 @@ import { fakePushService, type FakePushService } from './fake-push-service.ts'
 import { fakeServiceFiles } from './fake-service-files.ts'
 import { issueCommands, issueMessages, issuesToEnter, startFakeIssues, type FakeIssues } from './fake-issues.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
-import { deliverHere, onThisMachine } from './webhooks.ts'
+import { bringHere, deliverHere, onThisMachine } from './webhooks.ts'
 
 export const FAKE_DOCUMENTS_PORT = 4140
 
@@ -1052,6 +1052,25 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
     ...issueCommands(docs.issues, need),
     ...meetingCommands(docs.meetings, need),
     ...docs.push.commands(need),
+    notices: {
+      takes: '{ system: "sharepoint" | "google", lose?: number, closed?: boolean, end?: true, word?: "missed" | "reauthorizationRequired" | "subscriptionRemoved", again?: true }: who is told of changes there (KNW-7). lose: so many of the next notices get lost; closed: the system reaches no address; end: every subscription or channel ends without a word; word: what Microsoft says about a subscription; again: what no address took is sent once more',
+      async run(i) {
+        const system = need(({ sharepoint: graph, google: docs.google } as Record<string, FakeGraph | FakeGoogle>)[i.system], 'system')
+        const { post } = system.notices
+        if (i.lose !== undefined) post.lose = i.lose
+        if (i.closed !== undefined) post.arrives = i.closed ? () => Promise.resolve(null) : bringHere
+        if (i.word === 'subscriptionRemoved') graph.notices.remove()
+        else if (i.word) graph.notices.lifecycle(i.word)
+        if (i.end) system === graph ? graph.notices.remove(undefined, { tells: false }) : docs.google.notices.remove()
+        if (i.again) post.again()
+        await post.settled()
+        // never with the secret of one: whoever has it can send a notice
+        return {
+          watched: i.system === 'google' ? docs.google.notices.all().map(({ id, driveId, until }) => ({ id, of: driveId, until })) : graph.notices.all().map(({ id, resource, until }) => ({ id, of: resource, until })),
+          sent: post.sent.length, lost: post.lose, waiting: post.waiting.length,
+        }
+      },
+    },
     fail: {
       takes: '{ match: { method?, host?, path?, skip?, times? }, fault: { kind: "status", status, retryAfter? } | { kind: "slow", ms } | { kind: "cut", afterBytes? } } orders a failure; { clear: true, path? } takes back every one, or those ordered for this path',
       run(i) {
@@ -1152,6 +1171,7 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const peoplesLibrary = Object.assign(createFakeMcp({ host: DEV_PEOPLES_LIBRARY.host, path: DEV_PEOPLES_LIBRARY.path, signIn }), { signIn })
   for (const [person, policies] of Object.entries(DEV_PEOPLES_LIBRARY.people)) peoplesLibrary.sees.set(person, policies)
   const slack = createFakeSlack()
+  for (const { notices } of [graph, google]) notices.post.arrives = bringHere
   const teams = createFakeTeams(graph)
   const graphPeople = fillGraph(graph)
   fillConfluence(cloud)

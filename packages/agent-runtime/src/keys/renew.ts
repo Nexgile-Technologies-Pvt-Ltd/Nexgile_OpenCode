@@ -181,7 +181,7 @@ export async function renewOnce({ store, keys, renewSession }: RenewOptions, lis
       anew: (row) => ({ ...row, ...anew(['event_message', areaId, row.id], row) }),
     })
     await inArea(areaId, 'source_marker', (tx, after: Pick<EncryptedMarker, 'source' | 'number'> | null) => takeMarkers(tx, { ...from, after }), {
-      cursor: ({ source, number }) => ({ source, number }), id: ({ source, number }) => `the source ${source}${number === 0 ? '' : `, reading ${number}`}`, put: each(putMarker),
+      cursor: ({ source, number }) => ({ source, number }), id: ({ source, number }) => `the source ${source}${number === 0 ? '' : number === -1 ? ', where it was looked at last' : `, reading ${number}`}`, put: each(putMarker),
       anew(row) {
         const { bytes, keyId } = sealer.seal(sealer.open({ bytes: row.ciphertext, keyId: row.keyId }, aboutMarker(areaId, row.source)), aboutMarker(areaId, row.source))
         return { ...row, ciphertext: bytes, keyId }

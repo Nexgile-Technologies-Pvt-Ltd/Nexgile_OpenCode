@@ -68,7 +68,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'meeting', 'meetingaccounts', 'pushbrowser', 'pushmessages', 'pushdevice', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'meeting', 'meetingaccounts', 'pushbrowser', 'pushmessages', 'pushdevice', 'notices', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -802,6 +802,69 @@ describe('commands', () => {
     expect(await own('/_dev/file', { site: '/sites/handbook', library: 'Documents', path: 'none.md', remove: true })).toMatchObject({ status: 400, body: { error: 'there is no none.md' } })
     expect(await own('/_dev/fail', { fault: { kind: 'other' } })).toMatchObject({ status: 400 })
     expect((await own('/_dev/library')).status).toBe(405)
+  })
+})
+
+describe('who is told of changes (KNW-7)', () => {
+  it('a notice of SharePoint reaches an address of this machine, and no other one; it gets lost, waits or comes again as a test orders', async () => {
+    const arrived: Array<{ path: string; event: string | null }> = []
+    const receiver = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      async fetch(request) {
+        const { pathname, searchParams } = new URL(request.url)
+        const word = searchParams.get('validationToken')
+        if (word !== null) return new Response(word)
+        const [one] = ((await request.json()) as { value: Array<{ clientState: string; lifecycleEvent?: string }> }).value
+        arrived.push({ path: pathname, event: one!.lifecycleEvent ?? null })
+        return new Response(null, { status: 202 })
+      },
+    })
+    try {
+      const site = docs.graph.site('/sites/notices', 'Notices')
+      site.grant(DEV_SHAREPOINT.reader.clientId, 'read')
+      await own('/_dev/file', { site: '/sites/notices', library: 'Rules', path: 'One.md', content: '# One' })
+      const signedIn = await docs.server.ask(`https://login.microsoftonline.com/${docs.graph.tenantName}/oauth2/v2.0/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: DEV_SHAREPOINT.reader.clientId, client_secret: DEV_SHAREPOINT.reader.secret, scope: 'https://graph.microsoft.com/.default' }) })
+      const { access_token: token } = (await signedIn.json()) as { access_token: string }
+      const drive = ((await graph(`/sites/${(await graph('/sites/fabrikam.sharepoint.com:/sites/notices')).body.id}/drives`)).body.value as Array<{ id: string; name: string }>).find(({ name }) => name === 'Rules')!.id
+      const subscribe = async (address: string) =>
+        (await docs.server.ask('https://graph.microsoft.com/v1.0/subscriptions', {
+          method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ changeType: 'updated', resource: `/drives/${drive}/root`, notificationUrl: address, lifecycleNotificationUrl: address, clientState: 'a secret', expirationDateTime: new Date(Date.now() + 3_600_000).toISOString() }),
+        })).status
+      // nothing goes out of this machine, so nobody answers there
+      expect(await subscribe('https://agents.example.test/notices')).toBe(400)
+      expect(await subscribe(`http://127.0.0.1:${receiver.port}/here`)).toBe(201)
+
+      const change = (text: string) => own('/_dev/file', { site: '/sites/notices', library: 'Rules', path: 'One.md', content: text })
+      const notices = async (order: object = {}) => (await own('/_dev/notices', { system: 'sharepoint', ...order })).body
+      await change('# Two')
+      expect(await notices()).toMatchObject({ watched: [{ of: `/drives/${drive}/root` }], lost: 0, waiting: 0 })
+      expect(JSON.stringify(await notices())).not.toContain('a secret')
+      expect(arrived.splice(0)).toEqual([{ path: '/here', event: null }])
+
+      await notices({ lose: 1 })
+      await change('# Three')
+      expect([(await notices()).waiting, arrived]).toEqual([0, []])
+      await notices({ closed: true })
+      await change('# Four')
+      expect([(await notices()).waiting, arrived]).toEqual([1, []])
+      expect((await notices({ closed: false, again: true })).waiting).toBe(0)
+      expect(arrived.splice(0)).toHaveLength(1)
+
+      await notices({ word: 'missed' })
+      expect(arrived.splice(0)).toEqual([{ path: '/here', event: 'missed' }])
+      expect((await notices({ word: 'subscriptionRemoved' })).watched).toEqual([])
+      expect(arrived.splice(0)).toEqual([{ path: '/here', event: 'subscriptionRemoved' }])
+      expect(await subscribe(`http://127.0.0.1:${receiver.port}/here`)).toBe(201)
+      expect((await notices({ end: true })).watched).toEqual([])
+      await change('# Five')
+      expect(arrived).toEqual([])
+      expect((await own('/_dev/notices', { system: 'nobody' })).status).toBe(400)
+      expect(await own('/_dev/notices', { system: 'google' })).toMatchObject({ status: 200, body: { watched: [] } })
+    } finally {
+      await receiver.stop(true)
+    }
   })
 })
 

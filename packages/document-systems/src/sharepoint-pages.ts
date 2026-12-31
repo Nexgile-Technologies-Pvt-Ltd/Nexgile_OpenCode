@@ -15,7 +15,7 @@ import { listOf, momentOf, recordOf, textOf, type Json } from './calls.ts'
 import { ConnectorError, type ItemErrorCode, type SourceItem, type SourceReader } from './connector.ts'
 import { GRAPH, linkOf, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './graph-calls.ts'
 import { Once } from './readers.ts'
-import type { Holds } from './sharepoint-lists.ts'
+import { shortOfList, type Holds } from './sharepoint-lists.ts'
 import type { PermissionCalls, PermissionPlaces } from './sharepoint-readers.ts'
 
 const PAGES_AT_ONCE = 200
@@ -135,17 +135,7 @@ export function pageHtml(page: Json): string {
 export function pagePlaces(calls: Pick<PermissionCalls, 'get'>, { siteId }: PagesSettings): PermissionPlaces {
   const lists = `/sites/${part(siteId)}/lists`
   const library = new Once<string | null>()
-  const found = (signal: AbortSignal) =>
-    library.get('pages', async () => {
-      let address: string | null = `${lists}?$select=id,name,list`
-      while (address) {
-        const page: Json = await calls.get(address, signal)
-        const its = listOf(page.value).find((list) => recordOf(list.list).template === 'webPageLibrary')
-        if (its) return textOf(its.id)
-        address = linkOf(page, '@odata.nextLink')
-      }
-      return null
-    })
+  const found = (signal: AbortSignal) => library.get('pages', () => listOfPages((address) => calls.get(address, signal), siteId))
   return {
     whole: async (signal) => {
       const id = await found(signal)
@@ -158,11 +148,28 @@ export function pagePlaces(calls: Pick<PermissionCalls, 'get'>, { siteId }: Page
   }
 }
 
+/** The list whose rows are the pages of a site. Null: nobody shows it to us. */
+export async function listOfPages(get: (address: string) => Promise<Json>, siteId: string): Promise<string | null> {
+  for (let address: string | null = `/sites/${part(siteId)}/lists?$select=id,name,list`; address; ) {
+    const page: Json = await get(address)
+    const its = listOf(page.value).find((list) => recordOf(list.list).template === 'webPageLibrary')
+    if (its) return textOf(its.id)
+    address = linkOf(page, '@odata.nextLink')
+  }
+  return null
+}
+
 export function pagesReader(calls: GraphCalls, { siteId }: PagesSettings): SourceReader {
   const one = { siteId, one: true }
   const pageAt = (id: string) => `${pagesAt(siteId)}/${part(id)}`
   let worked = false
   return {
+    // Graph has a list of changes for the list behind the pages. An app that may read pages and no lists does without it
+    short: shortOfList(calls, siteId, (signal) => listOfPages((address) => calls.get(address, one, signal), siteId).catch((err: unknown) => {
+      if (err instanceof ConnectorError && (err.code === 'blocked' || err.code === 'not_found')) return null
+      throw err
+    })),
+
     async changes(marker, { signal }) {
       if (marker !== null && !marker.startsWith(`${GRAPH}/`)) throw new ConnectorError('marker_expired')
       const page = await calls.get(marker ?? `${pagesAt(siteId)}?${LISTED}&$top=${PAGES_AT_ONCE}`, { siteId }, signal, PAGE_TIMEOUT_MS)
