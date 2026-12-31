@@ -27,8 +27,9 @@ pages of the repository. On the list of all wikis, **Find a repository** finds o
 
 A page that would have nothing to say is not made: a repository without data has no page about it.
 
-**Each sentence that claims something names its lines.** What cannot be shown is left out, and a second question checks the lines before a page is
-saved. `pay.ts:18–44` opens those lines at the Git host, in the commit that the page was compared with. "Right at 9f3ab21" above the page is that
+**Each sentence that claims something names its lines.** What cannot be shown is left out, and a second question checks each sentence with
+nothing but its lines before a page is saved. When much falls away, the page is asked for again, once, with what its lines did not show; the first
+page also when it leaves out a product of a repository that holds several. `pay.ts:18–44` opens those lines at the Git host, in the commit that the page was compared with. "Right at 9f3ab21" above the page is that
 commit.
 
 ## When it is written

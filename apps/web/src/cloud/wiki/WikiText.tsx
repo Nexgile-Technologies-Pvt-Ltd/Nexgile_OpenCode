@@ -8,7 +8,7 @@ import { formatDateTime, formatRelative } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS } from '../looks'
 import { LineLink, LineLinks } from './LineLinks'
-import { isRows, withoutEnd } from './shape'
+import { isRows, isShownWithNext, withoutEnd } from './shape'
 import { WikiPicture } from './WikiPicture'
 import { personName } from './words'
 
@@ -38,7 +38,7 @@ function Block({ block, lines }: { block: WikiBlock; lines: readonly WikiLines[]
   const { t } = useTranslation()
   switch (block.type) {
     case 'heading': return <h3 dir="auto" className="text-label font-semibold wrap-anywhere">{written(block.text)}</h3>
-    case 'text': return <p dir="auto" className="wrap-anywhere">{block.claims.map((claim, n) => <Fragment key={n}>{n > 0 && ' '}<Claim claim={claim} lines={lines} /></Fragment>)}</p>
+    case 'text': return <p dir="auto" className="wrap-anywhere">{block.claims.map((claim, n) => <Fragment key={n}>{n > 0 && ' '}{isShownWithNext(block.claims, n) ? <Spans spans={claim.spans} /> : <Claim claim={claim} lines={lines} />}</Fragment>)}</p>
     case 'list': {
       if (isRows(block.items)) {
         return (
