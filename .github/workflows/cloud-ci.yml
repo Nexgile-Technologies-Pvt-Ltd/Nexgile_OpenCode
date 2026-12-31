@@ -168,11 +168,11 @@ jobs:
   stack:
     # A twenty-fourth of the integration files per job: there are 1,508, 12.4 hours in all. On 30 December 2026 five jobs of
     # an eighth and then two of a sixteenth were stopped at their 60 minutes. A twenty-fourth takes about 31, on a slow
-    # machine up to about 40, and 4 before them. One file at a time, since several measure times. The tenant-isolation suite
-    # takes about 11 minutes more, in the last job.
+    # machine 40 to 57, and 4 before them: one that had run all its files was stopped at 60 minutes on 31 December. One file
+    # at a time, since several measure times. The tenant-isolation suite takes about 11 minutes more, in the last job.
     name: stack (${{ matrix.shard }}/24)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
