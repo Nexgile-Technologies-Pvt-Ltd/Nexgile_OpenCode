@@ -213,6 +213,27 @@
       ],
       "record": ["agents.console.p50_ms", "agents.console_slowest_page.p95_ms", "agents.answers", "agents.answer.p50_s", "agents.answer_added.p95_ms", "agents.events", "agents.event_taken.p95_ms", "agents.sums", "agents.sum.p95_s", "agents.reports", "agents.report.p95_s", "agents.gateway.p95_ms", "agents.orders_behind", "agents.drain_s", "agents.memory_mib", "agents.processors", "agents.postgres_processors"]
     },
+    "A8": {
+      "title": "Agent Runtime: the Monday of a large company with every part on, and 20 breaks",
+      "thresholds": [
+        { "id": "agents-wrong", "metric": "agents.wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "payments lost, doubled or not as the Runtime says" },
+        { "id": "agents-not-paid", "metric": "agents.not_paid", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "orders that ended without the payment" },
+        { "id": "agents-open", "metric": "agents.open_at_the_end", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs and messages still open at the end" },
+        { "id": "agents-events-lost", "metric": "agents.events_lost", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "events that were taken and whose run did not end well" },
+        { "id": "agents-events-doubled", "metric": "agents.events_doubled", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs that no event began" },
+        { "id": "agents-answers-missing", "metric": "agents.answers_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "messages in conversations without an end" },
+        { "id": "agents-sums-missing", "metric": "agents.sums_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "programs in boxes without a result, or with a wrong one" },
+        { "id": "agents-reports-missing", "metric": "agents.reports_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "reports that were not written" },
+        { "id": "agents-files-wrong", "metric": "agents.files_wrong", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "files that were lost or came back with other bytes" },
+        { "id": "agents-judged-missing", "metric": "agents.judged_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "work that the judges were asked about and have no result for" },
+        { "id": "agents-studio-missing", "metric": "agents.studio_missing", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runs that Studio was not told, or told twice" },
+        { "id": "agents-record-broken", "metric": "agents.record_broken", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "a record with a gap" },
+        { "id": "agents-normal-after", "metric": "agents.normal_after_s", "op": "<", "value": 120, "unit": "s", "source": "driver", "describe": "from the end of a break until all is normal, the slowest one" },
+        { "id": "agents-page-p95", "metric": "agents.console_slowest_page.p95_ms", "op": "<", "value": 2000, "unit": "ms", "source": "driver", "describe": "the slowest of the ten most used pages p95, without the time of the breaks" },
+        { "id": "agents-first-word", "metric": "agents.first_word_times", "op": "<=", "value": 2, "unit": "ratio", "source": "driver", "describe": "the first word of a talk, beside a quiet minute" }
+      ],
+      "record": ["agents.cases", "agents.events", "agents.answers", "agents.sums", "agents.reports", "agents.files", "agents.judged", "agents.breaks", "agents.pages", "agents.console.p50_ms", "agents.console.p95_ms", "agents.first_word_usual.p50_ms", "agents.first_word.p50_ms", "agents.first_word.p95_ms", "agents.searches", "agents.search.p95_ms", "agents.beside.p95_ms", "agents.repeated_calls", "agents.drain_s", "agents.memory_mib", "agents.processors"]
+    },
     "S1": {
       "title": "Specs: forty people in a very large product, with three kills",
       "thresholds": [

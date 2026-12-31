@@ -15,6 +15,10 @@ export interface Behaviour {
   modelMs: number
   /** This share of the calls of the model is refused with 429. */
   model429: number
+  /** In how many pieces an answer of the model comes, evenly over its time. 1: all of it at the end. */
+  modelPieces: number
+  /** The model is not there: it refuses every call, or says nothing at all. */
+  modelAway: 'no' | 'refuses' | 'silent'
 }
 
 export interface Books {
@@ -22,7 +26,7 @@ export interface Books {
   booked: Record<string, number>
   /** A call that came again with a key that was known: it gets the same answer, and nothing is booked. */
   repeated: number
-  calls: { ledger: number; archive: number; model: number; model429: number }
+  calls: { ledger: number; archive: number; model: number; model429: number; embeddings: number }
   /** For each invoice, from when to when the finance system worked for it, in milliseconds since 1970: that is not the time of the gateway. */
   worked: Record<string, Array<[from: number, to: number]>>
 }
@@ -34,11 +38,31 @@ export interface Company {
 
 const WORDS = 'The customer wants the money back, because the lamp came broken. We have known the customer for four years. We are sorry, and the money is on its way.'
 /** An agent of a workflow gives a summary, and the one that helps people in conversations an answer. */
-const SAID = { summary: JSON.stringify({ summary: WORDS }), answer: JSON.stringify({ answer: WORDS }) }
+const SAID = { summary: JSON.stringify({ summary: WORDS }), answer: JSON.stringify({ answer: WORDS }), judged: JSON.stringify({ reason: 'It says what the customer asked for.', level: 4 }) }
+/** How long a vector of the made-up model is. */
+export const VECTOR_SIZE = 384
+/** Words of which one or two parts in a thousand of the handbook have one: what somebody asks for. */
+export const RARE = ['anchor', 'basalt', 'cobalt', 'dahlia', 'ember', 'falcon', 'garnet', 'hazel', 'indigo', 'juniper', 'kelp', 'lantern'] as const
+/** The same text has the same vector each time, and two texts lie anywhere: but a question about a rare word lies where the word itself does. */
+export function vectorOf(text: string): number[] {
+  let state = Number(BigInt(Bun.hash(RARE.find((word) => text.includes(word)) ?? text)) & 0xffff_ffffn)
+  return Array.from({ length: VECTOR_SIZE }, () => ((state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0) / 2 ** 32) * 2 - 1)
+}
+
+/** The read with which an agent looks into the handbook of the company. */
+const LOOKS_UP = 'find-rules'
+/** What the model wants to look up before it answers. Null: the agent has no handbook, or has looked already. */
+function asksHandbook(body: string): string | null {
+  if (!body.includes(`"${LOOKS_UP}"`)) return null
+  const { messages, tools = [] } = JSON.parse(body) as { messages: Array<{ role: string; content: unknown }>; tools?: Array<{ function: { name: string } }> }
+  const last = messages.at(-1)!
+  if (last.role !== 'user' || !tools.some((one) => one.function.name === LOOKS_UP)) return null
+  return /\b(What does the handbook say about [^?]*\?)/.exec(JSON.stringify(last.content))?.[1] ?? null
+}
 
 export function serveCompany(first: Partial<Behaviour> = {}): Company {
-  const behaviour: Behaviour = { ledgerMs: 20, archiveMs: 20, modelMs: 1_000, model429: 0, ...first }
-  const books: Books = { booked: {}, repeated: 0, calls: { ledger: 0, archive: 0, model: 0, model429: 0 }, worked: {} }
+  const behaviour: Behaviour = { ledgerMs: 20, archiveMs: 20, modelMs: 1_000, model429: 0, modelPieces: 1, modelAway: 'no', ...first }
+  const books: Books = { booked: {}, repeated: 0, calls: { ledger: 0, archive: 0, model: 0, model429: 0, embeddings: 0 }, worked: {} }
   const known = new Map<string, string>()
   let modelCalls = 0
 
@@ -73,8 +97,23 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
     return Response.json({ invoiceId, customerId: id.replace(/^inv-/, 'cus-'), amount: paymentOf(invoiceId) })
   }
 
+  /** Null: it is there. */
+  async function awayAt(request: Request): Promise<Response | null> {
+    if (behaviour.modelAway === 'no') return null
+    if (behaviour.modelAway === 'silent') await new Promise((resolve) => request.signal.addEventListener('abort', resolve))
+    return Response.json({ error: { message: 'The server had an error', type: 'server_error' } }, { status: 503 })
+  }
+
+  async function embeddings(request: Request): Promise<Response> {
+    books.calls.embeddings++
+    const { input } = (await request.json()) as { input: string | string[] }
+    const texts = [input].flat()
+    return Response.json({ object: 'list', model: 'made-up', data: texts.map((text, index) => ({ object: 'embedding', index, embedding: vectorOf(text) })), usage: { prompt_tokens: texts.length, total_tokens: texts.length } })
+  }
+
   async function model(request: Request): Promise<Response> {
-    const said = (await request.text()).includes('You help people') ? SAID.answer : SAID.summary
+    const asked = await request.text()
+    const said = asked.includes('You help people') ? SAID.answer : /You (?:check the work of|judge what) another program/.test(asked) ? SAID.judged : SAID.summary
     books.calls.model++
     // spread evenly, so that a run has the same share in each minute
     const at = modelCalls++
@@ -82,12 +121,34 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
       books.calls.model429++
       return Response.json({ error: { message: 'Too many requests', type: 'rate_limit_error' } }, { status: 429, headers: { 'retry-after': '1' } })
     }
-    await Bun.sleep(behaviour.modelMs)
-    const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
-    return new Response(
-      `${piece({ choices: [{ index: 0, delta: { role: 'assistant', content: said }, finish_reason: null }] })}${piece({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 900, completion_tokens: 60, total_tokens: 960 } })}data: [DONE]\n\n`,
-      { headers: { 'content-type': 'text/event-stream' } },
-    )
+    // the judge is another model than the one that did the work, and the answer says which one it was
+    const name = /"model":"([\w-]+)"/.exec(asked)?.[1] ?? 'made-up'
+    const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: name, ...value })}\n\n`
+    const question = asksHandbook(asked)
+    if (question !== null) {
+      await Bun.sleep(behaviour.modelMs / 2)
+      const call = { index: 0, id: `call-${modelCalls}`, type: 'function', function: { name: LOOKS_UP, arguments: JSON.stringify({ question }) } }
+      return new Response(`${piece({ choices: [{ index: 0, delta: { role: 'assistant', tool_calls: [call] }, finish_reason: null }] })}${piece({ choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] })}${piece({ choices: [], usage: { prompt_tokens: 600, completion_tokens: 20, total_tokens: 620 } })}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+    }
+    const { modelMs, modelPieces } = behaviour
+    const size = Math.ceil(said.length / modelPieces)
+    const words = (at: number) => piece({ choices: [{ index: 0, delta: { ...(at === 0 && { role: 'assistant' }), content: said.slice(at * size, (at + 1) * size) }, finish_reason: null }] })
+    const end = `${piece({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 900, completion_tokens: 60, total_tokens: 960 } })}data: [DONE]\n\n`
+    const headers = { 'content-type': 'text/event-stream' }
+    await Bun.sleep(modelMs / modelPieces)
+    if (modelPieces === 1) return new Response(words(0) + end, { headers })
+    const encoder = new TextEncoder()
+    const answer = new ReadableStream({
+      async start(controller) {
+        for (let at = 0; at < modelPieces; at++) {
+          if (at > 0) await Bun.sleep(modelMs / modelPieces)
+          controller.enqueue(encoder.encode(words(at)))
+        }
+        controller.enqueue(encoder.encode(end))
+        controller.close()
+      },
+    })
+    return new Response(answer, { headers })
   }
 
   const server = Bun.serve({
@@ -103,7 +164,8 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
         await Bun.sleep(behaviour.archiveMs)
         return Response.json({ letterId: path.split('/').at(-1) })
       }
-      if (path === '/model/v1/chat/completions') return model(request)
+      if (path === '/model/v1/chat/completions') return (await awayAt(request)) ?? model(request)
+      if (path === '/model/v1/embeddings') return (await awayAt(request)) ?? embeddings(request)
       if (path === '/_books') return Response.json(books)
       if (path === '/_set' && request.method === 'POST') return Response.json(Object.assign(behaviour, await request.json()))
       return Response.json({ message: 'There is nothing here.' }, { status: 404 })

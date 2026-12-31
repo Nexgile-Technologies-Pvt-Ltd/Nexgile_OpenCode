@@ -476,11 +476,24 @@ export class Installation {
 
   /** Runs one command of the program with the settings of the installation, such as `record check`. `input`: what stands on its standard input. */
   command(args: string[], from = this.options.from, input = ''): { status: number | null; said: string } {
+    const { line: [first, ...rest], options } = this.commandLine(args, from)
+    const { status, stdout, stderr } = spawnSync(first!, rest, { ...options, encoding: 'utf8', input })
+    return { status, said: stdout + stderr }
+  }
+
+  /** The same, for a command that asks something of this process, such as a made-up Studio. */
+  async commandMeanwhile(args: string[], from = this.options.from): Promise<{ status: number; said: string }> {
+    const { line, options } = this.commandLine(args, from)
+    const child = Bun.spawn(line, { ...options, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+    const said = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+    return { status: await child.exited, said: said.join('') }
+  }
+
+  private commandLine(args: string[], from: InstallationOptions['from']): { line: string[]; options: { cwd: string; env: Record<string, string> } } {
     const place = [...this.places.values()].at(-1)!
     const env = this.environment(place)
-    const [first, ...rest] = [...(from ? inContainer({ ...place, port: 0, from }, env, ...args) : ['bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), ...args]), '--settings', place.settings]
-    const { status, stdout, stderr } = spawnSync(first!, rest, { cwd: place.folder, encoding: 'utf8', env, input })
-    return { status, said: stdout + stderr }
+    const line = from ? inContainer({ ...place, port: 0, from }, env, ...args) : ['bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), ...args]
+    return { line: [...line, '--settings', place.settings], options: { cwd: place.folder, env } }
   }
 
   /** Three people with their roles, and a key for the program that starts the runs. Only with columns that every version has had: see `from`. */
@@ -550,7 +563,8 @@ export class Installation {
   /** Each agent and each workflow may use every connection that its package names. The program writes it: an older one has other columns. */
   private async giveAccess({ manifest, agents, workflows, connections }: AgentPackage): Promise<void> {
     const until = new Date(this.now() + 300 * DAY).toISOString().slice(0, 10)
-    const names = Object.fromEntries(Object.keys(connections?.connections ?? {}).map((name) => [name, name]))
+    // a knowledge base says itself which packages may search in it
+    const names = Object.fromEntries(Object.entries(connections?.connections ?? {}).filter(([, { kind }]) => kind !== 'knowledge').map(([name]) => [name, name]))
     for (const who of [...Object.keys(agents).map((id) => `agent/${manifest.name}/${id}`), ...Object.keys(workflows).map((id) => `workflow/${manifest.name}/${id}`)]) {
       const { status, body } = await this.call('operator', 'PUT', `/identities/${who}`, { sponsor: 'otto', until, connections: names })
       if (status !== 200) throw new Error(`${who} got no access: ${status} ${JSON.stringify(body)}`)

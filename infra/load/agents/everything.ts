@@ -171,14 +171,17 @@ export async function talk(installation: Installation, people: readonly Headers[
   return done
 }
 
-/** Signed events of the shop, evenly. One that gets no answer, or "later", is sent again, as every sender does. */
-export async function sendOrders(installation: Installation, { ratePerSecond, count }: { ratePerSecond: number; count: number }): Promise<Done & { skipped: number }> {
-  const done = nothingYet()
+/** Signed events of the shop, evenly. One that gets no answer, or "later", is sent again, as every sender does. `orders`: those that were taken. */
+export async function sendOrders(
+  installation: Installation,
+  { ratePerSecond, count, tries = 8, signal }: { ratePerSecond: number; count: number; tries?: number; signal?: AbortSignal },
+): Promise<Done & { skipped: number; orders: Set<string> }> {
+  const [done, orders] = [nothingYet(), new Set<string>()]
   const secret = keyOfSecret(installation.eventSecret)!
-  const { skipped } = await paced({ ratePerSecond, durationMs: (count / ratePerSecond) * 1000 + 0.001, maxInFlight: 1_000 }, async (index) => {
+  const { skipped } = await paced({ ratePerSecond, durationMs: (count / ratePerSecond) * 1000 + 0.001, maxInFlight: 1_000, ...(signal && { signal }) }, async (index) => {
     const id = `order-${index}`
     const body = new TextEncoder().encode(JSON.stringify({ order: `inv-order-${index}` }))
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < tries; attempt++) {
       const timestamp = String(Math.floor(installation.now() / 1000))
       const headers = { 'content-type': 'application/json', 'webhook-id': id, 'webhook-timestamp': timestamp, 'webhook-signature': signatureOf(secret, { id, timestamp, body }) }
       const from = performance.now()
@@ -187,21 +190,22 @@ export async function sendOrders(installation: Installation, { ratePerSecond, co
       if (response?.status === 202) {
         done.tookMs.push(performance.now() - from)
         done.given.add(((await response.json()) as { runId: string }).runId)
+        orders.add(`inv-order-${index}`)
         return
       }
       if (response && response.status < 500 && response.status !== 429) return
-      await Bun.sleep(250 * 2 ** attempt * (0.5 + Math.random()))
+      await Bun.sleep(250 * 2 ** Math.min(attempt, 7) * (0.5 + Math.random()))
     }
   })
-  return { ...done, skipped }
+  return { ...done, skipped, orders }
 }
 
 /** So many runs of a workflow at work at any time: when one is over, the next one begins. */
-export async function keepAtWork(installation: Installation, workflow: 'sum' | 'report', { atOnce, untilMs, input = {} }: { atOnce: number; untilMs: number; input?: object }): Promise<Done> {
+export async function keepAtWork(installation: Installation, workflow: 'sum' | 'report', { atOnce, untilMs = Infinity, signal, input = {} }: { atOnce: number; untilMs?: number; signal?: AbortSignal; input?: object }): Promise<Done> {
   const done = nothingYet()
   await Promise.all(
     Array.from({ length: atOnce }, async (_, place) => {
-      for (let number = 0; performance.now() < untilMs; number++) {
+      for (let number = 0; performance.now() < untilMs && !signal?.aborted; number++) {
         const from = performance.now()
         const started = await installation.call('program', 'POST', `/workflows/${workflow}/runs`, { input: { number: `${workflow}-${place}-${number}`, rows, ...input } }).catch((err: unknown) => ({ status: 0, body: String(err) }))
         if (started.status !== 201) {
@@ -212,7 +216,7 @@ export async function keepAtWork(installation: Installation, workflow: 'sum' | '
         const { runId } = started.body as { runId: string }
         done.given.add(runId)
         for (;;) {
-          const [row] = await installation.owner<Array<{ state: string; is_over: boolean }>>`select state, ended_at is not null as is_over from runs where id = ${runId}`
+          const [row] = await installation.owner<Array<{ state: string; is_over: boolean }>>`select state, ended_at is not null as is_over from runs where id = ${runId}`.catch(() => [])
           if (row?.is_over) {
             done.tally.add(row.state)
             if (row.state === 'done') done.tookMs.push(performance.now() - from)
