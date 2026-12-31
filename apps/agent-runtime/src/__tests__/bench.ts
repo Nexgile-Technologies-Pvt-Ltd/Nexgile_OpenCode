@@ -913,11 +913,18 @@ function mailsTo(to: string, words: string): string[] {
 }
 
 const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
-  /** `{ area, otherRuns, notThere, unclear }`: the database came back from a backup, and so many actions of the area wait for an operator. */
-  async restored({ area, otherRuns = false, notThere = 0, unclear = 0 }) {
+  /**
+   * `{ area, otherRuns, notThere, unclear, since }`: the database came back from a backup, and so many actions of the area wait for an operator.
+   * `since`: what was done outside after the moment, as a hosted Runtime knows it. Once more for an area that waits already, only this changes.
+   */
+  async restored({ area, otherRuns = false, notThere = 0, unclear = 0, since }) {
+    if (since) {
+      const others = program!.runtime.doneSince
+      Object.assign(program!.runtime, { doneSince: async (of: string) => (of === area ? since : await others(of)) })
+    }
     const { recoveries } = program!.runtime
     const recoveryId = crypto.randomUUID()
-    await installation.owner`insert into recoveries (area_id, id, why, began_at, back_to, told_at) values (${area}, ${recoveryId}, 'older', now(), '2026-12-24T08:15:00Z', now())`
+    await installation.owner`insert into recoveries (area_id, id, why, began_at, back_to, told_at) values (${area}, ${recoveryId}, 'older', now(), '2026-12-24T08:15:00Z', now()) on conflict (area_id) where opened_at is null do nothing`
     // as `begin` of installation.ts leaves it: the new life has no mark yet. Without that the next start of the Runtime misses the mark
     if (otherRuns) await installation.owner`update installation set waits = true, is_marked = false, other_life = 'another', other_beat = 7, other_since = now() - interval '1 hour', other_moved_at = now(), other_looked_at = now()`
     for (let n = 0; n < notThere + unclear; n++) {

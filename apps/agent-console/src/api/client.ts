@@ -98,6 +98,8 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 export const DISK_FULL = 'disk_full'
 /** The same for the storage that a whole Runtime may take, where it has a limit: what is at work goes on, and nothing new begins. */
 export const RUNTIME_FULL = 'runtime_full'
+/** This whole Runtime is a copy to look at (`restore.look.*`), so everything can be read and nothing changed. */
+export const ONLY_LOOK = 'only_look'
 
 /** The error in an answer of the Runtime, or null when the answer is of something else, such as a proxy. */
 function errorIn(status: number, body: unknown): ApiError | null {
