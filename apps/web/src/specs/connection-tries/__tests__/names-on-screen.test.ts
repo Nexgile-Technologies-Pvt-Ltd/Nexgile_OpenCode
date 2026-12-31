@@ -42,6 +42,7 @@ const NAMED: Readonly<Record<string, readonly string[]>> = {
   'why.no_mail.first': [KNOWLEDGE],
   'why.mail_large.second': ['specs.knowledge.org.title'],
   'why.nothing_connected.second': ['web.settings.connections.connect'],
+  'why.nothing_chosen.second': ['specs.knowledge.arrivals.choose.yes'],
   'why.paused.first': ['web.settings.connections.pause', 'web.settings.connections.title', 'web.settings.connections.resume'],
   'why.sign_in.first': ['specs.knowledge.arrivals.title'],
   'why.chat_member.second': ['web.account.title', 'web.account.profile.heading'],
@@ -50,9 +51,6 @@ const NAMED: Readonly<Record<string, readonly string[]>> = {
   'why.file_failed.third': [KNOWLEDGE],
   'wrong.waits_for_you': [KNOWLEDGE, 'specs.knowledge.arrivals.title'],
 }
-/** They press a button of another system, or of nothing: "Nothing to press", "the last button of the dialog". */
-const NO_NAME: ReadonlySet<string> = new Set(['why.nothing_chosen.second'])
-
 test('each button and page that a step names stands on the screen under this name', () => {
   for (const [key, names] of Object.entries(NAMED)) {
     const text = en(`specs.tries.${key}`)
@@ -64,7 +62,7 @@ test('no step names something that is not looked at here', () => {
   const texts = Object.entries(words as Record<string, string>).filter(([key]) => /^specs\.tries\.(step\..*\.here|why\.|wrong\.)/.test(key))
   const naming = texts.filter(([, text]) => /\b([Pp]ress(ed)?|button|Settings|Knowledge)\b/.test(text.replace(/Nothing to press( here)?\./, ''))).map(([key]) => key.slice('specs.tries.'.length))
   expect(naming.length).toBeGreaterThan(20)
-  expect(naming.filter((key) => !(key in NAMED) && !NO_NAME.has(key))).toEqual([])
+  expect(naming.filter((key) => !(key in NAMED))).toEqual([])
 })
 
 test('a step that is another thing at one system has words of its own there, and they are used', () => {

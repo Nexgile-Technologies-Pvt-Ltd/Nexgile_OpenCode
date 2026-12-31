@@ -42215,7 +42215,7 @@
   "specs.tries.why.not_looked.second": "No worker runs: the queue of the service stands still.",
   "specs.tries.why.not_looked.third": "You signed in, and chose no meeting yet.",
   "specs.tries.why.nothing_chosen.first": "The choice was made in another organisation or by a person who signed in at another place.",
-  "specs.tries.why.nothing_chosen.second": "The last button of the dialog was not pressed.",
+  "specs.tries.why.nothing_chosen.second": "The button Let them come at the end of the dialog was not pressed.",
   "specs.tries.why.nothing_chosen.third": "You have to say that everybody in the meeting knows of it.",
   "specs.tries.why.nothing_connected.first": "You connected it in another organisation than the one of this try.",
   "specs.tries.why.nothing_connected.second": "The form was not sent: the button Connect stands at its end.",
