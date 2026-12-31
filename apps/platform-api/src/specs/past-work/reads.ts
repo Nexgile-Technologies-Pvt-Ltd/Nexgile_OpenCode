@@ -217,7 +217,7 @@ async function itemsJson(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'projectId'>,
 const ITEM = (tx: OrgTx) => tx.fragment`v.id, v.phase_id as "phaseId", v.title, v.feature_id as "featureId", v.feature_name as "featureName", v.feature_slug as "featureSlug", v.feature_retired as "featureRetired", v.from_at as "from", v.to_at as "to", v.certainty, v.sources, v.version,
   v.work_item_id as "workItemId", v.work_item_number as "workItemNumber", v.taken_out as "takenOut"`
 
-/** The items, the oldest first. */
+/** The items in the order of the day on which they were done, which is the one that a row shows. */
 export async function itemsPage(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'projectId'>, visible: Visible, query: ListPastWorkItemsQuery): Promise<PastWorkItems> {
   const after = placeOf(query.cursor)
   const feature = query.feature && query.feature !== 'none' ? query.feature : null
@@ -227,11 +227,11 @@ export async function itemsPage(tx: OrgTx, past: Pick<PastWorkRow, 'id' | 'proje
     select ${ITEM(tx)} from ${SEEN_ITEMS(tx, past.id, visible)} v
     where v.taken_out = ${state === 'taken_out'} and (${state !== 'taken_over'} or v.work_item_id is not null) and (${state !== 'proposed'} or v.work_item_id is null)
       and (${phase}::uuid is null or v.phase_id = ${phase}::uuid) and (${query.phase !== 'none'} or v.phase_id is null) and (${feature}::uuid is null or v.feature_id = ${feature}::uuid) and (${query.feature !== 'none'} or v.feature_name is null)
-      and (${query.certainty ?? null}::text is null or v.certainty = ${query.certainty ?? null}::text) and (${after === null} or (v.from_at, v.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
-    order by v.from_at, v.id limit ${L.page + 1}`
+      and (${query.certainty ?? null}::text is null or v.certainty = ${query.certainty ?? null}::text) and (${after === null} or (v.to_at, v.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
+    order by v.to_at, v.id limit ${L.page + 1}`
   const page = rows.slice(0, L.page)
   const last = page.at(-1)
-  return { items: await itemsJson(tx, past, page, L.sources), nextCursor: rows.length > page.length && last ? cursorOf(last.from, last.id) : null }
+  return { items: await itemsJson(tx, past, page, L.sources), nextCursor: rows.length > page.length && last ? cursorOf(last.to, last.id) : null }
 }
 
 /** One item with all its sources. */
