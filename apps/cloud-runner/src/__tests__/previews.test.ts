@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -461,5 +461,15 @@ describe('previews:describe and the end of a chat', () => {
     expect(later.events).toHaveLength(1)
     expect(later.events[0]).toMatchObject({ type: 'session.deleted', sessionId: CHAT, data: {} })
     expect(JSON.parse(readFileSync(chatsFile, 'utf8'))).toEqual([])
+  })
+
+  it('a disk that takes no file, as a full one, keeps nobody from an address, and the deletion is told all the same', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'previews-'))
+    close.push(() => rmSync(folder, { recursive: true, force: true }))
+    writeFileSync(join(folder, 'a-file'), '')
+    const w = await start({ chatsFile: join(folder, 'a-file', 'preview-chats.json') })
+    expect(await w.previews.describe({ port: 5173, sessionId: CHAT })).toMatchObject({ state: 'app', chat: CHAT })
+    w.previews.chatDeleted(CHAT)
+    expect(w.events).toHaveLength(1)
   })
 })
