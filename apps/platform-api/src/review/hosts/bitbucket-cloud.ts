@@ -101,7 +101,7 @@ export function bitbucketCloudTalks(client: BitbucketHostClient): TalkHost {
     async open(max) {
       const list = await client.pages('pull_requests.list', `/pullrequests?q=${encodeURIComponent('state="OPEN"')}&sort=-updated_on&pagelen=50`, max, { scope: SCOPE })
       return {
-        items: (list?.items ?? []).flatMap((pr) => (typeof pr.id === 'number' ? [{ number: pr.id, head: text(obj(obj(pr.source).commit).hash), isDraft: pr.draft === true, changedAt: text(pr.updated_on) }] : [])),
+        items: (list?.items ?? []).flatMap((pr) => (typeof pr.id === 'number' ? [{ number: pr.id, head: text(obj(obj(pr.source).commit).hash), isDraft: pr.draft === true, openedAt: text(pr.created_on), changedAt: text(pr.updated_on) }] : [])),
         more: list?.more ?? false,
       }
     },

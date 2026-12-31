@@ -240,11 +240,16 @@ export class FakeGitRepository {
   /** The merge of `head` into the branch (a merge commit, or one commit with all of it); null when it conflicts. */
   merge(branch: string, head: string, o: { message: string; squash?: boolean }): string | null {
     const base = this.head(branch)!
+    const sha = this.merged(base, head, o)
+    return sha && this.setRef(`refs/heads/${branch}`, sha, base) ? sha : null
+  }
+
+  /** The merge of two commits, on no branch; null when they conflict. */
+  merged(base: string, head: string, o: { message: string; squash?: boolean }): string | null {
     const tree = git(['merge-tree', '--write-tree', base, head], { cwd: this.dir })
     if (tree.code !== 0) return null
     const env = gitEnv({ GIT_AUTHOR_NAME: PERSON.name, GIT_AUTHOR_EMAIL: PERSON.email, GIT_COMMITTER_NAME: PERSON.name, GIT_COMMITTER_EMAIL: PERSON.email })
-    const sha = git(['commit-tree', tree.stdout.split('\n')[0]!.trim(), '-p', base, ...(o.squash ? [] : ['-p', head]), '-F', '-'], { cwd: this.dir, env, input: o.message }).stdout.trim()
-    return this.setRef(`refs/heads/${branch}`, sha, base) ? sha : null
+    return git(['commit-tree', tree.stdout.split('\n')[0]!.trim(), '-p', base, ...(o.squash ? [] : ['-p', head]), '-F', '-'], { cwd: this.dir, env, input: o.message }).stdout.trim()
   }
 
   conflicts(a: string, b: string): boolean {

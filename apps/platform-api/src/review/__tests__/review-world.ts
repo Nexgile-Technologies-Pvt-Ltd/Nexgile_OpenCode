@@ -4,7 +4,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
+import { specAgentCheckoutProblem, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import type { Pull, ReviewComment } from '../../../../../infra/dev/fake-github/state.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
@@ -190,6 +190,9 @@ export class ReviewWorld {
         return { sessionId: known.sessionId, checkout: { commit: known.result?.checkout?.commit ?? this.commitOf(req) } }
       }
       this.requests.push(req)
+      // the runner refuses other refs before it asks Git
+      const problem = specAgentCheckoutProblem(req.checkout!)
+      if (problem) throw new Error(`the runner takes no such checkout: ${problem} of ${JSON.stringify(req.checkout)}`)
       const early = await this.begin?.(req)
       if (early !== undefined && early !== null) return early
       const sessionId = `session-${this.requests.length}`

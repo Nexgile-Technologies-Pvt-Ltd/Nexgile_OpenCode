@@ -102,7 +102,7 @@ export function troubleOf(op: string, err: unknown, relay: GitRelayProblem | nul
 export const isRefused = (err: unknown): boolean => err instanceof HostRequestError && !err.retryable && (err.status === 400 || err.status === 409 || err.status === 422)
 
 /** The open pull requests as every host's client lists them. */
-const openOf = ({ number, headSha, state, changedAt }: OpenRequest): OpenPullRequest => ({ number, head: headSha, isDraft: state === 'draft', changedAt })
+const openOf = ({ number, headSha, state, openedAt, changedAt }: OpenRequest): OpenPullRequest => ({ number, head: headSha, isDraft: state === 'draft', openedAt, changedAt })
 export const openPullRequests = async (listed: Promise<{ items: OpenRequest[]; isMore: boolean }>): Promise<{ items: OpenPullRequest[]; more: boolean }> => {
   const { items, isMore } = await listed
   return { items: items.map(openOf), more: isMore }

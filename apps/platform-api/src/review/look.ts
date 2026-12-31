@@ -5,8 +5,8 @@
  * - `review.look_sweep` (every five minutes): the repositories whose review is on and of which the host told nothing for a day. As soon as it tells
  *   something, one more look closes the gap before it, and then the looks stop.
  * - `review.look`: one call for the open pull requests of a repository, compared with what the last look saw. A new one, new commits and a draft that is ready begin
- *   a review as their events would; one that is gone or a draft again ends it. The first look only remembers: what was open before is not reviewed, as
- *   with a webhook. Where people answered under our comments, it also looks for `/nexgile fix`.
+ *   a review as their events would; one that is gone or a draft again ends it. The first look comes as soon as somebody switches the review on, and remembers
+ *   what was open before: that is not reviewed, as with a webhook. Where people answered under our comments, a look also finds `/nexgile fix`.
  *
  * Whatever a look and a webhook both see adds nothing: there is one row for a pull request and commit (pull-request-job.ts).
  */
@@ -39,6 +39,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** What a look saw of a pull request: its newest commit (the beginning of it, where the host gives no more; '' when it gave none yet), whether it is a draft, its last change. */
 type Seen = [head: string, isDraft: 0 | 1, changedAt: string | null]
 type OpenSeen = Record<string, Seen>
+
+/** The first look at a repository, in the transaction that switches its review on: what is opened from then on is new. */
+export const enqueueFirstLook = (db: ReviewEnv['db'], tx: OrgTx, orgId: string, repositoryId: string, version: number): Promise<unknown> =>
+  createJobQueue(db).enqueue({ kind: LOOK_JOB, orgId, payload: { repositoryId }, dedupeKey: `review-look:${repositoryId}:on-${version}`, maxAttempts: 1 }, tx)
 
 export interface HostStart {
   heardAt: Date | null
@@ -93,14 +97,15 @@ export type LookOutcome = 'off' | 'heard' | 'lost' | 'later' | { open: number; b
 
 interface Known {
   repository: ReviewRepositoryRow
-  start: HostStart
+  /** `changedAt`: when somebody last changed its settings; before the first look that is when the review was switched on, or shortly after. */
+  start: HostStart & { changedAt: Date }
   seen: OpenSeen | null
 }
 
 async function known(tx: OrgTx, repositoryId: string): Promise<Known | null> {
   const repository = await reviewRepository(tx, repositoryId)
-  const rows = await tx.named('review.look_state')<HostStart & { seen: OpenSeen | null }>`
-    select heard_at as "heardAt", heard_since as "heardSince", looked_at as "lookedAt", open_seen as seen from review_repositories where org_id = ${tx.orgId} and repository_id = ${repositoryId}`
+  const rows = await tx.named('review.look_state')<Known['start'] & { seen: OpenSeen | null }>`
+    select heard_at as "heardAt", heard_since as "heardSince", looked_at as "lookedAt", changed_at as "changedAt", open_seen as seen from review_repositories where org_id = ${tx.orgId} and repository_id = ${repositoryId}`
   return repository && rows[0] ? { repository, start: rows[0], seen: rows[0].seen } : null
 }
 
@@ -119,6 +124,11 @@ export function newsOf(seen: Readonly<OpenSeen>, open: readonly OpenPullRequest[
   const there = new Set(open.map((pr) => String(pr.number)))
   return { begin, drafts: again, gone: isCut ? [] : Object.keys(seen).filter((n) => !there.has(n)).map(Number) }
 }
+
+const seenNow = (open: readonly OpenPullRequest[]): OpenSeen => Object.fromEntries(open.map((pr) => [pr.number, [pr.head ?? '', pr.isDraft ? 1 : 0, pr.changedAt]]))
+
+/** The first look came late, since the host was away: what was opened after the review was switched on is new all the same. */
+const openBefore = (open: readonly OpenPullRequest[], switchedOn: Date): OpenSeen => seenNow(open.filter((pr) => !(pr.openedAt !== null && Date.parse(pr.openedAt) >= switchedOn.getTime())))
 
 export async function look(env: ReviewEnv, orgId: string, repositoryId: string): Promise<LookOutcome> {
   if (!env.enabled(orgId)) return 'off'
@@ -147,7 +157,8 @@ export async function look(env: ReviewEnv, orgId: string, repositoryId: string):
       const last = Math.max(state.start.lookedAt?.getTime() ?? 0, state.start.heardAt?.getTime() ?? 0)
       // nobody watched for long: what is there now was there before
       const seen = state.seen !== null && last >= now - GAP_HOURS * HOUR_MS ? state.seen : null
-      const news = seen ? newsOf(seen, items, more, state.repository.drafts) : { begin: [], drafts: [], gone: [] }
+      const there = seen ?? (state.start.lookedAt === null ? openBefore(items, state.start.changedAt) : seenNow(items))
+      const news = newsOf(there, items, more, state.repository.drafts)
       const reviewed = await headsOf(tx, repositoryId, news.begin.map((pr) => pr.number))
       const queue = createJobQueue(env.db)
       let begun = 0
@@ -163,7 +174,7 @@ export async function look(env: ReviewEnv, orgId: string, repositoryId: string):
       const next: OpenSeen = {}
       for (const pr of items) {
         // one whose commit the host does not know yet comes again as a new one, unless it was there before anybody looked
-        if (pr.head !== null || !seen || seen[pr.number]) next[pr.number] = [pr.head ?? seen?.[pr.number]?.[0] ?? '', pr.isDraft ? 1 : 0, pr.changedAt]
+        if (pr.head !== null || there[pr.number]) next[pr.number] = [pr.head ?? there[pr.number]?.[0] ?? '', pr.isDraft ? 1 : 0, pr.changedAt]
       }
       await tx.named('review.looked')`update review_repositories set looked_at = ${new Date(now)}, open_seen = ${next}::jsonb where org_id = ${tx.orgId} and repository_id = ${repositoryId}`
       return { begun, over: news.drafts.length + news.gone.length, seen: state.seen, withComments: await withComments(tx, repositoryId, items.map((pr) => pr.number)) }
