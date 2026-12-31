@@ -523,6 +523,11 @@ describe('what comes in between (WHL-3)', () => {
     expect(b.turns.slice(2).map((t) => t.left[0]!.missing)).toEqual([['Limits', 'Open questions'], ['Limits', 'Open questions']])
     // one of them is stopped before it wrote the rest
     b.ok(await change(ids, await areaOf(ids, 'Doing NEVER'), { stopped: true }))
+    await b.settle(ids)
+    // the half of it is gone at once, while the other goes on
+    expect((await b.run(ids)).state).toBe('running')
+    expect((await b.documents(ids)).map((d) => d.title)).not.toContain('Doing NEVER')
+    expect(await areaOf(ids, 'Doing NEVER')).toMatchObject({ state: 'failed', documents: 0 })
     await b.go(ids)
     expect(b.problems).toEqual([])
     const documents = await b.documents(ids)
