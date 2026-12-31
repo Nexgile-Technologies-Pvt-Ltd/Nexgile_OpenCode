@@ -34,6 +34,7 @@ export type KeyOwner = 'desktop' | 'shared' | 'web' | 'cloud' | 'specs' | 'studi
 export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   activity: 'shared',
   agents: 'shared',
+  allWork: 'shared',
   apiSetup: 'shared',
   artifacts: 'shared',
   attachments: 'shared',

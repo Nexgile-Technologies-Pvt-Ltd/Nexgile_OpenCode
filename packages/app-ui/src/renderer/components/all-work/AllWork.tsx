@@ -353,7 +353,7 @@ const Row = memo(function Row({ item, group, now, isChosen, isManyOrganisations,
     <>
       <span aria-hidden="true" className={cn('mt-1.5 size-2 rounded-full border border-transparent', item.state === 'failed' ? 'bg-destructive' : DOTS[group])} />
       <span className="flex min-w-0 flex-col">
-        <span dir="auto" className="text-label font-medium wrap-anywhere">{titleOf(t, item)}</span>
+        <span dir="auto" className="line-clamp-2 text-label font-medium wrap-anywhere">{titleOf(t, item)}</span>
         <span className="text-label-sm text-secondary wrap-anywhere">{[side, ...placeWords(item, isManyOrganisations), age].filter(Boolean).join(' · ')}</span>
         <span className="sr-only">{stateWords(t, item)}</span>
       </span>
