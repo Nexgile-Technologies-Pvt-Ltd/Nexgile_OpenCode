@@ -98,6 +98,16 @@ describe('the pages of a product without code (WHL-7)', () => {
     expect(areas.slice(7).map((a) => [a.page?.kind, a.state, a.documents])).toEqual(Array(6).fill(['features', 'done', 3]))
   })
 
+  test('WLK-1: whoever writes the pages of the product, and whoever writes a feature, is told what people decided before', async () => {
+    const ids = await made(families(1, 1))
+    await b.w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, decision, decided_by, decided_at, source, created_by)
+      values (${Bun.randomUUIDv7()}, ${b.A}, ${ids.projectId}, 41, 'contradiction', 'decided', 'Who may open the back door?', 'Only the night porter', ${b.people.owner.userId}, ${new Date(b.w.clock.now)}, 'person', ${b.people.owner.userId})`
+    b.ok(await b.approve(ids))
+    await b.go(ids)
+    const told = b.turns.filter((t) => t.kind === 'branch').map((t) => [isProduct(t), t.req.prompt.includes('## What people decided') && t.req.prompt.includes('Only the night porter')])
+    expect(told).toEqual([[true, true], [false, true]])
+  })
+
   test('an agent that plans its pages with the marks of their headings, and has no rule to write, is not asked for them again', async () => {
     const answered: string[] = []
     b.agent.script = async (t) => {
