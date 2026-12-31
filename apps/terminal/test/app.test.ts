@@ -1,5 +1,6 @@
 /** The full screen with a made-up engine: what a person sees and what their keys do. */
 import { describe, expect, it } from 'bun:test'
+import { EngineGoneError } from '../src/engine/connection'
 import { SETTLES_MS } from '../src/screen/app'
 import { lineWidth } from '../src/screen/text'
 import { MadeUpEngine, show } from './support/engine'
@@ -37,6 +38,40 @@ describe('the full screen', () => {
     await shown.settle()
     expect(engine.called('sendMessage').map((args) => args[1])).toEqual(['Repair the voucher'])
     expect(shown.text()).not.toContain('waits')
+  })
+
+  it('shows the first message from Enter on, and keeps it when the engine ends before the chat is made', async () => {
+    const engine = new MadeUpEngine()
+    const made = Promise.withResolvers<never>()
+    engine.answers.createSession = () => made.promise
+    const shown = show({ engine })
+    await shown.talk.start()
+    shown.type('Repair the voucher')
+    shown.key('enter')
+    expect(shown.text()).toContain('> Repair the voucher')
+    expect(shown.text()).not.toContain('What should be done here?')
+    engine.end()
+    made.reject(new EngineGoneError())
+    await shown.settle()
+    expect(shown.text()).toContain('> Repair the voucher  waits')
+    delete engine.answers.createSession
+    engine.comeBack()
+    await shown.settle()
+    expect(engine.called('sendMessage').map((args) => args[1])).toEqual(['Repair the voucher'])
+    expect(shown.text().split('Repair the voucher')).toHaveLength(2)
+  })
+
+  it('gives the first message back when no chat can be made for it', async () => {
+    const engine = new MadeUpEngine()
+    engine.answers.createSession = async () => { throw new Error('The folder is gone') }
+    const shown = show({ engine })
+    await shown.talk.start()
+    shown.type('Repair the voucher')
+    shown.key('enter')
+    await shown.settle()
+    expect(shown.talk.unsent).toEqual([])
+    expect(shown.app.editor.text).toBe('Repair the voucher')
+    expect(shown.text()).toContain('The folder is gone')
   })
 
   it('shows steps folded, changes with their lines, and what failed in words', async () => {

@@ -11,8 +11,9 @@ import { getModelShortName } from '@nexgile/shared/config/models'
 import { RPC_CHANNELS, type CreateSessionOptions, type Session, type WorkspaceSettings } from '@nexgile/shared/protocol'
 import type { PermissionModeState } from '@nexgile/shared/protocol'
 import { Chat } from '../chat/chat'
-import type { EngineApi, EngineConnection } from '../engine/connection'
+import { EngineGoneError, type EngineApi, type EngineConnection } from '../engine/connection'
 import { ASKING } from '../engine/key-store/asking'
+import { EngineError } from '../engine/start'
 import { allProviders, areKeysLocked, choicesOf, findModel, keysInEnv, LOCKED, setUpProvider, usable, type KeyInEnv } from '../engine/models'
 import { t } from '../words'
 import type { Line } from '../screen/text'
@@ -95,7 +96,7 @@ export class Talk {
   private opened: Dialog | null = null
   private workspace = ''
   private standardThinking: ThinkingLevel = 'medium'
-  /** Written before there was an engine, or a model, to send it to */
+  /** Written while there is no engine, model or chat yet to send it to */
   private readonly waiting: string[] = []
   private isMaking: Promise<Chat> | null = null
   /** When the turn that runs now began */
@@ -447,24 +448,35 @@ export class Talk {
   /** Words of the person for the agent. Kept until there is something to send them to. */
   async send(text: string): Promise<void> {
     this.notice = null
-    if (this.state !== 'ready' || this.opened?.id === 'trust' || !usable(this.connections).length) {
-      this.waiting.push(text)
-      if (this.state === 'ready' && !this.opened) await this.needKey()
-      this.onChange()
-      return
-    }
-    const chat = await this.ensureChat()
-    await chat.send(text)
+    // Seen from here on, also while its chat is made: until then nothing would say that Enter did something
+    this.waiting.push(text)
+    this.onChange()
+    if (this.state === 'ready' && !this.opened && !usable(this.connections).length) await this.needKey()
+    else await this.sendWaiting()
+    this.onChange()
+  }
+
+  /** Whether what is written now goes to the agent, or waits for something first */
+  get canSend(): boolean {
+    return this.state === 'ready' && this.opened?.id !== 'trust' && usable(this.connections).length > 0
   }
 
   /** What was written and not sent yet. */
   get unsent(): readonly string[] { return this.waiting }
 
   private async sendWaiting(): Promise<void> {
-    if (this.state !== 'ready' || this.opened || !usable(this.connections).length) return
-    while (this.waiting.length) {
-      const chat = await this.ensureChat()
-      await chat.send(this.waiting.shift()!)
+    while (this.waiting.length && this.canSend) {
+      let chat: Chat
+      try {
+        chat = await this.ensureChat()
+      } catch (error) {
+        // The engine that answers next gets it (`back`)
+        if (error instanceof EngineGoneError || error instanceof EngineError) return
+        for (const text of this.waiting.splice(0)) this.onGiveBack(text)
+        throw error
+      }
+      const text = this.waiting.shift()
+      if (text !== undefined) await chat.send(text)
     }
   }
 

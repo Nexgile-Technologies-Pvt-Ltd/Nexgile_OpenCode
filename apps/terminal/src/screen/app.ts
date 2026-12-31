@@ -165,7 +165,7 @@ export class App implements Face {
       from = upTo
     }
     add(this.conversation.lines(turns.slice(from), options, from))
-    for (const text of talk.unsent) add(wrap([{ text: clean(text), style: { bold: true } }, { text: '  waits', style: QUIET }], columns, [{ text: '> ', style: { tone: 'accent' } }], [{ text: '  ' }]))
+    for (const text of talk.unsent) add(wrap([{ text: clean(text), style: { bold: true } }, ...(talk.canSend ? [] : [{ text: '  waits', style: QUIET }])], columns, [{ text: '> ', style: { tone: 'accent' } }], [{ text: '  ' }]))
     if (!turns.length && !talk.cards.length && !talk.unsent.length && !dialog) add(this.welcome(columns))
     if (dialog) add(this.dialogRows(dialog, columns))
     return out

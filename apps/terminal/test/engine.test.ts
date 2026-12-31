@@ -58,7 +58,7 @@ describe('the engine', () => {
     mkdirSync(join(root, 'lib'))
     writeFileSync(join(root, 'bin', 'nexgile'), '')
     expect(installedLib(join(root, 'bin', 'nexgile'))).toBeNull()
-    writeFileSync(join(root, 'lib', 'engine.js'), '')
+    writeFileSync(join(root, 'lib', 'version.json'), '{}')
     expect(installedLib(join(root, 'bin', 'nexgile'))?.endsWith('lib')).toBe(true)
   })
 })

@@ -25,7 +25,7 @@ import { join, resolve } from 'path'
 import { productionDependencies, type ProductionPackage } from '../licenses/collect'
 import { appendSummary, escapeCell, type Finding, readFindings, readReport, ReportError, writeFindings } from './findings'
 
-export const DEFAULT_ENTRIES = ['apps/platform-api', 'apps/cloud-runner', 'apps/web', 'apps/relay', 'apps/own-machine', 'apps/agent-runtime', 'apps/agent-console']
+export const DEFAULT_ENTRIES = ['apps/platform-api', 'apps/cloud-runner', 'apps/web', 'apps/relay', 'apps/own-machine', 'apps/terminal', 'apps/agent-runtime', 'apps/agent-console']
 export const EXCEPTIONS_FILE = 'security/dependency-exceptions.json'
 export const MAX_EXCEPTION_DAYS = 90
 

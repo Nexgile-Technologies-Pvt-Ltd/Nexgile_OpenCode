@@ -45,9 +45,10 @@ async function run(n: number): Promise<{ who: Who; after: number; atKill: number
     last = world.terminal(['-c'])
   }
   await last.see('Write a message', STARTS_WITHIN)
-  // Killed in the first moment after Enter: the engine never had the message. Then it is what Up brings back
-  const isThere = await last.see(/> Write the four steps|What should be done here/, STARTS_WITHIN)
-  const wasSent = isThere.includes('> Write the four steps')
+  // Killed in the first moment after Enter: the engine never had the message. A window that is still there sends it by itself; in a new one
+  // it is what Up brings back
+  if (who === 'engine') await last.seeNoMore('What should be done here', STARTS_WITHIN)
+  const wasSent = who === 'engine' || (await last.see(/> Write the four steps|What should be done here/, STARTS_WITHIN)).includes('> Write the four steps')
   if (!wasSent) {
     if (world.asked.length) faults.push('the model has a message that the chat does not have')
     last.send(KEY.up)
@@ -63,9 +64,12 @@ async function run(n: number): Promise<{ who: Who; after: number; atKill: number
   if (!(await last.text()).includes('All four are written.')) {
     const before = lines()
     await last.say('Go on')
+    // A window that sent the first message again only now lets this one wait its turn: the model has it when the first is done
+    const withGoOn = () => world.asked.find((request) => request.includes('Go on'))
+    for (const until = Date.now() + 30_000; !withGoOn() && Date.now() < until;) await Bun.sleep(50)
     await last.see(/All four are written\.|All done\./, 30_000)
     if (twice(lines()).length) faults.push(`done twice after going on: ${lines().join(' ')}`)
-    const asked = world.asked.find((request) => request.includes('Go on')) ?? ''
+    const asked = withGoOn() ?? ''
     if (wasSent && !asked.includes('Write the four steps')) faults.push('the first message is lost for the model')
     // The one that ran when it was cut is not known to be done; those before it are
     for (const one of before.slice(0, -1)) if (!asked.includes(`echo ${one} `)) faults.push(`the model does not know ${one}`)

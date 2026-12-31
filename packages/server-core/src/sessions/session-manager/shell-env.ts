@@ -7,6 +7,7 @@
  * never in a log, and a chat has it from its next turn on.
  */
 import { CLAUDE_AUTH_ENV_KEYS, CLAUDE_BEDROCK_ROUTING_ENV_KEYS, CLAUDE_VERTEX_ENV_KEYS } from '@nexgile/shared/agent/connection-env-keys'
+import { withShippedTools } from '../../runtime/shipped-tools'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 
@@ -42,5 +43,5 @@ export async function beginTurnShell(this: SessionManager, managed: ManagedSessi
 /** What the commands of the agent that is made now get of it. */
 export function agentShellEnv(managed: ManagedSession): Record<string, string> {
   managed.agentShellEnv = managed.shellEnv
-  return managed.shellEnv ?? {}
+  return withShippedTools(managed.shellEnv ?? {})
 }

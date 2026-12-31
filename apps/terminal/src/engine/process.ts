@@ -22,6 +22,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { EXIT_ALREADY_RUNS } from './exit'
 import { useKeyStore } from './key-store'
+import { offerShippedFiles } from './shipped'
 import { ensureWorkspace } from './workspace'
 import { VERSION } from '../version'
 
@@ -44,6 +45,7 @@ function worksOn(sm: SessionManager, id: string): boolean {
 
 async function main(): Promise<void> {
   setSchedulerPaused(true)
+  offerShippedFiles()
   const platform = createHeadlessPlatform({ appVersion: VERSION })
   const token = randomBytes(32).toString('base64url')
   let codeGraphs: ReturnType<typeof startLocalCodeGraphs> = null
