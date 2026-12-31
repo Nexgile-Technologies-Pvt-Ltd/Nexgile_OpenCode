@@ -156,7 +156,7 @@ const Connection = z.object({
   /** The parts of its sign-in that are kept here, such as `key`, or `certificate` and `password`. `named`: the secret of the area (`secrets.list`) that stands for it. Null: it has its own. */
   secrets: z.array(z.object({ part: z.string(), named: z.string().nullable() })),
   /** The models that were tested as the connection is now: first those with a problem. */
-  tested: z.array(z.object({ model: z.string(), problem: z.object({ code: z.string(), message: z.string() }).nullable(), at: Time })),
+  tested: z.array(z.object({ model: z.string(), problem: z.object({ code: z.string(), message: z.string() }).nullable(), at: Time, ms: z.number(), /** What each question of it brought. */ lines: z.array(ModelLine) })),
   /** How many of them were good. */
   good: z.number(),
   /** Its newest change on a page. */
@@ -352,9 +352,15 @@ const LONGEST_PICTURE_MS = 240_000
 const AWAY: ReadonlySet<string> = new Set<VectorProblemCode>(['away', 'too_many'])
 
 const shownTest = ({ problem, at, ms, version, costUsd, byId, lines }: ModelTestRow, names: ReadonlyMap<string, string>): z.input<typeof Test> => ({
-  problem, at, ms, version, costUsd, by: byId === null ? null : { id: byId, name: names.get(byId) ?? null },
-  lines: MODEL_QUESTIONS.flatMap((question) => (Object.hasOwn(lines, question) ? [{ question, ...lines[question]!, at: new Date(lines[question]!.at) }] : [])),
+  problem, at, ms, version, costUsd, by: byId === null ? null : { id: byId, name: names.get(byId) ?? null }, lines: shownLines(lines),
 })
+const shownLines = (lines: ModelTestRow['lines']): Array<z.input<typeof ModelLine>> =>
+  MODEL_QUESTIONS.flatMap((question) => (Object.hasOwn(lines, question) ? [{ question, ...lines[question]!, at: new Date(lines[question]!.at) }] : []))
+
+function rulesHere({ organizationRules }: Runtime) {
+  const { labels = [], notFrom = [], notIn = [] } = organizationRules.held?.models ?? {}
+  return labels.length + notFrom.length + notIn.length === 0 ? null : { labels, notFrom, notIn }
+}
 
 function isInSettings(runtime: Runtime, area: string, digest: string): boolean {
   const connections = runtime.areaSettings.of(area, 'modelConnections')
@@ -379,6 +385,8 @@ export const modelRoutes = [
       newOnes: z.array(z.object({ name: z.string(), by: ChangedBy, at: Time, reason: z.string() })),
       /** The labels that each model of this area needs. */
       labels: z.array(z.string()),
+      /** What the rules of the organisation ask of every connection (BLD-1): a label that the settings file gives it, and to whom and to where no text goes. Null: they say nothing about that. */
+      rules: z.object({ labels: z.array(z.string()), notFrom: z.array(z.enum(MAKERS_OF_RULES)), notIn: z.array(z.enum(DATA_PLACES)) }).nullable(),
       roles: z.array(Role),
       /** The list of prices that comes with this version of the program: the day on which it was published. */
       priceList: z.object({ version: z.string(), day: z.string() }),
@@ -394,8 +402,9 @@ export const modelRoutes = [
       const shownModel = <T extends Pick<ModelOfRole, 'test' | 'price' | 'notFor'>>({ test, price, notFor, ...model }: T) => ({ ...model, price: price && { ...price, changed: said(price.changed) }, test: test && shownTest(test, names), notFor: notFor.slice(0, MOST_NOT_FOR), moreNotFor: notFor.length > MOST_NOT_FOR })
       return {
         ...found,
-        connections: connections.map(({ change, waits, ...one }) => ({ ...one, change: said(change), waits: said(waits) })),
+        connections: connections.map(({ change, waits, tested, ...one }) => ({ ...one, tested: tested.map((test) => ({ ...test, lines: shownLines(test.lines) })), change: said(change), waits: said(waits) })),
         newOnes: newOnes.map((one) => said(one)!),
+        rules: rulesHere(runtime),
         tests: { studio, places: placesFor(runtime, caller) },
         priceList: PRICE_LIST,
         roles: roles.map(({ models, levels, setting, usedBy, ...role }) => ({

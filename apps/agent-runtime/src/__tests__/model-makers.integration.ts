@@ -135,7 +135,12 @@ test('the rules of the organisation come first: what they forbid hears nothing, 
   expect(Object.fromEntries(models.map(({ model, notAllowed }: Loose) => [model, notAllowed]))).toEqual({ 'openai/gpt-oss-120b': { labels: [], makers: ['groq'], places: [] }, 'openai/gpt-6': null })
   expect((await tryIt('openrouter', 'openai/gpt-oss-120b')).body.state).toBe('not_allowed')
   expect(makers.seen).toEqual([])
-  expect((await upload(9, {})).status).toBeLessThan(300)
+  // only the settings file gives a label
+  expect((await upload(9, { models: { labels: ['eu'] } })).status).toBeLessThan(300)
+  expect((await look('groq')).body).toMatchObject({ state: 'not_allowed', notAllowed: { labels: ['eu'], makers: [], places: [] } })
+  expect((await call(program, ada, 'GET', MODELS)).body.rules).toEqual({ labels: ['eu'], notFrom: [], notIn: [] })
+  expect((await upload(10, {})).status).toBeLessThan(300)
+  expect((await call(program, ada, 'GET', MODELS)).body.rules).toBeNull()
   expect((await look('groq')).body.state).toBe('list')
 })
 
@@ -163,4 +168,33 @@ test('a connection that is saved is asked with its own key, and nobody types it 
   expect([elsewhere.status, elsewhere.body.error?.fields]).toEqual([400, [{ field: 'keys.key', message: 'is missing' }]])
   expect(makers.askedForList).toEqual([])
   expect((await call(program, ada, 'POST', `${MODELS}/connections/no-such/look`)).status).toBe(404)
+})
+
+test('nobody adds a provider that the organisation has forbidden, or leads one there, and one from before the rules stays and gets nothing', async () => {
+  const everywhere = await addPerson(program, 'Otto', { finance: ['administrator'], sales: ['administrator'] })
+  const upload = async (number: number, rules: Loose) => call(program, everywhere, 'POST', '/api/v1/areas/finance/organization-rules/versions', new Blob([await rulesFile(RELEASE_KEY.signer, number, rules as never) as never], { type: 'application/json' }))
+  const saveIt = (name: string, value: Loose, key: string, replaces: number | null = null) => call(program, ada, 'PUT', `${MODELS}/connections/${name}`, { value, keys: { key }, replaces, reason: 'For the test' })
+  const [groq, xai] = [makers.keyOf('groq'), makers.keyOf('xai')]
+  const before = await saveIt('from-before', valueOf('groq'), groq)
+  const other = await saveIt('other', valueOf('xai'), xai)
+  expect([before.body.state, other.body.state]).toEqual(['changed', 'changed'])
+  expect((await upload(21, { models: { notFrom: ['groq'], notIn: ['china'] } })).status).toBeLessThan(300)
+  // the address of the copy says no place, so the one of the maker counts
+  const inChina = { kind: 'openai-compatible', maker: 'deepseek', address: 'https://api.deepseek.com', key: 'stored' }
+  for (const [name, value, maker, where] of [['a-new-one', valueOf('groq'), 'groq', 'Groq'], ['another', inChina, 'deepseek', 'China']] as const) {
+    const refused = await saveIt(name, value, makers.keyOf(maker))
+    expect(refused.status).toBeGreaterThanOrEqual(400)
+    expect(refused.body.error.fields).toEqual([{ field: 'value.address', message: `leads to ${where}, and the rules of the organisation do not allow that` }])
+  }
+  // another address of one that is there
+  const turned = await saveIt('other', valueOf('groq'), groq, other.body.number)
+  expect([turned.status >= 400, turned.body.error?.fields?.[0]?.message]).toEqual([true, 'leads to Groq, and the rules of the organisation do not allow that'])
+  // what was there before can be tidied up, and no text goes there
+  makers.seen.length = 0
+  const tidied = await saveIt('from-before', valueOf('groq', { labels: ['until-may'] }), groq, before.body.number)
+  expect(['changed', 'waits']).toContain(tidied.body.state)
+  expect((await call(program, ada, 'POST', `${MODELS}/connections/from-before/look`)).body).toMatchObject({ state: 'not_allowed', notAllowed: { makers: ['groq'] } })
+  expect(makers.seen).toEqual([])
+  expect((await upload(22, {})).status).toBeLessThan(300)
+  expect((await saveIt('a-new-one', valueOf('groq'), groq)).body.state).toBe('changed')
 })

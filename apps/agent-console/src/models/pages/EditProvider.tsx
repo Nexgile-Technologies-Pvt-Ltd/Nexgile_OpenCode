@@ -69,7 +69,7 @@ function Editing({ area, me, connection, open, setOpen, known, timeZone, onClose
   const [given, setGiven] = useState<Given>({})
 
   const saved = held.value === null ? null : draftOf(held.value)
-  const draft: Draft | null = saved && { kind: saved.kind, way: open.way ?? saved.way, fields: open.fields ?? saved.fields, named: open.named ?? saved.named ?? {} }
+  const draft: Draft | null = saved && { kind: saved.kind, ...(saved.maker && { maker: saved.maker }), way: open.way ?? saved.way, fields: open.fields ?? saved.fields, named: open.named ?? saved.named ?? {} }
   const isOther = saved !== null && !isSameDraft(saved, draft!)
   const isElsewhere = isOther && leadsElsewhere(saved, draft!)
   const isOtherwise = isOther && signsInOtherwise(saved, draft!)
@@ -159,7 +159,7 @@ function Editing({ area, me, connection, open, setOpen, known, timeZone, onClose
     },
   }
   // the Runtime has found something in a field that is not on the page yet
-  const showsAll = open.showsAll || (draft !== null && [...placeFields(draft.kind).map((one) => one.name), 'labels'].some((one) => wrong.has(one)))
+  const showsAll = open.showsAll || (draft !== null && [...placeFields(draft).map((one) => one.name), 'labels'].some((one) => wrong.has(one)))
   // of one that has none so far, somebody can also change the labels alone
   const needsKeys = isOtherwise || open.isReplacing || hasKeys || !isOther
   return (

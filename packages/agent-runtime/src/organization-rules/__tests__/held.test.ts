@@ -203,7 +203,9 @@ test('models: from no maker and at no place that the organisation forbids, whoev
   expect(whyNotThisModel({ ...models, labels: ['eu'], notIn: ['china', 'us'] }, { model: 'x' }, router)).toBe(
     'The rules of the organization keep every text from Groq, and what is sent to this model can go there. The rules of the organization let no text go to the United States or China, and what is sent to this model can go there. The rules of the organization ask for a connection with the label "eu", which this one does not have in the settings file.')
   // before there is a model, only the service itself is known
-  expect(connectionNotAllowed(models, groq)).toEqual({ makers: ['groq'], places: [] })
+  expect(connectionNotAllowed(models, groq)).toEqual({ labels: [], makers: ['groq'], places: [] })
+  // only the settings file gives a label, so whoever saves one on a page never has it
+  expect(connectionNotAllowed({ labels: ['eu'] }, groq)).toEqual({ labels: ['eu'], makers: [], places: [] })
   expect(connectionNotAllowed({ notFrom: ['groq'] }, router)).toBeNull()
   expect(connectionNotAllowed(models, { kind: 'on-this-machine', labels: [] })).toBeNull()
   expect(connectionNotAllowed(null, groq)).toBeNull()

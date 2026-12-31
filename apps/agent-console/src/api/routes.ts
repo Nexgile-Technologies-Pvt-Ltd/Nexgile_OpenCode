@@ -19548,6 +19548,14 @@ export interface ApiRoutes {
             message: string
           } | null
           at: string
+          ms: number
+          lines: Array<{
+            question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
+            state: "yes" | "no" | "not_tested"
+            message: string | null
+            ms: number | null
+            at: string
+          }>
         }>
         good: number
         change: {
@@ -19579,6 +19587,11 @@ export interface ApiRoutes {
         reason: string
       }>
       labels: Array<string>
+      rules: {
+        labels: Array<string>
+        notFrom: Array<"google-gemini" | "deepseek" | "groq" | "hugging-face" | "nvidia-nim" | "xai" | "openai" | "mistral" | "cohere" | "openrouter" | "together" | "anthropic" | "azure" | "amazon-bedrock" | "google-vertex">
+        notIn: Array<"eu" | "us" | "canada" | "china" | "others" | "unknown">
+      } | null
       roles: Array<{
         role: string
         writes: boolean

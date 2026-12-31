@@ -3,7 +3,7 @@
  * stricter, never looser. The fields are those of an area in the settings file, and what a version does not say is left to the areas.
  */
 import { z } from 'zod'
-import { DATA_PLACES, type DataPlace, type MakerOfRules, MAKERS_OF_RULES } from '../model-makers/index.ts'
+import { DATA_PLACES, MAKERS_OF_RULES } from '../model-makers/index.ts'
 import { OrganizationContentSchema } from './content.ts'
 import { AWAY_RULES, CONTENT_PLACES, FOUND_RULES } from './words.ts'
 
@@ -64,12 +64,6 @@ export function allowsModel({ names }: NonNullable<OrganizationRules['models']>,
   if (!names) return true
   const [lower, version] = [model.toLowerCase(), 'i']
   return names.some((name) => new RegExp(`^${name.split('*').map((part) => part.replace(/[\\^$.+?()[\]{}|/]/g, String.raw`\$&`)).join('.*')}$`, version).test(lower))
-}
-
-/** The makers and the places that a rule forbids, of those that can get a text. Null: none of them. */
-export function forbiddenOf({ notFrom, notIn }: Pick<NonNullable<OrganizationRules['models']>, 'notFrom' | 'notIn'>, who: { makers: readonly MakerOfRules[]; places: readonly DataPlace[] }): { makers: MakerOfRules[]; places: DataPlace[] } | null {
-  const [makers, places] = [who.makers.filter((one) => notFrom?.includes(one)), who.places.filter((one) => notIn?.includes(one))]
-  return makers.length + places.length === 0 ? null : { makers, places }
 }
 
 /** Whether what agents remember may be kept in this memory service. */

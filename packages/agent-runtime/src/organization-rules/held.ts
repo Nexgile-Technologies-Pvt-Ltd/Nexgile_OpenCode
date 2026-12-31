@@ -1,7 +1,7 @@
 /** What the rules of the organisation mean in this Runtime: with the servers that its settings name, and beside the rules of its areas. */
 import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-rules'
-import { allowsMemoryService, allowsModel, forbiddenOf } from '@nexgile/agent-spec/content-rules'
-import { type DataPlace, type MakerOfRules, nameOfMaker, PLACE_NAMES, whoGets } from '@nexgile/agent-spec/model-makers'
+import { allowsMemoryService, allowsModel } from '@nexgile/agent-spec/content-rules'
+import { type DataPlace, forbiddenOf, type MakerOfRules, nameOfMaker, PLACE_NAMES, whoGets } from '@nexgile/agent-spec/model-makers'
 import { type AreaCheck, type AreaChecks, isCloudKind, joinChecks, USUAL_PLACES } from '../company-checks/index.ts'
 import { type ContentPolicy, joinEqual, NOTHING_ASKED, parseContentPolicy } from '../content-checks/index.ts'
 import { CONTENT_PLACES } from '../contracts/index.ts'
@@ -104,11 +104,13 @@ export function notAllowed(models: HeldRules['models'], names: ModelNames, conne
 }
 
 /** Whether the rules forbid a whole connection, whatever its models are called: for whoever chooses one before there is a model. */
-export const connectionNotAllowed = (models: HeldRules['models'], connection: ConnectionOfRules): Pick<NotAllowed, 'makers' | 'places'> | null => {
+export const connectionNotAllowed = (models: HeldRules['models'], connection: ConnectionOfRules): NotAllowed | null => {
   if (!models || connection.kind === 'on-this-machine') return null
   // whom it sends a text on to depends on the model, so only the service itself counts here
   const { maker, places } = whoGets(connection)
-  return forbiddenOf(models, { makers: maker === null ? [] : [maker], places })
+  const labels = (models.labels ?? []).filter((label) => !connection.labels.includes(label))
+  const forbidden = forbiddenOf(models, { makers: maker === null ? [] : [maker], places }) ?? { makers: [], places: [] }
+  return labels.length + forbidden.makers.length + forbidden.places.length === 0 ? null : { labels, ...forbidden }
 }
 
 /** The same in words, for the person who chose it. */

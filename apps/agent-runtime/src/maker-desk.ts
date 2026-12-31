@@ -27,7 +27,8 @@ export type MakerModelHere = ModelAtMaker & { notAllowed: NotAllowed | null }
 type Here<T> = T extends { models: ModelAtMaker[] } ? Omit<T, 'models'> & { models: MakerModelHere[] } : T
 export type LookedAtMaker =
   | { kind: 'looked'; maker: MakerId | null; today: string; answer: Here<MakerAnswer> }
-  | { kind: 'not_allowed'; maker: MakerId | null; notAllowed: NotAllowed }
+  | NotAllowedMaker
+type NotAllowedMaker = { kind: 'not_allowed'; maker: MakerId | null; notAllowed: NotAllowed }
 type Wrong = { kind: 'wrong_key'; part: string; message: string } | (SettingAnswer & { kind: 'refused' })
 export type TriedAtMaker = { kind: 'tried'; tried: ModelTried } | { kind: 'not_allowed'; notAllowed: NotAllowed } | { kind: 'too_long' }
 
@@ -93,17 +94,20 @@ export class MakerDesk {
     const { settings, rules } = this.options
     await rules.look()
     const promised = asPromised(settings, area, name, connection)
-    if (one) return notAllowed(rules.now(), one, promised)
-    const why = connectionNotAllowed(rules.now(), promised)
-    return why && { labels: [], ...why }
+    return one ? notAllowed(rules.now(), one, promised) : connectionNotAllowed(rules.now(), promised)
   }
 
-  private async read(area: string, { name, value, keys }: UnsavedConnection): Promise<Wrong | { connection: ConnectionSettings; secrets: SecretSource }> {
+  private async read(area: string, { name, value, keys }: UnsavedConnection): Promise<Wrong | NotAllowedMaker | { connection: ConnectionSettings; secrets: SecretSource }> {
     const { areaSettings, desk, secrets, clock } = this.options
     await areaSettings.look()
+    // before anything else: whoever may not use this maker needs to repair nothing
+    const typed = areaConnection.safeParse(value)
+    const connection = typed.success ? ofArea(typed.data, area, name) : null
+    const why = connection && (await this.whyNot(area, name, connection, null))
+    if (why) return { kind: 'not_allowed', maker: makerFor(connection), notAllowed: why }
     const problem = desk.problemOf(area, `modelConnections.${name}`, value as Json)
     if (problem) return problem
-    const connection = ofArea(areaConnection.parse(value), area, name)
+    if (!connection) throw new Error('What the desk takes is a connection.')
     const [named] = namesIn(connection)
     // it goes where somebody has just typed, and nobody has agreed to that
     if (named !== undefined) return { kind: 'wrong_key', part: 'key', message: `is the secret "${named}" of the area. Only a connection that is saved uses it: type a key, or save the connection and look at its models then` }

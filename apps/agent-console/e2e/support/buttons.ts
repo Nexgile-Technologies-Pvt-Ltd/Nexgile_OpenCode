@@ -7,6 +7,7 @@ import { filesOfDelivery, zipOf } from '../../../../infra/dev/made-up-data-clerk
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import { BASE_AREA, type GivenBase, type GivenText, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
+import { toByHand } from './by-hand.ts'
 import { endCheck, endProof, type LastCheck, type LastProof, PROVED, type Proved } from './checks.ts'
 import { DOCUMENT_AREA, documentBase, madeLibrary } from './documents.ts'
 import { FACT_AREA, KINDS, PLANT, PLANT_FACTS } from './facts.ts'
@@ -2384,10 +2385,30 @@ export const BUTTONS: Record<string, PressedButton> = {
     hears: /^Saved\. It holds within five seconds\./,
     async open(bench, context) {
       const { page, name, address, one, card } = await provider(bench, context, { isThere: false })
-      const form = await inDialog(page, main(page).getByRole('button', { name: '+ Add a provider' }), 'Reason, for the record', 'Add it')
+      const form = await inDialog(page, await toByHand(page), 'Reason, for the record', 'Add it')
       await dialog(page).getByLabel('Name', { exact: true }).fill(name)
       await dialog(page).getByLabel('Address', { exact: true }).fill(address)
       return { page, ...form, shows: () => expect(card).toContainText('No key is stored.'), count: async () => ((await one()) ? 1 : 0) }
+    },
+  },
+  'a maker of models that is added with nothing but its key': {
+    route: 'models.save_connection',
+    hears: /^Saved\. It holds within five seconds\./,
+    async open(bench, context) {
+      const { key, models } = await bench.tell('maker', { maker: 'deepseek' })
+      const name = unique('deep').toLowerCase()
+      const { page, get } = await at(bench, context, 'casting', 'models/add?maker=deepseek', ['administrator'])
+      await main(page).getByLabel('Key', { exact: true }).fill(key)
+      await settled(page)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Add this provider' }), 'Reason, for the record', 'Add it')
+      await dialog(page).getByLabel('Name', { exact: true }).fill(name)
+      return {
+        page,
+        ...form,
+        // the page of its models, which asks the maker for them with the key that is kept now
+        shows: () => expect(main(page).getByRole('rowheader', { name: models[0] })).toBeVisible(),
+        count: async () => (await get('models')).connections.filter((one: any) => one.name === name && one.key === 'kept').length,
+      }
     },
   },
   'a provider that signs in in another way': {
