@@ -2304,6 +2304,44 @@ Retention not named in a row is "as long as the organisation, person or workspac
 | `data_schedules` | `id`, `page_id`, `program_id`, `room_id`, `next_at`, `version`, `created_at`, `updated_at` | Beside it: its page, the chat program or the channel, and its next time | operational | instructions | with the page | org (the cascade); the program and the channel are set to null when they go | org export |
 | `data_schedule_runs` | `id`, `org_id`, `schedule_id`, `due_at`, `state`, `reason`, `message`, `tries`, `question_id`, `check_question_id`, `ended_at`, `created_at` | A time that was due, and what became of it, with the words of the database when it did not work. No number | customer-content | instructions | 180 days | org (the cascade), person (the cascade) | org export |
 | `data_schedule_runs` | `held_by`, `held_until`, `next_try_at`, `told_away_at` | Which worker has it, and when it is tried again | operational | instructions | 180 days | org (the cascade), person (the cascade) | no: true while it runs |
+| `attack_test_targets` | `org_id`, `id` | SCN-6: a target of attack tests — an address in a test environment the organisation owns | operational | contract | until the target is removed, or with the organisation | org | no |
+| `attack_test_targets` | `address` | The address the test may be run against (always under `.test`), as the organisation entered it | customer-content | instructions | until the target is removed | org | no: the organisation's own test address, set again when a target is added; no person's data |
+| `attack_test_targets` | `proof`, `proof_at` | How ownership is proven (a file or a DNS record) and where | operational | contract | until the target is removed | org | no |
+| `attack_test_targets` | `token` | The proof token, encrypted with the organisation's key | credential | contract | until the target is removed | org (crypto-shredded) | no: a secret, never shown again, logged or exported |
+| `attack_test_targets` | `ownership`, `refusal` | Whether ownership is proven, and why a target is refused | operational | contract | until the target is removed | org | no |
+| `attack_test_targets` | `repository_id` | The repository this target stands for, if any | operational | contract | until the target is removed | org (set to null if the repository goes) | no |
+| `attack_test_targets` | `checked_at`, `version` | When the proof was last looked at, and the row's version | operational | contract | until the target is removed | org | no |
+| `attack_test_targets` | `created_by` | Who added the target | personal | contract | until the target is removed | org, person (set to null) | no: who added it, kept beside the audit; set to null when the person is deleted |
+| `attack_test_targets` | `created_at`, `changed_at` | When the row was made and last changed | operational | contract | until the target is removed | org | no |
+| `attack_test_agreements` | `org_id`, `target_id` | SCN-6: an owner's agreement for a target — what a run may do | operational | contract | with the target | target, org | no |
+| `attack_test_agreements` | `addresses` | The addresses a run may reach, as agreed | customer-content | instructions | with the target | target, org | no: the organisation's own agreed test addresses, set again when the agreement is accepted |
+| `attack_test_agreements` | `window_days`, `window_from_hour`, `window_to_hour`, `window_time_zone`, `rate_per_second` | The days and hours a run may happen, the time zone, and how fast | operational | contract | with the target | target, org | no |
+| `attack_test_agreements` | `accounts` | The `.test` accounts a run may sign in with, as the organisation chose them | customer-content | instructions | with the target | target, org | no: synthetic `.test` accounts the organisation entered; no real person's address, set again on accept |
+| `attack_test_agreements` | `contact` | Whom to call if a run goes wrong, as the organisation entered it | personal | contract | with the target | target, org | no: a contact the organisation entered for its own use; set again on accept |
+| `attack_test_agreements` | `version` | The version of the agreement | operational | contract | with the target | target, org | no |
+| `attack_test_agreements` | `accepted_by` | Who accepted the agreement (with a fresh sign-in) | personal | contract | with the target | target, org, person (set to null) | no: who accepted it, kept beside the audit; set to null when the person is deleted |
+| `attack_test_agreements` | `accepted_at`, `created_at`, `changed_at` | When it was accepted, made and last changed | operational | contract | with the target | target, org | no |
+| `attack_tests` | `org_id`, `id`, `target_id` | SCN-6: one run of an attack test against a target | operational | contract | with the target | target, org | no |
+| `attack_tests` | `status`, `reason`, `checks` | Where the run is, why it stopped, and which kinds of check it tries | operational | contract | with the target | target, org | no |
+| `attack_tests` | `allowed_addresses` | The addresses the run was allowed to reach, copied from the agreement when it began | customer-content | instructions | with the target | target, org | no: the organisation's own agreed test addresses, a copy of the agreement's |
+| `attack_tests` | `rate_per_second`, `window_days`, `window_from_hour`, `window_to_hour`, `window_time_zone` | The pace and window the run was given, copied from the agreement | operational | contract | with the target | target, org | no |
+| `attack_tests` | `requests`, `refused`, `findings`, `traps_touched`, `calls`, `tokens_in`, `tokens_out`, `usd` | How many requests the run made, how many the gateway refused, how many findings and traps, and the model's calls, tokens and cost | operational | contract | with the target | target, org | no |
+| `attack_tests` | `thread_id` | The runner thread the run worked in, if any | operational | contract | with the target | target, org | no |
+| `attack_tests` | `report` | The run's report of what was tried and what held | customer-content | instructions | with the target | target, org | no: made again by running; about the organisation's own test system; no secret or chat text |
+| `attack_tests` | `limit_usd` | The money limit set for the run | operational | contract | with the target | target, org | no |
+| `attack_tests` | `started_at`, `ended_at` | When the run began and ended | operational | contract | with the target | target, org | no |
+| `attack_tests` | `stopped_by` | Who pressed Stop now, if anyone | personal | contract | with the target | target, org, person (set to null) | no: who stopped it, kept beside the audit; set to null when the person is deleted |
+| `attack_tests` | `created_by` | Who started the run | personal | contract | with the target | target, org, person (set to null) | no: who started it, kept beside the audit; set to null when the person is deleted |
+| `attack_tests` | `created_at`, `changed_at` | When the row was made and last changed | operational | contract | with the target | target, org | no |
+| `attack_test_requests` | `org_id`, `run_id`, `seq` | SCN-6: one request a run made, through its gateway | operational | contract | with the run | run, target, org | no |
+| `attack_test_requests` | `at`, `method`, `allowed`, `refused`, `status` | When the request was made, its method, whether the gateway allowed it, why it was refused, and the answer's status | operational | contract | with the run | run, target, org | no |
+| `attack_test_requests` | `host`, `path`, `purpose` | The address and path the run reached, and what for | customer-content | instructions | with the run | run, target, org | no: the record of calls to the organisation's own test system; no secret in it |
+| `attack_test_findings` | `org_id`, `run_id`, `id` | SCN-6: a weakness a run proved | operational | contract | with the run | run, target, org | no |
+| `attack_test_findings` | `check_kind`, `severity` | Which kind of check found it, and how bad | operational | contract | with the run | run, target, org | no |
+| `attack_test_findings` | `title`, `detail` | What the run found, and the smallest harmless step that shows it | customer-content | instructions | with the run | run, target, org | no: about the organisation's own test system; no secret or chat text; also written into the findings list |
+| `attack_test_findings` | `is_trap`, `request_seq` | Whether it is a trap of a made-up target, and the request that shows it | operational | contract | with the run | run, target, org | no |
+| `attack_test_findings` | `finding_id` | The finding in the list this became | operational | contract | with the run | run, target, org | no |
+| `attack_test_findings` | `created_at` | When it was found | operational | contract | with the run | run, target, org | no |
 <!-- postgres:end -->
 
 ## Object storage (PLT-17)
