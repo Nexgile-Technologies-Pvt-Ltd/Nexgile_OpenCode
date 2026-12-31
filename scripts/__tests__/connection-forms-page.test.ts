@@ -282,8 +282,8 @@ describe('a ready system', () => {
         expect(appSettingsProblem(settings)).toBeNull()
         const shown = draftOf(form, settings, false)
         expect([shown.way, [...problemsOf(form, shown)], settingsOf(form, shown)]).toEqual([way, [], settings])
-        // the bot of a channel has its key there
-        expect(partsIn(form, shown).length > 0).toBe(way !== 'channel')
+        // the bot of a channel has its key there, and who needs no account has none
+        expect(partsIn(form, shown).length > 0).toBe(way !== 'channel' && way !== 'none')
       }
       // a new one knows which system it is for before anybody has typed something
       expect(settingsOf(form, draftForApp(form, app))).toMatchObject({ app: app.id })
