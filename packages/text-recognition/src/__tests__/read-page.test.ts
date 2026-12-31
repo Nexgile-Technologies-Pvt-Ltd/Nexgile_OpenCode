@@ -75,11 +75,14 @@ describe('a page of another kind', () => {
       expect(textOf(page)).toBe(DELIVERY_NOTE)
       expect(page.angle).toBe(quarters * 90)
       expect(page.lines.flat(2).every(({ isSure }) => isSure)).toBe(true)
+      expect(page.marks).toBe(0)
     }, 60_000)
   }
 
   test('two columns of text are read one after the other', async () => {
-    const text = textOf(reader.read(await picture('columns.webp'))).replaceAll('\n', ' ')
+    const page = reader.read(await picture('columns.webp'))
+    const text = textOf(page).replaceAll('\n', ' ')
+    expect(page.marks).toBe(0)
     expect(text).toStartWith('How to repair a pump The pump runs without a load for ten minutes before the first test.')
     expect(text).toContain('then the power is taken away. After the repair the pump is filled with clean water. The second test takes twenty minutes.')
     expect(text).toEndWith('The office keeps the sheets for ten years.')
@@ -93,13 +96,16 @@ describe('a page of another kind', () => {
   }, 60_000)
 
   test('a receipt in the dark, with a fold through it', async () => {
-    const text = textOf(reader.read(await picture('receipt-dark.jpg')))
+    const page = reader.read(await picture('receipt-dark.jpg'))
+    const text = textOf(page)
+    expect(page.marks).toBe(0)
     for (const line of ['HARBOUR CAFE', '2 Coffee | 7.00', '3 Cake | 13.50', 'Total GBP | 25.50', 'Card ****1881', '03/06/2026 14:52']) expect(text).toContain(line)
   }, 60_000)
 
   test('a delivery note that lies askew on a table, with a drop of water on one number: that one is not sure, and everything else is right', async () => {
     const page = reader.read(await picture('delivery-note.jpg'))
     expect(page.angle).toBeCloseTo(15, 0)
+    expect(page.marks).toBe(0)
     const text = textOf(page)
     for (const line of ['Nordwerk GmbH', 'Delivery note 4711', 'Date | 21 December 2026', 'Order | PO-88213', 'Seal ring 40 mm | 40 | 40', 'Filter set | 15 | 15', 'Weight 212.50 kg, 3 boxes']) expect(text.split('\n')).toContain(line)
     expect(page.lines.flat(2).filter(({ isSure }) => !isSure)).toHaveLength(1)
@@ -146,6 +152,8 @@ describe('a page of another kind', () => {
       expect(page.isBlank).toBe(false)
       expect(words.length).toBeGreaterThan(0)
       expect(words.filter(({ isSure }) => isSure).length / words.length).toBeLessThan(0.5)
+      // Nothing in the scribbles can be told from letters. Their words are all unsure, which is the other reason to read a page once more.
+      if (file === 'hand.webp') expect(page.marks).toBeGreaterThan(0)
     }
   }, 90_000)
 
