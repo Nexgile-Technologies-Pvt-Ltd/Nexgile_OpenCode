@@ -1294,7 +1294,7 @@ describe('the registry', () => {
       'security.sources.add', 'security.sources.change', 'security.sources.list', 'security.sources.project', 'security.sources.projects', 'security.sources.read', 'security.sources.remove',
       'settingsApi.change', 'settingsApi.check', 'settingsApi.create', 'settingsApi.delete', 'settingsApi.get', 'settingsApi.kinds', 'settingsApi.list', 'settingsApi.managed', 'settingsApi.unmark',
       // SHW-4: one chat, shared; the list, ending it and the rules are not gated
-      'sharedChats.answer', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.look', 'sharedChats.ofChat', 'sharedChats.open', 'sharedChats.say',
+      'sharedChats.answer', 'sharedChats.entries', 'sharedChats.file', 'sharedChats.give', 'sharedChats.hide', 'sharedChats.look', 'sharedChats.ofChat', 'sharedChats.open', 'sharedChats.say', 'sharedChats.whom',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

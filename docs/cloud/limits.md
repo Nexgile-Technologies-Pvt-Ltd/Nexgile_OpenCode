@@ -728,6 +728,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sharedChats.saveRules` (PUT /api/v1/orgs/:orgId/shared-chat-rules) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
 | `sharedChats.say` (POST /api/v1/orgs/:orgId/shared-chats/:sharedChatId/messages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
 | `sharedChats.take` (DELETE /api/v1/orgs/:orgId/shared-chats/:sharedChatId/people/:personId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
+| `sharedChats.whom` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/whom) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SHW-4 |
 | `skills.library.approve` (POST /api/v1/orgs/:orgId/skills/:skillId/versions/:version/approve) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `skills.library.bundle` (GET /api/v1/orgs/:orgId/skills/:skillId/versions/:version/bundle) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
 | `skills.library.deprecate` (POST /api/v1/orgs/:orgId/skills/:skillId/deprecate) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-03 |
@@ -3417,6 +3418,7 @@ One chat of a workspace, shared with people of the organisation ([share-a-chat.m
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
 | People and groups that a chat is shared with | chat | 50 | — | 422 `limit_reached` | SHW-4 |
+| People and groups that one search shows | request | 20 | — | the panel says that there are more; type more of the name | SHW-4 |
 | Chats that are shared at the same time | workspace | 200 | — | 422 `limit_reached` | SHW-4 |
 | How far away the day may be on which it ends | person or group | 366 days | — | 400 `validation_failed`; without a day it does not end by itself | SHW-4 |
 | Messages and steps in the copy | chat | 10,000 | — | the first ones are left out, and the page says so | SHW-4 |

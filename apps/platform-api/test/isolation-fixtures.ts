@@ -7878,6 +7878,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // SHW-4: a chat that A's owner shared with A's editor
   'sharedChats.ofChat': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId } })),
   'sharedChats.look': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId }, body: { hides: NOTHING_LEFT_OUT } })),
+  'sharedChats.whom': sharedChat(({ workspaceId, chatId }) => ({ params: { workspaceId, chatId }, query: { words: 'a' } })),
   'sharedChats.give': {
     setup: async (ctx) => {
       const c = await aSharedChat(ctx)

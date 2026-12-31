@@ -8,11 +8,13 @@
 import type { Db, OrgTx, SqlFragment } from '@nexgile/db'
 import {
   mayThere, NOTHING_HIDDEN, placeIn, SHARED_CHAT_LIMITS, type SharedChat, type SharedChatCan, SharedChatEntry, type SharedChatHides, SharedChatNow, type SharedChatPerson, type SharedChatReader, type SharedChatRule,
-  type SharedChatTo, withoutBidiControls, type WorkspaceRole,
+  type SharedChatTo, type SharedChatWhom, withoutBidiControls, type WorkspaceRole,
 } from '@nexgile/platform-client'
 import type { RunnerSharedChatTell } from '@nexgile/platform-client/internal'
 import { standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
+import { folded } from '../../modules/orgs/people/store.ts'
+import { foldedName } from '../../modules/orgs/store.ts'
 import { mayThereRow } from '../../modules/runners/access.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 
@@ -175,6 +177,29 @@ export async function isInOrg(tx: OrgTx, to: SharedChatTo): Promise<boolean> {
       ? await tx.named('shared_chats.is_group')`select 1 from org_groups where org_id = ${tx.orgId} and id = ${id} for share`
       : await tx.named('shared_chats.is_directory_group')`select 1 from org_directory_groups where org_id = ${tx.orgId} and id = ${id} for share`
   return rows.length > 0
+}
+
+/**
+ * People, groups and groups of the directory whose name has the words, those that begin with them first. Members do not see each other's e-mail addresses, so
+ * one finds a person only when it is typed whole. `besides`: whoever looks.
+ */
+export async function findWhom(tx: OrgTx, words: string, besides: string): Promise<SharedChatWhom> {
+  const text = foldedName(words)
+  const name = folded(tx, tx.fragment`coalesce(f.name, '')`)
+  const rows = await tx.named('shared_chats.whom')<{ kind: 'person' | 'group' | 'directory_group'; id: string; name: string | null; people: number | null }>`
+    select f.kind, f.id::text as id, f.name, f.people from (
+      select 'person' as kind, u.id, nullif(trim(u.display_name), '') as name, lower(u.primary_email::text) as email, null::int as people
+      from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and (m.ends_at is null or m.ends_at > now()) and u.deleted_at is null and u.id <> ${besides}
+      union all
+      select 'group', g.id, g.name::text, null, (select count(*)::int from org_group_members gm where gm.org_id = g.org_id and gm.group_id = g.id) from org_groups g where g.org_id = ${tx.orgId}
+      union all
+      select 'directory_group', g.id, g.display_name::text, null, (
+        select count(distinct dm.user_id)::int from org_directory_members d join org_directory_people dp on dp.org_id = d.org_id and dp.id = d.person_id
+          join memberships dm on dm.org_id = dp.org_id and dm.user_id = dp.user_id where d.org_id = g.org_id and d.group_id = g.id) from org_directory_groups g where g.org_id = ${tx.orgId}
+    ) f where (${text} <> '' and position(${text} in ${name}) > 0) or f.email = ${words.trim().toLowerCase()}
+    order by (${text} <> '' and position(${text} in ${name}) = 1) desc, ${name}, f.id limit ${SHARED_CHAT_LIMITS.found + 1}`
+  const toOne = ({ kind, id }: { kind: string; id: string }): SharedChatTo => (kind === 'person' ? { userId: id } : kind === 'group' ? { groupId: id } : { directoryGroupId: id })
+  return { found: rows.slice(0, SHARED_CHAT_LIMITS.found).map((row) => ({ to: toOne(row), name: cutName(row.name), people: row.people })), hasMore: rows.length > SHARED_CHAT_LIMITS.found }
 }
 
 export async function putPerson(tx: OrgTx, chatId: string, to: SharedChatTo, { can, until, by, at }: { can: SharedChatCan; until: Date | null; by: string; at: Date }): Promise<void> {

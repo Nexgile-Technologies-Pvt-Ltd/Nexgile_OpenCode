@@ -5,6 +5,7 @@
  * Whoever may work in the workspace, about one chat of it:
  * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId         sharedChats.ofChat   with whom it is shared, and who reads along
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/look    sharedChats.look     what would leave the workspace, as its runner says
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/whom    sharedChats.whom     people and groups of the organisation by name
  * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/people  sharedChats.give     somebody may read it, or write in it
  * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/shared-chats/:chatId/hides   sharedChats.hide     what is left out
  *
@@ -61,6 +62,8 @@ export const SHARED_CHAT_LIMITS = {
   waitSeconds: 25,
   words: 200,
   listed: 50,
+  /** People and groups that one search shows. */
+  found: 20,
 } as const
 
 const Title = z.string().max(SHARED_CHAT_LIMITS.title)
@@ -133,6 +136,13 @@ export const SharedChatOfChat = z.object({
   most: SharedChatRule,
 })
 export type SharedChatOfChat = z.infer<typeof SharedChatOfChat>
+
+/** Somebody a chat can be shared with: a person, a group or a group of the directory, by a part of the name; a person also by the whole address of their e-mail. */
+export const SharedChatWhom = z.object({
+  found: z.array(z.object({ to: SharedChatTo, name: Name, people: z.number().int().min(0).nullable() })).max(SHARED_CHAT_LIMITS.found),
+  hasMore: z.boolean(),
+})
+export type SharedChatWhom = z.infer<typeof SharedChatWhom>
 
 // ── what leaves the workspace ───────────────────────────────────────────────
 
@@ -391,6 +401,9 @@ export const SHARED_CHAT_ROUTES = {
   'sharedChats.ofChat': defineRoute({ id: 'sharedChats.ofChat', method: 'GET', path: ofChat, params: OfChat, response: SharedChatOfChat, ...READS }),
   'sharedChats.look': defineRoute({
     id: 'sharedChats.look', method: 'POST', path: `${ofChat}/look`, params: OfChat, body: SharedChatLookRequest, response: SharedChatLook, maxBodyBytes: HIDES_BYTES, answerSeconds: 60, ...CHANGES,
+  }),
+  'sharedChats.whom': defineRoute({
+    id: 'sharedChats.whom', method: 'GET', path: `${ofChat}/whom`, params: OfChat, query: z.strictObject({ words: z.string().trim().min(1).max(SHARED_CHAT_LIMITS.words) }), response: SharedChatWhom, ...READS,
   }),
   'sharedChats.give': defineRoute({
     id: 'sharedChats.give', method: 'PUT', path: `${ofChat}/people`, params: OfChat, body: SharedChatGiveRequest, response: SharedChat, maxBodyBytes: HIDES_BYTES, answerSeconds: 60, ...CHANGES,

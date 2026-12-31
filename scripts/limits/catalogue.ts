@@ -1607,6 +1607,7 @@ function sharedChatsArea(): LimitArea {
     intro: 'One chat of a workspace, shared with people of the organisation ([share-a-chat.md](share-a-chat.md)).',
     limits: [
       row('People and groups that a chat is shared with', 'chat', num(L.people), '422 `limit_reached`'),
+      row('People and groups that one search shows', 'request', num(L.found), 'the panel says that there are more; type more of the name'),
       row('Chats that are shared at the same time', 'workspace', num(L.perWorkspace), '422 `limit_reached`'),
       row('How far away the day may be on which it ends', 'person or group', `${num(L.days)} days`, '400 `validation_failed`; without a day it does not end by itself'),
       row('Messages and steps in the copy', 'chat', num(L.entries), 'the first ones are left out, and the page says so'),
