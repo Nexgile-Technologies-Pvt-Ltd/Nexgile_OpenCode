@@ -61,9 +61,9 @@ async function rowsHold(page: Page): Promise<void> {
         const line = words.getBoundingClientRect()
         const isCut = name.scrollWidth > name.clientWidth + 1 && name.clientWidth < line.width * 0.4
         const isOut = [...words.querySelectorAll('span')].some((x) => x.getBoundingClientRect().right > line.right + 1)
-        // what differs is read whole where it has a line of its own, and where the row is wide
+        // what differs is read whole, on a second line where the first one has no room for it
         const differs = row.querySelector<HTMLElement>('[data-tree-differs] > span')
-        const isShort = differs !== null && (innerWidth < 768 || innerWidth >= 1440) && differs.scrollWidth > differs.clientWidth + 1
+        const isShort = differs !== null && differs.scrollWidth > differs.clientWidth + 1
         return isCut || isOut || isShort ? [`${row.getAttribute('data-tree-code')} ${isCut ? 'cut' : isOut ? 'out' : 'what differs is cut'}`] : []
       })
     })
