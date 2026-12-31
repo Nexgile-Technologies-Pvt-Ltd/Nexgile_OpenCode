@@ -401,13 +401,16 @@ test('slow, failed, and decided by somebody else meanwhile', async ({ browser, s
     await open(adam, s, s.url('requirements', `?value=${id}`))
     await untilFound(adam, 9)
     await placeCalled(adam, 'introduction').locator('input').check()
-    await page.route(one, (route) => route.abort())
+    // this page hears nothing of it until its own press went out: a page that read it again before has nothing left to press
+    let isPressed = false
+    page.on('request', (r) => { if (/\/change$/.test(r.url())) isPressed = true })
+    await page.route(one, (route) => (isPressed ? route.continue() : route.abort()))
     guardOf(team, page)?.allow(/ERR_FAILED|409/)
     await act(adam, 'change').click()
     await expect(placeCalled(adam, 'introduction')).toContainText('Changed', soon)
-    await page.unroute(one)
     await act(page, 'change').click()
     await expect(placeCalled(page, 'introduction')).toContainText('Changed', soon)
+    await page.unroute(one)
     await expect(ticked(page)).toHaveCount(0)
     expect((await markdownOf(s, 'requirements')).match(/Up to 10,000 euros/g)).toHaveLength(1)
   })

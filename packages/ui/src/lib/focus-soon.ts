@@ -38,11 +38,11 @@ export const hasGoneOn = (): boolean => !isFocusLost() && document.activeElement
  * (a key, a press) or when something else moved the focus. What got the focus may still belong to the old drawing, such
  * as the button of a row that the answer takes away: when it is gone a moment later, `find` is asked once more.
  */
-export function focusSoon(find: () => HTMLElement | null | undefined, options?: FocusOptions): void {
+export function focusSoon(find: () => HTMLElement | SVGElement | null | undefined, options?: FocusOptions): void {
   const had = document.activeElement
   const until = performance.now() + DRAWN_WITHIN_MS
   let frame = 0
-  let given: HTMLElement | null = null
+  let given: HTMLElement | SVGElement | null = null
   const stop = () => {
     cancelAnimationFrame(frame)
     document.removeEventListener('keydown', stop, true)

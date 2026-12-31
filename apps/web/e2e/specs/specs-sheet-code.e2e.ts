@@ -5,7 +5,8 @@
  * - The code of a work item is still on its way: the sheet opens at once with what the row knows, and the next item, another width and
  *   closing work; the last item that was opened is the one that shows.
  * - The network is away as somebody opens one: the sheet says so and the list beside it stays; with the network it is there without a press.
- * - The same for everything connected, from its button in the head of a page and from an address.
+ * - The same for everything connected, from its button in the head of a page and from an address; and beside a wide sheet, where that button goes
+ *   into the menu of the bar, it has the focus again afterwards.
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -85,7 +86,7 @@ test('the code of everything connected comes late, or not at all: the sheet open
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
-  const gifts = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'feature', name: 'gifts', title: 'Gifts' } })
+  const gifts = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'feature', name: 'gifts', title: 'Gift wrapping and greeting cards' } })
   await seedDocument(team, gifts.id, '# Gifts\n\n## Requirements\n\n- REQ-GIF-001: The system shall wrap a gift.\n')
   const at = `${specsPaths.project(team.orgSlug, 'SHOP')}/features/gifts`
   const context = await team.owner.page.context().browser()!.newContext({ storageState: await team.owner.page.context().storageState(), viewport: { width: 1440, height: 900 } })
@@ -110,22 +111,46 @@ test('the code of everything connected comes late, or not at all: the sheet open
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
+  await test.step('beside a wide sheet the bar has no room for the button: it has the focus again as soon as it is back', async () => {
+    const edge = page.locator('[data-sheet-edge]')
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await connections(page).click()
+    await expect(nothing).toBeVisible()
+    await edge.press('ArrowLeft')
+    await expect(sheet(page)).toHaveAttribute('data-sheet-width', 'wide')
+    await expect(connections(page), 'it is in the menu of the bar').toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(sheet(page)).toHaveCount(0)
+    await expect(connections(page)).toBeFocused()
+    // the width is kept: the next one is wide from the start
+    await connections(page).press('Enter')
+    await expect(connections(page)).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(connections(page)).toBeFocused()
+    await page.setViewportSize({ width: 1440, height: 900 })
+  })
+
   await test.step('not at all, from an address that somebody sent: it says so, and comes with the network', async () => {
     await connections(page).click()
     await expect(nothing).toBeVisible()
-    const sent = page.url()
+    // whoever opens it has not been here before: a browser that has the code already does not ask for it
+    const theirs = await context.browser()!.newContext({ storageState: await context.storageState(), viewport: { width: 1440, height: 900 } })
+    const other = await theirs.newPage()
     let isLost = true
-    await page.route(/\/ConnectionsSheet[-.\w]*\.(?:js|tsx)/, async (route) => {
+    await other.route(/\/ConnectionsSheet[-.\w]*\.(?:js|tsx)/, async (route) => {
       if (!isLost) return route.continue()
-      await context.setOffline(true)
+      await theirs.setOffline(true)
       await route.abort('internetdisconnected')
     })
-    await page.goto(sent)
-    await expect(offline(page)).toBeVisible({ timeout: 20_000 })
-    await expectNoSeriousViolations(page, { include: '[data-side-sheet]' })
+    await other.goto(page.url())
+    await expect(offline(other)).toBeVisible({ timeout: 20_000 })
+    await expectNoSeriousViolations(other, { include: '[data-side-sheet]' })
     isLost = false
-    await context.setOffline(false)
-    await expect(nothing).toBeVisible({ timeout: 30_000 })
+    await theirs.setOffline(false)
+    await expect(other.locator('[data-connections-empty="0"]')).toBeVisible({ timeout: 30_000 })
+    // the sheet was drawn anew with its code: the bar beside it holds what has room there, and nothing of it is under the sheet
+    await expect.poll(() => other.locator('[data-page-bar]').evaluate((bar) => bar.scrollWidth - bar.clientWidth)).toBeLessThanOrEqual(0)
+    await theirs.close()
   })
   await context.close()
 })

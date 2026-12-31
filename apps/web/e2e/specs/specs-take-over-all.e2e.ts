@@ -17,6 +17,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInEnds } from '../support/people.ts'
+import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { systemSql } from './support/chat-turns.ts'
@@ -190,11 +191,17 @@ test('a page that somebody works with stays and says why; a name that is taken m
   const params = { orgId: team.orgId, projectId: project.id }
   await page.goto(list)
   await expect(all(page)).toBeVisible()
-  // while the list is open, somebody makes a page with one of the names, and a source of another one is open to discussion again
+  // while the list is open, somebody makes a page with one of the names, and a source of another one is open to discussion again. The list reads
+  // itself anew with each change of the project: here it hears of none before the press
+  const [isPressed, reads] = [gate(), /\/agent-chats\/[^/]+\/pages(\?|$)/]
+  await page.route(reads, (route) => isPressed.promise.then(() => route.continue()))
   const other = await clientOf(team, team.people[EDDIE]!).call('specs.projectDocs.create', { params, body: { kind: 'feature', title: 'Catalogue and search', name: 'catalogue-and-search' } })
   const doubt = await openPoint(team, project.id, 3, 'contradiction', 'Two pages say how somebody signs in')
   await systemSql([`update spec_agent_chat_messages set proposals = jsonb_set(proposals, '{6,sources}', '[{"anchor":"REQ-REG-001","anchorText":"Sign in with an email address","point":"${doubt}"}]') where id = '${chat.messageIds[0]}'`])
+  const press = page.waitForRequest((r) => r.method() === 'POST' && /\/page-takes$/.test(new URL(r.url()).pathname))
   await all(page).click()
+  await press
+  isPressed.open()
   await expect(bar(page, 'done')).toBeVisible(soon)
   await expect(page.locator('[data-take-words]')).toHaveText(en('specs.takeOver.all.done_other', { count: 3, n: '3' }))
   await expect(named(page, 'failed')).toContainText('Catalogue and search')
@@ -419,8 +426,10 @@ test('1,000 pages go with one press; the project can be used meanwhile, and Undo
   expect(await made(team, project.id)).toEqual([])
 })
 
-test('WLK-1: once all of it is in the project the page says how it goes on: with the plan that a chat began, and with what the report of a run has to decide', async ({ page, browser, specsTeam }) => {
+test('WLK-1: once all of it is in the project the page says how it goes on: with the plan that a chat began, and with what the report of a run has to decide', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(150_000)
+  // no model is set up here: a chat that is started says so, where the page still stands when that answer comes
+  consoleGuard.allow(/status of 409/)
   const team = await specsTeam(browser, [])
   await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
   const project = await createProject(team, { name: 'Laundry room', key: KEY })
