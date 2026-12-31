@@ -11,6 +11,7 @@ import { filterOf, type Asked } from './asked'
 import { FIELD, Refused } from './parts'
 import { Labelled } from '../Labelled'
 import { repositoriesOf } from '../repositories'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { useStep } from '../use-step'
 import { useAnswer } from '../use-answer'
 import type { SecurityClient } from './use-findings'
@@ -69,7 +70,7 @@ function Taken({ taken }: { taken: TakenCodeFindingFile }) {
 export function TakeFile({ client, orgId, repositoryId, onClose, onTaken }: { client: SecurityClient; orgId: string; repositoryId: string | null; onClose(): void; onTaken(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const { value: repositories, error: notRead } = useAnswer('repositories', (signal) => repositoriesOf(client, orgId, signal))
+  const { value: repositories, error: notRead, again: readRepositories } = useAnswer('repositories', (signal) => repositoriesOf(client, orgId, signal))
   const [chosen, setChosen] = useState(repositoryId ?? '')
   const [branch, setBranch] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -107,6 +108,7 @@ export function TakeFile({ client, orgId, repositoryId, onClose, onTaken }: { cl
     >
       {taken ? <Taken taken={taken} /> : (
         <>
+          <RightsNote orgId={orgId} onLooked={readRepositories} />
           {repositories?.length === 0 ? <Notice tone="info">{t('web.security.take.noRepository')}</Notice> : (
             <Labelled id={`${id}-repository`} label={t('web.security.take.repository')} hint={repositories === null && !notRead ? t('web.security.take.reading') : undefined} problem={problems.repository}>
               <select id={`${id}-repository`} value={repository?.id ?? ''} disabled={busy || repositories === null} aria-invalid={problems.repository ? true : undefined} onChange={({ target }) => setChosen(target.value)} className={`${FIELD} h-9 w-full`} data-take-repository="">

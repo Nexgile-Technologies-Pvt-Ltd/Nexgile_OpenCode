@@ -155,6 +155,7 @@ export interface ClosedRow extends At {
   addedBy: string | null
   createdAt: Date
   repositories: HeldRepository[]
+  allowed: HeldRepository[]
 }
 
 /** The closed places of the organisation, by the name of the workspace, or of one workspace; `after`: the last one of the page before. */
@@ -168,7 +169,11 @@ export async function closedPlaces(
       h.added_by as "addedBy", h.created_at as "createdAt", coalesce((
         select jsonb_agg(jsonb_build_object('id', r.id, 'fullName', r.full_name) order by wr.position, r.id)
         from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id ${withServer(tx)}
-        where wr.org_id = h.org_id and wr.workspace_id = h.workspace_id and not ${mayReadRow(tx, tx.fragment`h.user_id`, since)} and not ${isAllowed(tx, tx.fragment`h.user_id`)}), '[]'::jsonb) as repositories
+        where wr.org_id = h.org_id and wr.workspace_id = h.workspace_id and not ${mayReadRow(tx, tx.fragment`h.user_id`, since)} and not ${isAllowed(tx, tx.fragment`h.user_id`)}), '[]'::jsonb) as repositories,
+      coalesce((
+        select jsonb_agg(jsonb_build_object('id', r.id, 'fullName', r.full_name) order by r.full_name, r.id)
+        from workspace_repository_allowances a join repositories r on r.org_id = a.org_id and r.id = a.repository_id
+        where a.org_id = h.org_id and a.workspace_id = h.workspace_id and a.user_id = h.user_id), '[]'::jsonb) as allowed
     from workspace_access_held h join workspaces w on w.id = h.workspace_id join users u on u.id = h.user_id
     where h.org_id = ${tx.orgId} and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and (${which.workspaceId ?? null}::uuid is null or h.workspace_id = ${which.workspaceId ?? null}::uuid)
       and (${like}::text is null or w.name ilike ${like} or u.display_name ilike ${like} or u.primary_email ilike ${like} or exists (

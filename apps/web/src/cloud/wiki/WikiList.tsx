@@ -15,6 +15,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { CARD, FIELD, LINK } from '../looks'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { wikiPath } from './address'
 import { NotRead } from './parts'
 import { PROBLEM_KEYS, wikiRefusal } from './problems'
@@ -77,6 +78,7 @@ export function WikiList({ client, isWrongAddress, onOff }: { client: WikiClient
       </header>
       <p role="status" className="sr-only" data-said="">{said}</p>
       {isWrongAddress && <Notice>{t('web.wiki.gone.about')}</Notice>}
+      <RightsNote orgId={orgId} onlyProblems onLooked={again} />
       {problem && items && items.length > 0 && (
         <Notice tone="info">
           {t(PROBLEM_KEYS[problem], { day: '' })}

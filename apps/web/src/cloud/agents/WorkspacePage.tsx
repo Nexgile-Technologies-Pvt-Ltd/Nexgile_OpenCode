@@ -63,6 +63,7 @@ import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { pullRequestReview } from '../review/PullRequestReview'
+import { ClosedOr } from '../repository-rights/ClosedForYou'
 import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
@@ -466,7 +467,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     return menu
   }, [org, workspaceId, store, sessionScope])
 
-  if (phase === 'notFound' || (screen === 'notFound' && !appRan)) return <NotFoundPage />
+  // CTL-5: or closed for this person, because of a repository that they may not read at its Git host
+  if (phase === 'notFound' || (screen === 'notFound' && !appRan)) return <ClosedOr orgId={org.orgId} slug={org.slug} workspaceId={workspaceId}><NotFoundPage /></ClosedOr>
 
   // A retained workspace has a live app and may have another session selected.
   // Keep its host mounted until the private chat has its own session address.

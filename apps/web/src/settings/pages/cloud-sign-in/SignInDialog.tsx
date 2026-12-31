@@ -9,6 +9,7 @@ import { formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { useSetFlag } from '../../../shell/flags'
 import { platform } from '../../../shell/platform'
+import { wholeList } from '../../../shell/whole-list'
 import { repositoryChoices } from '../../../shell/repository-choices'
 import { LoadFailed } from '../../components/LoadFailed'
 import { PickedChips, PickRows } from '../../components/PickRows'
@@ -154,7 +155,7 @@ function Places({ orgId, form, fault, isBusy, onChange }: PlacesProps) {
   const [text, setText] = useState('')
   const search = useSettled(text.trim().slice(0, 100), 250)
   const hasSets = useSetFlag(RULE_SETS_FLAG, orgId)
-  const repositories = useLoaded<Repository[]>(`sign-in-repositories:${orgId}:${search}`, async () => (await platform.call('repositories.list', { params: { orgId }, query: { limit: 100, ...(search ? { query: search } : {}) } })).items)
+  const repositories = useLoaded<Repository[]>(`sign-in-repositories:${orgId}:${search}`, async () => (await platform.call('repositories.list', { params: { orgId }, query: { ...wholeList(orgId), limit: 100, ...(search ? { query: search } : {}) } })).items)
   // whoever may not see the sets of rules chooses among the repositories
   const sets = useLoaded<Named[]>(`sign-in-sets:${orgId}:${hasSets}`, async () => (hasSets ? (await platform.call('ruleSets.list', { params: { orgId } }).catch(() => ({ items: [] as RuleSetList['items'] }))).items.map(({ id, name }) => ({ id, name })) : []))
   const isWithSets = takesRuleSets(form.cloud)

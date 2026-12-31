@@ -28,6 +28,7 @@ import { PublicCodeCard } from '../public-code/PublicCodeCard'
 import { PublicCodePage } from '../public-code/PublicCodePage'
 import type { PublicCodeClient } from '../public-code/use-public-code'
 import { repositoriesOf } from '../repositories'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { securityPath } from '../security/asked'
 import { isGone, useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
@@ -158,6 +159,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
       <p role="status" className="sr-only" data-said="">{said}</p>
       <KeptInCode page="security" kinds={['security-searches']} />
       {place.isWrong && <Notice>{t('web.searches.refused.gone')}</Notice>}
+      <RightsNote orgId={orgId} onlyProblems onLooked={repositories.again} />
       {repositories.error !== null && <NotRead error={repositories.error} reading={repositories.reading} onRetry={repositories.again} />}
       {openError !== null && (isGone(openError)
         ? <div className={`${CARD} flex flex-col items-start gap-2 p-5`} data-search-gone=""><h2 className="text-label-lg font-semibold">{t('web.searches.gone.title')}</h2><p className="text-label text-secondary">{t('web.searches.gone.about')}</p><ShellLink href={searchesPath(slug)} className={LINK}>{t('web.searches.gone.all')}</ShellLink></div>
