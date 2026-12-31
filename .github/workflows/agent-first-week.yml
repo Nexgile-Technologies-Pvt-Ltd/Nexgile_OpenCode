@@ -110,6 +110,14 @@ jobs:
           NEXGILE_E2E_STEP: first-week
         run: bun run test:e2e:web -- studio/walk-first-week --project=chromium
 
+      # Whoever follows docs/agents/guide/first-week.md has only the parts on that it names
+      - name: Walk it again with only the parts that the guide names
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: first-week-guide
+          NEXGILE_E2E_ONLY_GUIDE_PARTS: "1"
+        run: bun run test:e2e:web -- studio/walk-first-week --project=chromium
+
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack
         if: always()

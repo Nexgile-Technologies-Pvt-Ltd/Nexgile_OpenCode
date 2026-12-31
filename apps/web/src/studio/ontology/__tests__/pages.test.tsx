@@ -295,6 +295,15 @@ describe('the list', () => {
     expect(textOf(listed(many))).toContain('Choose 50 that can be approved together')
   })
 
+  test('an entry that has the approval of whoever looks says that somebody else is next, and no other one does', () => {
+    const { entries: _entries, next: _next, ...about } = list(MIXED)
+    const page = listed(MIXED, {}, { about: { ...about, approvedByYou: { total: 1, keys: [{ kind: 'action', id: 'pay' }] } } })
+    expect([...page.matchAll(/data-with-others/g)]).toHaveLength(1)
+    const row = page.slice(page.indexOf('data-map-row="action/pay"'), page.indexOf('data-map-row="rule/limit"'))
+    expect(textOf(row)).toContain('Has your approval, waits for that of somebody else')
+    expect(listed(MIXED)).not.toContain('data-with-others')
+  })
+
   test('an empty list says why it is empty', () => {
     expect(textOf(listed([]))).toContain('This project has no business map yet.')
     const { entries: _entries, next: _next, ...about } = list([item('a', { state: 'approved' })], { total: 0 })

@@ -104,6 +104,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
   const isFull = chosen.size >= STUDIO_MAP_LIMITS.together
   const withState = filters.state === 'open' || filters.state === 'all'
   const isWhole = Object.values(about?.states ?? {}).every((count) => count === 0)
+  const mine = new Set(about?.approvedByYou.keys.map(keyText))
   return (
     <>
       <MapFiltersBar snapshot={snapshot} onFilters={onFilters} />
@@ -132,7 +133,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
                     ) : <Sign item={item} />}
                     <ShellLink href={hrefOf(item)} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span dir="auto" className="text-label font-semibold wrap-anywhere">{name}</span>
-                      <Marks item={item} withState={withState && item.state !== 'draft'} />
+                      <Marks item={item} withState={withState && item.state !== 'draft'} isWithOthers={mine.has(key)} />
                       <span dir="auto" className="text-label-sm text-secondary wrap-anywhere">{[ownerWords(t, item.owner), ...item.sources.slice(0, 2).map((source) => sourceWords(t, source))].join(', ')}</span>
                     </ShellLink>
                   </li>

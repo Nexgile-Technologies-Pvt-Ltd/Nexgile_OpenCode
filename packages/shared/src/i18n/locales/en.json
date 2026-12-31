@@ -61222,6 +61222,7 @@
   "studio.map.variantTable.whole_other": "Show the whole table with {{count}} rows",
   "studio.map.variantsAbout": "Each of them is approved on its own. Whoever approves this rule decides which variants there are, for whom each holds, and who approves it.",
   "studio.map.willBeInFile": "It is not in the package yet. When it is approved, it gets the file",
+  "studio.map.withOthers": "Has your approval, waits for that of somebody else",
   "studio.meanwhile.failed": "“{{what}}”: your last step there did not work.",
   "studio.meanwhile.open": "Go there",
   "studio.notes.about": "What people wrote to each other on the pictures of this project. No agent and no customer ever gets it, and it is in no release.",

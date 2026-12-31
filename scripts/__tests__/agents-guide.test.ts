@@ -7,6 +7,9 @@ import { expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { APPS } from '@nexgile/agent-connectors/all'
+import SUMMARIES from '../../packages/agent-connectors/src/catalogue/files/summaries.ts'
+import { GUIDE_AREA_PARTS, GUIDE_GROUPS } from '../../infra/acceptance/first-week-parts.ts'
+import { AREA_PARTS, STUDIO_GROUPS } from '../../packages/agent-spec/src/parts/index.ts'
 import { z } from 'zod'
 
 const ROOT = join(import.meta.dir, '../..')
@@ -18,6 +21,10 @@ const GUIDE = pagesIn(join(DOCS, 'guide'))
 const form = (text: string) => text.replaceAll(/\{\{[^}]+\}\}|\d+(?:[.,]\d+)*/g, '…').trim().toLowerCase()
 const wordsOf = (path: string) => Object.values(JSON.parse(readFileSync(join(ROOT, path), 'utf8')) as Record<string, string>).map(form)
 const all = new Set(['packages/shared/src/i18n/locales/en.json', 'apps/agent-console/src/i18n/locales/en.json'].flatMap(wordsOf))
+/** The names of the new parts, and of what the ready connections do. Studio and the Console show both from their own lists, not from their texts. */
+for (const { title } of Object.values(AREA_PARTS)) all.add(form(title.en))
+for (const { title } of Object.values(STUDIO_GROUPS)) all.add(form(title))
+for (const app of SUMMARIES) for (const { title } of app.actions) all.add(form(title.en))
 /** What stands on it, also when it says a size or a number in brackets behind that. */
 const isInTheProduct = (name: string) => all.has(form(name)) || all.has(`${form(name)} (…)`)
 
@@ -41,6 +48,13 @@ const OF_OTHERS = new Set([
   'Orders', 'Re-run failed jobs', 'Read Message History', 'Scoped access', 'Send on behalf', 'Sharing and permissions', 'Single Tenant', 'Teams apps', 'Turnover', 'Upload file',
   'Upload new app', 'YouTube Analytics API', 'YouTube Data API v3',
 ])
+
+test('"Your first week" says to turn on exactly the parts that the walk of company G works with', () => {
+  const { text } = GUIDE.find(({ name }) => name === 'first-week.md')!
+  const namesIn = (begin: string) => [...text.split('\n').find((line) => line.startsWith(`| ${begin}`))!.split('|')[1]!.matchAll(/\*\*([^*]+)\*\*/g)].map(([, name]) => name!).sort()
+  expect(namesIn('Five new parts of Studio')).toEqual(GUIDE_GROUPS.map((group) => STUDIO_GROUPS[group].title).sort())
+  expect(namesIn('In the area for real work')).toEqual(GUIDE_AREA_PARTS.map((part) => AREA_PARTS[part].title.en).sort())
+})
 
 /** As GitHub makes the address of a heading. */
 const anchors = (markdown: string) => new Set([...markdown.matchAll(/^#+ (.+)$/gm)].map(([, title]) => title!.toLowerCase().replaceAll(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-')))
