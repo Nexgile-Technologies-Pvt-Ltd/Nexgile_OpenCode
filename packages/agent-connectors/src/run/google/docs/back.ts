@@ -41,6 +41,7 @@ const putBack: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
   const lost = (parts.input.before as { lost?: Json }).lost
   if (isText(lost)) parts.note(`This does not come back with it: ${lost}. A person finds it in the document under File, Version history.`)
   const draft = new Draft()
+  let lines = 0
   let made: Plan | null = null
   for (const step of steps) {
     switch (step.do) {
@@ -53,12 +54,12 @@ const putBack: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
         break
       }
       case 'take': {
-        takeBlocks(draft, step.at.map((mark) => seen.find(mark)))
+        lines += takeBlocks(draft, step.at.map((mark) => seen.find(mark)), step.line).filter(({ line }) => line).length - (step.line ? 1 : 0)
         break
       }
       case 'put': {
         const spot = seen.find(step.beside)
-        putBlocks(draft, { beside: spot, side: step.side }, step.blocks)
+        putBlocks(draft, { beside: spot, side: step.side, line: step.line === true }, step.blocks)
         break
       }
       case 'look': {
@@ -130,7 +131,7 @@ const putBack: AppFunction = (parts) => changeDocument(parts, (seen): Plan => {
       default: throw new BadInput('"before" is what a change of this document has answered, as it stands there.')
     }
   }
-  return made ? { ...made, output: {} } : { requests: draft.finish(), output: {} }
+  return made ? { ...made, output: {} } : { requests: draft.finish(), output: { ...(lines > 0 && { emptyLines: lines }) } }
 })
 
 export const RUN: Readonly<Record<string, AppFunction>> = { 'put-text-back': putBack }

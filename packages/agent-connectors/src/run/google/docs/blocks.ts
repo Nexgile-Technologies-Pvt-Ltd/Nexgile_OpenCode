@@ -2,13 +2,14 @@
 import { BadInput } from '../../../calls/fill.ts'
 import type { JsonObject } from '../../../json.ts'
 import type { Json } from '../../../json.ts'
+import { isSameJson } from '../../asking.ts'
 import { type Draft, pieceOf, type Place, whereOf } from './edit.ts'
 import type { Spot } from './marks.ts'
 import { type Block, type Cell, type Paragraph, type Row, THING, wordsOf } from './model.ts'
-import { type Beside, EMPTY, type NewBlock, type NewParagraph, PARAGRAPH_FIELDS, plain, rangeAt, requestsFor, type Run, styleOf, styleParagraph, TEXT_FIELDS, withoutPages } from './write.ts'
+import { type Beside, EMPTY, type NewBlock, type NewParagraph, PARAGRAPH_FIELDS, plain, rangeAt, requestsFor, type Run, styleOf, styleParagraph, styleText, TEXT_FIELDS, type Where, withoutPages } from './write.ts'
 
-/** Where new blocks go: beside one that is there, or to the beginning or the end of a part. */
-export type Target = { beside: Pick<Spot, 'tab' | 'part' | 'beside' | 'block'>; side: 'above' | 'below' } | { place: Place; side: 'start' | 'end' }
+/** Where new blocks go: beside one that is there, or to the beginning or the end of a part. `line`: they take the place of the empty line that stands there. */
+export type Target = { beside: Pick<Spot, 'tab' | 'part' | 'beside' | 'block'>; side: 'above' | 'below'; line?: boolean } | { place: Place; side: 'start' | 'end' }
 
 const isEmpty = (block: Block | undefined): block is Paragraph => block?.kind === 'paragraph' && wordsOf(block) === ''
 
@@ -19,23 +20,36 @@ export function putBlocks(draft: Draft, target: Target, blocks: readonly NewBloc
   const all = ('place' in target ? target.place.part.blocks : target.beside.beside) as Block[]
   const nth = 'place' in target ? (target.side === 'start' ? 0 : all.length) : all.indexOf(target.beside.block) + (target.side === 'below' ? 1 : 0)
   let made: Block[] = []
-  const add = (index: number, beside: Beside, to: number, at: number, { gone = 0, isTight = false } = {}) => {
+  const add = (index: number, beside: Beside, to: number, at: number, { gone = 0, isTight = false, more = [] as Json[] } = {}) => {
     made = allRead(blocks, beside, isTight)
-    draft.add(place, index, to, requestsFor(blocks, whereOf(place), index, beside, { isTight }), () => void all.splice(at, gone, ...made))
+    draft.add(place, index, to, [...requestsFor(blocks, whereOf(place), index, beside, { isTight }), ...more], () => void all.splice(at, gone, ...made))
   }
   const [before, after] = [all[nth - 1], all[nth]]
+  // when somebody has written into it since, it is theirs, and the blocks go beside it
+  const held = 'beside' in target && target.line ? [target.side === 'above' ? before : after, target.beside.block].find(isFree) : undefined
   // an empty line at the end is not left behind
-  if (after === undefined && isEmpty(before) && before.bullet === null && !hasThings(before)) add(before.at, 'into', before.end, nth - 1, { gone: 1 })
-  else if (all.length === 1 && isEmpty(after) && after.bullet === null && !hasThings(after)) add(after.at, 'into', after.end, 0, { gone: 1 })
+  if (held) add(held.at, 'into', held.end, all.indexOf(held), { gone: 1 })
+  else if (after === undefined && isFree(before)) add(before.at, 'into', before.end, nth - 1, { gone: 1 })
+  else if (all.length === 1 && isFree(after)) add(after.at, 'into', after.end, 0, { gone: 1 })
   else {
     const isClose = before !== undefined && after !== undefined && before.end === after.at
     const goesAbove = after?.kind === 'paragraph' && (isClose || ('beside' in target && target.side === 'above') || before?.kind !== 'paragraph')
     // a table that comes first ends the line above it, and needs no empty one
     if (goesAbove && !(isClose && blocks[0]!.kind === 'table' && before.kind === 'paragraph')) add(after.at, 'above', after.at, nth)
-    else if (before?.kind === 'paragraph') add(before.end - 1, 'below', before.end - 1, nth, { isTight: isClose && after.kind === 'paragraph' })
+    else if (before?.kind === 'paragraph') add(before.end - 1, 'below', before.end - 1, nth, { isTight: isClose && after.kind === 'paragraph', more: ownEnd(whereOf(place), before, lastLook(before)) })
     else throw new BadInput(after === undefined ? 'Google keeps no line below this table, so nothing can be put there.' : 'Google keeps no line between these two, so nothing can be put there. Say a block of text beside which it has to stand.')
   }
   return made
+}
+/** The sign that ends a paragraph takes over the look of what comes in or goes away beside it. It keeps its own: `now`, or nobody knows which one it has. */
+function ownEnd(where: Where, paragraph: Paragraph, now: JsonObject | null): Json[] {
+  const end = own(paragraph.pieces.at(-1)?.look ?? {}, TEXT_FIELDS)
+  return now !== null && isSameJson(end, own(now, TEXT_FIELDS)) ? [] : [styleText(where, paragraph.end - 1, paragraph.end, end, TEXT_FIELDS)]
+}
+/** Of the last word of a paragraph: what is typed behind it looks like it. */
+function lastLook({ pieces }: Paragraph): JsonObject | null {
+  const last = pieces.findLast(({ kind, text }) => kind !== 'text' || text.replace(/\n$/, '') !== '')
+  return last?.kind === 'text' ? last.look : null
 }
 const hasThings = ({ pieces }: Paragraph): boolean => pieces.some(({ kind, isNew }) => kind !== 'text' && !isNew)
 
@@ -58,9 +72,16 @@ export function asRead(block: NewBlock): Block {
   }
 }
 
-/** Takes whole blocks away. `lines`: where Google keeps an empty line in their place. */
-export function takeBlocks(draft: Draft, spots: readonly Spot[]): { lines: number } {
-  let lines = 0
+/** Blocks that go together. `line`: the empty one that Google keeps in their place. `isJoined`: the line above has taken over their end. */
+export interface Gone { blocks: Block[]; beside: readonly Block[]; last: Block | undefined; next: Block | undefined; line: Paragraph | null; isJoined: boolean }
+/** An empty line, as it looked. */
+export interface Line { style: JsonObject; end: JsonObject }
+export const lineOf = ({ style, pieces }: Paragraph): Line => ({ style: own(style), end: own(pieces.at(-1)?.look ?? {}, TEXT_FIELDS) })
+/** Whether nothing stands in this block, so that new ones take its place at the end of a text. */
+export const isFree = (block: Block | undefined): block is Paragraph => isEmpty(block) && block.bullet === null && !hasThings(block)
+/** Takes whole blocks away. `line`: the empty one whose place they have taken, which stands there again afterwards. */
+export function takeBlocks(draft: Draft, spots: readonly Spot[], back?: Line): Gone[] {
+  const groups: Gone[] = []
   for (const some of Map.groupBy(new Set(spots.map((spot) => spot)), ({ beside }) => beside).values()) {
     const all = some[0]!.beside as Block[]
     const gone = new Set(some.map(({ block }) => block))
@@ -73,20 +94,24 @@ export function takeBlocks(draft: Draft, spots: readonly Spot[]): { lines: numbe
       const group = all.slice(from, nth + 1)
       const [first, last] = [group[0]!, group.at(-1)!]
       const [before, after] = [all[from - 1], all[nth + 1]]
+      const how: Gone = { blocks: group, beside: all, last: before, next: after, line: null, isJoined: false }
+      groups.push(how)
       const remove = (at: number, to: number): Json[] => (to > at ? [{ deleteContentRange: { range: rangeAt(where, at, to) } }] : [])
       // the line right before a table, a new section or the end of the text cannot go away
       const isHeld = last.kind === 'paragraph' && (after === undefined || after.kind !== 'paragraph' || after.at !== last.end)
-      if (!isHeld) draft.add({ tab, part }, first.at, last.end, remove(first.at, last.end), () => cut(all, group))
-      else if (before?.kind === 'paragraph' && before.end === first.at && before.bullet === null) {
+      const isBack = back !== undefined && last.kind === 'paragraph' && last === some.at(-1)!.block
+      if (!isHeld && !isBack) draft.add({ tab, part }, first.at, last.end, remove(first.at, last.end), () => cut(all, group))
+      else if (!isBack && before?.kind === 'paragraph' && before.end === first.at && before.bullet === null) {
+        how.isJoined = true
         // the line above becomes the last one. It takes over the end of this one, and gets back how it looked
-        draft.add({ tab, part }, first.at - 1, last.end, [...remove(first.at - 1, last.end - 1), { deleteParagraphBullets: { range: rangeAt(where, before.at, before.end) } }, styleParagraph(where, before.at, before.end, own(before.style), PARAGRAPH_FIELDS)], () => cut(all, group))
+        draft.add({ tab, part }, first.at - 1, last.end, [...remove(first.at - 1, last.end - 1), { deleteParagraphBullets: { range: rangeAt(where, before.at, before.end) } }, styleParagraph(where, before.at, before.end, own(before.style), PARAGRAPH_FIELDS), ...ownEnd(where, before, last.pieces.at(-1)?.look ?? {})], () => cut(all, group))
       } else {
-        lines++
-        draft.add({ tab, part }, first.at, last.end, [...remove(first.at, last.end - 1), ...plain(where, first.at, first.at + 1)], () => cut(all, group, asRead(EMPTY)))
+        const line = (how.line = asRead(EMPTY) as Paragraph)
+        draft.add({ tab, part }, first.at, last.end, [...remove(first.at, last.end - 1), ...plain(where, first.at, first.at + 1), ...(isBack ? [styleParagraph(where, first.at, first.at + 1, back.style, PARAGRAPH_FIELDS), styleText(where, first.at, first.at + 1, back.end, TEXT_FIELDS)] : [])], () => cut(all, group, line))
       }
     }
   }
-  return { lines }
+  return groups
 }
 const cut = (all: Block[], group: readonly Block[], ...put: Block[]) => void all.splice(all.indexOf(group[0]!), group.length, ...put)
 export const own = (style: JsonObject, fields = PARAGRAPH_FIELDS): JsonObject => Object.fromEntries(Object.entries(style).filter(([name]) => fields.split(',').includes(name)))

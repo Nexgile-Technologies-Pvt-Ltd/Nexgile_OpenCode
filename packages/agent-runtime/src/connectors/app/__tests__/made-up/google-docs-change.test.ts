@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../../../contracts/index.ts'
-import { docsWorld } from './google-docs-world.ts'
+import { docsWorld, linesOf } from './google-docs-world.ts'
 
 const w = docsWorld()
 const CONTRACT = `# Contract 🎉
@@ -120,6 +120,49 @@ describe('other documents', () => {
   test('the only paragraph, and the only table', async () => {
     await walk(await w.document('Only one'), [['delete-block', at('Only'), '']])
     await walk(await w.document(TABLE), [['delete-block', ofTable(), '', 3]])
+  })
+  const LIST = 'Above\n\n- one\n- two\n\n| a |\n| --- |\n| b |\n\nBelow'
+  test.each([['before a table', LIST, 'two'], ['at the end', 'Above\n\n- one\n- two', 'two'], ['below a table', `${TABLE}\n\nLast`, 'Last'], ['between two tables', `${TABLE}\n\nMiddle\n\n${TABLE}`, 'Middle']])('what goes %s leaves an empty line, and that one goes when it comes back', async (_, text, words) => {
+    const document = await w.document(text)
+    const [before, block] = [linesOf(await w.raw(document)), await w.mark(document, words)]
+    const { emptyLines, before: kept } = await w.out('delete-block', { document, block })
+    expect([emptyLines, linesOf(await w.raw(document)).length]).toEqual([1, before.length])
+    expect(await w.out('put-text-back', { document, before: kept })).not.toHaveProperty('emptyLines')
+    expect(linesOf(await w.raw(document))).toEqual(before)
+  })
+  test.each([['words', { text: 'New\n\n- a' }], ['a table', { text: TABLE }], ['the end of a page', { text: 'x\n\n[[page break]]' }]])('%s take the place of the empty line at the end, and give it back with its look', async (_, input) => {
+    const document = await w.document('First\n\nSecond')
+    const { endIndex: end } = (await w.raw(document)).tabs[0].documentTab.body.content.at(-1)
+    await change(document, { insertText: { location: { index: end - 1 }, text: '\n' } })
+    const range = { startIndex: end, endIndex: end + 1 }
+    await change(document, { updateParagraphStyle: { range, paragraphStyle: { namedStyleType: 'HEADING_2', alignment: 'CENTER' }, fields: 'namedStyleType,alignment' } }, { updateTextStyle: { range, textStyle: { italic: true }, fields: 'italic' } })
+    expect((await w.raw(document)).tabs[0].documentTab.body.content.at(-1).paragraph).toMatchObject({ elements: [{ textRun: { content: '\n', textStyle: { italic: true } } }], paragraphStyle: { namedStyleType: 'HEADING_2', alignment: 'CENTER' } })
+    await w.change('insert-text', document, input, { blocks: 3 })
+  })
+  test('what a person has written into the empty line stays, and the old words come beside it', async () => {
+    const document = await w.document(LIST)
+    const { before } = await w.out('delete-block', { document, block: await w.mark(document, 'two') })
+    const empty = (await w.raw(document)).tabs[0].documentTab.body.content.find((one: any) => one.paragraph?.elements[0].textRun?.content === '\n')
+    await change(document, { insertText: { location: { index: empty.startIndex }, text: 'By hand' } })
+    await w.done('put-text-back', { document, before })
+    expect(await w.text(document)).toMatch(/- one\n(\n?)(By hand\n\n- two|- two\n\nBy hand)\n\n\| a \|/)
+  })
+  test('words between a list and a table: Google keeps an empty line when they go again, and the answer says so', async () => {
+    const document = await w.document(LIST)
+    const was = linesOf(await w.raw(document))
+    const { before } = await w.out('insert-text', { document, block: await w.mark(document, 'two'), text: 'New' })
+    expect(await w.out('put-text-back', { document, before })).toMatchObject({ emptyLines: 1 })
+    expect(linesOf(await w.raw(document)).filter((one) => !was.includes(one))).toHaveLength(1)
+  })
+  test('the sign that ends a paragraph keeps its look, which nobody sees and the next one who types there gets', async () => {
+    const [text, endOf] = ['Above\n\n**All of it**\n\nPlain\n\nBelow', async (document: string, words: string) => (await w.raw(document)).tabs[0].documentTab.body.content.find((one: any) => one.paragraph?.elements[0].textRun?.content.startsWith(words)).paragraph.elements.at(-1).textRun]
+    const document = await w.document(text)
+    const at = (await w.raw(document)).tabs[0].documentTab.body.content.find((one: any) => one.paragraph?.elements[0].textRun?.content.startsWith('Plain'))
+    // the end of "Plain" is bold, as when somebody has pressed Ctrl+B there
+    await change(document, { updateTextStyle: { range: { startIndex: at.endIndex - 1, endIndex: at.endIndex }, textStyle: { bold: true }, fields: 'bold' } })
+    expect(await endOf(document, 'Plain')).toMatchObject({ content: '\n', textStyle: { bold: true } })
+    await w.change('insert-text', document, { block: await w.mark(document, 'Plain'), text: TABLE }, { blocks: 1 })
+    expect(await endOf(document, 'Plain')).toMatchObject({ content: '\n', textStyle: { bold: true } })
   })
   test('from right to left', async () => {
     const document = await w.document('שלום עולם 5,000 ש"ח\n\nمرحبا بالعالم')

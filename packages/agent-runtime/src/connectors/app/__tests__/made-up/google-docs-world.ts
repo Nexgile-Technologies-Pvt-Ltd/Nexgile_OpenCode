@@ -68,8 +68,14 @@ export function docsWorld(...how: Parameters<typeof googleWorld>) {
       if (isBack) {
         expect({ before: Object.keys(output.before) }).toEqual({ before: ['steps'] })
         const shown = await read(document)
-        await w.done('put-text-back', { document, before: output.before })
-        expect(linesOf(await raw(document))).toEqual(before)
+        const { emptyLines = 0 } = await w.out('put-text-back', { document, before: output.before })
+        const back = linesOf(await raw(document))
+        if (emptyLines > 0) {
+          // below a list and above a table Google keeps an empty line, and the answer says so. Nothing else is another one
+          expect([emptyLines, back.length - before.length, different(before, back)]).toEqual([1, 1, 1])
+          return output
+        }
+        expect(back).toEqual(before)
         // and once more, for whoever looks at it afterwards
         await w.done(action, { document, ...input })
         expect(linesOf(await raw(document))).toEqual(after)

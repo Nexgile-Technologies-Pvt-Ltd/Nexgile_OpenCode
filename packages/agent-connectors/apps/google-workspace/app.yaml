@@ -1350,7 +1350,7 @@ actions:
     right_too: *drive_read
     bounds: *only_these
     input: { type: object, properties: { document: *document, before: *text_before, person: *person }, required: [document, before] }
-    output: { type: object, properties: *changed_document, required: [document] }
+    output: { type: object, properties: { <<: *changed_document, emptyLines: { type: integer, title: Empty lines that Google keeps between a list and a table } }, required: [document] }
     personal: *changed_by
     code: put-text-back
 

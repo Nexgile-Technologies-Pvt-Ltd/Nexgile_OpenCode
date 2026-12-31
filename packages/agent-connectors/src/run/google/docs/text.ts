@@ -4,7 +4,7 @@ import type { Json, JsonObject } from '../../../json.ts'
 import { isText } from '../../common.ts'
 import type { AppFunction, FunctionParts } from '../../index.ts'
 import type { Show, ShownPart } from '../../shown.ts'
-import { keptOf, own, putBlocks, takeBlocks, type Target } from './blocks.ts'
+import { isFree, keptOf, type Line, lineOf, own, putBlocks, takeBlocks, type Target } from './blocks.ts'
 import { Draft, replaceIn, type Styled, type Turn, turnsAfter, unitsOf, whereOf } from './edit.ts'
 import { changeDocument, type Plan, type Seen } from './engine.ts'
 import { Compared, holdTo, showing } from './goes.ts'
@@ -19,8 +19,9 @@ import { blocksOf, FONT_OF_CODE, type NewBlock, placeAt, PRESETS, rangeAt, style
 /** One thing that "put-text-back" does. The marks are those after the change that it takes back. */
 export type Step =
   | { do: 'words'; at: string; turns: Turn[] }
-  | { do: 'take'; at: string[] }
-  | { do: 'put'; beside: string; side: 'above' | 'below'; blocks: NewBlock[] }
+  /** `line`: an empty one stood there before. */
+  | { do: 'take'; at: string[]; line?: Line }
+  | { do: 'put'; beside: string; side: 'above' | 'below'; blocks: NewBlock[]; /** The empty line there was left behind, and goes. */ line?: true }
   | { do: 'look'; at: string; style: JsonObject; bullet: { kind: ListKind; level: number } | null; runs: Styled[] }
   | { do: 'cell'; row: string; column: number; blocks: NewBlock[] }
   | { do: 'take-rows'; rows: string[] }
@@ -180,11 +181,14 @@ export function targetIn(seen: Seen, { block, where, tab }: JsonObject): Target 
 /** Puts blocks in and says what the action answers. */
 export function putIn(seen: Seen, target: Target, blocks: readonly NewBlock[], more: (marks: Marks, made: Block[]) => JsonObject = () => ({})): Plan {
   const draft = new Draft()
+  const beside = 'place' in target ? target.place.part.blocks : target.beside.beside
+  const free = beside.filter(isFree)
   const made = putBlocks(draft, target, blocks)
   const requests = draft.finish()
+  const line = free.find((one) => !beside.includes(one))
   const marks = new Marks(seen.doc)
   const all = made.map((block) => marks.of(block))
-  return { requests, output: { blocks: all.slice(0, MOST_PLACES), ...more(marks, made), ...beforeOf([{ do: 'take', at: all }]) } }
+  return { requests, output: { blocks: all.slice(0, MOST_PLACES), ...more(marks, made), ...beforeOf([{ do: 'take', at: all, ...(line && { line: lineOf(line) }) }]) } }
 }
 
 const insertText: AppFunction = async (parts) => {
@@ -211,30 +215,23 @@ const deleteBlock: AppFunction = (parts) => changeDocument(parts, (seen): Plan =
   return takeAway(seen, spots)
 })
 export function takeAway(seen: Seen, spots: readonly Spot[]): Plan {
-  // what stood beside each group stays, and says where it was
-  const lost = new Set<string>()
-  const groups = [...Map.groupBy(spots, ({ beside }) => beside).entries()].flatMap(([beside, some]) => {
-    const gone = new Set(some.map(({ block }) => block))
-    const all: Array<{ blocks: NewBlock[]; next: Block | undefined; last: Block | undefined; isEnd: boolean }> = []
-    for (let nth = 0; nth < beside.length; nth++) {
-      if (!gone.has(beside[nth]!)) continue
-      const from = nth
-      while (gone.has(beside[nth + 1]!)) nth++
-      const kept = keptOf(beside.slice(from, nth + 1), some[0]!)
-      for (const one of kept.lost) lost.add(one)
-      all.push({ blocks: kept.blocks, last: beside[from - 1], next: beside[nth + 1], isEnd: beside[nth + 1] === undefined })
-    }
-    return all.map((one) => ({ ...one, beside }))
-  })
   const draft = new Draft()
-  const { lines } = takeBlocks(draft, spots)
+  const groups = takeBlocks(draft, spots)
+  const lost = new Set<string>()
+  const kept = groups.map(({ blocks }) => {
+    const { blocks: all, lost: some } = keptOf(blocks, spots[0]!)
+    for (const one of some) lost.add(one)
+    return all
+  })
   const requests = draft.finish()
   const marks = new Marks(seen.doc)
-  const steps = groups.map(({ blocks, last, next, beside }): Step => {
-    // when nothing else is left, the empty line of the end is there
-    const [anchor, side] = next !== undefined ? [next, 'above' as const] : last !== undefined && beside.includes(last) ? [last, 'below' as const] : [beside.at(-1)!, 'above' as const]
-    return { do: 'put', beside: marks.of(anchor), side, blocks }
+  // what stands beside each group stays, and says where it was
+  const steps = groups.map(({ beside, last, next, line, isJoined }, nth): Step => {
+    const [above, below] = line ? [beside[beside.indexOf(line) - 1], beside[beside.indexOf(line) + 1]] : [last, next]
+    const [anchor, side] = below !== undefined && !(isJoined && above) ? [below, 'above' as const] : above !== undefined ? [above, 'below' as const] : [line ?? beside.at(-1)!, 'above' as const]
+    return { do: 'put', beside: marks.of(anchor), side, blocks: kept[nth]!, ...(line && { line: true }) }
   })
+  const lines = groups.filter(({ line }) => line).length
   return { requests, output: { count: spots.length, ...(lines > 0 && { emptyLines: lines }), ...beforeOf(steps, lost) } }
 }
 
