@@ -6,7 +6,7 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { BrowserFilms, type BrowserHostLog, type FilmHost } from '@nexgile/browser-host'
-import type { ComputerUseFilm, ComputerUseStep } from '@nexgile/shared/computer-use/types'
+import type { ComputerUseFilm, ComputerUseFilmAbout, ComputerUseStep } from '@nexgile/shared/computer-use/types'
 import { logEvent } from '../log.ts'
 
 /** Steps that a film keeps; those after them are in the film all the same. */
@@ -97,19 +97,30 @@ export class ScreenFilms {
     this.films.discard(sessionId)
   }
 
-  async finish(sessionId: string, folder: string): Promise<ComputerUseFilm | null> {
+  async finish(sessionId: string, folder: string, about?: ComputerUseFilmAbout): Promise<ComputerUseFilm | null> {
     const steps = this.steps.get(sessionId)
     if (!steps) return null
     const end = this.options.now()
-    const marks = steps.map(({ at }, i) => ({ from: at, until: Math.max(at, (steps[i + 1]?.at ?? end) - 1) }))
-    const name = `film-${new Date(end).toISOString().replace(/\D/g, '').slice(0, 14)}-${++this.count}`
+    const ofSteps = steps.map(({ at }, i) => ({ from: at, until: Math.max(at, (steps[i + 1]?.at ?? end) - 1) }))
+    const asked = about?.marks ?? []
+    const name = about?.name ?? `film-${new Date(end).toISOString().replace(/\D/g, '').slice(0, 14)}-${++this.count}`
     try {
-      const film = await this.films.finish(sessionId, { folder, name, marks })
+      const film = await this.films.finish(sessionId, { folder, name, marks: [...asked, ...ofSteps] })
       logEvent('screen.film', { result: film?.video ? 'made' : film ? 'pictures_only' : 'nothing_filmed', sessionId, ...(film?.video ? { seconds: Math.round(film.video.seconds), bytes: film.video.bytes } : {}) })
       if (!film) return null
+      const marks = film.marks.slice(0, asked.length)
+      const stepMarks = film.marks.slice(asked.length)
+      if (about) {
+        const kept = new Set(marks.map(({ picture }) => picture))
+        for (const { picture } of stepMarks) if (!kept.has(picture)) rmSync(join(folder, picture), { force: true })
+      }
       return {
         folder, width: film.width, height: film.height, ...(film.video ? { video: film.video } : {}),
-        steps: steps.map(({ did, what, app }, i) => ({ did, ...(what ? { what } : {}), ...(app ? { app } : {}), ...film.marks[i] })),
+        steps: steps.map(({ did, what, app }, i) => {
+          const { second, picture } = stepMarks[i]!
+          return { did, ...(what ? { what } : {}), ...(app ? { app } : {}), ...(second !== undefined ? { second } : {}), ...(about ? {} : { picture }) }
+        }),
+        ...(about ? { marks } : {}),
       }
     } finally {
       this.steps.delete(sessionId)

@@ -214,8 +214,8 @@ export interface ComputerUseHost {
   acted?(sessionId: string, step: ComputerUseStep): void;
   /** Films the screen from now on, for `sessionId`. */
   startFilm?(sessionId: string): Promise<void>;
-  /** Ends the film and writes it to `folder`; null without a film. */
-  finishFilm?(sessionId: string, folder: string): Promise<ComputerUseFilm | null>;
+  /** Ends the film and writes it to `folder`; null without a film. With `about`, the pictures are those of its marks and not of each step. */
+  finishFilm?(sessionId: string, folder: string, about?: ComputerUseFilmAbout): Promise<ComputerUseFilm | null>;
 }
 
 export type ComputerUsePlace = 'computer' | 'workspace';
@@ -234,6 +234,12 @@ export interface ComputerUseStep {
 export const COMPUTER_USE_DEEDS = ['open', 'click', 'double_click', 'right_click', 'point', 'drag', 'scroll', 'type', 'press'] as const;
 export type ComputerUseDeed = typeof COMPUTER_USE_DEEDS[number];
 
+/** Stretches of time (ms) that a film is about, such as the lines that were tried, and the name of its files. */
+export interface ComputerUseFilmAbout {
+  name: string;
+  marks: ReadonlyArray<{ from: number; until: number }>;
+}
+
 /** A film of the screen with a picture for each step; `video` and `picture` are files of `folder`. */
 export interface ComputerUseFilm {
   folder: string;
@@ -242,6 +248,8 @@ export interface ComputerUseFilm {
   /** Absent when no film could be made: the pictures stay. */
   video?: { file: string; seconds: number; bytes: number };
   steps: Array<Pick<ComputerUseStep, 'did' | 'what' | 'app'> & { second?: number; picture?: string }>;
+  /** For each mark that was asked for, in their order: where to jump to in the film, and a picture of its end. */
+  marks?: Array<{ second?: number; picture: string }>;
 }
 
 // ---------------------------------------------------------------------------

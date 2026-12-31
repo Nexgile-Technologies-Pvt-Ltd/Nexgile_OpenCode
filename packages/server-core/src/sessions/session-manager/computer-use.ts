@@ -19,6 +19,7 @@ import {
   allowComputerUseForSession,
   computerUsePlace,
   forgetComputerUseForSession,
+  getComputerUseSettings,
   getComputerUseSettingsForSession,
   type ComputerUseHost,
   type ComputerUsePermissionAnswer,
@@ -30,6 +31,7 @@ import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { sessionLog } from './runtime'
 import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
+import type { TryOutScreen } from '../../handlers/session-manager-interface'
 import type { SessionManager } from '../SessionManager'
 
 /**
@@ -73,6 +75,8 @@ export function requestComputerUsePermission(
   managed: ManagedSession,
   prompt: ComputerUsePermissionPrompt,
 ): Promise<ComputerUsePermissionAnswer> {
+  const before = this.screenTries.get(managed.id)
+  if (before) return answerForTry(this.computerUseHost!, before, prompt.app)
   const description = describePrompt(prompt)
   // A thread in auto mode asks nobody: refuse at once instead of waiting for a prompt no one sees.
   const refusal = threadAutoModeRefusal(getThreadApprovals(managed.id), managed.permissionMode ?? 'ask', `computer use needs the person's OK. ${description.replace(/\.+$/, '')}`)
@@ -122,6 +126,36 @@ export function requestComputerUsePermission(
     // A thread shows the prompt as one of its asks (THR-22).
     this.notifySessionActivity(managed.id)
   })
+}
+
+/** The agent that tries a program out uses that one, and nobody is asked: it is what it was started for. */
+async function answerForTry(host: ComputerUseHost, before: ReadonlySet<string>, app: string): Promise<ComputerUsePermissionAnswer> {
+  const windows = await host.listWindows()
+  const isIts = (window: { id: string }) => !before.has(window.id)
+  if (app === ENTIRE_SCREEN_APP ? windows.every(isIts) : windows.some(window => window.app === app && isIts(window))) return 'once'
+  throw new Error(app === ENTIRE_SCREEN_APP
+    ? 'Other programs are open on this screen, so nothing was done. Look at the window of the program that you try out: name it with `app`.'
+    : `"${app}" is not the program that you try out, so nothing was done. Do not use it.`)
+}
+
+/** The workspace's screen for the agent that tries a change out (`threads/try-out.ts`); none where agents use a person's own computer. */
+export function tryOutScreen(this: SessionManager): TryOutScreen | undefined {
+  const host = this.computerUseHost
+  if (!host?.startFilm || !host.finishFilm || computerUsePlace() !== 'workspace') return undefined
+  return {
+    unavailable: async () => getComputerUseSettings().enabled ? host.unavailableReason() : 'agents may not use the screen of this workspace (its owner can let them in Settings, under Programs on the screen)',
+    windows: async () => (await host.listWindows()).filter(window => !window.popup),
+    lend: (sessionId, parentId, before) => {
+      host.release?.(parentId)
+      this.screenTries.set(sessionId, before)
+    },
+    takeBack: sessionId => {
+      this.screenTries.delete(sessionId)
+      host.release?.(sessionId)
+    },
+    startFilm: sessionId => host.startFilm!(sessionId),
+    finishFilm: (sessionId, folder, about) => host.finishFilm!(sessionId, folder, about),
+  }
 }
 
 /** Every window drops the prompt's card, and a thread's asks are read again. */
@@ -191,7 +225,7 @@ export function claimComputer(this: SessionManager, sessionId: string): void {
 }
 
 /** What a cloud workspace's own screen does in place of the person's computer (MCH-7): it waits its turn, and it is filmed. */
-function workspaceScreenOf(host: ComputerUseHost, managed: ManagedSession, sid: string): Partial<ConstructorParameters<typeof ComputerUseController>[0]> {
+function workspaceScreenOf(host: ComputerUseHost, managed: ManagedSession, sid: string, isTry: () => boolean): Partial<ConstructorParameters<typeof ComputerUseController>[0]> {
   const { claim, startFilm, finishFilm } = host
   if (!claim) return {}
   return {
@@ -202,12 +236,14 @@ function workspaceScreenOf(host: ComputerUseHost, managed: ManagedSession, sid: 
     acted: step => host.acted?.(sid, step),
     ...(startFilm && finishFilm ? {
       film: {
-        start: () => startFilm.call(host, sid),
-        finish: () => finishFilm.call(host, sid, join(getSessionStoragePath(managed.workspace.rootPath, sid), SCREEN_FILMS_FOLDER)),
+        start: () => isTry() ? Promise.reject(new Error(FILMED_ALREADY)) : startFilm.call(host, sid),
+        finish: () => isTry() ? Promise.reject(new Error(FILMED_ALREADY)) : finishFilm.call(host, sid, join(getSessionStoragePath(managed.workspace.rootPath, sid), SCREEN_FILMS_FOLDER)),
       },
     } : {}),
   }
 }
+
+const FILMED_ALREADY = 'All that you do here is recorded already. Go on with the next line.'
 
 /** The folder of a chat's films of the screen, in the chat's own: it goes with the chat. */
 const SCREEN_FILMS_FOLDER = 'screen-films'
@@ -234,7 +270,7 @@ export function registerComputerUseFns(this: SessionManager, managed: ManagedSes
         addComputerUseAllowedApp(app)
       },
       claim: () => claimComputer.call(this, sid),
-      ...workspaceScreenOf(host, managed, sid),
+      ...workspaceScreenOf(host, managed, sid, () => this.screenTries.has(sid)),
     })
     this.computerUseControllers.set(sid, controller)
   }

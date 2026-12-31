@@ -99,6 +99,21 @@ export interface TryOutChildInput {
   signal?: AbortSignal
 }
 
+/** The workspace's own screen, for trying a program with a window out (MCH-7). */
+export interface TryOutScreen {
+  /** Why nothing can be tried on it now, in words for people; null when it can. */
+  unavailable(): Promise<string | null>
+  windows(): Promise<Array<{ id: string; app: string; title: string }>>
+  /**
+   * `sessionId` may use the programs whose windows opened after `before`, without asking, and no others; its parent does not hold the
+   * screen any more. Its film outlives its turn, until `takeBack`.
+   */
+  lend(sessionId: string, parentId: string, before: ReadonlySet<string>): void
+  takeBack(sessionId: string): void
+  startFilm(sessionId: string): Promise<void>
+  finishFilm(sessionId: string, folder: string, about: import('@nexgile/shared/computer-use/types').ComputerUseFilmAbout): Promise<import('@nexgile/shared/computer-use/types').ComputerUseFilm | null>
+}
+
 export interface TryOutChildResult {
   sessionId: string
   /** `stopped`: its parent was stopped, or somebody stopped it. `failed`: its turn broke; `text` is what the engine said. */
@@ -362,6 +377,8 @@ export interface ISessionManager {
    * answers how it ended. `parentId`'s Stop stops it. `opened` runs before its first message, which it answers.
    */
   tryOutInChild?(parentId: string, input: TryOutChildInput): Promise<TryOutChildResult>
+  /** MCH-7: the screen on which that agent uses a program with a window; undefined where there is no screen but a person's own. */
+  tryOutScreen?(): TryOutScreen | undefined
   /** What a chat and all its sub-tasks have cost, in USD; undefined when nothing is known of the chat. */
   costWithSubtasks?(sessionId: string): number | undefined
   /** Which model a chat and each of its sub-tasks work with, and what each has used until now. */

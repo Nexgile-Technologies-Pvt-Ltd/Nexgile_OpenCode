@@ -1875,6 +1875,8 @@ export function shouldAllowToolInMode(
     plansFolderPath?: string;
     dataFolderPath?: string;
     permissionsContext?: PermissionsContext;
+    /** The session tries a change out in a program on the workspace's screen (MCH-7): its use of that program is what it is there for. */
+    triesOnScreen?: boolean;
   }
 ): ToolCheckResult {
   // Get config: merged custom if context provided, otherwise defaults
@@ -1920,7 +1922,7 @@ export function shouldAllowToolInMode(
 
   // Computer use: Explore mode may look (screenshots, app list) but never sends input.
   if (isComputerUseToolName(toolName)) {
-    if (isReadOnlyComputerUseInput(toolInput)) return { allowed: true };
+    if (options?.triesOnScreen || isReadOnlyComputerUseInput(toolInput)) return { allowed: true };
     return {
       allowed: false,
       reason: `Clicking and typing in desktop apps is blocked in ${config.displayName}. Screenshots and "list_apps" still work. Switch to Manual or Bypass permissions mode (${config.shortcutHint}) to let the agent use apps.`,

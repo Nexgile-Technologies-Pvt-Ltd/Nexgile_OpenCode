@@ -1498,7 +1498,7 @@ export interface ReportStepToolInput {
 export interface TryItOutToolInput {
   start?: string | null;
   setup?: string | null;
-  kind?: 'web' | 'api' | 'command' | null;
+  kind?: 'web' | 'api' | 'command' | 'window' | null;
   port?: number | null;
   path?: string | null;
   ready?: string | null;
@@ -1522,6 +1522,8 @@ export interface TryOutToolCallbacks {
   result(input: TryResultToolInput): Promise<{ ok: boolean; message: string }>;
   /** `try_command`: runs a command of what was built, for one without pages. Absent where there are pages or requests. */
   command?(input: { command: string }): Promise<{ ok: boolean; message: string }>;
+  /** What is tried opens windows on the workspace's screen: `computer_use` in place of the browser. */
+  onScreen?: true;
   /** Asked when the agent calls attempt_completion: what is still to be done, or undefined when it may end. */
   unfinished?(): string | undefined;
 }

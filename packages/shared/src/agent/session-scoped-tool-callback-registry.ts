@@ -265,10 +265,10 @@ export function getTryOutCallbacks(sessionId: string): import('@nexgile/session-
   return tryOutCallbacks.get(sessionId);
 }
 
-/** What the session tries a change out with: `commands` for what has no pages; undefined for any other session. */
-export function sessionTriesOut(sessionId: string | undefined): 'pages' | 'commands' | undefined {
+/** What the session tries a change out with: `commands` for what has no pages, `windows` for a program on the workspace's screen; undefined for any other session. */
+export function sessionTriesOut(sessionId: string | undefined): 'pages' | 'commands' | 'windows' | undefined {
   const callbacks = sessionId ? tryOutCallbacks.get(sessionId) : undefined;
-  return callbacks && (callbacks.command ? 'commands' : 'pages');
+  return callbacks && (callbacks.onScreen ? 'windows' : callbacks.command ? 'commands' : 'pages');
 }
 
 // GRN-2: sessions whose turns nobody watches mid-turn besides threads (Ask the agent's chat turns, which ask the
