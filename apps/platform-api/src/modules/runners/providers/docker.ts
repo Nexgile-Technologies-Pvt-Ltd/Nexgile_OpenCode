@@ -477,7 +477,7 @@ function workspaceOfVolume(volumeRef: string): string | null {
  */
 export async function ensureWorkspaceVolume(
   exec: DockerExec,
-  o: { orgId: string; workspaceId: string; labels?: Record<string, string>; from?: { copyRef: string } },
+  o: { orgId: string; workspaceId: string; labels?: Record<string, string>; from?: { copyRef: string; image: string } },
 ): Promise<{ volumeRef: string }> {
   if (!ID.test(o.workspaceId)) throw new TypeError('docker provider: workspaceId is not an id')
   if (!ID.test(o.orgId)) throw new TypeError('docker provider: orgId is not an id')
@@ -502,6 +502,7 @@ export async function ensureWorkspaceVolume(
     throw new DockerError('volume inspect', 0, 'other', `the daemon keeps volumes where overlayfs cannot name them (an absolute path without a comma, colon or space): ${paths.join(' ').slice(0, 200)}`)
   }
   const [lower, upper, work] = paths as [string, string, string]
+  if (copied && o.from) await ownAsCopied(exec, o.from.image, copied, layers[1]!)
   // `redirect_dir`: a folder of the copy can be renamed; without it overlayfs refuses that, and `npm install` renames folders
   const under = copied ? `lowerdir=${lower}/${COPY_FILES_FOLDER},redirect_dir=on` : `lowerdir=${lower}`
   await dockerCall(exec, ['volume', 'create', '--driver', 'local', '--opt', 'type=overlay', '--opt', 'device=overlay', '--opt', `o=${under},upperdir=${upper},workdir=${work},${VOLUME_MOUNT_FLAGS.join(',')}`, ...labels, name])
@@ -509,6 +510,18 @@ export async function ensureWorkspaceVolume(
   if (made.kind !== null) throw new DockerError('volume inspect', 1, 'not_found', `${name} was removed while it was made`)
   refusePlain(made)
   return { volumeRef: name }
+}
+
+/**
+ * The top folder of an overlay is its upper folder, with that one's owner. Docker gives a new, empty volume the owner that the image has for the
+ * folder, but a disk that lies on a copy is not empty: its top folder would stay root's, and the runner could not write its lease there.
+ */
+async function ownAsCopied(exec: DockerExec, image: string, copied: string, upper: string): Promise<void> {
+  await dockerCall(exec, [
+    'run', '--rm', '--pull', 'never', '--network', 'none', '--read-only', '--user', '0:0', '--cap-drop', 'ALL', '--cap-add', 'CHOWN', '--cap-add', 'FOWNER', '--cap-add', 'DAC_READ_SEARCH', '--security-opt', 'no-new-privileges',
+    '--mount', `type=volume,source=${copied},target=/from,readonly`, '--mount', `type=volume,source=${upper},target=/to,volume-nocopy`,
+    '--entrypoint', 'sh', image, '-c', `chmod --reference=/from/${COPY_FILES_FOLDER} /to && chown --reference=/from/${COPY_FILES_FOLDER} /to`,
+  ])
 }
 
 /** Removes the workspace's volume, then its layers (a volume in use throws before any layer is touched). */
@@ -728,13 +741,13 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
     checkSpec(spec)
-    return ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(spec.volume.from && { from: spec.volume.from }) })
+    return ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(spec.volume.from && { from: { ...spec.volume.from, image: spec.image } }) })
   }
 
   async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
     checkSpec(spec)
     // First: Docker would make a missing volume plain, and a plain one is never mounted (wake comes here too).
-    await ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(spec.volume.from && { from: spec.volume.from }) })
+    await ensureWorkspaceVolume(this.exec, { orgId: spec.orgId, workspaceId: spec.workspaceId, ...(spec.volume.from && { from: { ...spec.volume.from, image: spec.image } }) })
     const name = containerName(spec.runnerInstanceId)
     let network = this.o.network
     let extraEnv: Record<string, string> = {}

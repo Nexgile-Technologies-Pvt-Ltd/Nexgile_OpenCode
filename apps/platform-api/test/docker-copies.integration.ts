@@ -106,6 +106,8 @@ describe('a copy on a Docker daemon', () => {
     expect((await on(copyRef, 'grep -rl NEEDLE /data || true', '0:0')).trim()).toBe('')
     const files = (await on(volumeRef, 'cd /data; find . -type f -o -type l | sort')).trim().split('\n')
     expect(files).toEqual(['./.nexgile-environment.json', './.nexgile-volume.json', './home/.cache/pip/a', './home/.cargo/bin/tool', './workspace/acme/web/link', './workspace/acme/web/node_modules/a.js'])
+    // The top folder too: the runner takes its lease there
+    expect((await on(volumeRef, 'stat -c "%u:%g %a" /data; echo mine > /data/.lease; cat /data/.lease; rm /data/.lease')).trim()).toBe(`${(await on(volumeName(spec.workspaceId), 'stat -c "%u:%g %a" /data')).trim()}\nmine`)
     // Owners and modes as they were, and the thread's commands may rename a folder of the copy (npm does)
     expect((await on(volumeRef, 'stat -c "%u:%g %a" /data/workspace/acme/web/node_modules /data/workspace/acme/web/node_modules/a.js; cd /data/workspace/acme/web; mv node_modules old; mkdir node_modules; cat old/a.js')).trim().split('\n')).toEqual(['10001:10001 700', '10001:10001 600', 'kept'])
   }, 180_000)

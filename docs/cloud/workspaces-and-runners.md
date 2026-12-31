@@ -259,6 +259,9 @@ whose deletion is undone.
 **What it costs.** The seconds are recorded for the workspace, as its own are, and once more for each machine
 ([usage](usage-and-quotas.md#the-machines-of-threads)). `RUNNER_HOUR_PRICES_USD` says what an hour of each size costs; without it no cost is shown.
 
+**Measured.** `bun scripts/thread-machines-eval/run.ts start` takes the time from the request to the first command and the pause of the
+workspace, `kill` kills containers at random places, both on the local stack with real containers. MEASURED
+
 **With the switch off** no new machine is started. What is there can be seen, stopped and deleted, and goes at its time.
 
 ## Idle stop and scheduled wakes
