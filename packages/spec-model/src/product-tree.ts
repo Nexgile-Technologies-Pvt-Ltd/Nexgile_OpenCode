@@ -528,6 +528,7 @@ export function treeCount(features: readonly ProductFeature[], beside: { leftOut
   return { files: inFeatures + shared + leftOut, inFeatures, shared, leftOut };
 }
 
+/** What one requirement takes with Strong: written, looked at by the second agent, and with the check of its rules. */
 export interface ProductTreeRates {
   criteria: number;
   lowUsd: number;
@@ -538,16 +539,30 @@ export interface ProductTreeRates {
 }
 
 /**
- * Before there is a run to measure: about eight criteria for a requirement, four to six cents for it with its check and its part of the design,
- * and two minutes of one helper, of whom six work at the same time.
+ * Before there is a run to measure: about eight criteria for a requirement, and two minutes of one helper, of whom six work at the same time. The
+ * second agent, which reads all sources of a page again, costs more than who writes it.
  */
-export const ASSUMED_TREE_RATES: ProductTreeRates = { criteria: 8, lowUsd: 0.035, highUsd: 0.07, minutes: 2, helpers: 6, basis: 'assumed' };
+export const ASSUMED_TREE_RATES: ProductTreeRates = { criteria: 8, lowUsd: 0.104, highUsd: 0.217, minutes: 2, helpers: 6, basis: 'assumed' };
 
 export type ProductTreeWord = 'strong' | 'recommended' | 'quick';
-/** What a word for the model does to the cost and the time of a requirement, compared with Strong. */
-export type ProductTreeFactors = Record<ProductTreeWord, { usd: number; minutes: number }>;
+export interface ProductTreeFactor {
+  /** What the word does to the cost and the time of a requirement, compared with Strong. */
+  usd: number;
+  minutes: number;
+  /**
+   * US dollars that a branch costs however little it writes, because it reads its sources first, and that somebody costs who writes a page of the
+   * design: of a part that several features use, or of the features of one branch, which are written together.
+   */
+  branchUsd: number;
+  pageUsd: number;
+}
+export type ProductTreeFactors = Record<ProductTreeWord, ProductTreeFactor>;
 /** The same while nobody knows what the models cost. */
-export const TREE_MODEL_FACTORS: ProductTreeFactors = { strong: { usd: 1, minutes: 1 }, recommended: { usd: 0.8, minutes: 0.9 }, quick: { usd: 0.25, minutes: 0.5 } };
+export const TREE_MODEL_FACTORS: ProductTreeFactors = {
+  strong: { usd: 1, minutes: 1, branchUsd: 0.3, pageUsd: 0.35 },
+  recommended: { usd: 0.6, minutes: 0.9, branchUsd: 0.3, pageUsd: 0.35 },
+  quick: { usd: 0.25, minutes: 0.5, branchUsd: 0.08, pageUsd: 0.1 },
+};
 
 /** What a page of a later feature takes, compared with one requirement, and a page of the product itself. */
 const LATER_PAGE = 0.5;
@@ -579,6 +594,15 @@ export interface ProductTreeEstimate {
 
 const cents = (usd: number) => Math.round(usd * 100) / 100;
 
+/** A helper writes the pages of so many features, as a rule: a large family is divided, and small ones go together. One without code writes fewer. */
+const OF_A_BRANCH = { built: 5, isNew: 2.5 } as const;
+/** Never more than so many. */
+const MOST_OF_A_BRANCH = 6;
+/** The page of the design that shows the whole of it. */
+const OVERVIEW = 1;
+/** How many branches these features become. */
+export const branchesFor = (features: number, isNew: boolean): number => Math.ceil(features / OF_A_BRANCH[isNew ? 'isNew' : 'built']);
+
 export interface ProductTreeWork {
   /** Those of Strong. */
   rates: ProductTreeRates;
@@ -599,29 +623,47 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
   const factor = o.factors[o.model];
   const open = features.filter(isToWrite);
   const byId = new Map(features.map((f) => [f.id, f]));
-  const families = new Map<string, number>();
+  const families = new Map<string, { features: number; work: number }>();
   let [requirements, work] = [0, 0];
   for (const f of open) {
     const own = requirementsOf(f);
     requirements += own;
     work += workOf(f);
     const top = aboveOf(byId, f.id).at(-1)?.id ?? f.id;
-    families.set(top, (families.get(top) ?? 0) + workOf(f));
+    const family = families.get(top) ?? { features: 0, work: 0 };
+    families.set(top, { features: family.features + 1, work: family.work + workOf(f) });
   }
   const product = open.length === 0 ? 0 : (o.isNew?.pages ?? 0);
   const first = product * PRODUCT_PAGE;
-  // a family is written by one helper, so the largest of them takes its time however many there are; before the pages of the product nobody begins
-  const turns = first + Math.max(work / rates.helpers, ...families.values(), 0);
+  // the part of a family that one helper writes takes its time however many there are; before the pages of the product nobody begins
+  const parts = [...families.values()].map((f) => f.work * Math.min(1, MOST_OF_A_BRANCH / f.features));
+  const turns = first + Math.max(work / rates.helpers, ...parts, 0);
+  const designs = open.length === 0 ? 0 : open.filter((f) => !f.later).length + (o.isNew ? 0 : o.shared);
+  const isNew = o.isNew !== undefined;
+  const { low, high } = costOf(o, {
+    work: first + work,
+    branches: branchesFor(open.length, isNew) + (product > 0 ? 1 : 0),
+    designs: branchesFor(open.filter((f) => !f.later).length, isNew) + (isNew || o.shared === 0 || open.length === 0 ? 0 : o.shared + OVERVIEW),
+  });
   return {
     pages: open.length,
     requirements,
     criteria: Math.round(requirements * rates.criteria),
-    designs: open.length === 0 ? 0 : open.filter((f) => !f.later).length + (o.isNew ? 0 : o.shared),
+    designs,
     product,
     minutes: Math.ceil(turns * rates.minutes * factor.minutes),
-    lowUsd: cents((first + work) * rates.lowUsd * factor.usd),
-    highUsd: cents((first + work) * rates.highUsd * factor.usd),
+    lowUsd: cents(low),
+    highUsd: cents(high),
   };
+}
+
+/** What so much costs: the truth is as far from the middle of a branch and of a page as from that of a requirement. */
+function costOf({ rates, factors, model }: ProductTreeWork, of: { work: number; branches: number; designs: number }): { low: number; high: number } {
+  const { usd, branchUsd, pageUsd } = factors[model];
+  const beside = of.branches * branchUsd + of.designs * pageUsd;
+  const middle = (rates.lowUsd + rates.highUsd) / 2;
+  const at = (rate: number) => of.work * rate * usd + (middle > 0 ? (beside * rate) / middle : beside);
+  return { low: at(rates.lowUsd), high: at(rates.highUsd) };
 }
 
 /** The families, in the order of the tree, whose cost a budget holds one after another; what does not fit is passed over. */

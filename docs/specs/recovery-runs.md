@@ -379,13 +379,26 @@ The estimate is a range for the whole run, with what is spent in it, and says wh
 
 A run with [a word for its models](#which-model-does-what) is reckoned from its tree instead (`recovery/run-estimate.ts`):
 
-- **Before anything is written:** the tokens that a requirement with its part of the design usually takes, and those of a rule that is checked, at the prices
-  of the models behind the word. The price is what somebody entered for a server of their own, else the list price of the provider, else what the last jobs
-  with that model cost. Where nobody knows a price, the usual cost of a large model counts, and a word makes it less.
+- **Before anything is written:** the tokens that each part of the work usually takes (below), at the prices of the models behind the word. The price is what
+  somebody entered for a server of their own, else the list price of the provider, else what the last jobs with that model cost. Where nobody knows a
+  price, the usual cost of a large model counts, and a word makes it less.
 - **With each branch that is finished** the estimate moves towards what the branches cost until now, and its range gets smaller. After one branch half of it is
-  measured, after nine it is nine tenths. A branch that was written with another word counts by what that word costs.
-- **[The designs of the features](#the-designs-of-the-features)** are in the first price of a requirement. As soon as a branch has ended, whose cost has none, each answer that writes designs
-  counts as a page of the system's design.
+  measured, after nine it is nine tenths. A branch that was written with another word counts by what that word costs. The looks of the second agent and the checks
+  of the rules move by themselves, and so do how many requirements are written of those that the tree expects, and how many rules come with them.
+
+| Part of the work | Read for the first time | Read again | Written, with what the model thinks |
+| --- | --- | --- | --- |
+| A branch by itself: it reads its sources before it writes anything, however little that is | 60,000 | 700,000 | 45,000 |
+| Each requirement that the tree expects | 2,000 | 100,000 | 11,000 |
+| [Is it complete?](checks.md#is-it-complete) for each requirement that is written (three of four that the tree expects) | 68,000 | 55,000 | 4,500 |
+| The check of a rule, of which about three come with a requirement | 1,450 | 0 | 1,900 |
+| A page of the design: of a part that several features use, of the whole, or [the designs of the features](#the-designs-of-the-features) of one branch | 60,000 | 600,000 | 60,000 |
+
+These are tokens, measured in runs over a shop of 85 files with a strong and with a quick model. The page that shows the tree uses the same numbers, for as
+many branches as the tree will be divided into. The second agent is a large part of a run with Strong, and with the checks of the rules the reason why
+Recommended, which has both done by the quick model, costs less.
+
+A second agent may spend at least twice what its requirements usually cost with its model, so that a strong model isn't stopped before it has said what is missing.
 
 So the three words differ, and the page shows the new range as soon as somebody chooses another one.
 

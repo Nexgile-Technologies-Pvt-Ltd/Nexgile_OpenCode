@@ -14,6 +14,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SPECS_RECOVERY_REPORT_ROUTES, SPECS_RECOVERY_WORK_ROUTES, type RecoveryArea, type RecoveryReport, type RecoveryWork } from '@nexgile/platform-client'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
+import { treeEstimate } from '@nexgile/spec-model/product-tree'
 import { branchWorld, writesAll, type BranchTurn, type BranchWorld, type Called, type Ids } from '../../../../test/helpers/branch-world.ts'
 import { allTitles, families, titleOf, type MadeFeature, type MadeProduct } from '../../../../test/helpers/tree-run.ts'
 import { designsAsked } from '../../../../test/helpers/design-answers.ts'
@@ -285,9 +286,11 @@ describe('what is said of it (WHL-7)', () => {
     b.ok(await b.approve(ids))
     expect((await b.treeOf(ids)).productPages).toBe(0)
     const { estimate } = await b.run(ids)
-    // four pages and six features, each as long as three requirements
-    expect(estimate!.highUsd).toBeGreaterThan(tree.rates.lowUsd * (4 + 6 * 3) * 0.5)
-    expect(estimate!.highUsd).toBeLessThan(tree.rates.highUsd * (4 + 6 * 3) * 1.5)
+    // four pages and six features, each as long as three requirements: what the page said before the approval
+    const said = treeEstimate(tree.features, { rates: tree.rates, factors: tree.factors, shared: 0, model: tree.model, isNew: { pages: 4 } })
+    expect(said.product + said.pages).toBe(4 + 6)
+    expect(estimate!.highUsd / said.highUsd).toBeGreaterThan(0.7)
+    expect(estimate!.highUsd / said.highUsd).toBeLessThan(1.3)
   })
 
   test('the report: what was written, nothing about code, and no rule that nobody could check', async () => {

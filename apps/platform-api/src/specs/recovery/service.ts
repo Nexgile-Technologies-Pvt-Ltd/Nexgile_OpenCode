@@ -60,7 +60,7 @@ import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { designIdsOf, isOfSystem } from './page-docs.ts'
 import { areaName } from './plan.ts'
 import { writeRunReport } from './report-store.ts'
-import { costsOfWords, pageCosts, ruleRange, treeRunEstimate } from './run-estimate.ts'
+import { COSTS_WITHOUT_WORDS, costsOfWords, pageCosts, ruleRange, treeRunEstimate, type WordCosts } from './run-estimate.ts'
 import { modelsOfAreas, runModelJson } from './run-models.ts'
 import { moveSources } from './source-store.ts'
 import { areaWords, wordsTogether } from './source-words.ts'
@@ -204,28 +204,28 @@ export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at
   const pagesLeft = pages ? pages.waiting + pages.running : 0
   const checks = { open: summary!.rules?.open ?? 0, ended: await verdictCosts(tx, run.id), only: run.kind === 'check' }
   const estimateOfAreas = async () => estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } })
-  /** DGN-3: designs of features without a row. Before an area has ended, what it costs is thought with the designs of its features. */
+  /** DGN-3: designs of features without a row. Of an area without a branch, what it costs is thought with them until one has ended. */
   const designs = pagesLeft > 0 ? ((await designsToCome(tx, [run])).get(run.id) ?? 0) : 0
   const pagesMore = (estimate: RecoveryEstimate) => pagesLeft - (estimate.basis === 'assumed' ? designs : 0)
   /** TIM-3: what the run costs with the models of each word. */
-  const estimateByWord = async (): Promise<(word: ModelWord) => RecoveryEstimate> => {
-    const costs = await costsOfWords(tx, run)
+  const estimateByWord = async (costs: WordCosts): Promise<(word: ModelWord) => RecoveryEstimate> => {
     const design = pagesLeft > 0 ? await readPageCosts(tx, run.id) : []
     const written = run.treeVersion > 0 ? await treeRunEstimate(tx, run, checks.open, at, costs) : null
     const ofAreas = written ? null : await estimateOfAreas()
     return (word) => {
       const estimate = written ? written(word) : withChecks(ofAreas!, run.spentUsd, { ...checks, each: ruleRange(costs, checks.ended.words, word) })
-      const more = pagesMore(estimate)
+      const more = written ? pagesLeft : pagesMore(estimate)
       return more > 0 ? withPages(estimate, { left: more, ...pageCosts(costs, design, word) }) : estimate
     }
   }
   const estimateBefore = async (): Promise<RecoveryEstimate> => {
+    if (run.treeVersion > 0) return (await estimateByWord(COSTS_WITHOUT_WORDS))('strong')
     const estimate = withChecks(await estimateOfAreas(), run.spentUsd, checks)
     const more = pagesMore(estimate)
     return more > 0 ? withPages(estimate, { left: more, ended: (await readPageCosts(tx, run.id)).map((p) => p.usd) }) : estimate
   }
   const hasWord = viewer.hasWords === true && run.modelWord !== null
-  const byWord = going && hasWord ? await estimateByWord() : null
+  const byWord = going && hasWord ? await estimateByWord(await costsOfWords(tx, run)) : null
   const estimate = !going ? null : byWord ? byWord(run.modelWord!) : await estimateBefore()
   const { uncreated, ...proposed } = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state), run.state === 'running')
   const { questions, mark } = await sumAreas(tx, run.id)
