@@ -211,6 +211,14 @@ test('BIG-1: work in a project of 1,000 features: find, open, come back, fold, m
           await small.keyboard.press('Escape')
           await expect(dialog(small, name)).toHaveCount(0)
         }
+        // the first tap opens a branch, and the row stays in sight above what can be done with it
+        const branch = rows(small).filter({ has: small.locator('[data-feature-toggle="closed"]') }).first()
+        const name = (await branch.getAttribute('data-feature-row'))!
+        await row(small, name).locator('[data-feature-toggle]').tap()
+        await expect(row(small, name)).toHaveAttribute('aria-expanded', 'true', { timeout: 5_000 })
+        const bar = small.locator(`[data-feature-actions="${name}"]`)
+        await expect(bar).toBeVisible()
+        await expect.poll(async () => (await bar.boundingBox())!.y - (await row(small, name).boundingBox().then((b) => b!.y + b!.height)), { message: `${width} pixels: the row above the bar` }).toBeGreaterThanOrEqual(0)
       } finally {
         await phone.close()
       }
