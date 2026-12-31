@@ -87,6 +87,7 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/studio/studio/', 'studio', { orgSlug: 'studio', '*': '' }],
   ['/o/studio', 'orgHome', { orgSlug: 'studio' }],
   ['/oauth/consent', 'oauthConsent', {}],
+  ['/oauth/device', 'oauthDevice', {}],
   ['/oauth/error', 'oauthError', {}],
   ['/f/org-1/tok-2', 'feedbackForm', { orgId: 'org-1', token: 'tok-2' }],
   ['/legal/terms', 'legal', { document: 'terms' }],
