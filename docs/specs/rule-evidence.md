@@ -373,7 +373,7 @@ gets neither the answer nor the words of a source that was kept from it.
 
 ## Why the rules are as they are
 
-**Why?** asks for one rule after the other. The page **Requirements › Reasons** compares **every** rule of the project with every ticket and change
+**Why?** asks for one rule after the other. The page **Why the rules are as they are** (under **All tools** in the project's menu) compares **every** rule of the project with every ticket and change
 request at once, and says how well they fit (SOU-5, with the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth)). Whoever may edit the documents
 starts it with **Compare**; everyone with a role on the project reads what was found. It works in the background, so nobody has to wait for it.
 

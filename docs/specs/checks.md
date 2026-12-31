@@ -299,7 +299,7 @@ It is behind the switch `specs.full_depth`. While that is off nothing is looked 
 
 **When.** By itself after an answer of the agent that made a new page with requirements, after each area of a long run, and after everything else that an
 agent suggested in a page of requirements: a draft, a change from the chat, what a meeting decided. What comes together is looked at together, also when somebody accepts it at once. A person can
-have a page looked at with **Fill the gaps** under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
+have a page looked at with **Fill the 3 gaps** (as many as are open) under "Is it complete?" in the Agent panel. An answer that somebody stopped is not looked at.
 
 **What.** Two readers go over the page, beside each other:
 
@@ -351,7 +351,7 @@ criterion that this check wrote because it follows from another one of the page 
 
 - **Under the answer** in the chat, in one line: how many requirements the second agent looks at, with **Stop**; then what it added, how many questions are
   left with **Show the questions**, what it cost, and **Go on** where it ended early.
-- **Beside a page**, at the top of the Agent panel: "Is it complete?", with a line for each case (answered by 9 of 12 requirements), **Fill the gaps**, and
+- **Beside a page**, at the top of the Agent panel: "Is it complete?", with a line for each case (answered by 9 of 12 requirements), **Fill the 3 gaps**, and
   **Show what is open**.
 - **Under the requirement**, in a box: "Open question.", what nobody says, and a button for each answer. **Ask …** asks the person who might know in a comment.
   **Something else …** opens the comment, for an answer in your own words. When somebody changed the line, the answers go and the question stays. A page with
