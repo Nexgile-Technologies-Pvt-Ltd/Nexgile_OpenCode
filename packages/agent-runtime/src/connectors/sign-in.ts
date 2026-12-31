@@ -5,6 +5,7 @@ import { CARD_PATH } from '@nexgile/agent-spec/a2a'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import type { ConnectionRow } from '../store/index.ts'
 import { type Lacking, openApp, rightsLackingIn } from './app/settings.ts'
+import type { Trust } from './http/sign-ins/certificate.ts'
 import { type ConsentSignIn, McpPersonSignInSchema } from './settings.ts'
 
 export type { Lacking } from './app/settings.ts'
@@ -55,6 +56,12 @@ export const digestOf = ({ kind, settings, secret }: Pick<ConnectionRow, 'kind' 
 export function addressOf(settings: JsonObject): string | null {
   const url = isReady(settings) ? openApp(settings)?.url : settings.url
   return typeof url === 'string' ? url : null
+}
+
+/** Where the system answers, and who has signed its certificate when the settings say so. Null: they lead to no address. */
+export function trustOf(settings: JsonObject): Trust | null {
+  const { url, ca, trusted_at } = isReady(settings) ? (openApp(settings) ?? {}) as Partial<Trust> : (settings as Partial<Trust>)
+  return typeof url === 'string' ? { url, ...(ca !== undefined && { ca }), ...(trusted_at && { trusted_at }) } : null
 }
 
 /** The same connection to another copy of the system. A service for access tokens that is a part of the system is there too. */

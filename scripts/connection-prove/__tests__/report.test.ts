@@ -1,6 +1,6 @@
 /** The report and the tests hold nothing of the account (RDY-3): no key, no address, no name of a person, also when the service sends them back in an error or as the name of a field. */
 import { APPS } from '@nexgile/agent-connectors/all'
-import { copyOf, reportText, type Said, testText } from '@nexgile/agent-connectors/proof'
+import { copyOf, NO_ACCOUNT, reportText, type Said, testText } from '@nexgile/agent-connectors/proof'
 import { COPY_RECORDS } from '@nexgile/agent-connectors/proof/copies'
 import { afterAll, beforeEach, expect, test } from 'bun:test'
 import { type Alters, copyWorld } from './copies-world.ts'
@@ -39,4 +39,10 @@ test('it says everything that was tried, how it ended and what is left', async (
   for (const { name } of report.results) expect(text).toContain(`\`${name}\``)
   expect(text).toStartWith('# Microsoft 365, checked with a real account\n\nOn 31 March 2027, with version v1.0 of its interface, signed in on a page in the browser. It took ')
   expect(text).toContain('- What `make-chat` made: nobody can take it away. Whoever ran the check saw where it is.')
+}, 20_000)
+
+test('a system without accounts: the report says so, and that nothing was made there', async () => {
+  const { run } = await world.check('hacker-news', { copy: copyOf(await COPY_RECORDS['hacker-news']!()) })
+  const { report } = await run()
+  expect(reportText(report, APPS['hacker-news']!, { way: NO_ACCOUNT })).toMatch(/^# Hacker News, checked with the real system\n\nOn [^.]*, without an account\. It took [^.]*\. It made nothing there\.\n/)
 }, 20_000)

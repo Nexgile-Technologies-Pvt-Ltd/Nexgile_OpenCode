@@ -39,7 +39,7 @@ function One({ connection, area, app: { id: app, name: system }, isAdministrator
           {name}
         </h2>
         <StatePill state={stateOf(connection)} isFree={way === 'none'} />
-        <Checked at={connection.checkedAt} timeZone={timeZone} />
+        <Checked at={connection.checkedAt} timeZone={timeZone} isFree={way === 'none'} />
       </div>
       {way === 'person' ? (
         <p>{t('connections.test.people')}</p>

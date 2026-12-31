@@ -4,7 +4,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
-import type { Ask } from '@nexgile/agent-connectors/proof'
+import { type Ask, NO_ACCOUNT } from '@nexgile/agent-connectors/proof'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import { fieldProblems, forServer, mailboxesOf, type SignInWay, unsaidFor, waysOf } from '@nexgile/agent-connectors/settings'
 import { appSettingsProblem, openApp } from '../../packages/agent-runtime/src/connectors/app/index.ts'
@@ -22,7 +22,7 @@ import type { Terminal } from './terminal.ts'
 export const WAYS = { none: 'none', key: 'key', browser: 'area', program: 'program', certificate: 'certificate', 'service-account': 'service_account' } as const satisfies Record<string, SignInWay>
 export type WayName = keyof typeof WAYS
 const WAY_WORDS: Readonly<Record<WayName, string>> = {
-  none: 'without an account',
+  none: NO_ACCOUNT,
   key: 'with a key',
   browser: 'on a page in the browser',
   program: 'as a program, with its secret',

@@ -100,9 +100,11 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
     notRead: async (action: string, input: JsonObject, words: string | RegExp, code = 'bad_input') => held(await connector.read(call(action, input)), words, code),
     /** A change that is refused, with nothing changed. */
     async notDone(action: string, input: JsonObject, words: string | RegExp, code = 'bad_input', more: JsonObject = {}) {
-      const before = JSON.stringify(apps.state(service))
+      // which rights were asked for is a note of the copy about its callers, and no change over there
+      const there = () => JSON.stringify({ ...apps.state(service), rights_used: null })
+      const before = there()
       held(await write(action, input, more), words, code)
-      expect(JSON.stringify(apps.state(service))).toBe(before)
+      expect(there()).toBe(before)
     },
     /** The answer of a change is lost. What the system says about it afterwards, and the call itself. */
     async lost(action: string, input: JsonObject, fault: JsonObject = {}): Promise<{ found: FoundWrite; again(): Promise<FoundWrite> }> {

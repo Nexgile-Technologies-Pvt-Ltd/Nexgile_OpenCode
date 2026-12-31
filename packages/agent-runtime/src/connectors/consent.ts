@@ -16,13 +16,12 @@ import { openSecret, type SealedPlace, sealSecret, type SecretsToTry, SecretUnre
 import { type AccessRow, type AreaTx, type ConnectionRow, getConnection, isAway, type Store } from '../store/index.ts'
 import { CallFailure, SETTINGS_AWAY, whyNoSettings } from './failure.ts'
 import { Gate } from './http/gate.ts'
-import type { HttpSettings } from './http/settings.ts'
 import { breaksLine, showing, trusting } from './http/sign-ins/certificate.ts'
 import { clientCertificate, partsIn } from './http/sign-ins/secret.ts'
 import { issuerProblem } from './mcp/sign-in/answer.ts'
 import { mayGoOn } from './secret-look.ts'
 import { type ConsentSignIn, needsNoSecret } from './settings.ts'
-import { addressOf } from './sign-in.ts'
+import { addressOf, trustOf } from './sign-in.ts'
 import { askForTokens, type GivenTokens, lifeOf, type Signer, TokenRefused, UNTIL_REFUSED } from './token-service.ts'
 import { ifUsable, WhichFirst } from './which-first.ts'
 
@@ -344,7 +343,8 @@ export class Consents {
 
   /** What the Runtime proves itself with at the service: a secret, and on the line a certificate, when the connection shows one. */
   private async clientOf(areaId: string, row: ConnectionRow): Promise<Asking> {
-    const fetch = typeof row.settings.url === 'string' ? trusting(this.deps.fetch, row.settings as Pick<HttpSettings, 'url' | 'ca'>) : this.deps.fetch
+    const trust = trustOf(row.settings)
+    const fetch = trust ? trusting(this.deps.fetch, trust) : this.deps.fetch
     if (needsNoSecret(row.settings)) return { secret: null, fetch }
     if (row.secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection "${row.name}" needs the secret of its client, and none is stored.`)
     let secrets: SecretsToTry

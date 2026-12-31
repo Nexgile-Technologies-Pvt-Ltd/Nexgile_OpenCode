@@ -12,6 +12,9 @@ export type LastCheck = NonNullable<Look['last']>
 export type Found = NonNullable<LastCheck['now']>
 export type Result = Found['results'][number]
 export type State = Result['state']
+
+/** Some systems only tell something, such as arXiv: a check has nothing to choose there. */
+export const mayChange = ({ actions }: Pick<AppDescription, 'actions'>): boolean => Object.values(actions).some(({ changes }) => changes)
 type Difference = Result['differences'][number]
 
 export const isAtWork = (last: Pick<LastCheck, 'state'> | null | undefined): boolean => last?.state === 'open' || last?.state === 'leaving'

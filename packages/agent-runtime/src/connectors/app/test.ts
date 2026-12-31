@@ -23,7 +23,7 @@ export async function testApp(options: AppConnectorOptions, { signal, ...asked }
   const isOfPeople = typeof signIn === 'object' && 'person' in signIn
   let account: AppAccount | null = null
   const test = await testOverHttp({
-    system: app.name, address: url, fetch: options.fetch ?? globalThis.fetch, lacksPerson: isOfPeople && asked.forPerson === null,
+    system: app.name, address: url, fetch: options.fetch ?? globalThis.fetch, ca: open.ca, trusted_at: open.trusted_at, lacksPerson: isOfPeople && asked.forPerson === null,
     async look(uses) {
       const answer = await createAppConnector({ ...options, connectionOf: onlyWith(options, uses) }).account(asked.areaId, asked.connection, isOfPeople ? asked.forPerson : null, signal, { withinMs: TEST_MS, asksForEach: true })
       if (uses === 'new') account = answer

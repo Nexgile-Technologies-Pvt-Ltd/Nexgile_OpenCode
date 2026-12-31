@@ -15,7 +15,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | --- | --- | --- | --- | --- |
 | [Algolia](content-systems.md#algolia) | 5 | 3 | 0 | A made-up service |
 | [Apollo](visit-systems.md#apollo) | 12 | 14 | 2 | A made-up service |
-| [arXiv](content-systems.md#arxiv) | 5 | 0 | 0 | A made-up service |
+| [arXiv](content-systems.md#arxiv) | 5 | 0 | 0 | The real system, 31 December 2026 |
 | [Asana](work-systems.md#asana) | 24 | 42 | 6 | A made-up service |
 | [Box](file-systems.md) | 3 | 8 | 0 | A made-up service |
 | [Calendly](message-systems.md#calendly) | 4 | 2 | 0 | A made-up service |
@@ -31,7 +31,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Maps](visit-systems.md#google-maps) | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 20 | 62 | 3 | A made-up service |
-| [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | A made-up service |
+| [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | The real system, 31 December 2026 |
 | [HubSpot](customer-systems.md#hubspot) | 16 | 18 | 5 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
@@ -101,6 +101,7 @@ areas:
 | `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only`. The description says how a list is meant: these values, addresses of these domains, or files in these folders (`of: values`, `mail_domains` or `paths`). On the page of a connection, one list stands for all actions that have the same field, when the catalogue has four or more of them, and an action that somebody allows later gets it too. A button gives each action a list of its own |
 | `asks_nobody` | The actions that go out without the yes of a person, although the catalogue [asks for one first](#a-person-says-yes-first). A package can still ask |
 | `fields` | What the system needs to know beside that, such as the name of the site or [the branches in which agents may write](work-systems.md#where-agents-may-write) |
+| `ca` | Only for a system on a server of the company, such as GitHub Enterprise Server or an own n8n: the certificate of the authority that signed the one of the server, as PEM. Then no other authority counts for the hosts that `fields` names. Without it, those that the [network of the Runtime](models.md#proxy-and-certificates) knows |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
@@ -245,7 +246,7 @@ The forms and [the editor](code-editor.md) know what the systems of the project 
 
 Which actions a connection allows stands in the settings file, so the page shows it and does not change it.
 
-"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" says when somebody [checked it with one](check-a-connection.md), and names what was not seen to work there.
+"Tried with a made-up service" means that nobody has reported yet that the system works with a real account. The description says so in `tried_with`. "Tried with a real account" (or "with the real system", where nobody has an account) says when somebody [checked it](check-a-connection.md), and names what was not seen to work there.
 
 ## Try it
 

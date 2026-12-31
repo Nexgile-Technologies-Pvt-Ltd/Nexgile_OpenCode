@@ -60,6 +60,7 @@ import { addKey, addPerson } from './callers.ts'
 import { caseOut, manyCaseTests, wayOfCase } from './cases-out.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
+import { CONTENT_KEYS, contentLines } from './content-connections.ts'
 import { DeliveriesBench, DELIVERY_AREAS, type DeliveryPlay } from './deliveries-bench.ts'
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
 import { activeLetters, keep } from './letters.ts'
@@ -391,7 +392,7 @@ const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glasswor
 const TASK_AREAS = ['brewery', 'cannery', 'dyery', 'foundry']
 /** With Google Workspace (#2013): each person their own account, and a service account for two mailboxes. */
 const GOOGLE_AREA = 'chandlery'
-/** For tests: a person tries the actions of the made-up GitHub on its page (#2142), in the third one those of the made-up Salesforce (#2140), in `visits` those of Google Maps, LinkedIn and Apollo (#2146), and in the last one those of X, YouTube, Instagram and Instantly (#2147). In the second one the buttons are pressed. */
+/** For tests: a person tries the actions of the made-up GitHub on its page (#2142), in the third one those of the made-up Salesforce (#2140), in `visits` those of Google Maps, LinkedIn and Apollo (#2146), Asana and Trello (#2144), and Contentful, Algolia, n8n, arXiv and Hacker News (#2148), and in the last one those of X, YouTube, Instagram and Instantly (#2147). In the second one the buttons are pressed. */
 const TRY_AREAS = ['workbench', 'toolroom', 'salesroom', 'visits', 'newsroom']
 BOOKING_AREAS.push(...APP_AREAS, GOOGLE_AREA, ...TRY_AREAS)
 // and those of the models (#2030): each has a list for `main`, with made-up vendors
@@ -543,7 +544,7 @@ models.otherwise = ({ body, path, headers }) => {
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? goodAtTheTest({ body }) ?? { kind: 'text' }
 }
 const apps = await startFakeApps({ port: 0 })
-const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...PROJECT_KEYS, ...SOCIAL_KEYS, GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
+const APPS_ENV: Record<string, string> = { ...VISIT_KEYS, ...PROJECT_KEYS, ...CONTENT_KEYS, ...SOCIAL_KEYS, GITHUB_KEY: githubToken('eddie'), TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), GOOGLE_CLIENT: DEV_GOOGLE.client.clientSecret, ...(await officeKey(apps)), TEAMS_BOT: DEV_ENTRA.bot.clientSecret, MICROSOFT_CLIENT: DEV_ENTRA.connections.clientSecret, ...SALES_KEY }
 /** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
 const chatPrograms = apps.openWorld()
 chatPrograms.limits(false)
@@ -580,7 +581,7 @@ const toTryIn = (): string => [
 ].join('')
 const appsIn = (area: string): string => {
   if (area === 'salesroom') return `${salesLine(apps, MAY_ASK)}\n`
-  if (area === 'visits') return visitLines(apps.url, () => true) + projectLines(apps, true)
+  if (area === 'visits') return visitLines(apps.url, () => true) + projectLines(apps, true) + contentLines(apps)
   if (area === 'newsroom') return socialLines(apps)
   if (TRY_AREAS.includes(area)) return toTryIn()
   if (area === GOOGLE_AREA) return `      office-of-each: { kind: app, settings: { app: google-workspace, sign_in: { person: { client_id: ${DEV_GOOGLE.client.clientId} } }, made_up: '${apps.url}' }, secret: { env: GOOGLE_CLIENT }, test: true }\n${officeLine(apps, ['service-desk@fabrikam.test', MIA])}\n${microsoftLine('mails-of-each', 'person', [INVOICES])}${microsoftLine('mails', 'program', [INVOICES, 'service-desk@fabrikam.test'])}`
@@ -768,7 +769,7 @@ const agentsIn = (area: string): string => {
   return area === MANY_AGENTS ? Array.from({ length: 1000 }, (_, at) => one(`agent-${at + 1}`, `https://agent-${at + 1}.example.com/.well-known/agent-card.json`)).join('') : ''
 }
 // and those of the page for all connections (#2009): for one test each, one with a thousand of every kind, and one whose settings file names one of every kind
-const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight', 'glasshouse', 'glazery']
+const CONNECTION_AREAS = ['tinworks', 'printworks', 'coppersmith', 'basketry', 'candlery', 'mintage', 'bellfoundry', 'lamplight', 'glasshouse', 'glazery', 'pressroom']
 BOOKING_AREAS.push(...CONNECTION_AREAS)
 const [MANY_CONNECTIONS, CONNECTIONS_OF_FILE] = ['mintage', 'bellfoundry']
 const everyKindIn = (area: string): string => {
@@ -2926,8 +2927,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async inSalesforce({ command, input = {} }: { command: string; input?: Record<string, unknown> }) {
     return (await apps.do('salesforce', command, input)) ?? {}
   },
-  /** The same in the made-up Asana and Trello, as somebody who works there: `{ system: "trello", command: "card", input }`. */
-  async inProjects({ system, command, input = {} }: { system: 'asana' | 'trello'; command: string; input?: Record<string, unknown> }) {
+  /** The same in another made-up system, as somebody who works there: `{ system: "trello", command: "card", input }`. */
+  async inProjects({ system, command, input = {} }: { system: 'asana' | 'trello' | 'contentful' | 'n8n' | 'algolia'; command: string; input?: Record<string, unknown> }) {
     return (await apps.do(system, command, input)) ?? {}
   },
   /** The package of a team that speaks for its company on X, YouTube, Instagram and with Instantly (#2147). `sponsor`: the person who answers for what it does there. */

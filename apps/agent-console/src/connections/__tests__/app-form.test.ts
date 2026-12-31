@@ -98,6 +98,12 @@ test('what a system wants only to tell by itself what is new may stay empty, and
   expect(formOfApp(form, salesforce).fields[0]!.fields!.every(({ isRequired }) => isRequired)).toBeTrue()
 })
 
+test('who has signed the certificate is asked only for a system that can run on a server of the company', async () => {
+  const form = { fields: [{ name: 'at_once', type: 'number', isRequired: false }, { name: 'ca', type: 'text', isRequired: false }], account: [], signIn: [{ way: 'key', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
+  const asked = async (id: string) => formOfApp(form, (await loadApp(id))!).fields.some(({ name }) => name === 'ca')
+  expect(await Promise.all(['n8n', 'github', 'jira-data-center', 'todoist', 'contentful', 'slack'].map(asked))).toEqual([true, true, true, false, false, false])
+})
+
 test('where a smaller key opens some of the actions, a new connection begins with these and with no start', async () => {
   const algolia = (await loadApp('algolia'))!
   const form = { fields: [], account: [], signIn: [{ way: 'key', isOne: false, isUsual: false, fields: [] }] } as unknown as Form

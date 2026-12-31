@@ -18,18 +18,21 @@ const KNOWN_MS = 10 * 60_000
 /** The same way to the outside, with this certificate on each line. Lines with different certificates are never the same one. */
 export const showing = (fetch: Fetch, { cert, key }: Certificate): Fetch => (input, init) => fetch(input, { ...init, tls: { ...(init as { tls?: object } | undefined)?.tls, cert, key } } as RequestInit)
 
+/** `trusted_at`: the hosts for which the authority speaks. Without it, the one of the address. A system can have several, or none of the company's own. */
+export type Trust = Pick<HttpSettings, 'url' | 'ca'> & { trusted_at?: readonly string[] }
+
 /** The same way, where the settings name the authority that has signed the certificate of the system. It speaks for no other host. */
-export const trusting = (fetch: Fetch, { url, ca }: Pick<HttpSettings, 'url' | 'ca'>): Fetch =>
+export const trusting = (fetch: Fetch, { url, ca, trusted_at: hosts = [new URL(url).hostname] }: Trust): Fetch =>
   ca === undefined
     ? fetch
     : (input, init) => {
-        const isSystem = new URL(input instanceof Request ? input.url : input).hostname === new URL(url).hostname
+        const isSystem = hosts.includes(new URL(input instanceof Request ? input.url : input).hostname)
         return fetch(input, isSystem ? ({ ...init, tls: { ...(init as { tls?: object } | undefined)?.tls, ca } } as RequestInit) : init)
       }
 
 /** What to repair where the system's own certificate is not trusted: here a connection can name the authority itself. */
-export function trustFailure(failure: CallFailure, ca: string | undefined): CallFailure {
-  if (failure.code !== 'not_trusted') return failure
+export function trustFailure(failure: CallFailure, { ca, trusted_at: hosts }: Omit<Trust, 'url'>): CallFailure {
+  if (failure.code !== 'not_trusted' || hosts?.length === 0) return failure
   const words = ca === undefined ? ' It can also stand in "ca" of this connection, for this system alone.' : ' The connection names the authority in "ca", and then no other one counts for this system.'
   return new CallFailure(failure.kind, failure.code, failure.message + words, failure.mayPass)
 }

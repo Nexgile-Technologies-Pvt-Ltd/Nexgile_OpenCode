@@ -11,7 +11,7 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { agoIn, dayIn, momentIn } from '../../ui/time.ts'
 import { systemPath } from '../address.ts'
-import { Mark, StatePill, WithOthers } from '../parts.tsx'
+import { Mark, StatePill, triedWords, WithOthers } from '../parts.tsx'
 import { askedBefore, isAllowed, type Connected, isFree, type PackageUse, stateOf } from '../state.ts'
 import { mayTest, TestConnection } from '../TestConnection.tsx'
 import { ConnectNow } from './ConnectNow.tsx'
@@ -104,7 +104,7 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
         </>
       )}
       <p className="border-t border-subtle px-4 py-3 text-label text-secondary">
-        {app.tried ? t('connections.tried.real_account', { day: dayIn(language, app.tried.on) }) : `${t('connections.tried.made_up_service')}. ${t('connections.tried.made_up_service.more')}`}
+        {app.tried ? t(triedWords(isFree(app)), { day: dayIn(language, app.tried.on) }) : `${t('connections.tried.made_up_service')}. ${t('connections.tried.made_up_service.more')}`}
       </p>
     </section>
   )
