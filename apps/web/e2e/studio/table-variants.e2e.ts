@@ -282,6 +282,44 @@ test('two people work on the basis and on one variant, and on the same cell of a
   expect(file).not.toContain('"200')
 })
 
+test('a save that is slow, fails or comes twice, a sign-in that ends and a tab that closes: what was typed into a variant is there', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/Failed to load resource/)
+  const project = await makeProject(page.request, org, 'Refunds', [REFUNDS])
+  await page.goto(tablesPath(org, project, at('austria')))
+  await checked(page)
+  await write(page, 'small', AMOUNT, '<= 250')
+  const own = async () => (await said(page, 'small'))[AMOUNT]
+  const answers = (status: number) => page.route('**/versions', (route) => (route.request().method() === 'POST' ? route.fulfill({ status, body: '{}' }) : route.continue()))
+  const goOn = async () => {
+    await page.locator('[data-kept-draft]').getByRole('button', { name: en('studio.code.kept.goOn') }).click()
+    await goTo(page, 'austria')
+    await expect.poll(own).toBe('<= 250')
+  }
+  await answers(500)
+  await page.locator('[data-save-table]').click()
+  await expect(page.locator('[data-table-editor] [data-studio-problem]')).toBeVisible()
+  expect(await own()).toBe('<= 250')
+  await page.unroute('**/versions')
+  // the sign-in is over: the page of the sign-in says so, and behind it the variant is there
+  await answers(401)
+  await page.locator('[data-save-table]').click()
+  await expect(page.getByText(en('web.signIn.ended'))).toBeVisible()
+  await page.unroute('**/versions')
+  await signInAs(page, org.owner.email, tablesPath(org, project, at('austria')))
+  await goOn()
+  // the tab closes, and the variant is offered again with the table
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.reload()
+  await goOn()
+  // a slow answer: the button waits, and a second press saves nothing twice
+  await page.route('**/versions', async (route) => { if (route.request().method() === 'POST') await new Promise((done) => setTimeout(done, 2000)); await route.continue() })
+  await page.locator('[data-save-table]').dblclick()
+  await expect(page.locator('[data-save-table]')).toBeDisabled()
+  await expect(page.locator('[data-table-saved="2"]')).toBeVisible()
+  expect((await filesOf(page, org, project)).version).toBe(2)
+  expect(await ruleOf(page, org, project)).toMatch(/at_most: "250(?:\.00)?"/)
+})
+
 test('who may only read, the switch, a phone, both themes, and names in Arabic and Chinese', async ({ page, org, addMember }) => {
   const named = FILE.replace('title: Switzerland', 'title: سويسرا').replace('title: France', `title: ${'法国与摩纳哥'.repeat(8)}`)
   const project = await makeProject(page.request, org, 'Refunds', [{ path: PATH, content: named }])

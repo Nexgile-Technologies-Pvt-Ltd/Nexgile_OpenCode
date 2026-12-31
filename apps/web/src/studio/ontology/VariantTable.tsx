@@ -44,7 +44,7 @@ export function VariantTable({ entry }: { entry: Pick<StudioMapEntry, 'id' | 'ti
   const own = rows.filter(({ beside }) => beside !== undefined)
   const shown = isWhole ? rows : own
   if (shown.length === 0 && without.length === 0 && rows.length === 0) return null
-  const head = 'border-b border-border bg-sunken px-2.5 py-1.5 text-start align-bottom font-medium'
+  const head = 'min-w-20 border-b border-border bg-sunken px-2.5 py-1.5 text-start align-bottom font-medium'
   return (
     <div className="flex min-w-0 flex-col gap-2" data-variant-table={own.length}>
       {shown.length > 0 && (

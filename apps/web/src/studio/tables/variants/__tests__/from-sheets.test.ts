@@ -134,6 +134,21 @@ describe('one sheet with a column for each variant', () => {
     expect(found.left).toEqual([{ sheet: 'Amounts', why: 'rows', names: ['4'] }, { sheet: 'Amounts', why: 'twice', names: ['5'] }])
   })
 
+  test('means the column of a text when an amount fits to too few of them', () => {
+    const meant = (...cells: Value[]) => { const { how } = good({ sheets: [sheet('Roles', [['id', 'AT', 'CH'], ['small', ...cells.slice(0, 2)], ['large', ...cells.slice(2)]])] }, { text: plain }); return askedOf(plain).columns[how.column]!.name }
+    expect([meant(300, 800, 300, 'on request'), meant(300, 'at 9', 300, 'on request'), meant('head-a', 'head-b', 'head-c', 'head-d')]).toEqual(['amount', 'role', 'role'])
+  })
+
+  test('finds the names of the columns below a title and a line of text', () => {
+    const above: Value[][] = [['Amounts per country, from March'], [], ['id says which row it is']]
+    const { how, found } = good({ sheets: [sheet('Amounts', [...above, ['id', 'AT', 'CH'], ['small', 300, 800], ['large', 300, 800]])] }, { text: plain })
+    expect([how.by, askedOf(plain).columns[how.column]!.name]).toEqual(['columns', 'amount'])
+    expect([found.variants.map((one) => [one.name, own(one).cells]), found.left]).toEqual([[['AT', { small: ['<= 300'], large: ['> 300'] }], ['CH', { small: ['<= 800'], large: ['> 800'] }]], []])
+    // also when no name of the table stands in it
+    const byOrder = good({ sheets: [sheet('Amounts', [['Amounts per country'], ['AT', 'CH'], [300, 800], [300, 800]])] }, { text: plain })
+    expect([byOrder.how.by, byOrder.found.variants.map((one) => [one.name, own(one).cells])]).toEqual(['columns', [['AT', { small: ['<= 300'], large: ['> 300'] }], ['CH', { small: ['<= 800'], large: ['> 800'] }]]])
+  })
+
   test('knows the rows by the other columns, or by their order', () => {
     const byCells = good({ sheets: [sheet('Results', [['Amount', 'Broken', 'AT', 'CH'], ['any', 'no', 'pay', 'refuse'], ['> 500', 'yes', 'ask', 'refuse'], ['otherwise', null, null, null]])] }, { text: plain })
     expect(byCells.how).toMatchObject({ by: 'columns', column: askedOf(plain).columns.findIndex(({ name }) => name === 'result') })

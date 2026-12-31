@@ -255,6 +255,7 @@ of two forms. Studio guesses which one it is, and you can say something else:
 - **One column for each variant.** One sheet has a line for each row of the table, and beside it one column for each country. The values belong to one
   column of the table, such as the amount or the result. A column `id` with the names of the rows says which row a line is about, or the other
   columns of the table do. Without both, the first line is the first row, and the page says so. An empty cell is as in the basis.
+  A title can stand above the names of the columns.
 
 What the file says is laid over the basis, and only what is different becomes part of a variant:
 
