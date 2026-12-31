@@ -619,6 +619,127 @@ async function allPages(id: string) {
   }
 }
 /** What the database keeps of the notices. */
+describe('what happens on the way', () => {
+  test('a source that the program of before has added hears what is new as well', async () => {
+    const source = await library()
+    await w.settle()
+    // the tables of the notices came with this program
+    await w.sql`delete from knowledge_source_news`
+    await w.sql`delete from knowledge_source_channels`
+    await w.sql`delete from knowledge_source_watches`
+    expect(await watchesAsText()).toBe('[]')
+    await pass(2)
+    expect(await news(source.id)).toMatchObject({ state: 'arrive' })
+    docs.change('VPN.md', guide('the detour'))
+    await pass(1)
+    expect(await w.finds(SVEN, 'detour')).toEqual(['VPN'])
+    // what it does not know any more of Microsoft's side has ended there too
+    expect(subscriptions()).toHaveLength(1)
+  })
+
+  test('the connection leads to another system now: the page says so, and nothing is read or lost', async () => {
+    const source = await library()
+    await w.settle()
+    w.drive()
+    w.connections.set('microsoft', w.connections.get('google')!)
+    await pass(62)
+    expect(await news(source.id)).toMatchObject({ state: 'looks', why: 'connection', aboutWhy: 'places_closed' })
+    // and the other system is not asked about a place that it does not have
+    w.docs.server.forget()
+    await pass(12)
+    expect(paths().filter((path) => !path.endsWith('/token'))).toEqual([])
+    expect((await w.source(source.id)).last).toMatchObject({ state: 'failed', why: 'connection' })
+  })
+
+  test('the program ends while it asks for notices: the page says nothing wrong, and the next program goes on', async () => {
+    const source = await library()
+    await w.settle()
+    const live = subscriptions().length
+    w.later(21 * DAY)
+    w.docs.server.forget()
+    const stop = new AbortController()
+    w.docs.server.fail({ path: '/subscriptions' }, { kind: 'slow', ms: 3_000 })
+    const going = w.reads.round(AREA, stop.signal).then(() => 'over', (error: Error) => error.name)
+    while (!w.docs.server.seen.some(({ path }) => path.includes('/subscriptions'))) await Bun.sleep(5)
+    stop.abort()
+    expect(await going).toBe('AbortError')
+    expect(await news(source.id)).toMatchObject({ state: 'arrive', why: null })
+    w.docs.server.clearFaults()
+    await pass(3)
+    expect(await news(source.id)).toMatchObject({ state: 'arrive' })
+    expect(subscriptions()).toHaveLength(live)
+  })
+
+  test('nobody needs the notices any more when Microsoft says yes to them: they end at once', async () => {
+    // Microsoft has tried the address, and its answer to the question is still on its way: another program clears up in between
+    const { post } = w.docs.graph.notices
+    const usual = post.arrives
+    post.arrives = async (notice) => {
+      const said = await usual(notice)
+      if (notice.url.includes('validationToken')) await w.sql`delete from knowledge_source_channels`
+      return said
+    }
+    const source = await library()
+    await w.settle()
+    post.arrives = usual
+    expect(paths().filter((path) => /^DELETE .*subscriptions/.test(path))).toHaveLength(1)
+    expect(subscriptions()).toEqual([])
+    await pass(62)
+    expect(subscriptions()).toHaveLength(1)
+    expect(await news(source.id)).toMatchObject({ state: 'arrive' })
+  })
+
+  test('Microsoft is away when the last source goes: its notices are ended within an hour after it is back', async () => {
+    const source = await library()
+    await w.settle()
+    expect(subscriptions()).toHaveLength(1)
+    w.docs.server.fail({ method: 'DELETE', path: '/subscriptions', times: Number.POSITIVE_INFINITY }, { kind: 'status', status: 503 })
+    await w.sources.remove(AREA, ADA, BASE, source.id, 'go')
+    await pass(5)
+    expect(subscriptions()).toHaveLength(1)
+    expect(await watchesAsText()).not.toBe('[]')
+    w.docs.server.clearFaults()
+    await pass(62)
+    expect(subscriptions()).toEqual([])
+    expect(await watchesAsText()).toBe('[]')
+  })
+
+  test('somebody pauses the source, or deletes it, while the system is asked whether something is new: nothing is read', async () => {
+    for (const isDeleted of [false, true]) {
+      const source = await library()
+      await w.settle()
+      const before = (await readings(source.id)).length
+      docs.change('VPN.md', guide(`the detour ${word(isDeleted ? 1 : 2)}`))
+      await w.docs.graph.notices.post.settled()
+      w.later(MINUTE)
+      w.docs.server.forget()
+      w.docs.server.fail({ path: '/delta' }, { kind: 'slow', ms: 500 })
+      const going = w.reads.round(AREA, new AbortController().signal)
+      while (!w.docs.server.seen.some(({ path }) => path.includes('/delta'))) await Bun.sleep(5)
+      if (isDeleted) await w.sources.remove(AREA, ADA, BASE, source.id, 'go')
+      else await w.sources.pause(AREA, OLGA, BASE, source.id, true)
+      await going
+      if (!isDeleted) {
+        expect(await readings(source.id)).toHaveLength(before)
+        await w.sources.remove(AREA, ADA, BASE, source.id, 'go')
+      }
+      await w.settle()
+      expect(await w.sources.list(AREA, OLGA, BASE)).toEqual([])
+    }
+  })
+
+  test('what Microsoft has refused is not kept, however often somebody asks', async () => {
+    w.docs.server.fail({ method: 'POST', path: '/subscriptions', times: Number.POSITIVE_INFINITY }, { kind: 'status', status: 403, body: { error: { code: 'accessDenied', message: 'Access denied' } } })
+    const source = await library()
+    await w.settle()
+    for (let i = 0; i < 3; i++) {
+      await w.sources.askAgain(AREA, OLGA, BASE, source.id)
+      await pass(1)
+    }
+    expect(await news(source.id)).toMatchObject({ state: 'looks' })
+    expect(((await w.sql`select count(*)::int as count from knowledge_source_channels`) as Array<{ count: number }>)[0]!.count).toBe(0)
+  })
+})
 const watchesAsText = async (): Promise<string> =>
   ((await w.sql`
     select coalesce(json_agg(x), '[]')::text as text from (select to_jsonb(c)::text as x from knowledge_source_channels c union all select to_jsonb(w)::text from knowledge_source_watches w) s`) as Array<{ text: string }>)[0]!.text

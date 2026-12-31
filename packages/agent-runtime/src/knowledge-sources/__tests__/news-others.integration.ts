@@ -5,6 +5,8 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { FakeNotice } from '../../../../../infra/dev/webhooks.ts'
 import type { Asker } from '../../knowledge-bases/index.ts'
+import { setWatchState } from '../../store/index.ts'
+import { NoticeDoor } from '../index.ts'
 import { ADA, AREA, arrivesAt, BASE, DAY, type Drive, HOUR, OLGA, SVEN, type ThereWorld, thereWorld } from './there-world.ts'
 
 setDefaultTimeout(60_000)
@@ -132,7 +134,8 @@ describe('Google Drive sends notices', () => {
     drive.change('Setup/VPN.md', guide('the detour'))
     await pass(1)
     expect(await w.finds(SVEN, 'detour')).toContain('VPN')
-    // six weeks without anybody: seven channels, and always one of them
+    // six weeks without anybody: a new channel every five days, not more often, and always one of them
+    w.docs.server.forget()
     for (let day = 0; day < 42; day++) {
       w.later(DAY / 2)
       await w.settle()
@@ -141,6 +144,8 @@ describe('Google Drive sends notices', () => {
       await w.settle()
       expect(channels().length).toBeGreaterThanOrEqual(1)
     }
+    const asked = w.docs.server.seen.filter(({ method, path }) => method === 'POST' && path.includes('/changes/watch')).length
+    expect([asked >= 7, asked <= 10, asked]).toEqual([true, true, asked])
     await pass(3)
     expect(channels()).toHaveLength(1)
     expect(await news(source.id)).toMatchObject({ state: 'arrive' })
@@ -152,12 +157,23 @@ describe('Google Drive sends notices', () => {
     const source = await w.add('google', ['Laptops'])
     await w.settle()
     expect(await news(source.id)).toMatchObject({ state: 'asked' })
+    // Google has two minutes, also when somebody adds another folder of the same drive in between
+    await pass(1)
+    const other = await w.add('google', ['Laptops', 'Setup'])
+    await w.settle()
+    for (const { id } of [source, other]) expect(await news(id)).toMatchObject({ state: 'asked' })
     await pass(4)
     expect(await news(source.id)).toMatchObject({ state: 'looks', why: 'not_reached' })
     drive.change('Setup/VPN.md', guide('the detour'))
     await pass(6)
     expect(await w.finds(SVEN, 'detour')).toContain('VPN')
     expect((await readings(source.id))[0]).toMatchObject({ because: 'look', heard: 0 })
+    // an hour later the Runtime tries it by itself, and the page says so while it lasts
+    w.later(HOUR)
+    await w.settle()
+    expect(await news(source.id)).toMatchObject({ state: 'asked', why: null })
+    await pass(4)
+    expect(await news(source.id)).toMatchObject({ state: 'looks', why: 'not_reached' })
     // the address is open now, and by itself an hour later the notices are there
     w.docs.google.notices.post.arrives = usual
     await pass(70)
@@ -188,6 +204,39 @@ describe('Google Drive sends notices', () => {
     expect(await news(source.id)).toMatchObject({ state: 'arrive', why: null })
     expect(channels()).toHaveLength(1)
     expect(channels()[0]!.id).not.toBe(second!.id)
+  })
+
+  test('the first notice is here before the answer to the question, and one comes for a channel that somebody has just ended', async () => {
+    const source = await w.add('google', ['Laptops'])
+    await w.settle()
+    await pass(3)
+    const [channel] = (await w.sql`select id::text as id, watch_id::text as watch from knowledge_source_channels`) as Array<{ id: string; watch: string }>
+    // the answer comes only now. It does not say "asked" about what works already
+    await w.t.store.inArea(AREA, (tx) => setWatchState(tx, channel!.watch, { state: 'asked' }, w.clock.now(), channel!.id))
+    expect(await news(source.id)).toMatchObject({ state: 'arrive', taken: 0 })
+    const late = { ...last(), headers: { ...last().headers, 'x-goog-message-number': '77', 'x-goog-resource-state': 'change' } }
+    const { store } = w.t
+    // it was there when the door looked, and is gone when its notice is written down
+    const door = new NoticeDoor({
+      store: Object.assign(Object.create(store) as typeof store, {
+        async inArea(...asked: Parameters<typeof store.inArea>) {
+          if (asked[2] === 'sources.hear') await w.sql`delete from knowledge_source_channels`
+          return store.inArea(...asked)
+        },
+      }),
+      clock: w.clock, isOn: () => true, ring: () => expect.unreachable(), log: { info: () => {} },
+    })
+    expect(await arrivesAt(door)(late)).toMatchObject({ status: 401 })
+    expect(await news(source.id)).toMatchObject({ taken: 0 })
+  })
+
+  test('a notice from long ago is known by its number, and one that was only overtaken counts', async () => {
+    const source = await w.add('google', ['Laptops'])
+    await w.settle()
+    await pass(3)
+    const numbered = (number: number) => arrivesAt(w.door)({ ...last(), headers: { ...last().headers, 'x-goog-message-number': String(number), 'x-goog-resource-state': 'change' } })
+    for (const number of [500, 450, 399, 12]) expect(await numbered(number)).toMatchObject({ status: 202 })
+    expect(await news(source.id)).toMatchObject({ taken: 2, repeated: 2, refused: 0 })
   })
 
   test('nobody has shown Google that the address is ours: the page says what Google said', async () => {

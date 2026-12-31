@@ -227,10 +227,11 @@ export class SourceNews {
     const id = Bun.randomUUIDv7()
     const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url')
     const address = this.addressOf(areaId, watch, id)
+    const madeAt = this.now()
     // both systems send something to the address before they answer
     await this.inArea(areaId, 'add_channel', async (tx) => {
-      await addChannel(tx, watch.id, { id, proof: proofOf(secret), address }, this.now())
-      await leaveChannels(tx, watch.id, id, this.now())
+      await addChannel(tx, watch.id, { id, proof: proofOf(secret), address }, madeAt)
+      await leaveChannels(tx, watch.id, id, madeAt)
     })
     const ask = () => notices.begin(watch.place, { id, address, proof: noticeToken(areaId, id, secret) }, { signal })
     try {
@@ -252,8 +253,9 @@ export class SourceNews {
     }
     this.parts.log.info('source_notices_asked', { area: areaId, watch: watch.id, system: watch.system })
     // Microsoft has reached the address before it answered. Google says so with its first notice, which can be here already
+    // asked since the channel is there: whatever is later is somebody who asks once more (`goesOn`)
     if (notices.look) await this.setState(areaId, watch, 'arrive')
-    else if (watch.state !== 'arrive' || watch.why === 'lost') await this.inArea(areaId, 'watch_asked', (tx) => setWatchState(tx, watch.id, { state: 'asked' }, this.now(), id))
+    else if (watch.state !== 'arrive' || watch.why === 'lost') await this.inArea(areaId, 'watch_asked', (tx) => setWatchState(tx, watch.id, { state: 'asked' }, madeAt, id))
   }
 
   /** It goes to this area, and no connection of it has it. */
