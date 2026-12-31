@@ -254,11 +254,13 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
         ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, goesAt, channel, saw: shows ? saw : '' }]
         : [])
 
+  // whoever decides, or has: they read the true values, and nobody who only sees every case
+  const isTheirs = may.may || found.decisions.some((d) => d.person === personId)
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut, seenOnBench: onBench,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
-    files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input) : [],
+    files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input, isTheirs) : [],
     askedBy: row.rule, agent: request?.agent ?? null, checks: (request?.checks ?? []).map(({ check, reason, isAway, judged }) => ({
       name: check, reason: shows ? reason : null, isAway: isAway === true,
       judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
@@ -280,7 +282,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
   }
-  if (!shows || keepsSigns || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
+  if (!shows || keepsSigns || !isTheirs) return { ...view, trueValues: [] }
   // the names in the package and those of the people who decide here hold no sign
   const { names: ofPackage, run: itsRun, inputFields, limits: left, ...texts } = view
   const { view: shown, trueValues, change } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)

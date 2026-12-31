@@ -38,6 +38,10 @@ export function createReleases({ settings, areaSettings, store, clock, pageKeys,
     dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
     leftOut: (area) => areas.get(area)?.connectionsLeftOut ?? [],
+    hasKey: (area, name, purpose) => {
+      const all = areaSettings.of(area, 'secrets')
+      return settings.development !== null || (Object.hasOwn(all, name) && all[name]!.purposes?.includes(purpose) === true)
+    },
     features: (area) => {
       const own = areas.get(area)
       return own ? [...own.features, ...(own.files.linkMinutes === null ? [] : [FILE_LINKS])] : []

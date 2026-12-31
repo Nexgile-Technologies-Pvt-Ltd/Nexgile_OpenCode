@@ -1,6 +1,6 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import { judgeInBox, type JudgedByProgram, type ProgramToJudge } from '@nexgile/agent-runtime/code'
-import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { type ActionResult, type Json, type JsonObject, KINDS_FOR_WORK, type RunEvent } from '@nexgile/agent-runtime/contracts'
 import { type AskedForm, type Evidence, evidenceOf, eventsOf, filesOpened, type GivenFiles, lineOfStep, type Look, numberOfMessage, type OpenAsk, type OpenWait, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, seenTalk, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
@@ -411,8 +411,8 @@ export class ProgramRoom implements Room {
     }, 'tests.facts')
     const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
     const failed = (some: typeof steps) => some.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } }))
-    // a test names the true value, and the area hides it from the ledger and from the steps
-    const known = async (caseId: string, value: Json): Promise<Json> => (await content.reveal({ areaId, caseId, value })).value
+    // a test names the true value, and the area hides it from the ledger and from the steps. What a step has decrypted is made up here, as its key is
+    const known = async (caseId: string, value: Json): Promise<Json> => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value
     const talk = this.conversation === null ? null : await this.said({ signs: true })
     const shown = talk ? shownIn(talk) : { input: await load(run.input), output: outputOf(await load(run.output)) }
     const end = steps.findLast(({ kind, state }) => kind === 'end' && state === 'done')

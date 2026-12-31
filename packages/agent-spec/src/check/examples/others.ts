@@ -26,6 +26,8 @@ const ONE_LETTER = 'workflows/one-letter.yaml'
 const CLAIM_DELIVERY = 'workflows/claim-delivery.yaml'
 const CLOSE_TICKET = 'workflows/close-ticket.yaml'
 const TIDY_UP = 'workflows/tidy-up.yaml'
+const SALARIES = 'workflows/take-salaries.yaml'
+const RECEIPT = 'workflows/take-receipt.yaml'
 const CLAIMS_OF_A_WEEK = 'workflows/claims-of-the-week.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
@@ -823,6 +825,30 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
   {
     code: 'DOCUMENT_FIELD_NOT_PLAIN', name: 'a-field-that-has-fields', base: 'closed-tickets', at: { file: CLOSE_TICKET, path: 'steps[1].fields.product' },
     changes: [swap(CLOSE_TICKET, 'fields: { product: "${input.product}" }', 'fields: { product: { name: "${input.product}" } }')],
+  },
+  {
+    code: 'PROTECT_DOES_NOT_FIT', name: 'a-file-encrypted-with-rsa-alone', base: 'salaries', at: { file: SALARIES, path: 'steps[4].way' },
+    changes: [swap(SALARIES, '    way: openpgp\n    key: bank-pgp\n    more_keys: [audit-pgp]\n    sign_with: salary-pgp\n', '    way: rsa-oaep-256\n    key: bank-rsa\n')],
+    repair: [swap(SALARIES, '    way: rsa-oaep-256\n    key: bank-rsa\n', '    way: openpgp\n    key: bank-pgp\n')],
+  },
+  {
+    code: 'PROTECT_FIELD_NOT_THERE', name: 'the-account-number-under-another-name', base: 'salaries', at: { file: SALARIES, path: 'steps[2].fields[0]' },
+    changes: [swap(SALARIES, 'fields: [iban]', 'fields: [account]')],
+  },
+  {
+    code: 'OPENED_VALUE_NOT_HERE', name: 'the-sum-is-kept-for-the-next-run', base: 'salaries', at: { file: SALARIES, path: 'steps[8].set' },
+    changes: [
+      swap(SALARIES, '  - { id: taken, title:', '  - { id: remember, title: Remember the sum, kind: remember, name: last-sum, set: "${steps.sums.output.gross}" }\n  - { id: taken, title:'),
+swap(SALARIES, '  signed_by: ${steps.open.output.signedBy}\n', '  signed_by: ${steps.open.output.signedBy}\nkept:\n  last-sum: { schema: { type: string, format: decimal }, keep: 400d }\n'),
+    ],
+  },
+  {
+    code: 'OPENED_VALUE_IS_A_SIGN', name: 'an-agent-that-may-not-read-the-day', base: 'salaries', at: { file: RECEIPT, path: 'steps[3].with.booked' },
+    changes: [swap(RECEIPT, 'agents_may_read: [number, booked]', 'agents_may_read: [number]')],
+  },
+  {
+    code: 'SIGNATURE_NOT_ASKED', name: 'a-signature-that-nobody-asks-about', base: 'salaries', at: { file: RECEIPT, path: 'steps[0].do' },
+    changes: [swap(RECEIPT, 'when: "not ${steps.is-right.output.valid}", ', 'when: "${input.month} == \'2027-02\'", ')],
   },
   {
     code: 'DOCUMENTS_CANNOT_DECIDE', name: 'a-decision-by-own-documents', base: 'credit', at: { file: FIND_LETTERS, path: 'use' },

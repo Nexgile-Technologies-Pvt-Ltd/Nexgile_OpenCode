@@ -21,7 +21,7 @@ export const GROUP_OF_PART = {
 
 /** The same for the kinds of steps. */
 const GROUP_OF_STEP: Partial<Record<StepKind, NewPartsGroup>> = {
-  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', script: 'sbx', computer: 'sbx', workbench: 'sbx', remember: 'mem', 'keep-in-knowledge': 'kbs', 'write-file': 'fil',
+  data: 'flw', classify: 'flw', rank: 'flw', improve: 'flw', plan: 'flw', protect: 'flw', script: 'sbx', computer: 'sbx', workbench: 'sbx', remember: 'mem', 'keep-in-knowledge': 'kbs', 'write-file': 'fil',
 }
 
 /** The groups of new parts that are on for the person. */
@@ -46,7 +46,7 @@ const FIELDS: Partial<Record<PartName, Readonly<Record<string, Groups>>>> = {
   documents: { fields: 'kbs' },
   rules: { version: 'flw', 'table.order': 'flw', 'table.variants': 'flw' },
   skills: { 'allowed-tools': 'lib', compatibility: 'lib', license: 'lib', metadata: 'lib' },
-  tests: { events: 'qua', kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', recorded: 'qua', talk: 'cht', variants: 'flw', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
+  tests: { events: 'qua', kept: 'mem', others: 'flw', 'person.email': 'cht', 'person.name': 'cht', protect: 'flw', recorded: 'qua', talk: 'cht', variants: 'flw', 'expect.alike': 'saf', 'expect.judges': 'qua', 'expect.kept': 'mem' },
 }
 /** What a value can say of itself wherever one is described: in an input, a result, a field of an object. */
 const OF_VALUES: Readonly<Record<string, NewPartsGroup>> = { types: 'fil', max_bytes: 'fil', reading: 'fil', database: 'saf', from_person: 'cht' }
@@ -127,7 +127,7 @@ export const groupsOfStep = (kind: StepKind): readonly NewPartsGroup[] | undefin
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
 const WAYS_GROUP: Readonly<Record<string, string>> = { judges: 'score', step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns', origin: 'groups', all: 'cases', heading: 'block', then: 'otherwise' }
 /** The word that stands for all forms of a place, by which a page has words for them. */
-export const waysGroup = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : path.at(-1) === 'says' ? 'said' : WAYS_GROUP[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('one') && ids.includes('test') ? 'case' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
+export const waysGroup = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' || path.at(-1) === 'agents_may_read' ? String(path.at(-1)) : path.at(-1) === 'says' ? 'said' : WAYS_GROUP[ids[0] ?? '']) ?? (ids.includes('one') && ids.includes('table') ? 'place' : ids.includes('one') && ids.includes('test') ? 'case' : ids.includes('says') ? 'talk' : ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
 /** By the word that stands for all forms of a place (`waysGroup`) and the form. */
 const WAYS: Readonly<Record<string, NewPartsGroup>> = {

@@ -10,6 +10,7 @@ import { actionOf, appOf, type AppActionFacts, type KnownSystems } from '../apps
 import { type QuestionId, questionsAt } from '../content-rules/judged/questions.ts'
 import type { DataSchema } from '../schema/data.ts'
 import { partOfPath, type PartName } from '../schema/package.ts'
+import { PROTECT_DOES, type ProtectWay, waysFor } from '../protect/index.ts'
 import { AnsweredBySchema } from '../schema/tests.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema, TIME_OR_DURATION_PATTERN, WholeDaysSchema } from '../schema/values.ts'
@@ -178,6 +179,7 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
       ...(has(value, 'look') ? ['then', 'deadline'] : value.then === 'go_on' ? ['deadline'] : []),
     ]
   }
+  if (value.kind === 'protect') return idleInProtect(value)
   if (value.kind === 'write-file') {
     const step = value as unknown as WriteFileStep
     const way = WRITING_WAYS.find((name) => has(value, name))
@@ -199,10 +201,29 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   return []
 }
 
+/** The fields of a step `protect` that belong to something else than what it does here. The rest of the reasons stand in `../schema/protect-step.ts`. */
+export function idleInProtect(value: Readonly<Record<string, unknown>>): string[] {
+  const { do: does, way } = value
+  const isPgp = way === 'openpgp'
+  const isLocking = does === 'encrypt' || does === 'decrypt'
+  const isInside = does === 'check' && isPgp && !has(value, 'signature') && !has(value, 'fields')
+  return [
+    ...(isPgp && does !== 'decrypt' ? [] : ['more_keys']), ...(isPgp && does === 'encrypt' ? [] : ['sign_with']), ...(isPgp && does === 'decrypt' ? [] : ['signed_by']),
+    ...(does === 'check' && !has(value, 'fields') ? [] : ['signature']), ...(isPgp ? ['layout'] : []), ...(isLocking && !isPgp ? [] : ['bound_to']),
+    ...(does === 'decrypt' ? (has(value, 'fields') ? ['output'] : []) : ['output', 'agents_may_read']), ...(isLocking || isInside ? [] : ['file_name']),
+  ]
+}
+
 /** The choices that what stands around a place leaves of all of them: the kinds of files that fit beside `as`, the questions that a law has. Null: nothing there says it, or this place is another one. */
-function choicesBeside(part: PartName, path: StepPath, file: unknown): readonly (WrittenKind | QuestionId)[] | null {
+function choicesBeside(part: PartName, path: StepPath, file: unknown): readonly (WrittenKind | QuestionId | ProtectWay)[] | null {
   // the format has one list of all ready questions, and each law some of them
   if (part === 'manifest' && path[0] === 'content_rules') return questionsAt(path)?.map(({ id }) => id) ?? null
+  // each thing that the step does has ways of its own
+  if (path.at(-1) === 'way') {
+    const beside = at(file, path.slice(0, -1))
+    const does = isFields(beside) && (beside.kind === 'protect' || part === 'tests') ? PROTECT_DOES.find((one) => one === beside.do) : undefined
+    return does ? waysFor(does) : null
+  }
   if (path.at(-1) !== 'as') return null
   const beside = at(file, path.slice(0, -1))
   if (!isFields(beside)) return null

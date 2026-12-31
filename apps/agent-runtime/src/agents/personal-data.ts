@@ -154,6 +154,12 @@ class Flow {
     if (step.kind === 'remember') return this.keptAs(step.name, known)
     if (step.kind === 'keep-in-knowledge') return this.behind(ofItems(step, [step.key]), around, known).concat(step.look ? this.titlesIn(step.connection, known) : [])
     if (step.kind === 'script' || step.kind === 'code') return this.behind(referencesIn(step.with), around, known)
+    // what stood in a locked field stands in the open one, and a signature stands beside what it is about
+    if (step.kind === 'protect') {
+      // an agent reads a sign in place of what was opened, unless the step lets it read it
+      if (reference.path[0] !== 'value' || (step.do === 'decrypt' && step.agents_may_read === undefined && step.fields === undefined)) return []
+      return this.behind(referencesIn(step.value ?? null).map((one) => withRest(one, reference.path.slice(1))), around, known)
+    }
     if (step.kind === 'write-file') return this.behind(referencesIn([step.with ?? {}, step.rows ?? null, step.value ?? null]), around, known)
     return []
   }

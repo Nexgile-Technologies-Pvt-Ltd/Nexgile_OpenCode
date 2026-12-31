@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import type { ProtectWay } from '@nexgile/agent-spec/protect'
 import { lockAes } from '../aes.ts'
-import { type Checked, checkText, collected, type KeyRing, lockFile, lockValue, type Locking, madeUpKeyText, once, openFile, openValue, ProtectProblem, readProtectKey, readSignedText, signText, utf8 } from '../index.ts'
+import { type Checked, checkText, collected, type KeyRing, lockFile, lockValue, type Locking, madeUpKeyText, once, openFile, openValue, ProtectProblem, readProtectKey, readSignedText, signInside, signText, utf8 } from '../index.ts'
 import { armored } from '../openpgp/armor.ts'
 import { makePgpKey } from '../openpgp/make.ts'
 import { fileOf, locking, NOW, odd, partner, ring, signing } from './support.ts'
@@ -251,6 +251,26 @@ describe('a signature', () => {
     const text = await collected(readSignedText(once(odd('message-only-signed')), await signing('openpgp', { rings: [await partner('openpgp', 'theirs')] }), (one) => (checked = one)))
     expect(textOf(text!)).toContain('Jörg Größe')
     expect(checked as Checked | null).toMatchObject({ valid: true })
+  })
+
+  test('a file that people can read, with its signature below: the same, and one that is larger than a letter is not read', async () => {
+    const by = await signing('openpgp', { rings: [await ring('openpgp', 'theirs')] })
+    const read = async (file: Uint8Array, pieces = file.length) => {
+      let checked: Checked | null = null
+      const parts = (async function* () { for (let at = 0; at < file.length; at += pieces) yield file.subarray(at, at + pieces) })()
+      const text = await collected(readSignedText(parts, by, (one) => (checked = one)))
+      return { text: textOf(text!), checked: checked as Checked | null }
+    }
+    const clear = 'Dear Jörg,\n- two lamps\n-----BEGIN nothing-----\n\nJo'
+    const letter = await signInside(utf8(clear), by)
+    expect(textOf(letter)).toStartWith('-----BEGIN PGP SIGNED MESSAGE-----\n')
+    // it comes in one piece, or in small ones that cut its first line
+    for (const pieces of [letter.length, 7]) expect(await read(letter, pieces)).toMatchObject({ text: clear, checked: { valid: true } })
+    expect(await read(utf8(textOf(letter).replaceAll('\n', '\r\n')))).toMatchObject({ text: clear, checked: { valid: true } })
+    expect(await read(utf8(textOf(letter).replace('two', 'ten')))).toMatchObject({ checked: { valid: false, problem: 'changed' } })
+    await expect(read(utf8(textOf(letter).slice(0, 80)))).rejects.toMatchObject({ name: 'ProtectProblem' })
+    await expect(read(await signInside(utf8('a\n'.repeat(9 * 1024 * 1024)), by))).rejects.toMatchObject({ code: 'too_large', message: expect.stringContaining('16 MB') })
+    await expect(signInside(new Uint8Array([0xff, 0xfe]), by)).rejects.toMatchObject({ message: 'Only a text can stand in a signed letter.' })
   })
 
   test('that is right, of a key or a certificate that has run out or was taken back, does not count', async () => {

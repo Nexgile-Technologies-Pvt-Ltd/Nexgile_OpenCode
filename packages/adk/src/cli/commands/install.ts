@@ -1,7 +1,7 @@
 import type { Command, Result } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { MOST_RELEASE_BYTES, readNamed } from '../named-file.ts'
-import { accessNote, accountNote, baseNote, closedBases, listed, nameOf, reserveNote, type MissingAccess, type MissingAccount, type MissingBase, type Release } from '../releases.ts'
+import { accessNote, accountNote, baseNote, closedBases, keyNote, listed, nameOf, reserveNote, type MissingAccess, type MissingAccount, type MissingBase, type Release } from '../releases.ts'
 import { connect, RUNTIME_EXITS, RUNTIME_OPTIONS } from '../runtime.ts'
 
 interface Installed {
@@ -14,6 +14,8 @@ interface Installed {
   /** Only there when the release uses a part that is switched off in the area. */
   missingLabels?: Array<{ role: string; agent: string; labels: string[] }>
   missingFeatures?: string[]
+  /** Only there when the area lacks a key with which its steps encrypt or sign. */
+  missingKeys?: string[]
   /** Only there when an account at a business system is missing, or may not do enough. */
   missingAccounts?: MissingAccount[]
   /** Only there when a knowledge base of the area is missing, closed or not approved. */
@@ -49,7 +51,7 @@ export const install: Command = {
       if (err instanceof CommandError && err.more.reason === 'package_invalid') return mistakes(err)
       throw err
     }
-    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingAccounts, missingLabels = [], missingBases, missingFeatures = [] } = installed
+    const { release, missingConnections, missingModels, missingReserves, missingAccess, missingAccounts, missingLabels = [], missingBases, missingFeatures = [], missingKeys } = installed
     const { name } = runtime.area
     const is = `${release.package} ${release.version} is installed in ${name}`
     const lacks = [
@@ -67,6 +69,7 @@ export const install: Command = {
         release.isActive ? `${is}, and it is the active one.` : `${is}. New runs do not take it yet.`,
         ...lacks,
         ...reserveNote(missingReserves, name),
+        ...keyNote(missingKeys, name),
         ...(release.isActive || lacks.length > 0 ? [] : [`So that they do: nexgile-agents activate ${nameOf(release)} --reason <why>`]),
         ...accessNote(missingAccess, name),
         ...accountNote(missingAccounts, name),
