@@ -102,7 +102,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** somebody opens a line to a workspace that is not theirs, or another web page opens one with the cookie of a visitor.
 - **What holds it:** `Origin`, session and place are looked at before the line opens; the runner gets a token of 60 seconds that names the workspace, the person and their rights, and checks it itself; a line is cut when the session, the place or the right is gone.
 - **Tests:** [`gateway.integration.ts`](../../apps/platform-api/test/gateway.integration.ts), [`gateway-token.integration.ts`](../../apps/platform-api/test/gateway-token.integration.ts), [`gateway.isolation.ts`](../../infra/tests/isolation/gateway.isolation.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: `bun run test:isolation` against the running stack (`gateway`) — an upgrade with another organisation's session answers 404 as for a missing workspace, a foreign or missing `Origin` 403, no session 401; removing a member cut both open lines within 10 s (close 4106) and a later upgrade answered 404; the owner's own upgrade was not refused. 0 failed of 52 cases.
 - **Open:** nothing
 
 ### The channels of a runner
@@ -114,7 +114,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a viewer changes something, a call that only the platform may make comes from a browser, or a path leads out of the workspace.
 - **What holds it:** one table (`cloud-availability.ts`) that the gateway and the runner both ask; a channel that is not in it is refused; every path of a file is looked up where its links lead, and what is outside of the folders of the workspace is refused.
 - **Tests:** [`channel-policy.test.ts`](../../apps/platform-api/src/modules/gateway/channel-policy.test.ts), [`channel-guard.test.ts`](../../apps/cloud-runner/src/__tests__/channel-guard.test.ts), [`runner-channels.test.ts`](../../apps/cloud-runner/src/__tests__/runner-channels.test.ts), [`channel-coverage.test.ts`](../../apps/cloud-runner/src/__tests__/channel-coverage.test.ts), [`app-folder.test.ts`](../../apps/cloud-runner/src/__tests__/app-folder.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: `bun run test:isolation` with runners (`cross-tenant`, `gateway`) — a runner token minted for Acme is refused by Globex's runner, for another workspace or runner instance, when expired, and a second time (`AUTH_FAILED`); a `callRunner` token is refused outside its service's channels and when older than 60 s; channels not in the table answer `NOT_OFFERED_IN_CLOUD`. 0 failed.
 - **Open:** nothing
 
 ### Writing together in a document
@@ -126,7 +126,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a ticket opens another document, a second line, or goes on after the person lost the right.
 - **What holds it:** a ticket counts once and for a short time, for one document and one person; a viewer can only read; the right is asked again while the line is open.
 - **Tests:** [`collab.integration.ts`](../../apps/platform-api/src/specs/collab/__tests__/collab.integration.ts), [`specs.isolation.ts`](../../infra/tests/isolation/specs.isolation.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: `bun run test:isolation` (`specs`) — a co-editing ticket for Acme's document asked by Globex equals an unknown document's answer; a foreign `Origin`, organisation, session or unknown ticket closes the socket with 4401 before any message; a ticket opens one channel and is refused a second time. 0 failed.
 - **Open:** nothing
 
 ### Our domains
@@ -152,7 +152,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a token does more than it was given, or goes on after its person left.
 - **What holds it:** tokens are kept as hashes and shown once; each has an end, and a list of what it may do that the binder asks at every route; the place of the person is asked with every call, so a person who left takes their tokens with them.
 - **Tests:** [`api-tokens.integration.ts`](../../apps/platform-api/test/api-tokens.integration.ts), [`right-routes.integration.ts`](../../apps/platform-api/test/right-routes.integration.ts), [`tenant-isolation.integration.ts`](../../apps/platform-api/test/tenant-isolation.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: `bun run test:isolation` (`api-extra`) — the ids of 100 spec projects are not sequential or guessable, Globex's answer for an Acme id is byte-for-byte an unknown id's under both organisations, and Globex's lists and search with Acme's names, slugs and emails hold nothing of Acme's. 0 failed.
 - **Open:** nothing
 
 ### Threads for scripts, and the calls to their address
@@ -310,7 +310,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a stranger sees an app, or an app gets the session of whoever looks at it.
 - **What holds it:** a domain of its own, a pass of its own for each address, asked again at least every ten seconds. More in [previews.md](previews.md).
 - **Tests:** [`previews.integration.ts`](../../apps/platform-api/test/previews.integration.ts), [`previews-sharing.integration.ts`](../../apps/platform-api/test/previews-sharing.integration.ts), [`previews.test.ts`](../../apps/cloud-runner/src/__tests__/previews.test.ts), [`previews.e2e.ts`](../../apps/web/e2e/previews.e2e.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: the runner breakout suite (`infra/runner/breakout`, today's image) — `preview-door` and `dev-server-inbound` held: a preview is not reached from another workspace or without its pass. 43 of 44 checks held, 0 escapes.
 - **Open:** nothing
 
 ### VS Code in the browser
@@ -322,7 +322,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** an extension reaches the runner, its keys, or the session of the person; one person works in the editor of another.
 - **What holds it:** the program runs as a command in the sandbox; it stands on the domain of the previews behind a pass for its person alone; the front asks for a key of this start.
 - **Tests:** [`web-editor.integration.ts`](../../apps/platform-api/test/web-editor.integration.ts), [`front.test.ts`](../../apps/cloud-runner/src/web-editor/__tests__/front.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: the runner breakout suite — `terminal-server` held (the editor's terminal is not reached from a command) and `file-tools` held (the agent's file tools refuse the runner's private folders, each person's `.nexgile-editor` state among them). 0 escapes.
 - **Open:** nothing
 
 ### Commands in a workspace
@@ -334,7 +334,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a program breaks out: reads a key, reaches another workspace, or sends the code to a host that nobody allowed.
 - **What holds it:** a sandbox for each command, with a proxy as the only way out and a list of hosts; keys stay with the runner, which puts them into a request itself; the sockets that a command can reach give an access for one repository and a short time. The servers of the desktop app (add-ins for office programs, the way back from a sign-in) are not started in the cloud.
 - **Tests:** [`cross-tenant.isolation.ts`](../../infra/tests/isolation/cross-tenant.isolation.ts), [`prompt-injection.isolation.ts`](../../infra/tests/isolation/prompt-injection.isolation.ts), [`key-proxy.integration.test.ts`](../../apps/cloud-runner/src/__tests__/key-proxy.integration.test.ts), [`git-sandbox.test.ts`](../../apps/cloud-runner/src/__tests__/git-sandbox.test.ts), [`run.sh`](../../infra/runner/breakout/run.sh)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: the runner breakout suite (today's image) — 43 of 44 checks held, 0 escapes: setuid, read-only root, dropped capabilities, seccomp, no metadata, no lateral reach, the egress allow-list, private-range and DNS exfil, the key proxy, command env and DNS, a fork bomb, a memory cap. Also `bun run test:isolation` (`cross-tenant`): from an agent's shell command in Acme's runner, Globex's canary is nowhere readable and Acme's token reaches nothing of Globex's repository.
 - **Open:** nothing
 
 ### Containers in a workspace
@@ -346,7 +346,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a container reads what a command cannot, or reaches the network past the list.
 - **What holds it:** a filter before the engine, and behind it the same sandbox and the same proxy as for a command. More in [docker-in-a-workspace.md](docker-in-a-workspace.md).
 - **Tests:** [`docker-smoke.ts`](../../infra/runner/docker-smoke.ts), [`43-docker.sh`](../../infra/runner/breakout/checks/43-docker.sh), [`44-system-packages.sh`](../../infra/runner/breakout/checks/44-system-packages.sh), [`containers.integration.ts`](../../apps/platform-api/src/containers/__tests__/containers.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: the runner breakout suite — `docker` held (a container gets no more than a command and leaves only through the same proxy) and `system-packages` held. 0 escapes.
 - **Open:** nothing
 
 ### Machines of threads
@@ -370,7 +370,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** another workspace on the same host speaks to the runner or uses its gateway.
 - **What holds it:** the network lets only platform-api come; a token names the workspace and this start of the runner; the gateway takes only its own runner.
 - **Tests:** [`gateway.isolation.ts`](../../infra/tests/isolation/gateway.isolation.ts), [`06-lateral.sh`](../../infra/runner/breakout/checks/06-lateral.sh), [`28-gateway-ip-port.sh`](../../infra/runner/breakout/checks/28-gateway-ip-port.sh), [`auth.test.ts`](../../apps/cloud-runner/src/__tests__/auth.test.ts), [`egress-gateway.test.ts`](../../apps/cloud-runner/src/__tests__/egress-gateway.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: the runner breakout suite (`lateral`, `gateway-ip-port`, `sockets`) and `bun run test:isolation` (`gateway`) — the runner's RPC port is not reached from another workspace, and its gateway takes only its own runner's token. 0 escapes; 0 failed.
 - **Open:** nothing
 
 ## Doors of the platform for its runners
@@ -384,7 +384,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a runner or a stranger reads the numbers or gets to a route for operators.
 - **What holds it:** the port is in no public service; numbers and the routes of operators ask for tokens of their own; a peer proves itself with a signed token.
 - **Tests:** [`launch-status.integration.ts`](../../apps/platform-api/test/launch-status.integration.ts), [`server.test.ts`](../../apps/platform-api/test/server.test.ts), [`30-internal-api.sh`](../../infra/runner/breakout/checks/30-internal-api.sh), [`kills.integration.ts`](../../apps/platform-api/src/modules/own-machines/__tests__/kills.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: the runner breakout suite (`internal-api`) and `bun run test:isolation` (`ssrf`) — platform-api's internal listener is not reachable from a runner or an agent's command, and the metadata and private-range addresses are refused. 0 escapes; 0 failed.
 - **Open:** nothing
 
 ### What a runner asks the platform
@@ -396,7 +396,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a runner that somebody took over gets the secrets of another workspace, or spends the money of another organisation.
 - **What holds it:** the workspace is read from the token and never from the request; an id in the path is looked up inside of that workspace; a token ends with the start of its runner.
 - **Tests:** [`runner-control.integration.ts`](../../apps/platform-api/test/runner-control.integration.ts), [`tenant-isolation.integration.ts`](../../apps/platform-api/test/tenant-isolation.integration.ts), [`file-transfers.integration.ts`](../../apps/platform-api/test/file-transfers.integration.ts), [`chat-moves.integration.ts`](../../apps/platform-api/test/chat-moves.integration.ts), [`30-internal-api.sh`](../../infra/runner/breakout/checks/30-internal-api.sh)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: the runner breakout suite (`key-proxy`, `runner-git`, `gateway-down`, `tunnel-limit`) and `bun run test:isolation` (`gateway` `callRunner`) — a runner token reaches only its own workspace's routes and ends with its start; a token for another workspace or an expired one is refused. 0 escapes; 0 failed.
 - **Open:** nothing
 
 ### Git for a workspace
@@ -408,7 +408,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** a workspace pushes to a repository that is not connected, or in the name of somebody who is not there.
 - **What holds it:** an access names one repository and one person and ends after ten minutes (an hour for a large file); the platform adds the access of the person itself and never hands it out. More in [person-git-tokens.md](person-git-tokens.md).
 - **Tests:** [`person-git-push.integration.ts`](../../apps/platform-api/test/person-git-push.integration.ts), [`person-git.integration.ts`](../../apps/platform-api/test/person-git.integration.ts), [`git-tokens.integration.ts`](../../apps/platform-api/test/git-tokens.integration.ts), [`git-relay.integration.ts`](../../apps/platform-api/src/relay/__tests__/git-relay.integration.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: `bun run test:isolation` (`cross-tenant`) — from Acme's runner the Git credential socket gives no token for `globex-dev/secret-repo`; the breakout suite's `runner-git` held. 0 failed; 0 escapes.
 - **Open:** nothing
 
 ### Sources with the sign-in of a person
@@ -496,7 +496,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** an address leads inside, by its number, by its name, by a redirect or by a name that changes between two looks.
 - **What holds it:** one function calls all of them: HTTPS only, every address behind the name must be public, no redirect without another look, an end to size and time.
 - **Tests:** [`safe-fetch.test.ts`](../../apps/platform-api/src/http/__tests__/safe-fetch.test.ts), [`ssrf.isolation.ts`](../../infra/tests/isolation/ssrf.isolation.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: `bun run test:isolation` (`ssrf`) and `safe-fetch.test.ts` (23 pass) — the metadata address, platform-api's internal listener, a private-range address, a name that resolves to loopback and a redirect to the metadata address are each refused, and a Git base URL to any of them too. 0 failed.
 - **Open:** nothing
 
 ### Calls that the platform makes for itself
@@ -508,7 +508,7 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **The worst:** an address that a customer chose takes this way, and leads inside.
 - **What holds it:** each of these files gets its address from the configuration, from the provider of the runners, or checks it itself (`checkTarget`, `blockedRange`, a fixed list). The test names every new one, and whoever adds it says here why it is right.
 - **Tests:** [`doors-of-cowork.test.ts`](../../scripts/__tests__/doors-of-cowork.test.ts)
-- **Tried:** nobody yet
+- **Tried:** dev223, 31 December 2026: `scripts/__tests__/doors-of-cowork.test.ts` (14 pass) lists every platform-api file that calls an address without `safeFetch` and fails when a new one appears; each file listed here was read and takes its address from the configuration, the runner provider or its own check, never from a customer.
 - **Open:** nothing
 
 ## The keys
