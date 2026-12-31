@@ -190,7 +190,7 @@ async function aRun(p: Project, result: 'pass' | 'fail'): Promise<{ id: string }
 
 describe('every trigger of an automation starts a task', () => {
   test('there is a case here for each of them', () => {
-    expect(new Set([...Object.keys(CASES), 'code_push'])).toEqual(new Set(TASK_TRIGGER_TYPES.filter((type) => !['alarm', 'ticket_labeled', 'ticket_assigned', 'ticket_status'].includes(type))))
+    expect(new Set([...Object.keys(CASES), 'code_push'])).toEqual(new Set(TASK_TRIGGER_TYPES.filter((type) => !['chat_message', 'chat_marked', 'alarm', 'ticket_labeled', 'ticket_assigned', 'ticket_status'].includes(type))))
   })
   for (const [type, { trigger, happens }] of Object.entries(CASES) as Array<[TaskTriggerType, Case]>) {
     test(type, async () => {

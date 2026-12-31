@@ -20,6 +20,7 @@ export interface OfferGroup {
 const FIND: Readonly<Record<TriggerGroup, string>> = {
   time: 'cloud.taskStarts.triggers.find.time',
   outside: 'cloud.taskStarts.triggers.find.outside',
+  messages: 'cloud.taskStarts.triggers.find.messages',
   alarms: 'cloud.taskStarts.triggers.find.alarms',
   tickets: 'cloud.taskStarts.triggers.find.tickets',
   code: 'cloud.taskStarts.triggers.find.code',
@@ -29,7 +30,7 @@ const FIND: Readonly<Record<TriggerGroup, string>> = {
   approvals: 'cloud.taskStarts.triggers.find.approvals',
 }
 
-const isReady = ({ state }: Offer): boolean => state !== 'connect' && state !== 'ask'
+const isReady = ({ state }: Offer): boolean => state !== 'connect' && state !== 'ask' && state !== 'link'
 
 /** Every word that was typed must stand somewhere in the name, the group, its other words or a tool of a start. */
 export function offersFor(all: readonly Omit<Offer, 'system'>[], q: string, t: Translate): OfferGroup[] {

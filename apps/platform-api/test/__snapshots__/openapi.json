@@ -305041,6 +305041,8 @@
                           "type": {
                             "type": "string",
                             "enum": [
+                              "chat_message",
+                              "chat_marked",
                               "alarm",
                               "ticket_labeled",
                               "ticket_assigned",
@@ -305624,6 +305626,82 @@
                                     "properties": {
                                       "type": {
                                         "type": "string",
+                                        "const": "chat_message"
+                                      },
+                                      "roomId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "words": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "programs": {
+                                        "type": "boolean"
+                                      },
+                                      "replies": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "roomId",
+                                      "words"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "const": "chat_marked"
+                                      },
+                                      "roomId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "marks": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      },
+                                      "words": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "roomId",
+                                      "marks"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
                                         "const": "alarm"
                                       },
                                       "projectId": {
@@ -305902,7 +305980,9 @@
                                           "github",
                                           "gitlab",
                                           "azure_devops",
-                                          "bitbucket"
+                                          "bitbucket",
+                                          "slack",
+                                          "teams"
                                         ]
                                       },
                                       {
@@ -305944,7 +306024,9 @@
                                   "maker_left",
                                   "not_connected",
                                   "paused",
-                                  "off"
+                                  "off",
+                                  "not_linked",
+                                  "missing_right"
                                 ]
                               },
                               {
@@ -308483,6 +308565,8 @@
                         "type": {
                           "type": "string",
                           "enum": [
+                            "chat_message",
+                            "chat_marked",
                             "alarm",
                             "ticket_labeled",
                             "ticket_assigned",
@@ -309066,6 +309150,82 @@
                                   "properties": {
                                     "type": {
                                       "type": "string",
+                                      "const": "chat_message"
+                                    },
+                                    "roomId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "words": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "programs": {
+                                      "type": "boolean"
+                                    },
+                                    "replies": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "roomId",
+                                    "words"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "chat_marked"
+                                    },
+                                    "roomId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "marks": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "words": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "roomId",
+                                    "marks"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
                                       "const": "alarm"
                                     },
                                     "projectId": {
@@ -309344,7 +309504,9 @@
                                         "github",
                                         "gitlab",
                                         "azure_devops",
-                                        "bitbucket"
+                                        "bitbucket",
+                                        "slack",
+                                        "teams"
                                       ]
                                     },
                                     {
@@ -309386,7 +309548,9 @@
                                 "maker_left",
                                 "not_connected",
                                 "paused",
-                                "off"
+                                "off",
+                                "not_linked",
+                                "missing_right"
                               ]
                             },
                             {
@@ -310049,6 +310213,82 @@
                         "properties": {
                           "type": {
                             "type": "string",
+                            "const": "chat_message"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "programs": {
+                            "type": "boolean"
+                          },
+                          "replies": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "words"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "chat_marked"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "marks": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "marks"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
                             "const": "alarm"
                           },
                           "projectId": {
@@ -310466,6 +310706,8 @@
                         "type": {
                           "type": "string",
                           "enum": [
+                            "chat_message",
+                            "chat_marked",
                             "alarm",
                             "ticket_labeled",
                             "ticket_assigned",
@@ -311049,6 +311291,82 @@
                                   "properties": {
                                     "type": {
                                       "type": "string",
+                                      "const": "chat_message"
+                                    },
+                                    "roomId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "words": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "programs": {
+                                      "type": "boolean"
+                                    },
+                                    "replies": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "roomId",
+                                    "words"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "const": "chat_marked"
+                                    },
+                                    "roomId": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "marks": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    },
+                                    "words": {
+                                      "minItems": 1,
+                                      "maxItems": 20,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "roomId",
+                                    "marks"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
                                       "const": "alarm"
                                     },
                                     "projectId": {
@@ -311327,7 +311645,9 @@
                                         "github",
                                         "gitlab",
                                         "azure_devops",
-                                        "bitbucket"
+                                        "bitbucket",
+                                        "slack",
+                                        "teams"
                                       ]
                                     },
                                     {
@@ -311369,7 +311689,9 @@
                                 "maker_left",
                                 "not_connected",
                                 "paused",
-                                "off"
+                                "off",
+                                "not_linked",
+                                "missing_right"
                               ]
                             },
                             {
@@ -312037,6 +312359,82 @@
                         "properties": {
                           "type": {
                             "type": "string",
+                            "const": "chat_message"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "programs": {
+                            "type": "boolean"
+                          },
+                          "replies": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "words"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "chat_marked"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "marks": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "marks"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
                             "const": "alarm"
                           },
                           "projectId": {
@@ -312340,6 +312738,8 @@
                 "alarms",
                 "repositories",
                 "trackers",
+                "chat_rooms",
+                "chat_rooms_marks",
                 "specs",
                 "phases",
                 "labels",
@@ -312423,7 +312823,9 @@
                                   "github",
                                   "gitlab",
                                   "azure_devops",
-                                  "bitbucket"
+                                  "bitbucket",
+                                  "slack",
+                                  "teams"
                                 ]
                               },
                               {
@@ -312539,6 +312941,8 @@
                           "type": {
                             "type": "string",
                             "enum": [
+                              "chat_message",
+                              "chat_marked",
                               "alarm",
                               "ticket_labeled",
                               "ticket_assigned",
@@ -312567,11 +312971,12 @@
                             "enum": [
                               "ready",
                               "connect",
-                              "ask"
+                              "ask",
+                              "link"
                             ]
                           },
                           "connected": {
-                            "maxItems": 12,
+                            "maxItems": 14,
                             "type": "array",
                             "items": {
                               "type": "string",
@@ -312587,7 +312992,9 @@
                                 "github",
                                 "gitlab",
                                 "azure_devops",
-                                "bitbucket"
+                                "bitbucket",
+                                "slack",
+                                "teams"
                               ]
                             }
                           }
@@ -313381,6 +313788,82 @@
                         "required": [
                           "type",
                           "projectId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "chat_message"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "programs": {
+                            "type": "boolean"
+                          },
+                          "replies": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "words"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "chat_marked"
+                          },
+                          "roomId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "marks": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          },
+                          "words": {
+                            "minItems": 1,
+                            "maxItems": 20,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            }
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "roomId",
+                          "marks"
                         ],
                         "additionalProperties": false
                       },

@@ -336,6 +336,12 @@ test('the longest texts in each card: Slack takes every block', async () => {
 })
 
 test('every right that the app asks for is used, and no other', async () => {
+  // a sign on a message, for a task that waits for it (AUT-2); here none waits, and nothing is kept of it
+  const { at } = await spot()
+  await says(who.mia, at, 'The cart is slow', { aside: true, key: 'slow' })
+  const before = await W.events()
+  await W.hear(W.fake.mark!(who.dana, { in: at, key: 'slow', mark: 'bug' }))
+  expect(await W.events()).toBe(before)
   // the names of the channels in the settings
   expect((await W.api(W.T.P.admin, 'POST', `/chat-programs/${W.programId}/check`)).body.item).toMatchObject({ state: 'works', missing: [], appPage: expect.stringMatching(/\/api\.slack\.com\/apps\/A[0-9A-Z]+\/oauth$/) })
   const { app, rights_used: used } = W.fake.state()

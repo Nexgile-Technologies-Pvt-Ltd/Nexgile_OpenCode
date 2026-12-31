@@ -8,16 +8,16 @@
  */
 import type { AutomationTriggerType } from './automations.ts'
 
-export const TRIGGER_GROUPS = ['time', 'outside', 'alarms', 'tickets', 'code', 'documents', 'work', 'tests', 'approvals'] as const
+export const TRIGGER_GROUPS = ['time', 'outside', 'messages', 'alarms', 'tickets', 'code', 'documents', 'work', 'tests', 'approvals'] as const
 export type TriggerGroup = (typeof TRIGGER_GROUPS)[number]
 export const TRIGGER_PRODUCTS = ['specs', 'cowork'] as const
 export type TriggerProduct = (typeof TRIGGER_PRODUCTS)[number]
 /** The systems of a team that a start can come from. Ours are none of them. */
-export const TRIGGER_SYSTEMS = ['alertmanager', 'grafana', 'sentry', 'datadog', 'pagerduty', 'jira', 'azure_boards', 'linear', 'github', 'gitlab', 'azure_devops', 'bitbucket'] as const
+export const TRIGGER_SYSTEMS = ['alertmanager', 'grafana', 'sentry', 'datadog', 'pagerduty', 'jira', 'azure_boards', 'linear', 'github', 'gitlab', 'azure_devops', 'bitbucket', 'slack', 'teams'] as const
 export type TriggerSystem = (typeof TRIGGER_SYSTEMS)[number]
 
 /** What only a task of Cowork has besides the triggers of Specs. `address` and `github_event` are set on the task itself. */
-export const COWORK_ONLY_TRIGGER_TYPES = ['address', 'github_event', 'alarm', 'ticket_labeled', 'ticket_assigned', 'ticket_status'] as const
+export const COWORK_ONLY_TRIGGER_TYPES = ['address', 'github_event', 'chat_message', 'chat_marked', 'alarm', 'ticket_labeled', 'ticket_assigned', 'ticket_status'] as const
 export type TriggerType = AutomationTriggerType | (typeof COWORK_ONLY_TRIGGER_TYPES)[number]
 
 export interface TriggerEntry {
@@ -46,6 +46,10 @@ const TICKET = {
   key: 'SHOP-418', title: 'Checkout answers 500', type: 'Bug', status: 'To Do', labels: 'error, checkout', assignee: 'Mia Member', priority: 'High', reporter: 'Eddie Editor',
   text: 'Since this morning some customers cannot pay.', system: 'jira', tracker: 'Web shop', link: 'https://tickets.example/browse/SHOP-418',
 }
+const MESSAGE = {
+  title: 'Checkout answers 500 since the release', text: 'Checkout answers 500 since the release. It happens with every gift card.', author: 'Mia Member', channel: 'support', system: 'slack',
+  written: '2026-12-30T10:41:00.000Z', files: 'checkout.png', link: 'https://acme.example/archives/C0SUPPORT/p1798627260000100',
+}
 const CASE = { case: 'TC-7', title: 'Pay with a gift card', ...PROJECT }
 const PHASE = { phase: 'requirements', title: 'Refunds without a form', spec: '0197a1b2-0000-7000-8000-000000000003', ...PROJECT }
 
@@ -53,6 +57,12 @@ export const TRIGGER_CATALOGUE: Readonly<Record<TriggerType, TriggerEntry>> = {
   schedule: { group: 'time', systems: [], products: BOTH, words: 'its schedule', filters: ['cron', 'timezone'], example: {} },
   once: { group: 'time', systems: [], products: BOTH, words: 'its one time', filters: ['runAt'], example: {} },
   address: { group: 'outside', systems: [], products: COWORK, words: "a message to the task's address", filters: [], example: { title: 'Checkout answers 500' } },
+  chat_message: {
+    group: 'messages', systems: ['slack', 'teams'], products: COWORK, words: 'a message in a channel with a word', filters: ['words', 'programs', 'replies'], example: MESSAGE,
+  },
+  chat_marked: {
+    group: 'messages', systems: ['slack'], products: COWORK, words: 'a message in a channel that somebody marked', filters: ['marks', 'words'], example: { ...MESSAGE, mark: 'bug', markedBy: 'Eddie Editor' },
+  },
   alarm: {
     group: 'alarms', systems: ALARM_SYSTEMS, products: COWORK, words: 'an alarm of a monitoring tool',
     filters: ['tools', 'severities', 'services', 'environments', 'words', 'onlyNew'],
@@ -100,6 +110,8 @@ export const TRIGGER_TYPES = Object.keys(TRIGGER_CATALOGUE) as TriggerType[]
 export const LEFT_OUT: Readonly<Partial<Record<TriggerType, string>>> = {
   address: 'An automation of Specs is started by what happens in its project. What another tool sends comes in as feedback or as an alarm, and starts it from there.',
   github_event: 'An automation of Specs starts at a push. The other events of a pull request reach it through the work items and the tests that the pull request belongs to.',
+  chat_message: 'A project of Specs belongs to no channel. A task that listens there can write a work item or feedback, which starts an automation.',
+  chat_marked: 'A project of Specs belongs to no channel. A task that listens there can write a work item or feedback, which starts an automation.',
   alarm: 'An alarm is feedback of its project in Specs: "New feedback" starts an automation.',
   ticket_labeled: 'In Specs a ticket is a work item: "A work item gets a label" starts an automation, also when the label was put on in the tracker.',
   ticket_assigned: 'In Specs a ticket is a work item, and who works on it is asked there with a label.',

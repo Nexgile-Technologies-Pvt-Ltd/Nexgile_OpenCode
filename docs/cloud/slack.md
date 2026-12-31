@@ -20,7 +20,7 @@ Slack shows this list too when you install the app. Each right has its reason, a
 | Right in Slack | Why it is needed |
 | --- | --- |
 | `app_mentions:read` | Hears a message that names the bot. |
-| `channels:history` | Reads the messages above a task in the same thread of a public channel, and what is written below it. It keeps nothing of other threads. |
+| `channels:history` | Reads the messages above a task in the same thread of a public channel, and what is written below it. In a channel that a task listens to also new messages, for the words of that task. It keeps nothing of others. |
 | `groups:history` | The same in private channels to which somebody invited the bot. |
 | `im:history` | Hears what people write to the bot in its own chat with them. |
 | `channels:read` | Knows the names of the public channels in which the bot is, for the settings, and whether another company reads them. |
@@ -29,10 +29,15 @@ Slack shows this list too when you install the app. Each right has its reason, a
 | `commands` | The command `/nexgile`, and "Work on this" in the menu of a message. |
 | `files:read` | Reads pictures and files that belong to a task. |
 | `im:write` | Writes to somebody alone, such as the link with which they connect their account. |
+| `reactions:read` | Sees the emoji with which somebody marks a message, in a channel that a task listens to. |
 | `users:read` | Knows the names of people, and who is a guest or belongs to another company. |
 
 Slack sends the bot every message of a channel to which you invited it, because it has no smaller right for that. What belongs to no
-task is thrown away unread: it is neither kept nor written to a log.
+task is thrown away: it is neither kept nor written to a log. A task that listens to a channel (on its page, under **When …**) looks for its words in
+each message there, and keeps only those that start it, as text of its run.
+
+An app that you made before these tasks came lacks the right `reactions:read` and the event `reaction_added`. Everything else works without
+them; the page says what is missing, and [what to do](#when-something-is-wrong) is one minute at Slack.
 
 ## Step 1: make the app
 
@@ -108,7 +113,7 @@ install the app. An installation for the whole company is refused, because its l
 | What you see | What to do |
 | --- | --- |
 | "Your request URL didn't respond" at Slack | Slack does not reach your Nexgile over the internet. Open the way for `/api/v1/webhooks/chat/` below its address, or choose the other way. Then press **Retry** under **Event Subscriptions** |
-| **The app lacks a right in Slack** | The page names each one. In the app at Slack, add it under **OAuth & Permissions, Bot Token Scopes**, press **Reinstall**, then **Check again** in Nexgile |
+| **The app lacks a right in Slack** | The page names each one. In the app at Slack, add it under **OAuth & Permissions, Bot Token Scopes**, for `reactions:read` also `reaction_added` under **Event Subscriptions, Subscribe to bot events**, press **Reinstall**, then **Check again** in Nexgile |
 | **Login not taken** | Somebody removed the app, or its token was taken back. Press **Connect again** |
 | "Socket Mode is switched off" | In the app at Slack, open **Socket Mode** and switch it on |
 | "This app has token rotation switched on" | Slack cannot switch this off again. Delete the app and make a new one from the file |

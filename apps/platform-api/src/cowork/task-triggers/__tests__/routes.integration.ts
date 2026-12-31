@@ -17,6 +17,7 @@ setDefaultTimeout(60_000)
 let t: TriggersWorld
 beforeAll(async () => {
   t = await triggersWorld('aut2r')
+  for (const key of ['cloud.chat_programs', 'cloud.start_outside'] as const) await t.flag(true, key)
 }, 120_000)
 afterAll(async () => {
   await t?.close()
@@ -181,7 +182,8 @@ describe('try with the last one', () => {
       ticket_labeled: { labels: ['late'] }, ticket_assigned: { people: ['Gus'] }, ticket_status: { to: ['Closed'] },
     }
     const before = await counts()
-    for (const type of TASK_TRIGGER_TYPES) {
+    // the messages of a chat program have theirs in `chat-triggers.integration.ts`, where a program is connected
+    for (const type of TASK_TRIGGER_TYPES.filter((one) => !one.startsWith('chat_'))) {
       const where = type === 'code_push' ? { repositoryId: repo.id } : type.startsWith('ticket_') ? { trackerId: tracker } : { projectId: p.id }
       const tried = await tryIt(ws, { type, ...where, ...more[type] } as TaskTrigger)
       expect([type, tried.from, tried.at, tried.starts, tried.missed]).toEqual([type, 'example', null, true, []])

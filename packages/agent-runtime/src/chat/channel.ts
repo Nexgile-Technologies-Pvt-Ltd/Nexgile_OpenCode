@@ -61,9 +61,10 @@ export interface ChannelEvent {
   /**
    * `changed` and `deleted`: a message of before, `about` is its key, and `text` what it says now. `file`: the answer to a file that was offered.
    * `added` and `removed`: the bot itself, in this place. `home`: the person has opened the page that a bot has for each of them.
-   * `room`: the channel of the place has another name, or was put away: `place.room` says how it is now.
+   * `room`: the channel of the place has another name, or was put away: `place.room` says how it is now. `marked`: somebody has put a sign on the
+   * message `about`, such as an emoji: `mark` is its name.
    */
-  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed' | 'home' | 'room'
+  kind: 'message' | 'changed' | 'deleted' | 'file' | 'added' | 'removed' | 'home' | 'room' | 'marked'
   about?: string
   /** `id` stays the same when the name or the address changes, and is another one for each tenant or workspace. Null: nobody, as when the bot was taken out. */
   person: { id: string; name: string } | null
@@ -71,6 +72,8 @@ export interface ChannelEvent {
   stranger?: 'guest' | 'other_company' | 'bot'
   /** It stands in a thread of a channel and does not name the bot. */
   isAside?: true
+  /** Of the kind `marked`: the name of the sign, without what only changes how it looks. */
+  mark?: string
   /** Of the kind `changed`: the message names the bot now, and the chat program does not say whether it did so before. */
   isCall?: true
   place: Place
@@ -115,6 +118,27 @@ export interface SaidBefore {
   /** As `ChannelEvent.key` has it. */
   key?: string
   files?: ReceivedFile[]
+}
+
+/** A message of a channel as the chat program has it now, with the names of its people. */
+export interface StandingMessage {
+  key: string
+  /** The thread in which it stands. */
+  place: string
+  by: string
+  stranger?: ChannelEvent['stranger']
+  /** The bot itself has written it. */
+  isOwn: boolean
+  /** It names the bot, and is a task for it by that alone. */
+  callsBot: boolean
+  /** It answers another one. */
+  isReply: boolean
+  text: string
+  files: ReceivedFile[]
+  /** ISO 8601 */
+  at: string
+  /** The signs on it, with the numbers of those who put them there, as far as the chat program says it. */
+  marks: Array<{ mark: string; by: string[]; /** Whether `by` names everybody. */ isWhole: boolean }>
 }
 
 /** The page that a bot has for each person. */
@@ -280,6 +304,14 @@ export interface Channel {
   linkTo?(place: string, key: string): Promise<string | null>
   /** The channels in which the bot is now. `known`: the numbers of those in which it was, for a chat program that has no list of them. */
   rooms?(known?: readonly string[]): Promise<Room[]>
+  /** Whether this person, by their number, reads what is written in a channel. Also false where the bot is not. */
+  readsRoom?(room: string, personId: string): Promise<boolean>
+  /** Somebody of a channel, by their number. Null: nobody knows them there. */
+  personIn?(room: string, personId: string): Promise<{ name: string; stranger?: ChannelEvent['stranger'] } | null>
+  /** A message of a channel as it stands now, by its place and its key. Null: it is not there any more. */
+  messageNow?(place: string, key: string): Promise<StandingMessage | null>
+  /** The newest messages of a channel, the newest first. */
+  newestIn?(room: string): Promise<StandingMessage[]>
   /** `named`: there the bot reads only what names it. A person is told so, because nobody sees it. */
   limits?(place: string): Promise<'named' | null>
   /**

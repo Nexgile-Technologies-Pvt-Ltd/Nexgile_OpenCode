@@ -4,6 +4,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ChannelEvent, Room } from '@nexgile/agent-runtime/chat'
 import type { ChatRoomWho } from '@nexgile/platform-client'
 import { type Standing, standingIn } from '../../authz/own-roles.ts'
+import { memberAllows } from '../../authz/policy.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 
 const CREDENTIAL_LABEL = 'cowork-chat-program'
@@ -146,6 +147,10 @@ export const ROOM = (tx: OrgTx) => tx.fragment`
   r.shows_reports as "showsReports", r.shows_code as "showsCode", r.shows_cost as "showsCost", r.version`
 export const ROOM_FROM = (tx: OrgTx) => tx.fragment`cowork_chat_rooms r left join repositories g on g.org_id = r.org_id and g.id = r.repository_id`
 
+/** Whether the settings of a channel let this person start something there. */
+export const isHeardIn = ({ who: rule, people }: Pick<RoomRow, 'who' | 'people'>, userId: string, who: Standing): boolean =>
+  rule === 'linked' || (rule === 'people' ? people.includes(userId) : memberAllows(who, 'cowork.threads.start'))
+
 export async function readRoom(tx: OrgTx, id: string, o: { lock?: boolean } = {}): Promise<RoomRow | null> {
   const [row] = await tx.named('cowork_chat.room')<RoomRow>`select ${ROOM(tx)} from ${ROOM_FROM(tx)} where r.org_id = ${tx.orgId} and r.id = ${id} ${o.lock ? tx.fragment`for update of r` : tx.fragment``}`
   return row ?? null
@@ -237,6 +242,22 @@ export async function readAccount(tx: OrgTx, by: { id: string } | { offerHash: s
   const which = 'id' in by ? tx.fragment`a.id = ${by.id}` : 'outsideId' in by ? tx.fragment`a.program_id = ${by.programId} and a.outside_id = ${by.outsideId}` : tx.fragment`a.offer_hash = ${by.offerHash}`
   const [row] = await tx.named('cowork_chat.account')<AccountRow>`select ${ACCOUNT(tx)} from cowork_chat_accounts a where a.org_id = ${tx.orgId} and ${which} ${o.lock ? tx.fragment`for update` : tx.fragment``}`
   return row ?? null
+}
+
+/** The account that a person has connected in a program, and what the chat program said of the channels that they read there (`sees_rooms`). */
+export interface OwnAccount {
+  id: string
+  programId: string
+  outsideId: string
+  sees: Record<string, boolean>
+}
+export const accountsOf = (tx: OrgTx, userId: string): Promise<OwnAccount[]> =>
+  tx.named('cowork_chat.accounts_of')<OwnAccount>`select id, program_id as "programId", outside_id as "outsideId", sees_rooms as sees from cowork_chat_accounts where org_id = ${tx.orgId} and user_id = ${userId} and stranger is null`
+
+/** What the chat program said, by the ids of the channels. */
+export async function noteSees(tx: OrgTx, accountId: string, sees: Readonly<Record<string, boolean>>): Promise<void> {
+  if (Object.keys(sees).length === 0) return
+  await tx.named('cowork_chat.note_sees')`update cowork_chat_accounts set sees_rooms = sees_rooms || ${json(sees)}::text::jsonb where org_id = ${tx.orgId} and id = ${accountId} and not sees_rooms @> ${json(sees)}::text::jsonb`
 }
 
 /** Writes down who wrote. The number of the account counts, never its name. The row is locked. */

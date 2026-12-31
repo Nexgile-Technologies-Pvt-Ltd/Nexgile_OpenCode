@@ -1,13 +1,15 @@
 /**
  * What a chat program sends (DOR-4): `POST /api/v1/webhooks/chat/:programId`. Its proof is checked first, and nothing else is believed before. An event
  * is written down once by its key and answered at once; `desk.ts` works on it. Of what people write in channels only that is kept which names the bot or
- * stands in a conversation with it.
+ * stands in a conversation with it. A task of a workspace can wait for a word or a sign in a channel (AUT-2, `cowork/task-triggers/chats.ts`): then the
+ * number of such a message goes to it, and nothing more is kept here either.
  *
  * What comes over a line that the platform opened itself (`lines.ts`) takes the same way from `takeRead` on.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AtOnce, Read } from '@nexgile/agent-runtime/chat'
 import { ApiError } from '../../http/errors.ts'
+import { tellMessage } from '../task-triggers/chats-queue.ts'
 import { channelOf, type ChatEnv } from './env.ts'
 import { enqueueHear } from './queue.ts'
 import { isKnownPlace, keepEvent, noteProblem, readProgram, type ProgramRow } from './store.ts'
@@ -42,7 +44,10 @@ async function keep(env: ChatEnv, tx: OrgTx, program: ProgramRow, read: Extract<
   const { event } = read
   const { place } = event
   if (event.key.length > 500 || place.id.length > 1_000) return 'too_long'
-  if ((event.isAside || (event.kind === 'changed' && !event.isCall) || event.kind === 'deleted') && !(await isKnownPlace(tx, program.id, place.id))) return 'aside'
+  const isTold = program.pausedAt === null && (await tellMessage(tx, program.id, event, env.now()))
+  // what another program writes, and a sign on a message, belong to no conversation with the bot
+  if (event.kind === 'marked' || (event.isAside && event.stranger === 'bot')) return isTold ? 'told' : 'aside'
+  if ((event.isAside || (event.kind === 'changed' && !event.isCall) || event.kind === 'deleted') && !(await isKnownPlace(tx, program.id, place.id))) return isTold ? 'told' : 'aside'
   if (!(await keepEvent(tx, program.id, event, place.id, new Date(env.now())))) return 'again'
   await enqueueHear(tx, { programId: program.id, place: place.id })
   return 'kept'
