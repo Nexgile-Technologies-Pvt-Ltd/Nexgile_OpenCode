@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROPOSAL_REASONS } from '@nexgile/agent-spec/judges'
 import { textsOf } from '../../i18n/all.ts'
 import { shareOfDay } from '../pages/ScoreChart.tsx'
-import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, howBad, isLowResult, newlyCritical, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
+import { type AgentScore, agentName, badgesOf, byNeed, gapsOf, howBad, isLowResult, namesOf, newlyCritical, problemText, resultText, type ScoreDay, type ScoreDays, scoreIn, severityWords, spanIn, type Warning, warningText, whyText, worstFirst } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -74,6 +74,17 @@ test('days beside each other without a score for the same reason are one gap, an
   const away = { judged: 0, problem: 'judge_away' }
   const gaps = gapsOf([day('2026-12-14'), day('2026-12-15', away), day('2026-12-16', away), day('2026-12-17', { judged: 0, problem: 'no_money' }), day('2026-12-18', { ...away, chosen: 0 }), day('2026-12-19', away), day('2026-12-21', away), day('2026-12-22', { ...away, waits: 3 }), day('2026-12-23', { problem: 'judge_away', judged: 1 })])
   expect(gaps.map(({ problem, isOver, ...span }) => [spanIn('en', span), problem, isOver])).toEqual([['15 Dec – 16 Dec', 'judge_away', true], ['17 Dec', 'no_money', true], ['19 Dec', 'judge_away', true], ['21 Dec', 'judge_away', true], ['22 Dec', 'judge_away', false]])
+})
+
+test('no two names of releases stand on each other above the chart, also when the last one stands before its line', () => {
+  const at = (...places: number[]) => namesOf(places.map((place) => ({ version: String(place), at: place })), 0.14).map(({ version, isAtEnd, count }) => [version, isAtEnd, count])
+  expect(at(0.1, 0.3, 0.95)).toEqual([['0.1', false, 1], ['0.3', false, 1], ['0.95', true, 1]])
+  expect(at(0.1, 0.2)).toEqual([['0.1', false, 2]])
+  // the second one would begin at 0.81, in the middle of the first
+  expect(at(0.8, 0.95)).toEqual([['0.8', false, 2]])
+  expect(at(0.9, 0.97)).toEqual([['0.9', true, 2]])
+  expect(at(0.6, 0.95, 0.99)).toEqual([['0.6', false, 1], ['0.95', true, 2]])
+  expect(at()).toEqual([])
 })
 
 test('a release stands where its hour is, by the clock of the area, also on the day on which the clock changes', () => {

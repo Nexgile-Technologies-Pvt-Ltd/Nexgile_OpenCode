@@ -16,10 +16,10 @@ const askedIn = (path: string) => askedOf(new URL(path, 'http://x').searchParams
 describe('the address of the page to choose judges', () => {
   test('carries the filter, the agents and how many, and leaves out what is usual', () => {
     const filter = filterOf(new URLSearchParams('last=24h&state=failed'))
-    const path = judgePath('finance', { filter, agents: [{ package: 'letters', agent: 'writer' }], most: 200 })
+    const path = judgePath('finance', { filter, agents: [{ package: 'letters', agent: 'writer' }], judges: ['judge:letters/polite', 'ready:tone@1.0.0'], most: 200 })
     expect(path).toStartWith('areas/finance/quality/judge-runs?')
-    expect(askedIn(path)).toEqual({ runs: null, filter, agents: [{ package: 'letters', agent: 'writer' }], most: 200 })
-    expect(askedIn(judgePath('finance', { filter, most: MOST_RUNS }))).toEqual({ runs: null, filter, agents: null, most: MOST_RUNS })
+    expect(askedIn(path)).toEqual({ runs: null, filter, agents: [{ package: 'letters', agent: 'writer' }], judges: ['judge:letters/polite', 'ready:tone@1.0.0'], most: 200 })
+    expect(askedIn(judgePath('finance', { filter, most: MOST_RUNS }))).toEqual({ runs: null, filter, agents: null, judges: null, most: MOST_RUNS })
     expect(judgePath('finance', { filter, most: MOST_RUNS })).not.toContain('most')
   })
   test('carries ticked runs, each once, and then no filter', () => {
@@ -71,7 +71,10 @@ describe('before anybody pays', () => {
     expect(enoughFor({ usd: 0 }, '0', 100)).toBeNull()
   })
   test('on at first is what judges here every day, if it can be asked, and each judge stands in its group', () => {
-    expect([{ isOfArea: true, problem: null }, { isOfArea: true, problem: 'no_judge' as const }, { isOfArea: false, problem: null }].map(isOnAtFirst)).toEqual([true, false, false])
+    const all = [{ id: 'a', isOfArea: true, problem: null }, { id: 'b', isOfArea: true, problem: 'no_judge' as const }, { id: 'c', isOfArea: false, problem: null }]
+    expect(all.map((one) => isOnAtFirst(one, null))).toEqual([true, false, false])
+    // a round that somebody wants again has its own judges and none of the others
+    expect(all.map((one) => isOnAtFirst(one, ['c', 'b', 'gone']))).toEqual([false, false, true])
     expect(groupOf({ isOfArea: true, fits: 'offered', judge: { ready: 'tone', version: 1 } } as never)).toBe('sample')
     expect(groupOf({ isOfArea: false, fits: 'possible', judge: { package: 'letters', judge: 'polite' } } as never)).toBe('own')
     expect(groupOf({ isOfArea: false, fits: 'offered', judge: { ready: 'tone', version: 1 } } as never)).toBe('fitting')

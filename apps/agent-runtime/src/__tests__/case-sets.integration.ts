@@ -293,8 +293,17 @@ describe('which runs', () => {
     const rows = await rowsOf(id)
     // one with a mirror, and the one with the shelf, although the others are five times as many
     expect(rows.map(({ run }) => abouts[all.indexOf(run)]! % 16).sort()).toEqual([3, 4])
+    // whoever says whether the end was right reads why the mark was low, and Studio gets it as a note
+    const saidOf = async (test: string, set = id): Promise<string[]> => (await openOne(set, test)).open.shown.said.map(textOf)
+    for (const { run, test: one } of rows) {
+      const why = abouts[all.indexOf(run)]! % 16 === 3 ? 'It blames the customer for the damage.' : 'It promises money that nobody has allowed.'
+      expect(await saidOf(one)).toEqual([`The judge ‘Speaks with respect’ did not find it good: ${why}`])
+    }
     expect((await get(id)).set.chosen).toMatchObject({ round: { id: round, name: expect.any(String), low: true, byReason: false } })
     expect((await ask(people.olga, 'GET', `/case-sets?round=${round}`)).sets.map((one: { id: string }) => one.id)).toEqual([id])
+    // of a good mark nothing is said: who has something to do reads only that
+    const good = (await made([all[6]!])).set.id
+    expect(await saidOf((await rowsOf(good))[0]!.test, good)).toEqual([])
     expect(await refused(people.olga, 'POST', '/case-sets/look', { round: { id: crypto.randomUUID() } })).toEqual([404, undefined])
     expect(await refused(people.olga, 'POST', '/case-sets', { id: crypto.randomUUID(), name: 'x', runs: all, plan: 'reasons' })).toEqual([400, 'plan'])
   })

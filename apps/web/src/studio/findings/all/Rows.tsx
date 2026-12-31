@@ -16,6 +16,7 @@ import { SeverityMark } from '../../judges/Severity'
 import { useHasUnits } from '../../units/parts'
 import { agentFindingsPath, type Asked } from './address'
 import { Spark } from './Spark'
+import { watchProblemInShort } from '../words'
 import { keyOfAgent, nameOfAgent, nextOf, whenWords } from './words'
 
 const MARK = `${BADGE} max-w-full gap-1 whitespace-normal`
@@ -63,7 +64,8 @@ function Looked({ place, isOne, now }: { place: StudioFindingsPlace; isOne: bool
         : lookedAt ? <time dateTime={lookedAt} data-looked="">{whenWords(t, lookedAt, now)}</time> : !isOff && <span className="text-secondary" data-looked="never">{t('studio.findings.all.never')}</span>}
       {isOff && (canLook || look ? <span className={`${MARK} bg-sunken text-secondary`} data-look-off=""><EyeOff aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.findings.all.isOff')}</span>
         : lookedAt === null && <span className="text-label-sm text-secondary" data-not-opened="">{t('studio.findings.all.notOpened')}</span>)}
-      {look?.isOn && look.problem && <span className={`${MARK} bg-destructive-tint text-destructive`} data-look-problem={look.problem}><CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.findings.all.hasProblem')}</span>}
+      {/* that nothing was heard of the Runtime has a line of its own, with since when */}
+      {look?.isOn && look.problem && !(look.problem === 'silent' && silentSince) && <span className={`${MARK} bg-destructive-tint text-destructive`} data-look-problem={look.problem}><CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />{t(watchProblemInShort(look.problem))}</span>}
       {silentSince && <span className={`${MARK} bg-destructive-tint text-destructive`} data-silent=""><Unplug aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.findings.all.silent', { time: whenWords(t, silentSince, now) })}</span>}
     </span>
   )

@@ -45743,6 +45743,20 @@
                                 "hasNoBox": {
                                   "type": "boolean"
                                 },
+                                "whyNoBox": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "not_here",
+                                        "not_allowed"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "costUsd": {
                                   "type": [
                                     "number",
@@ -45961,6 +45975,7 @@
                                 "isMissing",
                                 "program",
                                 "hasNoBox",
+                                "whyNoBox",
                                 "costUsd",
                                 "costOf",
                                 "scale",
@@ -160799,6 +160814,25 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "areas": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -182168,6 +182202,25 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "areas": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [
@@ -189800,6 +189853,25 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "areas": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              }
                             }
                           },
                           "required": [

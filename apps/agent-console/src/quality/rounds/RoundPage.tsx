@@ -97,7 +97,7 @@ function OneRound({ area, known, page, asked, onGone, onLost }: OneRoundProps) {
       actions={
         <div className="flex flex-wrap gap-2">
           {filter !== null && maySee({ needs: 'quality_rounds.start' }, area.roles) && (
-            <LinkButton to={judgePath(area.id, { filter, agents: round.chosen.agents, most: round.chosen.most })}>{t('rounds.again')}</LinkButton>
+            <LinkButton to={judgePath(area.id, { filter, agents: round.chosen.agents, judges: round.judges.map(({ id }) => id), most: round.chosen.most })}>{t('rounds.again')}</LinkButton>
           )}
           {round.mayChange && (
             <>

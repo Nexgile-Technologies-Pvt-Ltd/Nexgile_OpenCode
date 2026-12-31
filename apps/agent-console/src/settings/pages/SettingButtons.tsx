@@ -121,8 +121,9 @@ export function ChangeSetting(props: SettingButtonProps) {
   const sending = useSending(props)
   const [text, setText] = useState(() => draftOf(setting))
   const [problem, setProblem] = useState<string | null>(null)
-  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(null)
   const isNumber = isNumeric(setting)
+  const { areas } = setting
   const isReady = (): boolean => {
     const read = readValue(texts, text, isNumber)
     setProblem(read.ok ? null : read.problem)
@@ -160,9 +161,16 @@ export function ChangeSetting(props: SettingButtonProps) {
       onDone={refresh}
     >
       <Rules setting={setting} />
-      <Field field="value" label={t('changes.value.new')} hint={isNumber ? undefined : t('changes.value.hint')} error={problem}>
+      <Field field="value" label={t('changes.value.new')} hint={areas ? t(areas.length === 0 ? 'changes.value.areas.none' : 'changes.value.areas') : isNumber ? undefined : t('changes.value.hint')} error={problem}>
         {(given) =>
-          isNumber ? (
+          areas ? (
+            <select {...given} {...shared} onChange={(event) => setText(event.target.value)}>
+              <option value="false">{t('changes.value.areas.off')}</option>
+              {areas.map(({ id, name }) => <option key={id} value={writtenValue(id)}>{t('changes.value.areas.one', { name: visible(name), id: visible(id) })}</option>)}
+              {/* what holds now, although nobody could choose it any more */}
+              {text !== 'false' && !areas.some(({ id }) => writtenValue(id) === text) && <option value={text}>{visible(text)}</option>}
+            </select>
+          ) : isNumber ? (
             <input {...given} {...shared} inputMode="numeric" maxLength={9} onChange={(event) => setText(event.target.value)} />
           ) : (
             <textarea {...given} {...shared} rows={Math.min(14, Math.max(4, text.split('\n').length))} dir="ltr" className={`${given.className} font-mono text-mono-ui`} onChange={(event) => setText(event.target.value)} />
