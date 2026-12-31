@@ -477,6 +477,7 @@ export class ThreadsService {
           pollMinutes: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes,
           place: (project, thread) => this.runner.prPlaceOf(project, thread),
           notifyThread: (workspaceId, projectId, threadId, text) => this.runner.notifyFromGitHub(workspaceId, projectId, threadId, text),
+          turnStarted: threadId => this.runner.turnStarted(threadId),
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
           lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),

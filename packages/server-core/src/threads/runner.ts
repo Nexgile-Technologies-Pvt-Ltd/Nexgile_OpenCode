@@ -1445,7 +1445,7 @@ export class ThreadRunner {
   }
 
   /** THR-11: resolves once the turn `wake` last started for the thread has its message (see `trackTurnStart`). */
-  private async turnStarted(threadId: string): Promise<void> {
+  async turnStarted(threadId: string): Promise<void> {
     await this.startingByThread.get(threadId)
   }
 

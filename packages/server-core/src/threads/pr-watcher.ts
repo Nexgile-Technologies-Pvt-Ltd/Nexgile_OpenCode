@@ -93,6 +93,8 @@ export interface PrWatcherHost {
   place(project: LoadedProject, thread: ThreadRecord): string | undefined
   /** GitHub's news to the thread, never as the person's words. False: the thread could not be told. */
   notifyThread(workspaceId: string, projectId: string, threadId: string, text: string): boolean
+  /** Resolves once the thread has what `notifyThread` told it. */
+  turnStarted?(threadId: string): Promise<void>
   /** The thread's PR was merged: it is resolved, as the coordinator would. */
   resolveThread(workspaceId: string, projectId: string, threadId: string): Promise<unknown>
   /** PRQ-11: puts the description of a PR that the thread opened under the team's template; `base`: the branch it goes into. */
@@ -269,8 +271,13 @@ export class ThreadPrWatcher {
         // Read again: a PR read just before may have resolved it or changed what its others wait for.
         const fresh = readThreadsIndex(root, config.slug).threads.find(th => th.id === thread.id)
         if (!fresh || fresh.resolvedAt) break
-        file.threads[target.key] = await this.watchThread(workspaceId, project, fresh, target, entry, now)
-        dirty = true
+        // kept after each one: the next may take long to read, and what was told must not be told again after a restart
+        const keep = (next: PrWatchEntry) => {
+          file.threads[target.key] = next
+          this.writeWatch(project, file)
+        }
+        keep(await this.watchThread(workspaceId, project, fresh, target, entry, now, keep))
+        dirty = false
       }
     }
     if (dirty) this.writeWatch(project, file)
@@ -284,6 +291,7 @@ export class ThreadPrWatcher {
     target: ThreadPrTarget,
     previous: PrWatchEntry | undefined,
     now: Date,
+    keep: (entry: PrWatchEntry) => void,
   ): Promise<PrWatchEntry> {
     const at = now.toISOString()
     const pr = target.pr
@@ -354,6 +362,11 @@ export class ThreadPrWatcher {
       this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase, requestHostOf(pr.url), logs)))
       const freshFeedback = prFeedback(view, inline, person).filter(item => !seen.has(item.key))
       this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => where(prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE, requestHostOf(pr.url))))
+
+      if (freshChecks.length + freshFeedback.length > 0) {
+        await this.host.turnStarted?.(thread.id)
+        keep({ ...entry, seen: [...seen].slice(-SEEN_MAX) })
+      }
 
       // A conflict: under Merge when ready the thread fixes it at once; otherwise the card asks.
       // Merge when ready is the thread's own PR card switch, for every one of its PRs.

@@ -69,7 +69,7 @@ describe('the tool failed_checks', () => {
     expect(long.length).toBeLessThanOrEqual(12_000)
     expect(long.length).toBeGreaterThan(8_000)
     // the failed tests of the host's report beside a log that is as long as it may be
-    const full = { prJobs: async () => ({ jobs: [job(1)] }), prJobLog: async (): Promise<JobLog> => ({ part: { text: `${'y'.repeat(12_000)}\nthe last line`, lines: 2, isWhole: false }, tests: Array.from({ length: 30 }, (_, i) => ({ name: `test ${i}`, message: 'z'.repeat(900) })) }) }
+    const full = { prJobs: async () => ({ jobs: [job(1)] }), prJobLog: async (): Promise<JobLog> => ({ part: { text: `${'y'.repeat(12_000)}\nthe last line`, lines: 2, isWhole: false, hasSign: true }, tests: Array.from({ length: 30 }, (_, i) => ({ name: `test ${i}`, message: 'z'.repeat(900) })) }) }
     const both = await failedChecksAnswer(full, [OWN], { job: '1' })
     expect(both.length).toBeLessThanOrEqual(12_000)
     expect(both).toContain('- test 0')
