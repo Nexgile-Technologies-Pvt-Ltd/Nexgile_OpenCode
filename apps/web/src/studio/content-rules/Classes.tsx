@@ -13,19 +13,13 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import { studioContentRulesPath } from '../paths'
 import { useUnsentFields } from '../unsent'
+import { ClassMark } from './ClassMark'
 import { Lines } from './Lists'
 import { Card, type CardProps, ChangeDialog, Choice, Fact, placeOf, SMALL_BUTTON } from './parts'
 import { classesLeft, classRulesOf, linesOf, type Rules, withClassRule, withUnmarked } from './rules'
 import { classRuleWords } from './words'
 
 type Edit = NonNullable<CardProps['edit']>
-
-/** The higher, the more it stands out. */
-const LOOKS: Readonly<Record<InformationClass, string>> = {
-  unofficial: 'bg-fill-selected text-secondary', official: 'bg-success-tint text-success', 'official-sensitive': 'bg-info-tint text-info',
-  protected: 'bg-destructive-tint text-destructive', secret: 'bg-destructive-tint text-destructive', 'top-secret': 'bg-destructive-tint text-destructive',
-}
-export const ClassMark = ({ of }: { of: InformationClass }) => <span className={`inline-block shrink-0 rounded-full px-2.5 py-0.5 text-label-sm font-medium ${LOOKS[of]}`} data-class-mark={of}>{nameOfClass(of)}</span>
 
 /** `slug`: on a page where nobody changes them, the way to the page where somebody does. */
 export function Classes({ rules, edit, slug }: CardProps & { slug?: string }) {

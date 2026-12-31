@@ -64,6 +64,7 @@ A case gets the **highest** class that anything in it has. It never goes down by
 | What a person or a program says when they start | The field **Class of information** of the form, `class` in the request, or a field `class` beside the files of a form. An area without rules for classes refuses it with 400: it would hold nothing back |
 | A file | The same, in its text, its head and foot and its properties. **A file that nobody can read** counts as the highest class that your rules name, until a person has looked. Whoever hands a file in can say its class: `class` in the address of the upload, or the same field of the form |
 | A document of a knowledge base | It is looked at once when it comes in. `class` in its head, or what somebody says when they add it, counts too. A case that reads a passage of it has its class from then on |
+| A document of a package | `class` in its head, which Studio shows and sets on the page of the [document](knowledge.md#documents-of-a-package), or a marking in its text |
 | A copy of something | A part of a letter that somebody puts into another case is known again, also without its marking: the Runtime keeps prints of the texts with a class, and not the texts |
 | A further run | A run that a case begins, repeats or goes on with has the class of that case |
 
