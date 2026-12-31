@@ -125,7 +125,8 @@ Without `expected` the new settings always replace the old ones. A `PATCH` compa
 
 Settings that a **program** keeps have routes of their own, `/api/v1/orgs/:orgId/config/<kind>`: one shape for every kind of setting, with an `ETag` for
 each and `If-Match` for each change, and `POST …/config/check`, which says what a whole set of settings would change
-([settings through the API](settings-api.md)).
+([settings through the API](settings-api.md)). For files of Terraform and OpenTofu there is a provider on top of them
+([settings as code](settings-as-code.md)).
 
 ## Versioning and deprecation
 

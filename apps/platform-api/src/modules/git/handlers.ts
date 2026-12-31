@@ -76,6 +76,7 @@ export function connectionJson(c: CredentialRow, now: number, isFull = false) {
     credentialState: c.state,
     tokenExpiresAt: c.tokenExpiresAt ? iso(c.tokenExpiresAt) : null,
     validatedAt: iso(c.validatedAt),
+    rotatedAt: c.rotatedAt ? iso(c.rotatedAt) : null,
     lastError: c.lastError,
     webhook: c.webhook,
     ...(isFull ? { limitReached: true as const } : {}),

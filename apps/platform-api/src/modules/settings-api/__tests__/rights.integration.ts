@@ -19,12 +19,15 @@ interface There {
 /** One setting of every kind, and what somebody would like to make of it; what a test took away is made again. */
 const there = {} as Record<SettingsKind, There>
 async function setUp(): Promise<void> {
+  // the owner writes more here than a person may in a minute, and what is refused for that stays as the test before left it
+  w.clock.now += 10 * 60_000
   const who = await everything()
   for (const kind of SETTINGS_KIND_NAMES) {
     if (there[kind]) {
       const { is, first } = there[kind]
       // what the organisation has once stands again as it was: whether it uses AI, and who says who reads the code
       const now = settingsKind(kind).one ? await ask(who, 'PATCH', `/${kind}/org`, { value: first }, { 'if-match': '*' }) : await ask(who, 'GET', `/${kind}/${is.id}`)
+      if (now.status === 429) throw new Error(`${kind}: ${now.text}`)
       if (now.status === 200) {
         there[kind].is = now.body
         continue

@@ -135,6 +135,8 @@ bun scripts/settings-file.ts write acme.json --managed
   gone, for example when the people came: what stands already is no change.
 - Take the address of the organisation (`slug`) out of a file for another one, and put the ids of projects and workspaces there into it.
 
+Whoever has files of Terraform or OpenTofu takes [the provider](/guides/settings-as-code) instead: it plans, applies and remembers what it made.
+
 ## Kept in code
 
 A program that sends `managedByCode: true` says that the setting is kept in code. The page then says so beside it, with the name of the token
@@ -363,4 +365,6 @@ right, scope, checks and limits. `run.ts` is the same for all kinds: comparing, 
 **A new setting** needs a kind. `__tests__/every-setting.test.ts` fails when a route that changes something for the organisation is neither
 named by a kind nor by `kinds/words.ts` with the reason why only a person does it. The new kind then gets a sample in `__tests__/samples.ts`,
 and the tests of rights, scopes, secrets and `check` go over it by themselves. The lists above are written by
-`cd apps/platform-api && bun scripts/settings-kinds.ts`.
+`cd apps/platform-api && bun scripts/settings-kinds.ts`. The same kinds are the resources of [the provider for Terraform and
+OpenTofu](/guides/settings-as-code): each field gets its words in `kinds/field-words.ts`, the resource an example, and
+`bun scripts/settings-provider.ts` writes the rest.

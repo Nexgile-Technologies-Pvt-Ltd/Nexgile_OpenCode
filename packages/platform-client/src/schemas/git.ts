@@ -77,6 +77,8 @@ export const GitConnection = z.strictObject({
   /** When the token, the client secret or the certificate ends; null when nobody said or it does not end. */
   tokenExpiresAt: Timestamp.nullable(),
   validatedAt: Timestamp,
+  /** When another credential was given last (CLI-11); null while it has its first one. The daily validation does not change it. */
+  rotatedAt: Timestamp.nullable().optional(),
   /** Why the last daily validation could not reach the host (the state stays). */
   lastError: z.string().max(2000).nullable(),
   /** A GitLab webhook is set up (PLT-06 step 9). */
