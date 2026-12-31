@@ -81,6 +81,7 @@ import * as idleAgents from './session-manager/idle-agents'
 import * as shellEnv from './session-manager/shell-env'
 import * as automations from './session-manager/automations'
 import * as taskLimits from './session-manager/task-limits'
+import * as chatCostLimit from './session-manager/chat-cost-limit'
 import * as taskStarts from './session-manager/task-starts'
 import * as tasks from './session-manager/tasks'
 import * as browserClients from './session-manager/browser-clients'
@@ -1695,6 +1696,10 @@ export class SessionManager implements ISessionManager {
 
   setSessionShellEnv(sessionId: string, env: Readonly<Record<string, string>>): boolean {
     return shellEnv.setSessionShellEnv.call(this, sessionId, env)
+  }
+
+  setStepLimit(sessionId: string, steps: number | null): boolean {
+    return chatCostLimit.setStepLimit.call(this, sessionId, steps)
   }
 
   isAboveTaskLimit(sessionId: string, usd: number | null): boolean {

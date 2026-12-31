@@ -38,6 +38,7 @@
     "./agent/turn-classifier": "./src/agent/turn-classifier.ts",
     "./auth": "./src/auth/index.ts",
     "./auth/callback-page": "./src/auth/callback-page.ts",
+    "./auth/callback-server": "./src/auth/callback-server.ts",
     "./auth/types": "./src/auth/types.ts",
     "./config": "./src/config/index.ts",
     "./config/paths": "./src/config/paths.ts",

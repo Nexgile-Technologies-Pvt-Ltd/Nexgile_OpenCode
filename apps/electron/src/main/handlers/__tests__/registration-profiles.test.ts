@@ -149,6 +149,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     allWork,
     chatToCloud,
     chatToComputer,
+    terminalProgram,
     workItems,
     cloudSpecs,
     coworkSpecs,
@@ -208,6 +209,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/all-work'),
     import('@nexgile/server-core/handlers/rpc/chat-to-cloud'),
     import('@nexgile/server-core/handlers/rpc/chat-to-computer'),
+    import('@nexgile/server-core/handlers/rpc/terminal-program'),
     // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
     import('@nexgile/server-core/handlers/rpc/work-items'),
     import('@nexgile/server-core/handlers/rpc/cloud-specs'),
@@ -243,6 +245,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     ...allWork.HANDLED_CHANNELS,
     ...chatToCloud.HANDLED_CHANNELS,
     ...chatToComputer.HANDLED_CHANNELS,
+    ...terminalProgram.HANDLED_CHANNELS,
     ...workItems.HANDLED_CHANNELS,
     ...cloudSpecs.HANDLED_CHANNELS,
     ...coworkSpecs.HANDLED_CHANNELS,
@@ -277,7 +280,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
 }
 
 async function getExpectedGuiChannels(): Promise<Set<string>> {
-  const [browser, browserCookies, chromeBrowser, browserWorkflows, system, workspace, settings, audit, terminal, debug, lsp, browserSettings] = await Promise.all([
+  const [browser, browserCookies, chromeBrowser, browserWorkflows, system, workspace, settings, audit, terminal, debug, lsp, browserSettings, codeCompletion] = await Promise.all([
     import('../browser'),
     import('../browser-cookies'),
     import('../chrome-browser'),
@@ -290,6 +293,7 @@ async function getExpectedGuiChannels(): Promise<Set<string>> {
     import('../debug'),
     import('../lsp'),
     import('../browser-settings'),
+    import('../code-completion'),
   ])
 
   return new Set([
@@ -305,6 +309,7 @@ async function getExpectedGuiChannels(): Promise<Set<string>> {
     ...terminal.HANDLED_CHANNELS,
     ...debug.HANDLED_CHANNELS,
     ...lsp.HANDLED_CHANNELS,
+    ...codeCompletion.HANDLED_CHANNELS,
   ])
 }
 

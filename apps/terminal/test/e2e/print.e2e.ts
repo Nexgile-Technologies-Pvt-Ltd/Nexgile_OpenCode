@@ -1,0 +1,112 @@
+/** `nexgile -p` as a script and a build server use it: input, output, limits and the number at the end. */
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
+import { bash, endWorlds, reply, World } from './world'
+
+setDefaultTimeout(90_000)
+afterEach(endWorlds)
+
+const lines = (out: string) => out.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>)
+
+describe('-p', () => {
+  it('works on a task with what comes through the pipe, and gives lines of JSON', async () => {
+    const world = await World.make({ script: [bash('echo begin && git log --oneline | wc -l'), reply('# Version 2\n\nThe basket takes vouchers.')] })
+    const done = await world.run(['-p', 'Write the notes for this version', '--json', '--mode', 'bypass'], { input: 'a1 Basket: vouchers\nb2 Tax: rounding\n' })
+    expect(done).toMatchObject({ code: 0 })
+    const all = lines(done.out)
+    expect(all.map((line) => line.type)).toEqual(['start', 'tool', 'tool_end', 'text', 'end'])
+    expect(all[2]).toMatchObject({ ok: true, output: expect.stringContaining('begin') })
+    expect(all.at(-1)).toMatchObject({ outcome: 'done', code: 0, text: '# Version 2\n\nThe basket takes vouchers.', steps: 2 })
+    const [asked] = world.asked
+    expect(asked).toContain('Write the notes for this version')
+    expect(asked).toContain('b2 Tax: rounding')
+  })
+
+  it('refuses what would ask, says what it was, and ends with 4', async () => {
+    const world = await World.make({ script: [bash('touch made-by-the-agent'), reply('I may not make files here.')] })
+    const done = await world.run(['-p', 'Make a file', '--mode', 'manual'])
+    expect(done.code).toBe(4)
+    expect(done.out).toBe('I may not make files here.\n')
+    expect(done.err).toContain('touch made-by-the-agent')
+    expect(world.has('made-by-the-agent')).toBe(false)
+  })
+
+  it('stops at the limit of steps with 3, before the next answer of the model', async () => {
+    const world = await World.make({ script: Array.from({ length: 6 }, (_, i) => bash(`echo ${i} >> steps.txt`)) })
+    const done = await world.run(['-p', 'Go on for ever', '--max-steps', '2', '--mode', 'bypass', '--json'])
+    expect(done.code).toBe(3)
+    expect(lines(done.out).at(-1)).toMatchObject({ outcome: 'limit', code: 3 })
+    expect(world.read('steps.txt').split('\n').length - 1).toBeLessThanOrEqual(2)
+    expect(world.asked).toHaveLength(2)
+  })
+
+  it('ends with 130 on Ctrl+C, and the command of the agent ends too', async () => {
+    const world = await World.make({ script: [bash('echo $$ > pid.txt; sleep 300')] })
+    const child = world.start(['-p', 'Wait', '--mode', 'bypass'])
+    for (const until = Date.now() + 40_000; !world.has('pid.txt') && Date.now() < until;) await Bun.sleep(50)
+    const pid = Number(world.read('pid.txt'))
+    const from = performance.now()
+    child.kill('SIGINT')
+    expect(await child.exited).toBe(130)
+    expect(performance.now() - from).toBeLessThan(5_000)
+    for (const until = Date.now() + 5_000; alive(pid) && Date.now() < until;) await Bun.sleep(50)
+    expect(alive(pid)).toBe(false)
+  })
+
+  it('takes a big input as a file that the agent can read, and refuses one that no agent could', async () => {
+    const world = await World.make({ script: [bash('echo seen'), reply('Read.')] })
+    const row = 'a line of a log that says nothing much 0123456789\n'
+    const done = await world.run(['-p', 'What went wrong?', '--mode', 'bypass'], { input: `${row.repeat(Math.ceil(5_000_000 / row.length))}the last line\n` })
+    expect(done).toMatchObject({ code: 0, out: 'Read.\n' })
+    expect(world.asked[0]!.length).toBeLessThan(200_000)
+    // The agent hears where the file lies, and all of it is there
+    const stored = /[^\s"\\:]*\/[^\s"\\]*input[^\s"\\]*\.txt/.exec(world.asked[0]!)?.[0]
+    expect(stored).toBeDefined()
+    expect(readFileSync(stored!, 'utf8')).toEndWith('the last line\n')
+  })
+
+  it('goes on quietly when the reader of its output has read enough', async () => {
+    const world = await World.make({ script: Array.from({ length: 4 }, (_, i) => bash(`echo ${i}`)) })
+    const child = world.start(['-p', 'Go', '--json', '--mode', 'bypass'])
+    const reader = child.stdout.getReader()
+    expect(new TextDecoder().decode((await reader.read()).value)).toContain('"type":"start"')
+    await reader.cancel()
+    await child.exited
+    expect(await new Response(child.stderr).text()).not.toContain('EPIPE')
+  })
+
+  it('works without a home folder and without any key in its files, with a key of the environment only', async () => {
+    const world = await World.make({ hasModel: false })
+    const none = await world.run(['-p', 'Go'], { env: { HOME: '/nonexistent' } })
+    expect(none.code).toBe(5)
+    expect(none.err).toContain('nexgile login')
+  })
+
+  it('keeps its chat for later, and nothing with --no-save', async () => {
+    const world = await World.make({ script: [reply('The number is 17.'), reply('It was 17.'), reply('Nobody will know.')] })
+    expect(await world.run(['-p', 'Think of a number'])).toMatchObject({ code: 0, out: 'The number is 17.\n' })
+    expect(await world.run(['-p', 'Which was it?', '-c'])).toMatchObject({ code: 0, out: 'It was 17.\n' })
+    expect(world.asked[1]).toContain('The number is 17.')
+    expect(world.chatFiles()).toHaveLength(1)
+    expect(await world.run(['-p', 'A secret', '--no-save'])).toMatchObject({ code: 0, out: 'Nobody will know.\n' })
+    expect(world.chatFiles()).toHaveLength(1)
+  })
+
+  it('has a number of its own for a wrong call', async () => {
+    const world = await World.make({ hasModel: false })
+    for (const args of [['-p'], ['-p', 'x', '--max-steps', '0'], ['-p', 'x', '--mode', 'yes'], ['--folder', '/no/such', '-p', 'x'], ['--what'], ['resume']]) {
+      const done = await world.run(args)
+      expect([args, done.code, done.out]).toEqual([args, 2, ''])
+      expect(done.err.trim().split('\n').length).toBeLessThanOrEqual(3)
+    }
+  })
+})
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}

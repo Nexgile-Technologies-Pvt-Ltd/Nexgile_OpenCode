@@ -361,6 +361,24 @@
         "fflate": "0.8.2",
       },
     },
+    "apps/terminal": {
+      "name": "@nexgile/terminal",
+      "version": "0.15.11",
+      "dependencies": {
+        "@nexgile/app-ui": "workspace:*",
+        "@nexgile/core": "workspace:*",
+        "@nexgile/protocol": "workspace:*",
+        "@nexgile/server-core": "workspace:*",
+        "@nexgile/shared": "workspace:*",
+        "@nexgile/ui": "workspace:*",
+        "diff": "8.0.4",
+        "i18next": "^27.2.17",
+        "marked": "^17.0.6",
+      },
+      "devDependencies": {
+        "@xterm/headless": "6.0.0",
+      },
+    },
     "apps/web": {
       "name": "@nexgile/web",
       "version": "0.0.0",
@@ -1665,6 +1683,8 @@
     "@nexgile/spec-editor": ["@nexgile/spec-editor@workspace:packages/spec-editor"],
 
     "@nexgile/spec-model": ["@nexgile/spec-model@workspace:packages/spec-model"],
+
+    "@nexgile/terminal": ["@nexgile/terminal@workspace:apps/terminal"],
 
     "@nexgile/text-recognition": ["@nexgile/text-recognition@workspace:packages/text-recognition"],
 

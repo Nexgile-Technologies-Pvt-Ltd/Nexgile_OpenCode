@@ -8,6 +8,7 @@ import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/c
 import { ensureDefaultPermissions } from '@nexgile/shared/agent/permissions-config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getBundledAssetsDir, setBundledAssetsRoot } from '@nexgile/shared/utils'
+import { hasEnded } from '../sessions/session-manager/process-mark'
 import { WsRpcServer, type WsRpcServerOptions, type WsRpcTlsOptions } from '../transport/server'
 import type { EventSink, Principal, RequestContext, RequestInstrument, RpcServer } from '../transport/types'
 import { createHeadlessPlatform } from '../runtime/platform-headless'
@@ -149,7 +150,7 @@ type LockPayload = LockIdentity
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
-    return true
+    return !hasEnded(pid)
   } catch {
     return false
   }
