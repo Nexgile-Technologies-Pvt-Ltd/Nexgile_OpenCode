@@ -160,7 +160,7 @@ export class ThreadMachines {
       cpus: size.cpus,
       memoryMiB: size.memoryMiB,
       diskGiB: threadDiskGiB(r.resourceClass, r.parentClass),
-      line: place && look ? { id: place.id, place: place.place, waiting: look.waiting.length, aboutSeconds: place.aboutSeconds, running: look.machines.length, max: look.max } : null,
+      line: place && look ? { id: place.id, place: place.place, waiting: place.waiting, aboutSeconds: place.aboutSeconds, running: look.machines.length, max: look.max } : null,
       readySeconds: r.readyAt && r.beganAt ? Math.max(0, Math.round((r.readyAt.getTime() - r.beganAt.getTime()) / 1_000)) : null,
       ranSeconds: seconds,
       costMicroUsd: costMicroUsd(r.ran, this.o.runners.config.hourPrices),
@@ -222,6 +222,8 @@ export class ThreadMachines {
     if (!parent.volumeRef && parent.desiredState !== 'running') {
       throw new ApiError('conflict', 'This workspace was never started, so there is nothing yet that a thread could begin with.', { details: { reason: 'workspace_not_started' } })
     }
+    // MCH-10: no copy of a disk with repositories that run only on machines of the organisation
+    await this.o.runners.machines?.mayLieInCloud(tx, parent)
     await lockThreadMachines(tx, parent.id)
     const at = this.at()
     const there = await machineOfThread(tx, parent.id, input.threadId)

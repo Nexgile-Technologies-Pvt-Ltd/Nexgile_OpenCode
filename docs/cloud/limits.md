@@ -169,6 +169,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `legal.subprocessors.subscribe` (POST /api/v1/legal/subprocessors/subscribe) | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.subprocessors.subscribe` (POST /api/v1/legal/subprocessors/subscribe) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.subprocessors.unsubscribe` (POST /api/v1/legal/subprocessors/unsubscribe) | IP address | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
+| `machines.empty` (POST /api/v1/orgs/:orgId/machines/:machineId/empty) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.get` (GET /api/v1/orgs/:orgId/machines/:machineId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.keys.create` (POST /api/v1/orgs/:orgId/machines/keys) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.keys.withdraw` (DELETE /api/v1/orgs/:orgId/machines/keys/:keyId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
@@ -178,6 +179,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `machines.pair` (POST /api/v1/machines/pair) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.people.add` (PUT /api/v1/orgs/:orgId/machines/:machineId/people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.people.remove` (DELETE /api/v1/orgs/:orgId/machines/:machineId/people/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.pools.create` (POST /api/v1/orgs/:orgId/machine-pools) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.pools.remove` (DELETE /api/v1/orgs/:orgId/machine-pools/:poolId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
+| `machines.pools.update` (PUT /api/v1/orgs/:orgId/machine-pools/:poolId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.program` (GET /api/v1/machines/programs/:name) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.release` (GET /api/v1/machines/release) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |
 | `machines.remove` (DELETE /api/v1/orgs/:orgId/machines/:machineId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | MCH-9 |

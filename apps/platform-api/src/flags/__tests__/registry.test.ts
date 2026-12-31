@@ -1011,12 +1011,16 @@ describe('the registry', () => {
       'handover.requests.answer',
       'handover.requests.list',
       // MCH-9: the machines of the organisation
+      'machines.empty',
       'machines.get',
       'machines.keys.create',
       'machines.keys.withdraw',
       'machines.list',
       'machines.people.add',
       'machines.people.remove',
+      'machines.pools.create',
+      'machines.pools.remove',
+      'machines.pools.update',
       'machines.remove',
       'machines.update',
       // MCH-12: the systems in the company's network; a relay may tell what it offers whatever the switch says

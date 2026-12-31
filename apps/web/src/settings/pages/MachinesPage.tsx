@@ -5,13 +5,14 @@
  * - **Pair a machine** makes a key and shows the commands with it (`PairMachine.tsx`); the card says by itself when the machine is there.
  * - The table: each machine with how it is, what lies on it, how busy it is, and Pause, Go on or Remove.
  * - Below it the machine that was chosen (`?machine=`), with everything else (`MachineDetails.tsx`).
+ * - The pools with their rules (MCH-10, `PoolsCard.tsx`), beside the commands while a machine is paired. A change that keeps workspaces from starting names them first.
  *
  * The page reads again every three seconds while a machine is on its way in, and every twenty seconds otherwise.
  */
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Server } from 'lucide-react'
-import type { Machine } from '@nexgile/platform-client'
+import type { Machine, MachinePool } from '@nexgile/platform-client'
 import { slideThere } from '@nexgile/ui/reduced-motion'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -31,13 +32,16 @@ import { SettingsTable, type SettingsColumn as Column } from '../components/Sett
 import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import type { SettingsProblem } from '../settings-errors'
-import { MachineDetails, RemoveMachineDialog } from './MachineDetails'
+import { useAffected } from './AffectedWorkspaces'
+import { EmptyMachineDialog, MachineDetails, RemoveMachineDialog } from './MachineDetails'
 import { LoadBar } from './MachineLoad'
 import {
   ACTIVE_REFRESH_MS, cardText, chosenOf, IDLE_REFRESH_MS, isOnItsWay, LOAD_KEYS, loadOf, machineProblem, matchesMachine, minutesLeft, pairedWith, SEARCH_FROM, SHOW_MACHINE,
   stateOf, SYSTEM_KEYS, waitingKeys, type Tone,
 } from './machines-model'
 import { PairMachine, type MadeKey } from './PairMachine'
+import { PoolDialog } from './PoolDialog'
+import { PoolsCard } from './PoolsCard'
 
 const TONES: Record<Tone, string> = {
   good: 'bg-success-tint text-success',
@@ -76,9 +80,13 @@ export default function MachinesPage() {
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
   const [removing, setRemoving] = useState<Machine | null>(null)
   const [withdrawing, setWithdrawing] = useState<string | null>(null)
+  const [emptying, setEmptying] = useState<Machine | null>(null)
+  const [pooling, setPooling] = useState<{ pool: MachinePool | null } | null>(null)
+  const affected = useAffected()
   const list = useLoaded(`machines:${org.orgId}`, () => platform.call('machines.list', { params: { orgId: org.orgId } }))
   const answer = list.state.status === 'ready' ? list.state.data : null
   const items = answer?.items ?? []
+  const poolNames = useMemo(() => new Map(answer?.pools.map((p) => [p.id, p.name])), [answer])
   usePeriodicRefresh(list.refresh, made !== null || items.some(isOnItsWay) ? ACTIVE_REFRESH_MS : IDLE_REFRESH_MS)
   const chosen = chosenOf(items, picked === undefined ? address : picked)
   const now = serverNow()
@@ -96,9 +104,10 @@ export default function MachinesPage() {
     if (answer) list.set({ ...answer, items: items.map((m) => (m.id === machine.id ? machine : m)) })
     list.refresh()
   }
-  const change = async (machine: Machine, body: { name?: string; paused?: boolean; trustedOnly?: boolean }) => {
+  const change = async (machine: Machine, body: { name?: string; paused?: boolean; trustedOnly?: boolean; poolId?: string | null }) => {
     try {
-      put((await platform.call('machines.update', { params: { orgId: org.orgId, machineId: machine.id }, body })).machine)
+      const changed = await affected.attempt((accepted) => platform.call('machines.update', { params: { orgId: org.orgId, machineId: machine.id }, body: { ...body, ...accepted } }))
+      if (changed) put(changed.machine)
     } catch (error) {
       // somebody else changed or removed it meanwhile
       list.refresh()
@@ -152,6 +161,7 @@ export default function MachinesPage() {
               />
               {card && <span className="text-caption text-tertiary">{card}</span>}
             </span>
+            {m.poolId && poolNames.has(m.poolId) && <span className="text-caption text-secondary wrap-anywhere" data-machine-in-pool={m.poolId}>{t('web.settings.machines.pools.inPool', { name: poolNames.get(m.poolId) })}</span>}
             {m.trustedOnly && !org.personal && <span className="text-caption text-info">{t('web.settings.machines.trustedOnly')}</span>}
           </span>
         )
@@ -188,6 +198,8 @@ export default function MachinesPage() {
     },
   ]
   const snapshot: PagedListSnapshot<Machine> = { status: 'ready', items, hasMore: false, loadingMore: false, error: null, page: null }
+  // a pool is for machines: without one there is nothing to put into it
+  const hasPools = items.length > 0 || (answer?.pools.length ?? 0) > 0
   const keys = answer ? waitingKeys(answer, made?.info.id ?? null) : []
 
   return (
@@ -203,17 +215,22 @@ export default function MachinesPage() {
       </div>
       {notice && <Notice tone="info">{notice}</Notice>}
       <ProblemNotice problem={problem} />
-      {made && answer && (
-        <PairMachine
-          key={made.info.id}
-          made={made}
-          origin={window.location.origin}
-          machine={pairedWith(answer, made.info.id)}
-          newestVersion={answer.newestVersion}
-          busy={isMaking}
-          onAgain={() => void makeKey(made.again)}
-          onClose={() => { setMade(null); list.refresh() }}
-        />
+      {answer && (made || hasPools) && (
+        <div className={`grid min-w-0 grid-cols-1 items-start gap-6 ${made && hasPools ? 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}`}>
+          {made && (
+            <PairMachine
+              key={made.info.id}
+              made={made}
+              origin={window.location.origin}
+              machine={pairedWith(answer, made.info.id)}
+              newestVersion={answer.newestVersion}
+              busy={isMaking}
+              onAgain={() => void makeKey(made.again)}
+              onClose={() => { setMade(null); list.refresh() }}
+            />
+          )}
+          {hasPools && <PoolsCard pools={answer.pools} onNew={() => { start(); setPooling({ pool: null }) }} onOpen={(pool) => { start(); setPooling({ pool }) }} />}
+        </div>
       )}
       <SettingsCard id="settings-machines" title={<>{t('web.settings.machines.list')}{answer && <ListCount count={items.length} />}</>} icon={Server}>
         {list.state.status === 'loading' && <SettingsTableSkeleton />}
@@ -229,7 +246,7 @@ export default function MachinesPage() {
             emptyText={<ListEmpty icon={Server} title={t('web.settings.machines.empty')}>{t('web.settings.machines.emptyHelp')}</ListEmpty>}
             onLoadMore={() => {}}
             onRetry={list.reload}
-            {...(items.length >= SEARCH_FROM ? { filter: { label: t('web.settings.machines.search'), match: matchesMachine } } : {})}
+            {...(items.length >= SEARCH_FROM ? { filter: { label: t('web.settings.machines.search'), match: (m: Machine, text: string) => matchesMachine(m, text, poolNames.get(m.poolId ?? '')) } } : {})}
             className={TABLE_LAYOUT}
           />
         )}
@@ -257,9 +274,11 @@ export default function MachinesPage() {
         <MachineDetails
           key={chosen.id}
           machine={chosen}
+          pools={answer.pools}
           newestVersion={answer.newestVersion}
           onChange={(body) => change(chosen, body)}
           onPairAgain={() => { void makeKey({ id: chosen.id, name: chosen.name }).then(() => window.scrollTo({ top: 0, behavior: slideThere() })) }}
+          onEmpty={() => { start(); setEmptying(chosen) }}
           onRemove={() => { start(); setRemoving(chosen) }}
           onClose={() => choose(null)}
         />
@@ -277,6 +296,36 @@ export default function MachinesPage() {
           }}
         />
       )}
+      {emptying && (
+        <EmptyMachineDialog
+          machine={emptying}
+          onClose={() => setEmptying(null)}
+          onEmptied={(machine) => {
+            setNotice(t('web.settings.machines.empty.done', { name: machine.name }))
+            put(machine)
+            setEmptying(null)
+          }}
+        />
+      )}
+      {pooling && (
+        <PoolDialog
+          key={pooling.pool?.id ?? ''}
+          pool={pooling.pool}
+          onClose={() => setPooling(null)}
+          onChanged={list.refresh}
+          onSaved={(pool) => {
+            setNotice(t(pool.machines === 0 ? 'web.settings.machines.pools.savedNoMachine' : 'web.settings.machines.pools.saved', { name: pool.name }))
+            setPooling(null)
+            list.refresh()
+          }}
+          onRemoved={(pool) => {
+            setNotice(t('web.settings.machines.pools.removed', { name: pool.name }))
+            setPooling(null)
+            list.refresh()
+          }}
+        />
+      )}
+      {affected.dialog}
       {withdrawing && (
         <ConfirmDialog
           name="withdraw-machine-key"

@@ -4,14 +4,15 @@
  */
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
 import { NETWORK_LIMITS, type NetworkSystem, type OpenFor, type Repository, type Workspace } from '@nexgile/platform-client'
-import { formatList, formatNumber } from '../../format'
+import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { repositoryChoices } from '../../shell/repository-choices'
 import { ChoiceCards } from '../components/ChoiceCards'
 import { LoadFailed } from '../components/LoadFailed'
+import { PickedChips, PickRows } from '../components/PickRows'
+import { toggled, type Named } from '../components/picked'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { ListSearch } from '../components/SettingsList'
@@ -19,11 +20,9 @@ import { useLoaded } from '../components/use-loaded'
 import { useSettled } from '../components/use-settled'
 import { formatDate } from '../format'
 import type { SettingsProblem } from '../settings-errors'
-import { accessProblem, bodyOf, choiceOf, databaseNames, found, isSame, isUnfinished, isWeb, otherNames, problemKey, toggled, type Choice, type Named } from './private-network-model'
+import { accessProblem, bodyOf, choiceOf, databaseNames, found, isSame, isUnfinished, isWeb, otherNames, problemKey, type Choice } from './private-network-model'
 
 const WORKSPACE_PAGES_MAX = 10
-/** So many of each are listed at once; the search finds the others. */
-const LISTED = 100
 
 async function allWorkspaces(orgId: string): Promise<Workspace[]> {
   const all: Workspace[] = []
@@ -35,24 +34,6 @@ async function allWorkspaces(orgId: string): Promise<Workspace[]> {
     cursor = answer.nextCursor
   }
   return all.sort((a, b) => a.name.localeCompare(b.name))
-}
-
-function Rows({ title, items, chosen, disabled, onToggle, name }: { title: string; items: readonly Named[]; chosen: readonly Named[]; disabled: boolean; onToggle(one: Named): void; name: string }) {
-  const { t } = useTranslation()
-  const id = useId()
-  if (items.length === 0) return null
-  return (
-    <fieldset aria-labelledby={id} className="flex min-w-0 flex-col" data-system-rows={name}>
-      <span id={id} className="px-3 pb-1 pt-2 text-caption font-medium text-secondary">{title}</span>
-      {items.slice(0, LISTED).map((one) => (
-        <label key={one.id} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2.5 px-3 py-1 text-label-sm hover:bg-fill-hover has-[:focus-visible]:bg-fill-hover">
-          <input type="checkbox" className="size-4 shrink-0 accent-accent-solid" checked={chosen.some((other) => other.id === one.id)} disabled={disabled} onChange={() => onToggle(one)} data-system-pick={one.id} />
-          <bdi className="min-w-0 wrap-anywhere">{one.name}</bdi>
-        </label>
-      ))}
-      {items.length > LISTED && <span className="px-3 py-1 text-label-sm text-secondary">{t('web.settings.systems.pick.more', { number: formatNumber(items.length - LISTED) })}</span>}
-    </fieldset>
-  )
 }
 
 /** The chosen ones, each with a button that takes it out, above a list of all with a search. */
@@ -75,22 +56,11 @@ function Picker({ orgId, choice, disabled, onChange }: { orgId: string; choice: 
   const toggle = (kind: 'workspaces' | 'repositories') => ({ id, name }: Named) => onChange({ ...choice, [kind]: toggled(choice[kind], { id, name }) })
   return (
     <div className="flex min-w-0 flex-col gap-3" data-system-picker="">
-      {chosen.length > 0 && (
-        <ul aria-label={t('web.settings.systems.pick.chosen')} className="flex min-w-0 flex-wrap gap-2">
-          {chosen.map((one) => (
-            <li key={one.id} className="flex min-w-0 items-center gap-1 rounded-md border border-border bg-sunken ps-2.5 text-label-sm">
-              <bdi className="min-w-0 wrap-anywhere">{one.name}</bdi>
-              <button type="button" disabled={disabled} className="grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:text-foreground" aria-label={t('web.settings.systems.pick.remove', { name: one.name })} onClick={() => toggle(one.kind)(one)} data-system-unpick={one.id}>
-                <X aria-hidden="true" className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PickedChips items={chosen} disabled={disabled} onTakeOut={(one) => toggle(one.kind)(one)} />
       <ListSearch label={t('web.settings.systems.pick.search')} value={text} onChange={setText} />
       <div className="flex max-h-64 min-w-0 flex-col overflow-y-auto rounded-md border border-border py-1" role="group" aria-label={t('web.settings.systems.pick.list')}>
-        <Rows name="workspaces" title={t('web.settings.systems.pick.workspaces')} items={listed} chosen={choice.workspaces} disabled={disabled} onToggle={toggle('workspaces')} />
-        <Rows name="repositories" title={t('web.settings.systems.pick.repositories')} items={asked} chosen={choice.repositories} disabled={disabled} onToggle={toggle('repositories')} />
+        <PickRows name="workspaces" title={t('web.settings.systems.pick.workspaces')} items={listed} chosen={choice.workspaces} disabled={disabled} onToggle={toggle('workspaces')} />
+        <PickRows name="repositories" title={t('web.settings.systems.pick.repositories')} items={asked} chosen={choice.repositories} disabled={disabled} onToggle={toggle('repositories')} />
         {isLoading && <span role="status" className="px-3 py-2 text-label-sm text-secondary">{t('web.shell.loading')}</span>}
         {!isLoading && !failed && listed.length + asked.length === 0 && <span role="status" className="px-3 py-2 text-label-sm text-secondary">{t(text.trim() ? 'web.settings.table.noMatch' : 'web.settings.systems.pick.none')}</span>}
       </div>

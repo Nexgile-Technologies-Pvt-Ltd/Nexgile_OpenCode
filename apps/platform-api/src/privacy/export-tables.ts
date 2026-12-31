@@ -287,9 +287,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // MCH-9: the machines that the organisation connected, the removed ones too: its workspaces say on which one they are
   own_machines: {
-    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
+    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'emptied_at', 'pool_id', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_own_machines')<Row>`
-      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, removed_at, removed_by, last_seen_at, created_at
+      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, emptied_at, pool_id, removed_at, removed_by, last_seen_at, created_at
       from own_machines where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },
@@ -300,6 +300,30 @@ export const TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId}
         and (${afterId(after, 'machine_id')}::uuid is null or (machine_id, user_id) > (${afterId(after, 'machine_id')}::uuid, ${afterId(after, 'user_id')}::uuid))
       order by machine_id, user_id limit ${limit}`,
+  },
+  // MCH-10: their pools with their rules, the removed ones too
+  own_machine_pools: {
+    columns: ['id', 'org_id', 'name', 'used_by', 'only_here', 'when_full', 'made_by', 'created_at', 'updated_at', 'removed_at', 'removed_by'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_own_machine_pools')<Row>`
+      select id, org_id, name, used_by, only_here, when_full, made_by, created_at, updated_at, removed_at, removed_by
+      from own_machine_pools where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  own_machine_pool_repositories: {
+    columns: ['org_id', 'pool_id', 'repository_id', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_own_machine_pool_repositories')<Row>`
+      select org_id, pool_id, repository_id, created_at from own_machine_pool_repositories
+      where org_id = ${tx.orgId}
+        and (${afterId(after, 'pool_id')}::uuid is null or (pool_id, repository_id) > (${afterId(after, 'pool_id')}::uuid, ${afterId(after, 'repository_id')}::uuid))
+      order by pool_id, repository_id limit ${limit}`,
+  },
+  own_machine_pool_people: {
+    columns: ['org_id', 'pool_id', 'user_id', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_own_machine_pool_people')<Row>`
+      select org_id, pool_id, user_id, created_at from own_machine_pool_people
+      where org_id = ${tx.orgId}
+        and (${afterId(after, 'pool_id')}::uuid is null or (pool_id, user_id) > (${afterId(after, 'pool_id')}::uuid, ${afterId(after, 'user_id')}::uuid))
+      order by pool_id, user_id limit ${limit}`,
   },
   // MCH-12: the systems in the company's network, for whom each one is open, and who used which one how much
   relay_systems: {
@@ -624,7 +648,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // invitations.json
     invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at', 'start_kind', 'start_id'],
     // workspaces/<id>/workspace.json
-    workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at', 'own_machine_id'],
+    workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at', 'own_machine_id', 'own_machine_pool_id'],
     workspace_access: ['workspace_id', 'org_id', 'user_id', 'role', 'added_by', 'created_at'],
     workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
     // audit-log.jsonl (PLT-10's export of the sealed rows)

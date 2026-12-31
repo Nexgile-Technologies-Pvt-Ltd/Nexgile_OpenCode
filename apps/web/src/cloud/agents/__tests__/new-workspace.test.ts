@@ -242,11 +242,13 @@ describe('creating', () => {
     expect(requests[0]!.headers['idempotency-key']).toBe('key-1')
   })
 
-  test('where it runs is sent only where there was a choice (MCH-9)', async () => {
-    const { f, requests } = form([{ status: 201, body: { workspace: created } }, { status: 201, body: { workspace: created } }])
-    await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' })
-    await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small', runsOn: 'own_machines' })
-    expect(requests.map(r => (r.body as { runsOn?: string }).runsOn)).toEqual([undefined, 'own_machines'])
+  test('where it runs is sent only where there was a choice (MCH-9, MCH-10)', async () => {
+    const { f, requests } = form(Array.from({ length: 3 }, () => ({ status: 201, body: { workspace: created } })))
+    const values = { name: 'w', repositories: chosen, timeZone: 'UTC', size: 'small' as const }
+    await f.submit(values)
+    await f.submit({ ...values, place: { runsOn: 'own_machines' } })
+    await f.submit({ ...values, place: { poolId: IDS.acme } })
+    expect(requests.map(r => r.body as object).map(body => ['runsOn' in body && body.runsOn, 'poolId' in body && body.poolId])).toEqual([[false, false], ['own_machines', false], [false, IDS.acme]])
   })
 
   test('a workspace that was given another zone than the one the page starts with is not asked about its clock', async () => {

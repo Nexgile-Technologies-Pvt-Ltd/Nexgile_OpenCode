@@ -605,6 +605,15 @@ async function aMachine(ctx: TwoOrgContext): Promise<{ id: string; name: string;
   return { id, name, keyId }
 }
 
+/** A pool of A's machines (MCH-10) that has the workspaces of one repository for itself. */
+async function aPool(ctx: TwoOrgContext): Promise<{ id: string; name: string; repositoryId: string }> {
+  const repo = await aInstallation(ctx)
+  const p = { id: Bun.randomUUIDv7(), name: `secret-pool-${n}`, repositoryId: repo.repoId }
+  await ctx.world.t.admin`insert into own_machine_pools (id, org_id, name, used_by, only_here, made_by) values (${p.id}, ${ctx.orgA.id}, ${p.name}, 'listed', true, ${ctx.members.A.admin.userId})`
+  await ctx.world.t.admin`insert into own_machine_pool_repositories (org_id, pool_id, repository_id) values (${ctx.orgA.id}, ${p.id}, ${p.repositoryId})`
+  return p
+}
+
 /** SHW-1: an address of an app that runs in a workspace of A, whose chat has a secret name. */
 async function aPreview(ctx: TwoOrgContext): Promise<{ workspaceId: string; previewId: string; name: string; ids: string[] }> {
   const ws = await aWorkspace(ctx)
@@ -6292,6 +6301,33 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), machineId: m.id }, body }, ids: [m.id, m.name], mixed: { params: { orgId: B(ctx), machineId: m.id }, body } }
     },
   },
+  'machines.empty': {
+    setup: async (ctx) => {
+      const m = await aMachine(ctx)
+      return { input: { params: { orgId: A(ctx), machineId: m.id } }, ids: [m.id, m.name], mixed: { params: { orgId: B(ctx), machineId: m.id } } }
+    },
+  },
+  // MCH-10: the pools of these machines
+  'machines.pools.create': {
+    setup: async (ctx) => {
+      const p = await aPool(ctx)
+      const body = { name: `Another secret pool ${n}`, usedBy: 'listed', repositoryIds: [p.repositoryId] }
+      return { input: { params: { orgId: A(ctx) }, body }, ids: [p.id, p.name, p.repositoryId], mixed: { params: { orgId: B(ctx) }, body } }
+    },
+  },
+  'machines.pools.update': {
+    setup: async (ctx) => {
+      const p = await aPool(ctx)
+      const body = { name: `Renamed secret pool ${n}`, usedBy: 'all', version: 1 }
+      return { input: { params: { orgId: A(ctx), poolId: p.id }, body }, ids: [p.id, p.name], mixed: { params: { orgId: B(ctx), poolId: p.id }, body } }
+    },
+  },
+  'machines.pools.remove': {
+    setup: async (ctx) => {
+      const p = await aPool(ctx)
+      return { input: { params: { orgId: A(ctx), poolId: p.id }, body: {} }, ids: [p.id, p.name], mixed: { params: { orgId: B(ctx), poolId: p.id }, body: {} } }
+    },
+  },
   'machines.people.add': {
     setup: async (ctx) => {
       const m = await aMachine(ctx)
@@ -6310,7 +6346,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'workspaces.places': {
     setup: async (ctx) => {
       const m = await aMachine(ctx)
-      return { input: { params: { orgId: A(ctx) } }, ids: [m.id, m.name] }
+      const p = await aPool(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { repositoryIds: p.repositoryId } }, ids: [m.id, m.name, p.id, p.name] }
     },
   },
   'machines.pair': {

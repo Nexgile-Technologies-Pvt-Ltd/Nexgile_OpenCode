@@ -1270,7 +1270,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       } catch (err) {
         return void (await unavailable(`workspace:${detailOf(err)}`, err))
       }
-    } else if (!workspaceId) {
+    } else if (!workspaceId || !(workspaceId = await followProjectRepositories(deps.runners, env.logger, turn.orgId, workspaceId, p, { chat_id: turn.chatId, message_id: turn.messageId }))) {
       if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
       try {
         const ws = await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds })
@@ -1283,8 +1283,6 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       } catch (err) {
         return void (await unavailable(`workspace:${detailOf(err)}`, err))
       }
-    } else {
-      await followProjectRepositories(deps.runners, env.logger, turn.orgId, workspaceId, p, { chat_id: turn.chatId, message_id: turn.messageId })
     }
     // BRN-4: the answer names its runner (a stop, a steer and the web tools reach it) and what it did not read (its note)
     const ranOn = workspaceId

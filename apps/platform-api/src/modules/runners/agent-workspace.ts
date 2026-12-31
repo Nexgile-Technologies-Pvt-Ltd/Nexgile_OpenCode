@@ -42,7 +42,9 @@ import { checkCapacity } from './capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
 import type { StopReason } from './index.ts'
 import type { Line } from './line/line.ts'
+import type { MachineRunners } from './machines.ts'
 import type { RunnerProvider } from './provider.ts'
+import { OWN_MACHINES_PROVIDER } from './providers/own-machines.ts'
 import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockRepositoryRows, lockWorkspace, orgSuspended, repositoriesOf, setDesiredState, type WorkspaceRow } from './store.ts'
 import { createWorkspaceDeletionRequest, type DeletionSource } from '../../privacy/requests.ts'
 
@@ -100,6 +102,8 @@ export interface AgentWorkspaceDeps {
   kick(orgId: string, workspaceId: string): Promise<void>
   /** TIM-4: while others wait for a workspace, a new one is made without a machine, and its first work asks for one. */
   line: Pick<Line, 'isOn' | 'hasRoom'>
+  /** MCH-10: the workspaces that a rule keeps out of our cloud. */
+  machines: MachineRunners | null
   /** `capacity_rejected_total` (OPS-13). */
   capacityRejected?: Pick<Counter, 'inc'>
 }
@@ -153,7 +157,7 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
         idleStopMinutes: v.idleStopMinutes ?? IDLE_STOP_MINUTES_DEFAULT,
         timeZone: v.timeZone ?? 'UTC',
         repositoryIds,
-      }, allIds.length)
+      }, allIds)
       for (const [i, repositoryId] of readingIds.entries()) await insertRepository(tx, id, repositoryId, readingPosition(repositoryIds.length + i), true)
       if (accessKey) await tx.named('runners.agent_workspace_access_key')`update workspaces set spec_access_key = ${accessKey} where id = ${id}`
       return { ws: (await getWorkspace(tx, id)) as WorkspaceRow, created: true }
@@ -166,17 +170,19 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
 
 type NewAgentWorkspace = { kind: Exclude<WorkspaceKind, 'interactive'> } & Pick<Parameters<typeof insertWorkspace>[1], 'name' | 'ownerUserId' | 'specProjectId' | 'resourceClass' | 'idleStopMinutes' | 'timeZone' | 'repositoryIds'>
 
-/** The row of a new agent workspace, which starts at once when there is room. The caller holds the organisation's limit lock. */
-export async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: number): Promise<string> {
+/** The row of a new agent workspace, which starts at once when there is room. `repositories`: all that it will hold. The caller holds the organisation's limit lock. */
+export async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvider, tx: OrgTx, ws: NewAgentWorkspace, repositories: readonly string[]): Promise<string> {
   // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
   if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-  const starts = !deps.line.isOn(tx.orgId) || (await deps.line.hasRoom(tx))
+  // MCH-10: the pool to which a rule sends the repositories. There it is made without a machine, and its first work asks for one.
+  const poolId = (await deps.machines?.poolForAgent(tx, repositories)) ?? null
+  const starts = poolId === null && (!deps.line.isOn(tx.orgId) || (await deps.line.hasRoom(tx)))
   await deps.quota.beforeCreate(tx, ws.resourceClass, starts)
   // A new workspace starts at once: the environment's cap too (OPS-13).
   if (starts) await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
   const id = Bun.randomUUIDv7()
   const at = new Date(deps.now())
-  await insertWorkspace(tx, { ...ws, id, provider: provider.name, ownerAccess: false, desiredReason: 'created', at, initiallyStopped: !starts })
+  await insertWorkspace(tx, { ...ws, id, provider: poolId ? OWN_MACHINES_PROVIDER : provider.name, ownMachinePoolId: poolId, ownerAccess: false, desiredReason: 'created', at, initiallyStopped: !starts })
   await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', 'created', AGENT_WORKSPACE_ACTOR, at)
   await deps.auditSink.record(
     {
@@ -185,7 +191,7 @@ export async function insertNew(deps: AgentWorkspaceDeps, provider: RunnerProvid
       actor: AGENT_WORKSPACE_ACTOR,
       target: { type: 'workspace', id },
       outcome: 'success',
-      details: { kind: ws.kind, resource_class: ws.resourceClass, repositories, idle_stop_minutes: ws.idleStopMinutes },
+      details: { kind: ws.kind, resource_class: ws.resourceClass, repositories: repositories.length, idle_stop_minutes: ws.idleStopMinutes, ...(poolId ? { pool_id: poolId } : {}) },
     },
     tx,
   )
@@ -222,7 +228,7 @@ export async function createStudioWorkspace(deps: AgentWorkspaceDeps, orgId: str
       if (existing) return { ws: (await getWorkspace(tx, existing.id)) as WorkspaceRow, created: false, ownerLeft: existing.ownerLeft ? ownerUserId : null }
       const id = await insertNew(deps, provider, tx, {
         name: STUDIO_WORKSPACE_NAME, ownerUserId, kind: 'studio_agent', specProjectId: null, resourceClass: 'small', idleStopMinutes: IDLE_STOP_MINUTES_DEFAULT, timeZone: 'UTC', repositoryIds: [],
-      }, 0)
+      }, [])
       return { ws: (await getWorkspace(tx, id)) as WorkspaceRow, created: true, ownerLeft: null }
     },
     { name: 'runners.studio_workspace_create' },
@@ -288,6 +294,8 @@ async function insertRepository(tx: OrgTx, workspaceId: string, repositoryId: st
 export interface AgentWorkspaceRepositoriesChange {
   added: string[]
   removed: string[]
+  /** MCH-10: a rule does not let these repositories be where the workspace lies. It is deleted, and `createAgentWorkspace` makes one in the right place. */
+  isGone?: true
 }
 
 /**
@@ -312,9 +320,11 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
   if (!parsedReading.success) throw new TypeError(`setAgentWorkspaceRepositories: readingIds: ${parsedReading.error.issues[0]?.message ?? 'invalid'}`)
   const main = parsed.data.map((r) => r.toLowerCase())
   const wanted = [...main, ...parsedReading.data.map((r) => r.toLowerCase()).filter((id) => !main.includes(id))]
-  return deps.db.withOrg(
+  const change = await deps.db.withOrg(
     orgId,
-    async (tx) => {
+    async (tx): Promise<AgentWorkspaceRepositoriesChange> => {
+      // Before the workspace, in the order of every start: the rules of the pools change under this lock
+      if (deps.machines) await lockOrgLimits(tx)
       await lockWorkspace(tx, workspaceId)
       const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
       if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
@@ -324,6 +334,11 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
         await tx.named('runners.agent_repositories')<{ repositoryId: string; position: number; reading: boolean }>`
           select repository_id::text as "repositoryId", position, reading from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${ws.id} order by position, repository_id`
       ).map((r) => ({ id: r.repositoryId.toLowerCase(), position: Number(r.position), reading: r.reading }))
+      // MCH-10: a repository that runs only on machines of the organisation never comes into a workspace in our cloud. It holds only checkouts, so another one is made
+      if (deps.machines && !(await deps.machines.mayHold(tx, ws.id, wanted))) {
+        await retire(tx, deps, ws.id, new Date(deps.now()), { reason: 'other_place', source: 'retention', actor: AGENT_WORKSPACE_ACTOR, requestId: null })
+        return { added: [], removed: [], isGone: true }
+      }
       const had = new Set(current.map((r) => r.id))
       const added = wanted.filter((id) => !had.has(id))
       const removed = current.map((r) => r.id).filter((id) => !wanted.includes(id))
@@ -365,6 +380,8 @@ export async function setAgentWorkspaceRepositories(deps: AgentWorkspaceDeps, or
     },
     { name: 'runners.agent_workspace_repositories' },
   )
+  if (change.isGone) await deps.kick(orgId, workspaceId)
+  return change
 }
 
 /** Deletes one, with `workspace.deleted` in the audit log and its deletion request, due at once: it held only checkouts. False when it goes already. */
@@ -373,6 +390,8 @@ export async function retire(tx: OrgTx, deps: Pick<AgentWorkspaceDeps, 'auditSin
   const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
   if (!ws || ws.desiredState === 'deleted' || ws.state === 'deleted') return false
   await setDesiredState(tx, ws.id, 'deleted', how.reason)
+  // The next work of its project makes a new one
+  if (ws.kind === 'specs_agent') await tx.named('runners.agent_workspace_forget')`update spec_projects set agent_workspace_id = null where org_id = ${tx.orgId} and agent_workspace_id = ${ws.id}`
   await deps.auditSink.record(
     { action: 'workspace.deleted', orgId: tx.orgId, actor: how.actor, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { from_state: ws.state, volume_retention_days: 0 }, requestId: how.requestId },
     tx,

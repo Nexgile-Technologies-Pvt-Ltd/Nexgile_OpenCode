@@ -382,6 +382,8 @@ export function agentWorkspaceRepositoriesDiffer(facts: FollowedRepositories): b
  * Give the project's agent workspace the project's connected repositories when they differ (a repository connected
  * or disconnected after the workspace was made). A failure is logged and the job or turn goes on with what the
  * workspace has: a check on a repository it lacks then ends as before (`checkout_failed`).
+ *
+ * Null: the project has no agent workspace any more, and the caller makes one. A repository may not be where the workspace was (MCH-10).
  */
 export async function followProjectRepositories(
   runners: Pick<RunnerServices, 'setAgentWorkspaceRepositories'>,
@@ -390,14 +392,19 @@ export async function followProjectRepositories(
   workspaceId: string,
   facts: FollowedRepositories,
   ids: Record<string, string>,
-): Promise<void> {
-  if (!agentWorkspaceRepositoriesDiffer(facts)) return
+): Promise<string | null> {
+  if (!agentWorkspaceRepositoriesDiffer(facts)) return workspaceId
   try {
     const change = await runners.setAgentWorkspaceRepositories(orgId, workspaceId, facts.repositoryIds, facts.readingIds)
+    if (change.isGone) {
+      logger.info('The project agent workspace makes room for one where its repositories may be', { event: 'specs.agent_workspace.other_place', org_id: orgId, workspace_id: workspaceId, ...ids })
+      return null
+    }
     logger.info('The project agent workspace took the project\'s repositories', { event: 'specs.agent_workspace.repositories_changed', org_id: orgId, workspace_id: workspaceId, added: change.added.length, removed: change.removed.length, ...ids })
   } catch (err) {
     logger.warn('The project agent workspace could not take the project\'s repositories', { event: 'specs.agent_workspace.repositories_failed', org_id: orgId, workspace_id: workspaceId, detail: detailOf(err), ...ids })
   }
+  return workspaceId
 }
 
 async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
@@ -778,7 +785,7 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     } catch (err) {
       return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
     }
-  } else if (!workspaceId) {
+  } else if (!workspaceId || !(workspaceId = await followProjectRepositories(env.runners, env.logger, job.orgId, workspaceId, p, { job_id: job.id }))) {
     if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
     try {
       const ws = await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds })
@@ -791,8 +798,6 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
     } catch (err) {
       return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
     }
-  } else {
-    await followProjectRepositories(env.runners, env.logger, job.orgId, workspaceId, p, { job_id: job.id })
   }
   let place: Place | null
   try {

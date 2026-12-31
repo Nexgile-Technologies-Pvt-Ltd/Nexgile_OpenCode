@@ -421,13 +421,13 @@ export const FLAGS = [
   {
     key: 'cloud.own_machines',
     description:
-      "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. Nothing on the machine is deleted.",
+      "Machines that an organisation connects itself (MCH-9, docs/cloud/own-machines.md): while on for an organisation, its Owners and Admins pair machines in their own network, and a new workspace can run on one of them, with its code and its disk there. MCH-10: the machines can stand in pools with a rule for which repositories and people use them. Off by default: it is turned on for one organisation at a time, after its steps on #2294. Off: 403 feature_disabled for every route of the machines and for a new workspace on one, a program is told so and tries again later, and a workspace that is on such a machine cannot be reached until the switch is on again. A rule that keeps a repository or a person out of our cloud holds all the same: those workspaces do not start. Nothing on the machine is deleted.",
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-30',
     expires: '2027-06-27',
-    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'workspaces.places'] },
+    gates: { routes: ['machines.list', 'machines.keys.create', 'machines.keys.withdraw', 'machines.get', 'machines.update', 'machines.remove', 'machines.people.add', 'machines.people.remove', 'machines.empty', 'machines.pools.create', 'machines.pools.update', 'machines.pools.remove', 'workspaces.places'] },
     enforcedIn:
       'modules/own-machines/service.ts (pairing, a new workspace on a machine), modules/own-machines/doors.ts (the connection of a program, looked at again every 10 seconds), per organisation',
   },

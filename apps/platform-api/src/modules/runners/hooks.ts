@@ -109,6 +109,7 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
     )
     // MCH-9: nor are they trusted with a machine of the organisation any more
     await tx.named('runners.member_machines')`delete from own_machine_people where org_id = ${tx.orgId} and user_id = ${event.userId}`
+    await tx.named('runners.member_machine_pools')`delete from own_machine_pool_people where org_id = ${tx.orgId} and user_id = ${event.userId}`
     const access = await accessOfUser(tx, event.userId)
     for (const row of access) {
       await deleteAccess(tx, row.workspaceId, event.userId)

@@ -5,7 +5,8 @@
 import { describe, expect, test } from 'bun:test'
 import { NetworkSystem, NETWORK_RELAY_STATES, PlatformApiError, SetSystemAccessBody, type NetworkRelay } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
-import { accessProblem, bodyOf, choiceOf, found, isOpen, isSame, isUnfinished, namesOf, otherNames, problemKey, relaysByNeed, relayWords, toggled, usedOf } from '../pages/private-network-model'
+import { accessProblem, bodyOf, choiceOf, found, isOpen, isSame, isUnfinished, namesOf, otherNames, problemKey, relaysByNeed, relayWords, usedOf } from '../pages/private-network-model'
+import { toggled } from '../components/picked'
 import { NoSystems, OpenFor, RelayStates, useUsedText } from '../pages/PrivateNetworkCard'
 import { whenOf } from '../pages/SystemUsesDialog'
 

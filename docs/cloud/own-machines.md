@@ -123,6 +123,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
   "noProxy": ".acme.test,10.0.0.0/8",
   "certificates": "/etc/nexgile-machine/acme-ca.pem",
   "isolation": "container",
+  "limits": { "processors": 24, "memoryGiB": 96 },
   "network": { "only": ["github.com", "*.acme.test", "api.anthropic.com"], "reach": ["10.20.0.0/16"] },
   "updates": { "automatic": true, "from": "02:00", "to": "05:00" }
 }
@@ -136,6 +137,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 | `proxy`, `noProxy` | The company's proxy, and what is reached without it. Without them `HTTPS_PROXY` and `NO_PROXY` of the service's environment count (`/etc/nexgile-machine/environment`). |
 | `certificates` | A PEM file with certificates of your own, for the program and for everything in the workspaces. |
 | `isolation`, `runtime` | `container`, or `microvm` with the runtime of Docker that makes small virtual machines ([below](#how-safe-it-is)). |
+| `limits` | How many processors and how much memory all workspaces together get, for a machine that also does something else. Without it the whole machine. |
 | `network.only` | Of the hosts that your organisation allows, workspaces here reach these only: `host`, `*.domain`, `host:port`. |
 | `network.reach` | The parts of your own network in which an allowed host may stand. Without it none is reached. |
 | `updates` | Whether new versions come by themselves, and in which hours by this machine's clock. `releaseKeys`: more keys whose releases count. |
@@ -225,7 +227,7 @@ Every key, pairing, refusal, change and removal is in the [audit log](audit-log.
 
 Whoever makes a workspace chooses between our cloud and the machines of the organisation, never one of the machines: the one with the most
 room gets it, and it stays there with its disk. Where an installation has no cloud, every workspace runs on the organisation's machines. A
-person's own workspace of Cowork and the workspaces of agents of a project always run in our cloud.
+person's own workspace of Cowork and the workspaces of agents of a project run in our cloud, unless [a pool](#pools) says otherwise.
 
 - **The machine is away.** A running workspace goes on there and is reached again when the machine is back. One that starts waits
   for the machine, up to the time that every start has, and then says why it did not start. Stopping and deleting do not wait: what
@@ -237,13 +239,61 @@ person's own workspace of Cowork and the workspaces of agents of a project alway
 - **Backups.** The disks on a machine are not in our backups.
 
 Over the API, `runsOn` of `POST /api/v1/orgs/{orgId}/workspaces` is `cloud` or `own_machines`, and `runsOn` of a workspace says whether its
-machine `works`, is `away` or was `removed`; only owners and admins see which machine it is.
+machine `works`, is `away` or was `removed`, whether it `waits` for one, and its pool; only owners and admins see which machine it is.
 `GET /api/v1/orgs/{orgId}/workspace-places` says where a new workspace can run now, and why not.
+
+## Pools
+
+A pool is a group of machines that do the same work, with a rule for who gets them: "Data centre 3, only for `payment-service`", "Windows, for whoever asks for it". A machine is
+in one pool or in none. The machines that are in none stay one choice of their own, **Your own machines**.
+
+| Used for | What it means |
+| --- | --- |
+| **Who asks for it** | Nobody gets it without choosing it. |
+| **These repositories and people** | A new workspace with one of the repositories, or of one of the people, runs there when nobody chooses something else. |
+| **All workspaces** | Every new workspace runs there when nobody chooses something else. |
+
+Two more settings say how strict the pool is:
+
+- **Only here.** The workspaces of the pool run on its machines and nowhere else: not in our cloud, and not on another machine. With *All workspaces* nothing of the organisation runs in our
+  cloud, and any of its own machines may be chosen.
+- **When the pool is full:** *wait*, or *use our cloud*. A pool with *Only here* always waits.
+
+**"Only here" has no way around it.** The platform looks at the rule each time a workspace is made and each time one starts, whoever or whatever asks: the page, the API with a personal or a service token, a chat
+program, an automation, an event of the Git server, a wake at a set time. It holds for the workspaces of agents too: of a project, of a review, of a search. Where the rule and a choice
+disagree, the choice is refused with a sentence that names the pool. It also holds while `cloud.own_machines` is off for the organisation: then such a workspace does not start at all.
+
+- **A repository is the one behind its address.** When the same repository is connected twice, once with an app and once with an access token, the rule holds for both. A copy under another address is
+  another repository: name it too.
+- **Repositories of two pools in one workspace.** When each pool wants it for itself, the workspace has no place and is refused; make one for each.
+- **People.** A rule for a person holds for the workspaces that they own, not for the agents of a project that they happen to own.
+- **Environments that are built ahead** are built in our cloud. One with a repository that must not be there is not built, and its page says why. A workspace on a machine installs what it needs itself.
+- **The rule is about workspaces**, where code is checked out and run. What a page asks the Git server for, such as the changed files of a pull request, passes through our platform as before.
+- **What was in our cloud before the rule** stays there until it is deleted: the disk of an older workspace, its snapshots, an environment that was built. Such a workspace cannot start any more; push what is in it before you
+  make the rule, or loosen the rule for a moment. The page lists them before you save. The workspaces of agents hold only copies of what is in Git: they are deleted with the change and made again in the right place.
+
+**A pool without room.** The workspace waits and says which place in the line it has. It starts by itself when a machine of the pool has room or comes back, in the order of the line: people before agents, and nobody
+overtakes. A workspace that has run already waits for its own machine, because its disk is there. What no machine of the pool can ever take, such as a size that is larger than each of
+them, is refused at once. A pool with no machine yet, or whose machines are all away or paused, is waited for as well.
+
+**Changing a pool, taking a machine out, removing a pool.** When a workspace could not start any more after the change, the page names each one and asks. What runs goes on until it stops. A workspace that waits for a pool that
+was removed never started, holds nothing, and can only be deleted. Over the API the answer is 409 `affects_workspaces` with the list; the same request with `"accepted": true` does it.
+
+**Emptying a machine**, before it is switched off or repaired: **Empty the machine** pauses it and stops what runs there. The disks stay, and the workspaces start again when the pause ends. A workspace
+does not move to another machine, because its disk does not.
+
+A pool is not a border between people: whoever may use a machine is set on the machine (**trusted people only**), and the rule of the pool and that list both have to fit.
+
+Over the API: `POST`, `PUT` and `DELETE` on `/api/v1/orgs/{orgId}/machine-pools`, `poolId` of `PATCH …/machines/{machineId}`, `POST …/machines/{machineId}/empty`, and `poolId` of
+`POST /api/v1/orgs/{orgId}/workspaces`. `GET …/workspace-places?repositoryIds=…&size=…` says for these repositories which places there are, which one is the usual one, and what is in the way of each now.
+
+Two things are simpler than they could be. Where `specs.full_depth` is off, the work of an agent for a full pool is not kept in the line of the project; it is refused with a sentence and can be started again. And an agent that is
+idle on a machine of the pool is not put to sleep early for somebody who waits; it stops after its own time.
 
 ## Who may do what
 
-Owners and Admins see the machines, pair them, pause them and remove them. Everybody else sees only that a workspace runs on a machine of
-the organisation, and whether it can be reached. A machine can be for **trusted people only**: then only the people that an Admin names, and
+Owners and Admins see the machines, pair them, pause them, empty them and remove them, and make the pools. Everybody else sees only that a workspace runs on a machine of
+the organisation, in which pool, and whether it can be reached. A machine can be for **trusted people only**: then only the people that an Admin names, and
 the Owners and Admins, have workspaces on it.
 
 ## New versions
@@ -293,7 +343,7 @@ disks until somebody types `remove`.
 - The disk has no limit of its own; the table above is what the platform counts with.
 - Snapshots lie on the machine, and a disk that breaks takes them along. Nothing is copied to another region.
 - We see no figures and no logs of its runner beyond its state.
-- A person's own workspace of Cowork and the workspaces of agents of a project run in our cloud.
+- A person's own workspace of Cowork runs in our cloud, and the workspaces of agents do unless a pool wants them.
 - Systems inside your network that a relay names ([inner-systems.md](inner-systems.md)) are not reached through us: `network.reach` and `network.only` of the machine say what is, and nothing goes around
   them.
 

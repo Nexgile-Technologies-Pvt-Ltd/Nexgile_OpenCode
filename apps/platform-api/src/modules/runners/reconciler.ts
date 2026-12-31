@@ -36,6 +36,7 @@ import type { ThreadMachineProblem, WorkspaceFailureReason } from '@nexgile/plat
 import { RUNNER_VOLUME_LEASE_EXPIRY_MS } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { KeyServices } from '../keys/index.ts'
@@ -178,7 +179,8 @@ export interface OrphanSweepResult {
   resources: { seen: number; orphans: number; removed: number }
 }
 
-const isMachineProblem = (err: unknown): boolean => String((err as { details?: { reason?: unknown } }).details?.reason ?? '').startsWith('machine_')
+/** MCH-10: `no_machine`: the machines of its pool take nothing now; `only_on_machines`: a rule keeps it out of the place where it lies. */
+const isMachineProblem = (err: unknown): boolean => /^(machine_|(no_machine|only_on_machines|pools_conflict|pool_removed)$)/.test(String((err as { details?: { reason?: unknown } }).details?.reason ?? ''))
 
 /** Steps one `reconcileOne` takes at most (pending → provisioning → starting → create → start → running is 5). */
 const MAX_STEPS = 12
@@ -306,7 +308,7 @@ export class Reconciler {
             const ws = await getWorkspace(tx, w.id, { forUpdate: true })
             if (!ws || ws.state !== 'stopped' || ws.desiredState !== 'stopped' || !ws.nextWakeAt || ws.nextWakeAt.getTime() > at.getTime()) return 'skipped' as const
             const line = this.o.line?.()
-            if (line?.isOn(w.orgId)) {
+            if (line && (line.isOn(w.orgId) || (await this.o.machines?.mayWait(tx, ws)))) {
               // While all are busy it waits in line, and its time stays: it is woken once.
               const answer = await line.ask(tx, ws, plainRequest(ws, 'scheduled', RECONCILER_ACTOR))
               return answer.state === 'started' && answer.isNew ? ('woken' as const) : ('skipped' as const)
@@ -524,7 +526,10 @@ export class Reconciler {
         if (!(await tryLockWorkspace(tx, workspaceId))) return 'busy'
         const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
         if (!ws || ws.state === 'deleted') return 'gone'
-        if (ws.ownMachineId ? !this.o.machines : !this.o.provider) return 'settled'
+        // MCH-10: one that waited for a machine and never had one goes without a provider
+        const isNowhere = ws.desiredState === 'deleted' && ws.providerRef === null && ws.volumeRef === null
+        if (ws.ownMachineId ? !this.o.machines : !this.o.provider && !isNowhere) return 'settled'
+        if (await this.keptOut(tx, ws)) return 'again'
         const starting = ws.state === 'starting' || ws.state === 'provisioning'
         const timedOut = at.getTime() - ws.stateChangedAt.getTime() >= (ws.threadOf ? THREAD_START_LIMIT_MS : this.startTimeoutFor(ws))
         if (starting && ws.desiredState === 'running' && ws.providerErrors > 0 && timedOut) return this.fail(tx, ws, 'provider_error', at)
@@ -560,6 +565,27 @@ export class Reconciler {
       },
       { name: 'runners.reconcile', silentMs: PROVIDER_SILENCE_MS },
     )
+  }
+
+  /**
+   * MCH-10: a rule of a pool keeps the workspace out of our cloud, and it is about to start there. Every start is asked before (`requestRunning`, the line); this is
+   * the last look, for a rule that came in between and for a way to start that nobody thought of. What runs already goes on until it stops.
+   */
+  private async keptOut(tx: OrgTx, ws: WorkspaceRow): Promise<boolean> {
+    if (!this.o.machines || ws.ownMachineId || ws.desiredState !== 'running' || ws.state === 'running' || ws.state === 'stopping') return false
+    try {
+      await this.o.machines.mayLieInCloud(tx, ws)
+      return false
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err
+      await setDesiredState(tx, ws.id, 'stopped', 'only_on_machines')
+      await this.o.auditSink.record(
+        { action: 'workspace.stopped', orgId: ws.orgId, actor: { type: 'system', id: RECONCILER_ACTOR.id }, target: { type: 'workspace', id: ws.id }, outcome: 'success', details: { reason: 'only_on_machines', from_state: ws.state } },
+        tx,
+      )
+      this.o.logger.warn('A workspace that a rule keeps on machines of its organisation did not start in our cloud', { event: 'workspace_kept_out_of_cloud', org_id: ws.orgId, workspace_id: ws.id, from: ws.state })
+      return true
+    }
   }
 
   /** Its machine was removed: what should run cannot, and what is there is its owner's. Null: the state has nothing to do with the machine. */

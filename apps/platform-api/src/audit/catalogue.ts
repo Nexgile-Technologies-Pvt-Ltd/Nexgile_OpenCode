@@ -106,6 +106,8 @@ import {
   LIBRARY_SKILL_TARGETS,
   LIBRARY_SCAN_LEVELS,
   MACHINE_SYSTEMS,
+  POOL_USED_BY,
+  POOL_WHEN_FULL,
   OAUTH_CLIENT_KINDS,
   OPEN_POINT_KEY_PATTERN,
   OPEN_POINT_KINDS,
@@ -622,7 +624,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'bitbucket_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse', 'thread_over'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'bitbucket_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse', 'thread_over', 'machine_emptied', 'only_on_machines'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -689,6 +691,9 @@ const ReleaseDigest = z.string().max(64).regex(/^[0-9a-f]{64}$/)
 const FINDING_CHAT = { kind: z.enum(['teams', 'slack', 'webhook']), title: z.string().max(80), host: z.string().max(253), tells: z.array(z.enum(['critical', 'back', 'digest'])).max(3), isOn: z.boolean() }
 const SAMPLE_RELEASE_DIGEST = SAMPLE_MAP_DIGEST.slice('sha256:'.length)
 const MapEntryChanged = z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
+
+/** MCH-10: the rule of a pool of machines. */
+const MachinePoolRule = z.strictObject({ used_by: z.enum(POOL_USED_BY), only_here: z.boolean(), when_full: z.enum(POOL_WHEN_FULL), repositories: Count, people: Count })
 
 export const AUDIT_ACTIONS = {
   // PLT-03: identity and sessions (platform rows: no organisation).
@@ -1468,8 +1473,8 @@ export const AUDIT_ACTIONS = {
   // target is the workspace. Rows the reconciler writes have actor { type: 'system', id: 'runner.reconcile' }.
   'workspace.created': {
     targetType: 'workspace',
-    details: z.strictObject({ kind: z.enum([...WORKSPACE_KINDS, ...HIDDEN_WORKSPACE_KINDS]), resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional() }),
-    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one).',
+    details: z.strictObject({ kind: z.enum([...WORKSPACE_KINDS, ...HIDDEN_WORKSPACE_KINDS]), resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional(), pool_id: Uuid.optional() }),
+    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one; for a pool of them, which one, also while it waits for a machine there).',
     sample: { kind: 'interactive', resource_class: 'small', repositories: 1, idle_stop_minutes: 30 },
   },
   'workspace.updated': {
@@ -1639,8 +1644,8 @@ export const AUDIT_ACTIONS = {
   },
   'machine.updated': {
     targetType: 'machine',
-    details: z.strictObject({ fields: z.array(z.enum(['name', 'paused', 'trusted_only'])).max(3), paused: z.boolean().optional(), trusted_only: z.boolean().optional() }),
-    description: 'MCH-9: a machine was renamed (never which name), paused or not any more, or is for trusted people only or not any more.',
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'paused', 'trusted_only', 'pool'])).max(4), paused: z.boolean().optional(), trusted_only: z.boolean().optional(), pool_id: Uuid.nullable().optional() }),
+    description: 'MCH-9: a machine was renamed (never which name), paused or not any more, is for trusted people only or not any more, or came into another pool (MCH-10; null: into none).',
     sample: { fields: ['paused'], paused: true },
   },
   'machine.person_added': {
@@ -1654,6 +1659,30 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ user_id: Uuid }),
     description: 'MCH-9: a person may have no new workspaces any more on a machine that is for trusted people only.',
     sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81' },
+  },
+  'machine.emptied': {
+    targetType: 'machine',
+    details: z.strictObject({ workspaces: Count }),
+    description: 'MCH-10: somebody stopped everything on a machine. Nothing starts there until its pause ends. `workspaces`: how many ran, each with a row `workspace.stopped` of its own.',
+    sample: { workspaces: 3 },
+  },
+  'machine_pool.created': {
+    targetType: 'machine_pool',
+    details: MachinePoolRule,
+    description: 'MCH-10: a pool of machines was made, with its rule: who it is for (`asked`: whoever chooses it; `listed`: so many repositories and people; `all`), whether their workspaces run only there, and what happens when it is full. Never its name.',
+    sample: { used_by: 'listed', only_here: true, when_full: 'wait', repositories: 2, people: 0 },
+  },
+  'machine_pool.updated': {
+    targetType: 'machine_pool',
+    details: MachinePoolRule.extend({ fields: z.array(z.enum(['name', 'used_by', 'repositories', 'people', 'only_here', 'when_full'])).min(1).max(6) }),
+    description: 'MCH-10: a pool of machines was changed: which of its fields, and its rule since then.',
+    sample: { fields: ['when_full'], used_by: 'listed', only_here: false, when_full: 'cloud', repositories: 2, people: 0 },
+  },
+  'machine_pool.removed': {
+    targetType: 'machine_pool',
+    details: z.strictObject({ machines: Count, waiting: Count }),
+    description: 'MCH-10: a pool was removed, and its rule holds no longer. Its machines stay, in no pool. `waiting`: how many workspaces waited for one of them.',
+    sample: { machines: 2, waiting: 0 },
   },
   'machine.removed': {
     targetType: 'machine',

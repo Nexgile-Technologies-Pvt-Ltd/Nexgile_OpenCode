@@ -143,7 +143,7 @@ async function pair(command: Command, file: string, folder: string): Promise<num
   const settings = settingsFor(command, file, folder)
   const proxy = takeProxy(settings)
   const docker = await dockerInfo(machineDocker)
-  const facts = await factsOf(docker, existsSync(folder) ? folder : '/')
+  const facts = await factsOf(docker, existsSync(folder) ? folder : '/', settings.limits)
   const { graphicsCards: cards } = facts
   good(`${facts.processors} processors, ${gib(facts.memoryMiB)}, ${disk(facts.diskGiB)}${cards.length > 0 ? `, ${cards.length} graphics card${cards.length > 1 ? 's' : ''}` : ''}`)
   const way = wayOf(settings, proxy)

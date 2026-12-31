@@ -4,18 +4,23 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { memberMay } from '../../authz/own-roles.ts'
+import { isWaitedFor, type ResourceClassName } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { InOrg, LeftThere, MachineOf, MachinePresence, MachineRunners } from '../runners/machines.ts'
+import type { InOrg, LeftThere, LineOnMachines, MachineOf, MachinePresence, MachineRunners, StartingWorkspace } from '../runners/machines.ts'
 import { RunnersAwayError } from '../runners/provider.ts'
-import { OwnMachineRunnerProvider, type OwnMachineProviderDeps } from '../runners/providers/own-machines.ts'
+import { OWN_MACHINES_PROVIDER, OwnMachineRunnerProvider, type OwnMachineProviderDeps } from '../runners/providers/own-machines.ts'
 import type { WorkspaceRow } from '../runners/store.ts'
-import { AWAY_MS, doneWith, isConnected, leave, leftoversOf, machineOf, problemToRun, useOf, type Leftover, type RunProblem } from './store.ts'
+import { bestOf, nearestProblem, onlyOnMachines, poolWords, reserve, type Placement, type Seen } from './placement.ts'
+import { placedWorkspaces, rulesOf } from './pools.ts'
+import { mayStayAt, placesFor } from './rules.ts'
+import { AWAY_MS, doneWith, isConnected, leave, leftoversOf, machineOf, machinesOf, problemToRun, problemWith, useOf, type Leftover, type RunProblem } from './store.ts'
 
 /** What a person hears whose workspace cannot start on its machine. The name of the machine is not theirs to know. */
 const WORDS: Record<RunProblem, string> = {
   removed: 'The machine of this workspace was removed from the organisation. The workspace cannot start any more; what was pushed is safe.',
   away: 'The machine of this workspace is away. The workspace can start when it is back.',
+  emptied: 'An administrator emptied the machine of this workspace. The workspace can start when the machine takes work again.',
   outdated: 'The program on the machine of this workspace is too old. An administrator has to update it.',
   clock: 'The clock of the machine of this workspace is wrong. An administrator has to set it.',
   not_ready: 'The machine of this workspace is still getting ready. Try again in a few minutes.',
@@ -26,8 +31,21 @@ const WORDS: Record<RunProblem, string> = {
 export interface OwnRunnersDeps extends Omit<OwnMachineProviderDeps, 'hub'> {
   db: Db
   hub: OwnMachineProviderDeps['hub']
+  placement: Placement
   logger: Logger
   now(): number
+  enabled(orgId: string): boolean
+  /** Throws while the switch is off. */
+  requireOn(orgId: string): void
+}
+
+/** Of a workspace that is about to start: whose it is, which size, and whether its owner may use machines for trusted people. */
+interface Starting {
+  id: string
+  size: ResourceClassName
+  userId: string
+  isAdmin: boolean
+  trusted: ReadonlySet<string>
 }
 
 export class OwnMachineRunners implements MachineRunners {
@@ -43,15 +61,175 @@ export class OwnMachineRunners implements MachineRunners {
     return { presence: isConnected(m, this.o.now()) ? 'works' : 'away', image: m.image }
   }
 
-  async mayRun(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'resourceClass' | 'desiredState' | 'state'> & { ownMachineId: string }): Promise<void> {
-    const m = await machineOf(tx, ws.ownMachineId, { removed: true })
-    const use = (await useOf(tx, [ws.ownMachineId], ws.id)).get(ws.ownMachineId)!
-    const [owner] = await tx.named('machines.owner_trusted')<{ trusted: boolean }>`
-      select exists (select 1 from own_machine_people p where p.org_id = w.org_id and p.machine_id = w.own_machine_id and p.user_id = w.owner_user_id)
-        or exists (select 1 from memberships s where s.org_id = w.org_id and s.user_id = w.owner_user_id and ${memberMay(tx, 'machine.manage', tx.fragment`s`)}) as trusted
-      from workspaces w where w.org_id = ${tx.orgId} and w.id = ${ws.id}`
-    const problem = m ? problemToRun(m, use, { size: ws.resourceClass, isTrusted: owner?.trusted === true, now: this.o.now() }) : 'removed'
-    if (problem) throw this.cannot(problem)
+  async mayRun(tx: OrgTx, ws: StartingWorkspace, opts: { canWait?: boolean } = {}): Promise<boolean> {
+    const needs = await this.o.placement.needs(tx, ws.id)
+    if (needs === 'cloud') return false
+    if (needs !== 'there') {
+      this.o.requireOn(tx.orgId)
+      const seen = await this.o.placement.look(tx, needs.pools, await this.forStart(tx, ws.id))
+      const problem = nearestProblem(seen)
+      if (problem === null || (opts.canWait && isWaitedFor(problem))) return true
+      throw new ApiError('conflict', poolWords(problem, needs.pool.name), { details: { reason: 'no_machine', problem, pool: needs.pool.name } })
+    }
+    const problem = await this.problemThere(tx, ws, ws.ownMachineId!)
+    if (problem === null || (opts.canWait && problem.waits)) return true
+    throw this.cannot(problem.what)
+  }
+
+  /** `waits`: it is full, and its pool lets workspaces wait. */
+  private async problemThere(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'resourceClass'>, machineId: string): Promise<{ what: RunProblem; waits: boolean } | null> {
+    const m = await machineOf(tx, machineId, { removed: true })
+    const use = (await useOf(tx, [machineId], ws.id)).get(machineId)!
+    const of = await this.forStart(tx, ws.id)
+    const what = m ? problemToRun(m, use, { size: ws.resourceClass, isTrusted: of.isAdmin || of.trusted.has(machineId), now: this.o.now() }) : 'removed'
+    return what && { what, waits: what === 'full' && m?.poolId != null }
+  }
+
+  private async forStart(tx: OrgTx, workspaceId: string): Promise<Starting> {
+    return (await this.starting(tx, [workspaceId])).get(workspaceId)!
+  }
+
+  private async starting(tx: OrgTx, workspaceIds: readonly string[]): Promise<Map<string, Starting>> {
+    const rows = await tx.named('machines.starting')<{ id: string; size: ResourceClassName; userId: string; isAdmin: boolean; trusted: string[] }>`
+      select w.id, w.resource_class as size, w.owner_user_id as "userId",
+        exists (select 1 from memberships s where s.org_id = w.org_id and s.user_id = w.owner_user_id and ${memberMay(tx, 'machine.manage', tx.fragment`s`)}) as "isAdmin",
+        array(select p.machine_id::text from own_machine_people p where p.org_id = w.org_id and p.user_id = w.owner_user_id) as trusted
+      from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...workspaceIds]}::uuid[])`
+    return new Map(rows.map((r) => [r.id, { ...r, trusted: new Set(r.trusted) }]))
+  }
+
+  async place(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'ownMachineId'>): Promise<void> {
+    if (ws.ownMachineId) return
+    const needs = await this.o.placement.needs(tx, ws.id)
+    if (needs === 'cloud' || needs === 'there') return
+    const best = bestOf(await this.o.placement.look(tx, needs.pools, await this.forStart(tx, ws.id)))
+    if (!best) throw new ApiError('conflict', poolWords('full', needs.pool.name), { details: { reason: 'no_machine', problem: 'full', pool: needs.pool.name } })
+    await tx.named('machines.place')`
+      update workspaces set own_machine_id = ${best.m.id}, own_machine_pool_id = ${best.m.poolId}, provider = ${OWN_MACHINES_PROVIDER}
+      where org_id = ${tx.orgId} and id = ${ws.id} and own_machine_id is null and volume_ref is null`
+    this.o.logger.info('A workspace got its machine', { event: 'machines.placed', workspace_id: ws.id, machine_id: best.m.id, pool_id: best.m.poolId })
+  }
+
+  async mayWait(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'ownMachineId' | 'ownMachinePoolId'>): Promise<boolean> {
+    if (!this.o.enabled(tx.orgId)) return false
+    if (ws.ownMachineId) return (await machineOf(tx, ws.ownMachineId))?.poolId != null
+    if (ws.ownMachinePoolId) return true
+    if ((await rulesOf(tx)).every((p) => !p.onlyHere)) return false
+    try {
+      return typeof (await this.o.placement.needs(tx, ws.id)) === 'object'
+    } catch (err) {
+      // a rule refuses it: the start says so
+      if (err instanceof ApiError) return false
+      throw err
+    }
+  }
+
+  async poolForAgent(tx: OrgTx, repositoryIds: readonly string[]): Promise<string | null> {
+    const to = await this.o.placement.destinationOfAgent(tx, { repositoryIds: repositoryIds.map((r) => r.toLowerCase()) })
+    return to.kind === 'pool' ? to.pool.id : null
+  }
+
+  async mayHold(tx: OrgTx, workspaceId: string, repositoryIds: readonly string[]): Promise<boolean> {
+    const rules = await rulesOf(tx)
+    if (rules.length === 0) return true
+    const [ws] = await placedWorkspaces(tx, [workspaceId])
+    if (!ws) return true
+    const work = { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: null }
+    const places = placesFor(rules, work)
+    if (places.conflict) throw onlyOnMachines(places)
+    return ws.place === null || mayStayAt(rules, work, ws.place)
+  }
+
+  async mayRepositoriesLieInCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<void> {
+    const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: null })
+    if (!places.cloud) throw onlyOnMachines(places)
+  }
+
+  async mayLieInCloud(tx: OrgTx, ws: Pick<WorkspaceRow, 'id'>): Promise<void> {
+    const needs = await this.o.placement.needs(tx, ws.id)
+    if (typeof needs === 'object') throw new ApiError('conflict', 'This workspace runs only on machines of the organisation.', { details: { reason: 'only_on_machines', pools: needs.pools.map((p) => p.name) } })
+  }
+
+  async forLine(tx: OrgTx, workspaceIds: readonly string[]): Promise<LineOnMachines> {
+    const ids = new Set(workspaceIds)
+    const elsewhere = new Set<string>()
+    const pools = new Map<string, string>()
+    // Nothing of the organisation is on a machine, and no rule wants it there: most of the time
+    const [any] = await tx.named('machines.line_any')`
+      select 1 from own_machine_pools where org_id = ${tx.orgId} and removed_at is null
+      union all select 1 from workspaces where org_id = ${tx.orgId} and (own_machine_id is not null or own_machine_pool_id is not null) and id = any(${[...ids]}::uuid[]) limit 1`
+    if (!any) return { elsewhere, pools, look: () => () => true }
+    const rules = await rulesOf(tx)
+    const starting = await this.starting(tx, workspaceIds)
+    const machines = await machinesOf(tx)
+    const use = await useOf(tx, machines.map((m) => m.id))
+    const isOn = this.o.enabled(tx.orgId)
+    const rows = await tx.named('machines.line_rows')<{ id: string; ownMachineId: string | null }>`
+      select id, own_machine_id as "ownMachineId" from workspaces where org_id = ${tx.orgId} and id = any(${[...ids]}::uuid[])`
+    const placed = await placedWorkspaces(tx, rows.filter((r) => !r.ownMachineId).map((r) => r.id))
+    const needs = new Map<string, { pools: ReadonlySet<string> } | { machineId: string }>()
+    for (const { id, ownMachineId } of rows) {
+      if (ownMachineId) {
+        elsewhere.add(id)
+        const m = machines.find((x) => x.id === ownMachineId)
+        if (m?.poolId) pools.set(id, m.poolId)
+        needs.set(id, { machineId: ownMachineId })
+        continue
+      }
+      const ws = placed.find((w) => w.id === id)
+      if (!ws) continue
+      try {
+        const where = await this.o.placement.needsOf(tx, rules, ws)
+        if (typeof where !== 'object') continue
+        elsewhere.add(id)
+        pools.set(id, where.pool.id)
+        needs.set(id, { pools: new Set(where.pools.map((p) => p.id)) })
+      } catch (err) {
+        // A rule refuses it. It begins, and its start says why it does not
+        if (!(err instanceof ApiError)) throw err
+        elsewhere.add(id)
+      }
+    }
+    const now = this.o.now()
+    const look = () => {
+      const left = new Map([...use].map(([id, u]) => [id, { ...u }]))
+      /** Pools and machines for which an earlier one waits: those behind it do not go before it. */
+      const isHeld = new Set<string>()
+      return (id: string): boolean => {
+        const need = needs.get(id)
+        const of = starting.get(id)
+        if (!need || !of || !isOn) return true
+        const isTrusted = (machineId: string) => of.isAdmin || of.trusted.has(machineId)
+        if ('machineId' in need) {
+          const m = machines.find((x) => x.id === need.machineId)
+          const room = left.get(need.machineId)
+          // removed, away or emptied: its start says so
+          if (!m || !room || problemToRun(m, room, { size: of.size, isTrusted: isTrusted(m.id), now }) !== 'full') {
+            if (m && room) reserve({ m, use: room, problem: null }, of.size)
+            return true
+          }
+          if (m.poolId === null) return true
+          isHeld.add(m.id)
+          return false
+        }
+        const pool = pools.get(id)!
+        if (isHeld.has(pool)) return false
+        const seen: Seen[] = machines
+          .filter((m) => m.poolId !== null && need.pools.has(m.poolId) && !isHeld.has(m.id))
+          .map((m) => ({ m, use: left.get(m.id)!, problem: problemWith(m, left.get(m.id)!, { size: of.size, isTrusted: isTrusted(m.id), now }) }))
+        const best = bestOf(seen)
+        if (best) {
+          reserve(best, of.size)
+          return true
+        }
+        // what no waiting changes is said by its start
+        const problem = nearestProblem(seen)!
+        if (!isWaitedFor(problem)) return true
+        isHeld.add(pool)
+        return false
+      }
+    }
+    return { elsewhere, pools, look }
   }
 
   async mustBeThere(tx: OrgTx, machineId: string): Promise<void> {

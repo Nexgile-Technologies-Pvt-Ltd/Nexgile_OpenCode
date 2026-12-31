@@ -49,9 +49,10 @@ export function identityFor(settings: Settings): Identity {
   return identity
 }
 
-/** What this machine has. In a container Docker's folder is not to be seen, and ours is. */
-export async function factsOf(docker: DockerInfo, folder: string): Promise<MachineFacts> {
-  return { architecture: docker.architecture, processors: docker.processors, memoryMiB: docker.memoryMiB, diskGiB: diskOf([docker.folder, folder]).totalGiB, graphicsCards: await graphicsCards() }
+/** What this machine has for workspaces. In a container Docker's folder is not to be seen, and ours is. */
+export async function factsOf(docker: DockerInfo, folder: string, { processors, memoryGiB }: Settings['limits']): Promise<MachineFacts> {
+  const memoryMiB = Math.min(docker.memoryMiB, memoryGiB ? memoryGiB * 1_024 : Number.POSITIVE_INFINITY)
+  return { architecture: docker.architecture, processors: Math.min(docker.processors, processors ?? docker.processors), memoryMiB, diskGiB: diskOf([docker.folder, folder]).totalGiB, graphicsCards: await graphicsCards() }
 }
 
 export const selfOf = (settings: Settings, docker: DockerInfo, facts: MachineFacts): MachineSelf => ({ system: 'linux', systemVersion: docker.system, facts, labels: settings.labels, isolation: settings.isolation, version: VERSION, protocol: MACHINE_PROTOCOL })
@@ -92,8 +93,8 @@ export async function work(settings: Settings, proxy: CompanyProxy | null, signa
   for (const workspace of living) doors.open(workspace)
   for (const workspace of doors.all()) if (!living.has(workspace)) doors.close(workspace)
 
-  let facts = await factsOf(docker, folder)
-  const refresh = setInterval(() => void factsOf(docker, folder).then((now) => (facts = now)), FACTS_MS)
+  let facts = await factsOf(docker, folder, settings.limits)
+  const refresh = setInterval(() => void factsOf(docker, folder, settings.limits).then((now) => (facts = now)), FACTS_MS)
   const load = new Load([docker.folder, folder])
   let isPaused: boolean | null = null
   let steady: ReturnType<typeof setTimeout> | undefined

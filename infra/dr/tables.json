@@ -822,6 +822,15 @@
   "own_machine_people": {
     "optional": true
   },
+  "own_machine_pool_people": {
+    "optional": true
+  },
+  "own_machine_pool_repositories": {
+    "optional": true
+  },
+  "own_machine_pools": {
+    "optional": true
+  },
   "own_machines": {
     "optional": true
   },

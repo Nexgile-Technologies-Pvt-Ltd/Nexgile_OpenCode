@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { formatList, formatNumber } from '../../format'
 import { reasonOf } from '../../shell/errors'
 import { sinceWhen } from '../../shell/relay-state'
+import type { Named } from '../components/picked'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 export const PRIVATE_NETWORK_FLAG = 'cloud.private_network'
@@ -83,10 +84,6 @@ export const otherNames = ({ hosts, address }: Pick<NetworkSystem, 'hosts' | 'ad
 
 // ── for whom ─────────────────────────────────────────────────────────────────
 
-export interface Named {
-  id: string
-  name: string
-}
 export interface Choice {
   openFor: OpenFor
   workspaces: readonly Named[]
@@ -108,7 +105,6 @@ export const isSame = (choice: Choice, system: Pick<NetworkSystem, 'access'>): b
   const now = choiceOf(system)
   return !system.access.changed && choice.openFor === now.openFor && (choice.openFor !== 'some' || (ids(choice.workspaces) === ids(now.workspaces) && ids(choice.repositories) === ids(now.repositories)))
 }
-export const toggled = (all: readonly Named[], one: Named): Named[] => (all.some((other) => other.id === one.id) ? all.filter((other) => other.id !== one.id) : [...all, one])
 
 /** Those whose name holds each of the words. */
 export function found<T extends Named>(all: readonly T[], text: string): T[] {

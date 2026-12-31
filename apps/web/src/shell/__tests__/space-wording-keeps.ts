@@ -522,6 +522,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The open space's name inside a sentence, or its other people: what a personal space cannot be asked or told.
   // Cloud workspaces and the shared app
   'cloud.newWorkspace.askAdmin': 'team',
+  'cloud.newWorkspace.place.poolProblem.notTrusted': 'team',
   'cloud.newWorkspace.place.problem.notTrusted': 'team',
   'settings.account.cloud.description': 'desktop',
   'specs.workItems.desktop.signInDescription': 'desktop',
