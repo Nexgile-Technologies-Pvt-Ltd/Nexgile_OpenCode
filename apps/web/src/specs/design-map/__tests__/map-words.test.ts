@@ -7,7 +7,7 @@ import { changeOf, fieldFor, firstValues } from '../MapForm'
 import { inOrder, shownMap } from '../map-model'
 import { madeByRun, missingLines, partsOnMap } from '../map-run'
 import { boxWords, calledInCode, spokenWords } from '../map-words'
-import { partsThatRun, sharedPieces } from '../MapTree'
+import { othersWithPage, partsThatRun, sharedPieces } from '../MapTree'
 import { arrow, box, CHECKOUT, many, mark, SHOP, system } from './a-system'
 
 let t: TFunction
@@ -77,6 +77,12 @@ test('the tree has the parts that run, and the pieces that several use', () => {
   const shop = system([...SHOP.boxes, box('Money', { kind: 'piece', level: 'piece' })], [arrow('webshop', 'pricecheck'), arrow('orders', 'pricecheck'), arrow('orders', 'basketmerge'), arrow('clearingjob', 'basketmerge')])
   // the price check is used from two parts; the basket merge only from inside its own; the money is in no part
   expect(sharedPieces(shop).map((b) => b.name)).toEqual(['Price check', 'Money'])
+})
+test('the page of a system of others is no part that runs, and stays in the tree (WLK-2)', () => {
+  const page = { id: 'd1', title: 'Dellbrook Nursery integration', scope: 'service' as const, name: 'dellbrook-integration', spec: null }
+  const shop = system([...SHOP.boxes, box('Dellbrook Nursery', { kind: 'outside', documents: [page] }), box('Letter office', { kind: 'outside', documents: [{ ...page, id: 'd2', scope: 'overview' }] })], [])
+  expect(partsThatRun(shop).map((b) => b.name)).not.toContain('Dellbrook Nursery')
+  expect(othersWithPage(shop).map((b) => b.name)).toEqual(['Dellbrook Nursery'])
 })
 
 describe('the forms send', () => {

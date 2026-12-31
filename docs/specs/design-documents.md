@@ -130,6 +130,7 @@ somebody asks for it, so a name that is changed in a document is the name on the
 | a `component` block with a `kind` | a part of that kind; with `part_of` too, or as `kind: piece`, a piece |
 | a `component` block without one | a piece of the document's part; in an overview, a service |
 | an `integration` sheet | a system of others |
+| a document of the scope Service that has one `integration` sheet, nothing else, and a title such as "Cardway integration" | that system of others, called Cardway: such a page is about nothing that we run |
 | a row of the Services table of an overview | a part |
 | a name in `depends_on` that nobody describes | a box that says "not written yet" |
 

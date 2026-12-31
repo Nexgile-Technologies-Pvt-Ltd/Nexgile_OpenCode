@@ -24,6 +24,8 @@ export const documentHref = (at: { orgSlug: string; projectKey: string }, doc: D
   doc.name !== null ? designDocPath(at.orgSlug, at.projectKey, doc.name) : doc.spec !== null ? specPath(at.orgSlug, at.projectKey, doc.spec, 'design') : null
 
 export const partsThatRun = (system: DesignMap): DesignMapBox[] => system.boxes.filter((b) => b.parent === null && b.level === 'part' && RUNS.has(b.kind))
+/** A store or a system of others that has a page of its own, such as the page that a run writes about a system that the code calls. */
+export const othersWithPage = (system: DesignMap): DesignMapBox[] => system.boxes.filter((b) => b.parent === null && b.level === 'part' && !RUNS.has(b.kind) && b.documents.some((d) => d.scope === 'service'))
 /** Pieces of no single part, and those that boxes elsewhere use too. */
 export function sharedPieces(system: DesignMap): DesignMapBox[] {
   const byId = new Map(system.boxes.map((b) => [b.id, b]))
@@ -69,7 +71,7 @@ export function MapTree({ at, system, current, isWhole, hrefOf, onBox }: MapTree
       <Group title={t('specs.designMap.tree.runs')} rows={partsThatRun(system).map(boxRow)} id="runs" />
       <Group title={t('specs.designMap.tree.shared')} rows={sharedPieces(system).map(boxRow)} id="shared" />
       <Group title={t('specs.designMap.tree.features')} rows={features} id="features" />
-      <Group title={t('specs.designMap.tree.others')} rows={system.others.map((doc) => documentRow(doc, FileText))} id="others" />
+      <Group title={t('specs.designMap.tree.others')} rows={[...othersWithPage(system).map(boxRow), ...system.others.map((doc) => documentRow(doc, FileText))]} id="others" />
       <Group title={t('specs.designMap.tree.decisions')} rows={system.decisions.map((d) => documentRow(d.document, Scale))} id="decisions" last={system.marks.length > 0 && (
         <Leaf icon={CircleAlert} words={t('specs.designMap.tree.marks')} href={odditiesPath(at.orgSlug, at.projectKey)} isCurrent={false} count={system.marks.length} says={t('specs.designMap.tree.marksCount', { count: system.marks.length })} data={{ 'data-map-tree-marks': system.marks.length }} />
       )} />
