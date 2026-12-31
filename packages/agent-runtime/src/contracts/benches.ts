@@ -38,6 +38,15 @@ export interface RepositorySource {
   headers: { [name: string]: string }
   /** The authority of the company for this server. */
   ca?: string
+  /** It stands in the test of a package: all of it comes along, and no server is asked. */
+  given?: GivenRepository
+}
+export interface GivenRepository {
+  mainBranch: string
+  /** Where each of them stands, by the whole name: `refs/heads/main`. */
+  refs: { [name: string]: string }
+  /** The objects, as a pack of Git in Base64. */
+  pack: string
 }
 
 export interface BenchLimits {
@@ -103,6 +112,8 @@ export type BenchAsk =
   | { do: 'begin_in'; folder: string }
   /** Git for the Runtime itself, without the hooks of the repository. The body is what it reads, and the answer has what it writes, up to `most` bytes. */
   | { do: 'git'; id: string; args: readonly string[]; folder: string; seconds: number; most: number }
+/** `most` of Git: more does not come in one answer. */
+export const MOST_OF_GIT = 60 * 1024 * 1024
 
 export interface BenchLook {
   running: boolean

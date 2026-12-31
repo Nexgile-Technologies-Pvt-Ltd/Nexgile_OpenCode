@@ -1,7 +1,7 @@
 /** Bitbucket in the cloud. https://developer.atlassian.com/cloud/bitbucket/rest/ */
-import type { Json } from '../../../contracts/index.ts'
+import type { CheckOfServer, CommentOfServer, Json, PullRequest } from '../../../contracts/index.ts'
 import { type Api, at, type Given, listIn, PAGE, parted, recordIn, textAt } from './api.ts'
-import type { CheckOfServer, CommentOfServer, Host, PullRequest } from './host.ts'
+import type { Host } from './host.ts'
 
 const MOST_PAGES = 10
 /** Each page names the address of the next one. */

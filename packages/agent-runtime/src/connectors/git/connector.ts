@@ -8,37 +8,28 @@
  */
 import type { GitObject } from '../../git/index.ts'
 import { GIT_ID, isRepositoryOf, NO_ID } from '../../git/index.ts'
-import type { FoundWrite, Json, JsonObject, ShownBefore, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { Changes, FoundWrite, GitRefusal, GivenRepository, Json, JsonObject, PreparedChange, PullRequest, SeenChange, ShownBefore, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { CallFailure } from '../failure.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { Api } from './hosts/api.ts'
-import { type Host, HOSTS, type PullRequest } from './hosts/index.ts'
+import { type Host, HOSTS } from './hosts/index.ts'
 import { type GitDoing, GitInput, gitActionOf, gitReadOf } from './operation.ts'
 import { Repository } from './repository.ts'
-import { type Refusal, type SeenChange, whyNotBranch, whyNotChange, whyNotRepository } from './rules.ts'
+import { whyNotBranch, whyNotChange, whyNotRepository } from './rules.ts'
 import { type GitWay, GitWaySchema, NAME_OF_SERVER, USUAL_BRANCHES } from './settings.ts'
 import { testGit } from './test.ts'
-
-/** The new commits of a branch as the Runtime has read them from a workbench. */
-export interface PreparedChange extends SeenChange {
-  /** The new commits, the newest one among them. */
-  commits: readonly string[]
-  /** The commits of the server on which they stand. */
-  rests: readonly string[]
-  objects(signal: AbortSignal): Promise<readonly GitObject[]>
-}
-export interface Changes {
-  /** Null: this run has prepared nothing with this commit for this repository. */
-  of(asked: { areaId: string; runId: string; connection: string; repository: string; commit: string }, signal: AbortSignal): Promise<PreparedChange | null>
-}
 
 export interface GitConnectorOptions extends HttpWayOptions {
   /** Without it, nothing is pushed. */
   changes?: Changes
   /** In the tests of a package: the server behind this connection, which stands in the test. */
   serverFor?(areaId: string, connection: string): Fetch
+}
+/** What only the workbenches need of it. In the tests of a package: the repository itself, because the service of the boxes reaches no server of a test. Null: there is none. */
+export interface GivenInTests {
+  givenFor?(areaId: string, connection: string, repository: string): GivenRepository | null
 }
 
 type Done = Extract<ToolOutcome, { kind: 'done' }>
@@ -95,7 +86,10 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
     if (tip === commit) return
     if (tip !== NO_ID && !change.rests.includes(tip) && !change.commits.includes(tip)) throw new CallFailure('refused', 'branch_moved', `Somebody else has pushed to "${branch}". Fetch it and merge it first, or take another name for the branch. Nothing is pushed with force.`)
     const objects = await change.objects(system.signal)
-    const pushed = await git.push({ from: tip, to: commit, branch, can, objects })
+    const pushed = await orSeen(
+      () => git.push({ from: tip, to: commit, branch, can, objects }),
+      async () => ((await git.branches()).refs.get(`refs/heads/${branch}`) === commit ? { kind: 'done' as const } : null),
+    )
     if (pushed.kind === 'refused') throw new CallFailure('refused', 'server_refused', `The server does not take the push to "${branch}" of "${repository}": ${pushed.why.slice(0, 1_000)}`)
   }
   const openOf = async ({ host, api, repository }: Asked, branch: string): Promise<PullRequest | null> => (await host!.pullRequests(api, repository, { branch, state: 'open', most: 10 })).find((one) => one.branch === branch) ?? null
@@ -151,8 +145,7 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
       const before = await openOf(at, branch)
       if (before) return asOpen(before, false)
       try {
-        const opened = await host.open(api, repository, { branch, into, title: input.must('title'), text: input.must('text').slice(0, host.longestText) })
-        return asOpen(opened, true)
+        return asOpen(await orSeen(() => host.open(api, repository, { branch, into, title: input.must('title'), text: input.must('text').slice(0, host.longestText) }), () => openOf(at, branch)), true)
       } catch (error) {
         if (!(error instanceof CallFailure) || error.kind !== 'refused') throw error
         // two that open the same one at the same moment: the server takes one, and it is that of both
@@ -253,7 +246,18 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
   }
 }
 
-const orRefuse = (why: Refusal | null): void => {
+/** The answer to a write was lost, and the server itself shows at once whether it was done. When it shows nothing, nobody knows it yet. */
+async function orSeen<Outcome>(write: () => Promise<Outcome>, look: () => Promise<Outcome | null>): Promise<Outcome> {
+  try {
+    return await write()
+  } catch (error) {
+    if (error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent')) throw error
+    const seen = await look().catch(() => null)
+    if (seen === null) throw error
+    return seen
+  }
+}
+const orRefuse = (why: GitRefusal | null): void => {
   if (why !== null) throw new CallFailure('refused', why.code, why.message)
 }
 function withHost(at: Asked): Asked & { host: Host } {

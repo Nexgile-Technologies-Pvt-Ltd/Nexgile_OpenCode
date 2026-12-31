@@ -1,7 +1,7 @@
 /** The workbenches on which the agents of a run work (TOL-4): people watch them, take one over, give it back and open its folder. docs/agents/workbench.md is the page. */
 import { PACKAGES_FROM, WORKBENCH_IMAGES } from '@nexgile/agent-spec/schema'
 import { WORKBENCH_DOES, WORKBENCH_ENDS } from '@nexgile/agent-runtime/contracts'
-import { listActsOnWorkbench, numbersOfPackages } from '@nexgile/agent-runtime/store'
+import { CHECKS_NOW, listActsOnWorkbench, numbersOfPackages, REPOSITORY_STATES } from '@nexgile/agent-runtime/store'
 import type { BenchWatcher, WorkbenchNow, WorkbenchRefusal } from '@nexgile/agent-runtime/workbenches'
 import { z } from 'zod'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
@@ -41,6 +41,29 @@ const Running = z.object({
   /** The end of what it has printed so far, and how many bytes there are in all. */
   output: z.string(),
   outputBytes: z.int(),
+})
+/** A Git repository that lies in its folder (docs/agents/repositories.md). */
+const Repository = z.object({
+  connection: z.string(),
+  repository: z.string(),
+  /** In the folder of the workbench. */
+  folder: z.string(),
+  /** `changed`: the agent has committed something that is not on the server. `pushed`: a branch is there, and `open`: with a pull request. `failed`: it could not be fetched or pushed. */
+  state: z.enum(REPOSITORY_STATES),
+  /** What the server says of the last push. `not_answered`: it did not say it in time. */
+  checks: z.enum(CHECKS_NOW),
+  branch: z.string().nullable(),
+  /** The branch into which its pull request goes. */
+  into: z.string().nullable(),
+  pullRequest: z.string().nullable(),
+  /** The page of the pull request on the server. */
+  address: z.string().nullable(),
+  /** So often the agent has repaired what a check has found, and so often it may. */
+  tries: z.int(),
+  mostTries: z.int(),
+  /** Since then it waits for the checks. No box is held meanwhile. */
+  waitsSince: Time.nullable(),
+  why: z.string().nullable(),
 })
 const Workbench = z.object({
   step: Step,
@@ -87,7 +110,11 @@ const Workbench = z.object({
   /** Whoever asks may answer the question for which it waits. */
   mayDecide: z.boolean(),
   approval: Id.nullable(),
+  /** For what it waits: `package`, one that the package does not name, or `action`, something that the agent wants to do, such as a pull request. */
+  asksFor: z.enum(['package', 'action']).nullable(),
   running: z.array(Running),
+  /** Empty: the package names none. */
+  repositories: z.array(Repository),
   /** What was handed out. They are files of the case. */
   files: z.array(z.object({ id: Id, name: z.string(), size: z.int() })),
 })

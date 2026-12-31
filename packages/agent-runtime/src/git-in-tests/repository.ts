@@ -5,6 +5,7 @@
  * https://git-scm.com/docs/http-protocol and https://git-scm.com/docs/gitprotocol-pack
  */
 import { inflateSync } from 'node:zlib'
+import type { GivenRepository } from '../contracts/index.ts'
 import { commitBytes, END, GIT_ID, type GitObject, idOfObject, line, type Line, NO_ID, packOf, readCommit, readLines, readTree, treeBytes, type TreeEntry } from '../git/index.ts'
 
 const FETCH = 'side-band-64k shallow no-progress ofs-delta'
@@ -20,23 +21,33 @@ export class RepositoryInMemory {
   /** By the whole name: `refs/heads/main`. */
   readonly refs = new Map<string, string>()
 
-  constructor(files: Readonly<Record<string, string>>, readonly mainBranch: string, at: Date) {
+  constructor(files: Readonly<Record<string, string | Uint8Array>>, readonly mainBranch: string, at: Date) {
     const who = { name: 'Someone', email: 'someone@example.test', at }
     this.refs.set(`refs/heads/${mainBranch}`, this.add('commit', commitBytes({ tree: this.folder(new Map(Object.entries(files))), parents: [], author: who, committer: who, message: 'Begin\n' })))
   }
+
+  /** The same one on the other side of a port. */
+  static of({ mainBranch, refs, pack }: GivenRepository): RepositoryInMemory {
+    const one = new RepositoryInMemory({}, mainBranch, new Date(0))
+    one.refs.clear()
+    for (const [name, id] of Object.entries(refs)) one.refs.set(name, id)
+    for (const each of unpacked(Buffer.from(pack, 'base64'))) one.objects.set(each.id, each)
+    return one
+  }
+  given = (): GivenRepository => ({ mainBranch: this.mainBranch, refs: Object.fromEntries(this.refs), pack: Buffer.from(packOf([...this.objects.values()])).toString('base64') })
 
   private add(kind: GitObject['kind'], content: Uint8Array): string {
     const id = idOfObject(kind, content)
     this.objects.set(id, { id, kind, content })
     return id
   }
-  private folder(files: ReadonlyMap<string, string>): string {
-    const inside = new Map<string, Map<string, string>>()
+  private folder(files: ReadonlyMap<string, string | Uint8Array>): string {
+    const inside = new Map<string, Map<string, string | Uint8Array>>()
     const entries: TreeEntry[] = []
     for (const [path, content] of files) {
       const at = path.indexOf('/')
-      if (at < 0) entries.push({ name: path, is: content.startsWith('#!') ? 'program' : 'file', id: this.add('blob', Buffer.from(content)) })
-      else inside.set(path.slice(0, at), (inside.get(path.slice(0, at)) ?? new Map<string, string>()).set(path.slice(at + 1), content))
+      if (at < 0) entries.push({ name: path, is: typeof content === 'string' && content.startsWith('#!') ? 'program' : 'file', id: this.add('blob', Buffer.from(content)) })
+      else inside.set(path.slice(0, at), (inside.get(path.slice(0, at)) ?? new Map<string, string | Uint8Array>()).set(path.slice(at + 1), content))
     }
     for (const [name, all] of inside) entries.push({ name, is: 'folder', id: this.folder(all) })
     return this.add('tree', treeBytes(entries))

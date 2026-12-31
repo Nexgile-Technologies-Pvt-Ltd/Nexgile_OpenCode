@@ -8,7 +8,8 @@
  * https://git-scm.com/docs/http-protocol, https://git-scm.com/docs/protocol-v2 and https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md
  */
 import { gunzipSync } from 'node:zlib'
-import type { BenchNet, RepositorySource } from '../contracts/index.ts'
+import type { BenchNet, GivenRepository, RepositorySource } from '../contracts/index.ts'
+import { RepositoryInMemory } from '../git-in-tests/repository.ts'
 import { GIT_ID, type Line, line, NoLines, readAdvertised, readLines } from '../git/index.ts'
 import { type Asked, headOf, NotGiven, ownLine, type Say, wholeOf } from './own-line.ts'
 import type { SourceFetch } from './packages.ts'
@@ -98,8 +99,8 @@ export class RepositoryDoor {
     return known
   }
 
-  private async ask({ address, headers: own, ca }: RepositorySource, path: string, init: { method?: 'POST'; headers: Record<string, string>; body?: Uint8Array }, signal: AbortSignal, ms: number): Promise<Response> {
-    const response = await this.options.fetch(`${address}${path}`, { ...init, headers: { 'user-agent': 'git/nexgile-agents', ...init.headers, ...own }, signal: AbortSignal.any([signal, AbortSignal.timeout(ms)]), ...(ca !== undefined && { ca }) })
+  private async ask({ address, headers: own, ca, given }: RepositorySource, path: string, init: { method?: 'POST'; headers: Record<string, string>; body?: Uint8Array }, signal: AbortSignal, ms: number): Promise<Response> {
+    const response = given ? answerOf(given, path, init) : await this.options.fetch(`${address}${path}`, { ...init, headers: { 'user-agent': 'git/nexgile-agents', ...init.headers, ...own }, signal: AbortSignal.any([signal, AbortSignal.timeout(ms)]), ...(ca !== undefined && { ca }) })
     if (response.status === 200) return response
     await response.body?.cancel()
     if (response.status === 401 || response.status === 403) throw new NotGiven(502, 'The server does not take the access of the connection. A person has to look at the connection.')
@@ -211,6 +212,13 @@ const versionOf = (headers: ReadonlyMap<string, string>): Record<string, string>
 const SECOND = [line('version 2\n'), Buffer.concat([line('# service=git-upload-pack\n'), Buffer.from('0000'), line('version 2\n')])]
 const isSecond = (all: Uint8Array): boolean => SECOND.some((begin) => Buffer.from(all.buffer, all.byteOffset, all.byteLength).subarray(0, begin.byteLength).equals(begin))
 const wordsIn = (one: Line): string => (Buffer.isBuffer(one) ? one.toString('utf8').replace(/\n$/, '') : '')
+/** What a server would say, for a repository that stands in the test of a package. */
+function answerOf(given: GivenRepository, path: string, { headers, body = new Uint8Array() }: { headers: Record<string, string>; body?: Uint8Array }): Response {
+  const one = RepositoryInMemory.of(given)
+  if (path.startsWith('/info/refs')) return new Response(Buffer.from(one.advertised('git-upload-pack')))
+  if (path !== '/git-upload-pack') return new Response('Not Found', { status: 404 })
+  return new Response(Buffer.from(one.uploadPack(headers['content-encoding'] === 'gzip' ? unzipped(body) : body)))
+}
 function unzipped(body: Uint8Array): Uint8Array {
   try {
     return gunzipSync(body, { maxOutputLength: MOST_ASKED })

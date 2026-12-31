@@ -96,7 +96,7 @@ const acted = (more: object): RunEvent => ({
   type: 'computer.acted', v: 1, step: 'read-letter', number: 1, act: 'press', on: 'Order for Ada Example', with: null, why: 'Ada Example wants it.', end: 'done', says: null, asks: null, approvalId: null,
   page: { address: 'https://portal.example.test/ada', title: 'Ada Example', text: 'Ada Example' }, before: null, picture: shot, refused: [], file: null, ms: 800, ...more,
 }) as RunEvent
-const BENCH_DOES = all<WorkbenchDoes>({ run: true, start: true, look_at: true, stop: true, read: true, write: true, change: true, list: true, find: true, bring_in: true, hand_out: true, ask_for_package: true })
+const BENCH_DOES = all<WorkbenchDoes>({ run: true, start: true, look_at: true, stop: true, read: true, write: true, change: true, list: true, find: true, bring_in: true, hand_out: true, fetch_repository: true, prepare_push: true, read_checks: true, ask_for_package: true })
 const BENCH_ENDS = all<WorkbenchEnd>({ done: true, failed: true, runs: true, stopped: true, refused: true, gone: true, asks: true })
 const worked = (more: object): RunEvent => ({
   type: 'workbench.did', v: 1, step: 'read-letter', number: 1, act: 'run', on: 'grep "Ada Example" letters.csv', with: null, folder: '/work/letters', end: 'done', code: 0, says: null, output: 'Ada Example;Exampletown', outputBytes: 23,

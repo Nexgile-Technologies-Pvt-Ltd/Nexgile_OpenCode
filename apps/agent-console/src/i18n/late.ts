@@ -71,6 +71,7 @@ export const LATE = [
   'guard',
   'help',
   'identities',
+  'inbox.change',
   'inbox.comes',
   'inbox.comes.rights',
   'inbox.comes.versions',
