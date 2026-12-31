@@ -116,6 +116,12 @@ describe('the prompt', () => {
     expect(buildMeetingPointsPrompt(input())).toBe(before!);
   });
 
+  test('in full depth an agent with tools is told how often it may use them', () => {
+    const tools = { organisation: 'acme-dev', project: 'SHOP', knowledge: false };
+    const has = (over: Partial<MeetingPointsInput>) => buildMeetingPointsPrompt(input(over)).includes(`Use them ${MEETING_POINTS.toolCalls} times at most`);
+    expect([has({ inDepth: true, tools }), has({ inDepth: true }), has({ tools })]).toEqual([true, false, false]);
+  });
+
   test('a page with very many statements is cut, and says how many are missing', () => {
     const statements = Array.from({ length: MEETING_POINTS.pageStatements + 5 }, (_, i) => ({ id: `1.${i + 1}`, text: `Statement ${i + 1} holds` }));
     expect(buildMeetingPointsPrompt(input({ pages: [{ title: 'Long', folder: [], statements }] }))).toContain('[5 more are not shown]');
