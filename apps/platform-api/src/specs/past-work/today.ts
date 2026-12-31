@@ -50,6 +50,7 @@ export const COUNTS_WITHOUT_IT: Readonly<Record<string, string>> = {
   'specs.search.work_item': 'It gathers the labels of one item for the search, which finds the past too.',
   'specs.one_page.join.counts': 'It counts what goes along when a feature takes over a page, and an item of the past that hangs on the page goes too.',
   'specs.one_page.join.reasons': 'It looks for items that somebody works on now.',
+  'specs.page_takes.in_use': 'It looks whether anything hangs on a page before the page is taken back, and an item of the past does so too.',
   'specs.feature_rules.code_wrong': 'It looks whether places of a difference are gone; an item only lends its key.',
   'specs.urgent_fixes.read': 'It counts urgent fixes; an item only lends its key.',
   'specs.work_items.rules_named': 'It gathers the criteria of the rules that given items name.',
