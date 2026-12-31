@@ -49,6 +49,11 @@ const timeOf = (value: string | undefined): string => {
   if (!isText(value) || Number.isNaN(Date.parse(value))) throw half()
   return new Date(value).toISOString()
 }
+/** What stands in every answer. An entry without it is no entry that can be left out: somebody would hear that there is nothing. */
+const textIn = (value: string | undefined): string => {
+  if (!isText(value)) throw half()
+  return value
+}
 const numberOf = (value: string | undefined): number | undefined => (isText(value) && /^\d+$/.test(value) ? Number(value) : undefined)
 const whole = <Name extends string>(name: Name, value: number | undefined): { [_ in Name]?: number } => (value === undefined ? {} : { [name]: value } as { [_ in Name]: number })
 
@@ -95,7 +100,7 @@ const linkOfPlaylist = (playlist: string): string => `https://www.youtube.com/pl
 async function channelOf(asks: Asks, value: Json | undefined, part = 'snippet'): Promise<Channel> {
   const [found] = await some<Channel>(asks, '/channels', { part, ...channelIn(value) })
   if (found === undefined) throw new BadInput(isText(value) ? `YouTube has no channel ${value.trim().slice(0, 100)}.` : 'The account of this connection has no channel at YouTube.')
-  if (!isText(found.id)) throw half()
+  textIn(found.id)
   return found
 }
 const asOf = ({ id, snippet: { title, customUrl: handle } = {} }: Channel): NonNullable<ShownBefore['as']> => ({ name: isText(title) ? title : id, ...(isText(handle) && { handle }) })
@@ -108,7 +113,7 @@ const AT_ONCE = 50
 /** In the order in which they are named. One that YouTube does not show is missing. */
 async function videosOf(asks: Asks, ids: readonly string[], part = VIDEO_PARTS): Promise<Video[]> {
   const found = new Map<string, Video>()
-  for (let at = 0; at < ids.length; at += AT_ONCE) for (const one of await some<Video>(asks, '/videos', { part, id: ids.slice(at, at + AT_ONCE).join(',') })) found.set(one.id, one)
+  for (let at = 0; at < ids.length; at += AT_ONCE) for (const one of await some<Video>(asks, '/videos', { part, id: ids.slice(at, at + AT_ONCE).join(',') })) found.set(textIn(one.id), one)
   return ids.flatMap((id) => found.get(id) ?? [])
 }
 async function videoAt(asks: Asks, id: string, part = VIDEO_PARTS): Promise<Video> {
@@ -168,8 +173,6 @@ const isOverNow = (then: JsonObject, there: JsonObject, now: Date): JsonObject =
 
 function inBounds({ title, text, tags }: JsonObject): void {
   for (const [name, value] of [['The title', title], ['The text', text], ...textsIn(tags).map((one) => ['A tag', one])] as const) if (isText(value) && /[<>]/.test(value)) throw new BadInput(`${name} cannot have < or > in it.`)
-  if (isText(title) && [...title].length > 100) throw new BadInput('The title has more than 100 signs.')
-  if (isText(text) && [...text].length > 5_000) throw new BadInput('The text has more than 5,000 signs.')
   const all = textsIn(tags)
   // YouTube puts one with a space in it into quotation marks, and counts those and what stands between two
   if (all.reduce((sum, one) => sum + one.length + (one.includes(' ') ? 2 : 0), Math.max(0, all.length - 1)) > 500) throw new BadInput('All tags together have more than 500 signs.')
@@ -249,7 +252,6 @@ const isVideo = ({ type, name }: AppFile): boolean => type.startsWith('video/') 
 function pictureOf(file: FunctionParts['file'], id: Json | undefined): AppFile {
   const one = file(id)
   if (!PICTURES.includes(one.type)) throw new BadInput(`YouTube takes a picture as JPG or PNG, and "${one.name}" is something else.`)
-  if (one.size > MOST_PICTURE) throw new BadInput(`"${one.name}" has more than 50 MB.`)
   return one
 }
 /** Only when somebody can read it: YouTube takes any file and says a while later, to nobody, that it was no good. */
@@ -275,6 +277,8 @@ async function* after(bytes: AsyncIterable<Uint8Array>, from: number): AsyncGene
 async function videoOver({ ask }: Asks, file: AppFile, link: string, isBegun: boolean): Promise<Video | null> {
   const put = (range: string, data: Uint8Array, isLast: boolean) =>
     ask({ method: 'PUT', at: 'bring', path: '/videos', headers: { 'Content-Range': `bytes ${range}/${file.size}` } }, {}, { link, bytes: { data, type: file.type }, mayRepeat: true, takes: [308, 404, 410], ...(!isLast && { prepares: true }) })
+  /** It is over: the video is there, or YouTube does not know this address any more. */
+  const endOf = ({ status, value }: Awaited<ReturnType<typeof put>>): Video | null => (status === 404 || status === 410 ? null : value as unknown as Video)
   /** How much has arrived, which can be less than what was sent. */
   const arrived = ({ headerOf }: Awaited<ReturnType<typeof put>>): number => {
     const end = /-(\d+)$/.exec(headerOf('range') ?? '')?.[1]
@@ -284,8 +288,7 @@ async function videoOver({ ask }: Asks, file: AppFile, link: string, isBegun: bo
   if (isBegun) {
     // a video that is there already gives its answer once more
     const there = await put('*', new Uint8Array(0), false)
-    if (there.status === 404 || there.status === 410) return null
-    if (there.status !== 308) return there.value as unknown as Video
+    if (there.status !== 308) return endOf(there)
     at = arrived(there)
   }
   for (;;) {
@@ -293,8 +296,7 @@ async function videoOver({ ask }: Asks, file: AppFile, link: string, isBegun: bo
     for await (const { from: begin, data } of inParts({ size: file.size - from, read: () => after(file.read(), from) }, PART)) {
       const [first, end] = [from + begin, from + begin + data.length]
       const answer = await put(`${first}-${end - 1}`, data, end === file.size)
-      if (answer.status === 404 || answer.status === 410) return null
-      if (answer.status !== 308) return answer.value as unknown as Video
+      if (answer.status !== 308) return endOf(answer)
       at = arrived(answer)
       if (at !== end) break
     }
@@ -483,7 +485,7 @@ export const RUN: AppFunctions[string] = {
     const query: Query = { part: 'snippet', type: 'video', q: String(input.words), channelId: channel, forMine: ours === true || undefined, ...between(input), videoCaption: input.withCaptions === true ? 'closedCaption' : undefined, videoDuration: ours !== true && isText(length) ? length : undefined, order: isText(input.order) ? input.order : undefined }
     const { all, more } = await listed<{ id?: { videoId?: string } }>({ ask }, '/search', 'items', limit, { at: 'search', query, page: AT_ONCE })
     // a search writes its texts as HTML and leaves out the numbers, so the videos are read by their own way
-    const videos = (await videosOf({ ask }, all.flatMap(({ id }) => id?.videoId ?? []))).map(videoFrom)
+    const videos = (await videosOf({ ask }, all.map(({ id }) => textIn(id?.videoId)))).map(videoFrom)
     return { found: videos.filter(({ seconds }) => (from === 0 && below === Infinity) || (typeof seconds === 'number' && seconds >= from && seconds < below)), more }
   },
   async video({ input, ask }) {
@@ -501,7 +503,7 @@ export const RUN: AppFunctions[string] = {
     if (isText(input.channel) && isText(input.playlist)) throw new BadInput('Name either a channel or a playlist.')
     const isChannel = !isText(input.playlist)
     const playlistId = isChannel ? (await channelOf({ ask }, input.channel, 'contentDetails')).contentDetails?.relatedPlaylists?.uploads : playlistIn(input.playlist)
-    if (!isText(playlistId)) return { found: [], more: false }
+    if (!isText(playlistId)) throw half()
     const since = isText(input.since) ? Date.parse(input.since) : -Infinity
     const ids: string[] = []
     for (let pageToken: string | undefined; ; ) {
@@ -510,7 +512,7 @@ export const RUN: AppFunctions[string] = {
       const answer = (status === 404 ? { items: [] } : value) as JsonObject
       const found = itemsIn<{ snippet?: { publishedAt?: string }; contentDetails?: { videoId?: string; videoPublishedAt?: string } }>(answer)
       const wanted = found.filter(({ snippet, contentDetails }) => isNewer(contentDetails?.videoPublishedAt ?? snippet?.publishedAt, since))
-      ids.push(...wanted.flatMap(({ contentDetails }) => contentDetails?.videoId ?? []))
+      ids.push(...wanted.map(({ contentDetails }) => textIn(contentDetails?.videoId)))
       pageToken = isText(answer.nextPageToken) ? answer.nextPageToken : undefined
       if (pageToken === undefined || ids.length > limit || (isChannel && found.length > 0 && wanted.length === 0)) break
     }

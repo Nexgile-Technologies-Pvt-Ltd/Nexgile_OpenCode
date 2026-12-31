@@ -33,8 +33,8 @@ const listIn = (value: Json | undefined): Json[] | undefined => (Array.isArray(v
 
 /** What stands behind "?", each value behind the name that Apollo has for it. What is not given does not stand there. */
 function behind(given: Record<string, Json | undefined>): { query: Record<string, string>; values: JsonObject } {
-  const there = Object.entries(given).filter((one): one is [string, Json] => one[1] !== undefined && one[1] !== null)
-  return { query: Object.fromEntries(there.map(([name], index) => [name, `\${input.v${index}}`])), values: Object.fromEntries(there.map(([, value], index) => [`v${index}`, value])) }
+  const there = Object.entries(given)
+  return { query: Object.fromEntries(there.map(([name], index) => [name, `\${input.v${index}}`])), values: bodyOf(Object.fromEntries(there.map(([, value], index) => [`v${index}`, value]))) }
 }
 const bodyOf = (given: Record<string, Json | undefined>): JsonObject => Object.fromEntries(Object.entries(given).filter((one): one is [string, Json] => one[1] !== undefined))
 

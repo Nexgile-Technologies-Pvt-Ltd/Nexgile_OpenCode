@@ -49,6 +49,17 @@ describe('X', () => {
       await notRead('find-posts', { words: '#lamps', since: at(1) }, /has not begun/)
       await notRead('find-posts', { words: '#lamps', since: at(-2), until: at(-3) }, /after "until"/)
     })
+    test('a search that X would refuse is told before it costs anything', async () => {
+      await notRead('find-posts', { words: '#lamps', from: 'Kim Kunde' }, /by its name behind @/)
+      await notRead('find-posts', { words: '#lamps', language: 'd-e' }, /two letters/)
+    })
+    test('of an account: its answers and what it passed on only when somebody wants them', async () => {
+      await done('write-post', { text: 'Thank you', answerTo: una() })
+      const texts = async (more: JsonObject) => (await read('read-posts-of', more)).map(({ text }: any) => text)
+      const [plain, answers, all] = [await texts({}), await texts({ withAnswers: true }), await texts({ withAnswers: true, withReposts: true })]
+      expect([plain.includes('Thank you'), answers.includes('Thank you'), answers.length, all.length]).toEqual([false, true, plain.length + 1, all.length])
+      expect((await texts({ withReposts: true })).includes('Thank you')).toBeFalse()
+    })
     test('a thousand mentions, page after page, once each', async () => {
       await does('post', { text: '@fabrikam Hello', as: 'kim', times: 450 })
       const all = await read('read-mentions', {}, { limit: 1_000 })
@@ -130,6 +141,8 @@ describe('X', () => {
         [{ pictures: ['lamp.png'], video: 'film.mp4' }, /pictures or a video/], [{ pictures: ['plan.pdf'] }, /JPG, PNG, GIF or WEBP/], [{ video: 'lamp.png' }, /MP4 or MOV/], [{ pictures: ['big.png'] }, /more than 5 MB/],
         [{ pictureTexts: ['x'] }, /more texts than there are pictures/], [{ quotes: luna(), pictures: ['lamp.png'] }, /another post or pictures/], [{ row: ['No'] }, /same text/], [{ answerTo: 'that one' }, /named by its number, such as/], [{ quotes: '12' }, /no such thing as the post 12/],
       ] as const) await notDone('write-post', { text: 'No', ...more } as JsonObject, words, 'bad_input', both)
+      // the first one is good, and yet it does not go out alone
+      await notDone('write-post', { text: 'No', pictures: ['lamp.png', 'big.png'] }, /^"big.png" has more than 5 MB/, 'bad_input', both)
     })
     test('an answer shows the way to what it answers, and stands below it', async () => {
       const agreed = await shown('write-post', { text: 'We are sorry', answerTo: `https://x.com/una_oneill/status/${una()}` })
@@ -191,7 +204,7 @@ describe('X', () => {
       fault({ fault: 'lost_answer', method: 'POST', path: '/2/tweets' })
       const wants = call('write-post', { text: 'Only once' })
       expect((await world.connector.write(wants)).kind).not.toBe('done')
-      expect((await world.connector.write(wants)).kind).not.toBe('done')
+      expect(await world.connector.write(wants)).toMatchObject({ message: expect.stringContaining('may not know a new one yet') })
       expect(texts().filter((text) => text === 'Only once')).toHaveLength(1)
       later(31 * SECOND)
       expect((await world.connector.write(wants)).kind).toBe('done')
@@ -245,6 +258,12 @@ describe('X', () => {
       expect((await world.connector.write(wants)).kind).toBe('done')
       expect([own().length, state().files.length]).toEqual([count + 1, 1])
     }, 60_000)
+    test('that X cannot read: it says so, and there is no post without it', async () => {
+      const count = own().length
+      const outcome: any = await write('write-post', { text: 'See it work', video: 'odd.mp4' }, files({ 'odd.mp4': ['video/mp4', Buffer.from('this is no film at all')] }))
+      expect([outcome.kind, outcome.message]).toEqual(['refused', expect.stringContaining('X cannot read this video, so nothing was posted')])
+      expect(own()).toHaveLength(count)
+    })
   })
 
   describe('taking a post away', () => {
@@ -283,6 +302,8 @@ describe('X', () => {
       expect((await read('read-messages', {})).map(({ text, handle, isOurs }: any) => [text, handle, isOurs])).toEqual([['Is it <there> & ready?', 'una_oneill', false], ['Hello, where is my order?', 'kim_kunde', false]])
       expect(await read('read-messages', { with: '@kim_kunde' })).toHaveLength(1)
       expect(await read('read-messages', { with: '@northwind_lamps' })).toEqual([])
+      // from this moment on
+      expect((await read('read-messages', { since: world.time.toISOString() })).map(({ handle }: any) => handle)).toEqual(['una_oneill'])
     })
     test('a new one names whoever gets it, and goes once when its answer is lost', async () => {
       const input = { to: '@Kim_Kunde', text: 'It left & is <on> its way' }
@@ -300,6 +321,8 @@ describe('X', () => {
       fault({ fault: 'error_500', method: 'POST' })
       const wants = call('write-message', { to: '@kim_kunde', text: 'Good morning' })
       expect((await world.connector.write(wants)).kind).toBe('not_known')
+      // its list could be behind, so nobody says yet that it is not there
+      expect((await world.connector.findWrite!(wants))?.kind).toBe('not_known')
       later(3 * MINUTE)
       expect(await world.connector.findWrite!(wants)).toEqual({ kind: 'not_found' })
     })
@@ -317,6 +340,7 @@ describe('X', () => {
       const two = await read('find-person', { person: 'Kim Kunde' })
       expect([two.map((one: any) => one.handle), new Set(two.map((one: any) => one.person)).size]).toEqual([['kim_kunde', 'kimkunde2'], 2])
       expect(await read('find-person', { person: '@nobody_there' })).toEqual([])
+      await notRead('find-person', { person: '?!' }, /by letters and digits/)
     })
     test('who is on a list, somebody comes on it once, and leaves it again', async () => {
       const lists = await read('read-lists', {})
@@ -331,6 +355,10 @@ describe('X', () => {
       const theirs = state().lists.find((one: any) => one.by === 'northwind_lamps' && !one.is_private).list
       await notDone('add-to-list', { list: theirs, person: '@kim_kunde' }, /"Lamps" is not one of @fabrikam/)
       await notDone('add-to-list', { list: 'Press', person: '@kim_kunde' }, /named by its number/)
+      await notDone('add-to-list', { list, person: '@percy_100' }, /aren't allowed to add/, 'not_allowed')
+      await does('lists_take_nobody', { on: true })
+      const outcome: any = await write('add-to-list', input)
+      expect([outcome.kind, outcome.message]).toEqual(['refused', expect.stringContaining('X has not put the account on the list')])
     })
   })
 

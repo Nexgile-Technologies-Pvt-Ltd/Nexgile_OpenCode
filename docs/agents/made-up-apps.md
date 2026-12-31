@@ -594,8 +594,10 @@ It follows these documents, read on 2026-12-28: [developers.google.com/identity/
 | `POST /_dev/google/change_task` | { "person"?: "mia", "task": "<id or title>", "title"?, "notes"?, "due"?: "2027-01-31" \| "", "done"?: true, "delete"?: true }: a person changes, finishes or deletes a task in the app of Google |
 | `POST /_dev/google/video` | { "title": "New", "by"?: "kim", "seconds"?: 60, "who"?: "private", "times"?: 20 }: a channel has a new video, public unless `who` says otherwise. `times`: so many of them |
 | `POST /_dev/google/comment` | { "video": "How to repair the lamp Luna", "text": "How much is it?", "as"?: "una", "answers"?: number of a comment, "held"?: true, "times"?: 20 }: somebody comments on a video, which is named by its number or its title. `held`: YouTube waits until the channel has looked at it |
-| `POST /_dev/google/captions` | { "video": …, "lines": 2400, "language"?: "fr" }: captions with so many lines of three seconds each. The video gets as long as they are |
+| `POST /_dev/google/captions` | { "video": …, "lines": 2400, "language"?: "fr", "draft"?: true }: captions with so many lines of three seconds each. The video gets as long as they are. `draft`: nobody has published them yet |
 | `POST /_dev/google/works_on_videos_for` | { "seconds": 30 }: so long YouTube works on a video that comes from now on |
+| `POST /_dev/google/forgets_uploads` | {}: YouTube forgets each video that is on its way, as it does after some days |
+| `POST /_dev/google/upload_takes` | { "bytes": 262144 }: of each part of a video from now on so many bytes arrive. Without `bytes`, all of them |
 | `POST /_dev/google/comments_are_behind` | { "seconds": 20 }: so long a new comment is not in any list |
 | `POST /_dev/google/quota` | { "left": 0, "of"?: "searches" }: so much of the day is left, of units (the usual one), searches or uploads. Without `left`, it is counted again as usual. Says what was used on each day |
 | `POST /_dev/google/close_channel` | { "of": "fabrikam" }: YouTube has closed this channel |
@@ -1774,6 +1776,7 @@ It follows these documents, read on 2026-12-30: [developers.google.com/maps/docu
 | `POST /_dev/google_maps/hold_key` | `{ key?, apis?, addresses? }` the key takes only these services, or only calls from these addresses of the internet: { "key": "mia", "apis": ["places"] }. Without both it takes everything |
 | `POST /_dev/google_maps/end_key` | `{ key? }` somebody deletes the key |
 | `POST /_dev/google_maps/pay` | `{ paid }` false: nobody pays for the project any more |
+| `POST /_dev/google_maps/traffic` | `{ known }` false: Google does not know how full the roads are, and gives the times without it |
 | `POST /_dev/google_maps/day` | `{ api, left }` so many questions to this service are left for today: { "api": "routes", "left": 0 }. Without left, there is no such limit |
 
 ### LinkedIn: pages, posts, comments, reactions and their numbers
@@ -1841,7 +1844,7 @@ It follows these documents, read on 2026-12-30: [docs.apollo.io/reference/authen
 | `POST /_dev/apollo/plan` | { "plan": "free" \| "paid", "team"? } |
 | `POST /_dev/apollo/crowded` | `{ "calls": 2 }` the next calls are refused because Apollo itself has too much to do |
 | `POST /_dev/apollo/phones_after` | `{ "seconds": 5 }` so long Apollo looks for a phone |
-| `POST /_dev/apollo/half_an_answer` | `{ "people": 3 }` the next answers about many people have only so many of them. Without it, all |
+| `POST /_dev/apollo/half_an_answer` | `{ "people"?: 3, "credits"?: false }` the next answers about many people have only so many of them, or do not say what they have cost. Without both, all of it |
 | `POST /_dev/apollo/contact_deleted` | `{ "contact": "66e3…" }` somebody has deleted it in Apollo |
 | `POST /_dev/apollo/deal_moved` | `{ "deal": "66e0…", "stage": "Closed Won" }` somebody has moved it in Apollo |
 | `POST /_dev/apollo/contact_made` | `{ "name": "Ada Sample", "email"? }` somebody has saved a person in Apollo |
@@ -1878,6 +1881,7 @@ It follows these documents, read on 2026-12-30: [docs.x.com/x-api/posts/create-p
 | `POST /_dev/x/credits` | `{ "left": 10 }` so much money is left: a post that is read takes 1, one that is written 3, with a link 40. Without it, there is no end |
 | `POST /_dev/x/only_writes` | `{ "on": true }` the program may write and delete, and read nothing but its own account |
 | `POST /_dev/x/forgets_keys` | `{ "on": true }` X takes keys against repeats and does not look at them ("best effort") |
+| `POST /_dev/x/lists_take_nobody` | `{ "on": true }` X answers a new name for a list without an error, and says that it is not on it |
 | `POST /_dev/x/lists_are_behind` | `{ "seconds": 20 }` so long a new post is not in any list |
 | `POST /_dev/x/works_on_videos_for` | `{ "seconds": 30 }` so long X works on a video before a post can have it |
 | `POST /_dev/x/revoke` | { "person": "mia" }: the person takes the access of the app away |
@@ -1915,6 +1919,9 @@ It follows these documents, read on 2026-12-30: [developers.facebook.com/documen
 | `POST /_dev/instagram/post` | `{ text, as?, times? }` an account writes a post in the app: { "text": "News", "as": "mia" }. times: so many of them |
 | `POST /_dev/instagram/delete_post` | `{ "post": number }` a person deletes a post in the app |
 | `POST /_dev/instagram/works_on_videos_for` | `{ "seconds": 30 }` so long Instagram works on a video before it can be posted |
+| `POST /_dev/instagram/works_on_pictures_for` | `{ "seconds": 20 }` the same for a picture |
+| `POST /_dev/instagram/holds_for` | `{ "seconds": 0 }` so long a post that was made ready can be published. Usually a day |
+| `POST /_dev/instagram/publish_fails` | `{ "with": "2207001" }` what everybody hears who publishes from now on: a code of a failure. Without it, it works |
 | `POST /_dev/instagram/videos_break` | `{ "with": "2207026" }` what comes of every video from now on: a code of a failure. Without it, they are good |
 | `POST /_dev/instagram/lists_are_behind` | `{ "seconds": 20 }` so long a new post, comment or message is in no list |
 | `POST /_dev/instagram/flat_answers` | `{ "on": true }` the access and the account stand in the answer as they are, and not in a list |
@@ -1950,10 +1957,12 @@ It follows these documents, read on 2026-12-30: [developer.instantly.ai/quicksta
 | Command | What it takes and does |
 | --- | --- |
 | `POST /_dev/instantly/make_key` | `{ "scopes": ["campaigns:read"], "team"? }` a key with these scopes only |
-| `POST /_dev/instantly/answer_comes` | `{ "from": "otto@northwind.test", "text": "…", "automatic"?: true, "campaign"?, "team"? }` somebody in a campaign writes back |
+| `POST /_dev/instantly/answer_comes` | `{ "from": "otto@northwind.test", "text": "…", "automatic"?: true, "toNoMail"?: true, "campaign"?, "team"? }` somebody in a campaign writes back, or Instantly cannot say to which mail |
 | `POST /_dev/instantly/let_it_send` | `{ "campaign"?, "team"? }` the campaign sends its next mail to everybody who still waits for one |
 | `POST /_dev/instantly/wants_no_more` | `{ "email": "otto@northwind.test", "team"? }` somebody has pressed "unsubscribe" |
 | `POST /_dev/instantly/changed_there` | `{ "campaign"?, "name"?, "email"?, "first"?, "team"? }` somebody has renamed a campaign, or a person of it, in Instantly |
+| `POST /_dev/instantly/by_hand` | `{ "campaign"?, "steps"?, "senders"?, "schedules"?, "team"? }` somebody has set up a campaign in Instantly itself, with what only Instantly can do |
+| `POST /_dev/instantly/own_label` | `{ "email": "otto@northwind.test", "campaign"?, "team"? }` somebody has given a person a label that this workspace has made itself |
 | `POST /_dev/instantly/no_outcome` | `{ "was_sent": true }` the next answer to a mail is refused, because nobody knows whether it went out |
 | `POST /_dev/instantly/bulk_limit` | `{ "is_reached": true }` the key has read so many mails that it gets none for half an hour |
 | `POST /_dev/instantly/credits` | `{ "left": 0, "team"? }` so many checks of addresses are left |

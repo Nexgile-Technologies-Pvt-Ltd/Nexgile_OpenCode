@@ -437,6 +437,24 @@ async function approval(bench: Bench, context: BrowserContext, more: object = {}
   return { ...opened, role, view, button: (name: string | RegExp) => main(opened.page).getByRole('button', { name }) }
 }
 
+/** A post that everybody would see waits for a yes. `isLater`: it has one, and goes out in some hours. */
+async function publicPost(bench: Bench, context: BrowserContext, { isLater = false, ...more }: { isLater?: boolean; agent?: string } = {}) {
+  const text = 'Our reading lamp is back.'
+  const opened = await approval(bench, context, { hours: 48, title: 'Write a post on X', actionId: 'tell', amount: null, limits: [], asksFirst: ['public'], waitsUntil: null, input: { text }, shows: { as: { name: 'Fabrikam', handle: '@fabrikam' }, parts: [{ to: null, title: null, text }] }, ...more })
+  const { page } = opened
+  const where = page.url()
+  const when = main(page).getByRole('combobox', { name: 'When' })
+  if (isLater) {
+    await when.selectOption('tomorrow')
+    await opened.button('Write a post on X').click()
+    await expect(main(page)).toContainText('Goes out later')
+    await page.goto(where)
+    await expect(opened.button('Do not send it')).toBeVisible()
+    await settled(page)
+  }
+  return { ...opened, when, decisions: async (): Promise<any[]> => (await opened.view()).decisions }
+}
+
 /** A card in a conversation that waits for a yes of the person who talks. */
 async function talkCard(bench: Bench, context: BrowserContext) {
   const number = invoice()
@@ -1588,6 +1606,51 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => page.getByLabel('Why not?')
       await written().fill('It was paid before.')
       return { page, written, words: 'It was paid before.', button: () => button('Say no'), shows: says(page, /^You said no to “Book the refund|^Your answer arrived\./), count: async () => (await view()).decisions.length }
+    },
+  },
+  'a yes for a later time': {
+    route: 'approvals.decide',
+    hears: /^You said yes to “Write a post on X”\. It goes out on |^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, when, button, decisions } = await publicPost(bench, context)
+      await when.selectOption('tomorrow')
+      return { page, written: () => when, words: 'tomorrow', button: () => button('Write a post on X'), shows: says(page, /^You said yes to “Write a post on X”\. It goes out on |^Your answer arrived\./), count: async () => (await decisions()).length }
+    },
+  },
+  'another time for a yes': {
+    route: 'approvals.decide',
+    hears: /^You said yes to “Write a post on X”\. It goes out on |^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, when, button, view } = await publicPost(bench, context, { isLater: true })
+      const { goesAt: before } = await view()
+      await button('Another time').click()
+      await when.selectOption('at')
+      const written = (): Locator => main(page).getByLabel('Day and time')
+      const words = new Date(Date.parse(before) + 3_600_000).toISOString().slice(0, 16)
+      await written().fill(words)
+      return { page, written, words, button: () => button('Take this time'), shows: says(page, /^You said yes to “Write a post on X”\. It goes out on |^Your answer arrived\./), count: async () => ((await view()).goesAt === before ? 0 : 1) }
+    },
+  },
+  'a yes for a later time that is stopped': {
+    route: 'approvals.decide',
+    hears: /^You said no to “Write a post on X”\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, button, view } = await publicPost(bench, context, { isLater: true })
+      await button('Do not send it').click()
+      const written = (): Locator => page.getByLabel('Why not?')
+      await written().fill('The lamp is not here yet.')
+      return { page, written, words: 'The lamp is not here yet.', button: () => button('Say no'), shows: says(page, /^You said no to “Write a post on X”|^Your answer arrived\./), count: async () => ((await view()).state === 'refused' ? 1 : 0) }
+    },
+  },
+  'another text for an agent': {
+    route: 'approvals.decide',
+    hears: /^You said no to “Write a post on X”, and the agent has your text\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, button, decisions } = await publicPost(bench, context, { agent: 'news-of-the-shop' })
+      await button('Change the text').click()
+      const written = (): Locator => main(page).getByRole('textbox', { name: /text/i })
+      await written().fill('Our reading lamp is back. 30 days to try it at home.')
+      return { page, written, words: 'Our reading lamp is back. 30 days to try it at home.', button: () => button('Give the agent this text'), shows: says(page, /and the agent has your text|^Your answer arrived\./), count: async () => (await decisions()).length }
     },
   },
   'a question before the decision': {

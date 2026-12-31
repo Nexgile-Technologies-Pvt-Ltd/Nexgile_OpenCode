@@ -19,7 +19,7 @@ export function Comments({ names }: { names: Record<string, string> }) {
         <Part title={t('connections.together.comments.first')} from={names['x']}>
           <p className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="text-title font-semibold break-all">{ACCOUNT}</span>
-            <Pill>{t('connections.together.comments.public')}</Pill>
+            <Pill tone="bad">{t('connections.together.comments.public')}</Pill>
           </p>
           <div className="rounded-lg border border-subtle p-3">
             <p className="mb-2 border-l-2 border-subtle pl-2 text-secondary">{t('connections.together.comments.asked')}</p>

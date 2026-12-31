@@ -102,6 +102,10 @@ describe('LinkedIn', () => {
     test('names in it lead to a page or a person, when they are written as they are called', async () => {
       await done('write-post', { page: OURS, text: 'Thanks to Fabrikam Outdoor and Kim (Kunde)', names: [{ name: 'Fabrikam Outdoor', of: LAMPS }, { name: 'Kim', of: KIM }] })
       expect(newest()).toMatchObject({ text: 'Thanks to Fabrikam Outdoor and Kim (Kunde)', names: ['outdoor', 'kim'] })
+      // a name behind "#", and one inside of a longer one: each place in the text is one thing only, and no word is there twice
+      later(MINUTE)
+      await done('write-post', { page: OURS, text: 'New: #Outdoor of Fabrikam Outdoor', names: [{ name: 'Fabrikam Outdoor', of: LAMPS }, { name: 'Outdoor', of: LAMPS }, { name: 'Fabrikam', of: OURS }] })
+      expect(newest()).toMatchObject({ text: 'New: #Outdoor of Fabrikam Outdoor', names: ['outdoor'] })
       await notDone('write-post', { page: OURS, text: 'Thanks to Kim', names: [{ name: 'Otto', of: KIM }] }, /does not stand in the text/)
     })
     test('3,000 signs are possible, also when each of them is a bracket, and one more is not', async () => {
@@ -113,6 +117,7 @@ describe('LinkedIn', () => {
       const link = { link: 'https://fabrikam.test/repair?a=1&b=2', linkTitle: 'Repair days' }
       const agreed = await shown('write-post', { page: OURS, text: 'Come', ...link, linkText: 'On Friday', linkPicture: 'lamp.png' }, LAMP)
       expect(agreed.parts).toMatchObject([{ text: 'Come' }, { title: 'Repair days', text: 'On Friday\nhttps://fabrikam.test/repair?a=1&b=2', files: ['lamp.png'] }])
+      expect((await shown('write-post', { page: OURS, text: 'Come', ...link })).parts[1]).toEqual({ title: 'Repair days', text: link.link })
       // nobody has said yes, so LinkedIn has no file of ours
       expect(state().files).toEqual([])
       await done('write-post', { page: OURS, text: 'Come', ...link, linkText: 'On Friday', linkPicture: 'lamp.png' }, { ...LAMP, agreed })
@@ -132,6 +137,7 @@ describe('LinkedIn', () => {
       expect(state().files.map(({ bytes }: any) => bytes)).toEqual([PNG.length, PNG.length, 8])
       for (const [more, words] of [[{ ...link, picture: 'lamp.png' }, /only one of the three/], [{ link: link.link }, /does not read the title/], [{ linkTitle: 'x' }, /need the link/], [{ pictureText: 'x' }, /there is none/], [{ documentTitle: 'x' }, /there is none/], [{ document: 'lamp.png' }, /PDF, Word or PowerPoint/]] as const) await notDone('write-post', { page: OURS, text: 'No', ...more }, words, 'bad_input', LAMP)
       await notDone('write-post', { page: OURS, text: 'No', picture: 'plan.pdf' }, /JPG, PNG or GIF/, 'bad_input', paper)
+      await notDone('write-post', { page: OURS, text: 'No', picture: 'large.png' }, /"large.png" has more than 20 MB/, 'bad_input', files({ 'large.png': ['image/png', Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)])] }))
     })
     test('a file that LinkedIn cannot read ends it before anybody sees a post', async () => {
       const [posts, broken] = [before(), files({ 'lamp.png': ['image/png', Buffer.from('no picture')] })]
