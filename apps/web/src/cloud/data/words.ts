@@ -5,6 +5,8 @@ import { activeLanguage, formatList, formatNumber, numberFormat } from '../../fo
 import type { SettingsProblem } from '../../settings/settings-errors'
 import { codeOf, detailNumber, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
 
+/** The part of the address that says which database is open. */
+export const DATABASE_PART = 'connection'
 export type Tone = 'good' | 'bad' | 'warn' | 'busy' | 'quiet'
 export interface Said {
   key: string
@@ -36,6 +38,8 @@ export function sizeOf(bytes: number): string {
   return numberFormat(activeLanguage(), { style: 'unit', unit: BYTE_UNITS[at], unitDisplay: at === 0 ? 'long' : 'short', maximumFractionDigits: 1 }).format(bytes / 1_000 ** at)
 }
 
+/** Nobody has connected a real account of these yet (#2294). The others were tried with real servers. */
+export const TRIED_WITH_MADE_UP: ReadonlySet<DataConnection['system']> = new Set(['snowflake', 'bigquery', 'databricks', 'redshift'])
 export const systemTitle = ({ system }: Pick<DataConnection, 'system'>): string => DATA_SYSTEM_TITLES[system]
 export const tableTitle = ({ schema, name }: DataTableName): string => `${schema}.${name}`
 

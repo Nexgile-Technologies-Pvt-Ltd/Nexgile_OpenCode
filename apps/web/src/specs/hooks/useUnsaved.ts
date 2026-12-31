@@ -3,13 +3,16 @@ import { useEffect } from 'react'
 import { loadLeaveDialog } from '../../shell/LeaveQuestion'
 import { holdPage } from '../../shell/unsaved'
 
-/** The browser asks before the tab goes, and the app before a link or Back leaves the page. `about`: what would be lost, when it is no text. */
-export function useUnsaved(isDirty: boolean, about?: string): void {
+/**
+ * The browser asks before the tab goes, and the app before a link or Back leaves the page. `about`: what would be lost, when it is no text.
+ * `part`: the part of the query that says what is open, where the page has one: with another value of it the words are lost too.
+ */
+export function useUnsaved(isDirty: boolean, about?: string, part?: string): void {
   useEffect(() => {
     if (!isDirty) return
     loadLeaveDialog().catch(() => {})
-    return holdPage(about)
-  }, [isDirty, about])
+    return holdPage(about, part === undefined ? [] : [part])
+  }, [isDirty, about, part])
 }
 
 /** For a page that has its words again when the person comes back to it: only the browser asks, before the tab goes. */

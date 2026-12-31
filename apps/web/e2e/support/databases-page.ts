@@ -1,0 +1,34 @@
+/** The page Databases of the settings (WIS-4), for the browser tests: what stands where, and what every one of them does with it. */
+import type { Page } from '@playwright/test'
+import { expectNoSeriousViolations } from './axe.ts'
+import { expect, type TestOrg } from './fixtures.ts'
+import { en } from './session-checks.ts'
+
+export const WIDE = { width: 1440, height: 900 }
+export const words = (key: string, values?: Record<string, string | number>) => en(`web.data.${key}`, values)
+export const pathOf = (org: TestOrg, connectionId?: string) => `/o/${org.slug}/settings/databases${connectionId ? `?connection=${connectionId}` : ''}`
+export const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
+export const field = (page: Page, name: string) => dialog(page, 'data-connect').locator(`[data-field="${name}"]`)
+export const tableRow = (page: Page, title: string) => page.locator(`[data-table-row="${title}"]`)
+export const fact = (page: Page, name: string) => page.locator(`[data-fact="${name}"]`)
+export const question = (page: Page, title: string) => page.locator('[data-question]').filter({ hasText: title })
+export const unsaved = (page: Page) => page.locator('[data-unsaved]')
+export async function open(page: Page, org: TestOrg, connectionId: string): Promise<void> {
+  await page.goto(pathOf(org, connectionId))
+  await expect(page.locator('[data-facts]')).toBeVisible()
+}
+export async function inBothThemes(page: Page): Promise<void> {
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page)
+  }
+}
+export async function save(page: Page): Promise<void> {
+  await page.locator('[data-save-seen]').click()
+  await expect(unsaved(page)).toHaveCount(0)
+}
+/** For the closing comment and the guide: `SHOTS=<folder>`. */
+export async function shot(page: Page, name: string): Promise<void> {
+  const folder = process.env.SHOTS
+  if (folder) await page.screenshot({ path: `${folder}/${name}.png`, fullPage: true })
+}

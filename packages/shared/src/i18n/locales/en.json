@@ -65111,6 +65111,7 @@
   "web.data.form.more": "More settings",
   "web.data.form.name": "Name",
   "web.data.form.nameHint": "As people call it in a chat, such as sales.",
+  "web.data.form.notTried": "{{system}} was tried with a made-up service so far, not with a real account. Look closely at what the check says.",
   "web.data.form.optional": "{{field}} (not needed)",
   "web.data.form.plain": "Without encryption",
   "web.data.form.plainHint": "Only for a database on a private address of this installation.",
