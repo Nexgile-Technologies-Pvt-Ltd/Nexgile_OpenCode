@@ -31,7 +31,7 @@ const inside = (container: string, script: string): string => docker('exec', '--
 
 const machinesOf = (org: TestOrg, workspaceId: string) => asOwner(org, async client => (await client.call('threadMachines.list', { params: { orgId: org.id, workspaceId } })).items)
 /** How many machines work at once in this organisation. */
-const placesFor = (org: TestOrg, count: number) => platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'standard', '--override', `runners.running.max=${count}`, '--operator', 'e2e'])
+const placesFor = (org: TestOrg, count: number) => platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'default', '--override', `runners.running.max=${count}`, '--operator', 'e2e'])
 
 async function open(page: Page, org: TestOrg, fakeGithub: FakeGithubHelpers, scriptedModel: StartScriptedModel) {
   const model = await scriptedModel(body => (askedBy(body) === 'reviewer' ? { content: autoModeVerdict('allow') } : doesWhatIsWritten(body)), { reply: 'Ready.' })
@@ -136,8 +136,8 @@ test.describe('threads on machines of their own (MCH-2)', () => {
       const { electronAPI: api } = window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; getProjects(id: string): Promise<Array<{ config: { slug: string } }>>; saveProjectEnvironment(id: string, slug: string, environment: object): Promise<unknown> } }
       const [ws] = await api.getWorkspaces()
       const [project] = await api.getProjects(ws!.id)
-      await api.saveProjectEnvironment(ws!.id, project!.config.slug, { variables: [{ name: 'PORT', value: '3000' }], runCommand })
-    }, `echo listening && exec bun -e 'Bun.serve({ port: 3000, hostname: "0.0.0.0", fetch: () => new Response("<h1>The shop of the thread</h1>", { headers: { "content-type": "text/html" } }) })'`)
+      await api.saveProjectEnvironment(ws!.id, project!.config.slug, { basePort: 3000, runCommand })
+    }, `echo listening && exec bun -e 'Bun.serve({ port: Number(process.env.PORT), hostname: "0.0.0.0", fetch: () => new Response("<h1>The shop of the thread</h1>", { headers: { "content-type": "text/html" } }) })'`)
 
     // The workstream asks before it starts a thread: its card says where it will work
     const title = 'Voucher makes the total 0.00'
@@ -240,6 +240,30 @@ test.describe('threads on machines of their own (MCH-2)', () => {
     expect(containerOf(machine!.id)).not.toBe(container)
     await expect(cardState(page, 'Is killed')).toHaveAttribute('data-thread-state', 'finished', { timeout: 180_000 })
     await expect(page.locator('[data-chat-kind="thread-report"]').filter({ hasText: 'Done after all.' })).toHaveCount(1)
+  })
+
+  test('a thread with 1,000 steps on its machine: its pane is there in under a second, p95 of 20 @perf @slow', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
+    test.setTimeout(1_200_000)
+    await setFlag(FLAG, '--enabled', 'true', '--allow-org', org.slug)
+    const { route, address } = await open(page, org, fakeGithub, scriptedModel)
+    await startThreadsWithoutAsking(page, route)
+    await chooseMachine(page, ownMachine('small'))
+    await page.keyboard.press('Escape')
+    await say(page, `Please.\nSTART Many steps :: ${Array.from({ length: 1_000 }, (_, i) => `RUN echo ${i}`).join(' // ')} // REPORT All 1,000.`)
+    await expect(cardState(page, 'Many steps')).toHaveAttribute('data-thread-state', 'finished', { timeout: 900_000 })
+    const took: number[] = []
+    for (let n = 0; n < 20; n++) {
+      await loadUntilShown(page, () => page.goto(address), threadCard(page, 'Many steps'), { guard: consoleGuard, timeout: 60_000 })
+      const at = Date.now()
+      const pane = await openPane(page, 'Many steps')
+      await expect(pane.getByTestId('thread-chat')).toContainText('It said: Report recorded', { timeout: 20_000 })
+      took.push(Date.now() - at)
+    }
+    took.sort((a, b) => a - b)
+    const said = `median ${took[9]} ms, p95 ${took[18]} ms, longest ${took[19]} ms`
+    testInfo.annotations.push({ type: 'the pane of a thread with 1,000 steps', description: said })
+    console.log(`[thread machines] ${said}`)
+    expect(took[18]!).toBeLessThan(1_000)
   })
 
   test('with the switch off the settings, the cards and the pane are as before, and a thread works in the workspace', async ({ page, org, fakeGithub, scriptedModel }) => {
