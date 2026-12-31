@@ -409,15 +409,18 @@ export class OwnMachines {
     return { ...paired, organisation: key.organisation }
   }
 
-  /** The machine whose program said `here` after our `nonce`, or why it is refused. */
+  /**
+   * The machine whose program said `here` after our `nonce`, or why it is refused. One of an organisation that was suspended or is being deleted is let in: its
+   * runners are stopped and its disks are deleted through this connection.
+   */
   async signIn(here: Here, nonce: string, ip: string | null): Promise<SignedIn | { refused: Refusal }> {
     const { db, now, publicUrl } = this.deps
     const [found] = await db.system(
       'own_machines',
-      (tx) => tx.named('machines.certificate')<{ orgId: string; machineId: string; name: string; publicKey: string; expiresAt: Date; endedReason: string | null; endedAt: Date | null; removedAt: Date | null; gone: boolean }>`
+      (tx) => tx.named('machines.certificate')<{ orgId: string; machineId: string; name: string; publicKey: string; expiresAt: Date; endedReason: string | null; endedAt: Date | null; removedAt: Date | null }>`
         select c.org_id as "orgId", c.machine_id as "machineId", m.name, c.public_key as "publicKey", c.expires_at as "expiresAt", c.ended_reason as "endedReason", c.ended_at as "endedAt",
-          m.removed_at as "removedAt", (o.deleted_at is not null or o.suspended_at is not null) as gone
-        from own_machine_certificates c join own_machines m on m.org_id = c.org_id and m.id = c.machine_id join organizations o on o.id = c.org_id where c.id = ${here.certificate}`,
+          m.removed_at as "removedAt"
+        from own_machine_certificates c join own_machines m on m.org_id = c.org_id and m.id = c.machine_id where c.id = ${here.certificate}`,
       { name: 'machines.sign_in' },
     )
     const refuse = async (reason: Refusal): Promise<{ refused: Refusal }> => {
@@ -425,7 +428,7 @@ export class OwnMachines {
       if (found) await this.refused(found.orgId, found.machineId, reason, ip)
       return { refused: reason }
     }
-    if (!found || found.gone) return refuse('certificate_unknown')
+    if (!found) return refuse('certificate_unknown')
     let good = false
     try {
       good = verify(null, Buffer.from(signedText({ platform: publicUrl, nonce, certificate: here.certificate, run: here.run, now: here.now })), publicKeyOf(found.publicKey), Buffer.from(here.signature, 'base64url'))

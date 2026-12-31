@@ -4,7 +4,9 @@
  */
 import { newKey, type Identity } from '../../../../../own-machine/src/identity.ts'
 import { Line, type LineTiming } from '../../../../../own-machine/src/line.ts'
+import { through } from '../../../../../own-machine/src/doors.ts'
 import { pairWith, Refused } from '../../../../../own-machine/src/way.ts'
+import { Work } from '../../../../../own-machine/src/work.ts'
 import { ORG_ROLES } from '@nexgile/platform-client'
 import type { CreatedMachineKey, Machine, MachineDetails, MachineList, MachineSelf } from '@nexgile/platform-client'
 import { twoOrgs, orgsWorld, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -14,10 +16,14 @@ import type { AppDeps } from '../../../http/deps.ts'
 import { MemoryRateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { createHttpMetrics } from '../../../observability/metrics.ts'
+import { createRunnerServices, type RunnerServices } from '../../runners/index.ts'
+import { runnerLabels, volumeSpec, type RunnerProvider } from '../../runners/provider.ts'
+import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
+import { newestFirst, SnapshotError, type SnapshotRef, type VolumeSnapshots } from '../../runners/volume-snapshots.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import type { DoorsDeps } from '../doors.ts'
 import { OWN_MACHINES_FLAG, OwnMachineServices } from '../index.ts'
-import { CallAnswer, HealthAnswer, MachineCall, MachineReport, readAs, type StreamOpen } from '../wire/messages.ts'
+import { CallAnswer, HealthAnswer, MachineCall, MachineReport, readAs, type MachineSpec, type StreamOpen } from '../wire/messages.ts'
 import type { MuxStream } from '../wire/mux.ts'
 import { TestNetwork } from './network.ts'
 
@@ -39,6 +45,7 @@ export const FAST_LINE: Partial<LineTiming> = { connectMs: 1_000, handshakeMs: 1
 export interface Copy {
   app: WorldApp
   machines: OwnMachineServices
+  runners: RunnerServices
   servers: RunningServers
   log: ReturnType<typeof createCapturingLogger>
   stop(): void
@@ -51,7 +58,7 @@ export interface MachinesWorld {
   copies: Copy[]
   flip(enabled: boolean): Promise<void>
   /** Another copy of platform-api on the same database and clock, not yet behind the address. */
-  copy(options?: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps>; timing?: DoorsDeps['timing'] }): Promise<Copy>
+  copy(options?: { config?: Partial<PlatformConfig>; deps?: Partial<AppDeps>; timing?: DoorsDeps['timing']; cloud?: null }): Promise<Copy>
   key(who?: Person, body?: unknown, orgId?: string): Promise<CreatedMachineKey>
   program(options?: ProgramOptions): Promise<TestProgram>
   list(who?: Person, orgId?: string): Promise<MachineList>
@@ -74,6 +81,37 @@ export interface ProgramOptions {
   timing?: Partial<LineTiming>
   clockMs?: number
   start?: boolean
+  /** Its runners are these: the program's own work (`own-machine/src/work.ts`) on made-up runners. */
+  runners?: FakeRunnerProvider
+}
+
+/** What a machine with made-up runners keeps of their disks. */
+class FakeSnapshots implements VolumeSnapshots {
+  readonly kept = new Map<string, { ref: SnapshotRef; files: Map<string, string> }>()
+  constructor(private readonly runners: FakeRunnerProvider) {}
+
+  async snapshotVolume(volumeRef: string, reason: SnapshotRef['reason']): Promise<SnapshotRef> {
+    const files = this.runners.volumes.get(volumeRef)
+    if (!files) throw new SnapshotError('not_found', 'no such volume')
+    const ref = { id: `snap-${Bun.randomUUIDv7()}`, volumeRef, takenAt: new Date().toISOString(), region: 'own-machine', reason }
+    this.kept.set(ref.id, { ref, files: new Map(files) })
+    return ref
+  }
+
+  async restoreVolume(snapshot: SnapshotRef, target: { workspaceId: string }): Promise<{ volumeRef: string }> {
+    const kept = this.kept.get(snapshot.id)
+    if (!kept) throw new SnapshotError('not_found', 'no such snapshot')
+    const volumeRef = this.runners.volumeRefOf(target.workspaceId)
+    if (this.runners.volumes.has(volumeRef)) throw new SnapshotError('exists', 'the volume exists')
+    this.runners.volumes.set(volumeRef, new Map(kept.files))
+    return { volumeRef }
+  }
+
+  listSnapshots = async (volumeRef: string): Promise<SnapshotRef[]> => [...this.kept.values()].map((k) => k.ref).filter((s) => s.volumeRef === volumeRef).sort(newestFirst)
+  deleteSnapshot = async (id: string): Promise<void> => void this.kept.delete(id)
+  copySnapshotToRegion = (): never => {
+    throw new SnapshotError('invalid', 'not here')
+  }
 }
 
 /** Thrown by a made-up piece of work: what the machine answers. */
@@ -90,10 +128,19 @@ export interface TestProgram {
   refusals: string[]
   logs: Array<Record<string, unknown>>
   self: MachineSelf
+  snapshots: Map<string, { ref: SnapshotRef }>
+  /** A request that a runner of `workspaceId` makes on this machine. */
+  ask(workspaceId: string, method: string, path: string, options?: { headers?: Record<string, string>; body?: unknown }): Promise<{ status: number; body: any }>
   stop(): Promise<void>
 }
 
-export async function machinesWorld(tag: string): Promise<MachinesWorld> {
+export interface WorldOptions {
+  /** Runners of our cloud beside the machines (default: none, as in a test everywhere else). */
+  cloud?: RunnerProvider
+  runners?: Partial<PlatformConfig['runners']>
+}
+
+export async function machinesWorld(tag: string, world_: WorldOptions = {}): Promise<MachinesWorld> {
   const w = await orgsWorld()
   const ctx = await twoOrgs(w, tag)
   const network = new TestNetwork()
@@ -106,7 +153,7 @@ export async function machinesWorld(tag: string): Promise<MachinesWorld> {
 
   const copy: MachinesWorld['copy'] = async (options = {}) => {
     const log = createCapturingLogger({ env: 'test', version: 'test' })
-    const config = { publicUrl: network.url, port: 0, internalPort: 0, ...options.config }
+    const config = { publicUrl: network.url, port: 0, internalPort: 0, runners: { ...w.config.runners, ...world_.runners }, ...options.config }
     const metrics = createHttpMetrics()
     const rateLimitStore = new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 })
     const machines = new OwnMachineServices({
@@ -121,13 +168,26 @@ export async function machinesWorld(tag: string): Promise<MachinesWorld> {
       enabled: (orgId) => flags.isEnabled(OWN_MACHINES_FLAG, { orgId }),
       timing: options.timing ?? FAST,
     })
-    const app = w.app({ config, deps: { flags, logger: log.logger, metrics, rateLimitStore, ownMachines: machines, ...options.deps } })
+    const runners = createRunnerServices({
+      config: { ...w.config, ...config },
+      db: w.t.db,
+      logger: log.logger,
+      metrics,
+      auditSink: w.deps.auditSink,
+      keys: w.deps.keys,
+      now: () => w.clock.now,
+      provider: options.cloud === null ? null : (world_.cloud ?? null),
+      machines: machines.runners,
+      inProcess: false,
+    })
+    const app = w.app({ config, deps: { flags, logger: log.logger, metrics, rateLimitStore, ownMachines: machines, runners, ...options.deps } })
     const webSockets = new WebSocketRouteRegistry()
     webSockets.register(machines.doors.route)
     const servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets })
     const made: Copy = {
       app,
       machines,
+      runners,
       servers,
       log,
       stop() {
@@ -190,8 +250,22 @@ export async function machinesWorld(tag: string): Promise<MachinesWorld> {
         })
         identity = { machineId: paired.machineId, server: way.server, name: paired.name, organisation: paired.organisation, certificate: { ...paired.certificate, privateKey: own.privateKey }, before: null, next: null }
       }
-      const program: TestProgram = { line: null!, identity, calls: [], refusals: [], logs: [], self, stop: () => program.line.stop() }
+      const program: TestProgram = { line: null!, identity, calls: [], refusals: [], logs: [], self, snapshots: new Map(), ask: null!, stop: () => program.line.stop() }
       const say = (level: string) => (event: string, fields: Record<string, unknown> = {}) => void program.logs.push({ level, event, ...fields })
+      const log = { info: say('info'), warn: say('warn') }
+      let work: Work | null = null
+      if (options.runners) {
+        const snapshots = new FakeSnapshots(options.runners)
+        program.snapshots = snapshots.kept
+        const specOf = ({ sizeGiB, ...spec }: MachineSpec) => ({ ...spec, volume: { ...volumeSpec(spec.resourceClass), sizeGiB }, security: { profile: 'none' as const }, labels: runnerLabels(spec) })
+        work = new Work({ runners: options.runners, snapshots, specOf, mayUse: (image) => image === IMAGE, ca: null }, log)
+      }
+      program.ask = async (workspaceId, method, path, { headers = {}, body } = {}) => {
+        const request = new Request(`http://platform.machine.internal:4101${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
+        const res = await through({ begin: (header) => program.line.begin(header), log }, workspaceId, request)
+        const text = await res.text()
+        return { status: res.status, body: text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text }
+      }
       program.line = new Line({
         way,
         identity,
@@ -205,6 +279,7 @@ export async function machinesWorld(tag: string): Promise<MachinesWorld> {
         }),
         onAsked(stream, header) {
           if (options.onAsked?.(stream, header)) return
+          if (work) return work.asked(stream, header)
           if (header.k !== 'call') return stream.close(4404, 'not in this test')
           stream.handle({
             async onMessage(message) {
@@ -223,7 +298,7 @@ export async function machinesWorld(tag: string): Promise<MachinesWorld> {
           })
         },
         onRefused: (code) => void program.refusals.push(code),
-        log: { info: say('info'), warn: say('warn') },
+        log,
         now: () => w.clock.now + (options.clockMs ?? 0),
         timing: { ...FAST_LINE, ...options.timing },
       })

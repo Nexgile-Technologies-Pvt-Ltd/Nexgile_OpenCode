@@ -10,7 +10,7 @@
 import type { PlatformApp } from '../../http/app.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { markFromMachine } from './origin.ts'
-import { HTTP_ANSWER_HEADERS, HTTP_HEADERS, type StreamOpen } from './wire/messages.ts'
+import { HTTP_ANSWER_HEADERS, HTTP_HEADERS, MACHINE_PLATFORM_URL, type StreamOpen } from './wire/messages.ts'
 import { CLOSED, PART_BYTES, type MuxStream } from './wire/mux.ts'
 
 type Listener = 'internal' | 'public'
@@ -41,8 +41,8 @@ export function createInward(o: { apps(): InwardApps; logger: Logger }) {
       stream.end()
     }
     // the path as a server would read it: `/internal/v1/runner/../../metrics` is `/internal/metrics`
-    const url = URL.canParse(ask.path, 'http://platform.machine.internal') ? new URL(ask.path, 'http://platform.machine.internal') : null
-    const way = url && url.host === 'platform.machine.internal' ? WAYS.find((w) => w.path.test(decoded(url.pathname))) : undefined
+    const url = URL.canParse(ask.path, MACHINE_PLATFORM_URL) ? new URL(ask.path, MACHINE_PLATFORM_URL) : null
+    const way = url && url.origin === MACHINE_PLATFORM_URL ? WAYS.find((w) => w.path.test(decoded(url.pathname))) : undefined
     if (!url || !way) return answer(404, 'Not found.')
     const running = busy.get(from.machineId) ?? 0
     if (running >= AT_ONCE) return answer(503, 'Too many requests at the same time.')

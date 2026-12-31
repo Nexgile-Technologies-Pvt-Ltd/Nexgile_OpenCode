@@ -43,6 +43,7 @@ import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 import { notifyWorkspaceTransferred } from '../../notifications/producers.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
+import { AWAY_MS } from '../own-machines/store.ts'
 import { askInLine, createWorkspace, type WorkspaceAsker } from './create.ts'
 import type { WorkspacePlace } from './line/line.ts'
 import { askForWorkspace, whoIsBusy } from './line/who.ts'
@@ -77,7 +78,17 @@ const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const iso = (d: Date) => d.toISOString()
 
-export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, canRun = false, line?: WorkspacePlace) {
+/** MCH-9: a person learns that the workspace runs on a machine of the organisation and whether that is there; its name is for owners and admins. */
+function runsOnJson({ machine, orgAdmin }: WorkspaceView, now: number) {
+  if (!machine) return undefined
+  const { removedAt, seenAt } = machine
+  const state = removedAt ? ('removed' as const) : machine.isLinked && seenAt && now - seenAt.getTime() < AWAY_MS ? ('works' as const) : ('away' as const)
+  const since = state === 'works' ? null : (removedAt ?? seenAt)
+  return { kind: 'own_machines' as const, state, since: since ? iso(since) : null, ...(orgAdmin ? { machine: { id: machine.id, name: machine.name } } : {}) }
+}
+
+export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, now: number, canRun = false, line?: WorkspacePlace) {
+  const runsOn = runsOnJson(v, now)
   return {
     id: v.id,
     ...(v.personal ? { cowork: { canRun } } : {}),
@@ -97,6 +108,7 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, 
     myAccess,
     ...(v.kind === 'specs_agent' ? { project: v.project } : {}),
     ...(line ? { line } : {}),
+    ...(runsOn ? { runsOn } : {}),
   }
 }
 
@@ -182,6 +194,7 @@ export function workspaceHandlers(deps: AppDeps): {
   // Only the signed-in owner of a private, repo-free reservation can use
   // the local API to request work from staging. It has no provider credentials.
   const requireRunner = (ctx: RequestContext, view: WorkspaceView) => {
+    if (view.ownMachineId && runners().machines) return
     if (runners().config.sharedFly && ctx.principal.kind === 'user' && view.personal &&
         view.myAccess === 'owner' && view.ownerUserId === ctx.principal.userId && !view.repositories.length) return
     runners().require()
@@ -205,7 +218,7 @@ export function workspaceHandlers(deps: AppDeps): {
   const reread = async (tx: OrgTx, ctx: RequestContext, workspaceId: string, access: WorkspaceAccessLevel) => {
     const view = await workspaceView(tx, workspaceId, actorOf(ctx).userId, roleOf(ctx))
     if (!view) throw new ApiError('not_found')
-    return workspaceJson(view, view.myAccess ?? access, coworkEnabled(), (await runners().line.placesOf(tx)).get(workspaceId))
+    return workspaceJson(view, view.myAccess ?? access, deps.now(), coworkEnabled(), (await runners().line.placesOf(tx)).get(workspaceId))
   }
 
   const askerOf = (ctx: RequestContext): WorkspaceAsker => {
@@ -235,11 +248,10 @@ export function workspaceHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const personal = body.personal === true
         if (personal && ctx.principal.kind !== 'user') throw new ApiError('forbidden')
-        if (!personal) runners().require()
         const made = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
-            const { id, isNew } = await createWorkspace(deps, tx, askerOf(ctx), { ...body, personal })
+            const { id, isNew } = await createWorkspace(deps, tx, askerOf(ctx), { ...body, runsOn: body.runsOn, personal })
             return { id, isNew, workspace: await reread(tx, ctx, id, 'owner') }
           },
           { userId: actorOf(ctx).userId, name: 'workspaces.create' },
@@ -261,7 +273,7 @@ export function workspaceHandlers(deps: AppDeps): {
         const page = await listWorkspaceViews(tx, { kind: query.kind, viewerId: actorOf(ctx).userId, orgRole: role, limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const places = await runners().line.placesOf(tx)
-        return { items: page.items.filter((v) => v.myAccess !== null).map((v) => workspaceJson(v, v.myAccess as WorkspaceAccessLevel, coworkEnabled(), places.get(v.id))), nextCursor: page.nextCursor }
+        return { items: page.items.filter((v) => v.myAccess !== null).map((v) => workspaceJson(v, v.myAccess as WorkspaceAccessLevel, deps.now(), coworkEnabled(), places.get(v.id))), nextCursor: page.nextCursor }
       },
     },
 
@@ -275,7 +287,7 @@ export function workspaceHandlers(deps: AppDeps): {
         if (!view) throw new ApiError('not_found')
         const access = allowed(view, 'any')
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { workspace: workspaceJson(view, access, coworkEnabled(), (await runners().line.placesOf(tx)).get(view.id)) }
+        return { workspace: workspaceJson(view, access, deps.now(), coworkEnabled(), (await runners().line.placesOf(tx)).get(view.id)) }
       },
     },
 

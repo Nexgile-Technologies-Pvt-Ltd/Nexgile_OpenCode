@@ -7,6 +7,7 @@
  *   workspace and organisation (`RunnerPrincipal`). A refusal answers 401 `unauthenticated` with `details.reason`
  *   (`RUNNER_AUTH_REFUSALS`), logs `runner_auth_refused` (route, reason, instance id when known; never the token)
  *   and counts `runner_credentials_refused_total{reason}`; on `register` it also writes `runner.register_refused`.
+ *   MCH-9: a credential of a workspace on a customer's machine counts only through that machine's connection, and a cloud one never there.
  * - `register`: spends the bootstrap token and issues the first session token in one transaction (two registers
  *   with one token: the second waits for the first and gets `token_used`), and answers the workspace, the token
  *   settings RUN-01's verifier checks and the heartbeat interval. Audited `runner.registered`.
@@ -86,6 +87,8 @@ import { syncHostedDelivery, type HostedModelGate } from '../ai-settings/hosted-
 import { aiSettingsVersion } from '../ai-settings/service.ts'
 import type { BudgetService } from '../usage/budgets.ts'
 import type { RunnerProvider } from './provider.ts'
+import type { WorkspaceRow } from './store.ts'
+import { machineOfRequest } from '../own-machines/origin.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
 import { hostProviderOf } from '../git/token-credentials.ts'
 
@@ -157,8 +160,8 @@ export interface RunnerControlOptions {
   auditSink: AuditSink
   /** MCH-12: the systems in the company's network that the workspace reaches; none when left out. */
   systems?: () => { forRunner(tx: OrgTx, workspaceId: string): Promise<{ version: string; open: readonly unknown[]; closed: readonly unknown[] } | null> }
-  /** The provider of `RUNNER_PROVIDER` (PLT-07): the runner's view of the platform's URLs. */
-  provider: () => RunnerProvider | null
+  /** What runs the runner's workspace (`RunnerServices.providerOf`): the runner's view of the platform's URLs. */
+  providerOf: (ws: Pick<WorkspaceRow, 'orgId' | 'ownMachineId'>) => RunnerProvider | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
   /** PLT-05's services, for `git-credentials` (null: none, `github_app_not_configured`). */
   git?: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
@@ -281,7 +284,8 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
 export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   const heartbeatSeconds = o.heartbeatSeconds ?? HEARTBEAT_SECONDS
   const runnerBusy = runnerBusyFrom(o.db, o.now)
-  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), gitTokens: o.gitTokens ?? (() => null), keys: o.keys, ...(o.importsEnabled ? { importsEnabled: o.importsEnabled } : {}), provider: o.provider, now: o.now })
+  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), gitTokens: o.gitTokens ?? (() => null), keys: o.keys, ...(o.importsEnabled ? { importsEnabled: o.importsEnabled } : {}), providerOf: o.providerOf, now: o.now })
+  const providerOf = (p: RunnerPrincipal) => o.providerOf({ orgId: p.orgId, ownMachineId: p.ownMachineId ?? null })
   const sinks =
     o.sinks ??
     new RunnerEventSinks()
@@ -331,7 +335,10 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       if (problem || !row) {
         return refuse(route.id, problem ?? 'token_invalid', problem === 'token_invalid' ? null : row, { requestId, clientIp, userAgent: request.headers.get('user-agent'), log })
       }
-      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: row.runnerInstanceId, orgId: row.orgId, workspaceId: row.workspaceId, credentialId: row.id, credential: want }
+      // MCH-9: a runner on a customer's machine is heard only through that machine's connection, and nobody else is heard through it. A token that came
+      // out of a machine opens nothing elsewhere, and a machine opens nothing with a token of another one.
+      if (row.ownMachineId !== machineOfRequest(request)) return refuse(route.id, 'token_invalid', null, { requestId, clientIp, userAgent: request.headers.get('user-agent'), log })
+      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: row.runnerInstanceId, orgId: row.orgId, workspaceId: row.workspaceId, credentialId: row.id, credential: want, ownMachineId: row.ownMachineId }
       return principal
     },
   }
@@ -340,7 +347,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
 
   async function register(p: RunnerPrincipal, body: RunnerRegisterRequest, meta: RunnerRequestMeta): Promise<RunnerRegisterResponse> {
     const at = new Date(o.now())
-    const provider = o.provider()
+    const provider = providerOf(p)
     const result = await o.db.withOrg(
       p.orgId,
       async (tx): Promise<{ refused: RunnerAuthRefusal; row: CredentialRow | null } | { answer: RunnerRegisterResponse }> => {
@@ -435,14 +442,14 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   }
 
   async function workspace(p: RunnerPrincipal): Promise<WorkspaceInfo> {
-    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, o.provider(), o.config, new Date(o.now())), { name: 'runners.control_workspace' })
+    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, providerOf(p), o.config, new Date(o.now())), { name: 'runners.control_workspace' })
     if (!ws) throw new ApiError('not_found')
     return ws.info
   }
 
   async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
     const at = new Date(o.now())
-    const provider = o.provider()
+    const provider = providerOf(p)
     const featuresNow = featuresFor(p.orgId, p.workspaceId, meta.log)
     const out = await o.db.withOrg(
       p.orgId,

@@ -132,14 +132,17 @@ export function copyOverdue(snapshots: readonly SnapshotRef[], at: Date, backupR
   return snapshots.some((s) => isHome(s, backupRegion) && Date.parse(s.takenAt) > copiedAt && at.getTime() - Date.parse(s.takenAt) > COPY_OVERDUE_AFTER_MS)
 }
 
-/** Every workspace that may hold a volume worth a snapshot (ids, state, volume ref, last change). */
+/**
+ * Every workspace that may hold a volume worth a snapshot (ids, state, volume ref, last change). The disk of one on a customer's machine (MCH-9) is in the
+ * customer's own backups, never in ours: its code does not leave the machine.
+ */
 export async function snapshotWorkspaces(db: Db): Promise<SnapshotWorkspace[]> {
   return db.system(
     'backups.snapshots',
     async (tx: Tx) => {
       const rows = await tx.named('backups.snapshot_workspaces')<{ org_id: string; id: string; state: string; volume_ref: string | null; state_changed_at: Date }>`
         select org_id, id, state, volume_ref, state_changed_at from workspaces
-        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null
+        where state in ('running', 'stopped') and volume_ref is not null and deleted_at is null and own_machine_id is null
         order by id`
       return rows.map((r) => ({ orgId: r.org_id, id: r.id, state: r.state, volumeRef: r.volume_ref, stateChangedAt: new Date(r.state_changed_at) }))
     },

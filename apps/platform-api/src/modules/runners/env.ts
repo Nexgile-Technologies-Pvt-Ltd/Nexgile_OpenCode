@@ -7,7 +7,7 @@
  *   `NEXGILE_RUNNER_CREDENTIAL_FILE`, because only it knows where it puts the bootstrap file.
  * - `TZ`, `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` (WEB-16), `NEXGILE_MANAGED_SETTINGS_FILE` (WEB-17), `GITHUB_API_URL` and
  *   `GITHUB_WEB_URL` (through the provider's `reachableFromRunner`, RUN-03), `NEXGILE_RUNNER_OTLP_ENDPOINT` (RUN-12,
- *   only when RUNNER_OTLP_ENDPOINT is set), `NEXGILE_RUNNER_MAX_TURN_MINUTES` (OPS-13, `RUNNER_MAX_TURN_MINUTES`).
+ *   only when RUNNER_OTLP_ENDPOINT is set, and never on a customer's machine, MCH-9), `NEXGILE_RUNNER_MAX_TURN_MINUTES` (OPS-13, `RUNNER_MAX_TURN_MINUTES`).
  * - `NEXGILE_RUNNER_ENDED_IDS` (#591): the workspace's last runner instances that are known to have ended, so a runner
  *   that replaces a crashed one takes its volume lease at once instead of waiting until it expires (RUN-04).
  * - Egress (RUN-09): `NEXGILE_EGRESS_BROWSE_MODE=allowlist` (the only value until D12), `NEXGILE_EGRESS_ALLOWED_DOMAINS`
@@ -150,8 +150,8 @@ export function reachableHost(provider: Pick<RunnerProvider, 'reachableFromRunne
     return host
   }
   const seen = new URL(provider.reachableFromRunner(url.href))
-  if (seen.hostname === url.hostname) return host
-  return url.port ? `${seen.hostname}:${url.port}` : seen.hostname
+  // MCH-9: on a customer's machine the address of this service has another port too
+  return seen.hostname === url.hostname ? host : seen.host
 }
 
 export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx: RunnerEnvContext): Record<string, string> {
@@ -172,9 +172,9 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
   if (ctx.endedInstanceIds?.length) env.NEXGILE_RUNNER_ENDED_IDS = ctx.endedInstanceIds.join(',')
-  if (config.runners.otlpEndpoint) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
+  if (config.runners.otlpEndpoint && (provider.sendsTelemetry ?? true)) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
   if (ctx.workspace.kind === 'specs_agent') Object.assign(env, specsWebEnv())
-  if (config.env === 'staging' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
+  if (config.env === 'staging' && provider.name !== 'own-machines' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
     env.NEXGILE_EGRESS_PRIVATE_ALLOW = config.runners.egressPrivateAllow.join(',')
   }
   return env

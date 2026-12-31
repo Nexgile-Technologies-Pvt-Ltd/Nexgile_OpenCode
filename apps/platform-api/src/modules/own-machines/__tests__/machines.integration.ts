@@ -1,10 +1,11 @@
 /**
  * MCH-9 (#2334): pairing a machine, signing in with its certificate, and the one connection that it holds open, against PostgreSQL and real listeners. The
- * program's side is the code of `nexgile-machine` itself (apps/own-machine/src/line.ts). What runs on a machine is in own-machines-provider.integration.ts.
+ * program's side is the code of `nexgile-machine` itself (apps/own-machine/src/line.ts). What runs on a machine is in workspaces.integration.ts.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { MACHINE_LIMITS, type MachineSelf } from '@nexgile/platform-client'
 import { newKey, signedWith } from '../../../../../own-machine/src/identity.ts'
+import { FakeRunnerProvider } from '../../runners/providers/fake.ts'
 import { MachineAwayError, MachineCallError } from '../calls.ts'
 import { machineOfRequest } from '../origin.ts'
 import { peerAddress } from '../peers.ts'
@@ -19,7 +20,7 @@ let first: Copy
 const A = () => m.ctx.orgA.id
 const B = () => m.ctx.orgB.id
 beforeAll(async () => {
-  m = await machinesWorld('mch')
+  m = await machinesWorld('mch', { cloud: new FakeRunnerProvider() })
   first = m.copies[0]!
 })
 afterAll(async () => m?.close())

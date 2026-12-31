@@ -289,7 +289,7 @@ export interface HttpMetrics {
   runnerStartSeconds: Histogram
   /** Seconds from a wake (or crash restart) to `running` (PLT-07). */
   runnerWakeSeconds: Histogram
-  /** Workspaces that ended `failed`, by reason (`start_timeout`, `crash_loop`, `provider_error`, `quota`) (PLT-07). */
+  /** Workspaces in our cloud that ended `failed`, by reason (`start_timeout`, `crash_loop`, `provider_error`, `quota`) (PLT-07). */
   runnerFailures: Counter
   /** Crash restarts of runners (PLT-07). */
   runnerRestarts: Counter

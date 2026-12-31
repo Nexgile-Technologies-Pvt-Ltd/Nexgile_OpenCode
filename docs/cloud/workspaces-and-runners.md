@@ -42,6 +42,7 @@ stateDiagram-v2
     running --> stopping: desired stopped (api_stop, idle, repository_removed, owner_left, suspended)
     running --> starting: crash_restart
     running --> failed: crash_loop
+    note left of failed: on a customer's machine also machine_away, machine_removed
     stopping --> stopped: runner stopped (volume kept)
     stopped --> starting: wake (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, platform_call)
     failed --> starting: Start pressed, or a platform_call for a project agent's workspace (restart_count reset)
@@ -58,7 +59,7 @@ stateDiagram-v2
 | `running` | Ready. Every pass checks the provider's status; a runner that is not running is a crash |
 | `stopping` | `stop` with `RUNNER_STOP_GRACE_SECONDS`, so RUN-01 can flush and RUN-08 save its tasks. A runner that has not stopped after 5 minutes is removed (`runner_stop_forced`) |
 | `stopped` | No runner (or a stopped one kept for its wake); the volume is kept |
-| `failed` | Gave up: `start_timeout`, `provider_error` or `crash_loop`. `desired_state` becomes `stopped`, so a connection does not wake it; the owner presses Start. A project agent's workspace, which is on nobody's screen, starts again with the next question or job, from one minute after it failed |
+| `failed` | Gave up: `start_timeout`, `provider_error` or `crash_loop`; on a machine of the organisation also `machine_away` and `machine_removed` ([own-machines.md](own-machines.md)). `desired_state` becomes `stopped`, so a connection does not wake it; the owner presses Start. A project agent's workspace, which is on nobody's screen, starts again with the next question or job, from one minute after it failed |
 | `deleting`, `deleted` | The runner is removed at once; the volume, the workspace's secrets and its keys after `WORKSPACE_VOLUME_RETENTION_DAYS` (default 7) by `runner.volume_delete` |
 
 **Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance
@@ -508,6 +509,9 @@ select at, from_state, to_state, reason from workspace_events where workspace_id
 - `provider_error`: the provider kept failing (`runner_provider_error` names the method). Fix the host (Docker daemon,
   a missing image, the network).
 - `crash_loop`: the runner crashed `RUNNER_MAX_RESTARTS` times in 10 minutes.
+- `machine_away`: the workspace runs on a machine that the organisation connected itself, and that had no connection while the workspace started. It starts
+  when somebody presses Start after the machine is back ([own-machines.md](own-machines.md)).
+- `machine_removed`: that machine was removed from the organisation. The workspace cannot start any more and can only be deleted.
 
 Then the owner (or an organisation admin) presses Start (`POST …/start`), which resets `restart_count`. Nothing wakes a
 failed workspace by itself.

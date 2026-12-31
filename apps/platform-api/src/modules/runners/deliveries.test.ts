@@ -64,7 +64,7 @@ function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerP
       now: () => Date.parse('2026-11-29T12:00:00.000Z'),
     }),
     keys: {} as never,
-    provider: () => options.provider,
+    providerOf: () => options.provider,
     now: () => Date.parse('2026-11-29T12:00:00.000Z'),
   })
   const { logger } = createCapturingLogger()

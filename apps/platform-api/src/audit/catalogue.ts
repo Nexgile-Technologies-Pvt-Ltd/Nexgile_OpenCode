@@ -1307,8 +1307,8 @@ export const AUDIT_ACTIONS = {
   // target is the workspace. Rows the reconciler writes have actor { type: 'system', id: 'runner.reconcile' }.
   'workspace.created': {
     targetType: 'workspace',
-    details: z.strictObject({ kind: WorkspaceKind, resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count }),
-    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time).',
+    details: z.strictObject({ kind: WorkspaceKind, resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count, machine_id: Uuid.optional() }),
+    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time; on a machine of the organisation, which one).',
     sample: { kind: 'interactive', resource_class: 'small', repositories: 1, idle_stop_minutes: 30 },
   },
   'workspace.updated': {
@@ -1548,7 +1548,7 @@ export const AUDIT_ACTIONS = {
   'runner.failed': {
     targetType: 'workspace',
     details: z.strictObject({ reason: z.enum(WORKSPACE_FAILURE_REASONS), runner_instance_id: Uuid.optional(), restarts: Count }),
-    description: 'A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again).',
+    description: 'A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again), or the machine of the organisation on which it runs did not come back (machine_away) or was removed (machine_removed).',
     sample: { reason: 'crash_loop', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', restarts: 3 },
   },
   'runner.orphan_removed': {

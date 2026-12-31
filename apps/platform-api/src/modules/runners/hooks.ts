@@ -35,9 +35,9 @@ export interface RunnerHookDeps {
 }
 
 /** Queue a reconcile of the workspace in `tx` (it exists only if the change commits). */
-async function queueReconcile(runners: RunnerServices, tx: OrgTx, workspaceId: string, at: Date): Promise<void> {
-  if (!runners.reconciler) return
-  await runners.queue.enqueue({ kind: RECONCILE_JOB, payload: { workspace_id: workspaceId }, dedupeKey: `${RECONCILE_JOB}:${workspaceId}:${at.getTime()}` }, tx)
+async function queueReconcile(runners: RunnerServices, tx: OrgTx, ws: WorkspaceRow, at: Date): Promise<void> {
+  if (!runners.providerOf(ws)) return
+  await runners.queue.enqueue({ kind: RECONCILE_JOB, payload: { workspace_id: ws.id }, dedupeKey: `${RECONCILE_JOB}:${ws.id}:${at.getTime()}` }, tx)
 }
 
 async function lockedWorkspaces(tx: OrgTx, ids: readonly string[]): Promise<WorkspaceRow[]> {
@@ -121,7 +121,7 @@ export function registerRunnerHooks(deps: RunnerHookDeps): () => void {
     for (const ws of owned) {
       if (await runners.requestStop(tx, ws, 'owner_left')) {
         await event.audit.record({ ...base(ws.id), action: 'workspace.stopped', details: { reason: 'owner_left', from_state: ws.state } }, tx)
-        await queueReconcile(runners, tx, ws.id, event.at)
+        await queueReconcile(runners, tx, ws, event.at)
         stopped++
       }
     }

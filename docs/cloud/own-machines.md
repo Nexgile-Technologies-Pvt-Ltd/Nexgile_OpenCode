@@ -6,8 +6,8 @@ everywhere until the steps that need a real machine and a real key for releases 
 ([#2294](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2294)).
 
 > **In building (MCH-9, [#2334](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2334)).** What stands below is
-> there and tested. The program that starts the workspaces, its updates and the page follow, and with them the parts of this guide
-> about sizing, the network and removal.
+> there and tested. The program that runs the workspaces on a real machine, its updates and the page follow, and with them the parts of this
+> guide about sizing, the network and removal.
 
 ## The connection
 
@@ -24,6 +24,25 @@ opened, and nothing reaches the machine from outside. Everything goes through th
 - **A removed machine** is refused at once, and so is every program that shows its certificate.
 
 Every key, pairing, refusal, change and removal is in the [audit log](audit-log.md).
+
+## Workspaces on a machine
+
+Whoever makes a workspace chooses between our cloud and the machines of the organisation, never one of the machines: the one with the most
+room gets it, and it stays there with its disk. Where an installation has no cloud, every workspace runs on the organisation's machines. A
+person's own workspace of Cowork and the workspaces of agents of a project always run in our cloud.
+
+- **The machine is away.** A running workspace goes on there and is reached again when the machine is back. One that starts waits
+  for the machine, up to the time that every start has, and then says why it did not start. Stopping and deleting do not wait: what
+  is left on the machine goes as soon as it is back.
+- **The machine was removed.** Its workspaces cannot start any more and can only be deleted. We ask nothing of a removed machine: what is
+  on its disk is its owner's.
+- **The organisation is deleted.** Its workspaces and their disks are deleted on its machines too. The end of the organisation waits up to a
+  week for a machine that is away; what is still on one after that, its owner removes there.
+- **Backups.** The disks on a machine are not in our backups.
+
+Over the API, `runsOn` of `POST /api/v1/orgs/{orgId}/workspaces` is `cloud` or `own_machines`, and `runsOn` of a workspace says whether its
+machine `works`, is `away` or was `removed`; only owners and admins see which machine it is.
+`GET /api/v1/orgs/{orgId}/workspace-places` says where a new workspace can run now, and why not.
 
 ## Who may do what
 

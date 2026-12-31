@@ -63,6 +63,8 @@ export const WORKSPACE_ERROR_KEYS: Readonly<Record<WorkspaceFailureReason, strin
   crash_loop: 'cloud.workspace.error.crash_loop',
   provider_error: 'cloud.workspace.error.provider_error',
   quota: 'cloud.workspace.error.quota',
+  machine_away: 'cloud.workspace.error.machine_away',
+  machine_removed: 'cloud.workspace.error.machine_removed',
 }
 export const WORKSPACE_ERROR_UNKNOWN_KEY = 'cloud.workspace.error.unknown'
 

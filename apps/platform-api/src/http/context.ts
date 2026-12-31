@@ -71,6 +71,8 @@ export interface RunnerPrincipal {
   /** The `runner_credentials` row (never the token). */
   credentialId: string
   credential: 'bootstrap' | 'session'
+  /** MCH-9: the machine of the organisation on which the workspace lies. Absent: our cloud. */
+  ownMachineId?: string | null
 }
 
 export type PrincipalKind = Principal['kind']

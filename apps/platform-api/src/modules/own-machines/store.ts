@@ -75,12 +75,12 @@ export async function machineOf(tx: OrgTx, machineId: string, opts: { removed?: 
   return rows[0] ? rowOf(rows[0]) : null
 }
 
-/** What each machine carries. A workspace that was deleted a moment ago still has its disk there. */
-export async function useOf(tx: OrgTx, machineIds: readonly string[]): Promise<Map<string, MachineUse>> {
+/** What each machine carries, without the workspace `exceptId`. A workspace that was deleted a moment ago still has its disk there. */
+export async function useOf(tx: OrgTx, machineIds: readonly string[], exceptId: string | null = null): Promise<Map<string, MachineUse>> {
   const rows = await tx.named('machines.use')<{ machineId: string; resourceClass: ResourceClassName; workspaces: number; running: number }>`
     select own_machine_id as "machineId", resource_class as "resourceClass", count(*)::int as workspaces,
       count(*) filter (where runner_capacity_holds(desired_state, state) = 1 or runner_capacity_draining(desired_state, state) = 1)::int as running
-    from workspaces where org_id = ${tx.orgId} and own_machine_id = any(${[...machineIds]}::uuid[]) and state <> 'deleted' and desired_state <> 'deleted' group by 1, 2`
+    from workspaces where org_id = ${tx.orgId} and own_machine_id = any(${[...machineIds]}::uuid[]) and state <> 'deleted' and desired_state <> 'deleted' and (${exceptId}::uuid is null or id <> ${exceptId}::uuid) group by 1, 2`
   const out = new Map<string, MachineUse>(machineIds.map((id) => [id, { workspaces: 0, running: 0, memoryMiB: 0, processors: 0 }]))
   for (const row of rows) {
     const use = out.get(row.machineId)!
@@ -126,6 +126,19 @@ export function problemWith(m: MachineRow, use: MachineUse, of: { size: Resource
   if (!hasRoomToRun(m, use, of.size)) return 'full'
   if (m.load.disk >= FULL_DISK || m.load.diskFreeGiB < RESOURCE_CLASS_SIZES[of.size].diskGiB) return 'full'
   return null
+}
+
+/** Why a workspace that lies on a machine cannot start there now. A pause is for new ones only. */
+export type RunProblem = 'removed' | 'away' | 'outdated' | 'clock' | 'not_ready' | 'not_trusted' | 'full'
+
+export function problemToRun(m: MachineRow, use: MachineUse, of: { size: ResourceClassName; isTrusted: boolean; now: number }): RunProblem | null {
+  if (m.removedAt) return 'removed'
+  if (m.trustedOnly && !of.isTrusted) return 'not_trusted'
+  if (!isConnected(m, of.now)) return 'away'
+  if (isOutdated(m)) return 'outdated'
+  if (Math.abs(m.clockMs ?? 0) > CLOCK_MS) return 'clock'
+  if (!m.image) return 'not_ready'
+  return hasRoomToRun(m, use, of.size) ? null : 'full'
 }
 
 // ---- keys ----

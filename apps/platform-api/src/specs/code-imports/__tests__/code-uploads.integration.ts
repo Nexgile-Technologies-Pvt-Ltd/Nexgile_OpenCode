@@ -610,7 +610,7 @@ describe("a runner's Git", () => {
     expect(record!.info.repositories).toMatchObject(names.map((fullName) => ({ provider: 'generic', fullName, readOnlyCopy: true })))
     const runner = { kind: 'runner', orgId: A, workspaceId: workspace, runnerInstanceId: Bun.randomUUIDv7() } as never
     const asked = (on: { database: boolean; archive: boolean }) =>
-      createRunnerDeliveries({ config: w.deps.config, db: w.t.db, auditSink: w.deps.auditSink, git: () => null, keys: w.deps.keys, importsEnabled: (_, kind) => on[kind], provider: () => null, now: () => w.clock.now }).gitCredentials(runner, {} as never, { requestId: 'r', clientIp: '127.0.0.1', userAgent: null, log: log.logger })
+      createRunnerDeliveries({ config: w.deps.config, db: w.t.db, auditSink: w.deps.auditSink, git: () => null, keys: w.deps.keys, importsEnabled: (_, kind) => on[kind], providerOf: () => null, now: () => w.clock.now }).gitCredentials(runner, {} as never, { requestId: 'r', clientIp: '127.0.0.1', userAgent: null, log: log.logger })
     expect((await asked({ database: true, archive: true })).credentials).toMatchObject([{ provider: 'generic', repositories: [names[1], names[0]] }])
     expect(await asked({ database: true, archive: false })).toMatchObject({ credentials: [{ repositories: [names[1]] }], unavailable: [{ repositories: [names[0]], message: 'Uploaded code is turned off for now.' }] })
     expect(await asked({ database: false, archive: true })).toMatchObject({ credentials: [{ repositories: [names[0]] }], unavailable: [{ repositories: [names[1]], message: 'Imported databases are turned off for now.' }] })
@@ -692,7 +692,7 @@ describe("a person's own workspace", () => {
     const given = async () => (await w.t.db.withOrg(A, (tx) => workspaceRecord(tx, workspace, null, w.deps.config, new Date(w.clock.now))))!.info.repositories.map((r) => r.fullName)
     const runner = { kind: 'runner', orgId: A, workspaceId: workspace, runnerInstanceId: Bun.randomUUIDv7() } as never
     const tokens = async () =>
-      (await createRunnerDeliveries({ config: w.deps.config, db: w.t.db, auditSink: w.deps.auditSink, git: () => null, keys: w.deps.keys, provider: () => null, now: () => w.clock.now }).gitCredentials(runner, {} as never, { requestId: 'r', clientIp: '127.0.0.1', userAgent: null, log: log.logger })).credentials.flatMap((g) => g.repositories)
+      (await createRunnerDeliveries({ config: w.deps.config, db: w.t.db, auditSink: w.deps.auditSink, git: () => null, keys: w.deps.keys, providerOf: () => null, now: () => w.clock.now }).gitCredentials(runner, {} as never, { requestId: 'r', clientIp: '127.0.0.1', userAgent: null, log: log.logger })).credentials.flatMap((g) => g.repositories)
     expect([await given(), await tokens(), await refs()]).toEqual([[name], [name], 200])
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, P.editor.userId, 'viewer'), { userId: P.owner.userId })
     expect([await given(), await tokens(), await refs()]).toEqual([[], [], 404])

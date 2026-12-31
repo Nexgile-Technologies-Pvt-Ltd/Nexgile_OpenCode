@@ -362,20 +362,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now, budgetsOn: (orgId) => flags.isEnabled(BUDGETS_FLAG, { orgId }) })
   useBudgets(usage.budgets)
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
-  // MCH-9: a machine's connection, and what a person does with one. The rows of a connection are read with our own database: nobody is signed in there
-  const ownMachines =
-    overrides.ownMachines ??
-    new OwnMachineServices({
-      config,
-      db: ownDb,
-      auditSink,
-      logger,
-      keys,
-      rateLimitStore,
-      registry: metrics.registry,
-      now,
-      enabled: (orgId) => flags.isEnabled(OWN_MACHINES_FLAG, { orgId }),
-    })
   // SRC-10: what the customers' relays read for us. They are asked with our own database: a sync waits for them, and no person
   const relays =
     overrides.relays ??
@@ -467,6 +453,20 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   }
   const knowledgeConnectors = overrides.knowledgeConnectors ?? connectorsFor(knowledgeConnections)
   askReaders = readersAsker({ db: ownDb, connectors: knowledgeConnectors, enabled: (orgId) => flags.isEnabled('specs.knowledge_source_permissions', { orgId }), now, logger })
+  // MCH-9: a machine's connection, and what a person does with one. The rows of a connection are read with our own database: nobody is signed in there
+  const ownMachines =
+    overrides.ownMachines ??
+    new OwnMachineServices({
+      config,
+      db: ownDb,
+      auditSink,
+      logger,
+      keys,
+      rateLimitStore,
+      registry: metrics.registry,
+      now,
+      enabled: (orgId) => flags.isEnabled(OWN_MACHINES_FLAG, { orgId }),
+    })
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -480,8 +480,10 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       now,
       inProcess: config.roles.has('worker'),
       flags,
+      machines: ownMachines.runners,
       onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
     })
+  ownMachines.hasCloud = () => runners.provider !== null
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).
@@ -588,7 +590,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     personGit,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, systems: () => relays.systems, providerOf: (ws) => runners.providerOf(ws), keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, budgets: usage.budgets, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
     runnerCalls: withBudgets(
       overrides.runnerCalls ??
         createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),

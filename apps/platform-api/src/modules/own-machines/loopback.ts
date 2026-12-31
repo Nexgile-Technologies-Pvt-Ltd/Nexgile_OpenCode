@@ -32,11 +32,6 @@ export class LoopbackBridge {
     return { rpcUrl: `ws://${path}/rpc`, healthUrl: `http://${path}/health` }
   }
 
-  /** Whether an address is one of these: it is never reached through a proxy. */
-  owns(url: string): boolean {
-    return url.includes(`/${this.secret}/`)
-  }
-
   private start(): Server<Data> {
     return Bun.serve<Data>({
       hostname: '127.0.0.1',

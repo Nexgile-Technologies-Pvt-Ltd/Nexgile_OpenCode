@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@nexgile/platform-client": "workspace:*",
+    "@nexgile/shared": "workspace:*",
     "zod": "4.6.7"
   }
 }

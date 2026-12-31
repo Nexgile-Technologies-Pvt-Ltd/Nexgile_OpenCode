@@ -15,6 +15,7 @@ import { lockMembership } from './access.ts'
 import { checkCapacity } from './capacity.ts'
 import { tokenCreatorLeftConflict } from './errors.ts'
 import { plainRequest } from './line/line.ts'
+import { OWN_MACHINES_PROVIDER } from './providers/own-machines.ts'
 import { getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, orgSuspended, PERSONAL_CREATED, personalWorkspaceId, repositoriesOf, type WorkspaceRow } from './store.ts'
 
 /**
@@ -44,6 +45,8 @@ export interface NewWorkspace {
   resourceClass: ResourceClassName
   idleStopMinutes: number
   timeZone: string
+  /** MCH-9. Without it our cloud, or a machine of the organisation where the installation has no cloud. */
+  runsOn?: 'cloud' | 'own_machines' | undefined
 }
 
 const auditOf = (asker: WorkspaceAsker, orgId: string, workspaceId: string) => ({
@@ -72,10 +75,12 @@ async function createLimit(deps: Pick<AppDeps, 'usage' | 'rateLimitStore' | 'met
 export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: WorkspaceAsker, input: NewWorkspace): Promise<{ id: string; isNew: boolean }> {
   const runners = deps.runners
   const { personal } = input
-  const provider = personal ? runners.provider : runners.require().provider
+  const elsewhere = !personal && (input.runsOn ?? (runners.provider || !deps.ownMachines.isOn(tx.orgId) ? 'cloud' : 'own_machines')) === 'own_machines'
+  const provider = personal || elsewhere ? runners.provider : runners.require().provider
   // The creator's membership, held until commit: a removal in progress finishes first (access.ts). A service
   // token whose creator left (PLT-14) would make a workspace owned by a non-member: 409, saying so.
-  if (!(await lockMembership(tx, asker.userId))) throw asker.isServiceToken ? tokenCreatorLeftConflict() : new ApiError('not_found')
+  const role = await lockMembership(tx, asker.userId)
+  if (!role) throw asker.isServiceToken ? tokenCreatorLeftConflict() : new ApiError('not_found')
   const found = new Map((await repositoriesOf(tx, [...input.repositoryIds], { hosts: true })).map((r) => [r.id, r]))
   // RPO-17: uploaded code, for a person who may edit in its project
   const others = input.repositoryIds.filter((rid) => !found.has(rid.toLowerCase()))
@@ -97,11 +102,13 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   }
   const { line } = runners
   // TIM-4: while all are busy a new workspace waits in line for its first start
-  const waits = !personal && line.isOn(tx.orgId) && !(await line.hasRoom(tx))
+  const waits = !personal && line.isOn(tx.orgId) && !(await line.hasRoom(tx, { isElsewhere: elsewhere }))
   // A personal workspace starts through the normal start checks on first use.
   const starts = !personal && !waits
   await runners.quota.beforeCreate(tx, input.resourceClass, starts)
-  if (starts) await checkCapacity(tx, runners.config.maxRunningRunners, deps.metrics.capacityRejected)
+  // MCH-9: the machine with the most room; the limits of the plan were asked before, those of our cloud do not count for it
+  const machine = elsewhere ? await deps.ownMachines.service.choose(tx, { userId: asker.userId, isAdmin: role === 'owner' || role === 'admin', size: input.resourceClass }) : null
+  if (starts && !machine) await checkCapacity(tx, runners.config.maxRunningRunners, deps.metrics.capacityRejected)
   const at = new Date(deps.now())
   const reason = personal ? PERSONAL_CREATED : 'created'
   const id = Bun.randomUUIDv7()
@@ -114,7 +121,8 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
     resourceClass: input.resourceClass,
     idleStopMinutes: input.idleStopMinutes,
     timeZone: input.timeZone,
-    provider: provider?.name ?? 'unassigned',
+    provider: machine ? OWN_MACHINES_PROVIDER : (provider?.name ?? 'unassigned'),
+    ownMachineId: machine?.id ?? null,
     initiallyStopped: !starts,
     repositoryIds: input.repositoryIds.map((r) => r.toLowerCase()),
     ownerAccess: true,
@@ -123,7 +131,7 @@ export async function createWorkspace(deps: AppDeps, tx: OrgTx, asker: Workspace
   })
   await insertEvent(tx, id, null, starts ? 'pending' : 'stopped', reason, { type: 'user', id: asker.userId }, at)
   await deps.auditSink.record(
-    { ...auditOf(asker, tx.orgId, id), action: 'workspace.created', details: { kind: 'interactive', resource_class: input.resourceClass, repositories: input.repositoryIds.length, idle_stop_minutes: input.idleStopMinutes } },
+    { ...auditOf(asker, tx.orgId, id), action: 'workspace.created', details: { kind: 'interactive', resource_class: input.resourceClass, repositories: input.repositoryIds.length, idle_stop_minutes: input.idleStopMinutes, ...(machine ? { machine_id: machine.id } : {}) } },
     tx,
   )
   if (!personal && line.isOn(tx.orgId)) await askInLine(deps, tx, asker, (await getWorkspace(tx, id))!)

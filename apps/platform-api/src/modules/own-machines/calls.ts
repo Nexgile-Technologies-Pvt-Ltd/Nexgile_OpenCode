@@ -2,6 +2,7 @@
  * MCH-9 (#2334): one piece of work for a machine: a stream with the question, and one answer (wire/messages.ts). What a machine answers is read with the
  * shape that the work has, because somebody else runs that machine.
  */
+import { RunnersAwayError } from '../runners/provider.ts'
 import { CALL_RESULTS, CallAnswer, readAs, type CallFailure, type CallResult, type MachineCall } from './wire/messages.ts'
 import type { MuxStream } from './wire/mux.ts'
 
@@ -16,14 +17,8 @@ export class MachineCallError extends Error {
   }
 }
 
-/** The machine cannot be asked: it has no connection, or the connection broke before it answered. Whether it did the work is not known. */
-export class MachineAwayError extends Error {
-  readonly code = 'machine_away'
-  constructor(message = 'the machine is away') {
-    super(message)
-    this.name = 'MachineAwayError'
-  }
-}
+/** The machine has no connection, or it broke before the machine answered. Whether it did the work is not known. */
+export class MachineAwayError extends RunnersAwayError {}
 
 /** One message as the answer, or what went wrong. */
 export function oneAnswer(stream: MuxStream, timeoutMs: number): Promise<string | Uint8Array> {

@@ -1,8 +1,8 @@
 /**
  * MCH-9 (#2334): the machines that an organisation connects itself, put together for this process (docs/cloud/own-machines.md).
  *
- * `service`: what people and programs do. `hub`: how a machine is reached. `doors`: the connections that this copy holds. `provider`: the runners there,
- * for the reconciler (runners/providers/own-machines.ts).
+ * `service`: what people and programs do. `hub`: how a machine is reached. `doors`: the connections that this copy holds. `runners`: the workspaces there,
+ * for the runners module (./runners.ts, runners/providers/own-machines.ts).
  */
 import { createJobQueue, type Db } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -18,6 +18,7 @@ import { createInward, type InwardApps } from './inward.ts'
 import { LoopbackBridge } from './loopback.ts'
 import { peerAddress, Peers } from './peers.ts'
 import { MachineReleases } from './releases.ts'
+import { OwnMachineRunners } from './runners.ts'
 import { OWN_MACHINES_FLAG, OwnMachines, type SignedIn } from './service.ts'
 
 export { OWN_MACHINES_FLAG }
@@ -67,13 +68,12 @@ export class OwnMachineServices {
   readonly bridge: LoopbackBridge
   readonly releases: MachineReleases
   readonly doors: MachineDoors
+  readonly runners: OwnMachineRunners
   readonly metrics: OwnMachinesMetrics
   private apps: InwardApps | null = null
   private port: number
   /** Whether workspaces can run in our cloud too; deps.ts says so once the provider is known. */
   hasCloud: () => boolean = () => true
-  /** What was to be deleted there while the machine was away (runners/providers/own-machines.ts). */
-  onReturn: ((orgId: string, machineId: string) => Promise<void>) | null = null
 
   constructor(readonly o: OwnMachinesOptions) {
     const { db, logger, config, now } = o
@@ -96,6 +96,16 @@ export class OwnMachineServices {
     this.peers = new Peers({ config, keys: o.keys, hub: this.hub, logger, now })
     this.hub.peers = this.peers
     this.bridge = new LoopbackBridge(this.hub)
+    this.runners = new OwnMachineRunners({
+      db,
+      logger,
+      now,
+      hub: this.hub,
+      bridge: this.bridge,
+      serviceUrl: config.specsAgent.mcpUrl,
+      isLocal: config.env === 'development' || config.env === 'test',
+      counted: (work, result) => this.metrics.calls.inc({ work, result }),
+    })
     this.doors = new MachineDoors({
       service: this.service,
       hub: this.hub,
@@ -116,6 +126,10 @@ export class OwnMachineServices {
     })
   }
 
+  isOn(orgId: string): boolean {
+    return this.o.enabled(orgId)
+  }
+
   /** The applications of the two listeners; server.ts gives them, with the port of the internal one. */
   serve(apps: InwardApps, internalPort: number): void {
     this.apps = apps
@@ -125,7 +139,7 @@ export class OwnMachineServices {
   /** What waited for the machine goes on, and not at the next round. */
   private async back(me: SignedIn): Promise<void> {
     try {
-      await this.onReturn?.(me.orgId, me.machineId)
+      await this.runners.tidy(me)
       await this.service.lookAtWorkspaces(me.orgId, me.machineId)
     } catch (err) {
       this.o.logger.warn('What waited for a machine could not go on', { event: 'machines.back_failed', machine_id: me.machineId, error_message: err instanceof Error ? err.message.slice(0, 300) : 'error' })

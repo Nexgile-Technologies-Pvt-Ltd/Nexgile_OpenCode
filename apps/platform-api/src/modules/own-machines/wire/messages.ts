@@ -31,6 +31,10 @@ import { z } from 'zod'
 export const PROTOCOLS = { min: 1, max: MACHINE_PROTOCOL } as const
 
 export const LINE_PATH = '/api/v1/machines/line'
+/** The one address of the platform that runners on a machine know. Only their closed network has it; the program passes what comes there through its connection. */
+export const MACHINE_PLATFORM_HOST = 'platform.machine.internal'
+export const MACHINE_PLATFORM_PORT = 4101
+export const MACHINE_PLATFORM_URL = `http://${MACHINE_PLATFORM_HOST}:${MACHINE_PLATFORM_PORT}`
 /** Both must have said who they are by then. */
 export const HANDSHAKE_MS = 10_000
 /** A side that hears nothing for `SILENT_MS`, although it asks every `PING_MS`, gives the connection up. */

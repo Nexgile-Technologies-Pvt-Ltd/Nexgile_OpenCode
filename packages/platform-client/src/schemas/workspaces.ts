@@ -56,7 +56,7 @@ export const WORKSPACE_ACCESS_LEVELS = ['owner', 'editor', 'viewer', 'manage'] a
 export type WorkspaceAccessLevel = (typeof WORKSPACE_ACCESS_LEVELS)[number]
 
 /** Why a workspace ended `failed` (WEB-04 words them). */
-export const WORKSPACE_FAILURE_REASONS = ['start_timeout', 'crash_loop', 'provider_error', 'quota'] as const
+export const WORKSPACE_FAILURE_REASONS = ['start_timeout', 'crash_loop', 'provider_error', 'quota', 'machine_away', 'machine_removed'] as const
 export type WorkspaceFailureReason = (typeof WORKSPACE_FAILURE_REASONS)[number]
 
 export const WORKSPACE_NAME_MAX = 80
@@ -136,6 +136,19 @@ export const WorkspacePlace = z.strictObject({
 })
 export type WorkspacePlace = z.infer<typeof WorkspacePlace>
 
+/** `away`: the machine has no connection now; the workspace goes on there, and nobody reaches it. `removed`: the organisation took it away for good. */
+export const WORKSPACE_MACHINE_STATES = ['works', 'away', 'removed'] as const
+/** MCH-9 (docs/cloud/own-machines.md). */
+export const WorkspaceMachine = z.strictObject({
+  kind: z.literal('own_machines'),
+  state: z.enum(WORKSPACE_MACHINE_STATES),
+  /** Since when it is away or removed; null while it works. */
+  since: Timestamp.nullable(),
+  /** Which one: only for the owners and admins of the organisation. */
+  machine: z.strictObject({ id: Id, name: z.string().max(100) }).optional(),
+})
+export type WorkspaceMachine = z.infer<typeof WorkspaceMachine>
+
 export const Workspace = z.strictObject({
   id: Id,
   /** Only a user's private Cowork default has this field. The API may run without a runner provider. */
@@ -163,6 +176,8 @@ export const Workspace = z.strictObject({
   /** `specs_agent` only: the spec project whose agent works in it. All of them have the same name. */
   project: z.strictObject({ id: Id, key: z.string(), name: z.string() }).nullable().optional(),
   line: WorkspacePlace.optional(),
+  /** MCH-9: only one on a machine that the organisation connected itself; absent: our cloud. */
+  runsOn: WorkspaceMachine.optional(),
 })
 
 export const WorkspaceAnswer = z.strictObject({ workspace: Workspace })
@@ -180,6 +195,13 @@ export const CreateWorkspaceBody = z.strictObject({
   /** The creator's time zone (WEB-04 sends the browser's); the runner's TZ. */
   timeZone: TimeZone.prefault('UTC'),
   idleStopMinutes: IdleStopMinutes.default(IDLE_STOP_MINUTES_DEFAULT),
+  /**
+   * MCH-9: where it runs, for good: its disk is there. `workspaces.places` says which there are. Without it our cloud, or the organisation's machines
+   * where the installation has no cloud. A personal workspace has no choice.
+   */
+  runsOn: z.enum(['cloud', 'own_machines']).optional(),
+}).refine(body => !(body.personal && body.runsOn), {
+  path: ['runsOn'], message: 'A personal workspace runs in the cloud',
 }).refine(body => body.personal ? body.repositoryIds.length === 0 : body.repositoryIds.length > 0, {
   path: ['repositoryIds'], message: 'Only the personal workspace must have no repositories',
 })
